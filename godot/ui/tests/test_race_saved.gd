@@ -4,6 +4,7 @@ extends TestCase
 
 const SummaryPage := preload("res://ui/screens/ride/summary_page.gd")
 const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
+const HomeScreen := preload("res://ui/screens/home/home_screen.gd")
 const Jersey := preload("res://ui/components/jersey.gd")
 
 var _replay: ReplayCore
@@ -90,6 +91,44 @@ func test_twenty_riders_leave_the_figures_on_the_screen() -> void:
 	check(figures.get_global_rect().end.y <= page.get_global_rect().end.y,
 		"the figures are seen without scrolling: %s in %s" % [figures.get_global_rect(), page.get_global_rect()])
 	check(_card().size.y <= 260.0, "the card is compact: %s" % _card().size)
+
+
+## The pop-up of the saved race as the calendar opens it.
+func _pop_up(window: Vector2i, bots := 11) -> Popover:
+	await _saved(func(replay: ReplayCore) -> void: RaceStates.saved_riders(replay, bots), window)
+	_stage.shell.go("home")
+	await _stage.frames(6)
+	(_stage.shell.screen as HomeScreen).open_ride(str(_replay.state("review").review.open.id))
+	await _stage.frames(10)
+	return _stage.shell.popover
+
+
+func test_twenty_one_riders_need_no_scrolling() -> void:
+	for window: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720)]:
+		await _saved(func(replay: ReplayCore) -> void: RaceStates.saved_riders(replay, 20), window)
+		var page := _stage.shell.screen.find_child("Summary", true, false) as SummaryPage
+		check(not page.get_v_scroll_bar().visible, "%s: the page is whole: %s" % [window, page.size])
+		var layer := await _pop_up(window, 20)
+		var scroll := layer.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
+		check(not scroll.get_v_scroll_bar().visible, "%s: the pop-up is whole: %s in %s"
+			% [window, layer.panel_rect(), layer.size])
+		equal(_lines(layer.find_child("RaceCard", true, false)).size(), 21, "everybody")
+
+
+func test_the_rider_s_dot_is_that_of_the_world_he_rode_in() -> void:
+	for world: String in ["", "white_rim"]:
+		await _saved(func(replay: ReplayCore) -> void: RaceStates.ridden_in(replay, world))
+		var mine := _card().find_child("Standings", true, false).get_children().filter(
+			func(row: Control) -> bool: return row.get_meta("me"))
+		var dot := (mine[0] as Control).get_child(1) as Jersey.Dot
+		equal(dot.jersey.main, Tokens.jersey(0, world), "on the page: '%s'" % world)
+		var body := SessionPopover.content(_replay.state("review").review, str(_ride().id))
+		add_child(body)
+		var there := body.find_child("Standings", true, false).get_children().filter(
+			func(row: Control) -> bool: return row.get_meta("me"))
+		equal(((there[0] as Control).get_child(1) as Jersey.Dot).jersey.main, Tokens.jersey(0, world),
+			"in the pop-up: '%s'" % world)
+		body.queue_free()
 
 
 func test_the_calendar_s_pop_up_has_the_card_too() -> void:

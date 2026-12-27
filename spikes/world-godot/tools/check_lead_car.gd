@@ -64,11 +64,24 @@ func _world(id: String) -> void:
 	for name: String in places:
 		worst = maxf(worst, _stands(id, car, route, name, places[name]))
 	_told(id, car, route)
+	_signed(id, car)
 	var cost := car.cost()
 	_say(id, cost.draws == DRAWS, "%d draws" % cost.draws)
 	print("%s: %s, %d places, wheels within %.3f m, %d draws, %d triangles" %
 		[id, car.kind, places.size(), worst, cost.draws, cost.triangles])
 	car.free()
+
+
+## The roof sign is where the car says it is: who names riders keeps off it.
+## What is lit above the lamps is the sign.
+func _signed(id: String, car: LeadCar) -> void:
+	var lit := (car.get_node("Sign") as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var top := 0.0
+	for v in lit:
+		if v.y > 1.2:
+			top = maxf(top, v.y)
+			_say(id, car.sign_box.grow(0.02).has_point(v), "%s of its sign is outside %s" % [v, car.sign_box])
+	_say(id, absf(top - car.sign_box.end.y) < 0.02, "its sign ends at %.2f m, said %s" % [top, car.sign_box])
 
 
 ## Name -> m along the route of the rear bumper.

@@ -277,4 +277,6 @@ func _mark(row: Row, x: float, y: float) -> void:
 
 ## A jersey: a light edge, so that a dark one shows on the panel.
 func _dot(x: float, y: float, jersey: Jersey) -> void:
+	if jersey == null:
+		return
 	jersey.dot(self, at(x, y), px(6), Color(Tokens.ride("ink"), 0.7), px(1.5))

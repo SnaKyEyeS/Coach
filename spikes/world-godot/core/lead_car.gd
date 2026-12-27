@@ -64,6 +64,8 @@ var kind := ""
 ## The wheels' radius and the two axles' z in the car's space, front first.
 var wheel_radius := 0.31
 var axles: Array[float] = [-1.5, 1.5]
+## The roof sign in the car's space, for who must not cover it.
+var sign_box: AABB
 ## Where the application has its rear, gliding between two tellings.
 var field := RiderField.new()
 
@@ -202,6 +204,7 @@ func _make() -> void:
 	var made := Model.new(kind, _style.get("paint", Color("#b8402e")), _style.get("roof", Color("#f0e2bc")))
 	made.fit(length)
 	wheel_radius = made.radius
+	sign_box = made.sign_box
 	axles = [made.wheels[0], made.wheels[1]]
 	var linear: bool = _style.get("linear", false)
 	_add("Body", made.mesh_kit(made.body, linear), _materials[0])
@@ -267,6 +270,7 @@ class Model:
 	var body: Array = []  ## [a, b, c, colour]
 	var lit: Array = []
 	var radius := 0.31
+	var sign_box: AABB
 	var wheels: Array[float] = [-1.4, 1.4]  ## the axles' z, front first
 
 	func _init(kind: String, paint: Color, roof: Color) -> void:
@@ -373,6 +377,7 @@ class Model:
 	## The roof sign and its word, on both faces.
 	func _sign(top: float, z: float) -> void:
 		var y := top + 0.2
+		sign_box = AABB(Vector3(-0.49, y - 0.155, z - 0.06), Vector3(0.98, 0.31, 0.12))
 		box(Vector3(0, top + 0.035, z), Vector3(0.7, 0.07, 0.07), LeadCar.TRIM)
 		box(Vector3(0, y, z), Vector3(0.98, 0.31, 0.09), LeadCar.SIGN_FRAME, true)
 		var high := 0.2
@@ -413,6 +418,8 @@ class Model:
 					t[i] = Vector3(t[i].x, t[i].y, (t[i].z - mid) * k)
 		for i in 2:
 			wheels[i] = (wheels[i] - mid) * k
+		sign_box.position.z = (sign_box.position.z - mid) * k
+		sign_box.size.z *= k
 
 	func mesh_kit(list: Array, linear: bool) -> MeshKit:
 		var kit := MeshKit.new()

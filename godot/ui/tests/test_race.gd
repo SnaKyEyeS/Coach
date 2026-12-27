@@ -815,3 +815,26 @@ func test_the_neutral_start_s_line_is_written_when_the_core_says_so() -> void:
 				"about_text": "The race begins from a standstill."}, true)))
 	check(_find("Neutral start about") == null, "nothing to say of none")
 
+
+
+## A plan allows a name of 100 characters: a flag's name is cut, and the pop-up
+## stays as wide as the window lets it be.
+func test_very_long_names_push_nothing_out() -> void:
+	for spaced: bool in [true, false]:
+		await _page(Vector2i(1440, 900), func() -> void: RaceStates.long_names(_replay, 100, spaced))
+		var profile := _find("Profile") as RouteProfile
+		var named := profile._flags().filter(func(flag: Dictionary) -> bool: return flag.name != "")
+		check(not named.is_empty(), "a flag has its name")
+		for flag: Dictionary in named:
+			check(str(flag.name).ends_with("…") and flag.to - flag.from <= RouteProfile.NAME_WIDE + 16.0,
+				"a flag's name is cut: %s" % flag)
+		await _open_riders()
+		_stage.shell.popover.find_children("*", "Button", true, false).filter(
+			func(button: Button) -> bool: return str(button.get_meta("focus_key", "")).begins_with("chip "))[0] \
+			.pressed.emit()
+		await _stage.frames(10)
+		var layer := _stage.shell.popover
+		check(Rect2(Vector2.ZERO, layer.size).encloses(layer.panel_rect()), "within the window: %s" % layer.panel_rect())
+		var editor := _find("Editor", layer)
+		check(editor != null and editor.get_global_rect().end.x <= layer.panel_rect().end.x + 1.0,
+			"the editor within the pop-up: %s" % [editor.get_global_rect() if editor else null])

@@ -495,3 +495,14 @@ Append here: date, author, decision, why.
     it does not vanish at once. The renderer in use has no fade for an opaque mesh.
   - Its axles stand on the road, which gives heading and pitch (`tools/check_lead_car.gd`, in the
     worlds' `tools/check.sh`). The view from above draws it as a flat shape.
+- 27.12, engineering (the race screens):
+  - A race seen from above does not draw riders who have a time in the result: the card lists
+    them. The rider himself is always drawn. The worlds draw everybody.
+  - Nothing is drawn of a rider until the race has said who he is: no default colour.
+  - A name over a rider covers no other name, no rider's mark from above and no roof sign of the
+    lead car. It takes the free place nearest to its head, to a side before along the road, with
+    a line to the head, and stays there while that is free.
+  - A saved race shows the rider's jersey of the world it was ridden in (the ride's
+    annotations have it; nothing new is stored).
+  - A race's pop-up in the calendar is wide, with the card across it, where the window is at
+    least 1100 design pixels. Twenty-one riders need no scrolling at 1280 by 720.

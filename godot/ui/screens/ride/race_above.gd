@@ -31,8 +31,8 @@ const TOP := 40.0
 const MOST_LINES := 5
 const FOOT := 96.0
 ## Below this far above the foot a rider is off the picture: the foot is the
-## graph's and that telling's.
-const BOTTOM := 136.0
+## graph's and that telling's, and no bicycle reaches into it.
+const BOTTOM := 172.0
 ## The line at one kilometre to go and each square of the finish's, of a 1920 by
 ## 1080 screen.
 const FLAMME_LINE := 5.0
@@ -49,6 +49,10 @@ const SIGN := Color("ffd84a")
 ## The lead car's width, m: the worlds' cars are so wide.
 const CAR_WIDE_M := 1.7
 const HEAD := Color("d8d4c8")
+## Half the width of a rider's mark, of a 1920 by 1080 screen.
+const MARK_HALF := 10.0
+## How far to either side of the middle what is told of those ahead reaches.
+const TOLD_HALF := 70.0
 
 var _field := Field.new()
 ## What the core says of how far a rider off the picture is, by his id.
@@ -137,10 +141,14 @@ func set_riders(list: Array) -> void:
 		return
 	_told = list.duplicate(true)
 	_gap_texts.clear()
-	for rider: Dictionary in list:
+	# Who is home is told of on the card and not drawn; the rider himself, from
+	# whom everybody is placed, always is.
+	var coming := list.filter(func(rider: Dictionary) -> bool:
+		return str(rider.id) == Field.SELF or not rider.get("is_home", false))
+	for rider: Dictionary in coming:
 		if rider.get("gap_text") != null:
 			_gap_texts[str(rider.id)] = str(rider.gap_text)
-	_field.tell(list)
+	_field.tell(coming)
 	queue_redraw()
 
 
@@ -188,6 +196,36 @@ func head_point(id: String) -> Variant:
 	if not is_seen(id):
 		return null
 	return nose(id) + Vector2(0, BIKE_M * ALONG * 0.26 * _scale() - 7.0 * _scale())
+
+
+## The lead car's roof sign on the picture; null without a car.
+func sign_rect() -> Variant:
+	var found: Variant = car_rect()
+	if found == null:
+		return null
+	var car: Rect2 = found
+	var k := _scale()
+	return Rect2(car.position.x + 6.0 * k, car.position.y + car.size.y * 0.48, car.size.x - 12.0 * k, 30.0 * k)
+
+
+## What no name may cover: every rider's mark, the car's sign, what is told of
+## those ahead, and the foot, which is the road graph's and of those behind.
+func keep_clear() -> Array[Rect2]:
+	var k := _scale()
+	var list: Array[Rect2] = [Rect2(0, size.y - BOTTOM * k, size.x, BOTTOM * k)]
+	for id: String in _field.riders:
+		if is_seen(id):
+			var at: Vector2 = nose(id)
+			list.append(Rect2(at.x - MARK_HALF * k, at.y, MARK_HALF * 2.0 * k, BIKE_M * ALONG * k))
+	var sign: Variant = sign_rect()
+	if sign != null:
+		list.append(sign)
+	var ahead := ahead_of_picture()
+	if not ahead.is_empty():
+		var told := mini(ahead.filter(func(id: String) -> bool: return _gap_texts.has(id)).size(), MOST_LINES)
+		var lines := told + (1 if ahead.size() > told else 0)
+		list.append(Rect2(size.x / 2.0 - TOLD_HALF * k, 0, TOLD_HALF * 2.0 * k, (16.0 + lines * 30.0) * k))
+	return list
 
 
 ## Who is ahead of the picture, the nearest first.
@@ -269,7 +307,7 @@ func _paint_car(k: float) -> void:
 			long * pane[1]), GLASS, 5.0 * k)
 	for x: float in [car.position.x + 6.0 * k, car.end.x - 22.0 * k]:
 		draw_rect(Rect2(x, car.end.y - 7.0 * k, 16.0 * k, 5.0 * k), FinishMarks.FLAMME)
-	var sign := Rect2(car.position.x + 6.0 * k, car.position.y + long * 0.48, car.size.x - 12.0 * k, 30.0 * k)
+	var sign: Rect2 = sign_rect()
 	Draw.rounded(self, sign, BICYCLE, 4.0 * k, SIGN, maxi(1, int(3.0 * k)))
 	Draw.text(self, Vector2(sign.get_center().x, sign.get_center().y + 8.0 * k), "RACE", int(22 * k), SIGN, "semibold",
 		HORIZONTAL_ALIGNMENT_CENTER)

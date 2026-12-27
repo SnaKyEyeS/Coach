@@ -1476,3 +1476,66 @@ fn a_light_bot_has_less_drag_and_an_equal_one_the_same() {
     };
     assert!(speed(95.0) > speed(70.0) && speed(70.0) > speed(50.0));
 }
+
+/// A race of three, ridden for so long, saved, its hold told otherwise and carried on.
+fn with_hold(ridden: Duration, hold: &Value) -> Result<Race, ResumeError> {
+    let course = road(&[(6000.0, 0.0)]);
+    let mut race = equal(3, 2, &course);
+    race.advance(Watts(200), ridden);
+    let mut state = serde_json::to_value(race.state()).unwrap();
+    // He goes hard: whether that is an attack is for the hold to say.
+    state["burst"]["is_on"] = json!(true);
+    for (key, value) in hold.as_object().unwrap() {
+        state["hold"][key] = value.clone();
+    }
+    Race::resume(serde_json::from_value(state).unwrap(), course)
+}
+
+/// The others take his hard riding for an attack while he is in the wind: with no wheel to
+/// follow, or going past one; not on his way to one or behind it.
+#[test]
+fn he_is_seen_to_attack_only_in_the_wind() {
+    for (stance, wheel, is_behind, attacks) in [
+        ("free", json!(null), false, true),
+        ("free", json!(1), false, false),
+        ("holding", json!(1), true, false),
+        ("passing", json!(1), false, true),
+    ] {
+        let hold = json!({"stance": stance, "wheel": wheel, "is_behind": is_behind});
+        let race = with_hold(90 * SECOND, &hold).unwrap();
+        assert_eq!(race.state.seen()[HUMAN].attacks, attacks, "{hold}");
+    }
+}
+
+/// A saved race whose hold says what no race comes to is not carried on.
+#[test]
+fn a_saved_race_with_an_impossible_hold_is_not_carried_on() {
+    let told = |steady_w: f64| json!({"told": {"steady_w": steady_w, "gaining_w": 0.0, "lacking_w": 0.0, "wheel_speed": 9.0}});
+    for (hold, is_sound) in [
+        (
+            json!({"stance": "holding", "wheel": 1, "is_behind": true}),
+            true,
+        ),
+        // Held from beside it.
+        (
+            json!({"stance": "holding", "wheel": 1, "is_behind": false}),
+            false,
+        ),
+        // Behind nobody.
+        (
+            json!({"stance": "free", "wheel": null, "is_behind": true}),
+            false,
+        ),
+        (json!({"sits": [1, 0.5]}), true),
+        (json!({"sits": [3, 0.5]}), false),
+        (json!({"sits": [1, -0.5]}), false),
+        (told(160.0), true),
+        (told(-1.0), false),
+    ] {
+        let resumed = with_hold(30 * SECOND, &hold);
+        assert_eq!(resumed.is_ok(), is_sound, "{hold}");
+        if !is_sound {
+            assert_eq!(resumed, Err(ResumeError::Broken), "{hold}");
+        }
+    }
+}

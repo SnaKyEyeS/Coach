@@ -38,6 +38,11 @@ class View extends Control:
 	func set_car(told_car: Dictionary) -> void:
 		car = told_car
 
+	var sign: Variant = null
+
+	func car_sign_rect() -> Variant:
+		return sign
+
 	func head_point(id: String) -> Dictionary:
 		return {"point": heads.get(id, Vector2.ZERO), "visible": heads.has(id), "distance": 5.0}
 
@@ -646,6 +651,28 @@ func test_the_world_is_told_the_riders_and_asked_for_their_heads() -> void:
 	if boxes.has("b7"):
 		var box: Rect2 = boxes.b7
 		check(absf(box.get_center().x - 1000.0) < 1.0 and box.end.y < 600.0, "over his head: %s" % box)
+
+
+func test_a_name_over_a_world_keeps_off_the_lead_car_s_sign() -> void:
+	await _race("race_ride")
+	var layout := _layout()
+	var view := View.new()
+	var slot := layout.world
+	slot.add_child(view)
+	slot._view = view
+	slot._ready_to_ride = true
+	view.heads = {"b7": Vector2(1000, 600)}
+	await _gus_followed_and_attacking()
+	await _stage.frames(3)
+	var over: Rect2 = layout.race_tags.boxes().b7
+	view.sign = Rect2(over.position + Vector2(10, -4), Vector2(90, 30))
+	await _stage.frames(3)
+	var box: Rect2 = layout.race_tags.boxes().b7
+	check(not box.intersects(view.sign), "off the sign: %s and %s" % [box, view.sign])
+	check(box.position.distance_to(over.position) < 200.0, "and near his head still: %s" % box)
+	view.sign = null
+	await _stage.frames(3)
+	equal(layout.race_tags.boxes().b7, over, "back once the car is gone")
 
 
 func test_in_a_race_the_rider_sits_higher_so_that_he_is_whole() -> void:
