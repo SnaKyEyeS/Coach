@@ -1,7 +1,9 @@
 extends "res://ui/screens/ride/b2/piece.gd"
 ## The race at the top left, where the rail stands in a workout: the place, the
 ## lap and the distance to go, the groups on the road from front to back and
-## what has just happened. Once the rider is home, his result and those who are.
+## what has just happened. While the field rolls out to the start there is no
+## place and no group: the card says so, with the riders and the distance to
+## race. Once the rider is home, his result and those who are.
 ## It takes words and colours and knows nothing of the core.
 
 const Jersey := preload("res://ui/components/jersey.gd")
@@ -20,6 +22,14 @@ const COUNT_AFTER := 10.0
 ## the line of the field: after "of 12" it lay on it.
 const CHANGE_Y := 40.0
 const CHANGE_SIZE := 24
+## The neutral card: the baselines of the two lines that say so, its rule and
+## the line under it.
+const NEUTRAL_SIZE := 28
+const NEUTRAL_Y := 46.0
+const NEUTRAL_LINE := 36.0
+const NEUTRAL_HEIGHT := 144.0
+## A boxed line under the groups.
+const BOXED := 48.0
 
 
 ## A group on the road, or a line of the result.
@@ -52,6 +62,12 @@ var news_name := ""
 var news_deed := ""
 var news_jersey: Jersey
 var news_is_attack := false
+## While the field rolls out: what the core says of it, "" from the start on, and
+## whether everybody waits for the rider.
+var neutral_text := ""
+var neutral_waits := false
+## The word that the race has begun, boxed for as long as the core tells it.
+var flag_text := ""
 ## After the finish: the rider's time (or what stands in its place), how far
 ## behind the winner, what to say to him and how many are still out.
 var is_home := false
@@ -66,11 +82,17 @@ var own_colour := Tokens.jersey(0)
 func design_height() -> float:
 	if is_home:
 		return RESULTS_TOP + rows.size() * RESULT_ROW + (40.0 if riding_text else 8.0)
-	return GROUPS_TOP + rows.size() * ROW + (58.0 if news_name else 10.0)
+	if neutral_text:
+		return NEUTRAL_HEIGHT
+	var boxed := int(not flag_text.is_empty()) + int(not news_name.is_empty())
+	return GROUPS_TOP + rows.size() * ROW + 10.0 + boxed * BOXED
 
 
 func paint() -> void:
 	panel(box(0, 0, WIDTH, design_height()))
+	if neutral_text and not is_home:
+		_paint_neutral()
+		return
 	var wide := words(16, PLACE_Y, rank_text, PLACE_SIZE, "ink", "semibold")
 	write(Vector2(px(16 + COUNT_AFTER) + wide, px(PLACE_Y)), count_text, COUNT_SIZE, ink("soft"))
 	if is_home:
@@ -92,17 +114,58 @@ func paint() -> void:
 			end -= words(WIDTH - 16, y + 26, row.value, 18, "ink", "medium", HORIZONTAL_ALIGNMENT_RIGHT) + px(10)
 		words(50, y + 26, fit(row.name, 18, end - px(50)), 18, "ink", "semibold" if row.is_me else "regular")
 		y += ROW
+	y += 10.0
+	if flag_text:
+		_boxed(y)
+		words(WIDTH / 2.0, y + 27, flag_text, 22, "ink", "semibold", HORIZONTAL_ALIGNMENT_CENTER)
+		y += BOXED
 	if not news_name:
 		return
-	y += 10.0
 	if news_is_attack:
-		Draw.rounded(self, box(8, y - 2, WIDTH - 16, 42), Tokens.ride("raised"), px(8), ink("ink"),
-			maxi(1, int(px(2))))
+		_boxed(y)
 	else:
 		_rule(y - 2)
 	_dot(30, y + ROW / 2.0, news_jersey)
 	var line := news_line()
 	words(50, y + 26, " ".join(line), _news_size(), "ink" if news_is_attack else "soft", _news_weight())
+
+
+func _boxed(y: float) -> void:
+	Draw.rounded(self, box(8, y - 2, WIDTH - 16, 42), Tokens.ride("raised"), px(8), ink("ink"),
+		maxi(1, int(px(2))))
+
+
+func _paint_neutral() -> void:
+	var colour := "warning" if neutral_waits else "ink"
+	var y := NEUTRAL_Y
+	for line in neutral_lines():
+		words(16, y, line, NEUTRAL_SIZE, colour, "semibold")
+		y += NEUTRAL_LINE
+	_rule(100)
+	words(16, 128, rank_text + " " + count_text, 18, "soft")
+	words(WIDTH - 16, 128, left_value + " " + left_unit, 18, "soft", "regular", HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+## The core's sentence as it is written: on one line if it has the room, else
+## broken between the two words that leave the longer line shortest, but never
+## between a number and its unit.
+func neutral_lines() -> PackedStringArray:
+	var room := px(WIDTH - 32)
+	if advance(neutral_text, NEUTRAL_SIZE, "semibold") <= room:
+		return PackedStringArray([neutral_text])
+	var said := neutral_text.split(" ")
+	var best := PackedStringArray()
+	var longest := INF
+	for i in range(1, said.size()):
+		if said[i - 1].is_valid_float():
+			continue
+		var lines := PackedStringArray([" ".join(said.slice(0, i)), " ".join(said.slice(i))])
+		var wide := maxf(advance(lines[0], NEUTRAL_SIZE, "semibold"), advance(lines[1], NEUTRAL_SIZE, "semibold"))
+		if wide < longest:
+			longest = wide
+			best = lines
+	return PackedStringArray([fit(best[0], NEUTRAL_SIZE, room, "semibold"),
+		fit(best[1], NEUTRAL_SIZE, room, "semibold")])
 
 
 ## Where the place and the field are written, in pixels, each as high as its

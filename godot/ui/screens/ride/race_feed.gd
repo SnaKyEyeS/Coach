@@ -46,6 +46,10 @@ static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.Ri
 	piece.change_is_gain = change != null and change.is_gain
 	var result := live.result
 	piece.is_home = result != null
+	var roll_out := live.roll_out
+	piece.neutral_text = "" if roll_out == null else roll_out.text
+	piece.neutral_waits = roll_out != null and roll_out.waits
+	piece.flag_text = "" if live.flag == null else live.flag.text
 	var rows: Array[RaceBox.Row] = []
 	piece.news_name = ""
 	piece.news_deed = ""

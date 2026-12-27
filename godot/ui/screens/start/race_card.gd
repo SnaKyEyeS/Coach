@@ -1,6 +1,6 @@
 extends PanelContainer
-## The card of the Race page: laps, riders, how strong they are and how they
-## race, and the way to them one by one. All of it in the core's words and
+## The card of the Race page: laps, the neutral start, riders, how strong they
+## are and how they race, and the way to them one by one. All of it in the core's words and
 ## offers (`race_setup`). On a road that cannot be read there are no laps: what
 ## the core says of it stands in their place.
 
@@ -45,6 +45,7 @@ func _init(race: CoreTypes.RaceSetup, core: CoreProxy, ready_for_commands: bool,
 		rows.append(_laps(race))
 	elif problem != null:
 		rows.append(problem)
+	rows.append_array(_roll_out(race))
 	rows.append(_count("Riders", race.bot_count, "riders",
 		"set_race_bots", "count"))
 	rows.append(_choice("Level", "level", race.levels))
@@ -82,6 +83,41 @@ func _count(name_of: String, amount: CoreTypes.Amount, key: String, command: Str
 	stepper.count(core, key, amount.value, amount.min, amount.max, 1.0, func(to: float) -> Signal:
 		return core.send({command: {argument: int(to)}}), _enabled)
 	return _row(name_of, stepper)
+
+
+## How long the neutral start is, in a list of the core's offers. What the core
+## says of it is told when pointed at, and in a line of its own where this road
+## cannot hold it before the start: it is then taken from the road, or there is
+## none although one is chosen.
+func _roll_out(race: CoreTypes.RaceSetup) -> Array:
+	var roll_out := race.roll_out
+	var offers := roll_out.lengths
+	var list := OptionButton.new()
+	list.theme_type_variation = "Dropdown"
+	list.fit_to_longest_item = false
+	list.clip_text = true
+	list.custom_minimum_size = Vector2(120, HIGH)
+	list.set_meta("focus_key", "roll_out")
+	list.disabled = not _enabled
+	list.tooltip_text = roll_out.about_text
+	var chosen := ""
+	for i in offers.size():
+		list.add_item(offers[i].label)
+		list.set_item_disabled(i, offers[i].refused_text != null)
+		if offers[i].is_chosen:
+			list.select(i)
+			chosen = offers[i].label
+	list.item_selected.connect(func(index: int) -> void:
+		if not offers[index].is_chosen:
+			command_wanted.emit(offers[index].command))
+	var row := _row("Neutral start", list)
+	row.name = "Neutral start"
+	var taken_from_the_road: bool = roll_out.start_m != null and float(roll_out.start_m) > 0.0
+	if not taken_from_the_road and chosen == roll_out.length_text:
+		return [row]
+	var about := UI.paragraph(roll_out.about_text, "SmallMuted", 1.4)
+	about.name = "Neutral start about"
+	return [row, about]
 
 
 ## One of the levels or tempers, or the question its choice asks first. After

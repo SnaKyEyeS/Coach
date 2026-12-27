@@ -97,6 +97,74 @@ func test_the_race_stands_where_the_rail_did_in_the_core_s_words() -> void:
 	check(box.news_is_attack, "an attack is boxed")
 
 
+func test_while_the_field_rolls_out_the_card_says_so_and_no_place() -> void:
+	await _race("race_ride", 3500, RaceStates.rolling_out)
+	var box := _layout().race_box
+	var race: Dictionary = _live().race
+	equal([box.neutral_text, box.neutral_waits], [race.roll_out.text, false], "in the core's words")
+	equal(" ".join(box.neutral_lines()), race.roll_out.text, "all of it written")
+	check(box.neutral_lines()[-1].begins_with("to the") or box.neutral_lines()[0].ends_with("m"),
+		"a number keeps its unit: %s" % box.neutral_lines())
+	equal([box.rank_text, box.count_text], [race.standing_number_text, "riders"], "the riders, not a place")
+	equal([box.rows.size(), box.change_text, box.news_name, box.flag_text], [0, "", "", ""],
+		"no group, gap or event")
+	equal(box.design_height(), RaceBox.NEUTRAL_HEIGHT, "a card of its own height")
+	equal(box.size.y, box.design_height(), "laid out so")
+	equal(_layout().road_graph.groups.size(), 0, "no dot of a group")
+
+
+func test_a_field_that_waits_for_him_is_said() -> void:
+	await _race("race_ride", 3500, RaceStates.rolling_out.bind(320, true))
+	var box := _layout().race_box
+	equal([box.neutral_text, box.neutral_waits], [_live().race.roll_out.text, true], "the core's words")
+	equal(" ".join(box.neutral_lines()), box.neutral_text, "all of it written")
+	for line in box.neutral_lines():
+		check(not line.ends_with("…"), "nothing cut: " + line)
+
+
+func test_the_flag_is_boxed_for_as_long_as_the_core_tells_it() -> void:
+	await _race("race_ride", 3500, RaceStates.rolling_out)
+	var box := _layout().race_box
+	await _edit(func(live: Dictionary) -> void:
+		var recorded := ReplayCore.new("race_ride", 3500)
+		var groups: Array = recorded.state("live_ride").live_ride.ride.race.groups
+		recorded.free()
+		live.race.merge({"roll_out": null, "lap_text": "Lap 1 of 1", "groups": groups,
+			"flag": {"text": "Racing", "age_s": 0.2}}, true))
+	equal([box.neutral_text, box.flag_text], ["", "Racing"], "the flag")
+	check(box.rows.size() > 0, "the groups are back")
+	equal(box.size.y, box.design_height(), "laid out anew")
+	var with_flag := box.design_height()
+	await _edit(func(live: Dictionary) -> void:
+		live.race.flag = null)
+	equal([box.flag_text, box.design_height()], ["", with_flag - RaceBox.BOXED], "gone, and the card closes")
+	equal(box.size.y, box.design_height(), "laid out anew")
+
+
+func test_his_dot_stays_on_the_road_before_the_line_of_a_loop() -> void:
+	var road := RoadGraph.new()
+	add_child(road)
+	road.altitudes = PackedFloat32Array([10.0, 30.0, 10.0])
+	road.length = 2000.0
+	road.spacing = 1000.0
+	road.is_repeating = true
+	# As a real core told it: the window begins exactly where he is.
+	road.now = -286.1806216407961
+	road.window(-286.1806216407961, 2000.0)
+	check(road.dot().x >= 0.0, "his dot is there")
+	road.queue_free()
+
+
+func test_a_race_without_a_roll_out_has_the_card_as_it_was() -> void:
+	await _race("race_ride", 3500)
+	var box := _layout().race_box
+	var race: Dictionary = _live().race
+	equal([race.roll_out, race.flag], [null, null], "none told")
+	equal([box.neutral_text, box.flag_text], ["", ""], "none shown")
+	equal(box.design_height(), RaceBox.GROUPS_TOP + box.rows.size() * RaceBox.ROW
+		+ (58.0 if box.news_name else 10.0), "the height it had")
+
+
 func test_the_power_that_holds_the_wheel_is_the_target_and_the_card_keeps_its_size() -> void:
 	await _race("race_ride", 3500, RaceStates.holding)
 	var card := _layout().power

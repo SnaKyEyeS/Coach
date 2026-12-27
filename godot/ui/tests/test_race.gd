@@ -773,3 +773,39 @@ func test_a_rider_s_attacks_wrap_inside_the_attacks_column() -> void:
 		var first := _by_key("chip six0").get_global_rect()
 		equal(_by_key("rename " + str(rider.id)).get_global_rect().get_center().y, first.get_center().y,
 			"the name is level with the first line at %s" % window)
+
+
+func test_the_neutral_start_is_chosen_from_the_core_s_offers() -> void:
+	await _page(Vector2i(1440, 900), func() -> void: RaceStates.can_start(_replay))
+	var roll_out: Dictionary = RaceStates.setup(_replay).roll_out
+	var list := _by_key("roll_out") as OptionButton
+	check(list != null and not list.disabled, "a list")
+	if list == null:
+		return
+	var labels := range(list.item_count).map(func(i: int) -> String: return list.get_item_text(i))
+	equal(labels, roll_out.lengths.map(func(o: Dictionary) -> String: return o.label), "the core's choices")
+	equal(list.get_item_text(list.selected), roll_out.length_text, "the chosen one")
+	equal(list.tooltip_text, roll_out.about_text, "what the core says of it")
+	check(_find("Neutral start about") == null, "no line of it on a road that holds it")
+	for i in list.item_count:
+		list.item_selected.emit(i)
+	await _stage.frames(5)
+	equal(_sent("set_race_roll_out").map(func(c: Dictionary) -> int: return int(c.metres)), [0, 250, 1000, 2000],
+		"its metres sent, none for the chosen one")
+
+
+func test_a_road_that_cannot_hold_the_neutral_start_before_it_says_what_it_does() -> void:
+	var words := "The first 500 m of this road, easy and behind a lead car. The race is the 2.1 km after them."
+	await _page(Vector2i(1440, 900), func() -> void:
+		RaceStates.one_way(_replay)
+		RaceStates.edit(_replay, func(race: Dictionary) -> void:
+			race.roll_out.merge({"start_m": 500.0, "about_text": words}, true)))
+	var line := _find("Neutral start about") as Label
+	check(line != null and line.text == words, "the core's line")
+	# Too short a road: none, although one is chosen.
+	words = "This road is too short for one: the race begins from a standstill."
+	await _page(Vector2i(1440, 900), func() -> void:
+		RaceStates.edit(_replay, func(race: Dictionary) -> void:
+			race.roll_out.merge({"start_m": 0.0, "length_m": 0.0, "length_text": "None", "about_text": words}, true)))
+	line = _find("Neutral start about") as Label
+	check(line != null and line.text == words, "said too")

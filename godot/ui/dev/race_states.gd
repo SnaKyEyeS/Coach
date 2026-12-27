@@ -275,6 +275,26 @@ static func lined_up(replay: ReplayCore) -> void:
 			"place_m": 9.0, "groups": mine}, true))
 
 
+## The recorded ride of a race while the field rolls out, `left_m` before the
+## start: no groups, no gaps, nothing that has happened. With `waits`, everybody
+## stands behind the car for him. The words are those a real core says.
+static func rolling_out(replay: ReplayCore, left_m := 320, waits := false) -> void:
+	edit_live(replay, func(live: Dictionary) -> void:
+		var words := "%d m" % left_m
+		live.race.merge({"roll_out": {"left_m": float(left_m), "left_text": words, "waits": waits,
+				"text": "Neutral · the field waits for you" if waits else "Neutral · %s to the start" % words},
+			"flag": null, "lap_text": "Neutral · " + words, "groups": [], "change": null, "news": null,
+			"standing_number_text": str(int(live.race.rider_count)), "standing_word_text": "riders",
+			"left_text": "5.0 km to go", "left_number_text": "5.0", "left_word_text": "km to go"}, true))
+
+
+## The recorded ride of a race just after the flag, which is `age_s` seconds old.
+static func flag_dropped(replay: ReplayCore, age_s := 1.0) -> void:
+	edit_live(replay, func(live: Dictionary) -> void:
+		live.race.merge({"roll_out": null, "flag": {"text": "Racing", "age_s": age_s}, "change": null,
+			"news": null}, true))
+
+
 ## The saved race with `bots` riders beside him: further ones stand before the
 ## last line, a second apart.
 static func saved_riders(replay: ReplayCore, bots: int) -> void:
