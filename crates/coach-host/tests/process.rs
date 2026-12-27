@@ -277,6 +277,25 @@ async fn a_host_of_another_build_gives_way_unless_it_has_a_ride() {
     wait_for_end(&next).await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn replacing_a_host_of_another_build_is_said() {
+    let bench = Bench::new();
+    let old = bench.host().await;
+    pretend_another_build(&bench);
+    let started = bench.run(&["start", "--sim", "--grace", "5"]);
+    assert!(started.status.success());
+    let said = String::from_utf8(started.stderr).unwrap();
+    let expected = format!("another build (process {}", old.pid);
+    assert!(said.contains(&expected), "{said}");
+    wait_for_end(&old).await;
+    let next = find(&bench.runtime, &bench.data).await.unwrap();
+    // Its own build is not announced.
+    let again = bench.run(&["start", "--sim", "--grace", "5"]);
+    assert_eq!(String::from_utf8(again.stderr).unwrap(), "");
+    kill_process(pid(&next), Signal::TERM).unwrap();
+    wait_for_end(&next).await;
+}
+
 /// The address file of a host from before builds had names.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_that_does_not_name_its_build_gives_way() {
