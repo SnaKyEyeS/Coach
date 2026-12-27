@@ -58,7 +58,10 @@ pub struct RideRace {
     pub laps: u32,
     /// From the beginning of the course to the finish, every lap counted.
     pub length_m: f64,
-    /// That in words: "28.8 km".
+    /// Where the race begins, counted the same way: 0, but after a neutral roll-out on a road that
+    /// is no loop.
+    pub start_m: f64,
+    /// How long the race is, in words: "28.8 km".
     pub length_text: String,
     /// How far it is.
     pub stage: RaceStageWord,
@@ -78,7 +81,7 @@ pub struct RideRace {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RaceStageWord {
-    /// The rider has not crossed the line. Before the start, too.
+    /// The rider has not crossed the line. Before the start, too, and while the field rolls out.
     Racing,
     /// He is over the line, and others are not.
     Finished,
@@ -109,7 +112,8 @@ pub struct Racer {
 pub struct RaceNews {
     /// Which, counted from 0 in the order of time.
     pub number: u32,
-    /// When, in riding time.
+    /// When, in the time of the race: of riding since its start, which is the flag after a neutral
+    /// roll-out.
     pub at: Span,
     /// Who.
     pub rider_id: String,
@@ -197,7 +201,7 @@ pub struct FieldRider {
     pub rank: u32,
     /// How far the road is clear between his bicycle and the rider's, ahead or behind, in
     /// metres. None of the rider, of who is alongside him, and of anybody once the rider is
-    /// home.
+    /// home, and while it is neutral.
     pub gap_m: Option<f64>,
     /// That in words: "46 m".
     pub gap_text: Option<String>,
@@ -208,7 +212,13 @@ pub struct FieldRider {
 pub struct LiveRace {
     /// How far it is.
     pub stage: RaceStageWord,
-    /// His place.
+    /// The neutral roll-out before it, while the field is behind the lead car; none from the flag
+    /// on, and in a race without one.
+    pub roll_out: Option<LiveRollOut>,
+    /// The flag has dropped: for 10 s of riding from then on. Never in a race without a roll-out.
+    pub flag: Option<LiveFlag>,
+    /// His place. Before the start and while it is neutral it is only where he is among the others,
+    /// and counts for nothing: what a screen shows then is `standing_number_text`.
     pub rank: u32,
     /// That in words: "7th".
     pub rank_text: String,
@@ -216,22 +226,24 @@ pub struct LiveRace {
     pub rider_count: u32,
     /// That in words: "of 12".
     pub rider_count_text: String,
-    /// What a screen shows large for where he stands: his place, "7th"; before the start,
-    /// when nobody has one, how many there are, "12".
+    /// What a screen shows large for where he stands: his place, "7th"; before the start and while
+    /// it is neutral, when nobody has one, how many there are, "12".
     pub standing_number_text: String,
-    /// The words after it: "of 12"; before the start "riders".
+    /// The words after it: "of 12"; without a place "riders".
     pub standing_word_text: String,
     /// How he came to the place he has: none before the first change, and while he has not
     /// held it for two seconds.
     pub change: Option<RankChange>,
     /// The lap he is in, from 1; the last one also after the finish.
     pub lap: u32,
-    /// That in words: "Lap 2 of 3"; "Start to finish" if there is one only.
+    /// That in words: "Lap 2 of 3"; "Start to finish" if there is one only; "Neutral · 320 m" while
+    /// none has begun.
     pub lap_text: String,
     /// Where he is on the course, every lap counted: what profile, map and graph go by. The
-    /// distance ridden is another number, for the riders line up along the road.
+    /// distance ridden is another number, for the riders line up along the road. While he rolls out
+    /// before the line of a loop it is below 0: the end of the lap before.
     pub place_m: f64,
-    /// How far he has to go.
+    /// How far he has to go, in the race: while it is neutral, from its start.
     pub left_m: f64,
     /// That in words: "14.2 km to go".
     pub left_text: String,
@@ -254,7 +266,8 @@ pub struct LiveRace {
     /// Who is to be named where the riders are drawn: the wheel he has ahead, then who is
     /// attacking. Nobody once he is home.
     pub name_tags: Vec<NameTag>,
-    /// The groups on the road, the foremost first. Who is home is in none.
+    /// The groups on the road, the foremost first. Who is home is in none. There are none while it
+    /// is neutral: no gap counts.
     pub groups: Vec<LiveGroup>,
     /// What happened last, for as long as it is news: 10 s of riding.
     pub news: Option<LiveNews>,
@@ -262,6 +275,29 @@ pub struct LiveRace {
     pub result: Option<RaceResultLine>,
     /// What to say then: "Finished. Ride on as long as you like."
     pub finish_text: Option<String>,
+}
+
+/// The neutral roll-out: the field rides behind a lead car up to kilometre zero, where the flag
+/// drops.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiveRollOut {
+    /// How far the first of the field still have to go to kilometre zero.
+    pub left_m: f64,
+    /// That in words, in steps of ten metres: "320 m".
+    pub left_text: String,
+    /// Whether everybody stands and waits for the rider.
+    pub waits: bool,
+    /// What a banner says: "Neutral · 320 m to the start", "Neutral · the field waits for you".
+    pub text: String,
+}
+
+/// The start of a race after a roll-out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiveFlag {
+    /// It in a word: "Racing".
+    pub text: String,
+    /// How long ago it was, in seconds of riding.
+    pub age_s: f64,
 }
 
 /// A change of place.
@@ -605,6 +641,11 @@ fn left_parts(metres: f64) -> (String, String) {
     (figure.to_owned(), format!("{unit} to go"))
 }
 
+/// What is left of a roll-out, in steps of ten metres: it is 0 only when the flag drops.
+fn neutral_text(metres: f64) -> String {
+    road_length((metres / 10.0).ceil() * 10.0)
+}
+
 /// "7th of 12"; "Not finished".
 pub(crate) fn placing_text(race: &RaceFacts) -> String {
     if race.is_finished {
@@ -624,9 +665,12 @@ pub(crate) fn race_text(race: &RaceFacts) -> String {
 }
 
 /// Everything there is to know of a race that is over, from its journal.
+///
+/// `start_m` is where it began on the course.
 pub(crate) fn as_ridden(
     race: &ResolvedRace,
     laps: u32,
+    start_m: f64,
     ridden: &coach_record::RiddenRace,
 ) -> RideRace {
     let racers = Racers::of(race);
@@ -637,7 +681,8 @@ pub(crate) fn as_ridden(
     RideRace {
         laps,
         length_m: race.finish_m,
-        length_text: road_length(race.finish_m),
+        start_m,
+        length_text: road_length(race.finish_m - start_m),
         stage: RaceStageWord::Over,
         riding_count: racers.count().saturating_sub(home.count() as u32),
         riding_count_text: None,
@@ -686,7 +731,8 @@ impl Teller {
         Some(RideRace {
             laps: race.laps,
             length_m: race.length.0,
-            length_text: road_length(race.length.0),
+            start_m: race.start.0,
+            length_text: road_length(race.length.0 - race.start.0),
             stage: stage_word(race.stage),
             riders: self.racers.0.clone(),
             events: self.racers.latest(&events),
@@ -720,8 +766,11 @@ impl Teller {
 
     pub(super) fn live(&mut self, ride: &RideSnapshot, race: &RaceStatus) -> LiveRace {
         let now = ride.elapsed;
-        // On the grid nobody has gained or lost anything.
-        if ride.state != RideState::Ready {
+        // The time of the race: what has happened in it is told by that.
+        let raced = now.saturating_sub(race.began.unwrap_or(now));
+        // On the grid nobody has a place, nor behind the lead car: nobody gains or loses one.
+        let has_places = ride.state != RideState::Ready && race.roll_out.is_none();
+        if has_places {
             self.note_rank(race.rank, now);
         }
         // Beside a place that he does not hold yet it would be the change to another one.
@@ -765,17 +814,38 @@ impl Teller {
             Some(_) => Vec::new(),
             None => self
                 .racers
-                .name_tags(wheel.as_ref(), &race.events, now.as_secs_f64()),
+                .name_tags(wheel.as_ref(), &race.events, raced.as_secs_f64()),
         };
-        // On the grid nobody has a place yet: the field is counted in its stead.
-        let (standing_number_text, standing_word_text) = if ride.state == RideState::Ready {
-            (count.to_string(), "riders".to_owned())
-        } else {
+        // Without a place the field is counted in its stead.
+        let (standing_number_text, standing_word_text) = if has_places {
             (ordinal(race.rank), format!("of {count}"))
+        } else {
+            (count.to_string(), "riders".to_owned())
         };
+        let roll_out = race.roll_out.as_ref().map(|car| {
+            let left_text = neutral_text(car.left_m);
+            let waits = car.waits && ride.state == RideState::Riding;
+            LiveRollOut {
+                left_m: car.left_m,
+                text: if waits {
+                    "Neutral · the field waits for you".to_owned()
+                } else {
+                    format!("Neutral · {left_text} to the start")
+                },
+                left_text,
+                waits,
+            }
+        });
+        let is_new = raced.as_secs_f64() < NEWS_TOLD_S;
+        // Without a roll-out it began with the ride, and there was no flag.
+        let flag = race.began.filter(|began| !began.is_zero() && is_new);
         let (left_number_text, left_word_text) = left_parts(race.left.0);
         LiveRace {
             stage: stage_word(race.stage),
+            flag: flag.map(|_| LiveFlag {
+                text: "Racing".to_owned(),
+                age_s: raced.as_secs_f64(),
+            }),
             rank: race.rank as u32,
             rank_text: ordinal(race.rank),
             rider_count: count,
@@ -794,10 +864,12 @@ impl Teller {
                 age_s: age(since),
             }),
             lap: race.lap,
-            lap_text: match race.laps {
-                1 => "Start to finish".to_owned(),
-                laps => format!("Lap {} of {laps}", race.lap),
+            lap_text: match (&roll_out, race.laps) {
+                (Some(car), _) => format!("Neutral · {}", car.left_text),
+                (None, 1) => "Start to finish".to_owned(),
+                (None, laps) => format!("Lap {} of {laps}", race.lap),
             },
+            roll_out,
             place_m: race.place.0,
             left_m: race.left.0,
             left_text: format!("{left_number_text} {left_word_text}"),
@@ -824,10 +896,11 @@ impl Teller {
                 .groups
                 .iter()
                 .enumerate()
+                .filter(|_| race.roll_out.is_none())
                 .map(|(index, group)| self.group(race, index, group))
                 .collect(),
             news: race.events.last().and_then(|event: &Event| {
-                let age_s = (now.as_secs_f64() - event.time_s).max(0.0);
+                let age_s = (raced.as_secs_f64() - event.time_s).max(0.0);
                 if age_s >= NEWS_TOLD_S {
                     return None;
                 }
@@ -894,7 +967,8 @@ impl Teller {
             (gap > 0.0).then_some(gap)
         };
         // Once he is home nobody is told of by how far he is: the others are left to ride.
-        let is_racing = race.stage == RaceStage::Racing;
+        // Nor while it is neutral, when no gap counts.
+        let is_racing = race.stage == RaceStage::Racing && race.roll_out.is_none();
         let riders = race.riders.iter().map(|rider| {
             let gap_m = (is_racing && !is_me(&rider.ranked))
                 .then(|| clear_m(rider.place.along_m))
@@ -952,6 +1026,7 @@ mod tests {
             seed: 1,
             finish_m: 6000.0,
             road_width_m: 6.0,
+            roll_out: None,
             bots: vec![bot("Anna"), bot("Ben"), bot("Carl")],
         }
     }
@@ -959,6 +1034,9 @@ mod tests {
     fn status() -> RaceStatus {
         RaceStatus {
             stage: RaceStage::Racing,
+            roll_out: None,
+            began: Some(Duration::ZERO),
+            start: Metres(0.0),
             lap: 2,
             laps: 3,
             place: Metres(3000.0),
@@ -1633,5 +1711,81 @@ mod tests {
         assert_eq!(race_text(&facts(false)), "Race, not finished");
         assert_eq!(placing_text(&facts(true)), "7th of 12");
         assert_eq!(placing_text(&facts(false)), "Not finished");
+    }
+
+    /// Behind the lead car: no place, no gap, no group, and how far it is. From the flag on the time
+    /// of the race counts, and for ten seconds a screen can say so.
+    #[test]
+    fn a_roll_out_is_told_until_the_flag_drops() {
+        use coach_core::race::race::RollOutView;
+        let behind = |left_m, waits| RaceStatus {
+            roll_out: Some(RollOutView { left_m, waits }),
+            began: None,
+            rank: 2,
+            groups: vec![RaceGroup {
+                ahead_s: 0.0,
+                size: 4,
+                has_me: true,
+                place: Metres(-100.0),
+            }],
+            ..status()
+        };
+        let mut teller = Teller::new(&race());
+        let texts = |teller: &mut Teller, left_m, waits| {
+            let told = teller.live(&at(30), &behind(left_m, waits));
+            let car = told
+                .roll_out
+                .clone()
+                .map(|car| (car.text, car.left_text, car.waits));
+            assert_eq!((told.flag, told.change, told.groups.len()), (None, None, 0));
+            assert_eq!(
+                told.standing_number_text + " " + &told.standing_word_text,
+                "4 riders"
+            );
+            (car, told.lap_text)
+        };
+        let told = |text: &str, left: &str, waits| {
+            let car = Some((text.to_owned(), left.to_owned(), waits));
+            (car, format!("Neutral · {left}"))
+        };
+        for (left_m, text, left) in [
+            (1240.0, "Neutral · 1.2 km to the start", "1.2 km"),
+            (500.0, "Neutral · 500 m to the start", "500 m"),
+            (313.2, "Neutral · 320 m to the start", "320 m"),
+            (0.3, "Neutral · 10 m to the start", "10 m"),
+        ] {
+            assert_eq!(texts(&mut teller, left_m, false), told(text, left, false));
+        }
+        let waits = "Neutral · the field waits for you";
+        assert_eq!(texts(&mut teller, 420.0, true), told(waits, "420 m", true));
+
+        // The flag dropped after 70 s of the ride, and Anna attacks 3 s into the race.
+        let attack = Event {
+            time_s: 3.0,
+            distance_m: 40.0,
+            rider: RiderId::Bot(0),
+            kind: EventKind::Attack,
+        };
+        let racing = RaceStatus {
+            began: Some(Duration::from_secs(70)),
+            rank: 3,
+            events: vec![attack].into(),
+            ..status()
+        };
+        let told = teller.live(&at(75), &racing);
+        assert_eq!(told.roll_out, None);
+        let flag = told.flag.map(|flag| (flag.text, flag.age_s));
+        assert_eq!(flag, Some(("Racing".to_owned(), 5.0)));
+        assert_eq!(told.standing_number_text, "3rd");
+        // He had none before, so this is no change.
+        assert_eq!(told.change, None);
+        assert_eq!(told.news.map(|news| news.age_s), Some(2.0));
+        assert_eq!(told.name_tags.len(), 1);
+        assert_eq!(teller.live(&at(80), &racing).flag, None);
+        assert_eq!(teller.live(&at(5), &status()).flag, None);
+        let news = teller
+            .news(&racing)
+            .map(|race| race.events[0].at.text.clone());
+        assert_eq!(news.as_deref(), Some("0:03"));
     }
 }

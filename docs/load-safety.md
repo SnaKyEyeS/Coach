@@ -219,6 +219,18 @@ Each with its figure in the table `WIDER` of the matrix.
   way). The reviewer's advice stands beside it: ride hills alone first; and on a trainer
   nobody has tried, no race on hills until it is known that it tells its speed.
 
+- **The neutral roll-out before a race** (26.12, simulated only, its independent review is still to
+  come). The field rolls behind a lead car; the rider is held behind it by his simulated bicycle
+  alone, as on a wheel. The trainer is told the gradient where he is and the shelter there, and
+  neither knows of the car or of the flag: the same shelters on an empty road give the very same
+  orders (`race/load/neutral.rs`). On the level, with flywheels of 5 to 62 kg and a speed that is
+  true, a second late or not told, the largest order of the first 90 s is what it is in a standing
+  start (41 to 61 W with it, 39 to 61 without), and five seconds into the race the load is 2 to 4 %
+  off the road's with 50 teeth on 14 (3 to 68 % without), for the gear has been learned by then
+  (`tests/rides/neutral.rs`). With 34 teeth and no told speed it is still some 25 % off. Who gives twice what the field takes leaves his wheel one to two
+  seconds after the flag and meets the wind beside the bunch: up to 59 W in one order, under the
+  bound, as whenever a wheel is left.
+
 ## Never checked on real hardware
 
 - Any trainer but a KICKR Core 2 with a Zwift Cog. On that one, only the first version of

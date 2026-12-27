@@ -315,6 +315,10 @@ pub enum Command {
     SetRaceBots {
         count: u32,
     },
+    /// The neutral metres before it: one of those that are offered, 0 for none.
+    SetRaceRollOut {
+        metres: u32,
+    },
     ChooseRaceLevel {
         level: FieldLevel,
     },
@@ -679,6 +683,7 @@ impl App {
             C::OverrideRide { overrides } => self.answer(self.override_ride(overrides), done),
             C::SetRaceLaps { laps } => self.answer(self.set_race_laps(laps), done),
             C::SetRaceBots { count } => self.answer(self.set_race_bots(count), done),
+            C::SetRaceRollOut { metres } => self.answer(self.set_race_roll_out(metres), done),
             C::ChooseRaceLevel { level } => self.answer(self.choose_race_level(level), done),
             C::ChooseRaceTemper { temper } => self.answer(self.choose_race_temper(temper), done),
             C::ShuffleRace => self.answer(self.shuffle_race(), done),

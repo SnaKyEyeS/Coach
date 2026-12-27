@@ -134,6 +134,7 @@ pub fn race(bots: Vec<BotPlan>, course: &Course, seed: u32) -> Result<Race, Fail
         name: "Test".to_owned(),
         seed,
         laps: 1,
+        neutral_m: 0,
         bots,
         groups: Vec::new(),
     };

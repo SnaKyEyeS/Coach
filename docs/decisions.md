@@ -350,3 +350,24 @@ Append here: date, author, decision, why.
   where nothing stated gives 417). The core keeps the command. Before the setting is shown:
   the review's cures A and B, a decision on clipping in, and a third review
   (`load-safety.md`, "Open").
+- 26.12, owner: a race begins with a neutral stretch, as on the road: the field rides together
+  at an easy pace behind a lead car, nobody attacks, nobody passes the car, nobody is dropped.
+  At kilometre zero the flag drops, and distance, time, places and gaps count from there. Its
+  length is a setting of the Race page, 500 m at first; 0 is none, and the race is as it was.
+- 26.12, engineering, simulated only and not yet reviewed under the load rule: the roll-out is a
+  phase of the race (`race/roll_out.rs`), not a rule in each bot.
+  - The pace of the car is that of the rider's own bicycle at half his FTP in the shelter of a
+    bunch, from the standstill and uphill too, from 7 to 35 km/h. The car sets off when he does,
+    waits where a gap opens in the field, and stops where he stops.
+  - He cannot pass it because his bicycle on the road is held, as it is on a wheel. The trainer
+    is told a gradient and a shelter and no speed, so it hears nothing of the car nor of the flag:
+    the orders are those of an empty road with the same shelters (a test). What it gives up: held
+    there, his speed on the road is lower than his power would make it, as behind any wheel.
+  - Nobody passes a wheel before the flag. Who gives far more than the field takes leaves it one
+    to two seconds after the flag, and has the wind of any wheel that is left.
+  - The start of a race stays what it was, counted from the flag: an easy first tempo, and no
+    attack of anybody's own accord in the first minute. That tempo is about what the front gives
+    behind the car, so nobody jumps at the flag.
+  - On a loop the metres lie before the line and the race is the same; on any other road they are
+    its first ones, at most a quarter, and the race is what remains.
+  - Approximations: the car is a line that nobody crosses, gives no shelter and is not drawn.

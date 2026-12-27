@@ -6,6 +6,7 @@ use super::lane::{Lane, NARROWEST_M};
 use super::laps::Laps;
 use super::plan::{Attack, BotPlan, GroupPlan, Level, Order, RacePlan, Spread, Style};
 use super::road::line_up_m;
+use super::roll_out::EASY;
 use crate::course::{AfterTheEnd, Course};
 use crate::problem::{Problems, Report, Validate};
 use crate::units::Watts;
@@ -20,8 +21,21 @@ pub struct ResolvedRace {
     pub finish_m: f64,
     /// The width of its road, in metres.
     pub road_width_m: f64,
+    /// The neutral metres before it; none if it begins from the standstill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roll_out: Option<ResolvedRollOut>,
     /// Who takes part besides the rider: those named one by one, then the groups.
     pub bots: Vec<ResolvedBot>,
+}
+
+/// The neutral roll-out in plain numbers: the field behind a lead car.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolvedRollOut {
+    /// How long it is, in metres.
+    pub length_m: f64,
+    /// The power that the pace is made for: easy for the rider, in the bunch.
+    pub power_w: f64,
 }
 
 /// A bot in plain numbers.
@@ -82,7 +96,7 @@ impl RacePlan {
                 self.laps
             ),
         );
-        let laps = Laps::new(course, self.laps);
+        let laps = Laps::after_a_roll_out(course, self.laps, self.neutral_m);
         let finish_m = laps.finish_m();
         let bots_in_all = self
             .groups
@@ -123,6 +137,10 @@ impl RacePlan {
             seed: self.seed,
             finish_m,
             road_width_m,
+            roll_out: (laps.neutral_m() > 0.0).then(|| ResolvedRollOut {
+                length_m: laps.neutral_m(),
+                power_w: EASY * rider.ftp_w,
+            }),
             bots,
         })
     }
@@ -248,6 +266,7 @@ mod tests {
             name: "Test".to_owned(),
             seed: 7,
             laps,
+            neutral_m: 0,
             bots,
             groups,
         }

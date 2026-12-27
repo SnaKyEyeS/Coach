@@ -33,8 +33,10 @@ async fn ready(bots: u32) -> Bench {
     bench
 }
 
+/// Without a neutral roll-out: the race begins from the standstill.
 async fn prepare(app: &App, bots: u32) {
     send(app, json!({"choose": {"ride": "race"}})).await;
+    send(app, json!({"set_race_roll_out": {"metres": 0}})).await;
     send(app, json!({"set_race_laps": {"laps": 1}})).await;
     send(app, json!({"set_race_bots": {"count": bots}})).await;
 }
@@ -891,4 +893,125 @@ async fn a_race_is_ridden_on_the_width_of_its_road() {
             "{problems:?}"
         );
     }
+}
+
+/// The same race with its neutral roll-out: from the grid behind the car to the flag, and what is
+/// left of it in the calendar.
+#[tokio::test(start_paused = true)]
+async fn a_race_rolls_out_behind_a_lead_car() {
+    let bench = ready(5).await;
+    let app = &bench.app;
+    send(app, json!({"set_race_roll_out": {"metres": 1000}})).await;
+    bench.sim.set_cadence(0.0);
+    send(app, json!("start_ride")).await;
+    let grid = my_race(app);
+    let car = grid.roll_out.clone().unwrap();
+    assert_eq!(
+        (&*car.text, car.left_m, car.waits),
+        ("Neutral · 1.0 km to the start", 1000.0, false)
+    );
+    assert_eq!(
+        live(app).standstill.unwrap().text,
+        "Start pedalling. The field rolls out behind the lead car with your first strokes, and the \
+         race starts after 1.0 km."
+    );
+    assert!(
+        (-1000.0..-980.0).contains(&grid.place_m),
+        "{}",
+        grid.place_m
+    );
+    assert!((grid.left_m - 4990.0).abs() < 12.0, "{}", grid.left_m);
+    assert_eq!(race(app).start_m, 0.0);
+
+    // Under way: nobody has a place or a gap, and nothing happens.
+    bench.sim.set_cadence(88.0);
+    bench.ride_for(Duration::from_secs(40)).await;
+    let (ride, now) = (live(app), my_race(app));
+    let car = now.roll_out.clone().unwrap();
+    assert!((600.0..950.0).contains(&car.left_m), "{}", car.left_m);
+    assert_eq!(
+        car.text,
+        format!("Neutral · {} to the start", car.left_text)
+    );
+    assert_eq!(now.lap_text, format!("Neutral · {}", car.left_text));
+    assert_eq!(now.stage, RaceStageWord::Racing);
+    assert_eq!(
+        (&*now.standing_number_text, &*now.standing_word_text),
+        ("6", "riders")
+    );
+    assert_eq!((now.change, now.news, now.flag), (None, None, None));
+    assert!(now.groups.is_empty());
+    let field = app.race_field().latest();
+    assert!(field.riders.iter().all(|rider| rider.gap_text.is_none()));
+    assert!(field.riders.iter().all(|rider| rider.speed_mps > 3.0));
+    // Before the line he is on the last metres of the lap before.
+    let road = ride.road.unwrap();
+    assert!((road.lap_distance_m - now.place_m).abs() < 1.0 && now.place_m < 0.0);
+    assert_eq!(road.lap_text.as_deref(), Some("before the start"));
+    assert_eq!(road.lap_distance_word_text, "before the start");
+    assert!((0.8..0.9).contains(&road.position), "{}", road.position);
+    let graph = ride.graph.unwrap();
+    assert!((graph.from..graph.to).contains(&now.place_m), "{graph:?}");
+
+    // He stops: all wait for him, for a minute and longer, and the clock of the ride goes on.
+    bench.sim.set_cadence(0.0);
+    let waiting = until(app, |race| {
+        race.roll_out.as_ref().is_some_and(|car| car.waits)
+    })
+    .await;
+    let text = waiting.roll_out.unwrap().text;
+    assert_eq!(text, "Neutral · the field waits for you");
+    let before = live(app).elapsed.s;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert!(live(app).elapsed.s > before + 55.0);
+    assert!(
+        app.race_field()
+            .latest()
+            .riders
+            .iter()
+            .all(|rider| rider.speed_mps < 0.1)
+    );
+    bench.sim.set_cadence(88.0);
+
+    // The flag.
+    let racing = until(app, |race| race.flag.is_some()).await;
+    assert_eq!(
+        (racing.flag.unwrap().text, racing.roll_out),
+        ("Racing".to_owned(), None)
+    );
+    let began = live(app).elapsed.s;
+    let home = until(app, |race| race.result.is_some()).await;
+    let time = home.result.clone().unwrap().time.unwrap().s;
+    let ridden = live(app).elapsed.s;
+    // The time of the race is that from the flag on; the ride has all of it.
+    assert!(
+        (ridden - began - time).abs() < 3.0,
+        "{ridden} {began} {time}"
+    );
+    let distance = live(app).distance_m.unwrap();
+    assert!((5990.0..6050.0).contains(&distance), "{distance}");
+    assert!(
+        race(app)
+            .events
+            .iter()
+            .all(|news| news.at.s <= time + 200.0)
+    );
+    app.act(RideAction::Save);
+    bench.end().await;
+    let review = area(app, "ride_review")["ride"].clone();
+    let raced = &review["race"];
+    assert_eq!(
+        raced["about_text"],
+        format!("Race, {} of 6", home.rank_text)
+    );
+    assert_eq!(
+        raced["setup_text"],
+        "5 riders at 90 to 105 % of your FTP · 5.0 km · 1.0 km neutral before it"
+    );
+    let lines = raced["race"]["result"].as_array().unwrap();
+    let mine = lines.iter().find(|line| line["is_me"] == true).unwrap();
+    assert_eq!(mine["time"]["s"], json!(time));
+    let figure = review["figures"]["distance_m"].as_f64().unwrap();
+    assert!(figure > 5950.0, "{figure}");
+    app.close().await;
 }

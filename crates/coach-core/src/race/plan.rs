@@ -32,6 +32,7 @@
 //! | `name` | Required |
 //! | `seed` | Required: the same race with the same seed has the same bots do the same |
 //! | `laps` | Of a course that repeats; 1 if left out |
+//! | `neutral_m` | Metres that the field rolls out behind a lead car before the race begins; none if left out |
 //! | `bots`, `groups` | Bots one by one, and several alike. 1 to 20 in all |
 //! | `level` | The bot's FTP: `w_per_kg` of its own mass, or `percent_rider_ftp`, so many percent of the watts of the rider's. In a group `from` the weakest `to` the strongest, spread evenly |
 //! | `mass_kg` | Body mass; that of the rider if left out |
@@ -47,6 +48,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use super::roll_out::LONGEST_M;
 use crate::problem::{Problems, Report, Validate};
 
 /// Most bots in one race.
@@ -81,6 +83,9 @@ pub struct RacePlan {
     /// How often the course is ridden.
     #[serde(default = "one")]
     pub laps: u32,
+    /// How many metres the field rolls out behind a lead car before the race begins.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub neutral_m: u32,
     /// Bots one by one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bots: Vec<BotPlan>,
@@ -91,6 +96,11 @@ pub struct RacePlan {
 
 fn one() -> u32 {
     1
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks so")]
+fn is_none(metres: &u32) -> bool {
+    *metres == 0
 }
 
 /// One bot.
@@ -325,6 +335,7 @@ impl Validate for RacePlan {
     fn check(&self, report: &mut Report) {
         report.title("name", &self.name, LONGEST_NAME);
         report.within("laps", self.laps.into(), 1.0, MOST_LAPS.into());
+        report.within("neutral_m", self.neutral_m.into(), 0.0, LONGEST_M);
 
         let in_groups: u64 = self.groups.iter().map(|group| u64::from(group.count)).sum();
         let count = in_groups + self.bots.len() as u64;
@@ -424,7 +435,7 @@ mod tests {
                 {"name": "Ben", "level": {"percent_rider_ftp": 100}, "style": "steady"}
             ]}"#,
         )?;
-        assert_eq!(read.laps, 1);
+        assert_eq!((read.laps, read.neutral_m), (1, 0));
         assert_eq!((read.bots[0].mass_kg, read.bots[0].orders.len()), (None, 0));
         Ok(())
     }

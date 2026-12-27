@@ -373,6 +373,8 @@ async fn a_race_goes_on_after_its_host_was_killed() {
         },
         Command::SetRaceLaps { laps: 1 },
         Command::SetRaceBots { count: 6 },
+        // In real time nobody waits for a roll-out.
+        Command::SetRaceRollOut { metres: 0 },
     ] {
         client.send(command).await.unwrap();
     }

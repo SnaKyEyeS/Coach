@@ -156,7 +156,8 @@ impl Course {
     }
 
     /// The lap this distance is in, from 0, and how far into it: 0 and the distance
-    /// itself, at most the length, on a course that does not repeat.
+    /// itself, at most the length, on a course that does not repeat. Before the start
+    /// it is 0 and the distance, which is below 0.
     #[must_use]
     pub fn lap_at(&self, distance: Metres) -> (u32, Metres) {
         let length = self.length().0;
@@ -229,8 +230,9 @@ impl Course {
         climbs::steepest(self)
     }
 
-    /// Altitude at a distance. Before the start, and past the end of a course that
-    /// does not repeat, that of the nearest end.
+    /// Altitude at a distance. Past the end of a course that does not repeat it is that of the
+    /// end, and before the start that of the start; but before the start of a loop is the end of
+    /// the lap before.
     #[must_use]
     pub fn altitude_at(&self, distance: Metres) -> Metres {
         let (from, to, share) = self.locate(distance);
@@ -258,7 +260,7 @@ impl Course {
     pub fn gradient_at(&self, distance: Metres, smoothing: Metres) -> GradePercent {
         let length = self.length().0;
         let half = smoothing.0.max(0.0) / 2.0;
-        let (_, here) = self.lap_at(distance);
+        let here = self.on_the_lap(distance);
         let (start, end) = match self.after {
             // Across the seam as anywhere else; at the start into the lap before.
             AfterTheEnd::Loop => (here.0 + length - half, here.0 + length + half),
@@ -289,9 +291,20 @@ impl Course {
         GradePercent(((rise / road).asin().tan() * 100.0) as f32)
     }
 
+    /// Where on a lap this distance is. Before the start of a loop is the end of the lap before;
+    /// before that of any other course there is nothing, and it is the distance itself.
+    #[must_use]
+    pub fn on_the_lap(&self, distance: Metres) -> Metres {
+        let length = self.length().0;
+        if self.after == AfterTheEnd::Loop && distance.0 < 0.0 {
+            return Metres(distance.0.rem_euclid(length).min(length));
+        }
+        self.lap_at(distance).1
+    }
+
     /// The points around a distance, and how far between them it is (0 to 1).
     fn locate(&self, distance: Metres) -> (&CoursePoint, &CoursePoint, f64) {
-        let (_, distance) = self.lap_at(distance);
+        let distance = self.on_the_lap(distance);
         let next = self
             .points
             .partition_point(|point| point.distance.0 <= distance.0)

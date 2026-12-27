@@ -9,7 +9,7 @@ use coach_core::physics::RidingParameters;
 use coach_core::race::events::{Event, EventKind};
 use coach_core::race::hold::Stance;
 use coach_core::race::plan::Style;
-use coach_core::race::resolve::{ResolvedAttack, ResolvedBot, ResolvedRace};
+use coach_core::race::resolve::{ResolvedAttack, ResolvedBot, ResolvedRace, ResolvedRollOut};
 use coach_core::race::result::{Ranked, RiderId};
 use coach_core::units::MetresPerSecond;
 use serde::{Deserialize, Serialize};
@@ -29,15 +29,28 @@ pub struct RaceRecord {
     /// had one, when all were ridden on 6 m.
     #[serde(default = "ordinary_road_m")]
     pub road_width_m: f64,
+    /// The neutral metres before the race. None if it began from the standstill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roll_out: Option<RollOutRecord>,
     /// To know the course by.
     pub course_digest: u64,
-    /// Where the person started, in metres from the beginning of the course. His place at any
-    /// time is this and the distance he has ridden.
+    /// Where the person started, in metres from the beginning of the course; below 0 before the
+    /// line of a loop, after which the race begins. His place at any time is this and the distance
+    /// he has ridden.
     pub start_m: f64,
     /// The person and his bicycle, as the simulation takes them.
     pub rider: BicycleRecord,
     /// The others.
     pub bots: Vec<RaceBotRecord>,
+}
+
+/// The neutral roll-out before a race, behind a lead car.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RollOutRecord {
+    /// How long it was.
+    pub length_m: f64,
+    /// The power that the pace was made for.
+    pub power_w: f64,
 }
 
 fn ordinary_road_m() -> f64 {
@@ -93,7 +106,7 @@ pub struct RaceAttackRecord {
 /// Something that happened in a race.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RaceEventRecord {
-    /// When, in seconds of riding since the start.
+    /// When, in seconds of riding since the start of the race: since the flag, after a roll-out.
     pub time_s: f64,
     /// Where the rider was, in metres from the beginning of the course.
     pub place_m: f64,
@@ -136,7 +149,11 @@ pub enum RaceEventKind {
 /// with it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RacePlaceRecord {
-    /// His place in the race.
+    /// Whether the race has not begun: the field rolls out behind the lead car. The first entry
+    /// without it is that of the race, and the times of a race count from there.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub is_neutral: bool,
+    /// His place in the race; before it his place on the road, which counts for nothing.
     pub rank: usize,
     /// The share of the air drag that the others save him.
     pub shelter: f64,
@@ -178,11 +195,22 @@ pub struct RaceRankRecord {
     pub rider: usize,
     /// His place, from 1.
     pub rank: usize,
-    /// His time in seconds of riding, if he has finished.
+    /// His time in seconds of riding since the start of the race, if he has finished.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_s: Option<f64>,
     /// Where he was at the end of the ride, in metres from the beginning of the course.
     pub place_m: f64,
+}
+
+impl RaceRecord {
+    /// Where the race itself began, in metres from the beginning of the course: 0, but after a
+    /// roll-out on a road that is no loop, whose first metres it was. On a loop the riders stood
+    /// before the line.
+    #[must_use]
+    pub fn began_at_m(&self) -> f64 {
+        let on_the_course = self.roll_out.filter(|_| self.start_m >= 0.0);
+        on_the_course.map_or(0.0, |roll_out| roll_out.length_m)
+    }
 }
 
 impl RaceEventRecord {
@@ -253,7 +281,20 @@ impl From<&RaceRecord> for ResolvedRace {
             seed: record.seed,
             finish_m: record.finish_m,
             road_width_m: record.road_width_m,
+            roll_out: record.roll_out.map(|record| ResolvedRollOut {
+                length_m: record.length_m,
+                power_w: record.power_w,
+            }),
             bots: bots.collect(),
+        }
+    }
+}
+
+impl From<ResolvedRollOut> for RollOutRecord {
+    fn from(roll_out: ResolvedRollOut) -> Self {
+        Self {
+            length_m: roll_out.length_m,
+            power_w: roll_out.power_w,
         }
     }
 }

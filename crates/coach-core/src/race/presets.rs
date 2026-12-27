@@ -220,7 +220,7 @@ impl Preset {
             .collect()
     }
 
-    /// A race against these [`riders`](Self::riders) over these laps.
+    /// A race against these [`riders`](Self::riders) over these laps, with their roll-out.
     ///
     /// On a course too short for anybody to attack, no attack is planned.
     #[must_use]
@@ -249,6 +249,7 @@ impl Preset {
             name: NAME.to_owned(),
             seed,
             laps: laps.count(),
+            neutral_m: laps.wanted_neutral_m(),
             bots,
             groups: Vec::new(),
         }

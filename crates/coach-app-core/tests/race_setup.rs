@@ -892,3 +892,98 @@ async fn what_cannot_be_is_said_in_words_and_changes_nothing() {
     );
     app.close().await;
 }
+
+/// The neutral metres before the race: chosen like the rest of it, kept with it, and what they are on
+/// each kind of road.
+#[tokio::test]
+async fn a_race_has_a_neutral_roll_out() {
+    let bench = ready().await;
+    let app = &bench.app;
+    let labels = |setup: &Value| -> Vec<String> {
+        let offers = setup["roll_out"]["lengths"].as_array().unwrap().iter();
+        let label = |offer: &Value| offer["label"].as_str().unwrap().to_owned();
+        offers.map(label).collect()
+    };
+    let setup = seen(app);
+    assert_eq!(labels(&setup), ["None", "250 m", "500 m", "1 km", "2 km"]);
+    assert_eq!(chosen(&setup["roll_out"]["lengths"]), ["500 m"]);
+    // On a loop it lies before the line, and nothing about the race is another.
+    let told = |setup: &Value| {
+        let roll_out = &setup["roll_out"];
+        let length_m = roll_out["length_m"].as_f64().unwrap().round();
+        let start_m = roll_out["start_m"].as_f64().unwrap().round();
+        let text = roll_out["length_text"].as_str().unwrap().to_owned();
+        (length_m, start_m, text)
+    };
+    assert_eq!(told(&setup), (500.0, 0.0, "500 m".to_owned()));
+    let about = "Easy and behind a lead car, up to the line. Then the race begins, on the move.";
+    assert_eq!(setup["roll_out"]["about_text"], about);
+    let with = timed(app).await;
+    press(app, &offer(&setup["roll_out"]["lengths"], "None")).await;
+    let without = seen(app);
+    assert_eq!(told(&without), (0.0, 0.0, "None".to_owned()));
+    let about = "The race begins from a standstill.";
+    assert_eq!(without["roll_out"]["about_text"], about);
+    for same in ["bots", "marks", "length_m", "is_customized", "attack_count"] {
+        assert_eq!(setup[same], without[same], "{same}");
+    }
+    // Its time is that from the flag on.
+    let standing = timed(app).await;
+    let later = standing.duration.unwrap().s - with.duration.unwrap().s;
+    assert!((-60.0..=60.0).contains(&later), "{later}");
+
+    // An imported route is ridden once: its first metres are the roll-out.
+    send(app, json!({"set_race_roll_out": {"metres": 500}})).await;
+    let path = bench.root.path().join("up.gpx");
+    std::fs::write(&path, GPX).unwrap();
+    send(app, json!({"import_file": {"path": path}})).await;
+    let id = app.library().latest().courses[0].id.to_string();
+    go_to(app, Value::Null, &id).await;
+    let once = seen(app);
+    assert_eq!(told(&once), (500.0, 500.0, "500 m".to_owned()));
+    let about = "The first 500 m of this road, easy and behind a lead car. The race is the 2.5 km \
+                 after them.";
+    assert_eq!(once["roll_out"]["about_text"], about);
+    let (distance, text) = figure(&race(app), "distance");
+    let length = race(app).length_m.unwrap();
+    assert!((length - distance.unwrap() - 500.0).abs() < 1e-6);
+    assert_eq!(text, "2.5 km");
+    assert_eq!(race(app).start_text.as_deref(), Some("0 km"));
+    // At most a quarter of it, less the rows.
+    send(app, json!({"set_race_roll_out": {"metres": 2000}})).await;
+    let quarter = seen(app);
+    assert_eq!(chosen(&quarter["roll_out"]["lengths"]), ["2 km"]);
+    let (length_m, start_m, _) = told(&quarter);
+    assert_eq!(length_m, start_m);
+    assert!((735.0..755.0).contains(&length_m), "{length_m}");
+
+    // An attack that was put there has no place while the field rolls out.
+    send(app, json!({"set_race_roll_out": {"metres": 0}})).await;
+    let anna = id_of(app, "Anna");
+    let added = send(
+        app,
+        json!({"add_race_attack": {"bot_id": anna, "at_m": 300.0}}),
+    )
+    .await;
+    assert!(matches!(added, Answer::PlacedAttack(_)), "{added:?}");
+    send(app, json!({"set_race_roll_out": {"metres": 500}})).await;
+    let bots = race(app).bots;
+    let left_out = bots.iter().flat_map(|bot| &bot.attacks);
+    let why: Vec<_> = left_out
+        .filter_map(|attack| attack.problem_text.clone())
+        .collect();
+    let words = "The race begins only after the first 500 m: the attack is left out.";
+    assert_eq!(why, [words]);
+
+    // Only what is offered, and it is there the next time.
+    let why = refused(app, json!({"set_race_roll_out": {"metres": 300}})).await;
+    assert_eq!(
+        why,
+        "A neutral roll-out has none, 250, 500, 1000 or 2000 m, not 300."
+    );
+    send(app, json!({"set_race_roll_out": {"metres": 1000}})).await;
+    send(app, json!({"choose": {"ride": "free"}})).await;
+    send(app, json!({"choose": {"ride": "race"}})).await;
+    assert_eq!(chosen(&seen(app)["roll_out"]["lengths"]), ["1 km"]);
+    app.close().await;
+}

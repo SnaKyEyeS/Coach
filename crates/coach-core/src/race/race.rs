@@ -5,6 +5,9 @@
 //! into calls changes nothing, not even the last bit. In every step everybody decides on
 //! the road as it was at its start, so nobody is ahead of the others by his place in a list.
 //!
+//! Before the race there may be a neutral [`roll_out`](super::roll_out): the field behind a lead car.
+//! The time of the race, its places and its events count from the moment in which the flag drops.
+//!
 //! The rider is never in anybody's way and nobody is in his: he cannot steer, so where
 //! there is no way round he goes through. Two bots are never in the same place.
 //!
@@ -34,13 +37,14 @@ use super::plan::MOST_BOTS;
 use super::resolve::ResolvedRace;
 use super::result::RiderId;
 use super::road::{ROWS, Road, digest, files, line_up_m, longest_line_up};
+use super::roll_out::RollOut;
 use super::shelter::{Place, put_in_order, shelter_among};
 use super::sight::{Seen, Sight};
 use crate::course::{AfterTheEnd, Course};
 use crate::physics::{EQUIPMENT_MASS, LEAST_SHELTER, MOST_SHELTER, RidingParameters, VirtualBike};
 use crate::units::{GradePercent, Metres, MetresPerSecond, Watts};
 
-pub use view::{HumanView, RiderView, WheelView};
+pub use view::{HumanView, RiderView, RollOutView, WheelView};
 
 /// The step in which a race goes on.
 pub const STEP: Duration = Duration::from_millis(100);
@@ -95,6 +99,9 @@ pub struct RaceState {
     /// Where the human started, in metres from the beginning of the course.
     human_start_m: f64,
     events: Vec<Event>,
+    /// The neutral metres before the race, while they last and after them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    roll_out: Option<RollOut>,
 }
 
 /// A rider on his bicycle.
@@ -126,20 +133,24 @@ impl Race {
     /// it for this course.
     ///
     /// The rows are drawn by lot from the seed, for the human as for the bots. They stand on the
-    /// course: the last one at its beginning, and the others up to 24 m further along. The
-    /// finish is where the last lap ends, for everybody. `resolve` refuses a race that is no
-    /// longer than its rows; in one made by hand, whoever stands past the finish is home in the
-    /// first step.
+    /// course: the last one at its beginning, and the others up to 24 m further along. With a
+    /// neutral roll-out on a loop they stand so far before that. The finish is where the last lap
+    /// ends, for everybody. `resolve` refuses a race that is no longer than its rows; in one made by
+    /// hand, whoever stands past the finish is home in the first step.
     #[must_use]
     pub fn new(race: &ResolvedRace, course: Course, human: RidingParameters) -> Self {
         // In as many lines as they will ride in, the last row where the course begins, and who
         // stands where is drawn by lot: also for the human.
         let count = race.bots.len() + 1;
+        let roll_out =
+            (race.roll_out.as_ref()).map(|plan| RollOut::new(plan, &course, human, count));
+        let begin_m = roll_out.as_ref().map_or(0.0, RollOut::begin_m);
+        let start_m = roll_out.as_ref().map_or(0.0, RollOut::start_m);
         let abreast = files(count);
         let mut grid: Vec<usize> = (0..count).collect();
         Chance::new(race.seed, 0).shuffle(&mut grid);
         let mut places = grid.into_iter().map(|slot| Place {
-            along_m: line_up_m(count) - ROWS * (slot / abreast) as f64,
+            along_m: begin_m + (line_up_m(count) - ROWS * (slot / abreast) as f64),
             aside_m: if slot % abreast == abreast - 1 {
                 FILE
             } else {
@@ -148,7 +159,7 @@ impl Race {
         });
         let mut line_up = |parameters| {
             let place = places.next().unwrap_or(Place {
-                along_m: 0.0,
+                along_m: begin_m,
                 aside_m: FILE,
             });
             let (still, start) = (MetresPerSecond(0.0), Metres(place.along_m));
@@ -178,8 +189,9 @@ impl Race {
             burst: Burst::default(),
             watch: Watch::new(riders.len()),
             human_start_m,
-            first_by: FirstBy::new(line_up_m(count)),
+            first_by: FirstBy::new(start_m + line_up_m(count)),
             events: Vec::new(),
+            roll_out,
             riders,
             bots,
         };
@@ -243,13 +255,13 @@ impl Race {
         self.state.is_ended || self.state.riders.iter().all(|r| r.finished_s.is_some())
     }
 
-    /// Time since the start.
+    /// The time that has been ridden, a neutral roll-out counted.
     #[must_use]
     pub fn elapsed(&self) -> Duration {
         Duration::from_millis(self.state.steps.saturating_mul(100)) + self.state.waiting
     }
 
-    /// The length of the race, in metres.
+    /// Where the race ends, in metres from the beginning of the course, every lap counted.
     #[must_use]
     pub fn finish_m(&self) -> f64 {
         self.state.finish_m
@@ -278,14 +290,16 @@ impl Race {
     fn step(&mut self, human: i16) {
         let Self { road, state } = self;
         let now_s = state.now_s();
+        // None from the flag on, and without a roll-out.
+        let car = state.neutral().map(RollOut::line);
         let seen = state.seen();
         let order = front_to_back(&seen);
         let groups = Groups::new(&order, &seen);
         state.find_shelter(&seen);
         state.burst.ride(human.into(), STEP_S);
 
-        let is_time_to_think = state.steps % STEPS_PER_THOUGHT == 0;
-        if is_time_to_think {
+        let is_time_to_think = (state.steps - state.start_step()) % STEPS_PER_THOUGHT == 0;
+        if is_time_to_think && car.is_none() {
             let news = state.watch.look(now_s, &seen, &groups);
             state.events.extend(news);
         }
@@ -318,26 +332,36 @@ impl Race {
                     shelter: rider.shelter,
                 },
                 now_s,
+                car,
             };
             wishes.push(match bot {
                 Some(bot) => {
-                    if is_time_to_think {
-                        bot.think(&at);
+                    match car {
+                        _ if !is_time_to_think => {}
+                        Some(_) => bot.roll_out(&at),
+                        None => bot.think(&at),
                     }
                     bot.act(&at)
                 }
                 None => {
                     let help = hold.decide(&at, human.into(), STEP_S);
+                    // He cannot pass the car: near its line the brakes are on, whatever he gives.
+                    let held_n = car.map_or(0.0, |car| {
+                        let line = car.wheel(at.sight.mine().place.along_m);
+                        let most = line.keep_off(at.rolling.speed);
+                        at.rolling.brakes_against(human.into(), most)
+                    });
                     Wish {
                         drive: Drive {
-                            power_w: help.push_w,
-                            braking_n: help.braking_n,
+                            power_w: if held_n > 0.0 { 0.0 } else { help.push_w },
+                            braking_n: help.braking_n.max(held_n),
                         },
                         line_m: help.line_m,
                     }
                 }
             });
         }
+        state.lead_out(road, &order, &seen, human);
         state.go_aside(&order, &wishes);
         state.go_along(&gradients, &order, &seen, &wishes, human);
         state.steps += 1;
@@ -390,14 +414,20 @@ impl Rider {
         }
     }
 
-    /// Whether he may be there `now_s` seconds into a race of so many metres. That his bicycle
-    /// is one was seen when it was read.
-    fn is_sound(&self, lane: Lane, finish_m: f64, now_s: f64) -> bool {
+    /// Whether he may be there `now_s` seconds into a race that ends at `finish_m`, if the last row
+    /// stood at `begin_m` so many seconds ago. That his bicycle is one was seen when it was read.
+    fn is_sound(
+        &self,
+        lane: Lane,
+        (begin_m, ridden_s): (f64, f64),
+        finish_m: f64,
+        now_s: f64,
+    ) -> bool {
         let state = self.bike.state();
-        let most_m = longest_line_up() + f64::from(state.max_speed_mps) * now_s;
+        let most_m = longest_line_up() + f64::from(state.max_speed_mps) * ridden_s;
         // Gravity and the brakes together change a speed by less than this in a step.
         const MOST_GAINED: f64 = 1000.0;
-        (0.0..=most_m).contains(&state.distance_m)
+        (begin_m..=begin_m + most_m).contains(&state.distance_m)
             && state.climbed_m <= most_m
             && lane.has(self.aside_m)
             && self.power_w >= 0
@@ -445,19 +475,45 @@ impl Rider {
 }
 
 impl RaceState {
+    /// The time of the race in seconds: 0 until the flag drops.
     fn now_s(&self) -> f64 {
-        self.steps as f64 * STEP_S
+        if self.neutral().is_some() {
+            0.0
+        } else {
+            (self.steps - self.start_step()) as f64 * STEP_S
+        }
+    }
+
+    /// The neutral roll-out, while it lasts.
+    fn neutral(&self) -> Option<&RollOut> {
+        self.roll_out.as_ref().filter(|roll_out| roll_out.is_on())
+    }
+
+    /// The step from which the race counts its time; before the flag the very first.
+    fn start_step(&self) -> u64 {
+        let flag = self.roll_out.as_ref().and_then(RollOut::flag);
+        flag.unwrap_or(0)
     }
 
     /// Whether everything in it fits together, on its course: it may have been read from a
     /// damaged file. What cannot be is refused, so that nothing further on has to ask.
     fn is_sound(&self, course: &Course) -> bool {
+        let roll_out = self.roll_out.as_ref();
+        let is_rolled_out =
+            |car: &RollOut| car.is_sound(course, self.finish_m, self.riders.len(), self.steps);
+        // Before anything is worked out with it: the flag may be told of a step that is to come.
+        if !roll_out.is_none_or(is_rolled_out) {
+            return false;
+        }
         let (count, now_s, finish_m) = (self.riders.len(), self.now_s(), self.finish_m);
         let lane = Lane::of(self.road_width_m);
         let laps = finish_m / course.length().0;
         let is_whole = (laps - laps.round()).abs() < 1e-9 * laps && laps.round() >= 1.0;
         let is_once = course.after_the_end() == AfterTheEnd::Over;
         let most_work = i64::from(self.waiting.subsec_nanos()) * i64::from(i16::MAX);
+        let ridden_s = self.steps as f64 * STEP_S;
+        let begin_m = roll_out.map_or(0.0, RollOut::begin_m);
+        let start_m = roll_out.map_or(0.0, RollOut::start_m) + line_up_m(count);
         is_whole
             && (!is_once || laps.round() == 1.0)
             && Lane::is_enough(self.road_width_m)
@@ -467,16 +523,16 @@ impl RaceState {
             && count == self.bots.len() + 1
             && count <= MOST_BOTS as usize + 1
             && self.watch.is_sound(count)
-            && self.burst.is_sound(now_s)
+            && self.burst.is_sound(ridden_s)
             && self.hold.is_sound(count, lane)
-            && self.first_by.is_sound(line_up_m(count), finish_m, now_s)
-            && (0.0..=line_up_m(count)).contains(&self.human_start_m)
+            && self.first_by.is_sound(start_m, finish_m, now_s)
+            && (begin_m..=begin_m + line_up_m(count)).contains(&self.human_start_m)
             && (self.riders.first())
                 .is_some_and(|human| human.place().along_m >= self.human_start_m)
             && self
                 .riders
                 .iter()
-                .all(|rider| rider.is_sound(lane, finish_m, now_s))
+                .all(|rider| rider.is_sound(lane, (begin_m, ridden_s), finish_m, now_s))
             && self
                 .bots
                 .iter()
@@ -484,13 +540,15 @@ impl RaceState {
             && self
                 .events
                 .iter()
-                .all(|event| event.is_sound(count, finish_m, now_s))
+                .all(|event| event.is_sound(count, (begin_m, finish_m), now_s))
     }
 
     /// The road as everybody sees it.
     fn seen(&self) -> Vec<Seen> {
-        // On a wheel he may go hard to stay there: that is no attack.
-        let human_attacks = self.burst.is_on() && self.hold.is_in_the_wind();
+        // On a wheel he may go hard to stay there: that is no attack. Nor is anything while it is
+        // neutral.
+        let neutral = self.neutral();
+        let human_attacks = neutral.is_none() && self.burst.is_on() && self.hold.is_in_the_wind();
         let riders = self.riders.iter().enumerate();
         riders
             .map(|(index, rider)| {
@@ -505,7 +563,10 @@ impl RaceState {
                     comes_through: bot.is_some_and(Bot::comes_through),
                     attacks: !is_home && bot.map_or(human_attacks, Bot::attacks),
                     is_home,
-                    stands: self.steps > STARTED && rider.bike.state().speed_mps < STANDING,
+                    stands: self.steps > STARTED
+                        && rider.bike.state().speed_mps < STANDING
+                        // Behind the car one waits, and rides round nobody.
+                        && neutral.is_none(),
                 }
             })
             .collect()
@@ -519,6 +580,15 @@ impl RaceState {
             let is_near =
                 |other: &Place| (other.along_m - mine.place.along_m).abs() < SHELTER_WITHIN;
             rider.shelter = shelter_among(mine.place, places.iter().copied().filter(is_near));
+        }
+    }
+
+    /// The lead car goes on, if there is one: before the others, who stay behind it.
+    fn lead_out(&mut self, road: &Road, order: &[usize], seen: &[Seen], human: i16) {
+        let steps = self.steps + 1;
+        if let Some(car) = self.roll_out.as_mut().filter(|car| car.is_on()) {
+            let gradient = road.gradient(car.line_m());
+            car.go(gradient, order, seen, (seen[HUMAN].speed, human), steps);
         }
     }
 
@@ -547,11 +617,15 @@ impl RaceState {
         wishes: &[Wish],
         human: i16,
     ) {
+        // In the step in which the flag drops still behind the line.
+        let is_neutral = |car: &&RollOut| car.flag().is_none_or(|flag| flag > self.steps);
+        let car = self.roll_out.as_ref().filter(is_neutral);
+        let line_m = car.map_or(f64::INFINITY, RollOut::line_m);
         for (rank, &index) in order.iter().enumerate() {
             let gradient = gradients[index];
             let Drive { power_w, braking_n } = wishes[index].drive;
             if index == HUMAN {
-                self.ride_human(human, power_w, braking_n, gradient);
+                self.ride_human(human, power_w, braking_n, gradient, line_m);
                 continue;
             }
             let place = |other: usize| Place {
@@ -569,20 +643,27 @@ impl RaceState {
             let power = bot.legs_mut().ride(power_w, STEP);
             let rider = &mut self.riders[index];
             rider.power_w = power.0;
-            rider.ride(power, gradient, braking_n, furthest_m);
+            rider.ride(power, gradient, braking_n, furthest_m.min(line_m));
         }
     }
 
     /// The human goes wherever his power takes him, with what holding a wheel adds and
-    /// takes off, and that is put to account.
-    fn ride_human(&mut self, human: i16, push_w: f64, braking_n: f64, gradient: GradePercent) {
+    /// takes off, and that is put to account; but not past `line_m`.
+    fn ride_human(
+        &mut self,
+        human: i16,
+        push_w: f64,
+        braking_n: f64,
+        gradient: GradePercent,
+        line_m: f64,
+    ) {
         let rider = &mut self.riders[HUMAN];
         rider.power_w = human;
         let mut free = rider.clone();
         let power = Watts(human.saturating_add(push_w as i16));
-        rider.ride(power, gradient, braking_n, f64::INFINITY);
+        rider.ride(power, gradient, braking_n, line_m);
         let taken_j = if braking_n > 0.0 {
-            free.ride(power, gradient, 0.0, f64::INFINITY);
+            free.ride(power, gradient, 0.0, line_m);
             free.motion_j(free.bike.state().speed_mps)
                 - rider.motion_j(rider.bike.state().speed_mps)
         } else {
@@ -599,6 +680,9 @@ impl RaceState {
 
     /// Who has crossed the line in the step that is just over, and how far the first is.
     fn arrive(&mut self, before: &[Seen]) {
+        if self.neutral().is_some() {
+            return;
+        }
         let now_s = self.now_s();
         let finish_m = self.finish_m;
         let mut arrivals = Vec::new();
@@ -634,6 +718,8 @@ impl RaceState {
     }
 }
 
+#[cfg(test)]
+mod neutral;
 #[cfg(test)]
 mod promise;
 #[cfg(test)]

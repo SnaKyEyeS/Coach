@@ -45,6 +45,11 @@ impl Bot {
         }
     }
 
+    /// The same while it is neutral: it rides with the others, and thinks of nothing else.
+    pub(in crate::race) fn roll_out(&mut self, at: &Moment<'_>) {
+        self.wheel = self.reachable_wheel(at);
+    }
+
     /// Who is at the front, and for how long; and the line that it would take there itself.
     fn watch_the_front(&mut self, at: &Moment<'_>) {
         let leader = at.sight.leader().map(|(index, _)| index);
@@ -258,7 +263,7 @@ impl Bot {
     /// been there for long.
     fn come_through(&mut self, at: &Moment<'_>) -> Option<Intent> {
         let (_, leader) = at.sight.leader()?;
-        // At the start everybody is slow.
+        // At the start everybody is slow, from the standstill and from the pace of a lead car.
         if at.now_s < START_S / 2.0 || self.legs.freshness() < TIRED {
             return None;
         }

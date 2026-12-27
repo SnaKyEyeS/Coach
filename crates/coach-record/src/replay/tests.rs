@@ -440,6 +440,7 @@ fn race_of_two() -> crate::journal::RaceRecord {
         seed: 1,
         finish_m: 1000.0,
         road_width_m: 6.0,
+        roll_out: None,
         course_digest: 7,
         start_m: 5.0,
         rider: BicycleRecord::from(coach_core::physics::RidingParameters::default()),
@@ -470,6 +471,7 @@ fn a_race_is_told_whole_or_as_far_as_it_is_known() -> Result<(), Box<dyn std::er
     };
     let place = |rank| {
         Body::RacePlace(RacePlaceRecord {
+            is_neutral: false,
             rank,
             shelter: 0.0,
             stance: RaceStance::Free,

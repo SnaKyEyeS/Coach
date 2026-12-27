@@ -6,6 +6,8 @@ use coach_core::gears::sim::RoadPlantConfig;
 use coach_core::road_load::PlayedShelter;
 use coach_core::trainer::TrainerFigures;
 
+mod neutral;
+
 use super::super::shelter::{A_SECOND, Bunch, ONE_ORDER, power_at};
 use super::*;
 
@@ -254,7 +256,9 @@ impl Raced {
         let config = GearsConfig::default();
         // The first second passes before anybody has told of it.
         let resting = self.bunch.roads().into_iter();
-        for (at, road) in resting.filter(|(at, _)| self.rests_at(*at) && self.rests_at(at - 1000)) {
+        for (at, road) in
+            resting.filter(|(at, _)| self.rests_at(*at) && self.rests_at(at.saturating_sub(1000)))
+        {
             let slope = f64::from(road.grade.0) / 100.0 + f64::from(road.rolling_resistance);
             let force = TrainerFigures::default().mass * 9.806_65 * slope;
             let most = config.start_power / 6.0 + 0.5;
@@ -519,19 +523,46 @@ fn a_race_is_the_same_again_on_a_road_and_on_a_lane() -> TestResult {
 /// A race as it was ridden, and the shelter he had at each moment of it.
 type Helped = (Raced, Vec<(f64, f64)>);
 
-/// A race ridden with rests, the shelters he had in it, if the race helped him much.
-fn much_helped(seed: u32, with_gears: bool) -> Outcome<Option<Helped>> {
-    let mut raced = Raced::start(&race(flat(4000.0)?, 1, 6, seed)?, with_gears, 21)?;
+/// The same legs on this road without anybody else, with the same shelters played to them.
+fn on_an_empty_road(raced: &Raced, mut shelters: Vec<(f64, f64)>, road: Course) -> Outcome<Raced> {
+    shelters.dedup_by_key(|(at, _)| at.to_bits());
+    let empty = RideConfig {
+        shelter: PlayedShelter::new(shelters),
+        auto_pause: None,
+        ..on_the_trainer(raced.with_gears)
+    };
+    let mut alone = Raced {
+        bunch: Bunch::on(RideMode::route(Arc::new(road)), empty, plant(), 0)?,
+        person: Person::new(0),
+        with_gears: raced.with_gears,
+        seconds: Vec::new(),
+        gave: Vec::new(),
+    };
+    for watts in &raced.gave {
+        alone.shift();
+        alone.give(*watts);
+    }
+    Ok(alone)
+}
+
+/// A race ridden for so many seconds with these legs, and the shelter at each moment of it.
+fn with_its_shelters(
+    mode: &RideMode,
+    with_gears: bool,
+    seconds: u32,
+    legs: impl Fn(u32) -> Legs,
+) -> Outcome<Helped> {
+    let mut raced = Raced::start(mode, with_gears, 21)?;
     let mut shelters = Vec::new();
-    for second in 0..300 {
-        let legs = if second % 80 > 74 {
-            Legs::Rest
-        } else {
-            Legs::Race
-        };
+    for second in 0..seconds {
+        let legs = legs(second);
         raced.shift();
         let status = raced.status()?;
-        let watts = (legs == Legs::Race).then(|| raced.person.watts(&status));
+        let watts = match legs {
+            Legs::Race => Some(raced.person.watts(&status)),
+            Legs::Give(watts) => Some(watts),
+            Legs::Rest => None,
+        };
         raced.gave.push(watts);
         raced.bunch.is_coasting = watts.is_none();
         raced.bunch.plant.config.power = watts.unwrap_or(150.0);
@@ -542,6 +573,19 @@ fn much_helped(seed: u32, with_gears: bool) -> Outcome<Option<Helped>> {
             shelters.push((snapshot.elapsed.as_secs_f64(), shelter));
         }
     }
+    Ok((raced, shelters))
+}
+
+/// A race ridden with rests, the shelters he had in it, if the race helped him much.
+fn much_helped(seed: u32, with_gears: bool) -> Outcome<Option<Helped>> {
+    let mode = race(flat(4000.0)?, 1, 6, seed)?;
+    let (raced, shelters) = with_its_shelters(&mode, with_gears, 300, |second| {
+        if second % 80 > 74 {
+            Legs::Rest
+        } else {
+            Legs::Race
+        }
+    })?;
     let human = raced.bunch.bench.records().into_iter().rev();
     let human = human.into_iter().find_map(|body| match body {
         Body::RacePlace(place) => Some(place),
@@ -567,26 +611,8 @@ fn the_trainer_never_hears_of_the_help() -> TestResult {
                 break;
             }
         }
-        let (raced, mut shelters) = helped.ok_or("no race of eight helped him much")?;
-
-        shelters.dedup_by_key(|(at, _)| at.to_bits());
-        let empty = RideConfig {
-            shelter: PlayedShelter::new(shelters),
-            auto_pause: None,
-            ..on_the_trainer(with_gears)
-        };
-        let mode = RideMode::route(Arc::new(flat(4000.0)?));
-        let mut alone = Raced {
-            bunch: Bunch::on(mode, empty, plant(), 0)?,
-            person: Person::new(0),
-            with_gears,
-            seconds: Vec::new(),
-            gave: Vec::new(),
-        };
-        for watts in &raced.gave {
-            alone.shift();
-            alone.give(*watts);
-        }
+        let (raced, shelters) = helped.ok_or("no race of eight helped him much")?;
+        let alone = on_an_empty_road(&raced, shelters, flat(4000.0)?)?;
         let (ours, theirs) = (alone.bunch.roads(), raced.bunch.roads());
         assert_eq!(ours.len(), theirs.len());
         assert_eq!(ours, theirs);

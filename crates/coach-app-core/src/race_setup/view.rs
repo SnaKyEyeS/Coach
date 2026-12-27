@@ -2,14 +2,14 @@
 
 use std::time::Duration;
 
-use coach_core::model::{KeptAttack, KeptBot, MOST_ATTACKS};
+use coach_core::model::{KeptAttack, KeptBot, MOST_ATTACKS, NEUTRAL_M};
 use coach_core::race::laps::{Laps, Misplaced};
 use coach_core::race::plan::{AttackStart, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, Style};
 use coach_core::race::presets::{FieldLevel, MOST_LAPS, Temper};
 
 use super::edit::{AttackChange, BotChange, ENOUGH, FULL, LAST_ONE};
 use super::times::Time;
-use super::{Amount, MarkKind, RaceAttack, RaceBot, RaceMark, RaceSetup, Road, Setup};
+use super::{Amount, MarkKind, RaceAttack, RaceBot, RaceMark, RaceRollOut, RaceSetup, Road, Setup};
 use crate::command::Command;
 use crate::offer::{Action, Offer};
 use crate::review::FigureLine;
@@ -86,6 +86,7 @@ pub(super) fn of(setup: &Setup, problems: &[String], time: Time) -> RaceSetup {
         }),
         marks: laps.map_or_else(Vec::new, |laps| marks(laps, &bots)),
         bots,
+        roll_out: roll_out(setup),
         is_customized: last.is_customized,
         offers: vec![
             Offer::new(Action::Add, "Add a rider", Command::AddRaceBot).unless(
@@ -191,8 +192,8 @@ fn figures(road: &Road, time: Time, duration: Option<&Span>) -> Vec<FigureLine> 
         (
             "distance",
             "distance",
-            Some(laps.finish_m()),
-            road_length(laps.finish_m()),
+            Some(laps.race_m()),
+            road_length(laps.race_m()),
         ),
         ("climbing", "climbing", Some(ascent), height(ascent)),
         ("time", "time", duration_s, time_text),
@@ -254,6 +255,52 @@ fn tempers(setup: &Setup) -> Vec<Offer> {
         }
     };
     Temper::ALL.map(offer).into()
+}
+
+/// How long a roll-out is, in words.
+fn neutral_text(metres: f64) -> String {
+    if metres <= 0.0 {
+        "None".to_owned()
+    } else if metres % 1000.0 == 0.0 {
+        format!("{:.0} km", metres / 1000.0)
+    } else {
+        road_length(metres)
+    }
+}
+
+/// The neutral metres before the race, and what they are on this road.
+fn roll_out(setup: &Setup) -> RaceRollOut {
+    let wanted = setup.last.neutral_m;
+    let offer = |metres: u32| {
+        let command = Command::SetRaceRollOut { metres };
+        Offer {
+            is_chosen: metres == wanted,
+            ..Offer::new(Action::Choose, neutral_text(metres.into()), command)
+        }
+    };
+    let laps = setup.laps();
+    let length_m = laps.map_or(f64::from(wanted), Laps::neutral_m);
+    let is_first = laps.is_some_and(|laps| laps.start_m() > 0.0);
+    let about_text = if is_first {
+        let race = laps.map_or_else(String::new, |laps| road_length(laps.race_m()));
+        format!(
+            "The first {} of this road, easy and behind a lead car. The race is the {race} after them.",
+            road_length(length_m)
+        )
+    } else if length_m > 0.0 {
+        "Easy and behind a lead car, up to the line. Then the race begins, on the move.".to_owned()
+    } else if wanted > 0 && laps.is_some() {
+        "This road is too short for one: the race begins from a standstill.".to_owned()
+    } else {
+        "The race begins from a standstill.".to_owned()
+    };
+    RaceRollOut {
+        lengths: NEUTRAL_M.map(offer).into(),
+        length_m,
+        length_text: neutral_text(length_m),
+        about_text,
+        start_m: laps.map(Laps::start_m),
+    }
 }
 
 fn whole(range: &std::ops::RangeInclusive<f64>) -> (u32, u32) {
@@ -425,6 +472,10 @@ fn misplaced_text(why: Misplaced) -> String {
         Misplaced::NoSuchClimb { count, .. } => {
             format!("This race has only {}", climbs_text(count as usize))
         }
+        Misplaced::BeforeTheStart { start_m, .. } => format!(
+            "The race begins only after the first {}",
+            road_length(start_m)
+        ),
         Misplaced::AfterTheFinish { finish_m, .. }
         | Misplaced::NotBeforeTheFinish { finish_m, .. } => {
             format!("This race is only {} long", road_length(finish_m))

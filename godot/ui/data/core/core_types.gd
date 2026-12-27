@@ -819,7 +819,7 @@ class RaceNewsKind:
 
 ## How far a race is.
 class RaceStageWord:
-	## The rider has not crossed the line. Before the start, too.
+	## The rider has not crossed the line. Before the start, too, and while the field rolls out.
 	const RACING := "racing"
 	## He is over the line, and others are not.
 	const FINISHED := "finished"
@@ -2503,8 +2503,8 @@ class FieldRider:
 			return int(raw["rank"])
 
 	## How far the road is clear between his bicycle and the rider's, ahead or behind, in metres.
-	## None of the rider, of who is alongside him, and of anybody once the rider is home. A float,
-	## or null.
+	## None of the rider, of who is alongside him, and of anybody once the rider is home, and while
+	## it is neutral. A float, or null.
 	var gap_m: Variant:
 		get:
 			return raw["gap_m"]
@@ -3198,6 +3198,21 @@ class LiveClimb:
 			return raw["facts_text"]
 
 
+## The start of a race after a roll-out.
+class LiveFlag:
+	extends Read
+
+	## It in a word: "Racing".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## How long ago it was, in seconds of riding.
+	var age_s: float:
+		get:
+			return raw["age_s"]
+
+
 ## The virtual gear of the ride.
 class LiveGears:
 	extends Read
@@ -3373,7 +3388,22 @@ class LiveRace:
 		get:
 			return raw["stage"]
 
-	## His place.
+	## The neutral roll-out before it, while the field is behind the lead car; none from the flag
+	## on, and in a race without one. May be null.
+	var roll_out: LiveRollOut:
+		get:
+			var value: Variant = raw["roll_out"]
+			return LiveRollOut.new(value) if value is Dictionary else null
+
+	## The flag has dropped: for 10 s of riding from then on. Never in a race without a roll-out.
+	## May be null.
+	var flag: LiveFlag:
+		get:
+			var value: Variant = raw["flag"]
+			return LiveFlag.new(value) if value is Dictionary else null
+
+	## His place. Before the start and while it is neutral it is only where he is among the others,
+	## and counts for nothing: what a screen shows then is `standing_number_text`.
 	var rank: int:
 		get:
 			return int(raw["rank"])
@@ -3393,13 +3423,13 @@ class LiveRace:
 		get:
 			return raw["rider_count_text"]
 
-	## What a screen shows large for where he stands: his place, "7th"; before the start, when
-	## nobody has one, how many there are, "12".
+	## What a screen shows large for where he stands: his place, "7th"; before the start and while
+	## it is neutral, when nobody has one, how many there are, "12".
 	var standing_number_text: String:
 		get:
 			return raw["standing_number_text"]
 
-	## The words after it: "of 12"; before the start "riders".
+	## The words after it: "of 12"; without a place "riders".
 	var standing_word_text: String:
 		get:
 			return raw["standing_word_text"]
@@ -3416,18 +3446,20 @@ class LiveRace:
 		get:
 			return int(raw["lap"])
 
-	## That in words: "Lap 2 of 3"; "Start to finish" if there is one only.
+	## That in words: "Lap 2 of 3"; "Start to finish" if there is one only; "Neutral · 320 m" while
+	## none has begun.
 	var lap_text: String:
 		get:
 			return raw["lap_text"]
 
 	## Where he is on the course, every lap counted: what profile, map and graph go by. The distance
-	## ridden is another number, for the riders line up along the road.
+	## ridden is another number, for the riders line up along the road. While he rolls out before
+	## the line of a loop it is below 0: the end of the lap before.
 	var place_m: float:
 		get:
 			return raw["place_m"]
 
-	## How far he has to go.
+	## How far he has to go, in the race: while it is neutral, from its start.
 	var left_m: float:
 		get:
 			return raw["left_m"]
@@ -3484,7 +3516,8 @@ class LiveRace:
 				all.append(NameTag.new(one))
 			return all
 
-	## The groups on the road, the foremost first. Who is home is in none.
+	## The groups on the road, the foremost first. Who is home is in none. There are none while it
+	## is neutral: no gap counts.
 	var groups: Array[LiveGroup]:
 		get:
 			var all: Array[LiveGroup] = []
@@ -4045,6 +4078,32 @@ class LiveRoad:
 		get:
 			var value: Variant = raw["climb"]
 			return LiveClimb.new(value) if value is Dictionary else null
+
+
+## The neutral roll-out: the field rides behind a lead car up to kilometre zero, where the flag
+## drops.
+class LiveRollOut:
+	extends Read
+
+	## How far the first of the field still have to go to kilometre zero.
+	var left_m: float:
+		get:
+			return raw["left_m"]
+
+	## That in words, in steps of ten metres: "320 m".
+	var left_text: String:
+		get:
+			return raw["left_text"]
+
+	## Whether everybody stands and waits for the rider.
+	var waits: bool:
+		get:
+			return raw["waits"]
+
+	## What a banner says: "Neutral · 320 m to the start", "Neutral · the field waits for you".
+	var text: String:
+		get:
+			return raw["text"]
 
 
 ## The wheel ahead.
@@ -5683,7 +5742,8 @@ class RaceNews:
 		get:
 			return int(raw["number"])
 
-	## When, in riding time.
+	## When, in the time of the race: of riding since its start, which is the flag after a neutral
+	## roll-out.
 	var at: Span:
 		get:
 			return Span.new(raw["at"])
@@ -5807,7 +5867,8 @@ class RaceReview:
 		get:
 			return raw["is_finished"]
 
-	## Who was there, and how far it went: "11 riders at 90 to 105 % of your FTP · 2 laps · 10 km".
+	## Who was there, and how far it went: "11 riders at 90 to 105 % of your FTP · 2 laps · 10 km",
+	## with "500 m neutral before it" after a roll-out.
 	var setup_text: String:
 		get:
 			return raw["setup_text"]
@@ -5816,6 +5877,42 @@ class RaceReview:
 	var race: RideRace:
 		get:
 			return RideRace.new(raw["race"])
+
+
+## The neutral roll-out before a race: the field behind a lead car, up to kilometre zero.
+class RaceRollOut:
+	extends Read
+
+	## How long it can be, to choose from: none, 250 m, 500 m, 1 km, 2 km.
+	var lengths: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["lengths"]:
+				all.append(Offer.new(one))
+			return all
+
+	## How long it is on this road, in metres; 0 for none. It can be shorter than what is chosen, on
+	## a road that is no loop.
+	var length_m: float:
+		get:
+			return raw["length_m"]
+
+	## That in words: "500 m", "None".
+	var length_text: String:
+		get:
+			return raw["length_text"]
+
+	## What it is, in a line; on a road that is no loop, what it leaves of the race.
+	var about_text: String:
+		get:
+			return raw["about_text"]
+
+	## Where the race begins, in metres from the beginning of the course, as the marks and the
+	## profile count: 0 on a loop, whose roll-out is before its line, and without one. None if the
+	## road cannot be read. A float, or null.
+	var start_m: Variant:
+		get:
+			return raw["start_m"]
 
 
 ## A race before it is ridden, on the road that is chosen.
@@ -5839,8 +5936,9 @@ class RaceSetup:
 		get:
 			return raw["is_loop"]
 
-	## From the start to the finish, over all laps; none if the road cannot be read. A float, or
-	## null.
+	## From the beginning of the course to the finish, over all laps: what the profile and its marks
+	## go by. After a roll-out on a road that is no loop the race itself is shorter; that is the
+	## `distance` among the figures. None if the road cannot be read. A float, or null.
 	var length_m: Variant:
 		get:
 			return raw["length_m"]
@@ -5936,6 +6034,11 @@ class RaceSetup:
 			for one: Dictionary in raw["marks"]:
 				all.append(RaceMark.new(one))
 			return all
+
+	## The neutral metres before the race.
+	var roll_out: RaceRollOut:
+		get:
+			return RaceRollOut.new(raw["roll_out"])
 
 	## Whether the riders or their attacks were changed by hand.
 	var is_customized: bool:
@@ -6417,7 +6520,13 @@ class RideRace:
 		get:
 			return raw["length_m"]
 
-	## That in words: "28.8 km".
+	## Where the race begins, counted the same way: 0, but after a neutral roll-out on a road that
+	## is no loop.
+	var start_m: float:
+		get:
+			return raw["start_m"]
+
+	## How long the race is, in words: "28.8 km".
 	var length_text: String:
 		get:
 			return raw["length_text"]

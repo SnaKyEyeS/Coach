@@ -459,6 +459,11 @@
       "laps": 3
     }
   },
+  "set_race_roll_out": {
+    "set_race_roll_out": {
+      "metres": 1000
+    }
+  },
   "set_setting": {
     "set_setting": {
       "key": "interface.zoom",

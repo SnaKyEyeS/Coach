@@ -44,7 +44,9 @@ pub use profile::{
 pub use proposal::{
     Change, Decision, Draft, Fallen, Former, Proposal, ProposalStatus, Reversal, SettingChange,
 };
-pub use race::{KeptAttack, KeptBot, LONGEST_BOT_NAME, LastRace, MOST_ATTACKS, is_name, seen_name};
+pub use race::{
+    KeptAttack, KeptBot, LONGEST_BOT_NAME, LastRace, MOST_ATTACKS, NEUTRAL_M, is_name, seen_name,
+};
 pub use record::{EntityLink, Record, Source};
 pub use sync::{PendingOperation, SyncOperation, SyncState, Told, ToldAnnotations};
 

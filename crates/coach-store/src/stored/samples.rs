@@ -93,6 +93,7 @@ pub(super) fn last_race() -> LastRace {
         is_customized: true,
         seed: 7,
         laps: 3,
+        neutral_m: 1000,
         last_number: 5,
         bots: bots.collect(),
     }

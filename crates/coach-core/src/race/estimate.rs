@@ -31,7 +31,7 @@ const GAP_M: (f64, f64) = (1.0, 5.0);
 /// Who is not home by then never will be.
 const LONGEST: Duration = Duration::from_secs(48 * 3600);
 
-/// How long the race takes a rider of this FTP and body mass on this bicycle, roughly; the same
+/// How long the race takes, from the flag on after a neutral roll-out, a rider of this FTP and body mass on this bicycle, roughly; the same
 /// whenever it is asked. None if he does not get home, or if nobody `is_waiting` any more: that
 /// is asked after every simulated second, for it takes a while. An hour with twenty bots is
 /// about a second of work in a release build.
@@ -54,6 +54,9 @@ pub fn estimate(
         let seconds = time_left(&rider, ftp.as_f64(), left, road.climbing_left(me.along_m));
         let tempo = held_for(ftp.as_f64(), seconds) * by_gradient(me.gradient);
         let most = traits.stays.at(me.gradient) * ftp.as_f64();
+        // Behind the lead car nobody does more than its pace takes.
+        let easy = (race.roll_out.as_ref()).filter(|_| ridden.roll_out().is_some());
+        let tempo = easy.map_or(tempo, |plan| plan.power_w);
         let is_fresh = legs.freshness() > SPENT;
         let power = me.wheel.map_or(tempo, |wheel| {
             let (close, wide) = GAP_M;
@@ -178,6 +181,30 @@ mod tests {
         }
         later_s /= f64::from(races);
         assert!(later_s.abs() < 26.0, "{later_s} s");
+        Ok(())
+    }
+
+    /// After a neutral roll-out it is the time of the race, from the flag on: that from the
+    /// standstill, less some seconds.
+    #[test]
+    fn a_roll_out_is_not_in_it() -> TestResult {
+        let course = Course::from_gradients(&[(Metres(6000.0), GradePercent(0.0))])?.repeating();
+        let preset = Preset {
+            level: FieldLevel::Even,
+            temper: Temper::Calm,
+        };
+        let time = |neutral_m| -> Result<f64, Box<dyn core::error::Error>> {
+            let laps = Laps::after_a_roll_out(&course, 1, neutral_m);
+            let race = preset
+                .plan(11, &laps, 2)
+                .resolve(Watts(250), 70.0, &course)?;
+            let rider = RidingParameters::default();
+            let time = estimate(&race, &course, rider, Watts(250), 70.0, || true);
+            Ok(time.ok_or("he does not come home")?.as_secs_f64())
+        };
+        let (rolling, standing) = (time(1000)?, time(0)?);
+        let sooner = standing - rolling;
+        assert!((-3.0..25.0).contains(&sooner), "{rolling} {standing}");
         Ok(())
     }
 

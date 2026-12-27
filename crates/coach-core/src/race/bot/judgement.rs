@@ -48,7 +48,10 @@ pub(super) const WAITING: f64 = 0.85;
 
 // Times, in seconds.
 
-/// The start: nobody attacks, and everybody is slow.
+/// The start: nobody attacks, and everybody is slow. After a neutral roll-out it begins at the flag,
+/// with everybody on the move: at the pace of the car, which is easy, and less than what most of them
+/// would do by themselves. The first tempo, [`EASY_START`] of a [`CALM`] one, is about what the first
+/// behind the car have given: the race begins without a jump.
 pub(super) const START_S: f64 = 60.0;
 /// A turn in the wind, for one who does no work and for one who does all of it, and between
 /// which multiples of that it may be. No two are alike.
