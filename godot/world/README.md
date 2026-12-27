@@ -15,7 +15,6 @@ and a sky, and a rider rides it at a speed given from outside.
     ENGINE="--gpu-index 0 --rendering-method forward_plus" ./run.sh --quality high   # the dedicated card's
     ./run.sh --bench 16 [--report FILE]        # frame times over the whole route
     tools/bench_all.sh [--seconds N] [--out FILE] [WORLD...]   # every world, quiet machine
-    tools/bench.py GODOT_BINARY                # the whole measurement matrix
     ENGINE="--gpu-index 1" ./run.sh ...        # another GPU (default: device 0)
     ./run.sh --hud                             # the app's tiles and the free rectangle over the picture
     ./run.sh --sheet DIR --every 100           # one film-camera frame every 100 m of the route
@@ -352,7 +351,7 @@ This folder is part of the interface's project (`godot/`), where it is `res://wo
 `harness/` is a project of its own around the same files, reached by links; `run.sh` and
 the tools open it (`godot --path harness`, where `-s tools/x.gd` is `res://tools/x.gd`).
 Godot leaves out a folder with a `project.godot` of its own, so the interface does not see
-it. The packages ship neither `harness/`, `tools/` nor `results/`.
+it. The packages ship neither `harness/` nor `tools/`.
 
 **Why two projects, and it stays so** (looked at for issue 82, 2026-12-27). Run from the
 interface's project, a tool would get what the app gets. Godot 4.7.2 makes a project's
