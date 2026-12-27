@@ -357,3 +357,13 @@ Append here: date, author, decision, why.
   setting stays in the core and the store, off the screen. A trainer's own gears, where the
   real gear is measured in the trainer, are the way on (`load-safety.md`, "A trial of a
   trainer's own gears").
+- 27.12, engineering, simulated and reviewed independently under the load rule: **with virtual
+  gears, until the real gear is known, a told speed says how the wheel goes on only while it is
+  of what the legs do now.** A rider who took a foot out and went on in a ride's first seconds
+  got one order of some hundred watts on a light flywheel, for the app reckoned on from a
+  wheel that ran out. Until two speeds of this drive are there the wheel is reckoned from the
+  legs, as no slower than at 85 rpm; a start from a standstill is exempt for as long as its
+  wheel has not been told slower. The price is some seconds against little after clipping in
+  again, never a heavier load. Open and written down: a trainer that tells its speed two
+  seconds late is worse off than before in this one scene, and the cure for that is to
+  measure the lateness (`load-safety.md`, "Open").
