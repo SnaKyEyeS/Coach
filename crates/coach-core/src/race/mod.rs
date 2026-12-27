@@ -7,7 +7,7 @@
 //! - [`room`]: room for the attacks of one rider, so that no two overlap.
 //! - [`resolve`]: a race in plain numbers, for one rider on one course.
 //! - [`estimate`]: about how long it takes him.
-//! - `roll_out`: the neutral metres before it, behind a lead car.
+//! - `roll_out`: the neutral metres before it, behind a [`lead_car`]; [`pace`]: how he is to its pace.
 //! - [`race`]: the race while it is ridden, and [`events`] and [`result`] of it.
 //!
 //! What it rests on:
@@ -28,8 +28,10 @@ mod groups;
 pub mod hold;
 pub mod lane;
 pub mod laps;
+pub mod lead_car;
 pub mod legs;
 mod moves;
+pub mod pace;
 pub mod plan;
 pub mod presets;
 // A module and its main type have the same name here as everywhere.

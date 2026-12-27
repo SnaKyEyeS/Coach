@@ -692,6 +692,16 @@ class MatchingWord:
 	const NOT_NEEDED := "not_needed"
 
 
+## How the rider is to the pace.
+class PaceWord:
+	## The field goes slower for him, or stands.
+	const FIELD_WAITS := "field_waits"
+	## Neither that nor held.
+	const ON_PACE := "on_pace"
+	## He is right behind the car, gives more than that takes, and is held there.
+	const HELD := "held"
+
+
 ## What has stopped the clock.
 class PauseWord:
 	## The rider asked for it.
@@ -3154,6 +3164,41 @@ class LibraryState:
 			return all
 
 
+## The lead car, to be drawn on the road. Between two states it glides on with its speed.
+class LiveCar:
+	extends Read
+
+	## How far its rear is ahead of the rider's front wheel, along the road.
+	var ahead_m: float:
+		get:
+			return raw["ahead_m"]
+
+	## Where its rear is, counted as `place_m`: below 0 before the line of a loop.
+	var rear_m: float:
+		get:
+			return raw["rear_m"]
+
+	## How far its middle is to the right of the middle of the road; negative to the left.
+	var aside_m: float:
+		get:
+			return raw["aside_m"]
+
+	## How long it is: its front is so far beyond its rear.
+	var length_m: float:
+		get:
+			return raw["length_m"]
+
+	## Its speed; 0 while the race waits.
+	var speed_mps: float:
+		get:
+			return raw["speed_mps"]
+
+	## The flag has dropped, and it drives away ahead.
+	var is_leaving: bool:
+		get:
+			return raw["is_leaving"]
+
+
 ## A climb that is near.
 class LiveClimb:
 	extends Read
@@ -3390,6 +3435,40 @@ class LiveNotice:
 			return raw["age_s"]
 
 
+## How the rider is to the pace of the lead car: between "the field waits for him" and "held
+## behind the car". It is no power that he ought to give: there is none.
+class LivePace:
+	extends Read
+
+	## Where he is, 0 to 1. The more below the middle band, the slower the field goes for him, and
+	## at 0 it stands; the more above, the more of his power is braked away right behind the car.
+	var value: float:
+		get:
+			return raw["value"]
+
+	## The middle band, in which he is on the pace: from here ...
+	var on_pace_from: float:
+		get:
+			return raw["on_pace_from"]
+
+	## ... to here.
+	var on_pace_to: float:
+		get:
+			return raw["on_pace_to"]
+
+	## Which of the three it is. Near an end of the band it keeps the word that it had, so that it
+	## does not go back and forth: it is not to be worked out from `value`. A word of `PaceWord`.
+	var state: String:
+		get:
+			return raw["state"]
+
+	## What to say of the outer two: "The field waits for you", "Held behind the car". None on the
+	## pace, before the first stroke, and while the clock stands. A text, or null.
+	var state_text: Variant:
+		get:
+			return raw["state_text"]
+
+
 ## The rider's own race, now.
 class LiveRace:
 	extends Read
@@ -3405,6 +3484,21 @@ class LiveRace:
 		get:
 			var value: Variant = raw["roll_out"]
 			return LiveRollOut.new(value) if value is Dictionary else null
+
+	## The lead car of a roll-out: from the grid on, and after the flag until it has driven out of
+	## sight. Never in a race without one. May be null.
+	var car: LiveCar:
+		get:
+			var value: Variant = raw["car"]
+			return LiveCar.new(value) if value is Dictionary else null
+
+	## How he is to the pace of that car, to be shown where the shelter is later; none from the flag
+	## on, and in a race without a roll-out. What is told of the shelter holds meanwhile all the
+	## same. May be null.
+	var pace: LivePace:
+		get:
+			var value: Variant = raw["pace"]
+			return LivePace.new(value) if value is Dictionary else null
 
 	## What has just happened to his race, to be read at a glance: the flag, the last kilometre, a
 	## lap over. For 10 s of riding; none once he is home. May be null.
@@ -3495,7 +3589,8 @@ class LiveRace:
 		get:
 			return raw["left_mark"]
 
-	## The share of the air drag that the others save him; a little below 0 level with one.
+	## The share of the air drag that the others save him, and the lead car of a roll-out; a little
+	## below 0 level with one.
 	var shelter_percent: float:
 		get:
 			return raw["shelter_percent"]

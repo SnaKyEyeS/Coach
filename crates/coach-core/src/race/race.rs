@@ -6,7 +6,8 @@
 //! the road as it was at its start, so nobody is ahead of the others by his place in a list.
 //!
 //! Before the race there may be a neutral [`roll_out`](super::roll_out): the field behind a lead car.
-//! The time of the race, its places and its events count from the moment in which the flag drops.
+//! The time of the race, its places and its events count from the moment in which the flag drops. The
+//! [car](super::lead_car) shelters whoever is behind it, and goes on doing so while it drives away.
 //!
 //! The rider is never in anybody's way and nobody is in his: he cannot steer, so where
 //! there is no way round he goes through. Two bots are never in the same place.
@@ -37,14 +38,14 @@ use super::plan::MOST_BOTS;
 use super::resolve::ResolvedRace;
 use super::result::RiderId;
 use super::road::{ROWS, Road, digest, files, line_up_m, longest_line_up};
-use super::roll_out::RollOut;
+use super::roll_out::{Him, RollOut};
 use super::shelter::{Place, put_in_order, shelter_among};
 use super::sight::{Seen, Sight};
 use crate::course::{AfterTheEnd, Course};
 use crate::physics::{EQUIPMENT_MASS, LEAST_SHELTER, MOST_SHELTER, RidingParameters, VirtualBike};
 use crate::units::{GradePercent, Metres, MetresPerSecond, Watts};
 
-pub use view::{HumanView, RiderView, RollOutView, WheelView};
+pub use view::{HumanView, LeadCarView, PaceView, RiderView, RollOutView, WheelView};
 
 /// The step in which a race goes on.
 pub const STEP: Duration = Duration::from_millis(100);
@@ -63,7 +64,7 @@ const MOST_STEPS: u64 = 20 * 24 * 3600 * 10;
 const STANDING: f64 = 0.5;
 const STARTED: u64 = 10;
 /// The human's place in the lists of riders.
-const HUMAN: usize = 0;
+pub(super) const HUMAN: usize = 0;
 
 /// A race that goes on.
 #[derive(Debug, Clone, PartialEq)]
@@ -315,6 +316,7 @@ impl Race {
             riders, bots, hold, ..
         } = state;
         let mut wishes = Vec::with_capacity(riders.len());
+        let mut off_the_car_n = 0.0;
         for (me, rider) in riders.iter().enumerate() {
             let bot = me.checked_sub(1).and_then(|index| bots.get_mut(index));
             let sight = Sight {
@@ -348,23 +350,34 @@ impl Race {
                 }
                 None => {
                     let help = hold.decide(&at, human.into(), STEP_S);
-                    // He cannot pass the car: near its line the brakes are on, whatever he gives.
-                    let held_n = car.map_or(0.0, |car| {
+                    // He cannot pass the car: near its rear the brakes are on, whatever he gives.
+                    off_the_car_n = car.map_or(0.0, |car| {
                         let line = car.wheel(at.sight.mine().place.along_m);
-                        let most = line.keep_off(at.rolling.speed);
+                        let most = line.come_up(at.rolling.speed);
                         at.rolling.brakes_against(human.into(), most)
                     });
                     Wish {
                         drive: Drive {
-                            power_w: if held_n > 0.0 { 0.0 } else { help.push_w },
-                            braking_n: help.braking_n.max(held_n),
+                            power_w: if off_the_car_n > 0.0 {
+                                0.0
+                            } else {
+                                help.push_w
+                            },
+                            braking_n: help.braking_n.max(off_the_car_n),
                         },
                         line_m: help.line_m,
                     }
                 }
             });
         }
-        state.lead_out(road, &order, &seen, human);
+        let him = Him {
+            speed: seen[HUMAN].speed,
+            power_w: human,
+            braking_n: wishes[HUMAN].drive.braking_n,
+            off_the_car_n,
+            efficiency: state.riders[HUMAN].bike.parameters().efficiency,
+        };
+        state.lead_out(road, &order, &seen, him);
         state.go_aside(&order, &wishes);
         state.go_along(&gradients, &order, &seen, &wishes, human);
         state.steps += 1;
@@ -552,6 +565,13 @@ impl RaceState {
         // neutral.
         let neutral = self.neutral();
         let human_attacks = neutral.is_none() && self.burst.is_on() && self.hold.is_in_the_wind();
+        // Who goes up to the car takes nobody along: the others keep their places.
+        let goes_up = neutral.is_some_and(|car| {
+            let (car, me) = (car.line(), self.riders[HUMAN].bike.state());
+            let is_faster = self.hold.wheel().is_none() && car.is_slower_than(me.speed_mps);
+            (self.hold.stance() == Stance::Passing || is_faster)
+                && !car.is_right_behind(me.distance_m)
+        });
         let riders = self.riders.iter().enumerate();
         riders
             .map(|(index, rider)| {
@@ -563,7 +583,7 @@ impl RaceState {
                     gaining: rider.gaining,
                     falls_back: bot
                         .map_or(self.hold.stance() == Stance::FallingBack, Bot::falls_back),
-                    comes_through: bot.is_some_and(Bot::comes_through),
+                    comes_through: bot.map_or(goes_up, Bot::comes_through),
                     attacks: !is_home && bot.map_or(human_attacks, Bot::attacks),
                     is_home,
                     stands: self.steps > STARTED
@@ -579,19 +599,26 @@ impl RaceState {
     fn find_shelter(&mut self, seen: &[Seen]) {
         let mut places: Vec<Place> = seen.iter().map(|rider| rider.place).collect();
         put_in_order(&mut places);
+        let car = self.roll_out.as_ref().and_then(RollOut::car);
+        let rear = car.map(|car| car.rear);
         for (rider, mine) in self.riders.iter_mut().zip(seen) {
             let is_near =
                 |other: &Place| (other.along_m - mine.place.along_m).abs() < SHELTER_WITHIN;
-            rider.shelter = shelter_among(mine.place, places.iter().copied().filter(is_near));
+            rider.shelter = shelter_among(mine.place, places.iter().copied().filter(is_near), rear);
         }
     }
 
     /// The lead car goes on, if there is one: before the others, who stay behind it.
-    fn lead_out(&mut self, road: &Road, order: &[usize], seen: &[Seen], human: i16) {
+    fn lead_out(&mut self, road: &Road, order: &[usize], seen: &[Seen], him: Him) {
         let steps = self.steps + 1;
-        if let Some(car) = self.roll_out.as_mut().filter(|car| car.is_on()) {
+        let Some(car) = &mut self.roll_out else {
+            return;
+        };
+        if car.is_on() {
             let gradient = road.gradient(car.line_m());
-            car.go(gradient, order, seen, (seen[HUMAN].speed, human), steps);
+            car.go(gradient, order, seen, him, steps);
+        } else {
+            car.drive_off(seen);
         }
     }
 

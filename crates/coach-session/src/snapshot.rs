@@ -8,7 +8,7 @@ use coach_core::gears::GearStatus;
 use coach_core::metrics::ZONE_COUNT;
 use coach_core::race::events::Event;
 use coach_core::race::hold::Stance;
-use coach_core::race::race::{RiderView, RollOutView, WheelView};
+use coach_core::race::race::{LeadCarView, RiderView, RollOutView, WheelView};
 use coach_core::race::result::Ranked;
 use coach_core::units::{Bpm, Celsius, GradePercent, Metres, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{self, CadenceTarget, RepeatPosition, ResolvedTarget};
@@ -271,6 +271,8 @@ pub struct RaceStatus {
     /// The neutral roll-out behind the lead car, while it lasts. Nobody has a place yet, and no gap
     /// counts: what is said of both is where they are on the road.
     pub roll_out: Option<RollOutView>,
+    /// The lead car: from the grid on, and after the flag until it is out of sight.
+    pub lead_car: Option<LeadCarView>,
     /// The ride time at which the race began, and from which its times count: when the flag
     /// dropped, or 0 without a roll-out. None before.
     pub began: Option<Duration>,
@@ -290,7 +292,8 @@ pub struct RaceStatus {
     pub left: Metres,
     /// His place in the race, from 1.
     pub rank: usize,
-    /// The share of the air drag that the others save him; a little below 0 level with one.
+    /// The share of the air drag that the others save him, and the lead car; a little below 0 level
+    /// with one.
     pub shelter: f64,
     /// What he does about the wheel ahead.
     pub stance: Stance,

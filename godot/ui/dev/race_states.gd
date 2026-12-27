@@ -290,10 +290,22 @@ static func rolling_out(replay: ReplayCore, left_m := 320, waits := false) -> vo
 			"left_text": "5.0 km to go", "left_number_text": "5.0", "left_word_text": "km to go"}, true))
 
 
+## The same behind the lead car: the car with its rear `ahead_m` of his front
+## wheel, and how he is to its pace, `state` "field_waits", "on_pace" or "held".
+static func behind_the_car(replay: ReplayCore, state := "on_pace", value := 0.5, ahead_m := 6.0) -> void:
+	rolling_out(replay, 320, state == "field_waits")
+	edit_live(replay, func(live: Dictionary) -> void:
+		var words := {"field_waits": "The field waits for you", "held": "Held behind the car"}
+		live.race.car = {"ahead_m": ahead_m, "rear_m": float(live.race.place_m) + ahead_m, "aside_m": 0.0,
+			"length_m": 4.7, "speed_mps": 8.0, "is_leaving": false}
+		live.race.pace = {"value": value, "on_pace_from": 0.3, "on_pace_to": 0.7, "state": state,
+			"state_text": words.get(state)})
+
+
 ## The recorded ride of a race just after the flag, which is `age_s` seconds old.
 static func flag_dropped(replay: ReplayCore, age_s := 1.0) -> void:
 	edit_live(replay, func(live: Dictionary) -> void:
-		live.race.merge({"roll_out": null, "notice": {"kind": "flag", "text": "Racing", "age_s": age_s},
+		live.race.merge({"roll_out": null, "pace": null, "notice": {"kind": "flag", "text": "Racing", "age_s": age_s},
 			"change": null, "news": null}, true))
 
 

@@ -54,6 +54,13 @@ impl Wheel {
         };
         self.gaining.min(0.0) + QUICK * (self.speed + faster - speed)
     }
+
+    /// What to gain at most to come right up to him, and to be no faster than he is once there: less
+    /// and less with every metre, without a bump at the end.
+    pub(super) fn come_up(&self, speed: f64) -> f64 {
+        let gently = self.follow(speed, CLOSEST, f64::INFINITY);
+        gently.min(self.keep_off(speed))
+    }
 }
 
 /// What to gain to come to a speed.

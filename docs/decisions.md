@@ -396,6 +396,33 @@ Append here: date, author, decision, why.
   - On a loop the metres lie before the line and the race is the same; on any other road they are
     its first ones, at most a quarter, and the race is what remains.
   - Approximations: the car is a line that nobody crosses, gives no shelter and is not drawn.
+- 27.12, owner: the lead car is a real one, on the road and drawn by each world. It gives shelter.
+  The riders may go up right behind it, as in the neutral starts of the great tours. While it
+  leads, a slim bar for the pace stands where the bar for the shelter stands later: whether he
+  gives enough or too much. At the flag it drives off ahead. Its shelter may be made smaller than
+  a real one if the load at the flag cannot be kept in bounds otherwise.
+- 27.12, engineering, simulated only, reviewed independently under the load rule the same day (it
+  lands with conditions, all of them in `load-safety.md`); it replaces what the
+  entry above says of the car as a line, and of nobody passing before the flag:
+  - The rear of the car is the line that nobody crosses. The first row rides as near behind it as a
+    row behind another. Who gives clearly more than the pace takes goes past the others up to it,
+    between the two lines of the bunch, and takes nobody along: the others keep their places.
+  - Its pace stays what it was, that of a bunch without a car. It is easier for all now. A pace that
+    is easy only behind the car would have the field slow down at the flag, as the air comes back.
+  - Its shelter goes by the gap to its rear, from 0.70 right behind it to nothing at 100 m, and is
+    put among the wheels ahead by the rule there was. The numbers are from memory and judgement:
+    unverified. They were not made smaller for the load's sake, for that was not needed.
+  - At the flag it is always faster than the fastest rider, by nothing at first and then by more and
+    more, so the gap opens in the same time whatever anybody gives and nobody is towed. Its shelter
+    goes with the gap. So the trainer still hears of a gradient and a shelter only, and nothing of a
+    speed or a flag. The largest orders at the flag are smaller than before; over two seconds up to
+    33 W more come for who was right behind it. Figures: `load-safety.md`.
+  - Its price: with a small chainring the gear on the trainer is learned less well before the flag,
+    for the brake has less to do behind a car. Down the end of a lap there is still less load.
+  - The bar tells no watts, for there is no wanted power. It is made of what the race does about
+    him: how far he has dropped off, how much slower the field goes for him, how much of his power
+    the brakes take. Its ends are "The field waits for you" and "Held behind the car"
+    (`race/pace.rs`).
 - 27.12, owner: the street map of an imported route can be zoomed and dragged (issue 56).
   Engineering: the tile server's rules stay the design. A view is asked for once it has rested
   (0.35 s), has at most the tiles of any picture and only those it shows, goes no closer than
@@ -439,6 +466,32 @@ Append here: date, author, decision, why.
     ground without one (`tools/check_ground.sh`, `tools/check_gantries.gd`).
   - The road graph marks the three places where they truly are on the course, so on a race of
     several laps the finish and the flamme rouge come into it in the last lap only.
+- 27.12, engineering (the drawn worlds): what carries a road. Both edges need a drawn surface
+  within 1 m below. The middle then needs one within 1.5 m (the ground lies 0.9 m under it
+  between the strips that close the sides), or walls on both sides, found by level rays from
+  under the road: a road cut into a mountain is solid from wherever it is looked at, hollow or
+  not. Judged by the geometry alone, with no tag and no list of known places, which is gone.
+  A hollow under the middle that walls close off is not seen. Cured on the way: slits along
+  Balcony Road's edges on bends, its bridges' missing deck, and High Pasture's two bridges,
+  which stood beside the water they were to cross. One run builds each world once for this
+  and for the moving parts (`tools/check_worlds.gd`).
 - 27.12, engineering: in the gears' pop-up a row of teeth is given once, as a single text field
   is. A row that the core refused is sent again only when it has been changed, by neither Enter
   nor leaving its fields; a command that no core heard is not a refusal and can be given again.
+- 27.12, owner: the lead car is one model per world, with a roof sign that reads RACE and nothing
+  else on the roof: no bicycles, flag, brand or name. At the flag it drives off ahead. The pace is
+  a slim bar where the bar of the shelter stands.
+- 27.12, engineering (the lead car's drawing):
+  - One builder makes the nine cars (`core/lead_car.gd` of the worlds). A world names its model
+    and paint (`lead_car_style()`); the body is drawn with the material of its built things, the
+    sign's letters and the lamps unlit so that they read with the sun ahead. Five draws and 580
+    to 830 triangles: body, sign and lamps, a flat shadow, and one for each axle, whose wheels
+    turn with the car's speed. No sun shadow. Each design is stretched to the length that the
+    core says.
+  - The worlds draw a rider's front tyre 0.93 m ahead of the place that the core has for him, so
+    the car is drawn as much further on: the gap from his wheel to its bumper on the screen is the
+    core's. It is as far from him as the core has them apart, as the other riders are.
+  - It shrinks away between 350 and 480 m ahead, before the core drops it at some 500 m, so that
+    it does not vanish at once. The renderer in use has no fade for an opaque mesh.
+  - Its axles stand on the road, which gives heading and pitch (`tools/check_lead_car.gd`, in the
+    worlds' `tools/check.sh`). The view from above draws it as a flat shape.

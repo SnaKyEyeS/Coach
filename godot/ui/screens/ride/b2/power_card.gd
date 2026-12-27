@@ -9,6 +9,22 @@ const BAR := Rect2(32, 170, 388, 0)
 const DRAFT_WIDE := 150.0
 
 
+## How he is to the pace of the lead car, as the core tells it.
+class Pace extends RefCounted:
+	## Where he is, 0 to 1, and the band in which he is on the pace.
+	var value := 0.0
+	var from := 0.0
+	var to := 0.0
+	## Whether the field waits for him or he is held behind the car.
+	var is_off := false
+
+	func _init(at := 0.0, band_from := 0.0, band_to := 0.0, off := false) -> void:
+		value = at
+		from = band_from
+		to = band_to
+		is_off = off
+
+
 ## A zone on the scale: from `start` to `end`, 0 to 1.
 class Zone extends RefCounted:
 	var zone := 0
@@ -40,6 +56,9 @@ var adherence_colour := ""
 ## to 1 for the most one wheel gives; below 0 if there is nothing to show. It
 ## stands where the adherence does, which a race has none of.
 var draft := -1.0
+## While the field rolls out behind the lead car, the bar of the pace stands in
+## that place; null else.
+var pace: Pace
 var zones: Array[Zone] = []
 ## The zone ridden in; 0 if none.
 var zone := 0
@@ -83,7 +102,9 @@ func paint() -> void:
 			var colour := adherence_colour if adherence_colour else "good" if on_target else "warning"
 			var w := words(SIZE.x - 20, 30, adherence, 18, colour, "regular", HORIZONTAL_ALIGNMENT_RIGHT)
 			Draw.dot(self, Vector2(px(SIZE.x - 31) - w, px(24)), px(5), Tokens.ride(colour))
-	if draft >= 0.0:
+	if pace != null:
+		_paint_pace()
+	elif draft >= 0.0:
 		_paint_draft()
 	if not zones.is_empty():
 		if by_time:
@@ -95,12 +116,40 @@ func paint() -> void:
 			fs(14), 3, Tokens.ride("muted"))
 
 
-## A slim bar under its name, at the top right.
-func _paint_draft() -> void:
+## A slim bar's name and its track, at the top right; the track, in pixels.
+func _track(title: String) -> Rect2:
 	var left := SIZE.x - 20.0 - DRAFT_WIDE
-	words(left - 10, 30, "DRAFT", 14, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
+	words(left - 10, 30, title, 14, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
 	var track := box(left, 19, DRAFT_WIDE, 12)
 	Draw.rounded(self, track, Color(ink("ink"), 0.14), px(6))
+	return track
+
+
+## The track with the band of the pace, and a mark where he is.
+func _paint_pace() -> void:
+	var track := _track("PACE")
+	draw_rect(Rect2(track.position + Vector2(track.size.x * pace.from, 0),
+		Vector2(track.size.x * (pace.to - pace.from), track.size.y)), Color(ink("good"), 0.45))
+	var mark_box := pace_mark_box()
+	Draw.rounded(self, mark_box.grow(px(2)), Tokens.ride("dot_edge"), px(6))
+	Draw.rounded(self, mark_box, ink(pace_colour()), px(4))
+
+
+## Where the mark of the pace is, in pixels: inside the track at both its ends.
+func pace_mark_box() -> Rect2:
+	var high := 20.0
+	var wide := 7.0
+	var left := SIZE.x - 20.0 - DRAFT_WIDE
+	var x := left + clampf(pace.value * DRAFT_WIDE, wide / 2.0, DRAFT_WIDE - wide / 2.0)
+	return box(x - wide / 2.0, 25.0 - high / 2.0, wide, high)
+
+
+func pace_colour() -> String:
+	return "warning" if pace.is_off else "soft"
+
+
+func _paint_draft() -> void:
+	var track := _track("DRAFT")
 	if draft > 0.0:
 		# Never narrower than it is high: the least of it is a dot.
 		var wide := maxf(track.size.x * minf(draft, 1.0), track.size.y)

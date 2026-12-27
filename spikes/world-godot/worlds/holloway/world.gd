@@ -108,6 +108,11 @@ func settings(_time: String) -> Dictionary:
 	}
 
 
+## The lead car of a race's start: an old estate.
+func lead_car_style() -> Dictionary:
+	return {"kind": "estate", "paint": Color("#b8402e"), "roof": Color("#f0e2bc")}
+
+
 ## A race's gantries: oak posts, as the field gates of the lane.
 func gantry_style() -> Dictionary:
 	return {"form": "timber", "linear": true,

@@ -21,10 +21,10 @@
 //! somebody would be beside him he gets the nearest line on which nobody is, if there is one, and
 //! else he goes through.
 //!
-//! **While it is neutral**, behind a lead car, he passes nobody on whose wheel he sits: whatever he
-//! gives more than the wheel takes, the brakes take. One who never sat on a wheel (he sprints from the
-//! grid, or rolls past down a hill) does go past riders, up to the line behind the car, which nobody
-//! crosses.
+//! **While it is neutral**, behind a lead car, it is the same, up to the car. Who gives clearly more goes
+//! past; it has to be clearly more than the easy pace takes, too. At the front the app takes him right
+//! behind the car, where he is held as behind a wheel. Who gives too much for the wheel that he is on
+//! and too little to go past is held there, and the brakes take all of it, for nobody is in a hurry.
 //!
 //! **Behind a wheel** is in its line and with a gap ([`is_behind`]), and that one condition is for
 //! everything: only there is he pushed and braked, is he [`Stance::Holding`], and is he told of the
@@ -41,6 +41,7 @@ use serde::{Deserialize, Serialize};
 use super::bot::Moment;
 use super::drive::Wheel;
 use super::lane::Lane;
+use super::lead_car::ASIDE_M;
 use super::shelter::Place;
 use super::sight::{Seen, Sight, Wheels, is_behind};
 
@@ -63,8 +64,7 @@ const LINED_UP_WITHIN: f64 = 15.0;
 /// The most that is taken off, in newtons, and added, in watts.
 const MOST_BRAKING: f64 = 60.0;
 const MOST_PUSH: f64 = 200.0;
-/// While it is neutral they take off whatever is too much: nobody is to be let past. No more than two
-/// good brakes can, in newtons.
+/// While it is neutral they take off whatever is too much. No more than two good brakes can, in newtons.
 const MOST_WHILE_NEUTRAL: f64 = 400.0;
 
 /// Clearly more is this share more than what the wheel takes, and this share more than what
@@ -133,6 +133,11 @@ pub enum Stance {
     Passing,
     /// He was at the front, has eased off, and lets the others by.
     FallingBack,
+}
+
+/// How much more than what is needed is clearly more, in watts.
+pub(super) fn clearly_more(need_w: f64) -> f64 {
+    (MORE * need_w).max(AT_LEAST_W)
 }
 
 /// The state of it.
@@ -361,16 +366,12 @@ impl Hold {
         let followed = self.wheel.and_then(|index| sight.riders.get(index));
         let wheel = followed.map(|seen| sight.wheel(seen));
         self.compare(at, power_w, wheel, is_new, step_s);
-        if at.car.is_some() {
-            // Behind a lead car nobody goes past another. Who gives more has the brakes on.
-            self.more_s = 0.0;
-        }
         self.stance = match &wheel {
             Some(wheel) => self.with_a_wheel(at.rolling.speed, wheel),
             None => self.in_front(at),
         };
 
-        self.line_m = self.line(sight, followed);
+        self.line_m = self.line(sight, followed, at.car.is_some());
         let (push_w, braking_n) = match (self.stance, wheel) {
             (Stance::Holding, Some(wheel)) => self.forces(at, power_w, &wheel, step_s),
             _ => (0.0, 0.0),
@@ -400,7 +401,7 @@ impl Hold {
     /// First where he belongs, on a wheel or beside the bunch or wherever the road is open; then
     /// the nearest line to that on which nobody is beside him, nor will be when he gets there.
     /// If there is none he goes where he belongs, through whoever is there.
-    fn line(&self, sight: &Sight<'_>, followed: Option<&Seen>) -> f64 {
+    fn line(&self, sight: &Sight<'_>, followed: Option<&Seen>, is_neutral: bool) -> f64 {
         let mine = sight.mine();
         // Who stands is ridden around, and is not to dance in front of the others.
         if mine.speed < 1.0 {
@@ -416,6 +417,8 @@ impl Hold {
         let behind = behind.map(|wheel| wheel.place.aside_m);
         let belongs = behind.unwrap_or_else(|| match self.stance {
             Stance::FallingBack => sight.lane.beside_the_bunch(mine.place.aside_m),
+            // Nobody but the car: right behind it.
+            Stance::Free if followed.is_none() && is_neutral => ASIDE_M,
             // Nobody to ride behind: where the first of a bunch rides, if that is free.
             Stance::Free if followed.is_none() && sight.in_the_way(sight.file(None)).is_none() => {
                 sight.file(None)
@@ -447,7 +450,9 @@ impl Hold {
         let Some(wheel) = wheel else {
             self.told = None;
             let parameters = rolling.parameters;
-            let takes = parameters.power_at(rolling.speed, rolling.gradient, 0.0, 0.0);
+            // At the front one is in the wind, but not behind a car.
+            let shelter = at.car.map_or(0.0, |_| rolling.shelter);
+            let takes = parameters.power_at(rolling.speed, rolling.gradient, shelter, 0.0);
             let less = (EASED * takes).max(AT_LEAST_W);
             self.more_s = count(self.more_s, self.power_w > takes, step_s);
             // Too little for this speed, and less than he has been giving: he eases off.
@@ -487,11 +492,16 @@ impl Hold {
         };
         let over_s = TOLD_OVER.min(TOLD_SHARE * (at.now_s + step_s));
         self.told = Some(Told::next(self.told, now, is_new, over_s, step_s));
+        // Behind a lead car it is slow at first, and nobody goes past for what is easy at its pace.
+        let more_than_easy = at
+            .car
+            .map_or(0.0, |car| car.easy_w() + clearly_more(car.easy_w()));
         let enough = if self.stance == Stance::Passing {
-            (STILL_MORE * self.wind_w).max(self.need_w + AT_LEAST_W / 4.0)
+            (STILL_MORE * self.wind_w.max(more_than_easy)).max(self.need_w + AT_LEAST_W / 4.0)
         } else {
-            let more = (MORE * self.need_w).max(AT_LEAST_W);
-            (self.need_w + more).max((1.0 + MORE_IN_THE_WIND) * self.wind_w)
+            (self.need_w + clearly_more(self.need_w))
+                .max((1.0 + MORE_IN_THE_WIND) * self.wind_w)
+                .max(more_than_easy)
         };
         let less = (LESS * self.takes_w).max(AT_LEAST_W);
         // Who sprints is not to wait.

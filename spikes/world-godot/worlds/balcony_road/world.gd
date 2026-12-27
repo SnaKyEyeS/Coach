@@ -178,6 +178,11 @@ func water_material() -> Material:
 		"shore": Color("#e8d8a8")})
 
 
+## The lead car of a race's start: a van.
+func lead_car_style() -> Dictionary:
+	return {"kind": "van", "paint": Color("#efe3c8"), "roof": Color("#c8503c")}
+
+
 ## A race's gantries: painted steel, pale against the rock.
 func gantry_style() -> Dictionary:
 	return {"form": "steel", "linear": false,

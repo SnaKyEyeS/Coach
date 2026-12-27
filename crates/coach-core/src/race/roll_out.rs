@@ -6,20 +6,31 @@
 //! as long as it lasts all do the same, whatever kind of rider they are, and nothing of what
 //! they do in a race is asked for.
 //!
-//! **The car** is a line across the road that nobody crosses, and the speed at which it goes. It
-//! keeps far enough ahead of it to give no shelter, and is not drawn. Its pace is that of a
+//! **The car** is a body on the road ([`lead_car`](super::lead_car)), and its rear is a line that
+//! nobody crosses. The first of the field ride right behind it, and the person may go up there: past
+//! the others, if he gives clearly more than they do ([`hold`](super::hold)). Its pace is that of a
 //! bicycle: the person's own, with an easy power for him ([`EASY`]) and the shelter that one has
 //! in a bunch. So it speeds up from the start no faster than he does with that, and slows down
 //! uphill as he does.
+//!
+//! It shelters whoever is behind it, and that is not in its pace: right behind it that takes about half
+//! of the easy power, further back three quarters. The pace is that of a field **without** the car,
+//! because that is what the field is from the flag on: what it rode at behind the car, its first can
+//! then keep up in the wind with the easy tempo that a race begins with. At a pace that is easy only
+//! behind the car all would slow down at the flag, just as the air comes back.
+//!
+//! **At the flag** it drives off ahead, and its shelter goes as the gap grows.
 //!
 //! **It waits.** It sets off when the person does. Where a gap opens in the field it goes no
 //! faster than whoever is behind the gap, and slower as long as the gap is too large; where the
 //! person stops, it does. Then all stand behind it as they are, and nobody rides round him. Nobody
 //! is dropped, for nobody rides away.
 //!
-//! **What this is for the person's trainer**: nothing. His simulated bicycle is held behind the
-//! line as it is held on a wheel in the race. The load is made of the gradient where he is and of
-//! the shelter there, and of no speed.
+//! **What this is for the person's trainer**: a gradient and a shelter, and nothing else. The car is
+//! in the load as any wheel ahead is, by its shelter. That his simulated bicycle is held behind it,
+//! how fast it goes and when the flag drops are not: the load is made of no speed.
+//!
+//! **How he is to the pace** ([`pace`](super::pace)) is told from what is done about him here.
 //!
 //! **Where it lies.** Kilometre zero is where the first row stands in a race without a roll-out.
 //! On a loop the field starts so many metres before that, on the last ones of the lap before:
@@ -30,17 +41,19 @@
 use serde::{Deserialize, Serialize};
 
 use super::drive::Wheel;
-use super::race::{STEP, STEP_S};
+use super::lead_car::{self, Leaving};
+use super::pace::{CLOSE_M, Pace, Signs};
+use super::race::{HUMAN, STEP, STEP_S};
 use super::resolve::ResolvedRollOut;
-use super::road::{line_up_m, longest_line_up};
-use super::shelter::BICYCLE_LENGTH;
+use super::road::{ROWS, line_up_m, longest_line_up};
+use super::shelter::{BICYCLE_LENGTH, Place};
 use super::sight::Seen;
 use crate::course::{AfterTheEnd, Course};
-use crate::physics::{RidingParameters, VirtualBike};
+use crate::physics::{BikeState, RidingParameters, VirtualBike};
 use crate::units::{GradePercent, Metres, MetresPerSecond, Watts};
 
-/// The power that the pace is easy for, as a share of the person's FTP: one talks at it. Whoever
-/// is at the front, in the wind, gives some 65 % at the same speed. Judgement.
+/// The power that the pace is easy for in a bunch, as a share of the person's FTP: one talks at it.
+/// Whoever is at its front, in the wind, gives some 65 % at the same speed. Judgement.
 pub(super) const EASY: f64 = 0.5;
 /// The shelter that the pace is reckoned with: what one has in a bunch, on average.
 const SHELTER: f64 = 0.30;
@@ -51,15 +64,18 @@ const FASTEST: f64 = 35.0 / 3.6;
 /// So fast it comes to the slowest pace where the easy power is not enough, in m/s every second.
 const PULLING_AWAY: f64 = 0.3;
 
-/// The first of the field keep so far behind the line, in metres.
-const BEHIND_IT: f64 = 1.0;
+/// The first of the field keep so far behind the car, in metres: as far as a row stands and rides
+/// behind another.
+const BEHIND_IT: f64 = ROWS - BICYCLE_LENGTH;
 /// A gap in the field is large at so many metres: then the car is as fast as whoever is behind
 /// it ...
-const LARGE: f64 = 2.0;
+pub(super) const LARGE: f64 = 2.0;
 /// ... and for each metre more so much slower, in m/s; or faster, if it is less.
 const PER_METRE: f64 = 0.5;
 /// It slows down for that by so much at most, in m/s every second.
 const BRAKING: f64 = 1.5;
+/// A field that is slower than this, in m/s, waits.
+const WAITING: f64 = 1.0;
 /// Who is slower than this, in m/s, and gives less than so many watts, does not ride.
 const STANDING: f64 = 0.5;
 const PEDALS_WITH: i16 = 10;
@@ -122,17 +138,71 @@ pub(super) struct RollOut {
     has_set_off: bool,
     /// The person does not ride: it stops for him, and so does everybody.
     waits: bool,
+    /// How fast it would be by now if it did not wait for the person, in m/s.
+    unhindered: f64,
+    /// How he is to the pace.
+    pace: Pace,
     /// The step at the end of which the flag dropped.
     flag: Option<u64>,
+    /// The car after that, until it is gone.
+    leaving: Option<Leaving>,
 }
 
-/// The line behind the car as it is at one moment.
+/// The person in a step, for the car to go by.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Him {
+    pub(super) speed: f64,
+    pub(super) power_w: i16,
+    /// The brakes that are put on for him, in newtons, and those of them that keep him off the car; and
+    /// how much of what his legs give gets to the road.
+    pub(super) braking_n: f64,
+    pub(super) off_the_car_n: f64,
+    pub(super) efficiency: f64,
+}
+
+impl Him {
+    /// By his legs, too: held behind a wheel that stands he gives his power and does not move.
+    fn rides(&self) -> bool {
+        self.speed >= STANDING || self.power_w >= PEDALS_WITH
+    }
+
+    /// How much of his power these brakes take, in watts. Down a hill they take more than he gives, and
+    /// that is not his.
+    fn taken_w(&self, braking_n: f64) -> f64 {
+        let taken = braking_n * self.speed.max(1.0) / self.efficiency;
+        taken.min(self.power_w.max(0).into())
+    }
+}
+
+/// The car on the road, before the flag and after it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Car {
+    /// Where its rear is.
+    pub(super) rear: Place,
+    pub(super) speed: f64,
+    pub(super) is_leaving: bool,
+}
+
+/// What the field lets the car do.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Together {
+    /// The speed at which nobody is left behind, in m/s, ...
+    most: f64,
+    /// ... the same for the person alone, and the gap ahead of him. Whoever is level with him is
+    /// passed over: which of the two is first by a hand's breadth is not to change it.
+    his: f64,
+    his_gap_m: f64,
+}
+
+/// The line at the rear of the car as it is at one moment.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Line {
     along_m: f64,
     speed: f64,
     gaining: f64,
     waits: bool,
+    /// The easy power that its pace is made of, in watts.
+    easy_w: f64,
 }
 
 impl Line {
@@ -148,6 +218,21 @@ impl Line {
     /// Whether the car waits for the person, who does not ride.
     pub(super) fn waits(&self) -> bool {
         self.waits
+    }
+
+    /// Whether somebody at this place is one of the first, with nobody but the car ahead.
+    pub(super) fn is_right_behind(&self, along_m: f64) -> bool {
+        self.along_m - along_m < BEHIND_IT + LARGE
+    }
+
+    /// Whether the car goes more slowly than this, in m/s.
+    pub(super) fn is_slower_than(&self, speed: f64) -> bool {
+        self.speed < speed
+    }
+
+    /// The easy power that its pace is made of, in watts.
+    pub(super) fn easy_w(&self) -> f64 {
+        self.easy_w
     }
 
     /// What to gain to ride right behind it.
@@ -174,7 +259,10 @@ impl RollOut {
             gaining: 0.0,
             has_set_off: false,
             waits: true,
+            unhindered: 0.0,
+            pace: Pace::on_the_grid(),
             flag: None,
+            leaving: None,
         }
     }
 
@@ -195,6 +283,11 @@ impl RollOut {
             && zero_m < finish_m
             && (self.begin_m() + before_the_last(riders)..=zero_m + 1.0).contains(&at_m)
             && self.gaining.abs() <= 1000.0
+            && (0.0..=FASTEST).contains(&self.unhindered)
+            && self.pace.is_sound()
+            && self
+                .leaving
+                .is_none_or(|car| self.flag.is_some() && car.is_sound(zero_m))
             && match self.flag {
                 Some(flag) => flag <= steps && at_m >= zero_m,
                 None => at_m < zero_m,
@@ -238,12 +331,34 @@ impl RollOut {
             speed: self.car.state().speed_mps,
             gaining: self.gaining,
             waits: self.waits,
+            easy_w: self.power_w.into(),
         }
     }
 
-    /// How fast the car is, in m/s.
-    pub(super) fn speed(&self) -> f64 {
-        self.car.state().speed_mps
+    /// The car, as long as it is there.
+    pub(super) fn car(&self) -> Option<Car> {
+        if self.is_on() {
+            return Some(Car {
+                rear: lead_car::rear(self.line_m()),
+                speed: self.car.state().speed_mps,
+                is_leaving: false,
+            });
+        }
+        self.leaving.map(|car| Car {
+            rear: lead_car::rear(car.rear_m()),
+            speed: car.speed(),
+            is_leaving: true,
+        })
+    }
+
+    /// How the person is to the pace, while it lasts.
+    pub(super) fn pace(&self) -> &Pace {
+        &self.pace
+    }
+
+    /// Whether the car stands, or nearly, for the person, who does not ride.
+    pub(super) fn stands_for_him(&self) -> bool {
+        self.waits && self.car.state().speed_mps < WAITING
     }
 
     /// Where nobody goes beyond.
@@ -257,34 +372,27 @@ impl RollOut {
     }
 
     /// The car goes on by a step; `order` is all riders from the front to the back, as they are
-    /// before it, and then the speed and the power of the person. `steps` is the number of this step. The flag
-    /// drops when it is at kilometre zero.
+    /// before it, and then the person. `steps` is the number of this step. The flag drops when the line
+    /// is at kilometre zero.
     pub(super) fn go(
         &mut self,
         gradient: GradePercent,
         order: &[usize],
         riders: &[Seen],
-        (human_speed, human_w): (f64, i16),
+        him: Him,
         steps: u64,
     ) {
-        // By his legs, too: held behind a wheel that stands he gives his power and does not move.
-        self.waits = human_speed < STANDING && human_w < PEDALS_WITH;
+        self.waits = !him.rides();
         self.has_set_off |= !self.waits;
         if !self.has_set_off {
             return;
         }
         let before = self.car.state();
-        self.car
-            .advance_sheltered(self.power(), gradient, SHELTER, 0.0, STEP);
-        let mut after = self.car.state();
-        let least = SLOWEST.min(before.speed_mps + PULLING_AWAY * STEP_S);
-        let pace = after.speed_mps.max(least).min(FASTEST);
+        let mut after = before;
+        let pace = self.by_itself(gradient, before.speed_mps);
+        let field = self.together(order, riders);
         // It stops for him wherever he does.
-        let most = if self.waits {
-            0.0
-        } else {
-            self.together(order, riders)
-        };
+        let most = if self.waits { 0.0 } else { field.most };
         let slowed = (before.speed_mps - BRAKING * STEP_S).max(0.0);
         after.speed_mps = pace.min(most.max(slowed));
         let zero_m = self.zero_m(riders.len());
@@ -292,26 +400,88 @@ impl RollOut {
         // Beyond kilometre zero in the last step: whoever is right behind the line loses no speed.
         after.distance_m = along_m;
         self.gaining = (after.speed_mps - before.speed_mps) / STEP_S;
+        // How fast it would be without him is another number only while it goes by him, and until he
+        // sits close behind somebody again: a long field takes up the pace in waves, and the car waits
+        // for him now and now for those ahead of him.
+        let goes_by_him = field.his < pace && field.his <= field.most;
+        let is_for_him = self.waits || goes_by_him || field.his_gap_m > CLOSE_M;
+        self.unhindered = if is_for_him {
+            self.by_itself(gradient, self.unhindered.max(before.speed_mps))
+        } else {
+            after.speed_mps.min(FASTEST)
+        };
+        let slower = if self.waits {
+            1.0
+        } else {
+            1.0 - after.speed_mps / self.unhindered.max(f64::MIN_POSITIVE)
+        };
+        // The same brakes slow him down on his way up to the car, and there he is not held yet.
+        let is_there = (riders.get(HUMAN))
+            .is_some_and(|seen| before.distance_m - seen.place.along_m < CLOSE_M);
+        let off_the_car_n = if is_there { him.off_the_car_n } else { 0.0 };
+        self.pace = self.pace.next(&Signs {
+            gap_m: field.his_gap_m,
+            slower,
+            power_w: him.power_w.max(0).into(),
+            taken_w: him.taken_w(him.braking_n),
+            by_the_car_w: him.taken_w(off_the_car_n),
+        });
         // It was one before, and no number in it is out of range now.
         if let Ok(car) = VirtualBike::from_state(after) {
             self.car = car;
         }
         if along_m >= zero_m {
             self.flag = Some(steps);
+            self.leaving = Some(Leaving::from(along_m, after.speed_mps));
         }
+    }
+
+    /// The car goes on by a step after the flag, ahead of all of them.
+    pub(super) fn drive_off(&mut self, riders: &[Seen]) {
+        self.leaving = self.leaving.and_then(|car| car.drive_on(riders));
+    }
+
+    /// How fast the car is a step later if it goes at its own pace from this speed on, in m/s.
+    fn by_itself(&self, gradient: GradePercent, speed_mps: f64) -> f64 {
+        let state = BikeState {
+            speed_mps,
+            ..self.car.state()
+        };
+        // It was one before, at another speed.
+        let mut car = VirtualBike::from_state(state).unwrap_or_else(|_| self.car.clone());
+        car.advance_sheltered(self.power(), gradient, SHELTER, 0.0, STEP);
+        let least = SLOWEST.min(speed_mps + PULLING_AWAY * STEP_S);
+        car.state().speed_mps.max(least).min(FASTEST)
     }
 
     /// The speed at which the field stays together, in m/s: from the line to the first of it, and
     /// from each to the next.
-    fn together(&self, order: &[usize], riders: &[Seen]) -> f64 {
+    fn together(&self, order: &[usize], riders: &[Seen]) -> Together {
+        let first_m = self.car.distance().0 - BEHIND_IT;
+        let keeps_up = |speed: f64, gap_m: f64| (speed + PER_METRE * (LARGE - gap_m)).max(0.0);
         let mut most = f64::INFINITY;
-        let mut ahead_m = self.car.distance().0 - BEHIND_IT;
+        let mut ahead_m = first_m;
         for index in order {
             let Seen { place, speed, .. } = riders[*index];
             let gap_m = ahead_m - place.along_m;
-            most = most.min(speed + PER_METRE * (LARGE - gap_m));
+            most = most.min(keeps_up(speed, gap_m));
             ahead_m = place.along_m - BICYCLE_LENGTH;
         }
-        most.max(0.0)
+        // Nobody is in it where only the time of the car is asked for.
+        let him = riders.get(HUMAN);
+        let his_gap_m = him.map_or(0.0, |him| {
+            let rears = riders
+                .iter()
+                .map(|seen| seen.place.along_m - BICYCLE_LENGTH);
+            let gaps = rears.map(|rear_m| rear_m - him.place.along_m);
+            let to_the_first = first_m - him.place.along_m;
+            gaps.filter(|gap_m| *gap_m >= 0.0)
+                .fold(to_the_first, f64::min)
+        });
+        Together {
+            most,
+            his: him.map_or(f64::INFINITY, |him| keeps_up(him.speed, his_gap_m)),
+            his_gap_m,
+        }
     }
 }

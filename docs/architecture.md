@@ -201,6 +201,8 @@ harness `cargo run -p coach-core --example races` rides many of them.
 | `resolve` | A written race in plain numbers, for this rider on this course |
 | `estimate` | About how long it takes the rider (an estimate, and shown as one) |
 | `roll_out` | The neutral metres before it, behind a lead car |
+| `lead_car` | That car as a body: how it drives off at the flag |
+| `pace` | How the person is to its pace: the field waits, or he is held |
 | `race` | The race while it is ridden; `race/race/view.rs` is what can be seen of it |
 | `events` | What happens: attack, caught, dropped, ... |
 | `result` | The order, during and after |

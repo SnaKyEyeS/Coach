@@ -133,6 +133,20 @@ func test_the_finish_and_the_last_kilometre_are_lines_across_the_road() -> void:
 	equal(road.line_y("flamme_rouge"), null, "none in a short race")
 
 
+func test_the_lead_car_is_on_the_road_where_the_core_says() -> void:
+	await _race()
+	_field([["b1", 2.0, -1.0]])
+	var road := _road()
+	equal(road.car_rect(), null, "none told")
+	road.apply({"race": {"car": {"rear_m": 506.0, "aside_m": 0.0, "length_m": 4.7, "speed_mps": 0.0}}})
+	var car: Rect2 = road.car_rect()
+	check(absf(car.end.y - (RaceAbove.MINE_Y - 6.0 * RaceAbove.ALONG)) < 0.01, "its rear six metres ahead")
+	check(absf(car.size.y - (4.7 * RaceAbove.ALONG)) < 0.01, "as long as told")
+	check(absf(car.get_center().x - (960.0)) < 0.01, "in the middle")
+	road.apply({"race": {"car": null}})
+	equal(road.car_rect(), null, "gone")
+
+
 func test_those_ahead_of_the_picture_are_told_of_at_its_head() -> void:
 	await _race()
 	_field([["b1", 60.0, 0.0], ["b2", 40.0, 0.0, "40 m"], ["b3", 5.0, 0.0], ["b4", -40.0, 0.0]])

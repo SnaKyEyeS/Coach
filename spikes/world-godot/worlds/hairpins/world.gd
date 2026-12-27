@@ -164,6 +164,11 @@ func ridge_material(layer: int) -> Material:
 		"foot_low": -40.0, "foot_high": 160.0, "air": 0.0, "rays": 0.0, "ice": false})
 
 
+## The lead car of a race's start: a rally hatchback.
+func lead_car_style() -> Dictionary:
+	return {"kind": "rally", "paint": Color("#ead9ab"), "roof": Color("#c9543c")}
+
+
 ## A race's gantries: painted steel, as beside an alpine road.
 func gantry_style() -> Dictionary:
 	return {"form": "steel", "linear": false,

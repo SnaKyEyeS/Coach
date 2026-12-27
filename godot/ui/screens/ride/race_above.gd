@@ -43,6 +43,11 @@ const ROAD := Color("3c4046")
 const EDGE_LINE := Color("c3cad680")
 const CROSS_LINE := Color("ffffff14")
 const BICYCLE := Color("0b0f14")
+const CAR := Color("b8402e")
+const GLASS := Color("27404c")
+const SIGN := Color("ffd84a")
+## The lead car's width, m: the worlds' cars are so wide.
+const CAR_WIDE_M := 1.7
 const HEAD := Color("d8d4c8")
 
 var _field := Field.new()
@@ -51,6 +56,9 @@ var _gap_texts := {}
 var _told := []
 ## The lines across the road: {kind, at_m}, as `set_gantries` says them.
 var _lines: Array = []
+## The lead car of a neutral start, gliding as the riders do, and how long it is.
+var _lead := Field.new()
+var _car_long := 0.0
 ## The road's width in metres, as the core says it; 6 until it has.
 var _width_m := 6.0
 
@@ -61,8 +69,33 @@ func _init() -> void:
 	clip_contents = true
 
 
-func apply(_live: Dictionary) -> void:
-	pass
+func apply(live: Dictionary) -> void:
+	set_car(car_of(live))
+
+
+func set_car(car: Dictionary) -> void:
+	if car.is_empty():
+		if not _lead.riders.is_empty():
+			_lead.tell([])
+			queue_redraw()
+		return
+	_car_long = float(car.length_m)
+	_lead.tell([{"id": "car", "along_m": car.rear_m, "aside_m": car.aside_m, "speed_mps": car.speed_mps}])
+	queue_redraw()
+
+
+## The lead car on the picture, in this control's pixels: its rear is at the
+## foot. Null without one or without the rider himself, from whom it is placed.
+func car_rect() -> Variant:
+	var car: Field.Ride = _lead.riders.get("car")
+	var me := _me()
+	if car == null or me == null:
+		return null
+	var k := _scale()
+	var wide := CAR_WIDE_M * ACROSS * k
+	var rear := size.y * MINE_Y / 1080.0 - (car.along - me.along) * ALONG * k
+	return Rect2(size.x / 2.0 + car.aside * ACROSS * k - wide / 2.0, rear - _car_long * ALONG * k, wide,
+		_car_long * ALONG * k)
 
 
 func set_room(_free: Rect2, _gap: Rect2) -> void:
@@ -113,12 +146,13 @@ func set_riders(list: Array) -> void:
 
 func _process(delta: float) -> void:
 	var moving := false
-	for ride: Field.Ride in _field.riders.values():
+	for ride: Field.Ride in _field.riders.values() + _lead.riders.values():
 		moving = moving or ride.speed > 0.0 or ride.age < Field.HOLD + Field.FADE \
 			or not is_equal_approx(ride.aside, ride.told_aside)
 	if not moving:
 		return
 	_field.advance(delta)
+	_lead.advance(delta)
 	queue_redraw()
 
 
@@ -200,6 +234,7 @@ func _draw() -> void:
 	if me == null:
 		return
 	_paint_lines(middle, half, k)
+	_paint_car(k)
 	# The farthest first, the rider himself on top.
 	var order: Array = _field.riders.values()
 	order.sort_custom(func(a: Field.Ride, b: Field.Ride) -> bool: return a.along > b.along)
@@ -213,6 +248,31 @@ func _draw() -> void:
 	var behind := behind_picture()
 	if not behind.is_empty():
 		_paint_dots("▼", behind, size.y - FOOT * k, gap_text(behind[0]), k)
+
+
+## The lead car from above, its sign across the roof, under the riders.
+func _paint_car(k: float) -> void:
+	var found: Variant = car_rect()
+	if found == null:
+		return
+	var car: Rect2 = found
+	if car.end.y < TOP * k or car.position.y > size.y:
+		return
+	var long := car.size.y
+	for x: float in [car.position.x - 4.0 * k, car.end.x - 8.0 * k]:
+		for y: float in [0.1, 0.68]:
+			Draw.rounded(self, Rect2(x, car.position.y + long * y, 12.0 * k, long * 0.22), BICYCLE, 4.0 * k)
+	Draw.rounded(self, car, CAR, 16.0 * k)
+	# The windscreen, the rear window and the lamps.
+	for pane: Array in [[0.24, 0.13], [0.8, 0.09]]:
+		Draw.rounded(self, Rect2(car.position.x + 9.0 * k, car.position.y + long * pane[0], car.size.x - 18.0 * k,
+			long * pane[1]), GLASS, 5.0 * k)
+	for x: float in [car.position.x + 6.0 * k, car.end.x - 22.0 * k]:
+		draw_rect(Rect2(x, car.end.y - 7.0 * k, 16.0 * k, 5.0 * k), FinishMarks.FLAMME)
+	var sign := Rect2(car.position.x + 6.0 * k, car.position.y + long * 0.48, car.size.x - 12.0 * k, 30.0 * k)
+	Draw.rounded(self, sign, BICYCLE, 4.0 * k, SIGN, maxi(1, int(3.0 * k)))
+	Draw.text(self, Vector2(sign.get_center().x, sign.get_center().y + 8.0 * k), "RACE", int(22 * k), SIGN, "semibold",
+		HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## The finish, chequered, and the last kilometre, red, across the road, under the

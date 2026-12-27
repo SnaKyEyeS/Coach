@@ -10,6 +10,7 @@ use super::{Bot, Intent, Moment};
 use crate::race::curve::value_at;
 use crate::race::lane::FILE;
 use crate::race::road::{CLIMB, by_gradient, files, held_for, time_left};
+use crate::race::roll_out::Line;
 use crate::race::shelter::BICYCLE_LENGTH;
 use crate::race::sight::Wheels;
 
@@ -45,9 +46,16 @@ impl Bot {
         }
     }
 
-    /// The same while it is neutral: it rides with the others, and thinks of nothing else.
+    /// The same while it is neutral: it rides with the others, and thinks of nothing else. Who has the
+    /// car ahead of him keeps to it, also when somebody comes up beside him: there is room for three.
     pub(in crate::race) fn roll_out(&mut self, at: &Moment<'_>) {
-        self.wheel = self.reachable_wheel(at);
+        let along_m = at.sight.mine().place.along_m;
+        let is_first = |car: Line| car.is_right_behind(along_m);
+        self.wheel = if self.wheel.is_none() && at.car.is_some_and(is_first) {
+            None
+        } else {
+            self.reachable_wheel(at)
+        };
     }
 
     /// Who is at the front, and for how long; and the line that it would take there itself.

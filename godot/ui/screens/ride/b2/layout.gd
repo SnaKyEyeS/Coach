@@ -415,7 +415,7 @@ func _draw_power(anyway := false) -> void:
 		wheel = null
 	var key := [_live.power_3s_w, _live.target_w, _live.adherence_text, _live.power_zone, _live.needle,
 		null if wheel == null else [wheel.hold_power_w, wheel.rides_away_text],
-		null if race == null else [race.shelter_fill, race.result != null],
+		null if race == null else [race.shelter_fill, race.result != null, race.raw.get("pace")],
 		_live.target_mark, _live.power_source_text, by_time, _live.raw.get("zone_times") if by_time else null]
 	if not _is_new("power", key, anyway):
 		return
@@ -435,6 +435,10 @@ func _draw_power(anyway := false) -> void:
 		power.adherence = ""
 	# How much the others shelter him is a bar, at every moment of a race.
 	power.draft = -1.0 if race == null or race.result != null else float(race.shelter_fill)
+	# Behind the lead car the pace stands in its place.
+	var pace: CoreTypes.LivePace = null if race == null else race.pace
+	power.pace = null if pace == null else PowerCard.Pace.new(pace.value, pace.on_pace_from, pace.on_pace_to,
+		pace.state != CoreTypes.PaceWord.ON_PACE)
 	var zones: Array[PowerCard.Zone] = []
 	for band in _set_up.zone_bar:
 		zones.append(PowerCard.Zone.new(band.zone, band.start, band.end,

@@ -259,6 +259,11 @@ func horizon_material(colour: Color, dark: Color, layer: int, fill: float) -> Sh
 		"mist": mist, "seed": layer * 3.7, "fill": fill})
 
 
+## The lead car of a race's start: a long saloon.
+func lead_car_style() -> Dictionary:
+	return {"kind": "saloon", "paint": Color("#2d4a6e"), "roof": Color("#e8e2d0")}
+
+
 ## A race's gantries: white-painted steel, as the bridges of the polder.
 func gantry_style() -> Dictionary:
 	return {"form": "steel", "linear": true,
