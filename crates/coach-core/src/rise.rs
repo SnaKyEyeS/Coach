@@ -328,8 +328,11 @@ impl Legs {
     }
 
     /// Whether they did at that moment what they do now: push, only turn along, or rest.
-    fn did_the_same(&self, then: Instant) -> bool {
-        let since = self.pushing.max(self.awake).or(self.let_go);
+    fn did_the_same(&self, then: Instant, now: Instant) -> bool {
+        let since = self
+            .pushing
+            .max(self.awake)
+            .or(self.let_go.filter(|_| self.are_resting(now)));
         since.is_some_and(|since| since <= then)
     }
 
@@ -511,11 +514,13 @@ impl Wheel {
             // A wheel that has never turned, or a trainer that would say so of any.
             return;
         }
-        if speed.0 > 0.0 {
-            self.set_off.get_or_insert(at);
-        } else {
-            self.set_off = None;
-        }
+        // One that has been slower since has run out: that is no start any more.
+        let before = self.told.readings.last().map(|&(speed, _)| speed);
+        self.set_off = match before.filter(|before| *before > 0.0) {
+            _ if speed.0 <= 0.0 => None,
+            None => Some(at),
+            Some(before) => self.set_off.filter(|_| speed.0 >= before),
+        };
         let is_stuck = self.told.at_most(LIFETIME_MS, at) == Some(speed.0);
         self.told.tell(speed.0, at);
         let speed = f64::from(speed.0);
@@ -720,14 +725,14 @@ impl Wheel {
     /// within a second. In a start from a standstill they are from its first speed on, though the pedals may tell
     /// of the first turn a moment later than the trainer.
     #[must_use]
-    pub(crate) fn is_one_drive(&self, legs: &Legs, late: u64) -> bool {
+    pub(crate) fn is_one_drive(&self, legs: &Legs, late: u64, now: Instant) -> bool {
         let mut told = self.told.readings.iter().rev();
         let (Some(&(last, _)), Some(&(before, at))) = (told.next(), told.next()) else {
             return false;
         };
         let is_start =
             last >= before && self.set_off.is_some_and(|off| legs.have_set_off(off, late));
-        is_start || legs.did_the_same(Instant(at.0.saturating_sub(late)))
+        is_start || legs.did_the_same(Instant(at.0.saturating_sub(late)), now)
     }
 
     /// Whether it slows down; none if the trainer does not tell.
@@ -853,7 +858,7 @@ mod tests {
             legs.turn(Rpm(rpm), Instant(second * 1000));
             legs.push(Watts(watts), Instant(second * 1000));
             let gains = wheel.turns_on(late, Instant(second * 1000 + 100));
-            gains.filter(|_| wheel.is_one_drive(&legs, late))
+            gains.filter(|_| wheel.is_one_drive(&legs, late, Instant(second * 1000 + 100)))
         });
         seconds.collect()
     }
@@ -918,7 +923,11 @@ mod tests {
                     legs.push(Watts(30), Instant(second * 1000));
                 }
             }
-            assert_eq!(wheel.is_one_drive(&legs, 0), silent == 0, "{silent} s");
+            assert_eq!(
+                wheel.is_one_drive(&legs, 0, Instant(12_100)),
+                silent == 0,
+                "{silent} s"
+            );
         }
     }
 

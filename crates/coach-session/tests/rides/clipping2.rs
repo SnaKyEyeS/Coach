@@ -114,7 +114,6 @@ fn clipping_in_with_readings_that_are_missing_is_no_blow() {
 /// seconds old, and by that he still rests as the cadence tells that he does not. So the speeds of a wheel that ran
 /// out are of what he does now.
 #[test]
-#[ignore = "open: 126 W in one order at 5 kg, and 429 within a second (429 before the cure)"]
 fn clipping_in_is_no_blow_while_the_pedals_say_nothing() {
     for (meter, silent) in [(TELLS, 5.0), (LATE, 8.0)] {
         for flywheel in [10.0, 5.0] {
@@ -160,7 +159,6 @@ fn clipping_in_is_no_blow_with_such_pedals_on_the_lightest_flywheel() {
 /// them a second later: the wheel moves for the first time as he goes on after a rest. That is taken for a start from
 /// a standstill, of which all speeds count, and the last two are those of a wheel that ran out.
 #[test]
-#[ignore = "open: 103 W in one order at 10 kg (40 before the cure), 269 a second later; 181 at 5 kg (224 before)"]
 fn a_wheel_that_ran_out_since_it_set_off_is_no_start() {
     for flywheel in [10.0, 5.0] {
         let trips =
