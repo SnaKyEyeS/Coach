@@ -5,6 +5,7 @@ const Rail := preload("res://ui/screens/ride/b2/rail.gd")
 const Controls := preload("res://ui/screens/ride/b2/controls.gd")
 const Gallery := preload("res://ui/dev/b2_gallery.gd")
 const Graph := preload("res://ui/screens/ride/b2/graph.gd")
+const PowerCard := preload("res://ui/screens/ride/b2/power_card.gd")
 
 
 func _pieces(state: String, window := Vector2i(1920, 1080)) -> Dictionary:
@@ -119,6 +120,29 @@ func test_a_window_keeps_to_the_plot_and_shows_the_whole_under_it() -> void:
 			"inside: %s" % part)
 	for run: PackedVector2Array in graph.runs():
 		check(run[0].x >= area.position.x - 0.01, "the line too")
+	await _done(scene)
+
+
+func test_the_zone_ridden_in_is_raised_as_one_piece_as_wide_as_its_zone() -> void:
+	var scene := await _pieces("riding")
+	var power: PowerCard = scene.power
+	check(power.zones.size() >= 5, "zones on the bar")
+	var narrow := PowerCard.Zone.new(3, 0.50, 0.55, "")
+	for entry: PowerCard.Zone in power.zones + [narrow]:
+		var from := PowerCard.BAR.position.x + PowerCard.BAR.size.x * entry.start
+		var wide := maxf(PowerCard.BAR.size.x * (entry.end - entry.start) - 2.0, 1.0)
+		var raised := power.raised_boxes(entry)
+		var said := "Z%d" % entry.zone
+		if wide >= PowerCard.RAISED_NAME:
+			equal(raised.size(), 1, "one piece: " + said)
+			check(absf(raised[0].position.x - from) < 0.001, "its left edge is the zone's: " + said)
+			check(absf(raised[0].size.x - wide) < 0.001, "and its right edge: " + said)
+			continue
+		equal(raised.size(), 2, "a zone too narrow for its name has a tab over it: " + said)
+		check(absf(raised[0].get_center().x - raised[1].get_center().x) < 0.001, "about the same middle: " + said)
+		check(absf(raised[0].end.y - raised[1].position.y) < 0.001, "the one standing on the other: " + said)
+		check(absf(raised[1].position.x - from) < 0.001, "the zone where it is on the bar: " + said)
+		check(raised[0].size.x > raised[1].size.x, "the tab the wider: " + said)
 	await _done(scene)
 
 
