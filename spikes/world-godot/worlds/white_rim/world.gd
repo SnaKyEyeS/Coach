@@ -7,6 +7,7 @@ extends World
 ## the domes the lights, the basin's violet the far dark.
 
 const Shelf := preload("shelf.gd")
+const Wall := preload("wall.gd")
 const Climb := preload("climb.gd")
 const Kit := preload("../../kits/poster/kit.gd")
 const Land := preload("land.gd")
@@ -22,6 +23,9 @@ const PANEL_COLOUR := "#241018"  ## the app's panels over this world (world.json
 const ANCHOR := {"place": "White Rim Road, Canyonlands", "lat": 38.46065, "lon": -109.78495}
 const SUN_AZIMUTH := 108.0  ## at the start; clock_keys() moves it
 const SUN_ELEVATION := 23.0
+## Where the world's picture is taken: the gooseneck, whole. tools/make_pictures.gd
+## draws it in the morning light; the committed one is at noon (minute 32).
+const PICTURE_AT := 7850.0
 
 var _land: Land
 var _painted: Array[ShaderMaterial] = []  ## what the hour repaints
@@ -160,8 +164,26 @@ func sky_material() -> Material:
 	return m
 
 
+## The rock shader is dear, and the engine orders by depth only in slabs of
+## hundreds of metres: these say what of the rock is drawn before what, so that
+## what is hidden is mostly never shaded (lower first; all else is 0). The
+## cliffs beside the road hide the most; the ground lies behind them; the cut
+## shelf dives under the ground. It costs nothing to look at, but where two of
+## them lie exactly in one surface the later now wins. Where the ground is what
+## hides the cliffs (the overlook, about 7.5 km) this order costs a little.
+const CLIFFS_DRAWN := -1
+const GROUND_DRAWN := 1
+const SHELF_DRAWN := 2
+
+
+func _rock_drawn(order: int) -> ShaderMaterial:
+	var m := _material("rock")
+	m.render_priority = order
+	return m
+
+
 func ground_material(_l: Landscape) -> Material:
-	return _material("rock")
+	return _rock_drawn(GROUND_DRAWN)
 
 
 func road_material(_surface: int) -> Material:
@@ -207,6 +229,8 @@ func _plants() -> Material:
 func mesh(kind: String, variant: int) -> Mesh:
 	var kit: MeshKit
 	var mat := _plants()
+	if kind in ["talus", "rubble", "grit"]:
+		return _stone(variant)
 	match kind:
 		"blackbrush": kit = Props.bush(Color("#5f5a3a"), Color("#a69a66"), 130, variant)
 		"silver": kit = Props.bush(Color("#8c9077"), Color("#c4c6a6"), 150, variant)
@@ -228,10 +252,39 @@ func mesh(kind: String, variant: int) -> Mesh:
 	return kit.build(func(_n: String) -> Material: return mat)
 
 
+## A fallen block of the wall's own rock, one metre long: planted at every size.
+func _stone(variant: int) -> Mesh:
+	if not _rock:
+		_rock = _material("rock")
+	var made := Wall.slab(Vector3.ZERO, Vector3.ONE, variant * 1.9, 0.0, 0.8 + 0.2 * variant)
+	var v: PackedVector3Array = made[0]
+	var uv := PackedVector2Array()
+	for q in v:
+		uv.append(Vector2((q.x + q.z) * 3.0 + variant * 7.0, 1.6 + q.y))
+	var nor := PackedVector3Array()
+	nor.resize(v.size())
+	nor.fill(Vector3.UP)
+	# COLOR.b a touch: a stone lying loose (rock.gdshader).
+	var col := PackedColorArray()
+	for c: Color in made[2]:
+		col.append(Color(c.r, c.g, 0.06, c.a))
+	var mesh := Ground._mesh(v, nor, col, uv, made[1])
+	mesh.surface_set_material(0, _rock)
+	return mesh
+
+
+## Cheaper levels leave out the grit and thin the small stones.
+func quality_rules(quality: String) -> Dictionary:
+	if quality != "igpu":
+		return {}
+	return {"drop": ["grit"], "keep": {"rubble": 0.6}}
+
+
 func extras(root: Node3D, _p: Planting) -> void:
 	var far := _material("flat", {"air": 0.35, "haze_far": 30000.0, "light_dir": Vector3(-0.4, 0.8, 0.0)})
 	far.set_meta("far", true)
-	Landmarks.build(root, _land, _material("rock"), far, _material("water", {"haze_far": 30000.0}))
+	Landmarks.build(root, _land, _material("rock"), _rock_drawn(CLIFFS_DRAWN), _rock_drawn(SHELF_DRAWN), far,
+			_material("water", {"haze_far": 30000.0}))
 	var paintings: Array = Climb.paintings(_land)
 	for m: ShaderMaterial in _painted:
 		m.set_shader_parameter("painted_at", paintings[0])

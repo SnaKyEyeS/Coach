@@ -1,7 +1,8 @@
 extends Control
 ## A stand-in for the app's interface: instances the world from a folder it was
 ## copied into, drives it as ride snapshots would, draws its own tile over it,
-## and checks the API. Prints "ok"/"FAIL" lines; exit code 1 on a failure.
+## and checks the API. Prints "ok"/"FAIL" lines; exit code 1 on a failure, 3 if
+## all else passed but a time could not be judged (machine.gd).
 
 const WORLD := preload("res://vendor/coach-world/world_view.tscn")
 ## The longest a world being prepared may hold one of the interface's frames, ms.
@@ -9,6 +10,9 @@ const HELD_MS := 30.0
 ## The one frame in which a new scene is first drawn (its buffers, sky and
 ## pipelines) is longer and cannot be cut up; it is held to this instead.
 const FIRST_DRAW_MS := 250.0
+const NOT_JUDGED := 3
+
+const Machine := preload("machine.gd")
 
 var view: Control
 var failed: Array[String] = []
@@ -20,6 +24,8 @@ var last_frame := 0
 var longest := 0.0
 var longest_at := 0.0  ## the progress reported when it was
 var first_draw := 0.0
+var machine := Machine.new()
+var unjudged: Array[String] = []  ## why, per time not judged
 
 
 func _process(_delta: float) -> void:
@@ -40,19 +46,34 @@ func _measure() -> void:
 	first_draw = 0.0
 	last_frame = 0
 	measuring = true
+	machine.begin()
 
 
-## Ends a measure and holds it to HELD_MS. A machine with more work than cores
-## stalls any program: then the figure is printed and not held.
+## Ends a measure and holds it to HELD_MS.
 func _held(name: String) -> void:
 	measuring = false
-	var load1 := FileAccess.open("/proc/loadavg", FileAccess.READ).get_line().to_float()
-	var busy := load1 > OS.get_processor_count() * 0.6
-	check(name + (" (machine busy: not held)" if busy else ""), busy or longest <= HELD_MS,
-		"longest frame %.1f ms at progress %.2f, load %.1f" % [longest, longest_at, load1])
+	var why := machine.end()
+	_judge(name, why, longest <= HELD_MS, "longest frame %.1f ms at progress %.2f" % [longest, longest_at])
 	if first_draw > 0.0:
-		check("  and its first draw" + (" (machine busy: not held)" if busy else ""),
-			busy or first_draw <= FIRST_DRAW_MS, "%.1f ms" % first_draw)
+		_judge("  and its first draw", why, first_draw <= FIRST_DRAW_MS, "%.1f ms" % first_draw)
+
+
+## A check of a time: on a machine that cannot be trusted with one, the figure
+## is printed and neither passes nor fails.
+func _judge(name: String, why: String, good: bool, got: String) -> void:
+	if why == "":
+		check(name, good, got)
+		return
+	print("--   ", name, "  not judged (", why, "): ", got)
+	unjudged.append(why)
+
+
+func _finish() -> void:
+	print("RESULT ", "FAILED " + str(failed) if not failed.is_empty()
+		else ("OK" if unjudged.is_empty() else "OK but for the times"))
+	if not unjudged.is_empty():
+		print("NOT JUDGED %d times: %s" % [unjudged.size(), unjudged[0]])
+	get_tree().quit(1 if not failed.is_empty() else (NOT_JUDGED if unjudged else 0))
 
 
 func check(name: String, good: bool, got: Variant) -> void:
@@ -62,6 +83,7 @@ func check(name: String, good: bool, got: Variant) -> void:
 
 
 func _ready() -> void:
+	add_child(machine)
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--quit-at="):
 			await _quit_mid_build(argument.get_slice("=", 1).to_float())
@@ -87,8 +109,7 @@ func _ready() -> void:
 	view.lap.connect(func(_n: int) -> void: laps += 1)
 	view.error.connect(func(m: String) -> void: errors.append(m))
 	await _run(button)
-	print("RESULT ", "OK" if failed.is_empty() else "FAILED " + str(failed))
-	get_tree().quit(0 if failed.is_empty() else 1)
+	_finish()
 
 
 func _wait(seconds: float) -> void:
@@ -156,6 +177,7 @@ func _free_at_random() -> void:
 	rng.seed = Time.get_ticks_usec()
 	var slowest := 0
 	var stuck := 0
+	machine.begin()
 	for i in 20:
 		var v: Control = WORLD.instantiate()
 		# Half of them from nothing, so that every stage comes round.
@@ -174,13 +196,12 @@ func _free_at_random() -> void:
 		if WorldBuild.any_retired():
 			stuck += 1
 		print("freed %d of 20, %.1f s into a build" % [i + 1, after])
-	check("freeing a view mid-build returns at once", slowest < 100, "%d ms at most" % slowest)
+	_judge("freeing a view mid-build returns at once", machine.end(), slowest < 100, "%d ms at most" % slowest)
 	check("every build given up is collected", stuck == 0, "%d stuck" % stuck)
 	await _wait(0.5)
 	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	check("no node left over", orphans == 0, orphans)
-	print("RESULT ", "OK" if failed.is_empty() else "FAILED " + str(failed))
-	get_tree().quit(0 if failed.is_empty() else 1)
+	_finish()
 
 
 func _run(button: Button) -> void:

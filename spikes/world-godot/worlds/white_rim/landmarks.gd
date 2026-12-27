@@ -107,16 +107,22 @@ static func dome(at: Vector2, high: float, r: float, seed_: int) -> Array:
 	return tower(at, rings, 18, seed_, 0.24)
 
 
-static func _instance(root: Node3D, mesh: Mesh, mat: Material, name: String) -> void:
+const GROVE := 700.0  ## m: a piece of ground whose trees are one mesh
+const GROVE_SEEN := 1600.0  ## m from a piece's middle
+
+
+static func _instance(root: Node3D, mesh: Mesh, mat: Material, name: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.set_meta("kind", name)
 	root.add_child(mi)
+	return mi
 
 
-static func build(root: Node3D, land: Land, rock: Material, far: Material, water: Material) -> void:
+static func build(root: Node3D, land: Land, rock: Material, cliff: Material, shelf: Material, far: Material,
+		water: Material) -> void:
 	# [x, z, summit, crown radius]: the island in the sky's outliers, out in
 	# the basin and beyond the river.
 	var seed_ := 3
@@ -170,7 +176,7 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material, water
 	_mountains(root, far)
 	_ways(root, land)
 	_berm(root, land, rock)
-	Shelf.build(root, land, rock)
+	Shelf.build(root, land, cliff, shelf)
 	Climb.build(root, land, rock)
 	_cottonwoods(root, land, rock)
 	_rim_blocks(root, land, rock)
@@ -178,9 +184,8 @@ static func build(root: Node3D, land: Land, rock: Material, far: Material, water
 
 ## The Green River.
 static func _river(root: Node3D, land: Land, mat: Material) -> void:
-	var kit := MeshKit.new()
-	land.gorge.river(kit)
-	_instance(root, kit.build(func(_n: String) -> Material: return mat), mat, "river")
+	var made: Array = land.gorge.river()
+	_instance(root, Terrain._mesh(made[0], made[1], made[2], made[3], made[4]), mat, "river")
 
 
 ## The shelves of the climb and the drop as a pale band on the fill under
@@ -282,6 +287,37 @@ static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
 		for c in rng.randi_range(2, 5):
 			var r := rng.randf_range(0.7, 1.7)
 			crowns[0].append(_crown(at + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2)), y + r * 0.9, r, 2000 + crowns[0].size()))
+	# Where the neck leaves a broad flat behind the road, a thicket: tamarisk in
+	# clumps, a cottonwood here and there.
+	s = 15600.0
+	while s < 17000.0:
+		s += rng.randf_range(1.5, 4.0)
+		var p := land.route.point(s)
+		var right := land.route.right(s)
+		var off := rng.randf_range(9.0, 48.0) * (-1.0 if rng.randf() < 0.45 else 1.0)
+		var at := Vector2(p.x + right.x * off, p.z + right.z * off)
+		var y := land.gorge.drawn(at.x, at.y)
+		# The flat behind the road lies lower than the river and stays dry.
+		var river := land.gorge.nearest(at).distance_to(at) - Land.Gorge.HALF_WIDTH
+		if y < (-276.8 if river < 6.0 else -280.0) or y > p.y + 0.5 or sin(s / 41.0 + 2.0) + sin(s / 17.0) < -1.5:
+			continue
+		if rng.randf() < 0.12 and absf(off) > 18.0:
+			var tall := rng.randf_range(6.0, 9.5)
+			var r := tall * rng.randf_range(0.3, 0.4)
+			var n := trunks.size()
+			trunks.append(tower(at, [[y + tall * 0.55, r * 0.12], [y - 0.3, r * 0.22]], 5, n, 0.2, 0.0))
+			for c in 6:
+				var off_c := Vector2.from_angle(c * 1.2 + rng.randf()) * r * (0.0 if c == 0 else rng.randf_range(0.6, 0.95))
+				crowns[c % 2].append(_crown(at + off_c, y + tall * (1.0 if c == 0 else rng.randf_range(0.56, 0.86)),
+						r * (0.72 if c == 0 else rng.randf_range(0.42, 0.56)), 4000 + n * 7 + c))
+			continue
+		for c in rng.randi_range(2, 6):
+			var r := rng.randf_range(0.7, 1.8)
+			var q := at + Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5))
+			# Low and plain: a third of a crown's triangles.
+			crowns[0].append(tower(q, [[y + r * 1.3, r * 0.3], [y + r * 0.9, r * 0.9], [y + r * 0.3, r], [y - 0.2, r * 0.5]], 8,
+					5000 + crowns[0].size(), 0.6, r * 0.18))
+
 	# Scrub on the sand between the road and the water.
 	var scrub: Array = [[], []]
 	s = float(land.geo.river_s[0])
@@ -304,13 +340,24 @@ static func _cottonwoods(root: Node3D, land: Land, mat: Material) -> void:
 			scrub[k].append(tower(q, [[y + r * 1.1, r * 0.35], [y + r * 0.6, r], [y - 0.2, r * 0.6]], 7,
 				3000 + scrub[0].size() + scrub[1].size(), 0.6, r * 0.2))
 	for k in 2:
-		if scrub[k]:
-			_instance(root, mesh_of(scrub[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1)), mat, "scrub%d" % k)
-	for k in 2:
-		if crowns[k]:
-			_instance(root, mesh_of(crowns[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1)), mat, "cottonwoods%d" % k)
-	if trunks:
-		_instance(root, mesh_of(trunks, Color(0.0, 0.0, 0.0)), mat, "trunks")
+		_by_ground(root, scrub[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1), mat, "scrub%d" % k)
+		_by_ground(root, crowns[k], Color(0.0, 0.0, 0.0, 0.25 + k * 0.1), mat, "cottonwoods%d" % k)
+	_by_ground(root, trunks, Color(0.0, 0.0, 0.0), mat, "trunks")
+
+
+## Twelve kilometres of river in pieces of ground, so that only the trees near
+## enough to be seen are drawn.
+static func _by_ground(root: Node3D, parts: Array, colour: Color, mat: Material, name: String) -> void:
+	var cells := {}
+	for part: Array in parts:
+		var q: Vector3 = part[0][0]
+		var key := Vector2i(floori(q.x / GROVE), floori(q.z / GROVE))
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(part)
+	for key: Vector2i in cells:
+		var mi := _instance(root, mesh_of(cells[key], colour), mat, name)
+		mi.visibility_range_end = GROVE_SEEN
 
 
 ## A rounded crown of leaves, its top at `top`.
@@ -338,7 +385,8 @@ static func _rim_blocks(root: Node3D, land: Land, mat: Material) -> void:
 			if rng.randf() < 0.75:
 				var at := Vector2(p.x + rng.randf_range(-1.0, 1.0), p.z + off + rng.randf_range(-0.1, 0.7))
 				var wide := rng.randf_range(0.9, 1.8)
-				if at.y + wide < land.edge_z(at.x):
+				# Off the tarmac too: at a bend the road is not where `off` has it.
+				if at.y + wide < land.edge_z(at.x) and land.route.nearest(at.x, at.y, wide + 4.0)[0] > wide + 1.65:
 					var h := land.height(at.x, at.y)
 					caps.append(tower(at, [[h + 0.3, wide * 0.85], [h + 0.1, wide], [h - 0.8, wide * 0.8]], 6,
 						caps.size(), 0.45, 0.02))
