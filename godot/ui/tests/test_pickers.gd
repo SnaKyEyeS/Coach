@@ -129,7 +129,9 @@ func test_an_imported_file_is_selected() -> void:
 	var before := picker.choices().size()
 	picker.import_files(PackedStringArray(["/home/rider/Muur.gpx"]))
 	await stage.frames(8)
-	equal(stage.fixture.sent[-1], {"import_file": {"path": "/home/rider/Muur.gpx"}}, "the core's command")
+	# Not the last one sent on a slow machine: the map of the choice that rested may follow it.
+	var imports := stage.fixture.sent.filter(func(command: Dictionary) -> bool: return command.has("import_file"))
+	equal(imports, [{"import_file": {"path": "/home/rider/Muur.gpx"}}], "the core's command, once")
 	equal(picker.choices().size(), before + 1, "it is listed")
 	equal(picker.selected, "gpx-Muur", "and selected")
 
