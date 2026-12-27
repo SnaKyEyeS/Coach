@@ -6,6 +6,8 @@ use super::*;
 use crate::race::pace::PaceState;
 
 /// Every third second another power, now and then nothing and now and then a sprint.
+/// For the one test that compares with the code of before to the bit, which is for one platform.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn restless(chance: &mut Chance, watts: &mut i16) {
     const GIVES: [i16; 9] = [0, 60, 130, 180, 220, 260, 330, 500, 900];
     if chance.share() < 0.3 {
