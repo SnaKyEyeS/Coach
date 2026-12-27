@@ -98,12 +98,16 @@ pub fn most_until_the_next(seen: &Seen) -> (f64, f64) {
 }
 
 /// A person over hills in virtual gears, alone and in a race, on trainers that tell their speed. In 400
-/// such rides on 62 kg the largest order was 62 W (79 on `b4a942b`), and 66 by the time of the next one.
+/// such rides on 62 kg the largest order was 62 W (79 on `b4a942b`), and 66 by the time of the next one. A light
+/// wheel is faster by then: before its weight was learned it was up to 169 W at 20 kg, 243 at 10 and 425 at 5.
 #[test]
 fn a_person_over_hills_gets_no_blow() {
-    for (flywheel, most, until_the_next) in
-        [(62.0, 70.0, 85.0), (20.0, 85.0, 180.0), (10.0, 90.0, 260.0)]
-    {
+    for (flywheel, most, until_the_next) in [
+        (62.0, 70.0, 75.0),
+        (20.0, 70.0, 80.0),
+        (10.0, 70.0, 90.0),
+        (5.0, 70.0, 100.0),
+    ] {
         for kind in [Kind::Virtual, Kind::RaceVirtual] {
             let trips: Vec<Trip> = (0..16)
                 .map(|seed| over_hills(seed, kind, flywheel))
@@ -133,15 +137,26 @@ fn whole_after(trip: &Trip, seen: &Seen, from: f64) -> f64 {
     found.map_or(f64::INFINITY, |look| look.at - from)
 }
 
-/// A wheel of 5 to 20 kg stops within seconds. It is reckoned with 62, by which it would still run, so its
-/// zeros count as lies, and what it tells is not believed for 20 to 90 s after he has gone on: the load is
-/// whole only after 8 to 16 s, where it takes 4 to 6 if it is believed.
+/// A wheel of 5 to 20 kg stops within seconds. Reckoned with 62 kg it would still run, so its zeros counted as
+/// lies, and what it told was not believed for 20 to 90 s after he had gone on: the load was whole only after 8
+/// to 16 s. The lightest takes a little longer, for what it gains until the next order is more.
 #[test]
-#[ignore = "open: a light wheel that stood is taken for a liar; up to 12 s at 10 and 20 kg, 16 at 5"]
 fn a_light_wheel_that_stood_is_believed() {
-    for (flywheel, slope) in [(20.0, 0.0), (20.0, -3.0), (10.0, 0.0), (10.0, -3.0)] {
+    // And what the brake holds by itself, in newtons, and the seconds that are allowed. The last wheel stands before
+    // the pedals say that he does not turn any more.
+    for (flywheel, slope, friction, within) in [
+        (20.0, 0.0, 6.0, 7.5),
+        (20.0, -3.0, 6.0, 7.5),
+        (10.0, 0.0, 6.0, 7.5),
+        (10.0, -3.0, 6.0, 7.5),
+        (5.0, 0.0, 6.0, 7.5),
+        (5.0, -3.0, 6.0, 7.5),
+        (5.0, 0.0, 14.0, 8.5),
+        (5.0, -3.0, 14.0, 8.5),
+    ] {
         let trips = (0..5_u32).map(|n| {
             let mut trip = Trip::new(Kind::Virtual, slope, 190.0, flywheel);
+            trip.plant.friction = friction;
             (trip.standing, trip.seconds) = (true, 160.0);
             (trip.holds, trip.wobbles) = (Some((85.0, 280.0)), 3.0);
             trip.stays = Some(4);
@@ -156,7 +171,8 @@ fn a_light_wheel_that_stood_is_believed() {
         });
         for trip in trips {
             let after = whole_after(&trip, &play(&trip), trip.acts[3].0);
-            assert!(after < 7.5, "{flywheel} kg, {slope} %: {after:.1} s");
+            let of = format!("{flywheel} kg, {slope} %, {friction} N");
+            assert!(after < within, "{of}: {after:.1} s");
         }
     }
 }

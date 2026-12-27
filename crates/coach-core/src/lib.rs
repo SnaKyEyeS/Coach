@@ -8,6 +8,7 @@ pub mod codec;
 pub mod control;
 pub mod course;
 pub mod engine;
+pub mod flywheel;
 pub mod ftp_test;
 pub mod gatt;
 pub mod gears;

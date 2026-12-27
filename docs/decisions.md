@@ -439,3 +439,21 @@ Append here: date, author, decision, why.
     ground without one (`tools/check_ground.sh`, `tools/check_gantries.gd`).
   - The road graph marks the three places where they truly are on the course, so on a race of
     several laps the finish and the flamme rouge come into it in the last lap only.
+- 27.12, engineering, simulated only, not yet reviewed under the load rule: **with virtual gears
+  the weight of the trainer's flywheel is learned, and never asked for** (issues 34 and 35).
+  - What is learned is a bound: a wheel that gained speed got its energy from the legs, so it
+    weighs no more than that energy allows (`coach-core/src/flywheel.rs`). It needs the power and
+    the told speed, and neither the brake nor the real gear. On simulated trainers of 5 to 20 kg
+    it is there within five seconds of the first start, at 1.2 to 2.5 times the true weight; one of
+    50 kg or more is not told from 62.
+  - Before that, and wherever it does not say that the wheel is lighter, the usual 62 kg stand and
+    every order is the one of before. To begin with a light wheel instead was measured: no order
+    of a start is smaller for it where a true speed is told, and the load comes a little later on
+    every trainer.
+  - A lighter wheel is reckoned on until the next order, and the bound on a rising load holds
+    there as well. So at any moment a wrong weight can only make an order smaller: a statement of the
+    rider's was removed because a wrong one was worse than none, and this must not be.
+  - How a wheel runs out is taken from what the trainer tells, if it falls as a wheel of that weight
+    can. That is the one thing for which the judge of told speeds listens to them.
+  - Left as they are: real gears, where nobody rides a light flywheel; the weight in the comparison
+    of brake and power meter; and nothing is remembered from ride to ride, for a start teaches it.

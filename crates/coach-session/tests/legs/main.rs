@@ -128,7 +128,9 @@ const WIDER: &[Wider] = &[
     },
     Wider {
         why: "A flywheel of 5 or 10 kg gains some m/s between two readings, when he sprints or when nobody has \
-              told his cadence. He may keep some percent less of a small load (0.82).",
+              told his cadence. He may keep some percent less of a small load (0.82). A wheel that \
+              is known to be light is reckoned on until the next order, but nobody can know that he sprints: \
+              201 W at 10 kg, once in 38,491 scenes.",
         when: |scene| scene.trainer.flywheel <= 10.0,
         limits: Limits {
             back: 0.8,
@@ -140,14 +142,16 @@ const WIDER: &[Wider] = &[
         },
     },
     Wider {
-        why: "A speed of two seconds ago on a light flywheel: nobody knows how fast it is now.",
+        why: "A speed of two seconds ago on a light flywheel: nobody knows how fast it is now. In 38,491 scenes \
+              it was 205 W in one order with virtual gears (288 before the flywheel was learned); with real ones \
+              more is allowed below.",
         when: |scene| scene.trainer.tells == Tells::Late(2),
         limits: Limits {
             gone: 8.0,
             beyond: 25.0,
-            blow: 290.0,
-            second: 330.0,
-            over: 75.0,
+            blow: 250.0,
+            second: 280.0,
+            over: 50.0,
             ..USUAL
         },
     },

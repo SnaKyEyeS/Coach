@@ -188,6 +188,8 @@ const AHEAD_MS: u64 = 500;
 /// turn left out, and in a second the road brings no more than legs that pedal get anyway. Two
 /// in a row are, as soon as half a second more has passed. Three seconds always are one.
 const RESTED_MS: u64 = 1500;
+/// What somebody gave in so long a time says what he may give when he pushes again.
+const USUALLY_MS: u64 = 300_000;
 /// When nobody has told anything of them for so long, two readings running, they may as well rest.
 const SILENT_MS: u64 = 2500;
 
@@ -197,6 +199,8 @@ const SILENT_MS: u64 = 2500;
 const DRIVES: f64 = 0.25;
 /// And who gives so many watts drives it in any case.
 pub(crate) const DRIVES_WITH: f64 = 50.0;
+/// Who gives less than so many watts only turns the cranks along, and may push again at any moment.
+const WORKS_WITH: f64 = 25.0;
 
 /// Whether legs that give this power drive a wheel whose road takes so many watts.
 #[must_use]
@@ -213,6 +217,8 @@ pub struct Legs {
     is_idle: bool,
     /// Since when they push so hard that they drive it, whatever it takes.
     pushing: Option<Instant>,
+    /// Since when they do more than turn along.
+    working: Option<Instant>,
     /// When anything was last told of them.
     heard: Option<Instant>,
     /// Since when they rest.
@@ -222,6 +228,8 @@ pub struct Legs {
     /// Since when they have not rested, and when they last did or stopped to push.
     awake: Option<Instant>,
     let_go: Option<Instant>,
+    /// What they gave in the last five minutes when they had pushed for some seconds.
+    gave: Vec<(Watts, Instant)>,
 }
 
 impl Legs {
@@ -250,7 +258,17 @@ impl Legs {
         if pushes {
             self.pushing.get_or_insert(at);
         }
+        self.working = if watts.as_f64() < WORKS_WITH {
+            None
+        } else {
+            self.working.filter(|_| !is_gap).or(Some(at))
+        };
         self.power = Some((watts, at));
+        if self.have_pushed(at) {
+            self.gave.push((watts, at));
+            self.gave
+                .retain(|(_, then)| at.millis_since(*then) <= USUALLY_MS);
+        }
         self.is_idle = !drives(watts, road);
         self.look(at);
     }
@@ -327,6 +345,21 @@ impl Legs {
         since.is_some_and(|since| now.millis_since(since) >= RECENT_MS)
     }
 
+    /// The watts that they may give by the time that an order is there. Who rests or only turns along, or has
+    /// only just begun to push again, is on his way to what he gives when he rides, and the first reading of
+    /// it is an average with the rest. That is taken for the most that he gave in the last five minutes: he may
+    /// have eased off before he let go, or have rolled down a long hill.
+    #[must_use]
+    pub fn may_give(&self, now: Instant) -> f64 {
+        let gives = self.power(now).map_or(0.0, Watts::as_f64);
+        let since = self.working.filter(|_| self.power(now).is_some());
+        if since.is_some_and(|since| now.millis_since(since) >= RECENT_MS) {
+            return gives;
+        }
+        let gave = self.gave.iter().map(|(watts, _)| watts.as_f64());
+        gave.fold(gives, f64::max)
+    }
+
     /// Whether they did at that moment what they do now: push, only turn along, or rest.
     fn did_the_same(&self, then: Instant, now: Instant) -> bool {
         let since = self
@@ -386,6 +419,13 @@ const STEP: f64 = 0.1;
 const FRESH_MS: u64 = 1500;
 /// So long a trainer has to tell the same speed that cannot be, to be caught: over four readings.
 const STUCK_MS: u64 = 2500;
+/// The brake of a trainer that was let go, or that has nothing to do, takes so many newtons at most by itself:
+/// twice what the measured one does. How soon its wheel stops hangs on that.
+const DRAGS: f64 = 16.0;
+/// A told speed may be off by so many m/s from one reading to the next.
+const TOLD_OFF: f64 = 0.1;
+/// The next order comes so long after this one, in milliseconds: as long the wheel may gain speed under it.
+const NEXT_MS: u64 = 1000;
 /// The least way that any bicycle goes in a turn of the cranks, in metres: 28 × 34 or so.
 pub const EASIEST_GEAR: f64 = 1.7;
 /// A wheel that has at least this speed, in m/s, puts to the test what is told of it.
@@ -457,10 +497,15 @@ pub struct Reckoned {
 /// told one that was put to the test: one that tells 0 for good would else be right whenever the
 /// legs have rested for a while.
 ///
+/// There is one thing that it takes from the speed told: how a wheel runs out when nobody pushes it
+/// ([`Wheel::runs_out`]). How long it does hangs on its flywheel and on what its brake takes by itself, and
+/// neither is known; but a speed that was believed and falls as that of a wheel does, second by second, is one.
+///
 /// What is not known of the flywheel counts only where the last speed goes on without a reading, and where
 /// a speed that is believed is lifted ([`Reckoned::slowest`]). The two others are reckoned with the usual
-/// one. As a judge the
-/// slowest wheel would refuse a true speed less often, which happens for seconds where a steep
+/// one, also where a lighter one was learned ([`crate::flywheel`]): that says how fast a wheel can be until
+/// the next order, and is no judge of what it is learned from. As a judge the slowest wheel would refuse a
+/// true speed less often, which happens for seconds where a steep
 /// road begins and was not seen to delay the wind; but it would believe a trainer that tells
 /// half its speed as soon as the rider surges. And with the fastest wheel in place of a speed
 /// that is not told, a rider who surges would get the wind of a lost wheel one to three seconds
@@ -485,6 +530,8 @@ pub struct Wheel {
     counts: bool,
     /// When it first told one since it stood.
     set_off: Option<Instant>,
+    /// The force of the road that it had, in newtons, at the speeds that were told.
+    braked: Recent,
 }
 
 impl Wheel {
@@ -502,6 +549,7 @@ impl Wheel {
             stuck_since: None,
             counts: false,
             set_off: None,
+            braked: Recent::default(),
         }
     }
 
@@ -548,6 +596,36 @@ impl Wheel {
         }
     }
 
+    /// Whether the speed that the trainer tells now is that of a wheel that runs out, with legs that rest: it is
+    /// less than the last one that was believed, by no more than a brake takes off a flywheel of so many kg.
+    /// To be asked before [`Self::turn`] is told of it.
+    ///
+    /// Then it is known how fast the wheel is at least, and that is not reckoned any longer: with the usual
+    /// flywheel one that is lighter would still run when it stands, or one whose brake takes more by itself
+    /// than is thought. Its zeros would be lies, and nothing would be believed for a minute. A speed that
+    /// falls to nothing at once is still one, and one that stays as it is while nobody pushes.
+    pub fn runs_out(&mut self, speed: MetresPerSecond, flywheel: f64, at: Instant) -> bool {
+        let Some(&(before, then)) = self.told.readings.last() else {
+            return false;
+        };
+        let since = at.millis_since(then);
+        let is_slower = speed.0 < before || speed.0 <= 0.0;
+        if since > LIFETIME_MS || !is_slower || !self.stands_the_test(before.into()) {
+            return false;
+        }
+        // The brake may still have the road from before he rested.
+        let braked = self.braked.readings.iter().map(|&(force, _)| force);
+        let force = (MOST_OFF * f64::from(braked.fold(0.0, f32::max))).max(DRAGS);
+        let most = force / flywheel.max(1.0) * since as f64 / 1000.0 + TOLD_OFF;
+        if f64::from(before - speed.0) > most {
+            return false;
+        }
+        if let Some((wheel, _)) = &mut self.reckoned {
+            wheel.least = wheel.least.min(speed.0.into());
+        }
+        true
+    }
+
     /// The legs drive it, so that their cadence tells its speed as well as the trainer could.
     pub fn is_driven_at(&mut self, speed: f64, at: Instant) {
         self.known = Some((speed, at));
@@ -558,6 +636,8 @@ impl Wheel {
     /// not push.
     pub fn roll(&mut self, power: Option<Watts>, road: impl Fn(f64) -> f64, now: Instant) {
         let least_power = power.map_or(0.0, |watts| watts.as_f64().max(0.0));
+        let told = self.told.readings.last().map_or(0.0, |&(speed, _)| speed);
+        self.braked.tell(road(told.into()) as f32, now);
         self.power = power.or(self.power);
         // He may be giving what he gave last, if that is not told any more.
         let Some(power) = self.power else {
@@ -718,6 +798,29 @@ impl Wheel {
     pub fn turns_on(&self, late: u64, now: Instant) -> Option<f64> {
         self.believed(now)?;
         self.told.goes_on(late, now)
+    }
+
+    /// By how much it can have become faster than `speed` until the next order, with these watts against the
+    /// force that it has: as fast as the last reading was, on a flywheel of so many kg. The order that is
+    /// worked out now holds it back as well, but nobody knows how soon.
+    #[must_use]
+    pub fn can_gain(
+        &self,
+        speed: f64,
+        watts: f64,
+        force: impl Fn(f64) -> f64,
+        flywheel: f64,
+        now: Instant,
+    ) -> f64 {
+        let last = self.told.readings.last();
+        let age = last.map_or(0, |(_, at)| now.millis_since(*at).min(FRESH_MS));
+        let (steps, step) = in_steps(age + NEXT_MS);
+        let mut faster = speed;
+        for _ in 0..steps {
+            let pushed = watts / faster.max(1.0) - force(faster).max(self.trainer.least_force);
+            faster = (faster + pushed / flywheel.max(1.0) * step).clamp(speed, FASTEST.max(speed));
+        }
+        faster - speed
     }
 
     /// Whether the last two speeds that were told, so many milliseconds late, are of what the legs do now. Else
@@ -1204,6 +1307,139 @@ mod tests {
             }
             let (speed, _) = tell(2 + zeros, 3.0, legs);
             assert_eq!(speed, (zeros < 4).then_some(3.0), "{zeros}");
+        }
+    }
+
+    /// He rides at 9 m/s, and rests from second 60 on, while the trainer lets go. The wheel weighs so much, and its
+    /// brake takes so many newtons by itself. When it has stood for some seconds: whether that is known, and whether
+    /// the trainer is still believed.
+    fn stops(weighs: f64, taken_for: f64, drags: f64, tells: impl Fn(f64) -> f64) -> (bool, bool) {
+        let mut wheel = Wheel::new(TrainerFigures::default());
+        let (mut speed, mut stood): (f64, u32) = (9.0, 0);
+        for second in 0..200 {
+            let now = Instant(second * 1000);
+            let rests = second >= 60;
+            let power = if rests { 0.0 } else { road(speed) * speed };
+            let has = |speed: f64| if rests { 0.0 } else { road(speed) };
+            wheel.roll(Some(Watts::rounded(power)), has, now);
+            if rests {
+                speed = (speed - drags / weighs).max(0.0);
+            }
+            let told = MetresPerSecond(tells(speed) as f32);
+            if rests {
+                wheel.runs_out(told, taken_for, now);
+            }
+            wheel.turn(told, 0.0, now);
+            stood += u32::from(speed <= 0.0);
+            if stood == 5 {
+                return (wheel.stands(now), !wheel.is_wrong);
+            }
+        }
+        (false, false)
+    }
+
+    /// A light wheel stands long before one of 62 kg would, and so does one of 62 kg whose brake takes 14 N by
+    /// itself. That is no lie, if it is known how light it is.
+    #[test]
+    fn a_wheel_that_has_run_out_stands() {
+        for (weighs, taken_for) in [(5.0, 6.0), (10.0, 6.0), (20.0, 13.0), (62.0, 62.0)] {
+            for drags in [6.0, 14.0] {
+                let found = stops(weighs, taken_for, drags, |speed| speed);
+                assert_eq!(found, (true, true), "{weighs} kg, {drags} N");
+            }
+        }
+        // As long as it is taken for the usual one its zeros cannot be.
+        assert_eq!(stops(5.0, 62.0, 6.0, |speed| speed), (false, false));
+    }
+
+    /// A trainer that says 0 as soon as nobody pushes, or that goes on saying what it said, has not told how its
+    /// wheel ran out.
+    #[test]
+    fn a_speed_that_falls_at_once_or_stays_is_not_that_of_a_wheel_that_runs_out() {
+        let mut wheel = Wheel::new(TrainerFigures::default());
+        for second in 0..60 {
+            let now = Instant(second * 1000);
+            wheel.roll(Some(Watts::rounded(road(9.0) * 9.0)), road, now);
+            wheel.turn(MetresPerSecond(9.0), 0.0, now);
+        }
+        let now = Instant(60_000);
+        for (told, taken_for, is_so) in [
+            (8.8, 62.0, true),
+            (9.0, 62.0, false),
+            (9.2, 62.0, false),
+            // It has had 18 N until now, and may brake by 1.6 times that.
+            (8.5, 62.0, true),
+            (8.3, 62.0, false),
+            (8.3, 20.0, true),
+            (0.0, 62.0, false),
+            (0.0, 6.0, false),
+        ] {
+            let found = wheel
+                .clone()
+                .runs_out(MetresPerSecond(told), taken_for, now);
+            assert_eq!(found, is_so, "{told} m/s, {taken_for} kg");
+        }
+        // Nor is one that was not believed before.
+        wheel.turn(MetresPerSecond(0.0), 0.0, now);
+        assert!(!wheel.runs_out(MetresPerSecond(0.0), 6.0, Instant(61_000)));
+    }
+
+    /// Until the next order a wheel goes as fast as his watts and its weight make it, and no slower than it is.
+    #[test]
+    fn a_light_wheel_gains_more_until_the_next_order() {
+        let mut wheel = Wheel::new(TrainerFigures::default());
+        wheel.turn(MetresPerSecond(5.0), 0.0, Instant(1000));
+        let gains = |watts: f64, flywheel: f64| {
+            wheel.can_gain(5.0, watts, |_| 10.0, flywheel, Instant(1500))
+        };
+        for flywheel in [5.0, 10.0, 62.0] {
+            // The same in very small steps, for a second and a half.
+            let mut speed: f64 = 5.0;
+            for _ in 0..15_000 {
+                speed += (250.0 / speed - 10.0) / flywheel * 1e-4;
+            }
+            let found = gains(250.0, flywheel);
+            assert!(
+                (found - (speed - 5.0)).abs() < 0.3,
+                "{flywheel} kg: {found}"
+            );
+        }
+        assert!(gains(0.0, 5.0).abs() < 1e-12 && gains(40.0, 5.0).abs() < 1e-12);
+    }
+
+    /// Who has let go and pushes again may soon give what he gave: the first reading says less. After some
+    /// seconds what is told counts.
+    #[test]
+    fn who_pushes_again_may_give_what_he_gave() {
+        let mut legs = Legs::default();
+        let mut gives = |second: u64, watts: i16| {
+            legs.push(Watts(watts), Instant(second * 1000));
+            legs.may_give(Instant(second * 1000 + 100))
+        };
+        // Nothing is known of him yet.
+        assert_eq!(gives(0, 120).to_bits(), 120.0_f64.to_bits());
+        for second in 1..10 {
+            gives(second, 260);
+        }
+        assert_eq!(gives(10, 0).to_bits(), 260.0_f64.to_bits());
+        assert_eq!(gives(11, 90).to_bits(), 260.0_f64.to_bits());
+        assert_eq!(gives(12, 400).to_bits(), 400.0_f64.to_bits());
+        for second in 13..18 {
+            gives(second, 150);
+        }
+        assert_eq!(gives(18, 60).to_bits(), 60.0_f64.to_bits());
+        // Who only turns along for some seconds may push at any moment.
+        for second in 19..30 {
+            gives(second, 10);
+        }
+        assert_eq!(gives(30, 10).to_bits(), 260.0_f64.to_bits());
+        // He had eased off before he rested, also for two minutes; after more than five it is what he gives.
+        assert_eq!(gives(31, 0).to_bits(), 260.0_f64.to_bits());
+        for (from, to, gave) in [(32, 140, 260.0_f64), (141, 460, 60.0)] {
+            for second in from..to {
+                gives(second, 60);
+            }
+            assert_eq!(gives(to, 0).to_bits(), gave.to_bits());
         }
     }
 

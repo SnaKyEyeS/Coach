@@ -41,6 +41,7 @@ pub mod sim;
 mod tests;
 
 use crate::codec::ftms::SimulationParameters;
+use crate::flywheel::Flywheel;
 use crate::model::Gearing;
 use crate::physics::{RidingParameters, VirtualBike};
 use crate::rise::{A_SECOND, AT_ONCE, Legs, Rise, SLOW, Wheel, as_force};
@@ -240,6 +241,7 @@ pub struct VirtualGears {
     trim: Trim,
     legs: Legs,
     wheel: Wheel,
+    flywheel: Flywheel,
     /// The road last asked for, and the last one the trainer is known to have taken.
     asked: SimulationParameters,
     taken: SimulationParameters,
@@ -276,6 +278,7 @@ impl VirtualGears {
             trim: Trim::new(trainer.flywheel),
             legs: Legs::default(),
             wheel: Wheel::new(trainer),
+            flywheel: Flywheel::new(&trainer),
             trainer,
             asked: SimulationParameters::default(),
             taken: SimulationParameters::default(),
@@ -337,8 +340,20 @@ impl VirtualGears {
 
     /// The speed the trainer reports: that of its wheel.
     pub fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
-        let legs = self.legs.cadence(at).map(|rpm| self.wheel_speed(rpm));
-        self.wheel.turn(speed, legs.unwrap_or(0.0) * EASIER, at);
+        // One that has shown to be light has stopped long before the usual one would. Legs that rest do not drive
+        // it, whatever cadence was told last.
+        let light = self
+            .flywheel
+            .lighter()
+            .filter(|_| self.legs.are_resting(at));
+        let runs_out = light.is_some_and(|flywheel| self.wheel.runs_out(speed, flywheel, at));
+        let legs = self.legs.cadence(at).filter(|_| !runs_out);
+        let legs = legs.map_or(0.0, |rpm| self.wheel_speed(rpm));
+        self.wheel.turn(speed, legs * EASIER, at);
+        // What is not believed teaches nothing either.
+        if self.wheel.stands_the_test(speed.0.into()) {
+            self.flywheel.turn(speed, at);
+        }
     }
 
     // ---- What the rider asks for ---------------------------------------------------
@@ -426,6 +441,7 @@ impl VirtualGears {
     pub fn roll_on(&mut self, now: Instant) {
         let (has, mass) = (self.asked, self.trainer.mass);
         let power = self.legs.power(now);
+        self.flywheel.push(power, now);
         self.wheel
             .roll(power, |speed| force(&has, speed, mass), now);
     }
@@ -478,11 +494,11 @@ impl VirtualGears {
             self.rise.forfeit();
         }
         let rests = self.legs.are_resting(now);
-        let span = self.span(cadence, now);
         let had = Had {
             eased_to,
             ..self.had(riding.is_pending)
         };
+        let span = self.span(cadence, &had, now);
         if rests && !riding.is_light && eased_to >= 1.0 {
             let runs = span.runs.max(SLOW);
             if self.force_at(&whole, runs) >= had.force(runs) {
@@ -566,7 +582,7 @@ impl VirtualGears {
     }
 
     /// Between which speeds the trainer's wheel is when it gets what is worked out now.
-    fn span(&self, cadence: Option<Rpm>, now: Instant) -> Span {
+    fn span(&self, cadence: Option<Rpm>, had: &Had, now: Instant) -> Span {
         let told = self.wheel.believed(now);
         // If nobody tells of the legs the trainer may of its wheel, or his power.
         let legs = cadence.map(|rpm| self.wheel_speed(rpm));
@@ -587,8 +603,15 @@ impl VirtualGears {
             let turns = self.legs.go_on(now);
             self.wheel_speed(Rpm(turns as f32))
         });
-        // Where nothing holds him yet a light wheel is much faster within a second.
-        let gains = changes.max(0.0);
+        // Where nothing holds him yet a light wheel is much faster within a second, and what an order brings is
+        // more by then. So one that has shown to be light is reckoned on until the next order, and not only until
+        // this one is there.
+        let watts = self.legs.may_give(now);
+        let gains = self.flywheel.lighter().map_or(0.0, |flywheel| {
+            let force = |speed: f64| had.force(speed);
+            self.wheel.can_gain(runs, watts, force, flywheel, now)
+        });
+        let gains = gains.max(changes);
         let by_legs = self.development.unsure();
         let soon = (runs + gains).max(self.wheel_speed(usual));
         let fastest = if by_wheel.is_some() {
