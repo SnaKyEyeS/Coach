@@ -58,7 +58,10 @@ func foot(s: float) -> float:
 ## Cross-section of one side: rows of [distance, height, rough grass, mud].
 func profile(s: float, side: float) -> Array:
 	var h := route.point(s).y
-	var out := [[1.55, h - 0.04, 1.0, 0.0], [2.5, h - 0.12, 1.0, 0.0]]
+	# The two sides meet under the road's middle. Stopping at its edges would
+	# leave a slit wherever a bend carries the edge past the straight between
+	# two rows.
+	var out := [[0.0, h - 0.15, 1.0, 0.0], [1.55, h - 0.04, 1.0, 0.0], [2.5, h - 0.12, 1.0, 0.0]]
 	if side != canal_side(s):
 		var f := foot(s)
 		var shoulder := lerpf(2.5, f, 0.3 + 0.25 * smoothstep(3.0, 14.0, h))

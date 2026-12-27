@@ -19,6 +19,15 @@ const FAR := 36.0  ## m from the road's middle where it meets the gorge's ground
 const EARLY := 8.0
 const BROW := [-4.0, 68.0]
 const BLADE := 13.0  ## m from the road's middle to the blade's back
+## Where two legs of the climb pass a few metres apart in plan and tens of
+## metres apart in height, the upper shelf is cut back clear of the lower road
+## and would leave the upper road in the air (_wedges). PAST is how far beyond
+## the road's edge the rock under it reaches, and CLEAR how high over the lower
+## road its foot stays.
+const PAST := 0.35
+const CLEAR := 13.0
+const WEDGE_STEP := 2.0  ## m between the wedge's cross-sections
+const WEDGE_JOIN := 40.0  ## m of carried road that a wedge runs on through
 ## One face of the shelf: [COLOR.r, COLOR.g, COLOR.b] of each strip.
 const FLOOR := Color(1.0, 1.0, 0.0)
 const CUT := Color(0.0, 0.3, 0.75)
@@ -137,7 +146,148 @@ static func _cliffs(land: Land, spots: Array) -> Array:
 	out.append_array(_brow(land, spots))
 	for span: Array in [land.geo.drop_s, land.geo.climb_s]:
 		out.append_array(_facings(land, float(span[0]), float(span[1]), spots))
+		out.append_array(_wedges(land, float(span[0]), float(span[1])))
 	return out
+
+
+## Rock under a road that the land does not carry: wherever the road's outer
+## edge stands over the air, a wedge from inside the wall to just past that edge,
+## its underside stepping back into the face. It overhangs as rock does, and is
+## no deeper than leaves CLEAR over a road below.
+static func _wedges(land: Land, from: float, to: float) -> Array:
+	var runs: Array = []  # [first, last] m
+	var s := from
+	while s <= to:
+		var p := land.route.point(s)
+		var edge := p - land.route.right(s) * Land.ROAD_HALF
+		if land.height(edge.x, edge.z) < p.y - 1.0:
+			# One wedge runs on over a short carried stretch: two would lie in
+			# each other there.
+			if runs and s - float(runs[-1][1]) < WEDGE_JOIN:
+				runs[-1][1] = s
+			else:
+				runs.append([s, s])
+		s += WEDGE_STEP
+	var out: Array = []
+	for r: Array in runs:
+		out.append_array(_wedge(land, float(r[0]) - 4.0 * WEDGE_STEP, float(r[1]) + 4.0 * WEDGE_STEP))
+	return out
+
+
+## One wedge, [its floor, its rock]: see _wedges.
+static func _wedge(land: Land, from: float, to: float) -> Array:
+	var tops: Array = []  # per section: [in the wall, the lip]
+	var rocks: Array = []  # per section: [points, uvs, tone]
+	var s := from
+	while s <= to + 0.01:
+		var p := land.route.point(s)
+		var air := -land.route.right(s)
+		# Just under the shelf's own floor, so that the two do not fight.
+		var floor_y := p.y - 0.24
+		# The rock's columns, as unequal as the wall's.
+		var jag := Land.noise1(s / 6.0, 151) - 0.5
+		var fine := Land.noise1(s / 2.3, 157) - 0.5
+		var lip := Land.ROAD_HALF + PAST + jag * 0.3 + fine * 0.2
+		# How far out of the road's middle the wall stands at a height (negative).
+		var wall := func(y: float) -> float:
+			var o := -Land.SHELF_IN
+			for i in 3:
+				var q := p + air * o
+				o = (_face_z(land, q.x, y) - p.z) / air.z
+			return o
+		var high := p.y - _below(land, p)
+		# Never less than a sliver, or the wedge would have to end in the open:
+		# where the land carries the road it lies inside the rock.
+		var width := maxf(lip - float(wall.call(floor_y - 0.5)), 0.1)
+		var deep := clampf(width * (1.5 + jag * 0.5), 0.6, maxf(high - CLEAR, 0.6))
+		# [how far in from the lip as a share of the width, how deep as a share]
+		var profile := [[0.0, 0.0], [-0.02, 0.08], [0.09, 0.11 + fine * 0.05], [0.14, 0.3], [0.3, 0.34 + jag * 0.1],
+			[0.36, 0.57], [0.55 + fine * 0.1, 0.62], [0.63, 0.82 + jag * 0.1], [0.9, 0.9], [1.0, 1.0]]
+		var points := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		for k in profile.size():
+			var y := floor_y - deep * float(profile[k][1])
+			var o := lip - width * float(profile[k][0])
+			if k == profile.size() - 1:
+				# Its foot is inside the wall as it stands down there.
+				o = minf(float(wall.call(y)), lip - width) - 1.2
+			var q := p + air * o
+			points.append(Vector3(q.x, y, q.z))
+			uvs.append(Vector2(s, y - floor_y + deep))
+		var back := p + air * (lip - width - 1.5)
+		tops.append([Vector3(back.x, floor_y, back.z), points[0]])
+		rocks.append([points, uvs, 0.6 + 0.4 * Land.hash2(floori(s / 5.0), 163)])
+		s += WEDGE_STEP
+
+	var v := PackedVector3Array()
+	var col := PackedColorArray()
+	var idx := PackedInt32Array()
+	for i in tops.size() - 1:
+		var n := v.size()
+		v.append_array([tops[i][0], tops[i + 1][0], tops[i + 1][1], tops[i][1]])
+		col.append_array([FLOOR, FLOOR, FLOOR, FLOOR])
+		idx.append_array([n, n + 1, n + 2, n, n + 2, n + 3])
+	var nor := PackedVector3Array()
+	nor.resize(v.size())
+	nor.fill(Vector3.UP)
+	var floor_piece := [v, nor, col, idx]
+
+	v = PackedVector3Array()
+	col = PackedColorArray()
+	idx = PackedInt32Array()
+	var uv := PackedVector2Array()
+	for i in rocks.size() - 1:
+		var a: Array = rocks[i]
+		var b: Array = rocks[i + 1]
+		for k in (a[0] as PackedVector3Array).size() - 1:
+			# Thin beds at the lip, the wall's one massive rock below.
+			var colour := Color(Wall.BEDS if k < 3 else Wall.MASSIVE, 0.3, 0.0, a[2])
+			var n := v.size()
+			v.append_array([a[0][k], b[0][k], b[0][k + 1], a[0][k + 1]])
+			uv.append_array([a[1][k], b[1][k], b[1][k + 1], a[1][k + 1]])
+			col.append_array([colour, colour, colour, colour])
+			idx.append_array([n, n + 1, n + 2, n, n + 2, n + 3])
+	# The two ends are closed (they stand inside the wall all the same).
+	for e: int in [0, rocks.size() - 1]:
+		var points: PackedVector3Array = rocks[e][0]
+		var n := v.size()
+		v.append(tops[e][0])
+		uv.append(rocks[e][1][0])
+		col.append(Color(Wall.MASSIVE, 0.3, 0.0, 0.8))
+		for k in points.size():
+			v.append(points[k])
+			uv.append(rocks[e][1][k])
+			col.append(Color(Wall.MASSIVE, 0.3, 0.0, 0.8))
+		for k in points.size() - 1:
+			idx.append_array([n, n + 1 + k, n + 2 + k])
+	nor = PackedVector3Array()
+	nor.resize(v.size())
+	nor.fill(Vector3.UP)
+	return [floor_piece, [v, nor, col, idx, uv]]
+
+
+## Where the wall of the land's line at `x` first comes down to height `y`.
+static func _face_z(land: Land, x: float, y: float) -> float:
+	var before := Vector4(-1e4, 1e4, 0, 0)
+	for part: PackedVector4Array in land.line(x):
+		for q in part:
+			if q.y <= y:
+				return lerpf(before.x, q.x, clampf((before.y - y) / maxf(before.y - q.y, 0.001), 0.0, 1.0))
+			before = q
+	return before.x
+
+
+## The height of the highest road that passes under `p` within a shelf's width,
+## far below where there is none.
+static func _below(land: Land, p: Vector3) -> float:
+	var best := -1e4
+	var s := float(land.geo.climb_s[0])
+	while s < float(land.geo.climb_s[1]):
+		var q := land.route.point(s)
+		if q.y < p.y - 6.0 and Vector2(q.x - p.x, q.z - p.z).length() < Land.SHELF_IN + 4.0:
+			best = maxf(best, q.y)
+		s += 2.0
+	return best
 
 
 ## The cliffs beside the river road, on whichever side the ground stands higher, and

@@ -6,6 +6,8 @@ extends SceneTree
 ##
 ##   ground (what terrain.finish makes, and World.solids() where a world has it):
 ##     over the road at any height, over the camera, between rider and camera
+##   but not high over it where another leg of the same road passes there and
+##   the ground is what carries it (HEADROOM, _carries_a_leg)
 ##   things (plants and extras, by their kind):
 ##     in the rider's way (the road's middle, HALF either side, from HEIGHTS[0]
 ##     to HEIGHTS[-1] over it), between rider and camera
@@ -36,6 +38,14 @@ const HEIGHTS: Array[float] = [0.12, 0.5, 1.1, 1.7]  ## m over the road that mus
 const CHEST := 1.0  ## m over the road from which the eye must be seen
 const EVERYWHERE := 1e5  ## m: bounds this wide are a mesh a shader carries with the eye
 const FAR_LEVEL := 30.0  ## m: a mesh that begins to show beyond this is a far level
+## Two legs of a route may pass over each other, a climb's one above the other:
+## what is at least HEADROOM over the road, no further than LEG_ASIDE in plan
+## from another stretch of the route that lies between LEG_UNDER below it and
+## LEG_DEEP above it, is that road and the rock under it, not ground in the way.
+const HEADROOM := 12.0
+const LEG_ASIDE := 2.5
+const LEG_UNDER := 1.0
+const LEG_DEEP := 16.0
 ## Shaders of what is light or dust in the air, not a thing: left out.
 const NOT_SOLID: Array[String] = ["shaft", "motes", "falling"]
 
@@ -303,11 +313,11 @@ func _look(id: String, build: WorldBuild, step: float) -> int:
 		s = place[0]
 		for q: Vector3 in place[4]:
 			var over := ground.above(q)
-			if over[0] < INF:
+			if over[0] < INF and not _carries_a_leg(route, q, over[0]):
 				_note(found, "ground over the road, " + names[ground.from[over[1]]], s, over[0] + 0.2, step,
 					ground, over[1], notes)
 		var lid := ground.above(place[3])
-		if lid[0] < INF:
+		if lid[0] < INF and not _carries_a_leg(route, place[3], lid[0]):
 			_note(found, "ground over the camera, " + names[ground.from[lid[1]]], s, 0.0, step, ground, lid[1], notes)
 		var near := things
 		if movers:
@@ -373,6 +383,17 @@ func _look(id: String, build: WorldBuild, step: float) -> int:
 		print("%s: rider's way and camera clear over %.0f m, every %.0f m (%d and %d triangles near)" %
 			[id, route.length, step, ground.from.size(), things.from.size()])
 	return count
+
+
+## Whether what hangs `up` over `q` is another leg of the road, high above.
+func _carries_a_leg(route: Route, q: Vector3, up: float) -> bool:
+	if up < HEADROOM:
+		return false
+	var hit := q.y + up
+	for p: Vector3 in route.pos:
+		if p.y - hit > -LEG_UNDER and p.y - hit < LEG_DEEP and Vector2(p.x - q.x, p.z - q.z).length() < LEG_ASIDE:
+			return true
+	return false
 
 
 ## One mesh, or every instance of a MultiMesh, into the grid it belongs to.
