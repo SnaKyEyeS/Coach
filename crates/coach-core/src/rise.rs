@@ -1468,8 +1468,8 @@ mod tests {
         }
     }
 
-    /// Who begins again may have the wheel at any cadence that he had lately, and a little beyond, until he has
-    /// worked for some seconds. One wrong reading is no cadence that he had.
+    /// Who begins again may have the wheel at any cadence that he had lately, and a little beyond, until he has pushed
+    /// for some seconds. One wrong reading is no cadence that he had.
     #[test]
     fn who_begins_again_may_turn_as_fast_as_he_did() {
         let usual = Rpm(85.0);

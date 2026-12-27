@@ -298,7 +298,9 @@ Each with its figure in the table `WIDER` of the matrix.
 
   **The price is time**: a ride's longest time against next to nothing grew by more than a second in 292
   of the 9,800 on light wheels (and shrank by as much in 1,500): at worst 1.6 to 6.4 s at 20 kg with a
-  true speed, and 6 to 21 s where 1.6 times the speed is told.
+  true speed, and 6 to 21 s where 1.6 times the speed is told. The matrix run ten times over has nine
+  scenes over a limit, seven of them as before; the two new ones are 7.4 s against nothing on 20 kg and
+  7.1 on 35 (#792, #27925), for 7.0 allowed.
 
   What is left: the first three or four seconds of a ride, before anything is learned; who pushes
   much harder from one second to the next than he did (a sprint: 201 W in one order at 10 kg in one of
@@ -310,15 +312,16 @@ Each with its figure in the table `WIDER` of the matrix.
 - **A first stop before the weight is known.** Nothing is learned where the wheel was turning already
   when the ride began and he never set it off since, or where he stops within seconds; then the wheel
   is taken for 62 kg, and after a stop of eight seconds down a hill an order can come to 178 W on 4 kg,
-  146 on 6, 96 on 10 and 189 on 14 kg told a second late (16 and 16 of 1,260 such stops on 4 to 20 kg over
-  90 W with a true speed and with a late one). It is what it was before, to the watt
+  146 on 6, 96 on 10 and 189 on 14 kg told a second late: 26 of 2,520 such stops on 4 to 20 kg are over
+  90 W, for 43 before the weight was learned, and the worst on no trainer is larger than it was
   (`going_on_after_the_first_stop_is_no_blow_before_the_weight_is_known`, ignored). **Set off from a
   standstill once, on the level**, and it is known. A wheel of 3 kg, lighter than is thought possible, is
   never learned at all, and is as before.
 - **Cured: going on down a hill after a stop, on 4 to 7 kg.** As the learned weight was reviewed, the
   wheel that had stood was believed, and with his first turn all of the road came at once: nothing at
-  that speed, and up to 362 W within two seconds. In 450 stops of a minute on each flywheel on -2 to -6 %, a true speed, the
-  most that an order comes to until the next one (or for 1.5 s), and how many above 85 W:
+  that speed, and up to 362 W within two seconds. In 450 stops of a minute on each flywheel on -2 to
+  -6 %, a true speed, the most that an order comes to until the next one (or for 1.5 s), and how many
+  above 85 W:
 
   | | 3 kg | 4 kg | 5 kg | 6 kg | 7 kg | 10 kg | 14 kg | 20 kg | 62 kg |
   |---|---|---|---|---|---|---|---|---|---|
