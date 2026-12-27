@@ -164,6 +164,16 @@ func ridge_material(layer: int) -> Material:
 		"foot_low": -40.0, "foot_high": 160.0, "air": 0.0, "rays": 0.0, "ice": false})
 
 
+## A race's gantries: painted steel, as beside an alpine road.
+func gantry_style() -> Dictionary:
+	return {"form": "steel", "linear": false,
+		"post": Color("#d7d2bd"), "beam": Color("#d7d2bd"), "board": Color("#10303a"),
+		"dark": Color("#10303a"), "light": Color("#ead9ab"), "letters": Color("#ead9ab"), "red": Color("#e0362a")}
+
+func gantry_material() -> Material:
+	return _material("solid", {"sway": 0.0, "fade_near": 0.0})
+
+
 func rider_material(part: String) -> Material:
 	if part == "shadow":
 		return _material("shadow", {"colour": Color("#0c1c25"), "strength": 0.5})

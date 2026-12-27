@@ -255,6 +255,16 @@ func horizon_material(colour: Color, dark: Color, layer: int, fill: float) -> Sh
 		"mist": mist, "seed": layer * 3.7, "fill": fill})
 
 
+## A race's gantries: white-painted steel, as the bridges of the polder.
+func gantry_style() -> Dictionary:
+	return {"form": "steel", "linear": true,
+		"post": Color("#ebe5d3"), "beam": Color("#ebe5d3"), "board": Color("#2b2e36"),
+		"dark": Color("#23252a"), "light": Color("#f0e6cc"), "letters": Color("#f0e6cc"), "red": Color("#e0362a")}
+
+func gantry_material() -> Material:
+	return _material("solid", {"albedo": Color.WHITE, "strokes": 0.1, "to_sun": _to_sun()})
+
+
 func rider_material(name: String) -> Material:
 	if name == "shadow":
 		return _material("shadow", {"colour": Color("#1d1a10"), "strength": 0.55})

@@ -107,7 +107,7 @@ func test_while_the_field_rolls_out_the_distance_stands_where_the_place_will() -
 		"its name and the race's distance")
 	equal([_names(box.rows), box.rows[0].value], [["%d riders" % race.rider_count], ""],
 		"the field in one row, without a gap")
-	equal([box.change_text, box.news_name, box.flag_text, box.waits_text], ["", "", "", ""], "no event")
+	equal([box.change_text, box.news_name, box.notice_text, box.waits_text], ["", "", "", ""], "no event")
 	equal(box.design_height(), RaceBox.GROUPS_TOP + RaceBox.ROW + 10.0, "the card of a race with one group")
 	equal(box.size.y, box.design_height(), "laid out so")
 	equal(_layout().road_graph.groups.size(), 0, "no dot of a group")
@@ -149,15 +149,93 @@ func test_the_flag_is_boxed_for_as_long_as_the_core_tells_it() -> void:
 		var groups: Array = recorded.state("live_ride").live_ride.ride.race.groups
 		recorded.free()
 		live.race.merge({"roll_out": null, "lap_text": "Lap 1 of 1", "groups": groups,
-			"flag": {"text": "Racing", "age_s": 0.2}}, true))
-	equal([box.is_neutral, box.flag_text], [false, "Racing"], "the flag")
+			"notice": {"kind": "flag", "text": "Racing", "age_s": 0.2}}, true))
+	equal([box.is_neutral, box.notice_text, box.notice_mark], [false, "Racing", "flag"], "the flag")
 	check(box.rows.size() > 0, "the groups are back")
 	equal(box.size.y, box.design_height(), "laid out anew")
-	var with_flag := box.design_height()
+	var with_notice := box.design_height()
 	await _edit(func(live: Dictionary) -> void:
-		live.race.flag = null)
-	equal([box.flag_text, box.design_height()], ["", with_flag - RaceBox.BOXED], "gone, and the card closes")
+		live.race.notice = null)
+	equal([box.notice_text, box.design_height()], ["", with_notice - RaceBox.BOXED], "gone, and the card closes")
 	equal(box.size.y, box.design_height(), "laid out anew")
+
+
+func test_a_mark_stands_beside_the_distance_near_the_finish() -> void:
+	await _race("race_ride", 3500, RaceStates.near_the_finish.bind("400 m to go", "last_kilometre"))
+	var box := _layout().race_box
+	equal(box.left_value + " " + box.left_unit, "400 m to go", "the core's words")
+	equal(box.left_mark, "last_kilometre", "the triangle of the last kilometre")
+	var mark := box.left_mark_box()
+	check(mark.size.x > 0.0 and Rect2(Vector2.ZERO, box.size).encloses(mark), "inside the card: %s" % mark)
+	var height := box.design_height()
+	await _edit(func(live: Dictionary) -> void:
+		live.race.merge({"left_text": "80 m to go", "left_number_text": "80", "left_word_text": "m to go",
+			"left_mark": "finish"}, true))
+	equal([box.left_mark, box.design_height()], ["finish", height], "the chequers, and the card no taller")
+	await _edit(func(live: Dictionary) -> void:
+		live.race.left_mark = null)
+	equal(box.left_mark, "", "no mark")
+
+
+func test_what_is_said_of_the_laps_and_the_last_kilometre_is_boxed() -> void:
+	await _race("race_ride", 3500)
+	var box := _layout().race_box
+	var plain := box.design_height()
+	for said: Array in [["laps_to_go", "2 laps to go"], ["laps_to_go", "Last lap"],
+			["last_kilometre", "Last kilometre"]]:
+		await _edit(func(live: Dictionary) -> void:
+			live.race.notice = {"kind": said[0], "text": said[1], "age_s": 2.0}
+			live.race.news = null)
+		equal([box.notice_mark, box.notice_text], said, "told: " + said[1])
+		check(box.design_height() > plain - RaceBox.BOXED, "there is room for it")
+		check(box.px(16) + box.advance(said[1], RaceBox.NOTICE_SIZE, "semibold") + box.px(RaceBox.NOTICE_MARK_WIDE + 8)
+			<= box.px(RaceBox.WIDTH - 8), "inside the card: " + said[1])
+
+
+func test_the_graph_marks_the_finish_the_last_kilometre_and_kilometre_zero() -> void:
+	var road := RoadGraph.new()
+	add_child(road)
+	road.altitudes = PackedFloat32Array([0.0, 10.0, 0.0, 10.0, 0.0, 10.0, 0.0])
+	road.length = 6000.0
+	road.spacing = 1000.0
+	road.size = Vector2(1000, 160)
+	road.finish_place = 6000.0
+	road.flamme_place = 5000.0
+	road.zero_place = 500.0
+	road.now = 0.0
+	road.window(0.0, 6000.0)
+	var marks := road.marks()
+	equal(marks.map(func(mark: Dictionary) -> String: return mark.kind), ["zero", "flamme_rouge", "finish"],
+		"the three, along the road")
+	check(marks[0].foot.x < marks[1].foot.x and marks[1].foot.x < marks[2].foot.x, "in order: %s" % [marks])
+	var parts := road.parts()
+	check(parts.any(func(part: Dictionary) -> bool: return part.neutral)
+		and parts.any(func(part: Dictionary) -> bool: return not part.neutral),
+		"the roll-out apart from the race")
+	road.from = 1000.0
+	road.to = 3000.0
+	equal(road.marks(), [], "none outside what is shown")
+	road.flamme_place = NAN
+	road.zero_place = NAN
+	road.from = 0.0
+	road.to = 6000.0
+	equal(road.marks().map(func(mark: Dictionary) -> String: return mark.kind), ["finish"], "a short race")
+	check(not road.parts().any(func(part: Dictionary) -> bool: return part.neutral), "no roll-out")
+	road.queue_free()
+
+
+## The recorded race is one of 5 km on a loop, with a roll-out before the line.
+func test_the_graph_and_the_gantries_stand_where_the_core_says() -> void:
+	await _race("race_ride", 3500)
+	var told: Dictionary = _stage.core.object("ride_race").race
+	var road := _layout().road_graph
+	equal([road.finish_place, road.flamme_place], [float(told.length_m), float(told.flamme_m)], "the graph")
+	equal(road.zero_place, float(told.zero_m), "kilometre zero")
+	equal(_layout().world._gantries, [{"kind": "finish", "at_m": told.length_m},
+		{"kind": "flamme_rouge", "at_m": told.flamme_m}], "the world")
+	var short := CoreTypes.RideRace.new({"length_m": 900.0, "flamme_m": null})
+	equal(RaceFeed.gantries(short), [{"kind": "finish", "at_m": 900.0}],
+		"a short race has the finish alone")
 
 
 func test_his_dot_stays_on_the_road_before_the_line_of_a_loop() -> void:
@@ -190,8 +268,8 @@ func test_a_race_without_a_roll_out_has_the_card_as_it_was() -> void:
 	await _race("race_ride", 3500)
 	var box := _layout().race_box
 	var race: Dictionary = _live().race
-	equal([race.roll_out, race.flag], [null, null], "none told")
-	equal([box.is_neutral, box.waits_text, box.flag_text], [false, "", ""], "none shown")
+	equal([race.roll_out, race.notice, race.left_mark], [null, null, null], "none told")
+	equal([box.is_neutral, box.waits_text, box.notice_text, box.left_mark], [false, "", "", ""], "none shown")
 	equal(box.design_height(), RaceBox.GROUPS_TOP + box.rows.size() * RaceBox.ROW
 		+ (58.0 if box.news_name else 10.0), "the height it had")
 

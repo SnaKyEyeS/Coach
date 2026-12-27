@@ -108,6 +108,13 @@ func settings(_time: String) -> Dictionary:
 	}
 
 
+## A race's gantries: oak posts, as the field gates of the lane.
+func gantry_style() -> Dictionary:
+	return {"form": "timber", "linear": true,
+		"post": Color("#6a4a2a"), "beam": Color("#6a4a2a"), "board": Color("#233520"),
+		"dark": Color("#1a2316"), "light": Color("#f3ecc8"), "letters": Color("#f3ecc8"), "red": Color("#e0362a")}
+
+
 func mesh(kind: String, variant: int) -> Mesh:
 	var kit: MeshKit
 	match kind:

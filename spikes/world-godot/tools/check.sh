@@ -30,6 +30,7 @@ run() {
 run 300 "$GODOT" --headless --path "$here" --import
 run 300 "$GODOT" --headless --path "$here" -s tools/check_riders.gd
 run 120 "$GODOT" --headless --path "$here" -s tools/check_pedals.gd
+run 900 "$GODOT" --headless --path "$here" -s tools/check_gantries.gd
 run 300 bash "$here/tools/check_leaks.sh"
 run 60 python3 -I "$here/tools/relative_paths.py" --check
 exit "$failed"

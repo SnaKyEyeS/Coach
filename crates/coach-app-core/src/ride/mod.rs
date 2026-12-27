@@ -52,9 +52,9 @@ pub use curve::RideCurve;
 pub use graph::{GraphReason, GraphShows, RideGraph};
 pub(crate) use home::{finish_what_was_left, keep, take_in};
 pub use race::{
-    FieldRider, LiveGroup, LiveNews, LiveRace, LiveWheel, NameTag, RaceFieldState, RaceNews,
-    RaceNewsKind, RaceResultLine, RaceStageWord, Racer, RankChange, RideRace, RideRaceState,
-    StanceWord,
+    DistanceMark, FieldRider, LiveGroup, LiveNews, LiveNotice, LiveRace, LiveWheel, NameTag,
+    RaceFieldState, RaceNews, RaceNewsKind, RaceNoticeKind, RaceResultLine, RaceStageWord, Racer,
+    RankChange, RideRace, RideRaceState, StanceWord,
 };
 pub(crate) use race::{as_ridden, placing_text, race_text};
 pub use road::{ClimbStage, ClimbStretch, LiveClimb, LiveRoad, Profile, RideRoad, RoadClimb};

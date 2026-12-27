@@ -595,6 +595,14 @@ class DifferenceKind:
 	const FIGURE := "figure"
 
 
+## The mark that stands beside the distance to go.
+class DistanceMark:
+	## The last kilometre: the flamme rouge's small red triangle.
+	const LAST_KILOMETRE := "last_kilometre"
+	## Less than 100 m: the chequered flag of the finish.
+	const FINISH := "finish"
+
+
 ## Whether a ride has its FIT file.
 class FitFile:
 	## It is there.
@@ -815,6 +823,16 @@ class RaceNewsKind:
 	const BACK := "back"
 	## He crossed the line.
 	const FINISHED := "finished"
+
+
+## What a brief notice is about.
+class RaceNoticeKind:
+	## The flag has dropped after a neutral roll-out.
+	const FLAG := "flag"
+	## The last kilometre has begun.
+	const LAST_KILOMETRE := "last_kilometre"
+	## A lap is over and it was not the last.
+	const LAPS_TO_GO := "laps_to_go"
 
 
 ## How far a race is.
@@ -3186,21 +3204,6 @@ class LiveClimb:
 			return raw["facts_text"]
 
 
-## The start of a race after a roll-out.
-class LiveFlag:
-	extends Read
-
-	## It in a word: "Racing".
-	var text: String:
-		get:
-			return raw["text"]
-
-	## How long ago it was, in seconds of riding.
-	var age_s: float:
-		get:
-			return raw["age_s"]
-
-
 ## The virtual gear of the ride.
 class LiveGears:
 	extends Read
@@ -3367,6 +3370,26 @@ class LiveNews:
 			return raw["age_s"]
 
 
+## A brief notice on the race card: told for 10 s of riding, and replaced by a later one.
+class LiveNotice:
+	extends Read
+
+	## What about. A word of `RaceNoticeKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## It in words: "Racing", "Last kilometre", "2 laps to go", "Last lap".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## How long ago it was, in seconds of riding.
+	var age_s: float:
+		get:
+			return raw["age_s"]
+
+
 ## The rider's own race, now.
 class LiveRace:
 	extends Read
@@ -3383,12 +3406,12 @@ class LiveRace:
 			var value: Variant = raw["roll_out"]
 			return LiveRollOut.new(value) if value is Dictionary else null
 
-	## The flag has dropped: for 10 s of riding from then on. Never in a race without a roll-out.
-	## May be null.
-	var flag: LiveFlag:
+	## What has just happened to his race, to be read at a glance: the flag, the last kilometre, a
+	## lap over. For 10 s of riding; none once he is home. May be null.
+	var notice: LiveNotice:
 		get:
-			var value: Variant = raw["flag"]
-			return LiveFlag.new(value) if value is Dictionary else null
+			var value: Variant = raw["notice"]
+			return LiveNotice.new(value) if value is Dictionary else null
 
 	## His place. Before the start and while it is neutral it is only where he is among the others,
 	## and counts for nothing: what a screen shows then is `standing_number_text`.
@@ -3466,6 +3489,11 @@ class LiveRace:
 	var left_word_text: String:
 		get:
 			return raw["left_word_text"]
+
+	## The mark beside the distance in the last kilometre. A word of `DistanceMark`, or null.
+	var left_mark: Variant:
+		get:
+			return raw["left_mark"]
 
 	## The share of the air drag that the others save him; a little below 0 level with one.
 	var shelter_percent: float:
@@ -6529,6 +6557,18 @@ class RideRace:
 	var start_m: float:
 		get:
 			return raw["start_m"]
+
+	## Where the last kilometre begins and the flamme rouge stands, counted the same way; none in a
+	## race shorter than 1.2 km. The finish is at `length_m`. A float, or null.
+	var flamme_m: Variant:
+		get:
+			return raw["flamme_m"]
+
+	## Kilometre zero, counted the same way: where the flag drops after a neutral roll-out; none in
+	## a race without one. A float, or null.
+	var zero_m: Variant:
+		get:
+			return raw["zero_m"]
 
 	## How long the race is, in words: "28.8 km".
 	var length_text: String:

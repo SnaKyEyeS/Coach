@@ -178,6 +178,16 @@ func water_material() -> Material:
 		"shore": Color("#e8d8a8")})
 
 
+## A race's gantries: painted steel, pale against the rock.
+func gantry_style() -> Dictionary:
+	return {"form": "steel", "linear": false,
+		"post": Color("#ece3d0"), "beam": Color("#ece3d0"), "board": Color("#2b3a4c"),
+		"dark": Color("#24303f"), "light": Color("#f6ecd2"), "letters": Color("#f6ecd2"), "red": Color("#e0362a")}
+
+func gantry_material() -> Material:
+	return _material("solid", {"sway": 0.0, "fade_near": 0.0})
+
+
 func rider_material(name: String) -> Material:
 	if name == "shadow":
 		return _material("shadow", {"colour": Color("#3d2f4c"), "strength": 0.72})

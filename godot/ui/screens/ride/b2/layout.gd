@@ -120,6 +120,7 @@ func show_race(race: Dictionary) -> void:
 	_race = null if race.is_empty() else CoreTypes.RideRace.new(race)
 	_drawn.clear()
 	_draw_all()
+	world.set_gantries(RaceFeed.gantries(_race))
 	# The jerseys come with the race.
 	_tell_field()
 

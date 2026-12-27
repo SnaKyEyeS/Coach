@@ -198,6 +198,21 @@ func ridge_material(_layer: int) -> Material:
 	return null
 
 
+## A race's gantries: rusted pipe, as of the old workings on the bench.
+func gantry_style() -> Dictionary:
+	return {"form": "steel", "linear": false,
+		"post": Color("#9a5136"), "beam": Color("#9a5136"), "board": Color("#3a1c1c"),
+		"dark": Color("#2a1416"), "light": Color("#f4ead2"), "letters": Color("#f4ead2"), "red": Color("#e8432c")}
+
+## The plants' paint, but for the fade at the eye, and in the hour's light.
+func gantry_material() -> Material:
+	var mat: ShaderMaterial = _plants().duplicate()
+	mat.set_shader_parameter("fade_near", 0.0)
+	mat.set_shader_parameter("sway", 0.0)
+	_painted.append(mat)
+	return mat
+
+
 func rider_material(part: String) -> Material:
 	if part == "shadow":
 		var s := ShaderMaterial.new()

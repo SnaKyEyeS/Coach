@@ -256,6 +256,11 @@ func _look(id: String, build: WorldBuild, step: float) -> int:
 			things.want(seg[0], seg[1])
 		places.append([s, volume, chest, frame.eye, road])
 		s += step
+	var gantries := _gantry_places(route)
+	for gantry: Array in gantries:
+		for seg: Array in gantry[2]:
+			ground.want(seg[0], seg[1])
+			things.want(seg[0], seg[1])
 
 	# What is there. What update() moves or resizes is set apart, to be asked at
 	# each place where it is then.
@@ -342,6 +347,18 @@ func _look(id: String, build: WorldBuild, step: float) -> int:
 			var grid := things if name != "(moving)" else near
 			_note(found, "in the rider's way: " + name, s, e[1], step, grid, e[0], notes, e[2])
 
+	# The posts, the beam and the board of a race's gantries, on whichever side of
+	# the road: nothing may stand through them.
+	for gantry: Array in gantries:
+		for seg: Array in gantry[2]:
+			var hit := {}
+			ground.through(seg[0], seg[1], names, hit)
+			things.through(seg[0], seg[1], names, hit)
+			for name: String in hit:
+				var grid := ground if ground.from.size() > hit[name][0] and names[ground.from[hit[name][0]]] == name else things
+				_note(found, "through the %s gantry: %s" % [gantry[0], name], gantry[1], (hit[name][1] - route.point(gantry[1])).y,
+					step, grid, hit[name][0], notes)
+
 	var count := 0
 	var whats := found.keys()
 	whats.sort()
@@ -373,6 +390,24 @@ func _look(id: String, build: WorldBuild, step: float) -> int:
 		print("%s: rider's way and camera clear over %.0f m, every %.0f m (%d and %d triangles near)" %
 			[id, route.length, step, ground.from.size(), things.from.size()])
 	return count
+
+
+## [kind, metres, [segments]] of the two gantries of a lap, as core/gantry.gd builds them.
+func _gantry_places(route: Route) -> Array:
+	var list := []
+	for gantry: Array in [[Gantry.FINISH, 0.0], [Gantry.FLAMME_ROUGE, route.length - 1000.0]]:
+		var at := Gantry.placed(route, gantry[1])
+		var top := Gantry.top(gantry[0])
+		var segments := []
+		for side: float in [-1.0, 1.0]:
+			for off: float in [-0.12, 0.12]:
+				var x := side * Gantry.POST_AT + off
+				segments.append([at * Vector3(x, 0.45, 0), at * Vector3(x, top, 0)])
+		for y: float in [Gantry.UNDER, (Gantry.UNDER + top) / 2.0, top]:
+			for z: float in [-0.1, 0.0, 0.1]:
+				segments.append([at * Vector3(-Gantry.POST_AT, y, z), at * Vector3(Gantry.POST_AT, y, z)])
+		list.append([gantry[0], gantry[1], segments])
+	return list
 
 
 ## One mesh, or every instance of a MultiMesh, into the grid it belongs to.

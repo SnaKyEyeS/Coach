@@ -140,6 +140,16 @@ func ridge_material(layer: int) -> Material:
 		"foot_low": -20.0, "foot_high": 90.0, "air": 0.0, "rays": 0.0, "ice": false})
 
 
+## A race's gantries: dark timber out of the forest itself.
+func gantry_style() -> Dictionary:
+	return {"form": "timber", "linear": false,
+		"post": Color("#56432f"), "beam": Color("#56432f"), "board": Color("#14291f"),
+		"dark": Color("#14291f"), "light": Color("#ead9ab"), "letters": Color("#ead9ab"), "red": Color("#e0362a")}
+
+func gantry_material() -> Material:
+	return _material("solid", {"sway": 0.0, "fade_near": 0.0})
+
+
 func rider_material(part: String) -> Material:
 	if part == "shadow":
 		return _material("shadow", {"colour": Color("#0b1a1f"), "strength": 0.55})
