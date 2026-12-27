@@ -270,13 +270,23 @@ static func _bridges(parent: Node3D, land: Land, mat: Material) -> void:
 				Kit.panel(kit, up.call(p0, 0.7) - out * 0.18, up.call(p1, 0.7) - out * 0.18,
 					up.call(p1, 0.72) + out * 0.18, up.call(p0, 0.72) + out * 0.18, Vector3.UP, Color("#f6e8c6"))
 				Kit.panel(kit, up.call(p0, -1.1), up.call(p1, -1.1), up.call(p1, -0.2), up.call(p0, -0.2), out, stone)
-				Kit.panel(kit, up.call(p0, -0.1) - out * 0.6, up.call(p1, -0.1) - out * 0.6, up.call(p1, -0.1), up.call(p0, -0.1), Vector3.UP, stone)
 				# The spandrel under the deck, deepest at the piers: the arch.
 				var deep := func(q: float) -> float:
 					var t := fposmod((q - from) / (to - from) * bays, 1.0)
 					var y := route.point(q).y
 					return lerpf(1.3, maxf(y - floor_y - 1.5, 1.4), pow(absf(t * 2.0 - 1.0), 2.6))
 				Kit.panel(kit, up.call(p0, -deep.call(s0)), up.call(p1, -deep.call(s1)), up.call(p1, -1.1), up.call(p0, -1.1), out, shade)
+		# The deck from parapet to parapet, under the road and seen from below.
+		for i in n:
+			var s0 := lerpf(from, to, float(i) / n)
+			var s1 := lerpf(from, to, float(i + 1) / n)
+			var a := route.point(s0) - route.right(s0) * 2.2
+			var b := route.point(s0) + route.right(s0) * 2.2
+			var c := route.point(s1) + route.right(s1) * 2.2
+			var d := route.point(s1) - route.right(s1) * 2.2
+			for face: Array in [[-0.1, Vector3.UP, stone], [-1.1, Vector3.DOWN, shade]]:
+				var y := Vector3(0, face[0], 0)
+				Kit.panel(kit, a + y, b + y, c + y, d + y, face[1], face[2])
 		for b in bays + 1:
 			var q := lerpf(from, to, float(b) / bays)
 			var at := route.point(q)

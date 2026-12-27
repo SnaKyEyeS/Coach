@@ -485,6 +485,31 @@ func _along(p: Planting, s: float) -> float:
 	return atan2(f.x, f.z)
 
 
+## The bridge over the torrent near `near` m, as long as the bed cut under the
+## road. The route's "at" is some metres off the water's line, so the crossing is
+## looked for.
+func _bridge(p: Planting, near: float) -> void:
+	var mid := near
+	var least := INF
+	for k in range(-60, 61):
+		var q := p.route.point(near + k * 0.5)
+		var d: float = _land.torrent(q.x, q.z)
+		if d < least:
+			least = d
+			mid = near + k * 0.5
+	var cut := func(s: float) -> bool:
+		var q := p.route.point(s)
+		return q.y - _land.height(q.x, q.z) > 0.35
+	var from := mid
+	var to := mid
+	while mid - from < 30.0 and cut.call(from):
+		from -= 0.5
+	while to - mid < 30.0 and cut.call(to):
+		to += 0.5
+	var origin := p.route.point(mid) - Vector3(0, 0.02, 0)
+	_build(Built.bridge(p.route, from, to, p.route.point(mid)), origin, 0.0)
+
+
 func extras(root: Node3D, p: Planting) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
@@ -494,8 +519,7 @@ func extras(root: Node3D, p: Planting) -> void:
 	_shores(p, rng)
 	_cols(p, rng)
 	for t: Dictionary in p.route.data.torrents:
-		var s: float = t.at
-		_place(p, Built.bridge(), s, 0.0, _along(p, s), 1.0, -0.02)
+		_bridge(p, t.at)
 	_torrent_stones(root, p, rng)
 	_herds(p, rng)
 	_marmots(p, rng)

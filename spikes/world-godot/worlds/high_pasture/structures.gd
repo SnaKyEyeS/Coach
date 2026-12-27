@@ -126,20 +126,40 @@ static func bunting(rng: RandomNumberGenerator, span: float) -> MeshKit:
 	return kit
 
 
-## Planks and rails for the road where it crosses a torrent; along z, deck at 0.
-static func bridge() -> MeshKit:
+## Planks, beams and rails for the road from `from` to `to` m, where it crosses a
+## torrent. It follows the road, bend and slope; its vertices are about `origin`.
+static func bridge(route: Route, from: float, to: float, origin: Vector3) -> MeshKit:
 	var kit := MeshKit.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
-	var z := -9.0
-	while z < 9.0:
-		kit.box("log", Vector3(rng.randf_range(-0.08, 0.08), -0.16, z), Vector3(4.2 + rng.randf_range(-0.2, 0.3), 0.22, 0.42), Color.WHITE)
-		z += 0.48
-	for x: float in [-1.95, 1.95]:
-		kit.box("wall_wood", Vector3(x, -0.45, 0), Vector3(0.3, 0.45, 18.0), Color.WHITE)
-		for i in 7:
-			kit.box("log", Vector3(x, 0.45, -8.4 + i * 2.8), Vector3(0.18, 1.1, 0.18), Color.WHITE)
-		kit.box("log", Vector3(x, 0.98, 0), Vector3(0.14, 0.14, 17.2), Color.WHITE)
+	var frame := func(s: float) -> Transform3D:
+		var basis := Basis.looking_at(route.point(s + 0.5) - route.point(s - 0.5), Vector3.UP)
+		return Transform3D(basis, route.point(s) - origin)
+	var s := from
+	while s < to:
+		var at: Transform3D = frame.call(s)
+		kit.box("log", at * Vector3(rng.randf_range(-0.08, 0.08), -0.18, 0), Vector3(4.2 + rng.randf_range(-0.2, 0.3), 0.22, 0.42),
+				Color.WHITE, at.basis)
+		s += 0.48
+	# A beam along the road from `a` to `b`, `x` to its right and `y` over it.
+	var beam := func(mat: String, a: float, b: float, x: float, y: float, wide: float, high: float) -> void:
+		var p: Vector3 = (frame.call(a) as Transform3D) * Vector3(x, y, 0)
+		var q: Vector3 = (frame.call(b) as Transform3D) * Vector3(x, y, 0)
+		kit.box(mat, (p + q) * 0.5, Vector3(wide, high, p.distance_to(q) + 0.04), Color.WHITE, Basis.looking_at(q - p, Vector3.UP))
+	var bays := maxi(roundi((to - from) / 2.8), 1)
+	for i in bays:
+		var a := lerpf(from, to, float(i) / bays)
+		var b := lerpf(from, to, float(i + 1) / bays)
+		# The beams that carry the planks: under each wheel rut, the middle and the sides.
+		for x: float in [-1.5, 0.0, 1.5]:
+			beam.call("wall_wood", a, b, x, -0.42, 0.3, 0.26)
+		for x: float in [-1.95, 1.95]:
+			beam.call("wall_wood", a, b, x, -0.45, 0.3, 0.45)
+			beam.call("log", a, b, x, 0.98, 0.14, 0.14)
+	for i in bays + 1:
+		var at: Transform3D = frame.call(lerpf(from, to, float(i) / bays))
+		for x: float in [-1.95, 1.95]:
+			kit.box("log", at * Vector3(x, 0.45, 0), Vector3(0.18, 1.1, 0.18), Color.WHITE, at.basis)
 	return kit
 
 
