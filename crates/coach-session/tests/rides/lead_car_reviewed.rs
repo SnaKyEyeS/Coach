@@ -145,3 +145,57 @@ fn a_hill_after_the_flag_is_no_harder_for_who_was_behind_the_car() {
     let mean = orders.iter().sum::<f64>() / orders.len() as f64;
     assert!(mean < 220.0, "{mean:.0} W, {orders:.0?}");
 }
+
+/// Who rides at the bumper with 300 W takes a foot out as the car leaves and clips in again one to four
+/// seconds later: its air has come back meanwhile. The most in one order.
+fn clipping_in_again(flywheel: f64, meter: Option<Speedometer>) -> f64 {
+    let mut calm = Vec::new();
+    for riders in [2, 8, 14] {
+        for first in [0.0, -6.0] {
+            for at in [-1.0, 1.0, 3.0] {
+                for long in [1.0, 2.0, 4.0] {
+                    let slopes = (first, 0.0);
+                    let mut trip = trip(Kind::RaceVirtual, slopes, flywheel, 300.0, riders);
+                    trip.meter = meter;
+                    trip.seconds = 100.0;
+                    calm.push((trip, at, vec![(0.0, Do::Rest), (long, Do::Ride)]));
+                }
+            }
+        }
+    }
+    let trips = around_the_flag(calm);
+    let only: Vec<Trip> = trips.iter().map(|(trip, _)| trip.clone()).collect();
+    let done = play_all(&only);
+    let orders = done
+        .iter()
+        .zip(&trips)
+        .map(|((seen, _), (trip, flag))| largest(trip, seen, *flag));
+    orders.fold(0.0, f64::max)
+}
+
+/// On any trainer that tells its speed as it is, and on one of 20 kg or more that tells it a second late.
+#[test]
+fn clipping_in_again_as_the_car_leaves_is_no_blow() {
+    for (flywheel, meter) in [
+        (5.0, TELLS),
+        (10.0, TELLS),
+        (20.0, TELLS),
+        (62.0, TELLS),
+        (20.0, LATE),
+        (62.0, LATE),
+    ] {
+        let one = clipping_in_again(flywheel, meter);
+        assert!(one < 90.0, "{flywheel} kg, {meter:?}: {one:.0} W");
+    }
+}
+
+/// On a light one that tells it late it is one: up to 445 W on 5 kg and 194 on 10. As large as before there
+/// was a car, but more often: 44 and 22 of 350 such scenes over 100 W, for 25 and 5.
+#[test]
+#[ignore = "open: a light flywheel whose speed is told a second late"]
+fn clipping_in_again_as_the_car_leaves_is_no_blow_on_a_light_wheel_told_late() {
+    for flywheel in [5.0, 10.0] {
+        let one = clipping_in_again(flywheel, LATE);
+        assert!(one < 90.0, "{flywheel} kg: {one:.0} W");
+    }
+}
