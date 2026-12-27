@@ -5,7 +5,8 @@
 //!
 //! - **Only what is looked at.** Whoever uses this asks for the tiles of one picture that
 //!   is open, [`Frame::tiles`], and stops when it is closed. Nothing is fetched ahead, for
-//!   other zooms or for later. There is no way here to ask for an area.
+//!   other zooms or for later. There is no way here to ask for an area. A view that is
+//!   zoomed or moved ([`Surroundings`]) is one such picture, and stays near its route.
 //! - **A name of its own**, the same with every request and from version to version
 //!   ([`CLIENT`]), without anything about who uses it. No `Referer`.
 //! - **Kept on disk** as long as the server says, and a day at least; seven days if it does
@@ -40,8 +41,16 @@ pub const CLIENT: &str = concat!("CoachIndoorCycling/", env!("CARGO_PKG_VERSION"
 const MOST_TILES: usize = 24;
 /// Side of a tile in pixels, as it is drawn for.
 const TILE_PX: f64 = 256.0;
-/// Closer than this the streets say no more about a route.
+/// Closer than this the picture of a whole route is not drawn, however short it is.
 const CLOSEST: u8 = 16;
+/// The closest that a route can be looked at: the zoom at which streets and their names are
+/// read, about 0.75 m to a pixel at 50 degrees of latitude. A cyclist looks for no more.
+pub const CLOSEST_LOOK: u8 = 17;
+/// How far the middle of a view may go beyond the route's bounds, as a share of their longer
+/// side: this is a map of a route, not of the world.
+pub const AROUND: f64 = 0.2;
+/// The line of a view is as near to the road as this, in pixels.
+const TRUE_TO: f64 = 0.75;
 /// Of the picture, left free around the route on each side.
 const MARGIN: f64 = 0.08;
 /// How long a tile is good if the server does not say, by its rules.
@@ -90,6 +99,36 @@ pub struct Frame {
     width: f64,
     height: f64,
     zoom: u8,
+    /// The size it was made for.
+    width_px: u32,
+    height_px: u32,
+}
+
+/// What is in the middle of a picture, and how large it is drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct View {
+    /// The middle, from the west, in widths of the world.
+    pub east: f64,
+    /// The middle, from the north, in widths of the world.
+    pub south: f64,
+    /// Widths of the world to a pixel.
+    pub scale: f64,
+}
+
+/// How far a view can go from where it is, in terms of its own picture: in parts of its
+/// width and height.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reach {
+    /// How much larger it can be drawn, 1 or more.
+    pub closer: f64,
+    /// How much smaller, 1 or less: then the whole route is seen.
+    pub wider: f64,
+    /// Where its middle may be: the upper left of that.
+    pub from: Spot,
+    /// And the lower right.
+    pub to: Spot,
+    /// The middle of the picture of the whole route.
+    pub home: Spot,
 }
 
 /// A place on the map, both from 0 to 1.
@@ -105,41 +144,91 @@ impl Frame {
     /// The picture that shows all of these places in so many pixels. `None` without any.
     #[must_use]
     pub fn around(places: &[LatLon], width_px: u32, height_px: u32) -> Option<Self> {
-        let points: Vec<_> = places.iter().map(|place| project(*place)).collect();
-        let (first, _) = points.split_first()?;
-        let mut edges = (first.0, first.1, first.0, first.1);
-        for (x, y) in &points {
-            edges = (
-                edges.0.min(*x),
-                edges.1.min(*y),
-                edges.2.max(*x),
-                edges.3.max(*y),
-            );
-        }
-        let (west, north, east, south) = edges;
-        let (wide, high) = (f64::from(width_px.max(1)), f64::from(height_px.max(1)));
+        let (west, north, east, south) = bounds(places)?;
+        let (width_px, height_px) = (width_px.max(1), height_px.max(1));
+        let (wide, high) = (f64::from(width_px), f64::from(height_px));
         // Widths of the world to a pixel: as many as the longer way needs.
         let free = 1.0 - 2.0 * MARGIN;
-        let closest = 1.0 / (TILE_PX * f64::from(CLOSEST).exp2());
         let scale = ((east - west) / (wide * free))
             .max((south - north) / (high * free))
-            .max(closest);
-        let (width, height) = (wide * scale, high * scale);
+            .max(scale_of(CLOSEST));
+        let view = View {
+            east: f64::midpoint(west, east),
+            south: f64::midpoint(north, south),
+            scale,
+        };
+        Some(Self::of_view(view, width_px, height_px, CLOSEST))
+    }
+
+    /// The picture of a view, with tiles of a zoom up to `closest`.
+    fn of_view(view: View, width_px: u32, height_px: u32, closest: u8) -> Self {
+        let (width, height) = (
+            f64::from(width_px) * view.scale,
+            f64::from(height_px) * view.scale,
+        );
         let mut frame = Self {
-            west: f64::midpoint(west, east) - width / 2.0,
-            north: f64::midpoint(north, south) - height / 2.0,
+            west: view.east - width / 2.0,
+            north: view.south - height / 2.0,
             width,
             height,
             // The nearest one: tiles are drawn a little larger or smaller than they are.
-            zoom: (1.0 / (TILE_PX * scale))
+            zoom: (1.0 / (TILE_PX * view.scale))
                 .log2()
                 .round()
-                .clamp(0.0, f64::from(CLOSEST)) as u8,
+                .clamp(0.0, f64::from(closest)) as u8,
+            width_px,
+            height_px,
         };
         while frame.zoom > 0 && frame.tiles().len() > MOST_TILES {
             frame.zoom -= 1;
         }
-        Some(frame)
+        frame
+    }
+
+    /// What is in its middle, and how large it is drawn.
+    #[must_use]
+    pub fn view(&self) -> View {
+        View {
+            east: self.west + self.width / 2.0,
+            south: self.north + self.height / 2.0,
+            scale: self.width / f64::from(self.width_px),
+        }
+    }
+
+    /// Whether any of a tile, of whichever zoom, is seen in it.
+    #[must_use]
+    pub fn shows(&self, tile: Tile) -> bool {
+        let (from, side) = self.place_of(tile);
+        from.x < 1.0 && from.y < 1.0 && from.x + side.x > 0.0 && from.y + side.y > 0.0
+    }
+
+    /// The road through these places as it is drawn in this picture: every bend that can be
+    /// seen is there. Far outside the picture only as much is kept as cannot be seen in it.
+    #[must_use]
+    pub fn line(&self, places: &[LatLon]) -> Vec<Spot> {
+        let (wide, high) = (f64::from(self.width_px), f64::from(self.height_px));
+        let spots: Vec<Spot> = places.iter().map(|place| self.spot(*place)).collect();
+        let points: Vec<(f64, f64)> = spots.iter().map(|s| (s.x * wide, s.y * high)).collect();
+        // Within a picture's width of it as true as it can be seen: that is what comes
+        // into sight when it is dragged. Further off, a line that strays by half a picture
+        // still does not reach in.
+        let allowed: Vec<f64> = spots
+            .iter()
+            .map(|spot| {
+                let near = |at: f64| (-1.0..=2.0).contains(&at);
+                if near(spot.x) && near(spot.y) {
+                    TRUE_TO
+                } else {
+                    wide.min(high) / 2.0
+                }
+            })
+            .collect();
+        let kept = simplified(&points, &allowed);
+        spots
+            .into_iter()
+            .zip(kept)
+            .filter_map(|(spot, kept)| kept.then_some(spot))
+            .collect()
     }
 
     /// Where a place is in the picture.
@@ -192,6 +281,149 @@ impl Frame {
             y: side / self.height,
         };
         (corner, size)
+    }
+}
+
+/// Widths of the world to a pixel where a tile of this zoom is drawn as it is.
+fn scale_of(zoom: u8) -> f64 {
+    1.0 / (TILE_PX * f64::from(zoom).exp2())
+}
+
+/// The west, north, east and south of the places, in widths of the world.
+fn bounds(places: &[LatLon]) -> Option<(f64, f64, f64, f64)> {
+    let mut points = places.iter().map(|place| project(*place));
+    let (x, y) = points.next()?;
+    Some(points.fold((x, y, x, y), |edges, (x, y)| {
+        (
+            edges.0.min(x),
+            edges.1.min(y),
+            edges.2.max(x),
+            edges.3.max(y),
+        )
+    }))
+}
+
+/// Which points of a line are needed so that each of the others is no further from it than
+/// that one is allowed to be (Douglas and Peucker).
+fn simplified(points: &[(f64, f64)], allowed: &[f64]) -> Vec<bool> {
+    let mut kept = vec![false; points.len()];
+    let last = points.len().saturating_sub(1);
+    for end in [0, last] {
+        if let Some(end) = kept.get_mut(end) {
+            *end = true;
+        }
+    }
+    let mut open = vec![(0, last)];
+    while let Some((from, to)) = open.pop() {
+        let (a, b) = match (points.get(from), points.get(to)) {
+            (Some(a), Some(b)) => (*a, *b),
+            _ => continue,
+        };
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let length = dx * dx + dy * dy;
+        let mut worst = (1.0, None);
+        for at in from + 1..to {
+            let (x, y) = points[at];
+            let share = if length > 0.0 {
+                (((x - a.0) * dx + (y - a.1) * dy) / length).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let off = (x - a.0 - share * dx).hypot(y - a.1 - share * dy) / allowed[at];
+            if off > worst.0 {
+                worst = (off, Some(at));
+            }
+        }
+        if let Some(at) = worst.1 {
+            kept[at] = true;
+            open.extend([(from, at), (at, to)]);
+        }
+    }
+    kept
+}
+
+/// Where a route can be looked at in pictures of one size: from all of it down to its
+/// streets ([`CLOSEST_LOOK`]), with the middle within [`AROUND`] of its bounds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Surroundings {
+    whole: Frame,
+    /// Where the middle may go: its west, north, east and south.
+    middle: (f64, f64, f64, f64),
+}
+
+impl Surroundings {
+    /// Those of a route through these places. `None` without any.
+    #[must_use]
+    pub fn of(places: &[LatLon], width_px: u32, height_px: u32) -> Option<Self> {
+        let whole = Frame::around(places, width_px, height_px)?;
+        let (west, north, east, south) = bounds(places)?;
+        // A route that is all but a point has a street or two around it.
+        let longer = (east - west)
+            .max(south - north)
+            .max(TILE_PX * scale_of(CLOSEST_LOOK));
+        let by = AROUND * longer;
+        Some(Self {
+            whole,
+            middle: (west - by, north - by, east + by, south + by),
+        })
+    }
+
+    /// The picture of the whole route: [`Frame::around`].
+    #[must_use]
+    pub fn whole(&self) -> Frame {
+        self.whole
+    }
+
+    /// The picture of a view, brought within these surroundings.
+    #[must_use]
+    pub fn frame(&self, view: View) -> Frame {
+        let whole = self.whole.view();
+        let is_one = [view.east, view.south, view.scale]
+            .iter()
+            .all(|number| number.is_finite());
+        if !is_one || view.scale <= 0.0 {
+            return self.whole;
+        }
+        let (west, north, east, south) = self.middle;
+        let view = View {
+            east: view.east.clamp(west, east),
+            south: view.south.clamp(north, south),
+            scale: view
+                .scale
+                .clamp(scale_of(CLOSEST_LOOK).min(whole.scale), whole.scale),
+        };
+        // The same but for rounding is the same.
+        let same = |a: f64, b: f64| (a - b).abs() < whole.scale * 1e-3;
+        if same(view.east, whole.east)
+            && same(view.south, whole.south)
+            && view.scale > whole.scale * (1.0 - 1e-6)
+        {
+            return self.whole;
+        }
+        Frame::of_view(
+            view,
+            self.whole.width_px,
+            self.whole.height_px,
+            CLOSEST_LOOK,
+        )
+    }
+
+    /// How far one can go from the picture `frame`, which is one of these.
+    #[must_use]
+    pub fn reach(&self, frame: &Frame) -> Reach {
+        let (view, whole) = (frame.view(), self.whole.view());
+        let spot = |east: f64, south: f64| Spot {
+            x: (east - frame.west) / frame.width,
+            y: (south - frame.north) / frame.height,
+        };
+        let (west, north, east, south) = self.middle;
+        Reach {
+            closer: (view.scale / scale_of(CLOSEST_LOOK).min(whole.scale)).max(1.0),
+            wider: (view.scale / whole.scale).min(1.0),
+            from: spot(west, north),
+            to: spot(east, south),
+            home: spot(whole.east, whole.south),
+        }
     }
 }
 
@@ -603,6 +835,115 @@ mod tests {
         let (a, b) = (frame.spot(route[0]), frame.spot(route[1]));
         let (wide, high) = ((b.x - a.x) * 900.0, (a.y - b.y) * 600.0);
         assert!((wide / high - 1.0).abs() < 0.01, "{wide} {high}");
+    }
+
+    fn brussels() -> (Vec<LatLon>, Surroundings) {
+        let route = vec![at(50.80, 4.30), at(50.85, 4.35), at(50.90, 4.45)];
+        let Some(around) = Surroundings::of(&route, 900, 600) else {
+            unreachable!("there are places");
+        };
+        (route, around)
+    }
+
+    #[test]
+    fn a_view_has_the_tiles_of_its_screen_and_no_more() {
+        let (route, around) = brussels();
+        assert_eq!(Some(around.whole()), Frame::around(&route, 900, 600));
+        let whole = around.whole().view();
+        assert_eq!(around.frame(whole), around.whole());
+        for halvings in 0..12 {
+            for (width, height) in [(900, 600), (1900, 1000), (320, 200)] {
+                let Some(around) = Surroundings::of(&route, width, height) else {
+                    unreachable!("there are places");
+                };
+                let mut view = around.whole().view();
+                view.scale /= f64::from(halvings).exp2();
+                view.east += view.scale * 37.0;
+                let frame = around.frame(view);
+                let tiles = frame.tiles();
+                assert!((1..=MOST_TILES).contains(&tiles.len()), "{}", tiles.len());
+                for tile in tiles {
+                    assert!(tile.z <= CLOSEST_LOOK && frame.shows(tile), "{tile:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_view_stays_near_its_route_and_no_closer_than_its_streets() {
+        let (_, around) = brussels();
+        let whole = around.whole().view();
+        let far = View {
+            east: 0.1,
+            south: 0.9,
+            scale: 1e-20,
+        };
+        let frame = around.frame(far);
+        let view = frame.view();
+        assert!((view.scale / scale_of(CLOSEST_LOOK) - 1.0).abs() < 1e-9);
+        // The middle has gone to the corner it may go to and no further.
+        let reach = around.reach(&frame);
+        for (is, limit) in [(0.5, reach.from.x), (0.5, reach.to.y)] {
+            assert!((is - limit).abs() < 1e-6, "{reach:?}");
+        }
+        assert!((reach.closer - 1.0).abs() < 1e-9);
+        assert!((reach.wider - view.scale / whole.scale).abs() < 1e-12);
+        // Further out than the whole route is the whole route's size.
+        let out = View {
+            scale: 1.0,
+            ..whole
+        };
+        assert_eq!(around.frame(out), around.whole());
+        let broken = View {
+            east: f64::NAN,
+            ..whole
+        };
+        assert_eq!(around.frame(broken), around.whole());
+        let reach = around.reach(&around.whole());
+        assert!((reach.home.x - 0.5).abs() < 1e-9 && (reach.wider - 1.0).abs() < 1e-12);
+        assert!(reach.from.x < 0.5 && reach.to.x > 0.5);
+    }
+
+    #[test]
+    fn the_line_of_a_view_keeps_the_bends_that_are_seen() {
+        // A road east with a bend of some 10 m to the north every 50 m, over 10 km.
+        let road: Vec<LatLon> = (0..2000)
+            .map(|i| {
+                at(
+                    50.85 + if i % 10 == 5 { 1e-4 } else { 0.0 },
+                    4.30 + f64::from(i) * 7e-5,
+                )
+            })
+            .collect();
+        let Some(around) = Surroundings::of(&road, 900, 600) else {
+            unreachable!("there are places");
+        };
+        let mut view = around.whole().view();
+        view.scale = scale_of(CLOSEST_LOOK);
+        let frame = around.frame(view);
+        let line = frame.line(&road);
+        let bends = road
+            .iter()
+            .map(|place| frame.spot(*place))
+            .filter(|spot| (0.0..=1.0).contains(&spot.x) && (0.0..=1.0).contains(&spot.y));
+        let mut seen = 0;
+        for bend in bends {
+            seen += 1;
+            // No point of the road in sight is off the line by more than a pixel.
+            let off = line
+                .windows(2)
+                .map(|pair| {
+                    let (a, b) = (pair[0], pair[1]);
+                    let (dx, dy) = ((b.x - a.x) * 900.0, (b.y - a.y) * 600.0);
+                    let (x, y) = ((bend.x - a.x) * 900.0, (bend.y - a.y) * 600.0);
+                    let share = ((x * dx + y * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                    (x - share * dx).hypot(y - share * dy)
+                })
+                .fold(f64::MAX, f64::min);
+            assert!(off <= 1.0, "{off}");
+        }
+        assert!(seen > 50, "{seen}");
+        assert!(line.len() < road.len(), "far off it is coarse");
     }
 
     #[test]

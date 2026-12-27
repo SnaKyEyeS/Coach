@@ -21,6 +21,7 @@ use crate::devices::DeviceUse;
 use crate::error::AppError;
 use crate::fitness::FitnessState;
 use crate::library::{FileImport, WorkoutCheck};
+use crate::maps::MapLook;
 use crate::plan::PlanOverview;
 use crate::prepare::{Place, PowerSource, RideChoice, RideOverrides};
 use crate::proposals::Proposed;
@@ -285,6 +286,8 @@ pub enum Command {
         route_id: String,
         width_px: u32,
         height_px: u32,
+        /// None: the whole route.
+        view: Option<MapLook>,
     },
     CloseRouteMap,
     ChooseRoute {
@@ -661,7 +664,11 @@ impl App {
                 route_id,
                 width_px,
                 height_px,
-            } => self.answer(self.open_route_map(route_id, width_px, height_px), done),
+                view,
+            } => self.answer(
+                self.open_route_map(route_id, width_px, height_px, view),
+                done,
+            ),
             C::CloseRouteMap => self.answer(self.close_route_map(), done),
             C::ChooseRoute { world_id, route_id } => {
                 self.answer(self.choose_route(world_id, route_id), done)

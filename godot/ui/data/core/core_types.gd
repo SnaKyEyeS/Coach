@@ -4218,6 +4218,77 @@ class MapLandmark:
 			return raw["top"]
 
 
+## A view that is asked for, in terms of a picture that was told: what of that picture is to be
+## in the middle, and how much larger it is to be drawn.
+class MapLook:
+	extends Read
+
+	## The picture: the `view` of a `route_map`.
+	var of: MapView:
+		get:
+			return MapView.new(raw["of"])
+
+	## The place of it that is to be in the middle, from its left edge, 1 being its width.
+	var x: float:
+		get:
+			return raw["x"]
+
+	## The same from its upper edge.
+	var y: float:
+		get:
+			return raw["y"]
+
+	## How many times as large as there: more than 1 is closer.
+	var zoom: float:
+		get:
+			return raw["zoom"]
+
+
+## How far one can go from a picture, in terms of that picture.
+class MapReach:
+	extends Read
+
+	## How many times as large it can be drawn.
+	var closer: float:
+		get:
+			return raw["closer"]
+
+	## How small, as a share: at this the whole route is seen.
+	var wider: float:
+		get:
+			return raw["wider"]
+
+	## The leftmost place of it that can be in the middle.
+	var left: float:
+		get:
+			return raw["left"]
+
+	## The highest.
+	var top: float:
+		get:
+			return raw["top"]
+
+	## The rightmost.
+	var right: float:
+		get:
+			return raw["right"]
+
+	## The lowest.
+	var bottom: float:
+		get:
+			return raw["bottom"]
+
+	## The middle of the picture of the whole route, from the left.
+	var home_left: float:
+		get:
+			return raw["home_left"]
+
+	## And from the top.
+	var home_top: float:
+		get:
+			return raw["home_top"]
+
+
 ## A tile of the map, in its place in the picture.
 class MapTile:
 	extends Read
@@ -4248,6 +4319,36 @@ class MapTile:
 			return raw["height"]
 
 
+## What a picture shows, as the core tells it. An interface only hands it back.
+class MapView:
+	extends Read
+
+	## Its middle, from the west, in widths of the world.
+	var east: float:
+		get:
+			return raw["east"]
+
+	## Its middle, from the north.
+	var south: float:
+		get:
+			return raw["south"]
+
+	## Widths of the world to one of its pixels.
+	var scale: float:
+		get:
+			return raw["scale"]
+
+	## Its width.
+	var width_px: int:
+		get:
+			return int(raw["width_px"])
+
+	## Its height.
+	var height_px: int:
+		get:
+			return int(raw["height_px"])
+
+
 ## A route over a map. Places are parts of the picture: from its left and its top edge, 1 being
 ## its width and its height.
 class MappedRoute:
@@ -4273,6 +4374,27 @@ class MappedRoute:
 		get:
 			return int(raw["height_px"])
 
+	## What it shows, to be handed back to ask for another view.
+	var view: MapView:
+		get:
+			return MapView.new(raw["view"])
+
+	## The view that was asked for; none for the whole route. May be null.
+	var asked: MapLook:
+		get:
+			var value: Variant = raw["asked"]
+			return MapLook.new(value) if value is Dictionary else null
+
+	## How far one can go from here.
+	var reach: MapReach:
+		get:
+			return MapReach.new(raw["reach"])
+
+	## Whether it is the picture of the whole route.
+	var is_whole: bool:
+		get:
+			return raw["is_whole"]
+
 	## The route, from its start to its end.
 	var line: Array:
 		get:
@@ -4291,6 +4413,15 @@ class MappedRoute:
 		get:
 			var all: Array[MapTile] = []
 			for one: Dictionary in raw["tiles"]:
+				all.append(MapTile.new(one))
+			return all
+
+	## Tiles of the picture shown before this one, in their places here, to be drawn under `tiles`
+	## while those are on their way. Empty when they are there.
+	var under: Array[MapTile]:
+		get:
+			var all: Array[MapTile] = []
+			for one: Dictionary in raw["under"]:
 				all.append(MapTile.new(one))
 			return all
 

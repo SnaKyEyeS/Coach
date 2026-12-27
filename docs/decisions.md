@@ -396,3 +396,9 @@ Append here: date, author, decision, why.
   - On a loop the metres lie before the line and the race is the same; on any other road they are
     its first ones, at most a quarter, and the race is what remains.
   - Approximations: the car is a line that nobody crosses, gives no shelter and is not drawn.
+- 27.12, owner: the street map of an imported route can be zoomed and dragged (issue 56).
+  Engineering: the tile server's rules stay the design. A view is asked for once it has rested
+  (0.35 s), has at most the tiles of any picture and only those it shows, goes no closer than
+  zoom 17 and no further than a fifth of the route's longer side beyond its bounds. The core
+  makes every number of it (`open_route_map` with a `view`); the interface moves and scales
+  the picture it has until the new one is there. The drawn worlds' maps are not part of it.

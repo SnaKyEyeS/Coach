@@ -3,7 +3,7 @@ extends VBoxContainer
 ## The chosen road's map as large as the window has room for, to be put in a
 ## pop-up: its name, a way out, and the map. A world's map is as wide as its
 ## road asks; a map of the streets takes all the room and is asked for in that
-## size. No pan, no zoom.
+## size; that one can be zoomed and dragged.
 
 signal done
 
