@@ -518,3 +518,13 @@ Append here: date, author, decision, why.
     `godot/world/` itself. The tools open it with `--path harness`.
   - The packages ship what they did: `harness/`, `tools/` and `results/` are left out of
     their sources.
+- 27.12, engineering (the spikes go):
+  - `spikes/` is removed: the first trial of the chat (`coach-chat`), the comparison of
+    interface frameworks that led to Godot (`framework-3d`) and the first Godot interface
+    (`front-godot`). Their answers are in this log, nothing used them any more, and git keeps
+    them. The worlds, the fourth, had moved to `godot/world/` the same day.
+  - The rule from now on: a spike is a stand-alone project in `spikes/` and is removed once
+    its answer is recorded.
+  - Not done: the development shell still puts the graphics libraries on the library path
+    that the framework prototypes opened at run time. Whether anything else needs them was
+    not checked, so they stay until it is.

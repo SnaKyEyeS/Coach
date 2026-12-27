@@ -33,9 +33,9 @@
           inherit (pkgs) lib;
           isLinux = pkgs.stdenv.hostPlatform.isLinux;
           rust = pkgs.rustPackages;
-          # D-Bus is for Bluetooth. The others are what the prototypes in spikes/framework-3d
-          # open at run time (dlopen), so they must be on LD_LIBRARY_PATH. A Mac has its own
-          # Bluetooth and graphics.
+          # D-Bus is for Bluetooth. The others were added for early prototypes, since removed,
+          # that opened them at run time (dlopen); whether anything still needs them on
+          # LD_LIBRARY_PATH has not been checked. A Mac has its own Bluetooth and graphics.
           runtimeLibs = lib.optionals isLinux (with pkgs; [
             wayland
             vulkan-loader
