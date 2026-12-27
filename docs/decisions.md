@@ -160,7 +160,7 @@ Known faults (simulation; each with its figure in `load-safety.md`, "Open"):
 - A bicycle with a small chainring on a trainer with one sprocket has gears that are far too
   light until it has been ridden on the level for some seconds; on a descent they stay so.
   Stating the chainring and the sprocket on the trainer (`Bike::on_trainer`) would end it; the
-  setting is not on the screen yet (issue 26).
+  setting is not on the screen, and shelved (the entry of 26.12 below).
 - A trainer that tells no speed, or a wrong one, is handled worse.
 - A very light flywheel, or a speed told two seconds late, lets single orders of 130 to 280 W
   through; real gears on a light flywheel meet a hill harder than on a road.
@@ -350,3 +350,24 @@ Append here: date, author, decision, why.
   where nothing stated gives 417). The core keeps the command. Before the setting is shown:
   the review's cures A and B, a decision on clipping in, and a third review
   (`load-safety.md`, "Open").
+- 26.12, owner: **the setting for the gear on the trainer is shelved.** The gear is learned
+  while riding, as the apps this one replaces do it (there the trainer works it out from
+  cadence and the flywheel's speed, and nothing is asked). What can be measured or learned is
+  not asked of the rider: the less a load leans on what somebody states, the better. The
+  setting stays in the core and the store, off the screen. A trainer's own gears, where the
+  real gear is measured in the trainer, are the way on (`load-safety.md`, "A trial of a
+  trainer's own gears").
+- 27.12, engineering, simulated and reviewed independently under the load rule: **with virtual
+  gears, until the real gear is known, a told speed says how the wheel goes on only while it is
+  of what the legs do now.** A rider who took a foot out and went on in a ride's first seconds
+  got one order of some hundred watts on a light flywheel, for the app reckoned on from a
+  wheel that ran out. Until two speeds of this drive are there the wheel is reckoned from the
+  legs, as no slower than at 85 rpm; a start from a standstill is exempt for as long as its
+  wheel has not been told slower. The price is some seconds against little after clipping in
+  again, never a heavier load. Open and written down: a trainer that tells its speed two
+  seconds late is worse off than before in this one scene, and the cure for that is to
+  measure the lateness (`load-safety.md`, "Open").
+- 27.12, owner: the stated gear on the trainer leaves the code. Gone are the bicycle's field,
+  the two commands, the hidden control and the tests of a statement; the store's version 8
+  takes the field out of a database that has it. The real gear is learned as before.
+  Simulated rides with nothing stated are the same order for order (53,437 compared rides).

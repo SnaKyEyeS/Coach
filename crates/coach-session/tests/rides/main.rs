@@ -11,10 +11,11 @@
 #[path = "../legs/scene.rs"]
 mod scene;
 
+mod clipping;
+mod clipping2;
 mod play;
 mod second;
-mod stated;
-mod stated2;
+mod starts;
 
 use coach_devices::transport::sim::Speedometer;
 use coach_session::RideCommand::{self, AdjustSlope, Pause, Resume, Shift};

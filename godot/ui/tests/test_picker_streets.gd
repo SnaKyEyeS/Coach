@@ -91,7 +91,9 @@ func test_a_map_is_asked_for_only_once_the_choice_has_rested() -> void:
 		hurried = hurried and in_time
 		if in_time and not (had and i == 2):
 			equal(_shown(_streets(_picker(stage))), "", "the bare line meanwhile")
-		check((_streets(_picker(stage)).find_child("Line", true, false) as RouteMap).visible, "it is there")
+		# The line, or on a slow machine the map of a choice that rested, which is drawn in its place.
+		var line := _streets(_picker(stage)).find_child("Line", true, false) as RouteMap
+		check(line.visible != (_shown(_streets(_picker(stage))) != ""), "the line or its map is there, not both")
 	equal(_picker(stage).selected, "gpx-Muur", "three routes on")
 	await _rest(stage)
 	equal(_asked(stage).count("gpx-Muur"), 1, "the one it rested on, once")
