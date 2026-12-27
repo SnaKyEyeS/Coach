@@ -528,3 +528,13 @@ Append here: date, author, decision, why.
   - Not done: the development shell still puts the graphics libraries on the library path
     that the framework prototypes opened at run time. Whether anything else needs them was
     not checked, so they stay until it is.
+- 27.12, engineering (the development shell's libraries):
+  - On Linux the shell now holds one library, D-Bus, for Bluetooth: `libdbus-sys` finds it
+    at build time and the programs carry its path, so the shell sets no `LD_LIBRARY_PATH`
+    any more.
+  - Gone: Wayland, the Vulkan loader, xkbcommon, libxcb, libX11, fontconfig, FreeType and
+    libglvnd (no crate links or opens them; the Godot of the lock carries the paths of its
+    own), and OpenSSL (no crate uses it: TLS is rustls). The packages name their own.
+  - Seen: the engine draws with no library path under Wayland and X11, with Vulkan and with
+    OpenGL. With OpenGL under Wayland, which the app does not use by itself, Mesa then
+    prints warnings about the second graphics card and draws all the same.

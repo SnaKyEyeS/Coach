@@ -27,8 +27,8 @@ Refactor to keep it so. In practice:
 
 One way on Linux (x86-64) and on a Mac (Apple Silicon): [Nix](https://nixos.org/download/)
 with flakes, and nothing else to install. `nix develop` gives the toolchain of the flake's
-lock: Rust with clippy and rustfmt, pkg-config, and on Linux mold, clang and the libraries
-for Bluetooth and graphics. Godot is not in the shell: `godot/engine.sh` fetches the one of
+lock: Rust with clippy and rustfmt, pkg-config, and on Linux mold, clang and D-Bus, for
+Bluetooth. Graphics need no library from the shell. Godot is not in the shell: `godot/engine.sh` fetches the one of
 the same lock, unless `$GODOT` names another or a Godot 4.7 is on the `PATH` or in
 `/Applications`. `./coach` and `./check` enter the shell by themselves when there is no
 `cargo` on the `PATH`.

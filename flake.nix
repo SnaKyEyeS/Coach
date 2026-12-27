@@ -33,23 +33,9 @@
           inherit (pkgs) lib;
           isLinux = pkgs.stdenv.hostPlatform.isLinux;
           rust = pkgs.rustPackages;
-          # D-Bus is for Bluetooth. The others were added for early prototypes, since removed,
-          # that opened them at run time (dlopen); whether anything still needs them on
-          # LD_LIBRARY_PATH has not been checked. A Mac has its own Bluetooth and graphics.
-          runtimeLibs = lib.optionals isLinux (with pkgs; [
-            wayland
-            vulkan-loader
-            libxkbcommon
-            libxcb
-            libx11
-            fontconfig
-            freetype
-            libglvnd
-            dbus
-          ]);
         in
         {
-          default = pkgs.mkShell ({
+          default = pkgs.mkShell {
             nativeBuildInputs = [
               rust.cargo
               rust.rustc
@@ -60,14 +46,14 @@
             ]
             # The linker of .cargo/config.toml, which is for Linux.
             ++ lib.optionals isLinux [ pkgs.mold pkgs.clang ];
-            buildInputs = runtimeLibs
-              ++ lib.optionals isLinux [ pkgs.openssl ]
+            buildInputs =
+              # For Bluetooth: libdbus-sys (under btleplug) finds it with pkg-config, and the
+              # programs carry its path (RUNPATH), so no library path is set. A Mac has its own.
+              lib.optionals isLinux [ pkgs.dbus ]
               # Rust's standard library links with it there.
               ++ lib.optionals (!isLinux) [ pkgs.libiconv ];
             RUST_SRC_PATH = "${rust.rustPlatform.rustLibSrc}";
-          } // lib.optionalAttrs isLinux {
-            LD_LIBRARY_PATH = lib.makeLibraryPath runtimeLibs;
-          });
+          };
         });
     };
 }
