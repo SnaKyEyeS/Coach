@@ -536,9 +536,6 @@ Append here: date, author, decision, why.
     them. The worlds, the fourth, had moved to `godot/world/` the same day.
   - The rule from now on: a spike is a stand-alone project in `spikes/` and is removed once
     its answer is recorded.
-  - Not done: the development shell still puts the graphics libraries on the library path
-    that the framework prototypes opened at run time. Whether anything else needs them was
-    not checked, so they stay until it is.
 - 27.12, engineering (the development shell's libraries):
   - On Linux the shell now holds one library, D-Bus, for Bluetooth: `libdbus-sys` finds it
     at build time and the programs carry its path, so the shell sets no `LD_LIBRARY_PATH`
