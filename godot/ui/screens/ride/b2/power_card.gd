@@ -7,6 +7,8 @@ const SIZE := Vector2(452, 232)
 const BAR := Rect2(32, 170, 388, 0)
 ## How wide the bar of the shelter is.
 const DRAFT_WIDE := 150.0
+## The least width in which a zone's name can stand, raised.
+const RAISED_NAME := 38.0
 
 
 ## How he is to the pace of the lead car, as the core tells it.
@@ -164,10 +166,18 @@ func _paint_zones() -> void:
 		var b := BAR.position.x + BAR.size.x * entry.end
 		var colour := Tokens.ride_zone(entry.zone)
 		if entry.zone == zone:
-			var half := maxf(b - a, 38.0) / 2.0
-			Draw.rounded(self, box((a + b) / 2.0 - half, y, half * 2.0, 22), colour, px(4))
-			words((a + b) / 2.0, y + 16, "Z%d" % entry.zone, 14, "on_zone", "semibold", HORIZONTAL_ALIGNMENT_CENTER)
-			draw_rect(box(a, y + 22, maxf(b - a - 2, 1), 10), colour)
+			var raised := raised_boxes(entry)
+			var round := int(px(4))
+			if raised.size() == 1:
+				Draw.corners(self, box_of(raised[0]), colour, [round, round, 0, 0])
+			else:
+				# The name's tab is wider than a narrow zone: its lower corners are
+				# rounded by no more than it stands out, so that no notch is left.
+				var out := int(px((raised[0].size.x - raised[1].size.x) / 2.0))
+				Draw.corners(self, box_of(raised[0]), colour, [round, round, mini(round, out), mini(round, out)])
+				draw_rect(box_of(raised[1]), colour)
+			words(raised[0].get_center().x, y + 16, "Z%d" % entry.zone, 14, "on_zone", "semibold",
+				HORIZONTAL_ALIGNMENT_CENTER)
 			if lower:
 				words(a - 2, y + 57, lower, 13, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT)
 			if entry.upper:
@@ -185,6 +195,22 @@ func _paint_zones() -> void:
 		draw_colored_polygon(points, Tokens.ride("ink"))
 		points.append(points[0])
 		draw_polyline(points, Tokens.ride("dot_edge"), maxf(px(1), 1.0), true)
+
+
+## The zone ridden in, raised above the bar, in the card's own measures: one
+## piece as wide as the zone on the bar when its name has room in it, else the
+## name's tab and under it the zone, both about the same middle.
+func raised_boxes(entry: Zone) -> Array[Rect2]:
+	var a := BAR.position.x + BAR.size.x * entry.start
+	var wide := maxf(BAR.size.x * (entry.end - entry.start) - 2.0, 1.0)
+	var y := BAR.position.y
+	if wide >= RAISED_NAME:
+		return [Rect2(a, y, wide, 32)]
+	return [Rect2(a + (wide - RAISED_NAME) / 2.0, y, RAISED_NAME, 22), Rect2(a, y + 22, wide, 10)]
+
+
+func box_of(rect: Rect2) -> Rect2:
+	return box(rect.position.x, rect.position.y, rect.size.x, rect.size.y)
 
 
 ## The zones visited, each as wide as its share of the time, with that time; the
