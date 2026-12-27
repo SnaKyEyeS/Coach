@@ -1,8 +1,7 @@
+mod hardest;
 mod learning;
 mod missing;
 mod shelter;
-mod stated;
-mod stated2;
 
 use proptest::prelude::*;
 
@@ -380,12 +379,12 @@ fn the_pedals_feel_the_road_through_the_gear() {
                 let bicycle = road * speed / riding.efficiency;
 
                 let scale = Scale {
-                    speed: gear.ratio() * config.circumference / config.development,
+                    speed: gear.ratio() * config.circumference / ASSUMED_DEVELOPMENT,
                     trim: 1.0,
                 };
                 let load = RoadLoad::new(GradePercent(grade), shelter);
                 let (told, _) = scale.road(&load.sheltered(&riding), load.gradient, &config, 80.0);
-                let wheel = turns * config.development;
+                let wheel = turns * ASSUMED_DEVELOPMENT;
                 let trainer = force(&told, wheel, 80.0) * wheel;
                 assert!(
                     (trainer / bicycle - 1.0).abs() < 1e-4,

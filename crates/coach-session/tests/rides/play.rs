@@ -73,12 +73,14 @@ pub struct Trip {
     pub wobbles: f64,
     /// When the trainer drops what it holds, by itself: it says nothing and goes on taking orders.
     pub drops: Vec<f64>,
-    /// Metres in a turn of the cranks by the chainring and the sprocket that the rider has stated, right or
-    /// wrong. In a workout they are there for its free steps.
-    pub said: Option<f64>,
     /// A race goes round its course, after so many neutral metres; without it from one end to the
     /// other.
     pub loop_after: Option<u32>,
+    /// From then on the trainer tells its speed like this; none if it does not.
+    pub tells: Vec<(f64, Option<Speedometer>)>,
+    /// The pedals measure whole turns: 0 W until the first one has ended, and the last one again for three
+    /// seconds after his legs have stopped.
+    pub by_the_turn: bool,
 }
 pub fn plant(flywheel: f64) -> RoadPlantConfig {
     RoadPlantConfig {
@@ -107,8 +109,9 @@ impl Trip {
             holds: None,
             wobbles: 0.0,
             drops: vec![],
-            said: None,
             loop_after: None,
+            tells: vec![],
+            by_the_turn: false,
         }
     }
     pub fn act(mut self, at: f64, what: Do) -> Self {
@@ -263,15 +266,6 @@ pub fn judge(ride: &Trip, seen: &Seen, from: f64) -> Verdict {
     v
 }
 
-/// Virtual gears, and the real one as the app has it from the rider's statement.
-fn gears(said: Option<f64>) -> GearsConfig {
-    let usual = GearsConfig::default();
-    GearsConfig {
-        development: said.unwrap_or(usual.development),
-        ..usual
-    }
-}
-
 type Failure = Box<dyn core::error::Error + Send + Sync>;
 
 pub fn play(ride: &Trip) -> Seen {
@@ -292,6 +286,9 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
     sim.set_speedometer(TRAINER, ride.meter.unwrap_or(Speedometer::Right));
     let never = ride.meter.is_none();
     sim.hush(TRAINER, Capability::Speed, never);
+    if ride.by_the_turn {
+        sim.measure_whole_turns(PEDALS);
+    }
     let hub = DeviceHub::new(Arc::new(sim.clone()), HubOptions::default());
     let mut scan = hub.scan().await?;
     for _ in 0..3 {
@@ -343,7 +340,7 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
     let config = RideConfig {
         weight_kg: Some(70.0),
         ftp: Some(ftp),
-        gears: (ride.kind.gears() || ride.said.is_some()).then(|| gears(ride.said)),
+        gears: ride.kind.gears().then(GearsConfig::default),
         shelter: ride
             .shelter
             .clone()
@@ -383,6 +380,7 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
     acts.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut acts = acts.into_iter().peekable();
     let mut drops = ride.drops.iter().copied().peekable();
+    let mut tells = ride.tells.iter().copied().peekable();
     let (mut looks, mut shifted, mut taken) = (Vec::new(), 0.0, false);
     let mut race_began = None;
     loop {
@@ -392,6 +390,10 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
         }
         while drops.next_if(|at| *at <= now + 1e-6).is_some() {
             sim.drop_load();
+        }
+        while let Some((_, meter)) = tells.next_if(|(at, _)| *at <= now + 1e-6) {
+            sim.hush(TRAINER, Capability::Speed, meter.is_none());
+            sim.set_speedometer(TRAINER, meter.unwrap_or_default());
         }
         while let Some((_, what)) = acts.next_if(|(at, _)| *at <= now + 1e-6) {
             match &what {

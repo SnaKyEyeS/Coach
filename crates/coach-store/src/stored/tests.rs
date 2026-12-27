@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use coach_core::model::settings::{self, SettingValue};
 use coach_core::model::{
     Bike, Conversation, CourseInfo, Device, LastRace, LibraryWorkout, LogEntry, Message, Plan,
-    PlannedSession, PlannedTest, ProfileEntry, Proposal, Ride, Source, SyncState, TrainerGear,
+    PlannedSession, PlannedTest, ProfileEntry, Proposal, Ride, SyncState,
 };
 use coach_core::problem::Validate as _;
 use jiff::{Timestamp, ToSpan as _};
@@ -315,32 +315,23 @@ fn a_race_that_cannot_be_read_gives_way_to_the_next() {
     assert_eq!(last(), Some(race));
 }
 
+/// Version 7 could keep the gear that a rider had stated for his trainer. Nothing reads it any more: it is
+/// taken out, and the bicycle is read.
 #[test]
-fn a_bicycle_comes_back_with_the_gear_on_the_trainer_that_it_was_saved_with() {
-    let root = tempfile::tempdir().unwrap();
+fn from_version_7_the_stated_gear_is_gone() {
+    let root = directory_of(7);
+    let database = root.path().join("coach.db");
+    let bikes = || {
+        let written = rows(&database);
+        let bikes = written.into_iter().filter(|(row, _)| row.contains("bike"));
+        bikes.map(|(_, data)| data).collect::<Vec<_>>()
+    };
+    assert!(bikes().iter().any(|data| data.contains("on_trainer")));
     let store = open(root.path());
-    let gear = TrainerGear {
-        chainring: 50,
-        sprocket: 14,
-    };
-    for (name, on_trainer) in [("Stated", Some(gear)), ("Learned", None)] {
-        let bike = Bike {
-            on_trainer,
-            ..Bike::road(name)
-        };
-        store
-            .write(|writer| writer.insert(Source::User, bike.clone()))
-            .unwrap();
-        let read = store.read(|reader| reader.all::<Bike>()).unwrap();
-        assert!(read.iter().any(|record| record.data == bike), "{name}");
-    }
-    // One that was not stated is not written at all.
-    let written = rows(&root.path().join("coach.db"));
-    let says = |name: &str| {
-        let row = written.values().find(|data| data.contains(name)).unwrap();
-        row.contains("on_trainer")
-    };
-    assert!(says("Stated") && !says("Learned"));
+    let read = store.read(|reader| reader.all::<Bike>()).unwrap();
+    assert!(!read.is_empty());
+    assert_eq!(read.len(), bikes().len());
+    assert!(!bikes().iter().any(|data| data.contains("on_trainer")));
 }
 
 /// A released migration is never edited: a new database is made exactly as the old ones

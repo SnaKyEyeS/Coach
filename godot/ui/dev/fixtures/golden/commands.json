@@ -236,7 +236,6 @@
       "id": "0123456789abcdef0123456789abcdef"
     }
   },
-  "learn_trainer_gear": "learn_trainer_gear",
   "leave_ride": "leave_ride",
   "library_workout": {
     "library_workout": {
@@ -468,12 +467,6 @@
     "set_setting": {
       "key": "interface.zoom",
       "value": 110
-    }
-  },
-  "set_trainer_gear": {
-    "set_trainer_gear": {
-      "chainring": 50,
-      "sprocket": 14
     }
   },
   "settle_difference": {

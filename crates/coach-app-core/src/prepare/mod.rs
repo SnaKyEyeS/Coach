@@ -1151,39 +1151,10 @@ pub(crate) fn failed(core: &Core, why: Option<String>) {
     show(core);
 }
 
-/// The virtual gears of this bicycle, and the one that it really has on the trainer.
+/// The virtual gears of this bicycle.
 fn fit_gears(gears: &mut GearsConfig, bike: &Bike) {
     gears.circumference = f64::from(bike.wheel_circumference_mm) / 1000.0;
     if let Some(gearing) = &bike.gearing {
         gears.gearing = gearing.clone();
-    }
-    if let Some(gear) = bike.on_trainer {
-        gears.development = gear.development();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use coach_core::model::TrainerGear;
-
-    use super::*;
-
-    #[test]
-    fn the_gear_on_the_trainer_is_what_the_bicycle_says() {
-        let fitted = |on_trainer| {
-            let mut gears = GearsConfig::default();
-            let bike = Bike {
-                on_trainer,
-                ..Bike::road("Road")
-            };
-            fit_gears(&mut gears, &bike);
-            gears.development
-        };
-        assert!((fitted(None) - 7.5).abs() < 1e-9);
-        let compact = TrainerGear {
-            chainring: 34,
-            sprocket: 14,
-        };
-        assert!((fitted(Some(compact)) - 5.1).abs() < 1e-9);
     }
 }

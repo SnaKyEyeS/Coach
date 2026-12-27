@@ -427,7 +427,7 @@ class Action:
 	## Shift in this way: one of several.
 	const CHOOSE_SHIFTING := "choose_shifting"
 	## Give the bicycle other chainrings, or another cassette. The teeth are to be asked for:
-	## `set_chainrings`, `set_cassette`, `set_trainer_gear`.
+	## `set_chainrings`, `set_cassette`.
 	const SET_TEETH := "set_teeth"
 	## Have the other power meter count.
 	const SWITCH_POWER := "switch_power"
@@ -1153,13 +1153,6 @@ class Bike:
 	var gearing: Variant:
 		get:
 			return raw.get("gearing")
-
-	## The one gear that it has on a trainer when the shifting is virtual, if the rider has said so.
-	## If he has not, it is found out while he rides, within a minute or so where the trainer tells
-	## its speed. May be null.
-	var on_trainer: Variant:
-		get:
-			return raw.get("on_trainer")
 
 	## Whether it is the one used unless another is chosen. At most one is.
 	var is_default: bool:
@@ -2975,11 +2968,6 @@ class GearingState:
 	var applies_text: String:
 		get:
 			return raw["applies_text"]
-
-	## The gear that the chain is in on the trainer.
-	var on_trainer: TrainerGearState:
-		get:
-			return TrainerGearState.new(raw["on_trainer"])
 
 
 ## What a plan works towards.
@@ -8647,118 +8635,6 @@ class Track:
 	var east: float:
 		get:
 			return raw["east"]
-
-
-## The gear that the chain is in on a trainer whose own sprocket stays as it is.
-class TrainerGear:
-	extends Read
-
-	## Teeth of the chainring that the chain is on.
-	var chainring: int:
-		get:
-			return int(raw["chainring"])
-
-	## Teeth of the sprocket on the trainer: 14 on a Zwift Cog.
-	var sprocket: int:
-		get:
-			return int(raw["sprocket"])
-
-
-## The one gear that the chain stays in on a trainer with virtual gears: what the rider has
-## said, or nothing, and then it is found out while he rides.
-class TrainerGearState:
-	extends Read
-
-	## Whether nothing is said.
-	var is_learned: bool:
-		get:
-			return raw["is_learned"]
-
-	## Teeth of the chainring that is stated. An int, or null.
-	var chainring: Variant:
-		get:
-			var value: Variant = raw["chainring"]
-			return null if value == null else int(value)
-
-	## Teeth of the sprocket on the trainer that is stated. An int, or null.
-	var sprocket: Variant:
-		get:
-			var value: Variant = raw["sprocket"]
-			return null if value == null else int(value)
-
-	## It in words: "50 × 14", "Found out while riding".
-	var text: String:
-		get:
-			return raw["text"]
-
-	## How far a turn of the cranks takes the trainer's wheel in it, in metres. A float, or null.
-	var development_m: Variant:
-		get:
-			return raw["development_m"]
-
-	## That: "7.5 m". A text, or null.
-	var development_text: Variant:
-		get:
-			return raw["development_text"]
-
-	## To have it found out. It is chosen if nothing is said. May be null.
-	var learn: Offer:
-		get:
-			var value: Variant = raw["learn"]
-			return Offer.new(value) if value is Dictionary else null
-
-	## To say it by the chainring: one for each that the bicycle has.
-	var chainrings: Array[Offer]:
-		get:
-			var all: Array[Offer] = []
-			for one: Dictionary in raw["chainrings"]:
-				all.append(Offer.new(one))
-			return all
-
-	## And by the sprocket: that of a Zwift Cog, then those of the cassette.
-	var sprockets: Array[Offer]:
-		get:
-			var all: Array[Offer] = []
-			for one: Dictionary in raw["sprockets"]:
-				all.append(Offer.new(one))
-			return all
-
-	## To say any other teeth, which are to be asked for. It is chosen if one of the stated ones is
-	## not offered. May be null.
-	var own: Offer:
-		get:
-			var value: Variant = raw["own"]
-			return Offer.new(value) if value is Dictionary else null
-
-	## Fewest teeth a chainring can have.
-	var chainring_min: int:
-		get:
-			return int(raw["chainring_min"])
-
-	## Most.
-	var chainring_max: int:
-		get:
-			return int(raw["chainring_max"])
-
-	## Fewest teeth a sprocket can have.
-	var sprocket_min: int:
-		get:
-			return int(raw["sprocket_min"])
-
-	## Most.
-	var sprocket_max: int:
-		get:
-			return int(raw["sprocket_max"])
-
-	## These limits in a sentence.
-	var limits_text: String:
-		get:
-			return raw["limits_text"]
-
-	## What saying it is for, in a sentence or two.
-	var about_text: String:
-		get:
-			return raw["about_text"]
 
 
 ## A ride that was interrupted.

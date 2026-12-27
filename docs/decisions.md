@@ -357,6 +357,20 @@ Append here: date, author, decision, why.
   setting stays in the core and the store, off the screen. A trainer's own gears, where the
   real gear is measured in the trainer, are the way on (`load-safety.md`, "A trial of a
   trainer's own gears").
+- 27.12, engineering, simulated and reviewed independently under the load rule: **with virtual
+  gears, until the real gear is known, a told speed says how the wheel goes on only while it is
+  of what the legs do now.** A rider who took a foot out and went on in a ride's first seconds
+  got one order of some hundred watts on a light flywheel, for the app reckoned on from a
+  wheel that ran out. Until two speeds of this drive are there the wheel is reckoned from the
+  legs, as no slower than at 85 rpm; a start from a standstill is exempt for as long as its
+  wheel has not been told slower. The price is some seconds against little after clipping in
+  again, never a heavier load. Open and written down: a trainer that tells its speed two
+  seconds late is worse off than before in this one scene, and the cure for that is to
+  measure the lateness (`load-safety.md`, "Open").
+- 27.12, owner: the stated gear on the trainer leaves the code. Gone are the bicycle's field,
+  the two commands, the hidden control and the tests of a statement; the store's version 8
+  takes the field out of a database that has it. The real gear is learned as before.
+  Simulated rides with nothing stated are the same order for order (53,437 compared rides).
 - 26.12, owner: a race begins with a neutral stretch, as on the road: the field rides together
   at an easy pace behind a lead car, nobody attacks, nobody passes the car, nobody is dropped.
   At kilometre zero the flag drops, and distance, time, places and gaps count from there. Its

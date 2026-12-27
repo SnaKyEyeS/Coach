@@ -75,11 +75,6 @@ pub struct GearsConfig {
     pub circumference: f64,
     /// The mode a ride begins in. Default synchro.
     pub mode: ShiftMode,
-    /// Metres the trainer's wheel goes in a turn of the cranks, until it has been
-    /// measured: what the rider has stated, if he has. It is a first guess in either case. How
-    /// fast the wheel can be at most is never taken from it. Default 7.5: 50 × 14 and 2.1 m, as
-    /// measured on a KICKR CORE 2 with a Zwift Cog.
-    pub development: f64,
     /// Steepest slope a trainer is asked for. Default 16 %, what a KICKR CORE is sold
     /// for.
     pub max_grade: GradePercent,
@@ -103,7 +98,6 @@ impl Default for GearsConfig {
             gearing: Gearing::compact_road(),
             circumference: 2.136,
             mode: ShiftMode::default(),
-            development: 7.5,
             max_grade: GradePercent(16.0),
             min_grade: GradePercent(-20.0),
             rise_at_once: AT_ONCE,
@@ -159,6 +153,10 @@ pub struct Riding {
     pub is_pending: bool,
 }
 
+/// Metres the trainer's wheel goes in a turn of the cranks until it has been measured: 50 × 14 and 2.1 m, as
+/// measured on a KICKR CORE 2 with a Zwift Cog. A first guess at what a load has to feel like; how fast the
+/// wheel can be at most is not taken from it.
+const ASSUMED_DEVELOPMENT: f64 = 7.5;
 /// After a stall in the calls, time that counts towards a rise at most.
 const LONGEST_STEP_MS: u64 = 2000;
 /// The cranks drive the trainer's wheel as long as they are this fast for its speed. Slower,
@@ -274,7 +272,7 @@ impl VirtualGears {
             gear: gears.all()[0],
             mode: config.mode,
             is_chosen: false,
-            development: Development::new(config.development),
+            development: Development::new(ASSUMED_DEVELOPMENT),
             trim: Trim::new(trainer.flywheel),
             legs: Legs::default(),
             wheel: Wheel::new(trainer),
@@ -575,12 +573,16 @@ impl VirtualGears {
         let by_power = self.wheel.reckoned().map_or(0.0, |wheel| wheel.least);
         let legs = legs.or(told).unwrap_or(by_power);
         let runs = self.wheel_that_runs(now).max(legs);
-        let late = if self.development.is_known() {
-            0
-        } else {
-            LATE_MS
-        };
+        let is_known = self.development.is_known();
+        let late = if is_known { 0 } else { LATE_MS };
         let by_wheel = self.wheel.turns_on(late, now);
+        // Once the gear is known the cadence tells at once how fast a wheel is that he drives again. Until then only
+        // speeds of this drive do. As long as there are none he may have it at a usual cadence by now: the first one
+        // that is told after a rest counts the rest as well.
+        let drives_anew =
+            by_wheel.is_some() && !is_known && !self.wheel.is_one_drive(&self.legs, late, now);
+        let by_wheel = by_wheel.filter(|_| !drives_anew);
+        let usual = Rpm(if drives_anew { START_CADENCE } else { 0.0 } as f32);
         let changes = by_wheel.unwrap_or_else(|| {
             let turns = self.legs.go_on(now);
             self.wheel_speed(Rpm(turns as f32))
@@ -588,12 +590,13 @@ impl VirtualGears {
         // Where nothing holds him yet a light wheel is much faster within a second.
         let gains = changes.max(0.0);
         let by_legs = self.development.unsure();
+        let soon = (runs + gains).max(self.wheel_speed(usual));
         let fastest = if by_wheel.is_some() {
             runs * SURELY + gains
         } else if self.wheel.knows().is_some() {
-            (runs + gains) * by_legs
+            soon * by_legs
         } else {
-            (runs + gains) * by_legs.max(HARDLY)
+            soon * by_legs.max(HARDLY)
         };
         // Beside a cadence also one that is not believed: it may be that of an easier gear than is thought.
         // But no legs turn a wheel that stands.

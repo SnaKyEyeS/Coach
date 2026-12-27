@@ -75,8 +75,12 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("schema/0007_trainer_gear.sql"),
     },
     Migration {
+        name: "no stated gear",
+        sql: include_str!("schema/0008_no_stated_gear.sql"),
+    },
+    Migration {
         name: "the neutral roll-out of the last race",
-        sql: include_str!("schema/0008_roll_out.sql"),
+        sql: include_str!("schema/0009_roll_out.sql"),
     },
 ];
 

@@ -1,30 +1,22 @@
 class_name GearingEditor
 extends VBoxContainer
 ## The pop-up where the rider says what gears his bicycle has: its chainrings, its
-## cassette and what comes of them; with `shows_trainer_gear`, also which one the
-## chain is in on the trainer. Reads `gearing`. A change that can be is saved at
-## once; one that cannot is told why, and what was typed stays.
+## cassette and what comes of them. Reads `gearing`. A change that can be is saved
+## at once; one that cannot is told why, and what was typed stays.
 
 signal done
 
 const CHAINRINGS := "chainrings"
 const CASSETTE := "cassette"
-const ON_TRAINER := "on_trainer"
 const WIDTH := 640.0
 const HIGH := 36
 const OTHER := "Other teeth…"
-
-## Whether the rider can say which gear the chain is in on the trainer. Off, and
-## shelved by the owner: the gear is learned while riding, and nothing leans on what
-## a rider states (docs/decisions.md, 26.12; docs/load-safety.md). The tests of the
-## field switch it on for themselves.
-static var shows_trainer_gear := false
 
 var core: CoreProxy
 ## The number of chainrings looked at, where it is not the bicycle's; 0 if it is.
 var _rings := 0
 ## By part: present while the rider types the teeth though the core's offers name
-## a preset. For the gear on the trainer it says which list asked.
+## a preset.
 var _other := {}
 ## By part: what the fields hold and the bicycle does not have yet.
 var _typed := {}
@@ -82,8 +74,6 @@ func _compose(gearing: CoreTypes.GearingState) -> void:
 	add_child(UI.label("Your bicycle's gears", "Title"))
 	_chainrings(gearing.chainrings)
 	_cassette(gearing.cassette)
-	if shows_trainer_gear:
-		_on_trainer(gearing.on_trainer)
 	add_child(UI.rule())
 	_result(gearing)
 	var note := UI.paragraph(gearing.applies_text, "SmallMuted", 1.35)
@@ -130,60 +120,6 @@ func _cassette(part: CoreTypes.GearingPart) -> void:
 	if typed:
 		add_child(_line("", [_fields(CASSETTE, part, 0)]))
 	_say_refusal(CASSETTE)
-
-
-## The gear that the chain is in on the trainer: found out while riding, or said
-## by its chainring and then by its sprocket.
-func _on_trainer(said: CoreTypes.TrainerGearState) -> void:
-	var picked: String = _other.get(ON_TRAINER, "")
-	var typed := not picked.is_empty() or said.own.is_chosen
-	var controls: Array = [_cog_list("chainring", [said.learn] + said.chainrings, picked == "chainring")]
-	if not said.is_learned:
-		controls.append(UI.label("×", "Muted"))
-		controls.append(_cog_list("sprocket", said.sprockets, picked == "sprocket"))
-	if said.development_text != null:
-		controls.append(UI.label("%s a turn" % said.development_text, "SmallMuted"))
-	add_child(_line("On the trainer", controls))
-	if typed:
-		add_child(_line("", [_cog_fields(said)]))
-	_say_refusal(ON_TRAINER)
-	add_child(_line("", [UI.expand(UI.paragraph(said.about_text, "TinyMuted", 1.3))]))
-
-
-## The offers for one of its two cogs, and "Other teeth".
-func _cog_list(cog: String, offers: Array, asked: bool) -> OptionButton:
-	var list := _dropdown("%s %s" % [ON_TRAINER, cog], 210 if cog == "chainring" else 150)
-	var chosen := -1
-	for offer: CoreTypes.Offer in offers:
-		if offer.is_chosen:
-			chosen = list.item_count
-		list.add_item(offer.label if offer.about_text == null else "%s · %s" % [offer.label, offer.about_text])
-	list.add_separator()
-	var other := list.item_count
-	list.add_item(OTHER)
-	list.select(other if asked or chosen < 0 else chosen)
-	list.item_selected.connect(func(index: int) -> void:
-		if index == other:
-			_other[ON_TRAINER] = cog
-			rebuild()
-		else:
-			_choose(ON_TRAINER, offers[index].command))
-	return list
-
-
-## A field for the chainring and one for the sprocket.
-func _cog_fields(said: CoreTypes.TrainerGearState) -> Control:
-	var had: Array = [said.chainring, said.sprocket].map(
-		func(teeth: Variant) -> String: return "" if teeth == null else str(int(teeth)))
-	var texts: Array = _typed.get(ON_TRAINER, had).duplicate()
-	var row := UI.flow(6)
-	row.add_child(_field(ON_TRAINER, 0, texts, had))
-	row.add_child(UI.label("×", "Muted"))
-	row.add_child(_field(ON_TRAINER, 1, texts, had))
-	UI.expand(row)
-	var box := UI.vbox(4, [row, UI.paragraph(said.limits_text, "TinyMuted", 1.3)])
-	UI.expand(box)
-	return box
 
 
 ## A field for the teeth of one cog, the `i`th of `texts`; `had` is what the
@@ -303,10 +239,7 @@ func _give(key: String, texts: Array) -> void:
 			_refuse(key, "“%s” is not a number of teeth." % one)
 			return
 		teeth.append(one.to_int())
-	if key == ON_TRAINER:
-		_take(key, {"set_trainer_gear": {"chainring": teeth[0], "sprocket": teeth[1]}})
-	else:
-		_take(key, {"set_chainrings" if key == CHAINRINGS else "set_cassette": {"teeth": teeth}})
+	_take(key, {"set_chainrings" if key == CHAINRINGS else "set_cassette": {"teeth": teeth}})
 
 
 ## One of the presets: the list says it from now on.
