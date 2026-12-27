@@ -29,7 +29,7 @@ pub use activity::{
 };
 pub use chat::{Conversation, LogEntry, Message, Speaker};
 pub use course::CourseInfo;
-pub use gear::{Bike, Device, DeviceRole, Gearing, TrainerGear};
+pub use gear::{Bike, Device, DeviceRole, Gearing};
 pub use id::Id;
 pub use plan::{
     GoalEvent, LibraryWorkout, Phase, Plan, PlannedSession, PlannedTest, PlannedWorkout,

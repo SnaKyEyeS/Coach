@@ -1847,11 +1847,7 @@ fn a_trainer_that_is_taken_before_it_held_anything_is_no_loss_yet() -> TestResul
 fn an_order_that_is_never_answered_is_given_up() -> TestResult {
     let steep = || RideMode::slope(GradePercent(6.0));
     let with_gears = RideConfig {
-        gears: Some(coach_core::gears::GearsConfig {
-            // What the bench tells: 9 m/s at 85 rpm. There is nothing to learn.
-            development: 9.0 * 60.0 / 85.0,
-            ..coach_core::gears::GearsConfig::default()
-        }),
+        gears: Some(coach_core::gears::GearsConfig::default()),
         ..config()
     };
     let workout = workout().resolve(Watts(200), &Limits::default())?;

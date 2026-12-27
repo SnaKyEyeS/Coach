@@ -1,5 +1,5 @@
 //! Clipping in again before the real gear is known: rides of the independent review of its cure (`87b2ceb`),
-//! 2026-12-27. Nothing is stated. More than once in a row, in a race, on flywheels between those of
+//! 2026-12-27. More than once in a row, in a race, on flywheels between those of
 //! `clipping.rs`, with pedals that tell late, or not all, and a trainer that leaves readings out. What is not cured
 //! is ignored, with its figure beside that of the same ride before the cure.
 

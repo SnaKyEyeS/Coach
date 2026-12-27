@@ -1,5 +1,5 @@
 //! Clipping in: a turn or two, his foot out of the pedal for a second or three, and off again, before anything is
-//! known of the real gear. Nothing is stated. From a review of 2026-12-26.
+//! known of the real gear. From a review of 2026-12-26.
 //!
 //! The last two speeds that were told are those of a wheel that ran out then. They say nothing of how it goes off
 //! when he pushes again. As long as they were asked, a light wheel was taken for one that stays slow, and the wind

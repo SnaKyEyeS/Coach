@@ -9,7 +9,7 @@ const DEVELOPMENTS: [f64; 9] = [2.3, 3.2, 4.5, 5.1, 5.4, 6.9, 7.8, 9.0, 10.7];
 
 /// How a trainer tells the speed of its wheel.
 #[derive(Debug, Clone, Copy)]
-pub(super) enum Told {
+enum Told {
     Nothing,
     Times(f32),
     Stuck(f32),
@@ -18,23 +18,12 @@ pub(super) enum Told {
 /// What the real gear is taken for at the end of every second of the first minutes, on a hill of 4 %
 /// where every gear is felt.
 fn learned(plant: RoadPlantConfig, told: Told, seconds: u64) -> Vec<f64> {
-    learned_from(GearsConfig::default(), plant, told, seconds)
-}
-
-/// The same with what is known beforehand.
-fn learned_from(config: GearsConfig, plant: RoadPlantConfig, told: Told, seconds: u64) -> Vec<f64> {
-    learned_on(4.0, config, plant, told, seconds)
+    learned_on(4.0, plant, told, seconds)
 }
 
 /// The same on another slope.
-pub(super) fn learned_on(
-    slope: f32,
-    config: GearsConfig,
-    plant: RoadPlantConfig,
-    told: Told,
-    seconds: u64,
-) -> Vec<f64> {
-    let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
+fn learned_on(slope: f32, plant: RoadPlantConfig, told: Told, seconds: u64) -> Vec<f64> {
+    let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
     let mut plant = RoadPlant::new(
         RoadPlantConfig {
             strength: 110.0,
@@ -154,33 +143,11 @@ fn without_a_told_speed_the_power_tells_about_the_gear() {
     }
 }
 
-/// Whoever says what is on his bicycle has it from the first turn. If he has said something wrong the
-/// trainer's speed puts it right.
-#[test]
-fn a_gear_that_was_told_is_there_at_once() {
-    let told = |development| GearsConfig {
-        development,
-        ..GearsConfig::default()
-    };
-    for flywheel in [5.0, 62.0] {
-        for speed in [Told::Times(1.0), Told::Nothing] {
-            let found = learned_from(told(5.1), on(5.1, flywheel, 1.0), speed, 60);
-            assert!(
-                found.iter().all(|metres| (metres / 5.1 - 1.0).abs() < 0.04),
-                "{flywheel} kg, {speed:?}: {found:.1?}"
-            );
-        }
-        let found = learned_from(told(7.5), on(5.1, flywheel, 1.0), Told::Times(1.0), 60);
-        assert!((found[59] / 5.1 - 1.0).abs() < 0.04, "{found:.1?}");
-    }
-}
-
 /// A gear that is much harder than it is taken for makes loads that are far too heavy, and with them he
 /// may not come to a steady speed for minutes: it is not waited for that.
 #[test]
 fn a_much_harder_gear_is_known_while_he_still_gains_speed() {
-    let config = GearsConfig::default();
-    let found = learned_on(0.0, config, on(10.7, 62.0, 1.3), Told::Times(1.0), 60);
+    let found = learned_on(0.0, on(10.7, 62.0, 1.3), Told::Times(1.0), 60);
     assert!(found[24] > 9.0, "{found:.1?}");
 }
 
@@ -189,8 +156,7 @@ fn a_much_harder_gear_is_known_while_he_still_gains_speed() {
 #[test]
 fn nothing_small_is_learned_where_nothing_bears_it_out() {
     for flywheel in [5.0, 20.0, 62.0] {
-        let config = GearsConfig::default();
-        let found = learned_on(-8.0, config, on(7.5, flywheel, 1.0), Told::Times(1.0), 120);
+        let found = learned_on(-8.0, on(7.5, flywheel, 1.0), Told::Times(1.0), 120);
         assert!(found.iter().all(|metres| *metres == 7.5), "{found:.2?}");
     }
 }
@@ -328,5 +294,87 @@ fn soft_legs_behind_the_wheel_teach_nothing() {
         };
         development.is_driven(driven, &trainer());
         assert_eq!(development.metres(), 7.5, "second {second}");
+    }
+}
+
+/// The assumed gear stays where it is the real one, on every trainer that tells its speed, uphill, on the level
+/// and down a hill where nothing could teach it.
+#[test]
+fn the_assumed_gear_stays_where_it_is_the_real_one() {
+    for flywheel in [5.0, 10.0, 20.0, 62.0] {
+        for slope in [-4.0, 0.0, 4.0] {
+            let found = learned_on(slope, on(7.5, flywheel, 1.0), Told::Times(1.0), 180);
+            assert!(
+                found.iter().all(|now| (now / 7.5 - 1.0).abs() < 0.05),
+                "{flywheel} kg, {slope} %: {found:.2?}"
+            );
+        }
+    }
+}
+
+/// Another real gear than the assumed one is learned within a minute of even riding, if the road brakes.
+#[test]
+fn another_real_gear_than_the_assumed_one_is_learned_within_a_minute() {
+    // 34 teeth for the assumed 50; 11 and 17 behind for the assumed 14.
+    for real in [5.1, 9.545, 6.176] {
+        for flywheel in [5.0, 20.0, 62.0] {
+            for slope in [0.0, 4.0] {
+                let found = learned_on(slope, on(real, flywheel, 1.0), Told::Times(1.0), 120);
+                let is_off = |now: &f64| (now / real - 1.0).abs() > 0.05;
+                let after = found.iter().rposition(is_off).map_or(0, |last| last + 2);
+                assert!(
+                    after <= 60,
+                    "{real} m, {flywheel} kg, {slope} %: {after} s, {found:.1?}"
+                );
+            }
+        }
+    }
+}
+
+/// Where the trainer tells no speed his power is all that speaks against what the gear is taken for. Down a hill it is what
+/// the brake takes by itself, which nobody told it to: 40 to 90 W in the simulation, and as much on a KICKR
+/// CORE 2. Over some seconds that was taken for a harder gear: 34 teeth became 44 (5.1 m, 6.56), for good.
+#[test]
+fn what_a_brake_takes_by_itself_is_no_harder_gear() {
+    // Turns in a minute, his watts, and the road that the brake had: the end of a descent in a ride over
+    // hills.
+    let descent = [
+        (91.3, 92.0),
+        (91.4, 68.0),
+        (91.6, 65.0),
+        (91.6, 34.0),
+        (91.4, 41.0),
+        (90.9, 17.0),
+        (89.8, 16.0),
+        (88.8, 24.0),
+        (87.8, 53.0),
+        (86.5, 99.0),
+        (85.7, 107.0),
+        (86.1, 92.0),
+        (86.9, 60.0),
+        (87.6, 76.0),
+        (87.9, 76.0),
+    ]
+    .map(|(rpm, watts)| (rpm, watts, -36.4));
+    let then = [
+        (87.8, 74.0, -7.0),
+        (88.0, 85.0, 4.0),
+        (88.0, 115.0, 10.7),
+        (88.0, 162.0, 17.3),
+        (88.0, 239.0, 24.0),
+        (87.6, 288.0, 30.7),
+    ];
+    let mut development = Development::new(5.1);
+    for (second, (rpm, watts, slope)) in (1..).zip(descent.into_iter().chain(then)) {
+        let driven = Driven {
+            at: Instant(second * 1000),
+            told: None,
+            turns: rpm / 60.0,
+            watts,
+            slope,
+            wind: 0.03,
+        };
+        development.is_driven(driven, &trainer());
+        assert_eq!(development.metres(), 5.1, "second {second}");
     }
 }
