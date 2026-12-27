@@ -375,8 +375,8 @@ Append here: date, author, decision, why.
   at an easy pace behind a lead car, nobody attacks, nobody passes the car, nobody is dropped.
   At kilometre zero the flag drops, and distance, time, places and gaps count from there. Its
   length is a setting of the Race page, 500 m at first; 0 is none, and the race is as it was.
-- 26.12, engineering, simulated only and not yet reviewed under the load rule: the roll-out is a
-  phase of the race (`race/roll_out.rs`), not a rule in each bot.
+- 26.12, engineering, simulated only; reviewed independently under the load rule on 27.12: the
+  roll-out is a phase of the race (`race/roll_out.rs`), not a rule in each bot.
   - The pace of the car is that of the rider's own bicycle at half his FTP in the shelter of a
     bunch, from the standstill and uphill too, from 7 to 35 km/h. The car sets off when he does,
     waits where a gap opens in the field, and stops where he stops.
