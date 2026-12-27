@@ -127,6 +127,11 @@ func ridge_material(layer: int) -> Material:
 	return m
 
 
+## The lead car of a race's start: a little round car.
+func lead_car_style() -> Dictionary:
+	return {"kind": "round", "paint": Color("#3d8a86"), "roof": Color("#f4dca8")}
+
+
 ## A race's gantries: painted posts in the poster's cream and plum.
 func gantry_style() -> Dictionary:
 	return {"form": "timber", "linear": false,

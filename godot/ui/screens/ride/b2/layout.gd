@@ -255,6 +255,7 @@ func _make_race() -> void:
 	race_box = RaceBox.new()
 	race_tags = RaceTags.new()
 	race_tags.locate = _head_of
+	race_tags.keep_clear = _names_keep_clear
 	for piece: Control in [race_tags, race_box]:
 		piece.set("panel_colour", world.panel_colour())
 		piece.set("faded", _stale)
@@ -270,6 +271,15 @@ func _make_race() -> void:
 func _head_of(id: String) -> Variant:
 	var head: Variant = world.head_point(id)
 	return null if head == null else world.global_position + head - race_tags.global_position
+
+
+## What the names may not cover, in their pixels.
+func _names_keep_clear() -> Array[Rect2]:
+	var list: Array[Rect2] = []
+	var offset := world.global_position - race_tags.global_position
+	for rect in world.keep_clear():
+		list.append(Rect2(rect.position + offset, rect.size))
+	return list
 
 
 func _draw_race() -> void:
@@ -415,7 +425,7 @@ func _draw_power(anyway := false) -> void:
 		wheel = null
 	var key := [_live.power_3s_w, _live.target_w, _live.adherence_text, _live.power_zone, _live.needle,
 		null if wheel == null else [wheel.hold_power_w, wheel.rides_away_text],
-		null if race == null else [race.shelter_fill, race.result != null],
+		null if race == null else [race.shelter_fill, race.result != null, race.raw.get("pace")],
 		_live.target_mark, _live.power_source_text, by_time, _live.raw.get("zone_times") if by_time else null]
 	if not _is_new("power", key, anyway):
 		return
@@ -435,6 +445,10 @@ func _draw_power(anyway := false) -> void:
 		power.adherence = ""
 	# How much the others shelter him is a bar, at every moment of a race.
 	power.draft = -1.0 if race == null or race.result != null else float(race.shelter_fill)
+	# Behind the lead car the pace stands in its place.
+	var pace: CoreTypes.LivePace = null if race == null else race.pace
+	power.pace = null if pace == null else PowerCard.Pace.new(pace.value, pace.on_pace_from, pace.on_pace_to,
+		pace.state != CoreTypes.PaceWord.ON_PACE)
 	var zones: Array[PowerCard.Zone] = []
 	for band in _set_up.zone_bar:
 		zones.append(PowerCard.Zone.new(band.zone, band.start, band.end,

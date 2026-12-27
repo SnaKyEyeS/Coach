@@ -930,6 +930,11 @@ async fn a_race_rolls_out_behind_a_lead_car() {
     );
     assert!((grid.left_m - 4990.0).abs() < 12.0, "{}", grid.left_m);
     assert_eq!(race(app).start_m, 0.0);
+    // The car stands ahead, and nothing is said of a pace before his first stroke.
+    let (car, pace) = (grid.car.unwrap(), grid.pace.unwrap());
+    assert!((car.rear_m - grid.place_m - car.ahead_m).abs() < 0.02 && car.ahead_m > 0.69);
+    assert_eq!((car.speed_mps, car.is_leaving), (0.0, false));
+    assert_eq!((pace.value, pace.state_text), (0.0, None));
 
     // Under way: nobody has a place or a gap, and nothing happens.
     bench.sim.set_cadence(88.0);
@@ -941,6 +946,12 @@ async fn a_race_rolls_out_behind_a_lead_car() {
     let number: f64 = car.left_number_text.parse().unwrap();
     assert!((number - car.left_m).abs() <= 10.0, "{number}");
     assert_eq!(car.waits_text, None);
+    let (ahead, pace) = (now.car.clone().unwrap(), now.pace.clone().unwrap());
+    assert!(
+        ahead.speed_mps > 3.0 && !ahead.is_leaving && ahead.ahead_m > 0.0,
+        "{ahead:?}"
+    );
+    assert!((pace.on_pace_from..=1.0).contains(&pace.value), "{pace:?}");
     assert_eq!(
         (&*now.lap_text, &*car.title_text),
         ("Neutral start", "Neutral start")
@@ -972,6 +983,9 @@ async fn a_race_rolls_out_behind_a_lead_car() {
     .await;
     let text = waiting.roll_out.unwrap().waits_text;
     assert_eq!(text.as_deref(), Some("The field waits for you"));
+    let pace = waiting.pace.unwrap();
+    assert!(pace.value < pace.on_pace_from, "{pace:?}");
+    assert_eq!(pace.state_text, text);
     let before = live(app).elapsed.s;
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert!(live(app).elapsed.s > before + 55.0);
@@ -990,7 +1004,12 @@ async fn a_race_rolls_out_behind_a_lead_car() {
         (racing.notice.unwrap().text, racing.roll_out),
         ("Racing".to_owned(), None)
     );
+    assert_eq!(racing.pace, None);
+    let car = racing.car.unwrap();
+    assert!(car.is_leaving && car.speed_mps > 5.0, "{car:?}");
     let began = live(app).elapsed.s;
+    let gone = until(app, |race| race.car.is_none()).await;
+    assert!(gone.result.is_none() && live(app).elapsed.s < began + 100.0);
     let home = until(app, |race| race.result.is_some()).await;
     let time = home.result.clone().unwrap().time.unwrap().s;
     let ridden = live(app).elapsed.s;

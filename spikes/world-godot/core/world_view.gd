@@ -92,6 +92,9 @@ var _kit: Riders.Kit
 var _gantries: Array = []  ## as told, for a world not yet built
 var _gates: Node3D  ## the gantries of a race; null without any
 var _gate_paint: Material  ## this world's, made once
+var _car_told := {}  ## the latest lead car, for a world not yet built
+var lead_car: LeadCar  ## the car of a race's neutral start; null without one
+var _car_paint: Material  ## this world's, made once
 var _s := 0.0
 var _speed := 0.0
 var _app_grade := NAN
@@ -120,7 +123,9 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	var told := _told
 	var expects := _expects
 	var gantries := _gantries
+	var car := _car_told
 	release()
+	_car_told = car
 	_told = told
 	_expects = expects
 	_gantries = gantries
@@ -216,6 +221,7 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 		_place(0.0, true)
 		set_riders(_told)
 		_make_gantries()
+		set_car(_car_told)
 		stages["stage"] = Time.get_ticks_msec() - t
 	build_seconds = (Time.get_ticks_msec() - t0) / 1000.0
 	progress.emit(1.0)
@@ -336,8 +342,45 @@ func _make_gantries() -> void:
 		gate.transform = Gantry.placed(route, _drawn(at))
 		_gates.add_child(gate)
 	_root.add_child(_gates)
+	_render_once()
+
+
+## The car that leads a race's neutral start, as the application tells it: {rear_m
+## (metres since the route's start as the riders' along_m), aside_m, length_m,
+## speed_mps}; an empty one takes it away. It is drawn as far from the rider as
+## the application has them apart, like the other riders.
+func set_car(car: Dictionary) -> void:
+	_car_told = car.duplicate()
+	if state != State.RIDING:
+		return
+	if _car_told.is_empty():
+		if lead_car:
+			_root.remove_child(lead_car)
+			lead_car.free()
+			lead_car = null
+			_render_once()
+		return
+	if not lead_car:
+		if not _car_paint:
+			_car_paint = world.lead_car_material()
+		lead_car = LeadCar.of(world, route, _car_paint)
+		_root.add_child(lead_car)
+	lead_car.tell(_car_told)
+	_stand_car()
+	_render_once()
+
+
+## A view that stands still draws one more picture.
+func _render_once() -> void:
 	if scene and paused:
 		scene.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _stand_car() -> void:
+	if not lead_car:
+		return
+	var me: RiderField.Ride = riders.field.riders.get(RiderField.SELF) if riders else null
+	lead_car.stand(_s, me, _drawn)
 
 
 ## The riders of a race, as the application tells them: per rider {id, along_m
@@ -405,12 +448,34 @@ func head_point(id: String) -> Dictionary:
 		return out
 	var picture := Vector2(scene.size)
 	var at := camera.unproject_position(head)
-	var k := minf(size.x / picture.x, size.y / picture.y) if size.x > 0.0 and size.y > 0.0 else 1.0
-	var corner := (size - picture * k) * 0.5 if size.x > 0.0 and size.y > 0.0 else Vector2.ZERO
-	out.point = corner + at * k
+	out.point = _on_control(at)
 	out.distance = camera.global_position.distance_to(head)
 	out.visible = Rect2(Vector2.ZERO, picture).has_point(at) and out.distance <= NAMED_WITHIN and _clear(camera.global_position, head)
 	return out
+
+
+## Where on this control the lead car's roof sign is, for who must not cover it;
+## null without a car in front of the eye.
+func car_sign_rect() -> Variant:
+	if state != State.RIDING or not lead_car or not lead_car.visible:
+		return null
+	var rect := Rect2()
+	for i in 8:
+		var corner := lead_car.global_transform * lead_car.sign_box.get_endpoint(i)
+		if camera.is_position_behind(corner):
+			return null
+		var at := _on_control(camera.unproject_position(corner))
+		rect = Rect2(at, Vector2.ZERO) if i == 0 else rect.expand(at)
+	return rect
+
+
+## A point of the picture that is rendered, on this control.
+func _on_control(at: Vector2) -> Vector2:
+	var picture := Vector2(scene.size)
+	if size.x <= 0.0 or size.y <= 0.0:
+		return at
+	var k := minf(size.x / picture.x, size.y / picture.y)
+	return (size - picture * k) * 0.5 + at * k
 
 
 ## No ground between `from` and `to`.
@@ -497,6 +562,9 @@ func release() -> void:
 	_gates = null
 	_gate_paint = null
 	_gantries = []
+	_car_told = {}
+	lead_car = null
+	_car_paint = null
 	_told = []
 	_expects = false
 	_kit = null
@@ -740,6 +808,8 @@ func settle(s: float) -> void:
 		riders.settle(_s)
 		rider.pose.sprinting = false
 		_shift = race_camera
+	if lead_car:
+		lead_car.settle()
 	_place(0.0, true)
 	# In a race at the speed he is told to have: at rest he stands.
 	var step := 0.6
@@ -764,6 +834,8 @@ func _race(delta: float) -> void:
 			sprinting = me.sprinting()
 	rider.pose.sprinting = sprinting
 	rider.pose.may_rest = riders != null
+	if lead_car:
+		lead_car.advance(delta)
 	_lateral = move_toward(_lateral, goal, RiderField.SIDEWAYS * delta)
 	_shift = _shift.move_toward(race_camera if riders else Vector2.ZERO, RiderField.SIDEWAYS * delta)
 
@@ -838,6 +910,7 @@ func _place(delta: float, snap: bool) -> void:
 	_frame.place(route, s, world.camera_rig(), camera.fov, vista, land.open_side(s) if vista > 0.0 else 0.0,
 		world.camera, delta, snap)
 	camera.look_at_from_position(_frame.eye, _frame.target)
+	_stand_car()
 	if riders:
 		riders.draw(camera, _s, rider.global_transform, _drawn, _to_sun(), 0.0 if snap else delta)
 

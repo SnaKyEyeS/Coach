@@ -12,14 +12,119 @@ const Jersey := preload("res://ui/components/jersey.gd")
 var _replay: ReplayCore
 
 
-func _race(at_ms := 3500, change := Callable()) -> void:
+func _race(at_ms := 3500, change := Callable(), window := Vector2i(1920, 1080)) -> void:
 	close()
 	_replay = ReplayCore.new("race_ride", at_ms)
 	if change.is_valid():
 		change.call(_replay)
-	_stage = Stage.new(Vector2i(1920, 1080), "mockup", "ready", "dark", _replay)
+	_stage = Stage.new(window, "mockup", "ready", "dark", _replay)
 	add_child(_stage)
 	await _stage.frames(8)
+
+
+## No name lies on another or on anything kept clear: every rider's mark is
+## among that.
+func _check_names(said: String) -> void:
+	var tags := _layout().race_tags
+	var boxes := tags.boxes()
+	equal(boxes.size(), tags.wanted.size(), said + ": everybody named")
+	var road := _road()
+	for id: String in boxes:
+		var box: Rect2 = boxes[id]
+		check(Rect2(Vector2.ZERO, tags.size).encloses(box), "%s: %s on the screen: %s" % [said, id, box])
+		for other: String in boxes:
+			check(id >= other or not box.intersects(boxes[other]), "%s: %s on %s" % [said, id, other])
+		var k := road.size.x / 1920.0
+		for other: String in road._field.riders:
+			if road.is_seen(other):
+				var at: Vector2 = road.nose(other)
+				check(not box.intersects(Rect2(at.x - 9.0 * k, at.y, 18.0 * k, RaceAbove.BIKE_M * RaceAbove.ALONG * k)),
+					"%s: the name of %s on the dot of %s" % [said, id, other])
+
+
+func _name(ids: Array) -> void:
+	RaceStates.named(_replay, ids)
+	await _stage.frames(5)
+
+
+func test_names_of_riders_abreast_cover_no_dot_and_no_name() -> void:
+	for window: Vector2i in [Vector2i(1920, 1080), Vector2i(1440, 900)]:
+		await _race(8000, Callable(), window)
+		_field([["b1", 0.0, -1.6], ["b2", 0.0, -0.6], ["b3", 0.0, 1.6], ["b4", 1.8, 0.5], ["b5", 1.8, -0.6]])
+		await _name(["b1", "b2", "b3", "b4"])
+		_check_names("abreast at %s" % window)
+
+
+func test_names_in_a_tight_bunch_of_twenty_cover_no_dot_and_no_name() -> void:
+	for window: Vector2i in [Vector2i(1920, 1080), Vector2i(1440, 900)]:
+		await _race(8000, func(replay: ReplayCore) -> void: RaceStates.ride_riders(replay, 19), window)
+		var others: Array = []
+		for i in 19:
+			@warning_ignore("integer_division")
+			var row := i / 4
+			others.append(["b%d" % (i + 1), 4.4 - row * 2.2 - (i % 2) * 0.3, -1.8 + (i % 4) * 1.15])
+		_field(others)
+		await _name(["b2", "b6", "b7", "b10", "b11"])
+		_check_names("a bunch at %s" % window)
+
+
+func test_a_name_goes_back_over_its_head_once_that_is_free() -> void:
+	await _race(8000)
+	# One right ahead of him, another where the first one's name would stand.
+	_field([["b1", 2.0, 0.5], ["b2", 3.4, 0.5]])
+	await _name(["b1"])
+	var tags := _layout().race_tags
+	var moved: Rect2 = tags.boxes().b1
+	var head: Vector2 = _road().head_point("b1")
+	check(absf(moved.get_center().x - head.x) > 1.0, "beside the one ahead: %s by %s" % [moved, head])
+	_field([["b1", 2.0, 0.5]])
+	await _stage.frames(3)
+	var back: Rect2 = tags.boxes().b1
+	check(absf(back.get_center().x - head.x) < 1.0 and back.end.y < head.y, "over his head again: %s" % back)
+
+
+func test_riders_who_are_home_are_not_drawn_from_above() -> void:
+	await _race(8000, func(replay: ReplayCore) -> void: RaceStates.home(replay, 3))
+	var riders: Array = [{"id": "me", "along_m": 500.0, "aside_m": 0.0, "speed_mps": 0.0}]
+	for i in range(1, 6):
+		riders.append({"id": "b%d" % i, "along_m": 560.0 + i, "aside_m": 0.0, "speed_mps": 0.0})
+	_replay.set_area("race_field", {"riders": riders, "road_width_m": 6.0})
+	await _stage.frames(5)
+	var road := _road()
+	equal(road.ahead_of_picture(), ["b4", "b5"] as Array[String], "only who is still coming")
+	for id: String in ["b1", "b2", "b3"]:
+		equal(road.nose(id), null, id + " is home")
+	check(road.nose("me") != null, "himself")
+
+
+func test_no_bicycle_reaches_into_what_says_who_is_behind() -> void:
+	for window: Vector2i in [Vector2i(1920, 1080), Vector2i(1440, 900)]:
+		await _race(8000, Callable(), window)
+		var others: Array = []
+		for i in 16:
+			others.append(["b%d" % (i + 1), -4.0 - i * 0.25, -1.6 + (i % 4), "%d m" % (4 + i)])
+		_field(others)
+		var road := _road()
+		check(not road.behind_picture().is_empty(), "some are behind the picture")
+		var k := road.size.x / 1920.0
+		var telling := road.size.y - RaceAbove.FOOT * k - 20.0 * k
+		for id: String in road._field.riders:
+			if road.is_seen(id):
+				var at: Vector2 = road.nose(id)
+				check(at.y + RaceAbove.BIKE_M * RaceAbove.ALONG * k <= telling,
+					"%s ends above the line: %s under %s" % [id, at, telling])
+
+
+func test_nothing_is_drawn_of_riders_before_their_colours_are_known() -> void:
+	await _race(8000, func(replay: ReplayCore) -> void: replay.set_area("ride_race", {"race": null}))
+	var layout := _layout()
+	equal(_road()._field.riders.size(), 0, "nobody on the road")
+	equal([layout.race_tags.wanted.size(), layout.road_graph.groups.size()], [0, 0], "no name and no dot")
+	var fresh := ReplayCore.new("race_ride", 8000)
+	_replay.set_area("ride_race", fresh.state("ride_race").ride_race)
+	fresh.free()
+	await _stage.frames(5)
+	equal(_road()._field.riders.size(), 12, "everybody, once the race has said who they are")
 
 
 func _layout() -> Layout:
@@ -131,6 +236,20 @@ func test_the_finish_and_the_last_kilometre_are_lines_across_the_road() -> void:
 		equal(road.line_y(case[0]), RaceAbove.MINE_Y - 6.0 * RaceAbove.ALONG, "six metres ahead: " + case[0])
 	road.set_gantries([{"kind": "finish", "at_m": 900.0}])
 	equal(road.line_y("flamme_rouge"), null, "none in a short race")
+
+
+func test_the_lead_car_is_on_the_road_where_the_core_says() -> void:
+	await _race()
+	_field([["b1", 2.0, -1.0]])
+	var road := _road()
+	equal(road.car_rect(), null, "none told")
+	road.apply({"race": {"car": {"rear_m": 506.0, "aside_m": 0.0, "length_m": 4.7, "speed_mps": 0.0}}})
+	var car: Rect2 = road.car_rect()
+	check(absf(car.end.y - (RaceAbove.MINE_Y - 6.0 * RaceAbove.ALONG)) < 0.01, "its rear six metres ahead")
+	check(absf(car.size.y - (4.7 * RaceAbove.ALONG)) < 0.01, "as long as told")
+	check(absf(car.get_center().x - (960.0)) < 0.01, "in the middle")
+	road.apply({"race": {"car": null}})
+	equal(road.car_rect(), null, "gone")
 
 
 func test_those_ahead_of_the_picture_are_told_of_at_its_head() -> void:

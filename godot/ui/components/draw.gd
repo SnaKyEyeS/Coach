@@ -7,6 +7,16 @@ static func width(text: String, size: int, weight := "regular", spacing := 0) ->
 	return Fonts.tracked(weight, spacing).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
 
+## A text cut short, with an ellipsis, to a width in pixels.
+static func fit(text: String, size: int, wide: float, weight := "regular", spacing := 0) -> String:
+	if width(text, size, weight, spacing) <= wide:
+		return text
+	var cut := text
+	while cut.length() > 1 and width(cut + "…", size, weight, spacing) > wide:
+		cut = cut.left(-1)
+	return cut.strip_edges() + "…"
+
+
 ## Draws with the baseline at `at`; `align` places `at.x`. Returns the advance.
 static func text(on: CanvasItem, at: Vector2, value: String, size: int, colour: Color,
 		weight := "regular", align := HORIZONTAL_ALIGNMENT_LEFT, spacing := 0) -> float:

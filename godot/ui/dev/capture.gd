@@ -93,6 +93,22 @@ var _shots := {
 	"race-world-holding": ["replay:race_ride@3500", "ready", _race_world.bind("holloway")],
 	"race-world-attack": ["replay:race_ride@33500", "ready", _race_world.bind("hairpins")],
 	"race-world-finish": ["replay:race_finish", "ready", _race_world.bind("flemish_sky")],
+	"small-above-home": ["replay:race_ride@8000", "ready", _small.bind("home")],
+	"small-above-behind": ["replay:race_ride@8000", "ready", _small.bind("behind")],
+	"small-above-abreast": ["replay:race_ride@8000", "ready", _small.bind("abreast")],
+	"small-above-bunch": ["replay:race_ride@8000", "ready", _small.bind("bunch")],
+	"small-first-state": ["replay:race_ride@8000", "ready", _small.bind("first")],
+	"small-world-car": ["replay:race_ride@3500", "ready", _small.bind("car")],
+	"small-saved-world": ["replay:race_saved", "ready", _small_saved.bind(11, "white_rim", false)],
+	"small-saved-21": ["replay:race_saved", "ready", _small_saved.bind(20, "", false)],
+	"small-popover-21": ["replay:race_saved", "ready", _small_saved.bind(20, "", true)],
+	"small-popover-world": ["replay:race_saved", "ready", _small_saved.bind(11, "white_rim", true)],
+	"small-long-30": ["replay:race", "ready", _small_long.bind(30, true, "")],
+	"small-long-60": ["replay:race", "ready", _small_long.bind(60, true, "")],
+	"small-long-60-word": ["replay:race", "ready", _small_long.bind(60, false, "")],
+	"small-long-60-riders": ["replay:race", "ready", _small_long.bind(60, false, "riders")],
+	"small-long-60-attack": ["replay:race", "ready", _small_long.bind(60, false, "attack")],
+	"small-long-100-attack": ["replay:race", "ready", _small_long.bind(100, false, "attack")],
 	"picker-world": ["mockup", "ready", _road.bind("world")],
 	"picker-route": ["mockup", "ready", _road.bind("route")],
 	"picker-route-flat": ["mockup", "ready", _road.bind("flat")],
@@ -504,6 +520,71 @@ func _race_world(stage: Stage, world: String) -> void:
 	for i in 40:
 		await stage.frames(1)
 		RenderingServer.force_draw(false)
+
+
+## The race ridden, in states its recording does not hold.
+func _small(stage: Stage, what: String) -> void:
+	var replay := stage.core.backend as ReplayCore
+	match what:
+		"home":
+			RaceStates.home(replay, 6)
+			RaceStates.placed(replay, [["b1", 70.0, -1.0], ["b2", 62.0, 0.8], ["b3", 55.0, -0.6],
+				["b4", 48.0, 1.0], ["b5", 41.0, 0.0], ["b6", 35.0, -1.2], ["b7", 3.0, -0.8, "1.2 m"],
+				["b8", -4.0, 0.9, "2.3 m"]])
+		"behind":
+			RaceStates.placed(replay, [["b1", -4.0, -1.6], ["b2", -5.2, -0.6], ["b3", -6.0, 0.5],
+				["b4", -6.6, 1.6], ["b5", -12.0, 0.0, "5 m"], ["b6", 4.0, 0.0]])
+		"abreast":
+			RaceStates.placed(replay, [["b1", 0.0, -1.6], ["b2", 0.0, -0.6], ["b3", 0.0, 1.6],
+				["b4", 2.0, 0.5], ["b5", 2.0, -0.6]])
+			RaceStates.named(replay, ["b1", "b2", "b3", "b4"])
+		"bunch":
+			RaceStates.ride_riders(replay, 19)
+			var list: Array = []
+			for i in 19:
+				@warning_ignore("integer_division")
+				var row := i / 4
+				list.append(["b%d" % (i + 1), 4.4 - row * 2.2 - (i % 2) * 0.3, -1.8 + (i % 4) * 1.15])
+			RaceStates.placed(replay, list)
+			RaceStates.named(replay, ["b2", "b6", "b7", "b10", "b11"])
+		"first":
+			replay.set_area("ride_race", {"race": null})
+			(stage.shell.screen as RideScreen).layout.call(&"show_race", {})
+		"car":
+			RaceStates.behind_the_car(replay)
+			RaceStates.in_world(replay, "holloway")
+			await stage.frames(4)
+			if stage.shell.world and not stage.shell.world.is_settled():
+				await stage.shell.world.settled
+			RaceStates.placed(replay, [["b1", 5.3, 0.1], ["b2", 4.6, 1.1], ["b3", 3.0, -1.3]])
+			RaceStates.named(replay, ["b1", "b2"])
+			RaceStates.behind_the_car(replay)
+	for i in 30:
+		await stage.frames(1)
+		if what == "car":
+			RenderingServer.force_draw(false)
+
+
+## The saved race with so many riders beside him, ridden in a world or none, on
+## its page or in the calendar's pop-up.
+func _small_saved(stage: Stage, bots: int, world: String, popover: bool) -> void:
+	var replay := stage.core.backend as ReplayCore
+	if bots > 11:
+		RaceStates.saved_riders(replay, bots)
+	if world:
+		RaceStates.ridden_in(replay, world)
+	await stage.frames(6)
+	if popover:
+		stage.shell.go("home")
+		await stage.frames(6)
+		(stage.shell.screen as Node).call(&"open_ride", str(replay.state("review").review.open.id))
+	await stage.frames(10)
+
+
+## The Race page with riders of long names, its pop-up or one of its attacks.
+func _small_long(stage: Stage, length: int, spaced: bool, open: String) -> void:
+	RaceStates.long_names(stage.core.backend as ReplayCore, length, spaced)
+	await _race(stage, "loop", open)
 
 
 func _page(stage: Stage, page: String) -> void:

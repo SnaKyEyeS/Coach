@@ -182,6 +182,7 @@ func _compose() -> void:
 	_lines.clear()
 	var title := UI.label("Riders and attacks" if attack == null else "Attack by " + _open_name(), "H2")
 	title.name = "Title"
+	_cut(title)
 	if attack == null:
 		var count := UI.label("%s and you" % _race.bot_count.value_text, "SmallMuted")
 		count.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -582,6 +583,16 @@ func _editor(attack: CoreTypes.RaceAttack) -> Control:
 	return frame
 
 
+## A line with a rider's name in it takes the room there is and no more.
+static func _cut(line: Label) -> void:
+	line.clip_text = true
+	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	line.custom_minimum_size.x = 160
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.mouse_filter = Control.MOUSE_FILTER_PASS
+	line.tooltip_text = line.text
+
+
 func _fact(name_of: String, words: String, control: Control = null) -> Control:
 	var label := UI.label(name_of, "Muted")
 	label.custom_minimum_size.x = NAME
@@ -590,6 +601,7 @@ func _fact(name_of: String, words: String, control: Control = null) -> Control:
 	if words:
 		var said := UI.label(words)
 		said.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_cut(said)
 		row.add_child(said)
 	row.custom_minimum_size.y = HIGH
 	return row

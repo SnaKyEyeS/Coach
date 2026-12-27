@@ -146,3 +146,122 @@ func test_what_the_core_refuses_is_said_and_what_was_typed_stays() -> void:
 	field.text_submitted.emit("fifty")
 	await stage.frames(3)
 	check(stage.texts().contains("“fifty” is not a number of teeth."), "what is no number")
+
+
+## Until the core has answered everything that was sent.
+func _answered(stage: Stage) -> void:
+	while not stage.fixture._replies.is_empty():
+		await get_tree().process_frame
+
+
+func _focused(stage: Stage) -> Control:
+	return stage.shell.get_viewport().gui_get_focus_owner()
+
+
+## As the rider does it: the field has the keyboard, and `text` is typed over its.
+func _type(stage: Stage, field: LineEdit, text: String) -> void:
+	field.grab_focus()
+	if not field.is_editing():
+		stage.key(KEY_ENTER)
+	check(field.is_editing(), "typing")
+	field.select_all()
+	var heard := []
+	field.text_changed.connect(func(now: String) -> void: heard.append(now))
+	for letter in text:
+		var event := InputEventKey.new()
+		event.unicode = letter.unicode_at(0)
+		event.pressed = true
+		stage.push_input(event, true)
+	equal(field.text, text, "typed")
+	# The engine tells of typing a moment later.
+	while not heard.has(text):
+		await get_tree().process_frame
+
+
+## The keyboard goes from a field to the pop-up's Done.
+func _leave(stage: Stage) -> void:
+	check(_focused(stage) is LineEdit, "a field has the keyboard")
+	for button: Button in _editor(stage).find_children("*", "Button", true, false):
+		if button.text == "Done":
+			button.grab_focus()
+	check(_focused(stage) is Button, "it is left")
+
+
+## The chainrings are typed, and the second field's row is refused.
+func _refused_row(stage: Stage) -> void:
+	await _pick(stage, "chainrings", GearingEditor.OTHER)
+	stage.fixture.fail_with = "A chainring has 20 to 70 teeth, not 500."
+	await _type(stage, _fields(stage, "chainrings")[1], "500")
+	stage.key(KEY_ENTER)
+	await _answered(stage)
+	equal(_sent(stage), [["set_chainrings", [34, 500]]], "given once")
+
+
+func test_a_refused_row_is_not_sent_again_on_leaving_nor_by_enter() -> void:
+	var stage := await _open()
+	await _refused_row(stage)
+	var field: LineEdit = _fields(stage, "chainrings")[1]
+	equal(_focused(stage), field, "the keyboard's place is kept")
+	_leave(stage)
+	await _answered(stage)
+	# Back to it, Enter without a change, and on to the other field of the row.
+	field = _fields(stage, "chainrings")[1]
+	field.grab_focus()
+	if not field.is_editing():
+		stage.key(KEY_ENTER)
+	check(field.is_editing(), "typing again")
+	stage.key(KEY_ENTER)
+	_fields(stage, "chainrings")[0].grab_focus()
+	_leave(stage)
+	# The same teeth written with a blank are the same row.
+	await _type(stage, _fields(stage, "chainrings")[1], "500 ")
+	_leave(stage)
+	await _answered(stage)
+	equal(_sent(stage).size(), 1, "nothing more")
+	equal((_fields(stage, "chainrings")[1] as LineEdit).text.strip_edges(), "500", "as typed")
+	check(stage.texts().contains("A chainring has 20 to 70 teeth, not 500."), "still said why")
+
+
+func test_a_row_left_before_the_answer_is_sent_once() -> void:
+	var stage := await _open()
+	await _pick(stage, "chainrings", GearingEditor.OTHER)
+	stage.fixture.fail_with = "No."
+	await _type(stage, _fields(stage, "chainrings")[1], "500")
+	stage.key(KEY_ENTER)
+	_leave(stage)
+	await _answered(stage)
+	equal(_sent(stage), [["set_chainrings", [34, 500]]], "once")
+
+
+func test_a_refused_row_that_is_changed_is_sent() -> void:
+	var stage := await _open()
+	await _refused_row(stage)
+	await _type(stage, _fields(stage, "chainrings")[1], "48")
+	_leave(stage)
+	await _answered(stage)
+	equal(_sent(stage).slice(1), [["set_chainrings", [34, 48]]], "the changed one, once")
+	check(not stage.texts().contains("A chainring has 20 to 70 teeth, not 500."), "nothing is refused any more")
+
+
+func test_escape_goes_back_to_the_refused_row_and_it_is_not_sent() -> void:
+	var stage := await _open()
+	await _refused_row(stage)
+	await _type(stage, _fields(stage, "chainrings")[1], "48")
+	stage.key(KEY_ESCAPE)
+	equal((_fields(stage, "chainrings")[1] as LineEdit).text, "500", "what the field had")
+	_leave(stage)
+	await _answered(stage)
+	equal(_sent(stage).size(), 1, "nothing more")
+
+
+func test_a_row_that_no_core_heard_can_be_given_again() -> void:
+	var stage := await _open()
+	await _pick(stage, "chainrings", GearingEditor.OTHER)
+	stage.fixture.status = "failed"
+	await _type(stage, _fields(stage, "chainrings")[1], "48")
+	stage.key(KEY_ENTER)
+	await _answered(stage)
+	stage.fixture.status = "ready"
+	_leave(stage)
+	await _answered(stage)
+	equal(_sent(stage), [["set_chainrings", [34, 48]], ["set_chainrings", [34, 48]]], "again")

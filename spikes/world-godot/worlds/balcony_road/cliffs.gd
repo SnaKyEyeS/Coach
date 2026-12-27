@@ -9,6 +9,10 @@ extends RefCounted
 const Poster := preload("../../kits/poster/kit.gd")
 const STEP := 7.0
 const CHUNK := 16  ## columns per mesh
+## Where the cliff's first face starts, from the centre line: well under the
+## road, for its columns are STEP apart and the chord between two of them strays
+## from a bending road. Starting at the road's edge left slits there.
+const UNDER_ROAD := 1.0
 
 const ROCK := ["#c4856a", "#bd7f66", "#c98f6c", "#ab7160", "#c08468"]
 const ROCK_LOW := ["#9c6459", "#8f5a57", "#a56b5c"]
@@ -207,11 +211,11 @@ func _skirt_profile(s: float, side: float, room: float) -> PackedVector2Array:
 	r.randf()
 	var verge := 2.55 + ter + r.randf_range(-0.2, 0.3)
 	var profile := PackedVector2Array([
-		Vector2(1.58, -0.03), Vector2(verge, -0.12), Vector2(verge + 0.55, -0.7),
+		Vector2(UNDER_ROAD, -0.09), Vector2(verge, -0.12), Vector2(verge + 0.55, -0.7),
 		Vector2(verge + 0.7 + d * r.randf_range(0.08, 0.2), -d * r.randf_range(0.4, 0.62)),
 		Vector2(verge + 1.2 + d * r.randf_range(0.22, 0.42), -d - 2.0)])
 	var g: float = land.graded(s)
-	var flat := [Vector2(1.58, -0.03), Vector2(2.55, -0.14), Vector2(3.3, -0.35), Vector2(4.6, -0.7), Vector2(6.5, -1.4)]
+	var flat := [Vector2(UNDER_ROAD, -0.09), Vector2(2.55, -0.14), Vector2(3.3, -0.35), Vector2(4.6, -0.7), Vector2(6.5, -1.4)]
 	for n in profile.size():
 		profile[n] = profile[n].lerp(flat[n], g)
 		profile[n].x = minf(profile[n].x, maxf(room, 2.2) + n * 0.15)

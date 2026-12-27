@@ -2,7 +2,9 @@ class_name GearingEditor
 extends VBoxContainer
 ## The pop-up where the rider says what gears his bicycle has: its chainrings, its
 ## cassette and what comes of them. Reads `gearing`. A change that can be is saved
-## at once; one that cannot is told why, and what was typed stays.
+## at once; one that cannot is told why, and what was typed stays. As a `TextField`
+## does, a row is not given again until it is changed: neither Enter nor leaving
+## its fields repeats what the core has refused.
 
 signal done
 
@@ -20,6 +22,8 @@ var _rings := 0
 var _other := {}
 ## By part: what the fields hold and the bicycle does not have yet.
 var _typed := {}
+## By part: the row of texts last given, while the bicycle may not have it.
+var _given := {}
 ## By part: why the core refused what was typed or chosen.
 var _refused := {}
 var _making := false
@@ -43,7 +47,7 @@ func _on_changed(area: String) -> void:
 ## Shows the chainring sets of this many, to choose among or to type.
 func show_rings(count: int) -> void:
 	_rings = count
-	_typed.erase(CHAINRINGS)
+	_forget(CHAINRINGS)
 	_refused.erase(CHAINRINGS)
 	rebuild()
 
@@ -224,16 +228,17 @@ func _fields(key: String, part: CoreTypes.GearingPart, count: int) -> Control:
 	return box
 
 
-## Sends what was typed once every field holds a number. Which teeth there can be
-## is for the core to say.
+## Sends what was typed once every field holds a number, if it is not the row last
+## given. Which teeth there can be is for the core to say.
 func _give(key: String, texts: Array) -> void:
 	if not _typed.has(key):
 		return
+	var row := texts.map(func(text: String) -> String: return text.strip_edges())
+	if row.has("") or _given.get(key) == row:
+		return
+	_given[key] = row
 	var teeth: Array = []
-	for text: String in texts:
-		var one := text.strip_edges()
-		if one.is_empty():
-			return
+	for one: String in row:
 		# What the wire can carry at all; the rest is the core's to refuse.
 		if not one.is_valid_int() or one.to_int() < 0 or one.to_int() > 0xffff:
 			_refuse(key, "“%s” is not a number of teeth." % one)
@@ -245,20 +250,29 @@ func _give(key: String, texts: Array) -> void:
 ## One of the presets: the list says it from now on.
 func _choose(key: String, command: Variant) -> void:
 	_other.erase(key)
-	_typed.erase(key)
+	_forget(key)
 	_take(key, command)
+
+
+## Nothing typed is left of a part.
+func _forget(key: String) -> void:
+	_typed.erase(key)
+	_given.erase(key)
 
 
 func _take(key: String, command: Variant) -> void:
 	var result: Dictionary = await core.send(command)
 	if result.get("ok", false):
-		_typed.erase(key)
+		_forget(key)
 		_refused.erase(key)
 		if key == CHAINRINGS and core.object("gearing").get(key, {}).get("teeth", []).size() == _rings:
 			_rings = 0
 		rebuild()
 	else:
 		var failure: Dictionary = result.get("failure", {})
+		# What no core has heard has not been refused: it can be given again.
+		if failure.get("kind") in ["closed", "disconnected"]:
+			_given.erase(key)
 		_refuse(key, str(failure.get("message", "The core refused the command.")))
 
 

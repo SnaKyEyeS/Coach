@@ -14,6 +14,9 @@ signal closed
 
 ## The least room left above and below; a taller content scrolls.
 const EDGE := 12.0
+## The meta by which a content asks to be another width than the pop-up's; 0
+## for the pop-up's own.
+const WIDTH := "popover_width"
 
 var _panel := PanelContainer.new()
 var _scroll := ScrollContainer.new()
@@ -145,7 +148,8 @@ func _place() -> void:
 	if _gutter.get_child_count() == 0 or size.x <= 0:
 		return
 	var content: Control = _gutter.get_child(0)
-	var wide := minf(_width, size.x * 0.94)
+	var asked: float = content.get_meta(WIDTH, 0.0)
+	var wide := minf(asked if asked > 0.0 else _width, size.x * 0.94)
 	var padding := _panel.get_theme_stylebox("panel").get_minimum_size().y
 	var tall := content.get_combined_minimum_size().y + padding
 	var high := minf(tall, size.y - 2.0 * EDGE)

@@ -25,6 +25,7 @@ use coach_record::journal::{RaceEventKind, RaceEventRecord, RaceRankRecord, ride
 use coach_session::{RaceGroup, RaceStage, RaceStatus, RideSnapshot, RideState};
 use serde::{Deserialize, Serialize};
 
+use super::lead_car::{self, LiveCar, LivePace, THE_FIELD_WAITS};
 use crate::view::format::{ordinal, road_length};
 use crate::wire::Span;
 
@@ -226,6 +227,12 @@ pub struct LiveRace {
     /// The neutral roll-out before it, while the field is behind the lead car; none from the flag
     /// on, and in a race without one.
     pub roll_out: Option<LiveRollOut>,
+    /// The lead car of a roll-out: from the grid on, and after the flag until it has driven out of
+    /// sight. Never in a race without one.
+    pub car: Option<LiveCar>,
+    /// How he is to the pace of that car, to be shown where the shelter is later; none from the flag on,
+    /// and in a race without a roll-out. What is told of the shelter holds meanwhile all the same.
+    pub pace: Option<LivePace>,
     /// What has just happened to his race, to be read at a glance: the flag, the last
     /// kilometre, a lap over. For 10 s of riding; none once he is home.
     pub notice: Option<LiveNotice>,
@@ -265,7 +272,8 @@ pub struct LiveRace {
     pub left_word_text: String,
     /// The mark beside the distance in the last kilometre.
     pub left_mark: Option<DistanceMark>,
-    /// The share of the air drag that the others save him; a little below 0 level with one.
+    /// The share of the air drag that the others save him, and the lead car of a roll-out; a little
+    /// below 0 level with one.
     pub shelter_percent: f64,
     /// That in words: "sheltered 35 %", "in the wind", "7 % more wind".
     pub shelter_text: String,
@@ -864,14 +872,17 @@ impl Teller {
                 left_number_text,
                 left_word_text,
                 waits,
-                waits_text: waits.then(|| "The field waits for you".to_owned()),
+                waits_text: waits.then(|| THE_FIELD_WAITS.to_owned()),
             }
         });
+        let is_riding = ride.state == RideState::Riding;
         let (left_number_text, left_word_text) = left_parts(race.left.0);
         let has_flamme = flamme_m(race.length.0, race.start.0).is_some();
         let notice = self.notice(ride, race, raced, has_flamme, result.is_some());
         LiveRace {
             stage: stage_word(race.stage),
+            car: lead_car::car(race, is_riding),
+            pace: lead_car::pace(race, is_riding),
             notice,
             left_mark: finish::distance_mark(race.left.0, has_flamme).filter(|_| result.is_none()),
             rank: race.rank as u32,
@@ -1066,6 +1077,7 @@ mod tests {
     use coach_core::units::{Metres, MetresPerSecond, Watts};
 
     use super::*;
+    use crate::ride::lead_car::PaceWord;
 
     fn race() -> ResolvedRace {
         let bot = |name: &str| ResolvedBot {
@@ -1088,6 +1100,7 @@ mod tests {
         RaceStatus {
             stage: RaceStage::Racing,
             roll_out: None,
+            lead_car: None,
             began: Some(Duration::ZERO),
             start: Metres(0.0),
             lap: 2,
@@ -1787,9 +1800,16 @@ mod tests {
     /// of the race counts, and for ten seconds a screen can say so.
     #[test]
     fn a_roll_out_is_told_until_the_flag_drops() {
-        use coach_core::race::race::RollOutView;
+        use coach_core::race::pace::PaceState;
+        use coach_core::race::race::{PaceView, RollOutView};
+        let state = PaceState::OnPace;
+        let pace = PaceView { value: 0.5, state };
         let behind = |left_m, waits| RaceStatus {
-            roll_out: Some(RollOutView { left_m, waits }),
+            roll_out: Some(RollOutView {
+                left_m,
+                waits,
+                pace,
+            }),
             began: None,
             rank: 2,
             groups: vec![RaceGroup {
@@ -1859,6 +1879,79 @@ mod tests {
             .news(&racing)
             .map(|race| race.events[0].at.text.clone());
         assert_eq!(news.as_deref(), Some("0:03"));
+    }
+
+    /// The car is told as long as there is one, still while the clock stands; the pace until the flag
+    /// drops, in words where the field waits or he is held and rides.
+    #[test]
+    fn the_lead_car_and_the_pace_are_told() {
+        use coach_core::race::pace::PaceState;
+        use coach_core::race::race::{LeadCarView, PaceView, RollOutView};
+        let car = |is_leaving| LeadCarView {
+            rear: Place {
+                along_m: -120.0,
+                aside_m: 0.0,
+            },
+            length_m: 4.7,
+            ahead_m: 3.456,
+            speed: 8.25,
+            is_leaving,
+        };
+        let behind = |value, state| RaceStatus {
+            roll_out: Some(RollOutView {
+                left_m: 100.0,
+                waits: false,
+                pace: PaceView { value, state },
+            }),
+            began: None,
+            lead_car: Some(car(false)),
+            shelter: 0.7,
+            ..status()
+        };
+        let mut teller = Teller::new(&race());
+        let mut told = |ride: &RideSnapshot, value, state| {
+            let live = teller.live(ride, &behind(value, state));
+            // Not hidden, though the pace stands in its place.
+            assert_eq!(live.shelter_text, "sheltered 70 %");
+            let car = live.car.unwrap_or_else(|| unreachable!("there is one"));
+            assert_eq!(
+                (car.ahead_m, car.rear_m, car.is_leaving),
+                (3.46, -120.0, false)
+            );
+            let pace = live.pace.unwrap_or_else(|| unreachable!("it is neutral"));
+            assert_eq!((pace.on_pace_from, pace.on_pace_to), (0.3, 0.7));
+            (car.speed_mps, pace.value, pace.state, pace.state_text)
+        };
+        let words = |text: &str| Some(text.to_owned());
+        let waits = (
+            8.25,
+            0.123,
+            PaceWord::FieldWaits,
+            words("The field waits for you"),
+        );
+        assert_eq!(told(&at(30), 0.1234, PaceState::FieldWaits), waits);
+        let on_pace = (8.25, 0.5, PaceWord::OnPace, None);
+        assert_eq!(told(&at(30), 0.5, PaceState::OnPace), on_pace);
+        let held = (8.25, 0.9, PaceWord::Held, words("Held behind the car"));
+        assert_eq!(told(&at(30), 0.9, PaceState::Held), held);
+        let stands = RideSnapshot {
+            state: RideState::Ready,
+            ..at(0)
+        };
+        let on_the_grid = (0.0, 0.0, PaceWord::FieldWaits, None);
+        assert_eq!(told(&stands, 0.0, PaceState::FieldWaits), on_the_grid);
+
+        let leaving = RaceStatus {
+            lead_car: Some(car(true)),
+            ..status()
+        };
+        let live = teller.live(&at(75), &leaving);
+        assert_eq!(
+            (live.pace, live.car.map(|car| car.is_leaving)),
+            (None, Some(true))
+        );
+        let live = teller.live(&at(75), &status());
+        assert_eq!((live.pace, live.car), (None, None));
     }
 
     /// Where the finish, the last kilometre and kilometre zero are, for the graph and the

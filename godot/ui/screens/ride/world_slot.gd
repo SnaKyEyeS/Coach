@@ -34,6 +34,8 @@ var _building := false
 var _expects_riders := false
 ## The banners of a race, told to whatever view comes.
 var _gantries: Array = []
+## The lead car of a race's neutral start, told likewise; empty without one.
+var _car := {}
 
 
 ## Headless, as in the tests, there is nothing to draw with.
@@ -82,6 +84,8 @@ func _make_view() -> Control:
 	_expects_riders = false
 	if view.has_method(&"set_gantries"):
 		view.call(&"set_gantries", _gantries)
+	if view.has_method(&"set_car"):
+		view.call(&"set_car", _car)
 	return view
 
 
@@ -130,6 +134,7 @@ func is_settled() -> bool:
 
 ## For every snapshot of the ride: the core's figures, as they are.
 func apply(live: Dictionary) -> void:
+	set_car(car_of(live))
 	if not _view:
 		return
 	var progress := str(live.get("progress", ""))
@@ -150,6 +155,20 @@ func apply(live: Dictionary) -> void:
 		float(cadence) if cadence != null else -1.0,
 		float(slope) / 100.0 if slope != null else NAN,
 		float(distance) if distance != null else NAN)
+
+
+## The lead car of this reading, as the core tells it; empty without one.
+static func car_of(live: Dictionary) -> Dictionary:
+	var race: Variant = live.get("race")
+	var car: Variant = race.get("car") if race is Dictionary else null
+	return car if car is Dictionary else {}
+
+
+## Where the lead car is. A view that draws none is left alone.
+func set_car(car: Dictionary) -> void:
+	_car = car.duplicate()
+	if _view and _view.has_method(&"set_car"):
+		_view.call(&"set_car", _car)
 
 
 ## Where everybody in a race is, as `race_field` says, each with his jersey's
@@ -186,6 +205,17 @@ func head_point(id: String) -> Variant:
 	return head.point if head.visible else null
 
 
+## What a name over a rider may not cover, in this control's coordinates: the
+## roof sign of the lead car, where the view draws one and says where.
+func keep_clear() -> Array[Rect2]:
+	var list: Array[Rect2] = []
+	if _view and _ready_to_ride and _view.has_method(&"car_sign_rect"):
+		var sign: Variant = _view.call(&"car_sign_rect")
+		if sign != null:
+			list.append(sign)
+	return list
+
+
 ## The band the tiles leave clear and the gap for the wheels, in this control's
 ## coordinates.
 func set_room(free: Rect2, gap: Rect2) -> void:
@@ -196,6 +226,7 @@ func set_room(free: Rect2, gap: Rect2) -> void:
 
 func release() -> void:
 	_gantries = []
+	_car = {}
 	_drop()
 	world_id = ""
 	_note = ""

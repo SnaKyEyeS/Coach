@@ -20,9 +20,10 @@ fn snapshot(raced: &Raced) -> RideSnapshot {
     raced.bunch.bench.machine.snapshot()
 }
 
-/// Held behind the car and let go at the flag, with 350 W where the pace takes a hundred: the
-/// trainer gets the very same orders as from an empty road with the same shelters played to it. It
-/// is told of a gradient and of a shelter, and neither the car nor the flag is in them.
+/// Held right behind the car and let go at the flag, with 350 W where the pace takes less than a hundred:
+/// the trainer gets the very same orders as from an empty road with the same shelters played to it. It
+/// is told of a gradient and of a shelter. The car is in the shelter, as any wheel is; its speed, that he
+/// is held behind it, and the flag are in neither.
 #[test]
 fn the_trainer_never_hears_of_the_car() -> TestResult {
     for with_gears in [true, false] {
@@ -37,6 +38,11 @@ fn the_trainer_never_hears_of_the_car() -> TestResult {
                     _ => Legs::Race,
                 }
             })?;
+            let most = shelters
+                .iter()
+                .map(|(_, shelter)| *shelter)
+                .fold(0.0, f64::max);
+            assert!(most > 0.65, "{of}: {most}");
             let status = raced.status()?;
             let began = status.began.ok_or("no flag")?.as_secs_f64();
             assert!((60.0..90.0).contains(&began), "{began} s, {of}");
@@ -84,9 +90,15 @@ fn no_trainer_hears_of_the_car_on_any_slope() -> TestResult {
                         },
                     )?;
                     assert!(raced.status()?.began.is_some(), "{of}");
+                    // He has been right behind the car, and lost it at the flag.
+                    let most = shelters
+                        .iter()
+                        .map(|(_, shelter)| *shelter)
+                        .fold(0.0, f64::max);
+                    assert!(most > 0.65, "{of}: {most}");
                     let alone = on_an_empty_road(&raced, trainer, shelters, road()?)?;
                     let far = |raced: &Raced| snapshot(raced).distance.unwrap_or_default().0;
-                    assert!(far(&alone) > far(&raced) + 50.0, "{of}");
+                    assert!(far(&alone) > far(&raced) + 25.0, "{of}");
                     assert_eq!(alone.bunch.roads(), raced.bunch.roads(), "{of}");
                 }
             }
@@ -135,5 +147,58 @@ fn the_load_keeps_to_its_bounds_up_to_the_flag_and_after_it() -> TestResult {
             }
         }
     }
+    Ok(())
+}
+
+/// Without a roll-out there is no car, and every order is that of the code before there was one, in value
+/// and in time: these numbers were made by it. Whoever changes on purpose what a race tells a trainer
+/// makes them anew. On one kind of computer only, for the functions of another round otherwise.
+#[test]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn without_a_roll_out_the_orders_are_those_of_before() -> TestResult {
+    const EXPECTED: [u64; 6] = [
+        0x3eea_3225_a1a9_4299,
+        0x5771_9d23_cc46_b497,
+        0xae54_802c_f8a8_5ebf,
+        0xa092_8ad6_7a37_88e3,
+        0xd492_b60c_0683_097e,
+        0xe739_6e96_9bc1_7357,
+    ];
+    let mut prints = Vec::new();
+    for with_gears in [true, false] {
+        for trainer in [
+            USUAL,
+            (5.0, Speedometer::Right),
+            (10.0, Speedometer::Silent),
+        ] {
+            let mut print = 0xcbf2_9ce4_8422_2325_u64;
+            for (riders, seed) in [(1, 1), (8, 2), (14, 3)] {
+                let mut raced = Raced::start(&rolling(riders, 0, seed)?, with_gears, seed.into())?;
+                raced.stands_on(trainer);
+                for second in 0..240 {
+                    raced.second(match second {
+                        40..52 => Legs::Give(600.0),
+                        100..112 => Legs::Rest,
+                        130..150 => Legs::Give(300.0),
+                        _ => Legs::Race,
+                    })?;
+                }
+                assert!(
+                    snapshot(&raced)
+                        .race
+                        .is_some_and(|race| race.lead_car.is_none())
+                );
+                for (at, road) in raced.bunch.roads() {
+                    let numbers = [road.grade.0, road.rolling_resistance, road.wind_resistance];
+                    let bits = numbers.map(|number| u64::from(number.to_bits()));
+                    for part in [at].into_iter().chain(bits) {
+                        print = (print ^ part).wrapping_mul(0x0100_0000_01b3);
+                    }
+                }
+            }
+            prints.push(print);
+        }
+    }
+    assert_eq!(prints, EXPECTED, "{prints:#x?}");
     Ok(())
 }
