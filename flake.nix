@@ -10,11 +10,22 @@
       systems = [ "x86_64-linux" "aarch64-darwin" ];
       forEach = shell: nixpkgs.lib.genAttrs systems (system: shell nixpkgs.legacyPackages.${system});
       linux = nixpkgs.legacyPackages.x86_64-linux;
+      coach = linux.callPackage ./packaging/nix/package.nix { };
     in
     {
-      # The Mac package, built on Linux: `nix build .#macos` (packaging/macos/README.md).
-      packages.x86_64-linux.macos = linux.callPackage ./packaging/macos {
-        darwin = nixpkgs.legacyPackages.aarch64-darwin;
+      # The app, to install (docs/install.md).
+      packages.x86_64-linux = {
+        default = coach;
+        inherit coach;
+        # The Mac package, built on Linux: `nix build .#macos` (packaging/macos/README.md).
+        macos = linux.callPackage ./packaging/macos {
+          darwin = nixpkgs.legacyPackages.aarch64-darwin;
+        };
+      };
+      apps.x86_64-linux.default = {
+        type = "app";
+        program = nixpkgs.lib.getExe coach;
+        meta.description = coach.meta.description;
       };
 
       devShells = forEach (pkgs:

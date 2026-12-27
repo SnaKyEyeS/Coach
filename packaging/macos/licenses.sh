@@ -1,16 +1,20 @@
 # The licences of the crates in coach-host: `bash packaging/macos/licenses.sh FILE`, at the
 # root of the sources, with cargo and cargo-about, and the crates already there (no network).
+# What follows FILE goes to cargo-about: the Linux package says its own target there, and
+# --workspace for the command line beside the host (packaging/nix/package.nix).
 #
 # cargo-about finds which crates and licences there are, and stops at a licence that
 # about.toml does not name. Its texts are one of each, often without the authors' names,
 # so the files that each crate brings itself follow, whole.
 set -euo pipefail
 out=$1
+shift
+extra=("$@")
 here=packaging/macos
 
 about() {
   cargo about generate --offline --frozen --fail -c $here/about.toml \
-    -m crates/coach-host/Cargo.toml "$@"
+    -m crates/coach-host/Cargo.toml ${extra[@]+"${extra[@]}"} "$@"
 }
 about $here/licenses.hbs -o "$out"
 list=$(mktemp)
