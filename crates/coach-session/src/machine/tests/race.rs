@@ -47,6 +47,18 @@ fn race_of(preset: Preset, course: Course, laps: u32, riders: u32, seed: u32) ->
     Ok(RideMode::race(race, Arc::new(course)))
 }
 
+/// Two laps of the hills after 500 neutral metres, against so many riders.
+fn after_a_roll_out(riders: u32, seed: u32) -> Outcome<RideMode> {
+    let preset = Preset {
+        level: FieldLevel::Easier,
+        temper: Temper::Mixed,
+    };
+    let course = hills()?.repeating();
+    let race = preset.plan(riders, &Laps::after_a_roll_out(&course, 2, 500), seed);
+    let race = race.resolve(FTP, WEIGHT.into(), &course)?;
+    Ok(RideMode::race(race, Arc::new(course)))
+}
+
 /// Pauses by itself wherever it may.
 fn config() -> RideConfig {
     RideConfig {
@@ -728,8 +740,22 @@ fn from_a_file(
 /// is, too.
 #[test]
 fn a_race_is_carried_on_as_it_was_to_the_last_bit() -> TestResult {
-    let mode = race(hills()?.repeating(), 2, 5, 11)?;
-    let mut rider = Rider::start(&mode, 12)?;
+    let rider = cut_at_every_moment(&race(hills()?.repeating(), 2, 5, 11)?)?;
+    assert_eq!(rider.status()?.stage, RaceStage::Over);
+    Ok(())
+}
+
+/// The same with a neutral roll-out before it, cut on both sides of the flag.
+#[test]
+fn a_roll_out_is_carried_on_as_it_was_to_the_last_bit() -> TestResult {
+    let rider = cut_at_every_moment(&after_a_roll_out(5, 11)?)?;
+    let began = rider.status()?.began.ok_or("no flag")?.as_secs();
+    assert!((40..200).contains(&began), "{began} s");
+    Ok(())
+}
+
+fn cut_at_every_moment(mode: &RideMode) -> Outcome<Rider> {
+    let mut rider = Rider::start(mode, 12)?;
     let head = head(&rider.bench.machine)?;
     let mut moments = 0;
     for second in 0..420 {
@@ -755,7 +781,7 @@ fn a_race_is_carried_on_as_it_was_to_the_last_bit() -> TestResult {
         let entries = written(&rider.bench);
         let now = rider.bench.now;
         let (head, entries) = from_a_file(&head, &entries)?;
-        let (machine, first) = carried_on(&mode, &config(), &entries, &head, now + 60_000)?;
+        let (machine, first) = carried_on(mode, &config(), &entries, &head, now + 60_000)?;
         assert_eq!(
             format!("{:?}", machine.road),
             rider.race(),
@@ -774,8 +800,7 @@ fn a_race_is_carried_on_as_it_was_to_the_last_bit() -> TestResult {
         }
     }
     assert_eq!(moments, 140);
-    assert_eq!(rider.status()?.stage, RaceStage::Over);
-    Ok(())
+    Ok(rider)
 }
 
 /// The computer may stop between any two lines: what is there is enough, and what was not
@@ -1047,5 +1072,75 @@ fn show_what_a_long_race_costs() -> TestResult {
         "the state of it: {} kB as text",
         format!("{:?}", race.state()).len() / 1024
     );
+    Ok(())
+}
+
+/// A roll-out in a ride: what is told while it lasts, at the flag and after it; what the journal has
+/// of it makes the same race again, and a ride that is broken off in it goes on.
+#[test]
+fn a_race_begins_behind_a_lead_car() -> TestResult {
+    let mode = after_a_roll_out(6, 3)?;
+    let course = Arc::clone(mode.course().ok_or("no course")?);
+    let mut rider = Rider::start(&mode, 4)?;
+    let start = rider.bench.machine.race().ok_or("no race")?.start_m;
+    assert!((-500.0..-470.0).contains(&start), "{start}");
+    let (mut began, mut second) = (None, 0);
+    while rider.status()?.stage != RaceStage::Over && second < 1500 {
+        second += 1;
+        // He stops for ten seconds on the way.
+        if (20..30).contains(&second) {
+            rider.second(Some((0, 0.0)));
+        } else {
+            rider.ride()?;
+        }
+        assert_eq!(rider.bench.state(), RideState::Riding, "{second} s");
+        let (status, snapshot) = (rider.status()?, rider.bench.machine.snapshot());
+        let progress = snapshot.course.ok_or("no course")?;
+        // His place is where he has come to from before the line, and the road is that of the lap
+        // that ends there.
+        assert!((status.place.0 - start - rider.distance()).abs() < 1e-6);
+        let gradient = course.gradient_at(status.place, Metres(20.0));
+        assert!((progress.gradient.0 - gradient.0).abs() < 1e-3);
+        if let Some(car) = status.roll_out {
+            assert_eq!((status.began, status.lap), (None, 1));
+            assert!(status.events.is_empty() && status.result.is_empty());
+            // To go in the race: less only by his place in the field.
+            assert!(
+                (2990.0..=3012.0).contains(&status.left.0),
+                "{:?}",
+                status.left
+            );
+            assert_eq!(status.left.0, 3000.0 - car.left_m - status.place.0);
+            began = Some(snapshot.elapsed);
+        } else {
+            let flag = status.began.ok_or("no flag")?;
+            let last = began.ok_or("no roll-out")?;
+            assert!((last..=last + Duration::from_secs(1)).contains(&flag));
+            assert_eq!(status.left.0, (3000.0 - status.place.0).max(0.0));
+        }
+    }
+    let status = rider.status()?;
+    assert_eq!((status.stage, status.result.len()), (RaceStage::Over, 7));
+    // The time of the race is that from the flag on.
+    let mine = status.result.iter().find(|one| one.rider == RiderId::Human);
+    let time_s = mine.and_then(|one| one.time_s).ok_or("not home")?;
+    let began_s = status.began.ok_or("no flag")?.as_secs_f64();
+    assert!(time_s + began_s < rider.bench.machine.snapshot().elapsed.as_secs_f64());
+
+    let timer = rider.bench.machine.snapshot().elapsed;
+    let written = written(&rider.bench);
+    let again = ridden_again(&mode, &written, timer)?;
+    assert_eq!(again.human().ridden_m.to_bits(), rider.distance().to_bits());
+    assert_eq!(again.riders(), status.riders);
+    assert_eq!(again.began(), status.began);
+    // The journal says which of its seconds were neutral: the first ones.
+    let places = written.iter().filter_map(|entry| match &entry.body {
+        Body::RacePlace(place) => Some(place.is_neutral),
+        _ => None,
+    });
+    let neutral: Vec<bool> = places.collect();
+    let count = neutral.iter().take_while(|is_neutral| **is_neutral).count();
+    assert!(neutral[count..].iter().all(|is_neutral| !is_neutral));
+    assert!((count as f64 - began_s).abs() < 2.0, "{count} {began_s}");
     Ok(())
 }

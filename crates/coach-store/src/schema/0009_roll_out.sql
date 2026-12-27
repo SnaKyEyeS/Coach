@@ -1,0 +1,3 @@
+-- The last race says how many neutral metres it has before it (`neutral_m`). One from before
+-- that is read with the usual 500, so nothing is rewritten; an app that does not know the field
+-- would not read the race.

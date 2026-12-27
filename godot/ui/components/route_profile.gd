@@ -47,6 +47,9 @@ var _length_m := 0.0
 var _marks: Array[CoreTypes.RaceMark] = []
 var _start_text := ""
 var _end_text := ""
+## Up to here, in the course's metres, the road is not part of the race: drawn
+## muted.
+var _from_m := 0.0
 var _movable := false
 ## The flag under the pointer's button, where the pointer took it, and where it
 ## is now.
@@ -69,9 +72,10 @@ func _init(preview: CoreTypes.RoutePreview) -> void:
 
 ## Draws it for a race of so many laps. `marks` are the core's, over all laps;
 ## with `movable` those that can be are dragged. `length_m` is the course's over
-## all laps.
+## all laps, and `from_m` where the race begins on it.
 func over_a_race(laps: int, length_m: float, marks: Array[CoreTypes.RaceMark], start_text: String,
-		end_text: String, movable := false) -> void:
+		end_text: String, movable := false, from_m := 0.0) -> void:
+	_from_m = from_m
 	_laps = maxi(laps, 1)
 	_length_m = length_m
 	_marks = marks
@@ -142,6 +146,8 @@ func _draw() -> void:
 				_fill(top, (lap + band.from) / _laps, (lap + band.to) / _laps, base,
 					Color(Tokens.ramp(band.steepness), 0.85))
 	draw_polyline(top, Tokens.c("text_soft"), 1.5, true)
+	if _length_m > 0.0:
+		_fill(top, 0.0, _from_m / _length_m, base, Color(Tokens.c("bg"), 0.7))
 	var font := Fonts.face("regular")
 	var small := Tokens.size("tiny")
 	var ink := Tokens.c("muted")

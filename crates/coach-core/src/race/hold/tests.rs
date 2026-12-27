@@ -107,6 +107,7 @@ impl Pair {
                     shelter,
                 },
                 now_s: self.seconds,
+                car: None,
             },
             power,
             STEP_S,
@@ -331,6 +332,7 @@ fn among(hold: &mut Hold, aside_m: f64, width_m: f64, others: &[(f64, f64)]) -> 
             shelter: 0.0,
         },
         now_s: 60.0,
+        car: None,
     };
     // More than 10 m/s take: what is too much, the brakes have to take.
     hold.decide(&at, 240.0, STEP_S)

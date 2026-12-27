@@ -58,7 +58,9 @@ pub struct RaceSetup {
     pub laps: Option<Amount>,
     /// Whether the end of the road is its start, so that the laps can be chosen.
     pub is_loop: bool,
-    /// From the start to the finish, over all laps; none if the road cannot be read.
+    /// From the beginning of the course to the finish, over all laps: what the profile and its
+    /// marks go by. After a roll-out on a road that is no loop the race itself is shorter; that is
+    /// the `distance` among the figures. None if the road cannot be read.
     pub length_m: Option<f64>,
     /// About how long it takes the rider; none as long as that is not known.
     pub duration: Option<Span>,
@@ -91,12 +93,35 @@ pub struct RaceSetup {
     /// What stands along the profile, in the order of the road: where a lap begins, and where
     /// an attack does.
     pub marks: Vec<RaceMark>,
+    /// The neutral metres before the race.
+    pub roll_out: RaceRollOut,
     /// Whether the riders or their attacks were changed by hand.
     pub is_customized: bool,
     /// What can be done: one more rider, the same race with other events.
     pub offers: Vec<Offer>,
     /// What is wrong with it on this road.
     pub problem_text: Option<String>,
+}
+
+/// The neutral roll-out before a race: the field behind a lead car, up to kilometre zero.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RaceRollOut {
+    /// How long it can be, to choose from: none, 250 m, 500 m, 1 km, 2 km.
+    pub lengths: Vec<Offer>,
+    /// How long it is on this road, in metres; 0 for none. It can be shorter than what is chosen, on
+    /// a road that is no loop.
+    pub length_m: f64,
+    /// That in words: "500 m", "None".
+    pub length_text: String,
+    /// What it means for this race, in a few sentences: how long it takes, that the race's
+    /// figures count from the flag, and where it is steep.
+    pub about_text: String,
+    /// Whether that is to be written out: a roll-out is chosen and there is a road to say it of.
+    pub is_told: bool,
+    /// Where the race begins, in metres from the beginning of the course, as the marks and the
+    /// profile count: 0 on a loop, whose roll-out is before its line, and without one. None if the
+    /// road cannot be read.
+    pub start_m: Option<f64>,
 }
 
 /// A whole number that is made smaller or larger step by step.
@@ -217,10 +242,11 @@ struct Road {
 }
 
 impl Road {
-    /// Of a road that is no loop there is one lap, however many are wanted.
-    fn new(course: Arc<Course>, wanted: u32) -> Self {
+    /// Of a road that is no loop there is one lap, however many are wanted. `neutral_m` is the
+    /// roll-out that is wanted before it.
+    fn new(course: Arc<Course>, wanted: u32, neutral_m: u32) -> Self {
         let count = if is_loop(&course) { wanted } else { 1 };
-        let laps = Laps::new(&course, count);
+        let laps = Laps::after_a_roll_out(&course, count, neutral_m);
         Self { course, laps }
     }
 
@@ -244,7 +270,7 @@ impl Setup {
         let last = core.store.read(|reader| reader.last_race())?;
         let last = last.unwrap_or_else(|| LastRace::first(None));
         let road = ground.road.clone();
-        let road = road.map(|road| Road::new(road.course, last.laps));
+        let road = road.map(|road| Road::new(road.course, last.laps, last.neutral_m));
         Ok(Some(Self {
             // Without a road the race stays that of the one before.
             last: last.on(road.as_ref().ok().map(|road| &road.laps)),
@@ -262,8 +288,21 @@ impl Setup {
     /// other attacks then.
     fn set_laps(&mut self, count: u32) {
         self.last.laps = count;
+        self.lay_out();
+    }
+
+    /// Changes how long the field rolls out before it. The same goes for the attacks: on a road that
+    /// is no loop the race begins elsewhere then.
+    fn set_roll_out(&mut self, metres: u32) {
+        self.last.neutral_m = metres;
+        self.lay_out();
+    }
+
+    /// Puts the race as it is wanted by now on its road.
+    fn lay_out(&mut self) {
+        let last = &self.last;
         if let Ok(road) = &mut self.road {
-            *road = Road::new(Arc::clone(&road.course), count);
+            *road = Road::new(Arc::clone(&road.course), last.laps, last.neutral_m);
         }
         self.last = self.last.clone().on(self.laps());
     }

@@ -356,7 +356,7 @@ pub struct RaceReview {
     /// Whether he came to the finish.
     pub is_finished: bool,
     /// Who was there, and how far it went: "11 riders at 90 to 105 % of your FTP · 2 laps ·
-    /// 10 km".
+    /// 10 km", with "500 m neutral before it" after a roll-out.
     pub setup_text: String,
     /// Who took part, what happened, and the result.
     pub race: RideRace,
@@ -373,7 +373,8 @@ fn race_review(data: &Ride, ride: &Replayed) -> Option<RaceReview> {
     let setup = [
         percents.map(|percents| field_of(&percents)),
         (laps > 1).then(|| format!("{laps} laps")),
-        Some(road_length(record.finish_m)),
+        Some(road_length(record.finish_m - record.began_at_m())),
+        (record.roll_out).map(|car| format!("{} neutral before it", road_length(car.length_m))),
     ];
     let setup: Vec<String> = setup.into_iter().flatten().collect();
     Some(RaceReview {
@@ -383,7 +384,12 @@ fn race_review(data: &Ride, ride: &Replayed) -> Option<RaceReview> {
         placing_text: placing_text(&facts),
         is_finished: facts.is_finished,
         setup_text: setup.join(" · "),
-        race: as_ridden(&ResolvedRace::from(record), laps, ride.race.as_ref()?),
+        race: as_ridden(
+            &ResolvedRace::from(record),
+            laps,
+            record.began_at_m(),
+            ride.race.as_ref()?,
+        ),
     })
 }
 

@@ -612,7 +612,7 @@ func _road() -> Control:
 		preview = CoreTypes.ShownRoute.new(route).preview
 	_profile = RouteProfile.new(preview)
 	_profile.over_a_race(_race.laps.value, _race.length_m, _race.marks, str(_race.start_text),
-		str(_race.end_text), true)
+		str(_race.end_text), true, _race.roll_out.start_m if _race.roll_out.start_m != null else 0.0)
 	_profile.name = "Profile"
 	_profile.custom_minimum_size.y = PROFILE
 	_profile.set_meta("focus_key", "race profile")

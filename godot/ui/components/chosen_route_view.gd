@@ -57,7 +57,9 @@ static func ends_of(race: CoreTypes.RaceSetup) -> RouteMap.Ends:
 func _profile(preview: CoreTypes.RoutePreview, race: CoreTypes.RaceSetup) -> RouteProfile:
 	var profile := RouteProfile.new(preview)
 	if race != null:
-		profile.over_a_race(race.laps.value, race.length_m, race.marks, str(race.start_text), str(race.end_text))
+		var from: float = race.roll_out.start_m if race.roll_out.start_m != null else 0.0
+		profile.over_a_race(race.laps.value, race.length_m, race.marks, str(race.start_text), str(race.end_text),
+			false, from)
 	profile.name = "Profile"
 	profile.custom_minimum_size.y = PROFILE
 	profile.size_flags_vertical = Control.SIZE_EXPAND_FILL

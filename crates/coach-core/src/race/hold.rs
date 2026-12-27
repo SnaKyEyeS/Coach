@@ -21,6 +21,11 @@
 //! somebody would be beside him he gets the nearest line on which nobody is, if there is one, and
 //! else he goes through.
 //!
+//! **While it is neutral**, behind a lead car, he passes nobody on whose wheel he sits: whatever he
+//! gives more than the wheel takes, the brakes take. One who never sat on a wheel (he sprints from the
+//! grid, or rolls past down a hill) does go past riders, up to the line behind the car, which nobody
+//! crosses.
+//!
 //! **Behind a wheel** is in its line and with a gap ([`is_behind`]), and that one condition is for
 //! everything: only there is he pushed and braked, is he [`Stance::Holding`], and is he told of the
 //! wheel and of what it takes. Where the app takes him out of its line, or he comes beside it, the
@@ -58,6 +63,9 @@ const LINED_UP_WITHIN: f64 = 15.0;
 /// The most that is taken off, in newtons, and added, in watts.
 const MOST_BRAKING: f64 = 60.0;
 const MOST_PUSH: f64 = 200.0;
+/// While it is neutral they take off whatever is too much: nobody is to be let past. No more than two
+/// good brakes can, in newtons.
+const MOST_WHILE_NEUTRAL: f64 = 400.0;
 
 /// Clearly more is this share more than what the wheel takes, and this share more than what
 /// its speed takes in the wind ...
@@ -353,6 +361,10 @@ impl Hold {
         let followed = self.wheel.and_then(|index| sight.riders.get(index));
         let wheel = followed.map(|seen| sight.wheel(seen));
         self.compare(at, power_w, wheel, is_new, step_s);
+        if at.car.is_some() {
+            // Behind a lead car nobody goes past another. Who gives more has the brakes on.
+            self.more_s = 0.0;
+        }
         self.stance = match &wheel {
             Some(wheel) => self.with_a_wheel(at.rolling.speed, wheel),
             None => self.in_front(at),
@@ -541,8 +553,12 @@ impl Hold {
             (push.floor(), 0.0)
         } else {
             let braking = -missing * parameters.efficiency / speed.max(1.0);
-            // Less and less, the surer it is that he wants to pass.
-            let most = MOST_BRAKING * (1.0 - self.more_s / TO_PASS).max(0.0);
+            let most = if at.car.is_some() {
+                MOST_WHILE_NEUTRAL
+            } else {
+                // Less and less, the surer it is that he wants to pass.
+                MOST_BRAKING * (1.0 - self.more_s / TO_PASS).max(0.0)
+            };
             (0.0, braking.min(most))
         }
     }

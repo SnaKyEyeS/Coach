@@ -245,7 +245,9 @@ func line_foot() -> float:
 
 ## Where the rider's dot is; (-1, -1) if the window does not hold him.
 func dot() -> Vector2:
-	if now < from or now > to or altitudes.size() < 2:
+	# Before the line of a loop the window begins where he is, and its ends are
+	# kept less precisely than his place: the slack keeps him in it.
+	if now < from - SLACK or now > to + SLACK or altitudes.size() < 2:
 		return Vector2(-1, -1)
 	return Vector2(x_of(now), y_of_altitude(altitude(now)))
 

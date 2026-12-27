@@ -58,7 +58,7 @@
 //! | `gear_trim` | `expected_w`, `measured_w`, `trim`, `applied`, `development_m` | The trainer against the road of the gear, every 5 s of steady riding |
 //! | `race_power` | `from_ms`, `w` | The race is ridden at this power from this riding time on, until the next one |
 //! | `race_event` | `time_s`, `place_m`, `rider`, `event` (`attack`, `away`, `caught`, `dropped`, `back`, `finished`), `rank` | Something happened in the race |
-//! | `race_place` | `rank`, `shelter`, `stance` (`free`, `holding`, `passing`, `falling_back`), `wheel`, `gap_m`, `pushed_j`, `braked_j` | The rider among the others, once a second, and the help he has had to hold a wheel since the start |
+//! | `race_place` | `is_neutral` (only while the field rolls out before the race), `rank`, `shelter`, `stance` (`free`, `holding`, `passing`, `falling_back`), `wheel`, `gap_m`, `pushed_j`, `braked_j` | The rider among the others, once a second, and the help he has had to hold a wheel since the start |
 //! | `race_result` | `riders`: `rider`, `rank`, `time_s`, `place_m` of each | How the race stood when the ride was ended |
 //! | `matching` | `on` | The rider turned power matching on or off |
 //!

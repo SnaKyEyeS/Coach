@@ -68,7 +68,8 @@ var margin_right := RIGHT
 ## On a page rather than over a picture: it brings its own dark ground.
 var boxed := false
 ## The window last asked for, and the glide towards it.
-var _aim := Vector2(-1, -1)
+var _aim := Vector2.ZERO
+var _has_aim := false
 var _glide: Tween
 
 
@@ -76,10 +77,11 @@ var _glide: Tween
 ## there; the first one and one elsewhere are shown at once.
 func window(a: float, b: float) -> void:
 	var aim := Vector2(a, b)
-	if aim.is_equal_approx(_aim):
+	if _has_aim and aim.is_equal_approx(_aim):
 		return
-	var jump := _aim.x < 0.0 or a >= _aim.y or b <= _aim.x or not is_inside_tree()
+	var jump := not _has_aim or a >= _aim.y or b <= _aim.x or not is_inside_tree()
 	_aim = aim
+	_has_aim = true
 	if _glide:
 		_glide.kill()
 	if jump:

@@ -3,7 +3,7 @@
 
 use coach_core::course::{AfterTheEnd, Climb, Course};
 use coach_core::units::Metres;
-use coach_session::RideSnapshot;
+use coach_session::{CourseProgress, RideSnapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::course::{Ahead, Landmark, Loaded, Steepness, ahead, altitude_until_end};
@@ -303,8 +303,9 @@ pub(super) fn near(loaded: &Loaded, here: f64) -> Option<Near> {
             })
         })
     };
-    // Nobody was on a lap before the first, but its last climb may go on into it.
-    let is_real = |top: f64| top > 0.0;
+    // Nobody was on a lap before the first, but its last climb may go on into it; and a race may
+    // roll out on the end of that lap.
+    let is_real = |top: f64| top > 0.0 || here < 0.0;
     let stage = |stage, (index, _, foot, top): (usize, &Climb, f64, f64)| Near {
         index,
         stage,
@@ -333,12 +334,13 @@ pub(super) fn near(loaded: &Loaded, here: f64) -> Option<Near> {
         })
 }
 
-pub(super) fn live_climb(loaded: &Loaded, near: Near, here: f64) -> LiveClimb {
+/// `began` is where he began, 0 or before it.
+pub(super) fn live_climb(loaded: &Loaded, near: Near, here: f64, began: f64) -> LiveClimb {
     let climb = &loaded.climbs[near.index];
     let course = &loaded.course;
     let to_top_m = (near.top - here).max(0.0);
     // Heights within a lap: across the seam of a loop they fit.
-    let altitude = |at: f64| course.altitude_at(Metres(at.max(0.0))).0;
+    let altitude = |at: f64| course.altitude_at(Metres(at)).0;
     let height_left_m = match near.stage {
         ClimbStage::Announced => climb.gain.0,
         ClimbStage::Climbing => (altitude(near.top) - altitude(here)).max(0.0),
@@ -347,7 +349,7 @@ pub(super) fn live_climb(loaded: &Loaded, near: Near, here: f64) -> LiveClimb {
     let (to_foot_m, done_m) = (
         (near.foot - here).max(0.0),
         // Who began in the middle of it has not ridden what is below.
-        (here.min(near.top) - near.foot.max(0.0)).max(0.0),
+        (here.min(near.top) - near.foot.max(began)).max(0.0),
     );
     LiveClimb {
         index: near.index,
@@ -371,6 +373,21 @@ pub(super) fn live_climb(loaded: &Loaded, near: Near, here: f64) -> LiveClimb {
     }
 }
 
+/// The lap that is ridden, in words: "lap 2". Before the line of a loop none has begun.
+pub(super) fn lap_text(progress: CourseProgress) -> String {
+    if progress.distance_in_lap.0 < 0.0 {
+        "before the start".to_owned()
+    } else {
+        format!("lap {}", progress.lap + 1)
+    }
+}
+
+/// Where on the road he began, in metres, if that was before its beginning; else 0.
+pub(super) fn began(ride: &RideSnapshot) -> f64 {
+    let ridden = ride.distance.unwrap_or_default().0;
+    (super::on_the_road(ride) - ridden).min(0.0)
+}
+
 /// Where on the road the ride is; none if there is none.
 pub(super) fn live(loaded: &Loaded, ride: &RideSnapshot) -> Option<LiveRoad> {
     let progress = ride.course?;
@@ -378,16 +395,21 @@ pub(super) fn live(loaded: &Loaded, ride: &RideSnapshot) -> Option<LiveRoad> {
     let view = &loaded.view;
     let done = progress.distance_in_lap.0.min(view.length_m);
     let lap = view.is_repeating.then_some(progress.lap);
-    let lap_text = lap.map(|lap| format!("lap {}", lap + 1));
+    let lap_text = lap.map(|_| lap_text(progress));
+    // Before the line of a loop the lap has not begun: he is told how far it is to there.
+    let is_before = done < 0.0;
+    let on_the_lap = loaded.course.on_the_lap(Metres(done)).0;
     let to_go_m = (view.length_m - done).max(0.0);
     let climbed_text = height(progress.climbed.0);
     Some(LiveRoad {
         lap,
         lap_distance_m: done,
-        lap_distance_text: distance(done),
-        lap_distance_word_text: lap_text
-            .as_ref()
-            .map_or_else(|| "ridden".to_owned(), |lap| format!("of {lap}")),
+        lap_distance_text: distance(done.abs()),
+        lap_distance_word_text: match &lap_text {
+            Some(before) if is_before => before.clone(),
+            Some(lap) => format!("of {lap}"),
+            None => "ridden".to_owned(),
+        },
         to_go_m,
         to_go_text: distance(to_go_m),
         to_go_word_text: match lap {
@@ -395,23 +417,23 @@ pub(super) fn live(loaded: &Loaded, ride: &RideSnapshot) -> Option<LiveRoad> {
             None => "to go",
         }
         .to_owned(),
-        position: (done / view.length_m) as f32,
+        position: (on_the_lap / view.length_m) as f32,
         altitude_m: progress.altitude.0,
         gradient_percent: progress.gradient.0,
         gradient_text: format!("{:.1} %", progress.gradient.0),
         steepness: Steepness::of(progress.gradient.0),
         climbed_m: progress.climbed.0,
         climbed_text,
-        ahead: ahead(&loaded.course, done),
+        ahead: ahead(&loaded.course, on_the_lap),
         line_text: place_line(
             &view.name,
             lap_text.as_deref(),
-            Some(if lap.is_some() { done } else { here }),
+            Some(if lap.is_some() { done.abs() } else { here }),
             ride.speed.map(|speed| speed.0 * 3.6),
             Some(progress.climbed.0),
         ),
         lap_text,
-        climb: near(loaded, here).map(|near| live_climb(loaded, near, here)),
+        climb: near(loaded, here).map(|near| live_climb(loaded, near, here, began(ride))),
     })
 }
 
@@ -470,7 +492,7 @@ mod tests {
         ] {
             assert_eq!(stage(&road, here), expected, "at {here}");
         }
-        let at = |here: f64| near(&road, here).map(|near| live_climb(&road, near, here));
+        let at = |here: f64| near(&road, here).map(|near| live_climb(&road, near, here, 0.0));
         let told = |here| at(here).map(|climb| (climb.text, climb.facts_text));
         let tell = |text: &str, facts: &str| Some((text.to_owned(), facts.to_owned()));
         assert_eq!(
@@ -537,7 +559,7 @@ mod tests {
         assert!(road.view.is_loop && road.climbs.len() == 1);
         assert!((road.climbs[0].start.0 - 4000.0).abs() < 15.0);
         let at = |here: f64| {
-            let near = near(&road, here).map(|near| live_climb(&road, near, here));
+            let near = near(&road, here).map(|near| live_climb(&road, near, here, 0.0));
             near.map(|climb| (climb.stage, climb.to_top_m.round(), climb.done_m.round()))
         };
         // Nobody has ridden the part before the start.

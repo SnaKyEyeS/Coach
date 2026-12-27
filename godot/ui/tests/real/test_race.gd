@@ -25,6 +25,12 @@ func test_a_race_is_prepared() -> void:
 		return
 	check(says("RACE") and says(str(_race().about_text)), "kind and line")
 	check(not says("Intensity"), "no intensity")
+	var neutral := button_of("roll_out") as OptionButton
+	check(neutral != null and _race().roll_out.length_text == "500 m", "a neutral start of 500 m at first")
+	neutral.item_selected.emit(3)
+	await until(func() -> bool: return _race().roll_out.length_text == "1 km", "1 km of it")
+	await stage.frames(8)
+	equal((button_of("roll_out") as OptionButton).selected, 3, "shown as chosen")
 	press("More: laps")
 	await until(func() -> bool: return _race().laps.value == 3, "one more lap")
 	press("Less: riders")

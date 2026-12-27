@@ -17,7 +17,7 @@ const SMALLEST_BUNCH: usize = 3;
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Event {
-    /// When, in seconds since the start.
+    /// When, in seconds since the start of the race: since the flag, after a roll-out.
     pub time_s: f64,
     /// Where the rider was, in metres from the beginning of the course.
     pub distance_m: f64,
@@ -28,9 +28,9 @@ pub struct Event {
 }
 
 impl Event {
-    /// Whether it may have happened in a race of so many riders and metres until `now_s`: as it
-    /// is read from a file.
-    pub(super) fn is_sound(&self, riders: usize, finish_m: f64, now_s: f64) -> bool {
+    /// Whether it may have happened in a race of so many riders between these places until `now_s`:
+    /// as it is read from a file.
+    pub(super) fn is_sound(&self, riders: usize, road: (f64, f64), now_s: f64) -> bool {
         let is_rank = match self.kind {
             EventKind::Finished(rank) => (1..=riders).contains(&rank),
             _ => true,
@@ -38,7 +38,7 @@ impl Event {
         is_rank
             && self.rider.index() < riders
             && (0.0..=now_s).contains(&self.time_s)
-            && (0.0..=finish_m).contains(&self.distance_m)
+            && (road.0..=road.1).contains(&self.distance_m)
     }
 }
 

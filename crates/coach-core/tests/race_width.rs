@@ -74,6 +74,7 @@ fn race(seed: u32, course: &Course) -> Race {
         name: "Width".to_owned(),
         seed,
         laps: 1,
+        neutral_m: 0,
         bots,
         groups: Vec::new(),
     };

@@ -16,7 +16,7 @@ pub(super) type Outcome<T> = Result<T, Box<dyn core::error::Error>>;
 
 /// What the trainer says of its wheel.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Speedometer {
+pub(super) enum Speedometer {
     Right,
     Stuck(f32),
     /// So many times the true one.
@@ -52,7 +52,7 @@ pub(super) struct Bunch {
     keeps_cadence_ms: u64,
     /// The last cadence while they turned, and when.
     turned: (Rpm, u64),
-    speedometer: Speedometer,
+    pub(super) speedometer: Speedometer,
     /// What the power meters say, if not what is true.
     meters: Option<Watts>,
     /// The trainer brakes for so many times its true speed.

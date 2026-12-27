@@ -1,7 +1,7 @@
 //! Changing the race that is prepared. Each change is kept at once; those of the riders and
 //! their attacks make the race one that was changed by hand.
 
-use coach_core::model::{KeptBot, LONGEST_BOT_NAME, MOST_ATTACKS, is_name, seen_name};
+use coach_core::model::{KeptBot, LONGEST_BOT_NAME, MOST_ATTACKS, NEUTRAL_M, is_name, seen_name};
 use coach_core::race::laps::Laps;
 use coach_core::race::plan::{
     Attack, AttackStart, DURATION_S, MASS_KG, MOST_BOTS, RIDER_FTP_PERCENT, STRENGTH_PERCENT, Style,
@@ -300,6 +300,20 @@ impl App {
             }
             within(laps, (1.0, MOST_LAPS.into()), "A race has", "laps")?;
             setup.set_laps(laps);
+            Ok(())
+        })
+    }
+
+    /// Has the field roll out for so many metres behind a lead car before the race: one of those that
+    /// are offered, 0 for none.
+    pub fn set_race_roll_out(&self, metres: u32) -> Reply<()> {
+        self.change_race(move |setup| {
+            if !NEUTRAL_M.contains(&metres) {
+                return Err(AppError::Invalid(format!(
+                    "A neutral roll-out has none, 250, 500, 1000 or 2000 m, not {metres}."
+                )));
+            }
+            setup.set_roll_out(metres);
             Ok(())
         })
     }
