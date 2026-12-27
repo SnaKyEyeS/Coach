@@ -506,3 +506,15 @@ Append here: date, author, decision, why.
     annotations have it; nothing new is stored).
   - A race's pop-up in the calendar is wide, with the card across it, where the window is at
     least 1100 design pixels. Twenty-one riders need no scrolling at 1280 by 720.
+- 27.12, engineering (the worlds' place, issue 9):
+  - The virtual worlds live in `godot/world/`, beside the interface that draws them and is
+    shipped with them; they are no spike any more. The interface reaches them as before, at
+    `res://world/`, and the host by the same `COACH_WORLDS_DIR` or the folder of the package.
+    Stored data and the generated worlds' cache are unaffected: rides hold a world's
+    identifier, and the paths inside the project are the same.
+  - What was four links is now the files themselves. The project that runs a world alone is
+    `godot/world/harness/` (`project.godot`, `main.tscn` and links to the files): Godot leaves
+    out any folder of a project that holds a `project.godot`, so it cannot stand in
+    `godot/world/` itself. The tools open it with `--path harness`.
+  - The packages ship what they did: `harness/`, `tools/` and `results/` are left out of
+    their sources.

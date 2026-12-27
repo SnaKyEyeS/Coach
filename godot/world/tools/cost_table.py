@@ -18,14 +18,14 @@ def main():
     godot = sys.argv[1]
     seconds = sys.argv[2] if len(sys.argv) > 2 else "16"
     worlds = sys.argv[3:] or sorted(p.parent.name for p in ROOT.glob("worlds/*/world.gd"))
-    base = [godot, "--path", str(ROOT), "--rendering-method", "mobile", "--gpu-index", "0"]
+    base = [godot, "--path", str(ROOT / "harness"), "--rendering-method", "mobile", "--gpu-index", "0"]
     print("| world | tier | draw calls (max) | triangles (max, M) | instances (k) | p50 ms | p95 ms | GPU ms | load | budget |")
     print("|---|---|---|---|---|---|---|---|---|---|", flush=True)
     for world in worlds:
         for tier in ["full", "igpu"]:
             args = ["--", "--world", world, "--quality", tier]
             # The cache first, so that building does not count as load.
-            subprocess.run([godot, "--headless", "--path", str(ROOT), *args, "--prepare"], capture_output=True, timeout=600)
+            subprocess.run([godot, "--headless", "--path", str(ROOT / "harness"), *args, "--prepare"], capture_output=True, timeout=600)
             out = subprocess.run([*base, "--disable-vsync", *args, "--bench", seconds],
                                  capture_output=True, text=True, timeout=600).stdout
             found = [line for line in out.splitlines() if line.startswith("BENCH ")]

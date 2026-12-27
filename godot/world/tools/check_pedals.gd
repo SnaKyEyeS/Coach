@@ -4,7 +4,7 @@ extends SceneTree
 ## the bottom and up behind, with the chainring and the wheels turning the same
 ## way. Exit code 1 if not.
 ##
-## Usage: godot --headless --path . -s tools/check_pedals.gd
+## Usage: godot --headless --path harness -s tools/check_pedals.gd
 
 const RPM := 90.0
 const SPEED := 8.0  # m/s

@@ -15,7 +15,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-OUT_DIR = pathlib.Path(os.environ.get("COACH_BENCH_DIR") or REPO / ".plans" / "spikes" / "world-godot" / "bench")
+OUT_DIR = pathlib.Path(os.environ.get("COACH_BENCH_DIR") or REPO / ".plans" / "world" / "bench")
 GODOT = os.environ["GODOT"]
 ENGINE = ["--rendering-method", "mobile", "--gpu-index", "0"]
 TIERS = ["full", "igpu"]
@@ -44,7 +44,7 @@ def engines():
 
 
 def engine(args, headless=False, timeout=900):
-    command = [GODOT, "--path", str(ROOT)]
+    command = [GODOT, "--path", str(ROOT / "harness")]
     command += ["--headless"] if headless else ENGINE + ["--disable-vsync"]
     if not headless:
         args = args + SCENE
@@ -72,7 +72,7 @@ def start_and_watch(args):
 def commit():
     def git(*args):
         return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True).stdout.strip()
-    dirty = git("status", "--porcelain", "--", "spikes/world-godot", "godot")
+    dirty = git("status", "--porcelain", "--", "godot")
     return git("rev-parse", "--short", "HEAD") + (" + uncommitted changes" if dirty else "")
 
 

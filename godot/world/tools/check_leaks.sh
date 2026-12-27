@@ -12,7 +12,7 @@ if command -v timeout >/dev/null; then
 else
 	limit=(perl -e 'alarm shift @ARGV; exec @ARGV or die "$ARGV[0]: $!\n"' --)
 fi
-if ! "${limit[@]}" 300 "$godot" --headless --verbose --path "$here" -s tools/check_leaks.gd -- "$@" >"$log" 2>&1; then
+if ! "${limit[@]}" 300 "$godot" --headless --verbose --path "$here/harness" -s tools/check_leaks.gd -- "$@" >"$log" 2>&1; then
 	tail -20 "$log"
 	echo "leaks: the run failed"
 	exit 1

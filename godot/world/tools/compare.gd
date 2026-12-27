@@ -6,7 +6,7 @@ extends SceneTree
 ## points well away from it.
 ##
 ## Needs a window (.plans/offscreen-rendering.md); the renderer is the engine's:
-##   godot --path . [--rendering-method forward_plus] -s tools/compare.gd -- OUT WORLD,WORLD LABEL:QUALITY[:key=value+key]...
+##   godot --path harness [--rendering-method forward_plus] -s tools/compare.gd -- OUT WORLD,WORLD LABEL:QUALITY[:key=value+key]...
 ## Writes OUT/WORLD-PLACE-LABEL.png, 1920x1080.
 
 const VIEW := preload("../world_view.tscn")

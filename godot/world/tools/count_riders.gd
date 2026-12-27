@@ -5,7 +5,7 @@ extends SceneTree
 ## count of the two is told. Counts are exact on any machine; no times.
 ##
 ## Needs a window (.plans/offscreen-rendering.md):
-##   godot --path . -s tools/count_riders.gd -- [WORLD...]
+##   godot --path harness -s tools/count_riders.gd -- [WORLD...]
 
 const VIEW := preload("../world_view.tscn")
 const COUNTS := [0, 1, 10, 20]

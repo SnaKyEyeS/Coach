@@ -16,7 +16,7 @@ use common::Bench;
 async fn ready() -> Bench {
     let bench = Bench::with(|_, options| {
         let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        options.worlds = Some(repository.join("spikes/world-godot/worlds"));
+        options.worlds = Some(repository.join("godot/world/worlds"));
     });
     bench.set_rider(250).await;
     bench.connect().await;

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Checks that planted things fade: one cell of quads drawn with a shader that
 ## includes plants.gdshaderinc, seen from several distances. Needs a window:
-##   godot --path . --rendering-method mobile -s tools/check_fades.gd
+##   godot --path harness --rendering-method mobile -s tools/check_fades.gd
 
 const PlantingScript := preload("res://core/planting.gd")
 

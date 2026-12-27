@@ -15,7 +15,7 @@ extends SceneTree
 ## --check also fails for a world without a map; whether a map is older than its
 ## world it cannot say: run make_maps.gd after changing how a world looks.
 ##
-## Usage: godot --headless --path . -s tools/make_world_json.gd [-- --check]
+## Usage: godot --headless --path harness -s tools/make_world_json.gd [-- --check]
 
 const DESCRIPTIONS := {
 	"balcony_road": "A shelf road cut into warm rock above a deep valley",

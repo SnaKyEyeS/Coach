@@ -56,8 +56,7 @@ engineering and **records** it in `docs/decisions.md`, with date and author.
 - The interface draws; it computes no domain numbers. A ride must survive a crash of the
   interface.
 - The FIT files that the app records are kept locally as well as uploaded.
-- Spikes live in `spikes/` (stand-alone projects, not part of the workspace). The virtual
-  worlds are still in one of them, `spikes/world-godot/`.
+- Spikes live in `spikes/` (stand-alone projects, not part of the workspace).
 
 ## Working rules
 
