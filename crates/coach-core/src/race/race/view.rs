@@ -5,6 +5,8 @@ use core::time::Duration;
 use super::{HUMAN, Race, front_to_back};
 use crate::race::groups::Groups;
 use crate::race::hold::Stance;
+use crate::race::lead_car::LENGTH_M;
+use crate::race::pace::PaceState;
 use crate::race::result::{Ranked, RiderId, ranking};
 use crate::race::shelter::{BICYCLE_LENGTH, Place};
 use crate::units::{GradePercent, Metres, MetresPerSecond, Watts};
@@ -67,6 +69,36 @@ pub struct RollOutView {
     pub left_m: f64,
     /// The field stands and waits for the human, who does not pedal.
     pub waits: bool,
+    /// How the human is to the pace.
+    pub pace: PaceView,
+}
+
+/// Where the human is between "the field waits for him" and "held behind the car", from 0 to 1. On the
+/// pace is [`ON_PACE`](crate::race::pace::ON_PACE); how it is made is in [`pace`](crate::race::pace).
+/// It is for him to read: the ride makes no order of it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PaceView {
+    /// The number.
+    pub value: f64,
+    /// What it means. It changes a little beyond an end of the band and back a little within, so that
+    /// it does not go back and forth.
+    pub state: PaceState,
+}
+
+/// The lead car of a neutral roll-out: from the grid on, and after the flag until it is out of
+/// sight.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LeadCarView {
+    /// Where its rear is.
+    pub rear: Place,
+    /// How long it is, in metres.
+    pub length_m: f64,
+    /// How far its rear is ahead of the human's front wheel, in metres along the road.
+    pub ahead_m: f64,
+    /// Its speed in m/s.
+    pub speed: f64,
+    /// Whether the flag has dropped and it drives away.
+    pub is_leaving: bool,
 }
 
 /// The wheel that the human rides behind.
@@ -83,9 +115,6 @@ pub struct WheelView {
     pub power_w: f64,
 }
 
-/// A field that is slower than this, in m/s, waits.
-const WAITING: f64 = 1.0;
-
 impl Race {
     /// The neutral roll-out, until the flag drops; none in a race without one.
     #[must_use]
@@ -93,7 +122,24 @@ impl Race {
         let car = self.state.neutral()?;
         Some(RollOutView {
             left_m: car.left_m(self.state.riders.len()),
-            waits: car.line().waits() && car.speed() < WAITING,
+            waits: car.stands_for_him(),
+            pace: PaceView {
+                value: car.pace().value(),
+                state: car.pace().state(),
+            },
+        })
+    }
+
+    /// The lead car, as long as it is there; never in a race without a roll-out.
+    #[must_use]
+    pub fn lead_car(&self) -> Option<LeadCarView> {
+        let car = self.state.roll_out.as_ref()?.car()?;
+        Some(LeadCarView {
+            rear: car.rear,
+            length_m: LENGTH_M,
+            ahead_m: car.rear.along_m - self.state.riders[HUMAN].place().along_m,
+            speed: car.speed,
+            is_leaving: car.is_leaving,
         })
     }
 

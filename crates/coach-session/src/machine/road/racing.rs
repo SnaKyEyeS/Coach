@@ -231,6 +231,7 @@ fn look(race: &Race, lap_m: f64, before: Option<&RaceStatus>) -> RaceStatus {
             RaceStage::Racing
         },
         roll_out,
+        lead_car: race.lead_car(),
         began: race.began(),
         start: Metres(race.start_m()),
         lap: lap.min(laps),

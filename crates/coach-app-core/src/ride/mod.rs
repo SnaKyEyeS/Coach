@@ -7,6 +7,7 @@ mod curve;
 mod drawn;
 mod graph;
 mod home;
+mod lead_car;
 mod offers;
 mod race;
 mod road;
@@ -51,6 +52,7 @@ use home::bring_home;
 pub use curve::RideCurve;
 pub use graph::{GraphReason, GraphShows, RideGraph};
 pub(crate) use home::{finish_what_was_left, keep, take_in};
+pub use lead_car::{LiveCar, LivePace, PaceWord};
 pub use race::{
     FieldRider, LiveGroup, LiveNews, LiveRace, LiveWheel, NameTag, RaceFieldState, RaceNews,
     RaceNewsKind, RaceResultLine, RaceStageWord, Racer, RankChange, RideRace, RideRaceState,

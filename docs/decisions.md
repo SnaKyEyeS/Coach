@@ -396,3 +396,29 @@ Append here: date, author, decision, why.
   - On a loop the metres lie before the line and the race is the same; on any other road they are
     its first ones, at most a quarter, and the race is what remains.
   - Approximations: the car is a line that nobody crosses, gives no shelter and is not drawn.
+- 27.12, owner: the lead car is a real one, on the road and drawn by each world. It gives shelter.
+  The riders may go up right behind it, as in the neutral starts of the great tours. While it
+  leads, a slim bar for the pace stands where the bar for the shelter stands later: whether he
+  gives enough or too much. At the flag it drives off ahead. Its shelter may be made smaller than
+  a real one if the load at the flag cannot be kept in bounds otherwise.
+- 27.12, engineering, simulated only, **not yet reviewed under the load rule**; it replaces what the
+  entry above says of the car as a line, and of nobody passing before the flag:
+  - The rear of the car is the line that nobody crosses. The first row rides as near behind it as a
+    row behind another. Who gives clearly more than the pace takes goes past the others up to it,
+    between the two lines of the bunch, and takes nobody along: the others keep their places.
+  - Its pace stays what it was, that of a bunch without a car. It is easier for all now. A pace that
+    is easy only behind the car would have the field slow down at the flag, as the air comes back.
+  - Its shelter goes by the gap to its rear, from 0.70 right behind it to nothing at 100 m, and is
+    put among the wheels ahead by the rule there was. The numbers are from memory and judgement:
+    unverified. They were not made smaller for the load's sake, for that was not needed.
+  - At the flag it is always faster than the fastest rider, by nothing at first and then by more and
+    more, so the gap opens in the same time whatever anybody gives and nobody is towed. Its shelter
+    goes with the gap. So the trainer still hears of a gradient and a shelter only, and nothing of a
+    speed or a flag. The largest orders at the flag are smaller than before; over two seconds up to
+    33 W more come for who was right behind it. Figures: `load-safety.md`.
+  - Its price: with a small chainring the gear on the trainer is learned less well before the flag,
+    for the brake has less to do behind a car. Down the end of a lap there is still less load.
+  - The bar tells no watts, for there is no wanted power. It is made of what the race does about
+    him: how far he has dropped off, how much slower the field goes for him, how much of his power
+    the brakes take. Its ends are "The field waits for you" and "Held behind the car"
+    (`race/pace.rs`).

@@ -165,6 +165,62 @@ fn is_shelter(saved: f64) -> bool {
     (LEAST_SHELTER - 1e-12..=MOST_FOUND + 1e-12).contains(&saved)
 }
 
+/// Behind a car, by the gap to its rear and the offset.
+#[test]
+fn a_car_shelters_as_in_the_table() {
+    let behind_it =
+        |gap: f64, aside: f64| shelter_among(ORIGIN, core::iter::empty(), Some(place(gap, aside)));
+    for (gap, used) in [
+        (0.0, 0.70),
+        (0.5, 0.70),
+        (3.0, 0.52),
+        (6.0, 0.40),
+        (10.0, 0.28),
+        (20.0, 0.17),
+        (50.0, 0.07),
+        (75.0, 0.035),
+        (100.0, 0.0),
+        (400.0, 0.0),
+    ] {
+        assert_near(
+            behind_it(gap, 0.0),
+            used,
+            1e-9,
+            &format!("behind it by {gap} m"),
+        );
+        assert_near(behind_it(gap, 0.5), used, 1e-9, "in a line of the bunch");
+        assert_near(behind_it(gap, 1.25), 0.5 * used, 1e-9, "at its corner");
+        assert_eq!(behind_it(gap, 2.0), 0.0);
+    }
+    // Nobody is ahead of it.
+    assert_eq!(behind_it(-1.0, 0.0), 0.0);
+}
+
+/// It is one more of those ahead: the best of them counts whole, the next a half, and so on, up to what
+/// the wheels save at most, or to what the best saves by itself.
+#[test]
+fn a_car_is_put_among_the_wheels() {
+    let with_a_wheel = |rear_m: f64| {
+        let wheel = [place(0.8 + BICYCLE_LENGTH, 0.0)];
+        shelter_among(ORIGIN, wheel.into_iter(), Some(place(rear_m, 0.0)))
+    };
+    // 0.32 for the wheel.
+    assert_near(
+        with_a_wheel(50.0),
+        0.32 + 0.07 / 2.0,
+        1e-9,
+        "the car far ahead",
+    );
+    assert_near(
+        with_a_wheel(10.0),
+        0.32 + 0.28 / 2.0,
+        1e-9,
+        "the car ahead of him",
+    );
+    assert_near(with_a_wheel(8.0), 0.50, 1e-9, "no more than all the wheels");
+    assert_near(with_a_wheel(3.0), 0.52, 1e-9, "no less than the car alone");
+}
+
 proptest! {
     #[test]
     fn within_bounds_and_the_same_in_any_order(
@@ -182,9 +238,30 @@ proptest! {
         put_in_order(&mut in_order);
         for me in &riders {
             let one_by_one = shelter(*me, &riders);
-            let among = shelter_among(*me, in_order.iter().copied());
+            let among = shelter_among(*me, in_order.iter().copied(), None);
             prop_assert_eq!(one_by_one.to_bits(), among.to_bits());
         }
+    }
+
+    /// With a car, too, it is a shelter, and moving it by a thousandth of a millimetre changes nothing.
+    #[test]
+    fn with_a_car_nothing_jumps(
+        riders in riders(),
+        rear_m in 0.0_f64..120.0,
+        aside_m in -2.5_f64..2.5,
+        moved in 0.0_f64..1e-6,
+    ) {
+        let mut riders = riders;
+        put_in_order(&mut riders);
+        let with = |rear_m: f64| {
+            shelter_among(ORIGIN, riders.iter().copied(), Some(place(rear_m, aside_m)))
+        };
+        let saved = with(rear_m);
+        let most = 1.0 - (1.0 - 0.70 - 0.14) * 0.5;
+        prop_assert!((LEAST_SHELTER - 1e-12..=most + 1e-12).contains(&saved), "{}", saved);
+        prop_assert!((with(rear_m + moved) - saved).abs() < 1e-6);
+        // It is never worse to have it there, but for what it is not: a rider who shuts one in.
+        prop_assert!(saved >= shelter(ORIGIN, &riders) - 1e-12);
     }
 
     #[test]

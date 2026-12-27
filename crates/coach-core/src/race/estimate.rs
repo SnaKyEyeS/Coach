@@ -16,7 +16,7 @@ use super::race::{Race, STEP};
 use super::resolve::{ResolvedRace, ResolvedRollOut};
 use super::result::RiderId;
 use super::road::{Road, by_gradient, held_for, time_left};
-use super::roll_out::{EASY, RollOut};
+use super::roll_out::{EASY, Him, RollOut};
 use crate::course::Course;
 use crate::physics::RidingParameters;
 use crate::units::Watts;
@@ -98,7 +98,13 @@ pub fn roll_out_time(
     };
     let road = Road::new(course.clone(), course.length().0);
     let mut car = RollOut::new(&plan, course, rider, 0);
-    let legs = (1.0, car.power().0);
+    let him = Him {
+        speed: 1.0,
+        power_w: car.power().0,
+        braking_n: 0.0,
+        off_the_car_n: 0.0,
+        efficiency: rider.efficiency,
+    };
     let mut steps = 0;
     while car.is_on() {
         steps += 1;
@@ -106,7 +112,7 @@ pub fn roll_out_time(
             return None;
         }
         let gradient = road.gradient(car.line_m());
-        car.go(gradient, &[], &[], legs, steps.into());
+        car.go(gradient, &[], &[], him, steps.into());
     }
     Some(STEP * steps)
 }

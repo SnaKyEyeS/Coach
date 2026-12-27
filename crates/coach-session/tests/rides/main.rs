@@ -13,6 +13,7 @@ mod scene;
 
 mod clipping;
 mod clipping2;
+mod lead_car;
 mod neutral;
 mod play;
 mod second;

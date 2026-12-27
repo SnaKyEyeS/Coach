@@ -248,33 +248,95 @@ Each with its figure in the table `WIDER` of the matrix.
   way). The reviewer's advice stands beside it: ride hills alone first; and on a trainer
   nobody has tried, no race on hills until it is known that it tells its speed.
 
-- **The neutral roll-out before a race** (26.12, simulated only; reviewed independently, 27.12).
-  The field rolls behind a lead car; the rider is held behind it by his simulated bicycle
-  alone, as on a wheel. The trainer is told the gradient where he is and the shelter there, and
-  neither knows of the car or of the flag: the same shelters on an empty road give the very same
-  orders, on flywheels of 5 to 62 kg, with a speed told or not, at -3, 0 and 4 %
-  (`race/load/neutral.rs`), and a false simulated speed fed to the machine changed none of
-  15,836 orders in 240 races. With virtual gears the largest order is 63 W with it and without.
-  - *What it is for, on the level*: five seconds into the race the load is 2 to 4 % off the
-    road's with 50 teeth on 14 (3 to 68 % in a standing start), for the gear has been learned
-    by then (`tests/rides/neutral.rs`). With 34 teeth it is still 24 to 41 % off where no speed
-    is told and 18 to 35 % on a 62 kg flywheel: 500 m are not always enough there.
+- **The neutral roll-out before a race and its lead car** (the roll-out 26.12, reviewed
+  independently 27.12; **the car as a body with a shelter 27.12, simulated only and NOT yet reviewed:
+  nobody rides it before**).
+  - *What the car is* (`race/roll_out.rs`, `race/lead_car.rs`): a body on the road. Its rear is the
+    line that nobody crosses. The first row rides 0.7 m behind it, and who gives clearly more than
+    the pace (half of his FTP and 40 W more, or a fifth) goes past the others up to it, and is held
+    there by his simulated bicycle alone, as on a wheel. It goes at the pace of his own bicycle at
+    half his FTP in the shelter of a bunch, waits where a gap opens and stops where he stops, braking
+    with 1.5 m/s² at most. That pace leaves its own shelter out: 63 W are enough right behind it for
+    an FTP of 250 W, and some 90 W in the bunch.
+  - *Its shelter* (`race/shelter.rs`), by the gap to its rear: 0.70 of the air at half a metre, 0.52
+    at 3 m, 0.40 at 6, 0.28 at 10, 0.17 at 20, 0.12 at 30, 0.07 at 50, none from 100 m on; whole
+    behind its width, half at 1.25 m aside. **All of it unverified**: from 20 m on it is what is
+    remembered of a measurement behind a motorcycle, nearer it is judgement, and the 0.70 could be
+    wrong by 0.15. It is put among the wheels ahead by the rule for several wheels (the best whole,
+    the next a half, ...), and the most is 0.50 or what the car saves by itself. It was not set lower
+    to spare the trainer.
+  - *At the flag* it drives off smoothly and always faster than the fastest rider: the gap is about
+    1 m after 2 s, 7 m after 4 and 15 to 19 m after 6, whatever anybody gives. The shelter goes with
+    it, over some 5 s and never in a step (0.05 in a tenth of a second at most). 500 m ahead the car
+    is out of the race.
+  - *What the trainer hears*: the gradient and the shelter, the car's in it. Not the car's speed, not
+    that he is held, not the flag: the same shelters on an empty road give the very same orders, on
+    flywheels of 5 to 62 kg, with a speed told or not, at -3, 0 and 4 %, for one who was right behind
+    the car (`race/load/neutral.rs`). Without a roll-out every order is that of before, in value and
+    in time (pinned with the numbers of the old code, both kinds of gears, three trainers).
+  - *At the flag*, the largest order and the most in two seconds, in watts, without the car's shelter
+    (the reviewed roll-out) and with it, in the very same scenes: 108 for each flywheel, he goes at 12
+    moments from 4 s before the flag to 3 s after it, among 3, 8 and 14 others, a speed told, told a
+    second late or not at all (`tests/rides/lead_car.rs`):
+
+    | Gears, where he is | kg | 150 W | 300 W | 1200 W |
+    |---|---|---|---|---|
+    | Virtual, in the bunch | 5 | 20 / 20, now 21 / 25 | 64 / 156, now 69 / 154 | 80 / 195, now 63 / 170 |
+    | | 10 | 20 / 21, now 21 / 28 | 69 / 179, now 62 / 161 | 68 / 200, now 76 / 165 |
+    | | 20 | 18 / 20, now 19 / 28 | 61 / 172, now 62 / 168 | 61 / 179, now 72 / 203 |
+    | Virtual, right behind the car | 5 | 60 / 119, now 61 / 149 | 62 / 145, now 61 / 155 | 149 / 307, now 80 / 246 |
+    | | 10 | 61 / 127, now 60 / 155 | 62 / 145, now 61 / 169 | 119 / 255, now 76 / 236 |
+    | | 20 | 61 / 130, now 60 / 150 | 59 / 147, now 60 / 164 | 92 / 252, now 64 / 224 |
+    | Real, in the bunch | 5 | 17 / 17, now 17 / 20 | 131 / 175, now 90 / 161 | 212 / 410, now 163 / 326 |
+    | | 10 | 17 / 17, now 17 / 20 | 102 / 152, now 75 / 181 | 154 / 377, now 118 / 257 |
+    | | 20 | 17 / 17, now 17 / 20 | 89 / 152, now 62 / 185 | 118 / 292, now 112 / 307 |
+    | Real, right behind the car | 5 | 62 / 111, now 69 / 134 | 66 / 153, now 73 / 171 | 212 / 512, now 72 / 322 |
+    | | 10 | 63 / 123, now 68 / 151 | 67 / 160, now 69 / 171 | 204 / 476, now 70 / 305 |
+    | | 20 | 61 / 137, now 70 / 160 | 66 / 174, now 74 / 169 | 151 / 406, now 69 / 308 |
+
+    (Before there was no car to ride behind: there it is one who gives 250 W, held on his wheel or at
+    the line.) So **on the level no single order is larger by more than 11 W, and the worst ones are
+    smaller**: he leaves a wheel into what is left of the car's shelter. Over two seconds up to 33 W more come than
+    before for who gives 150 or 300 W, above all from right behind the car, for there is more air to
+    come back. That is the bound at work (60 W at once, 60 W a second), not beyond it. A car that opens
+    the gap half as fast changes these figures by a few watts only, so it was not made slower.
+  - *What he feels there*: from right behind the car the load goes on rising for 5 to 15 s, and he has
+    to shift down: with 300 W his cadence falls to 48 rpm on 5 kg, 55 on 10 kg and 60 on 20 kg in
+    virtual gears (55, 61 and 61 before). Five seconds into the race the load is still 20 to 38 % too
+    light for him. Do not sprint at the flag on a first ride.
+  - *On the way*: who stops has the field and the car standing before him, and the shelter of a car
+    that stands goes with him into the first strokes, as less load. Who falls behind loses the car's
+    air little by little. Who sprints from the grid with 1200 W: 61 W in one order in virtual gears, and
+    403 W in real ones (466 before). From the grid with 300 W in real gears, 195 W (195).
+  - *What it is for, on the level*: with 50 teeth on 14 the load is 2 to 5 % off the road's five
+    seconds into the race for who rides with the field (1 to 65 % after a standing start). With 34 teeth
+    **it teaches the gear less well than without the car's shelter**, for the brake has less to do: 18 to
+    40 % off on light trainers that tell their speed (3 to 16 before), 28 to 30 % where none is told (25
+    to 29), 30 to 56 % at 62 kg (18 to 37). It is who only turns his legs at some 50 W that teaches
+    nothing; the gear is then learned within 5 to 15 s of the flag, when the air is back. The load is too
+    light until then, never too heavy. A faster car does not help: the field waits for him as before.
   - *On a loop the roll-out is the end of the lap, and that can be a steep hill.* Of the nine
     worlds three end steeply: The Old Forest and Poster Country down about 10 %, The Balcony
-    Road up 7 to 12 %. Down a hill the brake teaches no gear, so the roll-out misses its purpose
-    there: with 34 teeth he pushes against next to nothing for 11 to 25 s at a time (1 to 5 s in
-    a standing start), and five seconds into the race the load is up to 79 % too light with a
-    told speed. No order is larger for it (under 65 W, a test), and
-    `a_roll_out_down_a_hill_is_not_against_nothing` is ignored as open. Up 12 % at the slowest
-    pace of 7 km/h it takes some 190 W, which is not easy; whoever gives less, the field goes
-    with. With REAL gears a lap that ends down a hill brings the known 2 % a second in the first
-    minute: about 300 W in one order (132 to 168 in a standing start). So the first ride of a
-    roll-out is on a level road, and a race in those three worlds is better begun with none
-    until this is cured.
-  - *A wheel that is left*: who gives much more than the field takes leaves his wheel one to
-    two seconds after the flag and meets the wind beside the bunch, as whenever a wheel is
-    left in a race: one order of 75 W with virtual gears and 95 W with real ones at 300 W, 113
-    and 215 W at 1200 W. Do not sprint at the flag on a first ride.
+    Road up 7 to 12 %. Down a hill the brake teaches no gear, and the car's shelter takes away some of
+    the little load there is: in virtual gears he pushes against next to nothing for up to 26 s at a
+    time in an even ride (25 before) and up to 28 s with 300 W (21), 49 s after a sprint from the
+    grid (61). No order is larger than 71 W there (77 before), and
+    `a_roll_out_down_a_hill_is_not_against_nothing` is still ignored as open. Up 12 % at 7 km/h air is
+    nothing, and the car changes nothing in virtual gears (some 190 W to keep up; whoever gives less,
+    the field goes with him). With REAL gears a lap that ends down a hill brings the known 2 % a second:
+    302 to 308 W in one order, as before; and 300 W from the standstill up into 12 % bring **187 W for
+    122**, in the first five seconds and on 5 kg: with less wind the wheel is faster when the slope comes.
+    So the first ride of a roll-out is on a level road, and a race in those three worlds is better begun
+    with none until this is cured.
+  - *Worse than before, open: where no speed is told*, with 34 teeth and a lap that ends down 3 %, one
+    order of 84 to 93 W comes in virtual gears 1.5 s after the flag, on 10 and 20 kg (61 W before). The
+    air that comes back as the car leaves is what teaches the gear, and the road is then told anew for
+    the true one at a wheel that is faster than was thought: the open point "a trainer that tells no
+    speed" (up to 160 W), which the car now brings to the flag
+    (`a_gear_that_is_learned_as_the_car_leaves_is_no_blow`, ignored).
+  - *The pace bar* (`race/pace.rs`) is for the eyes: no order is made of it.
+  - *Open*: whether a real car shelters like this; whether losing it feels like the road or like a
+    fault, above all on a light flywheel; whether 60 W are too little to ride behind it with pleasure.
 
 ## Never checked on real hardware
 

@@ -10,6 +10,7 @@ use crate::race::plan::{Attack, AttackStart, BotPlan, Level, Order, RacePlan, St
 use crate::race::presets::{FieldLevel, Preset, Temper};
 use crate::race::shelter::BICYCLE_LENGTH;
 
+mod lead_car;
 mod reviewed;
 
 const TENTH: Duration = STEP;
@@ -237,12 +238,14 @@ fn nobody_passes_the_car() {
         for watts in [300, 600, 1200] {
             let of = format!("{bots} bots, {watts} W");
             let mut race = race(&flat(), bots, 500, seed);
-            let mut before = 0.0;
+            let (mut before, mut there) = (0.0, 0);
             roll_out(&mut race, &of, |race, tenth| {
-                let (now, line) = (speed(race, HUMAN), race.state.roll_out.as_ref().unwrap());
+                let (now, car) = (speed(race, HUMAN), race.lead_car().unwrap());
+                // From behind he comes up to it faster than it goes, and brakes in time.
+                there += u32::from(car.ahead_m < 0.3);
                 if tenth > 50 {
-                    let faster = now - line.speed();
-                    assert!(faster < 1.0, "{of}: {faster} m/s at {tenth}");
+                    let faster = now - car.speed;
+                    assert!(there < 10 || faster < 1.0, "{of}: {faster} m/s at {tenth}");
                     // And the brakes come on as those of a bicycle do.
                     assert!(before - now < 0.51, "{of}: {before} to {now} at {tenth}");
                 }
@@ -543,6 +546,13 @@ fn a_roll_out_that_cannot_be_is_refused() {
         // It has not come so far, and will not drop in the future.
         ("flag", serde_json::json!(100)),
         ("flag", serde_json::json!(100_000)),
+        // It drives off with the flag, and not before.
+        (
+            "leaving",
+            serde_json::json!({"rear_m": 900.0, "speed": 9.0, "since_s": 1.0}),
+        ),
+        ("unhindered", serde_json::json!(-1.0)),
+        ("pace", serde_json::json!({"value": 1.5, "state": "held"})),
     ] {
         let mut broken = sound.clone();
         broken["roll_out"][field] = value;
@@ -551,6 +561,16 @@ fn a_roll_out_that_cannot_be_is_refused() {
     let mut broken = sound;
     broken["roll_out"]["car"]["distance_m"] = serde_json::json!(200.0);
     assert!(resumed(broken).is_none());
+
+    race.advance(Watts(150), Duration::from_secs(60));
+    let sound = serde_json::to_value(race.state()).unwrap();
+    assert!(race.lead_car().is_some_and(|car| car.is_leaving));
+    assert!(resumed(sound.clone()).is_some());
+    for (field, value) in [("rear_m", -500.0), ("speed", -1.0), ("since_s", -1.0)] {
+        let mut broken = sound.clone();
+        broken["roll_out"]["leaving"][field] = serde_json::json!(value);
+        assert!(resumed(broken).is_none(), "{field}");
+    }
 }
 
 fn any_field() -> impl Strategy<Value = Vec<BotPlan>> {
