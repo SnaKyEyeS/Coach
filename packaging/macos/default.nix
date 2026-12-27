@@ -111,7 +111,6 @@ pkgs.stdenvNoCC.mkDerivation {
       (fs.difference (root + "/godot") (
         fs.unions [
           (root + "/godot/world/harness")
-          (root + "/godot/world/results")
           (root + "/godot/world/tools")
         ]
       ))

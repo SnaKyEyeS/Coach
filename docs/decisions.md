@@ -518,6 +518,17 @@ Append here: date, author, decision, why.
     `godot/world/` itself. The tools open it with `--path harness`.
   - The packages ship what they did: `harness/`, `tools/` and `results/` are left out of
     their sources.
+- 27.12, engineering (two Godot projects stay, issue 82):
+  - Looked at: running the worlds' tools from the interface's project, to end
+    `godot/world/harness/`. Not done. Godot makes a project's autoloads for a script run
+    with `-s` too, and the interface's one autoload is its client of the core, which starts
+    the host on the rider's own data unless every run is told otherwise; nothing would stop
+    a run that forgot. The tools would also share the app's `user://` and its settings (low
+    processor mode, the window's size, the renderer), which are not theirs. The harness
+    keeps a tool's run apart from the app for the price of a project file and five links.
+  - Gone, as nothing used them: `godot/world/CORE-CHANGES.md` (git has the history),
+    `godot/world/results/` (three old measurements), `godot/world/tools/bench.py` (it waited
+    for a spike's processes; `bench_all` measures every world).
 - 27.12, engineering (the spikes go):
   - `spikes/` is removed: the first trial of the chat (`coach-chat`), the comparison of
     interface frameworks that led to Godot (`framework-3d`) and the first Godot interface
