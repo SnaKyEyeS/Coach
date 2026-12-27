@@ -1,4 +1,4 @@
-extends SceneTree
+extends RefCounted
 ## Looks for a landmark's moving part over the road: within MARGIN of the
 ## road's edge in plan, from the road's height to HIGH over it.
 ##   A part that turns (a node with the meta "turns", its axis) is swept over a
@@ -7,8 +7,7 @@ extends SceneTree
 ##   A part that World.update() moves or resizes (a barge) is asked every STEP
 ##   of the lap, where it is then and near that rider.
 ## Read from the extras' meshes; what a shader moves (wind, birds, clouds) is
-## not seen. Exit code 0: clear. 1: something over the road. Headless is enough:
-## godot --headless --path . -s tools/check_movers.gd [-- world...]
+## not seen. Run by tools/check_worlds.gd.
 
 const Built := preload("built.gd")
 
@@ -20,18 +19,9 @@ const NEAR := 150.0  ## m from the rider
 const ANGLES := 720
 
 
-func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
-	var ids: Array = args if args else Array(World.ids())
-	var found := 0
-	for id: String in ids:
-		found += _check(id)
-	print("%d worlds: %d moving parts over the road" % [ids.size(), found])
-	quit(1 if found else 0)
-
-
-func _check(id: String) -> int:
-	var built := Built.new(id)
+## The number of moving parts over the road. It leaves the world updated and
+## turned as it asked for it.
+func check(built: Built, id: String) -> int:
 	var route := built.route
 	var nodes: Array = []
 	for e: Array in built.meshes():
@@ -112,7 +102,6 @@ func _check(id: String) -> int:
 		print("%s: what moves along is over the road for a rider at %.0f m (at %s)" % [id, over[node], built.placed(node).origin])
 	var clear := "" if least == INF else ", what turns no nearer than %.1f m to the road's middle" % least
 	print("%s: %d turning, %d moving along, %d over the road%s" % [id, turning.size(), movers.size(), found, clear])
-	built.discard()
 	return found
 
 
