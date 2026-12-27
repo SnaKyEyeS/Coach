@@ -33,6 +33,7 @@ run 120 "$GODOT" --headless --path "$here" -s tools/check_pedals.gd
 # The road carried, and no landmark's moving part over it, in every world.
 run 1500 "$GODOT" --headless --path "$here" -s tools/check_support.gd
 run 1500 "$GODOT" --headless --path "$here" -s tools/check_movers.gd
+run 900 "$GODOT" --headless --path "$here" -s tools/check_gantries.gd
 run 300 bash "$here/tools/check_leaks.sh"
 run 60 python3 -I "$here/tools/relative_paths.py" --check
 exit "$failed"

@@ -55,7 +55,9 @@ static func set_box(piece: RaceBox, live: CoreTypes.LiveRace, race: CoreTypes.Ri
 		piece.count_text = roll_out.left_word_text
 		piece.lap_text = roll_out.title_text
 		piece.waits_text = "" if roll_out.waits_text == null else str(roll_out.waits_text)
-	piece.flag_text = "" if live.flag == null else live.flag.text
+	piece.notice_text = "" if live.notice == null else live.notice.text
+	piece.notice_mark = "" if live.notice == null else live.notice.kind
+	piece.left_mark = "" if live.left_mark == null else str(live.left_mark)
 	var rows: Array[RaceBox.Row] = []
 	piece.news_name = ""
 	piece.news_deed = ""
@@ -137,9 +139,30 @@ static func tags(live: CoreTypes.LiveRace, race: CoreTypes.RideRace, world := ""
 	return list
 
 
+## The banners across the road, as a world or the view from above places them:
+## {kind: "finish" or "flamme_rouge", at_m}, `at_m` a place on the course as the
+## core says it. None without a race.
+static func gantries(race: CoreTypes.RideRace) -> Array:
+	if race == null:
+		return []
+	var list := [{"kind": "finish", "at_m": race.length_m}]
+	if race.flamme_m != null:
+		list.append({"kind": "flamme_rouge", "at_m": float(race.flamme_m)})
+	return list
+
+
+## The finish, the last kilometre and kilometre zero on the road graph; none
+## without a race.
+static func set_marks(piece: RoadGraph, race: CoreTypes.RideRace) -> void:
+	piece.finish_place = NAN if race == null else race.length_m
+	piece.flamme_place = NAN if race == null or race.flamme_m == null else float(race.flamme_m)
+	piece.zero_place = NAN if race == null or race.zero_m == null else float(race.zero_m)
+
+
 ## The dots of the groups on the road, where the first of each is.
 static func set_road(piece: RoadGraph, live: CoreTypes.LiveRace, race: CoreTypes.RideRace,
 		world := "") -> void:
+	set_marks(piece, race)
 	var by_id := jerseys(race, world)
 	var groups: Array[RoadGraph.Group] = []
 	if live.result == null:

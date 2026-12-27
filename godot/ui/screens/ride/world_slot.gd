@@ -32,6 +32,8 @@ var _ready_to_ride := false
 var _building := false
 ## Whether the view was made ready for the riders of a race.
 var _expects_riders := false
+## The banners of a race, told to whatever view comes.
+var _gantries: Array = []
 
 
 ## Headless, as in the tests, there is nothing to draw with.
@@ -78,6 +80,8 @@ func _make_view() -> Control:
 		settled.emit())
 	add_child(view)
 	_expects_riders = false
+	if view.has_method(&"set_gantries"):
+		view.call(&"set_gantries", _gantries)
 	return view
 
 
@@ -160,6 +164,14 @@ func set_riders(list: Array) -> void:
 	_view.call(&"set_riders", list)
 
 
+## Where a race's banners stand, as {kind: "finish" or "flamme_rouge", at_m};
+## none without a race. A view that draws none is left alone.
+func set_gantries(list: Array) -> void:
+	_gantries = list.duplicate(true)
+	if _view and _view.has_method(&"set_gantries"):
+		_view.call(&"set_gantries", _gantries)
+
+
 ## How wide the road of the race is, in metres. A world draws its own road.
 func set_road_width(_metres: float) -> void:
 	pass
@@ -183,6 +195,7 @@ func set_room(free: Rect2, gap: Rect2) -> void:
 
 
 func release() -> void:
+	_gantries = []
 	_drop()
 	world_id = ""
 	_note = ""

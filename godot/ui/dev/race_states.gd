@@ -285,7 +285,7 @@ static func rolling_out(replay: ReplayCore, left_m := 320, waits := false) -> vo
 				"left_number_text": "%.1f" % (left_m / 1000.0) if far else str(left_m),
 				"left_word_text": "km to the start" if far else "m to the start", "waits": waits,
 				"waits_text": "The field waits for you" if waits else null},
-			"flag": null, "lap_text": "Neutral start", "groups": [], "change": null, "news": null,
+			"notice": null, "left_mark": null, "lap_text": "Neutral start", "groups": [], "change": null, "news": null,
 			"standing_number_text": str(int(live.race.rider_count)), "standing_word_text": "riders",
 			"left_text": "5.0 km to go", "left_number_text": "5.0", "left_word_text": "km to go"}, true))
 
@@ -293,8 +293,22 @@ static func rolling_out(replay: ReplayCore, left_m := 320, waits := false) -> vo
 ## The recorded ride of a race just after the flag, which is `age_s` seconds old.
 static func flag_dropped(replay: ReplayCore, age_s := 1.0) -> void:
 	edit_live(replay, func(live: Dictionary) -> void:
-		live.race.merge({"roll_out": null, "flag": {"text": "Racing", "age_s": age_s}, "change": null,
-			"news": null}, true))
+		live.race.merge({"roll_out": null, "notice": {"kind": "flag", "text": "Racing", "age_s": age_s},
+			"change": null, "news": null}, true))
+
+
+## The recorded ride of a race near its finish: `text` is the distance to go,
+## `mark` what the core puts beside it ("" none, "last_kilometre", "finish"), and
+## `notice` what it says across the card, as {kind, text}, or none. The words are
+## those a real core says.
+static func near_the_finish(replay: ReplayCore, text: String, mark := "", notice := {}) -> void:
+	edit_live(replay, func(live: Dictionary) -> void:
+		var told: Variant = null
+		if not notice.is_empty():
+			told = {"kind": notice.kind, "text": notice.text, "age_s": 1.0}
+		live.race.merge({"left_text": text, "left_number_text": text.get_slice(" ", 0),
+			"left_word_text": text.substr(text.find(" ") + 1), "left_mark": mark if mark else null,
+			"notice": told, "change": null, "news": null}, true))
 
 
 ## The saved race with `bots` riders beside him: further ones stand before the

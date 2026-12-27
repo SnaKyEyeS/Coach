@@ -176,6 +176,13 @@ func settings(_time: String) -> Dictionary:
 	}
 
 
+## A race's gantries: larch, reddened by the weather.
+func gantry_style() -> Dictionary:
+	return {"form": "timber", "linear": true,
+		"post": Color("#83492c"), "beam": Color("#83492c"), "board": Color("#3a2418"),
+		"dark": Color("#2a1a12"), "light": Color("#f2e8cc"), "letters": Color("#f2e8cc"), "red": Color("#e0362a")}
+
+
 func mesh(kind: String, variant: int) -> Mesh:
 	var kit: MeshKit
 	var family := int(kind.right(1))

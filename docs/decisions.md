@@ -419,3 +419,23 @@ Append here: date, author, decision, why.
   size the landmark is drawn (`tools/check_movers.gd`, `tools/check_support.gd`, both in the
   worlds' `tools/check.sh`). Flemish Sky's mill stands a little further off, turned from the
   road, and grows larger than life to 2.5 times instead of 3.6.
+- 27.12, owner: a race's finish shows. A banner stands over the road at the finish and another at
+  one kilometre to go, the flamme rouge: gantries in each world's own style. The flamme rouge is
+  a small plain red pennant, about a metre across, hanging under the middle of its gantry, with
+  nothing written on it; the finish has a board that says FINISH and a chequered band. That they
+  are small from afar is accepted. In the last kilometre the distance to go counts down in
+  hundreds of metres, and crossing the line before the last lap says briefly how many are left.
+- 27.12, engineering: the core tells and the rest draws.
+  - The distance to go is rounded up in the last kilometre, so it never says less than is left:
+    hundreds down to 100 m, tens down to 10 m, then metres.
+  - One kind of brief notice on the race's card for the flag, the last kilometre and the laps,
+    ten seconds each, the later replacing the earlier (`notice`, which takes the place of
+    `flag`; no compatibility is kept).
+  - A race shorter than 1.2 km has no flamme rouge: it would stand at the start.
+  - One builder makes the gantries of all worlds (`core/gantry.gd` of the worlds): a mesh each,
+    one draw and about a hundred to three hundred triangles, no shadow. A world gives the
+    colours, timber or steel, and its own paint. On a loop both stand where they are for the
+    whole race. The rocks and plants of a world are checked against them with a renderer, the
+    ground without one (`tools/check_ground.sh`, `tools/check_gantries.gd`).
+  - The road graph marks the three places where they truly are on the course, so on a race of
+    several laps the finish and the flamme rouge come into it in the last lap only.

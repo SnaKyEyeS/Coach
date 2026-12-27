@@ -127,6 +127,16 @@ func ridge_material(layer: int) -> Material:
 	return m
 
 
+## A race's gantries: painted posts in the poster's cream and plum.
+func gantry_style() -> Dictionary:
+	return {"form": "timber", "linear": false,
+		"post": Color("#f1dfae"), "beam": Color("#f1dfae"), "board": Color("#4a3556"),
+		"dark": Color("#4a3556"), "light": Color("#ffeec2"), "letters": Color("#ffeec2"), "red": Color("#d84a34")}
+
+func gantry_material() -> Material:
+	return _material("solid", {"sway": 0.0, "fade_near": 0.0})
+
+
 func rider_material(part: String) -> Material:
 	if part == "shadow":
 		return _material("shadow", {"colour": Color("#3a2c48"), "strength": 0.7})
