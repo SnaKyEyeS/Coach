@@ -112,7 +112,7 @@ farm = lambda s, side, d: {"kind": "farm", "s": s, "side": side, "d": d}
 places = [farm(510, -1, 95), farm(1130, -1, 42), {"kind": "lockhouse", "s": 1725, "side": 1, "d": 23},
           farm(2050, -1, 27), farm(2500, 1, 40), farm(3030, 1, 190), farm(3850, -1, 70), farm(4600, -1, 80),
           farm(5535, 1, 55), farm(1560, 1, 170), farm(370, 1, 260), farm(wood + 500, -1, 60),
-          {"kind": "mill", "s": (r0 + r1) / 2 + 60, "side": -1, "d": 17},
+          {"kind": "mill", "s": (r0 + r1) / 2 + 60, "side": -1, "d": 20.5},
           farm(w + 650, -1, 34), farm(r0 - 500, 1, 30), farm(r1 + 1550, -1, 36), farm(r1 + 350, -1, 32), farm(r1 + 620, 1, 34), farm(r1 + 900, -1, 75), farm(round(L) - 700, -1, 120)]
 text = {
     "comment": "Flemish Sky, written by make_route.py. points: [x east, z south, elevation] m. canal: [s, near bank, width]; "

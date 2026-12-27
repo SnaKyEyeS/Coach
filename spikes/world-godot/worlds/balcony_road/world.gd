@@ -206,8 +206,11 @@ func update(s: float, _canopy: float) -> void:
 		_time = Time.get_ticks_msec() / 1000.0
 		for i in _birds.get_child_count():
 			var bird: Node3D = _birds.get_child(i)
-			var a := _time * (0.09 + 0.02 * i) + i * 2.1
-			bird.position = bird.get_meta("home") + Vector3(cos(a), 0.12 * sin(a * 2.0), sin(a)) * (14.0 + i * 4.0)
+			# Its circle is that of its place among the three of its home, 14 to 22 m
+			# wide: with the flock's count it grew to some 200 m, over the road.
+			var k: int = bird.get_meta("turn")
+			var a := _time * (0.09 + 0.02 * k) + i * 2.1
+			bird.position = bird.get_meta("home") + Vector3(cos(a), 0.12 * sin(a * 2.0), sin(a)) * (14.0 + k * 4.0)
 
 
 func mesh(kind: String, variant: int) -> Mesh:
@@ -331,6 +334,7 @@ func _add_birds(root: Node3D) -> void:
 				bird.free()
 				continue
 			bird.set_meta("home", home)
+			bird.set_meta("turn", i)
 			bird.position = home
 			bird.scale = Vector3.ONE * (3.0 - i * 0.5)
 			_birds.add_child(bird)

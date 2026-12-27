@@ -90,22 +90,26 @@ func _panes(shown: CoreTypes.ShownRoute, core: CoreProxy, race: CoreTypes.RaceSe
 		row.name = "Map"
 	elif picture:
 		row = MapPanes.new(line, MapPanes.picture(picture))
-	_openable(line if row is MapPanes else row)
+	var cover := _cover()
+	if row is StreetMap:
+		(row as StreetMap).openable(cover)
+	else:
+		(line if row is MapPanes else row).add_child(cover)
 	row.custom_minimum_size.y = PANES
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.size_flags_stretch_ratio = 2.0
 	return row
 
 
-## Lays over the map a button that opens it large.
-func _openable(map: Control) -> void:
+## A button that lies over a map and opens it large.
+func _cover() -> Button:
 	var cover := UI.button("", "Cover", func() -> void: map_wanted.emit(), 0)
 	cover.name = "Open map"
 	cover.set_meta("focus_key", "map")
 	cover.tooltip_text = "Open the map large"
 	cover.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
-	map.add_child(cover)
+	return cover
 
 
 func _figures(figures: Array) -> Control:

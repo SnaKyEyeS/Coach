@@ -228,8 +228,9 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 		"choose_route":
 			_choose_route(arguments.world_id, str(arguments.route_id))
 		"open_route_map":
+			var view: Variant = arguments.get("view")
 			set_area("route_map", {"map": _mapped_route(str(arguments.route_id), int(arguments.width_px),
-				int(arguments.height_px))})
+				int(arguments.height_px), view if view != null else {})})
 		"close_route_map":
 			set_area("route_map", {"map": null})
 		"delete_course":
@@ -553,8 +554,10 @@ func _shown_route() -> Variant:
 	return null
 
 
-## One of the imported routes in a picture of this size, without tiles.
-func _mapped_route(id: String, width: int, height: int) -> Variant:
+## One of the imported routes in a picture of this size, without tiles: all of it,
+## or the `look` that is asked for, as the core answers it. Its units are those of
+## the preview's line, to the east and to the south.
+func _mapped_route(id: String, width: int, height: int, look := {}) -> Variant:
 	for route: Dictionary in _routes()[0].routes:
 		if route.id != id or route.preview == null or route.preview.track == null:
 			continue
@@ -562,19 +565,39 @@ func _mapped_route(id: String, width: int, height: int) -> Variant:
 		var bounds := Rect2(Vector2(seen.map[0][0], -seen.map[0][1]), Vector2.ZERO)
 		for point: Array in seen.map:
 			bounds = bounds.expand(Vector2(point[0], -point[1]))
-		var scale_to := 0.86 * minf(width / maxf(bounds.size.x, 1.0), height / maxf(bounds.size.y, 1.0))
+		var whole_scale := maxf(bounds.size.x / width, bounds.size.y / height) / 0.86
+		var closest := whole_scale / 8.0
+		var around := bounds.grow(0.2 * maxf(bounds.size.x, bounds.size.y))
 		var size := Vector2(width, height)
+		var middle_x: float = bounds.get_center().x
+		var middle_y: float = bounds.get_center().y
+		var scale := whole_scale
+		if not look.is_empty():
+			var of: Dictionary = look.of
+			middle_x = clampf(of.east + (look.x - 0.5) * of.width_px * of.scale, around.position.x, around.end.x)
+			middle_y = clampf(of.south + (look.y - 0.5) * of.height_px * of.scale, around.position.y, around.end.y)
+			scale = clampf(of.scale / look.zoom, closest, whole_scale)
 		var spot := func(x: float, y: float) -> Vector2:
-			return (size / 2.0 + (Vector2(x, -y) - bounds.get_center()) * scale_to) / size
+			return (Vector2(x, y) - Vector2(middle_x, middle_y)) / (size * scale) + Vector2(0.5, 0.5)
+		var from: Vector2 = spot.call(around.position.x, around.position.y)
+		var to: Vector2 = spot.call(around.end.x, around.end.y)
+		var home: Vector2 = spot.call(bounds.get_center().x, bounds.get_center().y)
+		var is_whole := is_equal_approx(scale, whole_scale) and home.is_equal_approx(Vector2(0.5, 0.5))
 		return {"route_id": id, "name": route.name, "width_px": width, "height_px": height,
+			"view": {"east": middle_x, "south": middle_y, "scale": scale, "width_px": width, "height_px": height},
+			"asked": null if look.is_empty() else look.duplicate(true),
+			"reach": {"closer": scale / closest, "wider": scale / whole_scale, "left": from.x, "top": from.y,
+				"right": to.x, "bottom": to.y, "home_left": home.x, "home_top": home.y},
+			"is_whole": is_whole,
 			"line": seen.map.map(func(p: Array) -> Array:
-				var at: Vector2 = spot.call(p[0], p[1])
+				var at: Vector2 = spot.call(p[0], -p[1])
 				return [at.x, at.y]),
 			"landmarks": seen.landmarks.map(func(one: Dictionary) -> Dictionary:
-				var at: Vector2 = spot.call(one.x, one.y)
+				var at: Vector2 = spot.call(one.x, -one.y)
 				return {"name": one.name, "left": at.x, "top": at.y}),
-			"tiles": [], "scale_share": 2000.0 * scale_to / width, "scale_text": "2 km", "is_loading": false,
-			"attribution_text": "© OpenStreetMap contributors", "report_url": null, "problem_text": null}
+			"tiles": [], "under": [], "scale_share": 2000.0 / (scale * width), "scale_text": "2 km",
+			"is_loading": false, "attribution_text": "© OpenStreetMap contributors", "report_url": null,
+			"problem_text": null}
 	return null
 
 

@@ -36,6 +36,9 @@ minutes on vsync; prefix any of them with `ENGINE="--gpu-index 0 --disable-vsync
     python3 -I tools/contract_test.py GODOT_BINARY [world]        # the app's side, over UDP
     tools/embed-test/run.sh GODOT_BINARY                          # the world inside a host project
     python3 -I tools/relative_paths.py --check                    # no res:// paths
+    godot --headless --path . -s tools/check_support.gd -- NAME   # the road is carried
+    godot --headless --path . -s tools/check_movers.gd -- NAME    # nothing turns or moves over it
+    tools/check_ground.sh NAME                                    # nothing in the rider's or camera's way
     godot --headless --path . -s tools/make_world_json.gd         # after a change to a route
     godot --headless --path . -s tools/make_maps.gd -- NAME       # likewise, or to how it looks
     godot --headless --path . -s tools/check_camera.gd -- NAME    # camera jerks over the whole route
@@ -103,6 +106,12 @@ return your own material from `rider_shadow()`: a shader that includes
 `shadow_strength`, `shadow_amount` and the road position `shadow_at`: dither, strokes, a pattern);
 `shadow_wobble` in metres breaks the edge. `shadow_amount(s)` returns 0 where the rider is in shade
 already (under a cliff, in a tunnel) and the shadow should not show.
+
+**Moving parts.** No landmark's moving part comes within 1.5 m of the road's edge in plan, at any
+size it is drawn. A part that turns is a node with the meta `"turns"` (its axis, in its own
+frame), which `tools/check_movers.gd` sweeps over a full turn; what `update()` moves is seen
+without being named. Every world carries its road (`tools/check_support.gd`, which also reads
+what `extras()` builds: a bridge's deck).
 
 **Transitions.** Banks and canopy change over 70 m. In scatter rules use
 `route.scenery_mixed(s, rng.randf())` instead of `route.scenery(s)`, and `route.weighted(s, table,

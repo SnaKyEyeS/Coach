@@ -113,6 +113,9 @@ real data directory or real devices.
 In the demo the coach is the real Claude Code of whoever runs it, on his subscription, if
 it is signed in. Tests use a stand-in.
 
+The app as installed, without a clone, is the flake's package (`install.md`,
+`packaging/nix/`). Its launcher and `./coach` share `packaging/launch.sh`.
+
 ## The gate
 
 ```sh
@@ -129,6 +132,10 @@ builds have crashed a development laptop. A first run takes long.
 GitHub runs it in the same dev shell, on Linux and on a Mac, for every pull request into
 `develop` and every push to it, and on any branch when asked by hand (Actions, "Run
 workflow"): 20 to 40 minutes. The repository is public, so the runs cost nothing.
+
+A second job builds the Linux package (`nix build .#default`, `packaging/nix/`) for the
+same pull requests and pushes. It is not the gate, and the rule on `develop` does not ask
+for it; a red run is read before a merge.
 
 Every push to `develop` also publishes the Mac package (`packaging/macos/`) on GitHub, as
 the prerelease `rolling`. A pull request that touches the packaging, `flake.nix` or

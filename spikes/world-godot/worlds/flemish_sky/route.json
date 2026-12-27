@@ -253,7 +253,7 @@
     {"kind": "farm", "s": 1560, "side": 1, "d": 170},
     {"kind": "farm", "s": 370, "side": 1, "d": 260},
     {"kind": "farm", "s": 8760, "side": -1, "d": 60},
-    {"kind": "mill", "s": 11555.0, "side": -1, "d": 17},
+    {"kind": "mill", "s": 11555.0, "side": -1, "d": 20.5},
     {"kind": "farm", "s": 8910, "side": -1, "d": 34},
     {"kind": "farm", "s": 10350, "side": 1, "d": 30},
     {"kind": "farm", "s": 13690, "side": -1, "d": 36},

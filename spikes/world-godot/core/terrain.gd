@@ -285,6 +285,8 @@ func _road(parent: Node3D) -> void:
 				var a := r * w + k
 				idx.append_array([a, a + w, a + w + 1, a, a + w + 1, a + 1])
 		_instance(parent, _mesh(v, nor, col, uv, idx, tan), roads[kinds[kind]])
+		# What tools/check_support.gd must not take for ground under the road.
+		parent.get_child(-1).set_meta("road", true)
 		s = end
 
 
