@@ -371,6 +371,11 @@ def worlds():
             "quality": "medium", "problems": [], "worlds": found}
 
 
+def drop(date, takes):
+    """Whether a day of the calendar takes a session that is dragged, and what it says."""
+    return {"takes_drop": takes, "drop_text": f"To {date:%a} {date.day}" if takes else None}
+
+
 def core_words(data):
     """The sentences the core writes itself."""
     states = data["states"]
@@ -384,6 +389,9 @@ def core_words(data):
                 one["status_text"] = status_words[one["status"]]
                 one["actions"] = (["open_ride"] if one["ride"] else ["restore"] if one["status"] == "skipped"
                                   else ["ride", "move", "skip"])
+                one["drag"] = ({"note_text": "moves the day only, not the plan"}
+                               if "move" in one["actions"] else None)
+            day.update(drop(dt.date.fromisoformat(day["date"]), day["date"] >= calendar_state["today"]))
     today = dt.date.fromisoformat(calendar_state["today"])
     calendar_state.update({"month": f"{today:%B %Y}", "month_before": "2026-11-01", "month_after": "2027-01-01",
                            "days_to_come": [{"date": str(today + dt.timedelta(days=i)),
@@ -1077,7 +1085,8 @@ def week_strip(data, today, layout, cards_by_date, totals):
         days.append({"label": label, "is_today": is_today, "title_text": title, "facts_text": facts,
                      "calendar_day": {"date": day.isoformat(), "label": str(day.day), "cards": cards,
                                       "empty_text": empty, "date_text": str(day.day), "is_in_month": True,
-                                      "is_past": day.isoformat() < today, "is_today": is_today}})
+                                      "is_past": day.isoformat() < today, "is_today": is_today,
+                                      **drop(day, day.isoformat() >= today)}})
     return {"totals_text": totals, "days": days}
 
 

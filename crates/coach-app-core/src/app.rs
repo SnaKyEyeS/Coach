@@ -22,7 +22,7 @@ use std::time::Duration;
 use coach_core::ftp_test::FtpProtocol;
 use coach_core::metrics::PowerZones;
 use coach_core::model::settings::FTP_TEST;
-use coach_core::model::{PlannedSession, Profile};
+use coach_core::model::{PlannedSession, Profile, Reversal};
 use coach_core::workout::Workout;
 use coach_devices::control::ControlSettings;
 use coach_devices::hub::{Debts, DeviceHub, HubOptions};
@@ -159,6 +159,8 @@ pub(crate) struct Core {
     pub(crate) looks: Mutex<Looks>,
     pub(crate) prepared: Mutex<prepare::Prepared>,
     pub(crate) ride: Mutex<Option<ride::Current>>,
+    /// The last move of a session: the number its undo names, and how to take it back.
+    pub(crate) moved: Mutex<Option<(u32, Vec<Reversal>)>>,
     /// Held by whoever commands the trainer: a ride, or the release at launch.
     pub(crate) trainer: Arc<tokio::sync::Mutex<()>>,
     pub(crate) search: Mutex<Option<tokio::task::AbortHandle>>,
@@ -278,7 +280,7 @@ impl Core {
     /// The ride that is on, or waits to be carried on, is another: what may be done to a
     /// plan is told again, though nothing was stored.
     pub(crate) fn ride_in_hand_changed(&self) {
-        lock(&self.touched).insert(coach_store::Area::Proposals);
+        lock(&self.touched).extend([coach_store::Area::Proposals, coach_store::Area::Calendar]);
         self.enqueue(Box::new(|_| Box::new(|| {})));
     }
 
@@ -525,6 +527,7 @@ impl App {
             looks: Mutex::default(),
             prepared: Mutex::default(),
             ride: Mutex::default(),
+            moved: Mutex::default(),
             trainer: Arc::default(),
             search: Mutex::default(),
             previews: Mutex::default(),

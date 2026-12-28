@@ -916,3 +916,122 @@ async fn a_goal_that_has_passed_reads_so_and_stands_in_nobody_s_way() {
     assert!(goal.starts_with("New day, was "), "{goal}");
     bench.app.close().await;
 }
+
+/// The weekdays of a week of the opened plan that take a session.
+fn takes(opened: &Value, week: usize) -> Vec<String> {
+    let days = opened["weeks"][week]["drop_days"]
+        .as_array()
+        .unwrap()
+        .iter();
+    days.map(|day| day.as_str().unwrap().to_owned()).collect()
+}
+
+fn calendar_day(bench: &Bench, date: Date) -> Value {
+    let weeks = area(bench, "calendar")["weeks"].clone();
+    let days = weeks.as_array().unwrap().iter();
+    days.flat_map(|week| week["days"].as_array().unwrap())
+        .find(|day| day["date"] == json!(date))
+        .unwrap()
+        .clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_can_be_dragged_and_where_to_is_told() {
+    let (bench, plan) = with_short().await;
+    let opened = open(&bench, plan).await;
+    for week in 0..3 {
+        assert_eq!(takes(&opened, week).len(), 7, "not followed: any day");
+    }
+    let tuesday = &opened["week"]["days"][1];
+    assert_eq!(tuesday["holds_text"], "Tuesday will hold both");
+    assert_eq!(opened["week"]["days"][0]["holds_text"], Value::Null);
+    assert_eq!(tuesday["sessions"][0]["is_draggable"], true);
+
+    follow(&bench, plan, THIS_MONDAY).await;
+    let opened = open(&bench, plan).await;
+    // Today is Tuesday: the Monday of this week is over.
+    let from_today = [
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    ];
+    assert_eq!(takes(&opened, 0), from_today);
+    assert_eq!(takes(&opened, 2).len(), 7, "the last week");
+    assert_eq!(opened["weeks"][1]["hold_text"], "Hold to open week 2");
+    assert_eq!(
+        opened["move_days"][3]["bar_text"],
+        "drop to move to its Thursday"
+    );
+    assert_eq!(calendar_day(&bench, THIS_MONDAY)["drop_text"], Value::Null);
+    assert_eq!(calendar_day(&bench, TODAY)["drop_text"], "To Tue 22");
+    let card = &calendar_day(&bench, TODAY)["cards"][0];
+    assert_eq!(
+        card["drag"]["note_text"],
+        "moves the day only, not the plan"
+    );
+
+    mark_done(&bench, entries(&bench)[0].id).await;
+    let opened = open(&bench, plan).await;
+    assert_eq!(
+        opened["week"]["days"][1]["sessions"][0]["is_draggable"],
+        false
+    );
+    assert_eq!(calendar_day(&bench, TODAY)["cards"][0]["drag"], Value::Null);
+    bench.app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_is_undone_exactly() {
+    let (bench, plan) = with_short().await;
+    follow(&bench, plan, THIS_MONDAY).await;
+    let [_, second, _] = sessions(&bench, plan).try_into().unwrap();
+    // Moved on the calendar and skipped: what moving it back by hand would not restore.
+    let entry = entries(&bench)[1].id;
+    done(
+        &bench,
+        json!({"move_session": {"id": entry, "to": "2026-12-31"}}),
+    )
+    .await;
+    done(&bench, json!({"skip_session": {"id": entry}})).await;
+    let state = || {
+        let entries: Vec<_> = entries(&bench)
+            .into_iter()
+            .map(|e| (e.id, e.data))
+            .collect();
+        let sessions: Vec<_> = sessions(&bench, plan).into_iter().map(|s| s.data).collect();
+        (entries, sessions)
+    };
+    let before = state();
+    open(&bench, plan).await;
+
+    let to = |week: u16, day: &str| json!({"move_plan_session": {"id": second.id, "week": week, "weekday": day}});
+    // To where it is: nothing to undo.
+    assert!(matches!(
+        send(&bench, &to(2, "tuesday")).await,
+        Ok(Answer::Done)
+    ));
+    let Ok(Answer::Moved(moved)) = send(&bench, &to(3, "friday")).await else {
+        panic!("no answer of the move");
+    };
+    assert_eq!(moved.text, "Moved to Friday, week 3");
+    assert_eq!(moved.id, second.id.to_string());
+    assert_ne!(state(), before);
+    let undo = serde_json::to_value(&moved.undo).unwrap()["command"].clone();
+    done(&bench, undo.clone()).await;
+    assert_eq!(state(), before);
+    refused(&bench, undo, "no longer").await;
+
+    // A move on the calendar, and what has changed since it.
+    let on = json!({"move_session": {"id": entry, "to": "2027-01-02"}});
+    let Ok(Answer::Moved(moved)) = send(&bench, &on).await else {
+        panic!("no answer of the move");
+    };
+    assert_eq!(moved.text, "Moved to Sat 2 Jan");
+    done(&bench, json!({"restore_session": {"id": entry}})).await;
+    let undo = serde_json::to_value(&moved.undo).unwrap()["command"].clone();
+    refused(&bench, undo, "since").await;
+    bench.app.close().await;
+}
