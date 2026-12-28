@@ -152,7 +152,7 @@ impl Validate for Plan {
                 report.ensure(from_week >= 1, "from_week", "weeks count from 1");
             }
             Standing::Stopped { after_week } => {
-                report.ensure(after_week >= 1, "after_week", "weeks count from 1");
+                report.within("after_week", after_week.into(), 1.0, MOST_WEEKS.into());
             }
         });
     }

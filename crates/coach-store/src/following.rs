@@ -7,12 +7,13 @@
 //! done on the calendar (a session moved, skipped, removed, ridden) changes the calendar
 //! only.
 //!
-//! - An entry *belongs to the present following* if it was first put on a day from the
-//!   Monday of the following on. What was ridden before is history and is left alone.
+//! - An entry *belongs to the present following* if it was first put on the day on which
+//!   this following places its session ([`is_of_following`]). What was ridden before is
+//!   history and is left alone.
 //! - An entry that is done is never changed or taken off. A session of a followed plan
 //!   whose entry is done has been *ridden*: it is not moved, changed or taken out.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use coach_core::model::{
     Follow, Id, LibraryWorkout, Plan, PlanFile, PlanSession, PlannedSession, Record, SessionStatus,
@@ -24,8 +25,18 @@ use jiff::civil::Date;
 use crate::{Error, Reader, Writer};
 
 /// The day an entry of the calendar was first put on.
-pub(crate) fn planned_for(session: &PlannedSession) -> Date {
+fn planned_for(session: &PlannedSession) -> Date {
     session.moved_from.unwrap_or(session.date)
+}
+
+/// Whether an entry of the calendar is of the present following of its plan: the plan is
+/// followed, and the entry was first put on the day on which the following places
+/// `session`, the one it stands for.
+fn is_of_following(standing: Standing, session: &PlanSession, entry: &PlannedSession) -> bool {
+    let Standing::Followed { starts, from_week } = standing else {
+        return false;
+    };
+    date_of(starts, from_week, session.week, session.day) == Some(planned_for(entry))
 }
 
 fn is_done(row: &Record<PlannedSession>) -> bool {
@@ -60,13 +71,42 @@ impl Reader<'_> {
         let Some(plan) = self.find(session.data.plan)? else {
             return Ok(false);
         };
-        let Standing::Followed { starts, .. } = plan.data.standing else {
-            return Ok(false);
-        };
         let rows = self.rows_of_slot(id)?;
-        Ok(rows
-            .iter()
-            .any(|row| planned_for(&row.data) >= starts && is_done(row)))
+        Ok(rows.iter().any(|row| {
+            is_done(row) && is_of_following(plan.data.standing, &session.data, &row.data)
+        }))
+    }
+
+    /// The entry of the calendar that stands for each session of a plan: of a followed one
+    /// that of the present following, of another what was ridden, the later of two.
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn entries_by_session(
+        &self,
+        id: Id<Plan>,
+    ) -> Result<BTreeMap<Id<PlanSession>, Record<PlannedSession>>, Error> {
+        let standing = self.get(id)?.data.standing;
+        let sessions = self.sessions_by_id(id)?;
+        let is_followed = matches!(standing, Standing::Followed { .. });
+        Ok(self
+            .sessions_of(id)?
+            .into_iter()
+            .filter_map(|row| {
+                let slot = row.data.slot?;
+                let session = sessions.get(&slot)?;
+                (!is_followed || is_of_following(standing, session, &row.data))
+                    .then_some((slot, row))
+            })
+            .collect())
+    }
+
+    fn sessions_by_id(
+        &self,
+        plan: Id<Plan>,
+    ) -> Result<BTreeMap<Id<PlanSession>, PlanSession>, Error> {
+        let sessions = self.plan_sessions_of(plan)?;
+        Ok(sessions.into_iter().map(|s| (s.id, s.data)).collect())
     }
 }
 
@@ -119,15 +159,10 @@ impl Writer<'_> {
         // The plan first: its checks say whether `starts` will do.
         let standing = Standing::Followed { starts, from_week };
         let plan = self.replace(id, Plan { standing, ..plan }, None)?;
-        let there: BTreeSet<Id<PlanSession>> = self
-            .sessions_of(id)?
-            .into_iter()
-            .filter(|row| planned_for(&row.data) >= starts)
-            .filter_map(|row| row.data.slot)
-            .collect();
+        let there = self.entries_by_session(id)?;
         let sessions = self.plan_sessions_of(id)?;
         for (date, slot) in place(&sessions, starts, from_week, not_before) {
-            if !there.contains(&slot.id) {
+            if !there.contains_key(&slot.id) {
                 self.create(slot.source, slot.data.planned_on(date, Some(slot.id)))?;
             }
         }
@@ -156,11 +191,11 @@ impl Writer<'_> {
     /// [`Error`].
     pub fn stop(&mut self, id: Id<Plan>) -> Result<Record<Plan>, Error> {
         let plan = self.get(id)?.data;
-        let Standing::Followed { starts, .. } = plan.standing else {
+        if !matches!(plan.standing, Standing::Followed { .. }) {
             return Err(refused("plan", "standing", "is not followed"));
-        };
+        }
         let rows = self.sessions_of(id)?;
-        let after_week = self.last_ridden_week(&rows, starts)?;
+        let after_week = self.last_ridden_week(&rows, plan.standing)?;
         for row in rows.iter().filter(|row| !is_done(row)) {
             self.remove(row.id)?;
         }
@@ -175,13 +210,14 @@ impl Writer<'_> {
     fn last_ridden_week(
         &self,
         rows: &[Record<PlannedSession>],
-        starts: Date,
+        standing: Standing,
     ) -> Result<Option<u16>, Error> {
         let mut ridden = Vec::new();
         for row in rows.iter().filter(|row| is_done(row)) {
             if let Some(slot) = row.data.slot {
-                let week = self.get(slot)?.data.week;
-                ridden.push((planned_for(&row.data) >= starts, row.data.date, week));
+                let session = self.get(slot)?.data;
+                let is_present = is_of_following(standing, &session, &row.data);
+                ridden.push((is_present, row.data.date, session.week));
             }
         }
         let present = ridden.iter().filter(|(is_present, ..)| *is_present);
@@ -257,12 +293,14 @@ impl Writer<'_> {
         record: &Record<PlanSession>,
     ) -> Result<(), Error> {
         let session = &record.data;
-        let Standing::Followed { starts, from_week } = self.get(session.plan)?.data.standing else {
+        let standing = self.get(session.plan)?.data.standing;
+        let Standing::Followed { starts, from_week } = standing else {
             return Ok(());
         };
         let is_moved = old.is_none_or(|old| (old.week, old.day) != (session.week, session.day));
         let mut rows = self.rows_of_slot(record.id)?;
-        rows.retain(|row| planned_for(&row.data) >= starts);
+        // The entries were put where the session was.
+        rows.retain(|row| is_of_following(standing, old.unwrap_or(session), &row.data));
         if rows.iter().any(is_done) {
             return Ok(());
         }
@@ -294,13 +332,10 @@ impl Writer<'_> {
     /// Before a session of a plan is deleted: what of the present following is not done
     /// leaves the calendar, the rest stays without naming it.
     pub(crate) fn release_plan_session(&mut self, id: Id<PlanSession>) -> Result<(), Error> {
-        let plan = self.get(id)?.data.plan;
-        let starts = match self.get(plan)?.data.standing {
-            Standing::Followed { starts, .. } => Some(starts),
-            Standing::NotFollowed | Standing::Stopped { .. } => None,
-        };
+        let session = self.get(id)?.data;
+        let standing = self.get(session.plan)?.data.standing;
         for row in self.rows_of_slot(id)? {
-            let is_present = starts.is_some_and(|starts| planned_for(&row.data) >= starts);
+            let is_present = is_of_following(standing, &session, &row.data);
             if is_present && !is_done(&row) {
                 self.remove(row.id)?;
             } else {

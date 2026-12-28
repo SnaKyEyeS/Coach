@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """What tools/bench_high.sh runs. Each world is held at its dearest place (found
-once, at "full") for every level and size, so that the levels compare. Beside
+once, at "medium") for every level and size, so that the levels compare. Beside
 each figure: the load, the CPU and GPU clocks while it was taken, and whether
 they make it valid. Exit code 1 if any figure is missing or invalid."""
 import argparse
@@ -22,7 +22,7 @@ OUT_DIR = pathlib.Path(os.environ.get("COACH_BENCH_DIR") or REPO / ".plans" / "w
 
 # name: (renderer, quality, extra harness flags)
 LEVELS = {
-    "full": ("mobile", "full", []),
+    "medium": ("mobile", "medium", []),
     "high": ("mobile", "high", []),
     "contact": ("mobile", "high", ["--contact"]),
     "glow": ("mobile", "high", ["--glow-more"]),
@@ -168,7 +168,7 @@ def main():
     now = datetime.datetime.now()
     out = pathlib.Path(args.out).resolve() if args.out else OUT_DIR / f"high-{now:%Y-%m-%d-%H%M}.md"
     head = [f"# Levels on the NVIDIA card, {now:%Y-%m-%d %H:%M}", "",
-            f"Held at each world's dearest place at \"full\" (and a capture point with --places 2), {args.seconds} s, "
+            f"Held at each world's dearest place at \"medium\" (and a capture point with --places 2), {args.seconds} s, "
             f"40 km/h, vsync off, off-screen. Budget: p95 {P95_BUDGET_MS:g} ms. A row counts only if `valid` is yes: "
             f"GPU at least {MIN_GPU_MHZ} MHz, CPU at least {MIN_CPU_MHZ} MHz, load at most {MAX_LOAD:g}, no other engine.",
             "", "| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
@@ -200,10 +200,10 @@ def main():
         try:
             for world in worlds:
                 # Finds the dearest place; its own figure is not kept.
-                found, _ = run(socket, world, "full", "2560x1440", args.seconds,
+                found, _ = run(socket, world, "medium", "2560x1440", args.seconds,
                                ["--worst", str(scratch / "worst.json")])
                 if not found:
-                    row(world, "full", "2560x1440", None, {"valid": "INVALID: no worst place"})
+                    row(world, "medium", "2560x1440", None, {"valid": "INVALID: no worst place"})
                     continue
                 places = [found["at_m"]]
                 if args.places == 2:

@@ -2,7 +2,7 @@ extends Node
 ## The stand-alone harness around WorldView: rides it from the command line,
 ## from UDP or from a file, and takes the captures and measurements.
 ##
-## Options after `--`: --world NAME, --route FILE, --quality igpu, --speed
+## Options after `--`: --world NAME, --route FILE, --quality low, --speed
 ## M_PER_S, --from METRES, --loop, --log, --udp PORT, --report-to PORT (events
 ## to the sender; see README), --speed-file PATH, --free x,y,w,h, --gap x,y,w,h,
 ## --hud (draw the tiles), --clock MINUTES, --clock-rate MINUTES_PER_SECOND,
@@ -63,7 +63,7 @@ func _load(id: String) -> void:
 	if opts.has("gap"):
 		view.set_gap(_local(RideCamera.rect(opts.gap, RideCamera.GAP)))
 	view.set_clock(float(opts.get("clock", "0")))
-	await view.prepare(id, opts.get("route", ""), opts.get("quality", "full"), float(opts.get("from", "0")))
+	await view.prepare(id, opts.get("route", ""), opts.get("quality", "medium"), float(opts.get("from", "0")))
 	_progress.hide()
 	if not view.route:
 		return

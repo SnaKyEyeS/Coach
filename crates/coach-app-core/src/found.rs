@@ -177,8 +177,7 @@ fn found(file: &RouteFile, is_new: bool) -> FoundRoute {
 /// The folder that is chosen; none if it is empty.
 fn chosen(core: &Core) -> Option<String> {
     let folder = core.states.settings.latest().get(&ROUTES_FOLDER)?;
-    let folder = folder.trim();
-    (!folder.is_empty()).then(|| folder.to_owned())
+    (!folder.is_empty()).then_some(folder)
 }
 
 /// Shows what waits for the rider's word.

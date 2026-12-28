@@ -47,27 +47,80 @@ impl Layout {
         Self { first, weeks }
     }
 
-    /// Puts phases by their days into weeks, which do not overlap: a week that two phases
-    /// shared is the earlier one's.
-    fn phases(&mut self, phases: &mut [Value]) {
-        let Some(first) = self.first else {
+    /// Puts the phases of a plan by their days into its weeks: in the order of their days,
+    /// none sharing a week and none past the plan's last.
+    fn phases(self, plan: &mut Value) {
+        let phases = plan.get_mut("phases").and_then(Value::as_array_mut);
+        let (Some(first), Some(phases)) = (self.first, phases) else {
             return;
         };
-        let mut before = 0;
-        for phase in phases {
-            let (Some(start), Some(end)) = (date(phase, "start"), date(phase, "end")) else {
+        let mut dated = Vec::new();
+        let mut undated = Vec::new();
+        for phase in std::mem::take(phases) {
+            match (date(&phase, "start"), date(&phase, "end")) {
+                (Some(start), Some(end)) => dated.push((start, end, phase)),
+                _ => undated.push(phase),
+            }
+        }
+        dated.sort_by_key(|&(start, end, _)| (start, end));
+
+        // Forwards: a week that two phases share is the earlier one's, unless the later has
+        // no other: then the earlier ends a week sooner.
+        let mut placed: Vec<(i64, i64, Value)> = Vec::new();
+        for (start, end, phase) in dated {
+            let start = week(first, start);
+            let end = week(first, end).max(start);
+            let (mut from, mut to) = (start, end);
+            if let Some((before_from, before_to, _)) = placed.last_mut()
+                && *before_to >= start
+            {
+                if end <= *before_to && start > *before_from {
+                    *before_to = start - 1;
+                } else {
+                    from = *before_to + 1;
+                    to = end.max(from);
+                }
+            }
+            placed.push((from, to, phase));
+        }
+
+        // Backwards: what was pushed past the plan's last week makes those before it end
+        // sooner. One that is left without a week is told with the one after it.
+        let mut last_free = self.weeks;
+        let mut kept: Vec<Value> = Vec::new();
+        for (from, to, mut phase) in placed.into_iter().rev() {
+            let to = to.min(last_free);
+            if to < 1 {
+                if let Some(after) = kept.last_mut() {
+                    join(&phase, after);
+                }
                 continue;
-            };
-            let from = week(first, start).max(before + 1);
-            let to = week(first, end).max(from);
-            before = to;
-            self.weeks = self.weeks.max(to);
+            }
+            let from = from.min(to);
+            last_free = from - 1;
             if let Some(phase) = phase.as_object_mut() {
                 phase.remove("start");
                 phase.remove("end");
                 phase.insert("first_week".to_owned(), json!(from));
                 phase.insert("last_week".to_owned(), json!(to));
             }
+            kept.push(phase);
+        }
+        kept.reverse();
+        phases.extend(kept);
+        phases.extend(undated);
+    }
+}
+
+/// Puts the name and the notes of a phase in front of those of the one after it, as far as
+/// a name and a note may be long.
+fn join(earlier: &Value, later: &mut Value) {
+    for (field, between, longest) in [("name", ", ", 200), ("notes", "\n\n", 20_000)] {
+        let texts = [earlier, later].map(|phase| phase.get(field).and_then(Value::as_str));
+        let texts: Vec<&str> = texts.into_iter().flatten().collect();
+        if !texts.is_empty() {
+            let joined: String = texts.join(between).chars().take(longest).collect();
+            later[field] = json!(joined);
         }
     }
 }
@@ -106,11 +159,6 @@ fn goal_day(plan: &Value) -> Option<Date> {
 fn phases_of(plan: &Value) -> &[Value] {
     let phases = plan.get("phases").and_then(Value::as_array);
     phases.map_or(&[], Vec::as_slice)
-}
-
-fn phases_mut(plan: &mut Value) -> &mut [Value] {
-    let phases = plan.get_mut("phases").and_then(Value::as_array_mut);
-    phases.map_or(&mut [], Vec::as_mut_slice)
 }
 
 /// A row of a table, as far as this needs it.
@@ -163,8 +211,8 @@ pub(super) fn run(connection: &Connection, today: Date, now_ms: i64) -> Result<(
             .filter_map(|row| planned_for(&row.data))
             .collect();
         let mut data = plan.data;
-        let mut layout = Layout::of(&days, phases_of(&data), goal_day(&data));
-        layout.phases(phases_mut(&mut data));
+        let layout = Layout::of(&days, phases_of(&data), goal_day(&data));
+        layout.phases(&mut data);
         let is_to_come = sessions.iter().any(|row| {
             let status = row.data.get("status").and_then(Value::as_str);
             status.is_none_or(|status| status == "planned")
@@ -356,7 +404,7 @@ fn convert(change: &mut Value, layouts: &BTreeMap<String, Layout>, follow_from: 
                 weeks: weeks.max(reaches.unwrap_or(1)),
             };
         }
-        layout.phases(phases_mut(plan));
+        layout.phases(plan);
         if let Some(object) = plan.as_object_mut() {
             object.remove("is_archived");
             object.insert("weeks".to_owned(), json!(layout.weeks));
@@ -373,8 +421,8 @@ fn convert_file(file: &mut Value, follow_from: Option<Date>) -> Option<Date> {
         .flatten()
         .filter_map(|session| date(session, "date"))
         .collect();
-    let mut layout = Layout::of(&days, phases_of(file), goal_day(file));
-    layout.phases(phases_mut(file));
+    let layout = Layout::of(&days, phases_of(file), goal_day(file));
+    layout.phases(file);
     if let Some(sessions) = file.get_mut("sessions").and_then(Value::as_array_mut)
         && let Some(first) = layout.first
     {

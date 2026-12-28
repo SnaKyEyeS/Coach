@@ -2,13 +2,14 @@
 
 mod lines;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use coach_core::model::settings::COACH_FREEDOM;
 use coach_core::model::{
     Change, Decision, Draft, EntityLink, Id, LibraryWorkout, Plan, PlanDay, PlanSession,
     PlannedSession, Profile, ProfileEntry, ProfileField, ProfileValue, Proposal, ProposalStatus,
-    Record, Reversal, Source, monday_of,
+    Record, Reversal, SessionStatus, Source, Standing, monday_of,
 };
 use coach_core::units::Watts;
 use coach_store::{Entity, Reader, Writer};
@@ -19,7 +20,9 @@ use crate::app::{App, Core, Rider};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plan::{going, leaves_intervals_text};
 use crate::reply::{Reply, Watch};
+use crate::ride::{in_hand, would_touch, write_sparing};
 use crate::rider::{ZoneRange, power_zone_ranges};
 use crate::sync;
 use crate::view::format::day;
@@ -242,15 +245,39 @@ pub struct TargetExample {
     pub then_text: String,
 }
 
-pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<ProposalsState> {
+/// Why an answer cannot be given now, or an undoing done, by proposal: a ride is on
+/// whose session it [would touch](would_touch).
+pub(crate) type Held = BTreeMap<Id<Proposal>, &'static str>;
+
+/// The proposals that are held back by the ride that is in hand.
+pub(crate) fn held_back(core: &Core) -> Result<Held> {
+    if in_hand(core).is_empty() {
+        return Ok(Held::new());
+    }
+    Ok(core.store.rehearse(|writer| {
+        let mut held = Held::new();
+        for record in writer.all::<Proposal>()? {
+            let id = record.id;
+            let why = match record.data.status {
+                ProposalStatus::Pending => would_touch(core, writer, |w| w.accept(id, ""))?,
+                ProposalStatus::Accepted => would_touch(core, writer, |w| w.undo(id))?,
+                ProposalStatus::Declined | ProposalStatus::Expired => None,
+            };
+            held.extend(why.map(|why| (id, why)));
+        }
+        Ok(held)
+    })?)
+}
+
+pub(crate) fn load(core: &Core, reader: &Reader<'_>, held: &Held) -> Result<ProposalsState> {
     let rider = core.rider(reader)?;
     let all = reader.all::<Proposal>()?;
     let card = |record: &Record<Proposal>| {
-        let mut card = card(core, record, &rider, reader);
+        let mut card = card(core, record, &rider, reader, held.get(&record.id).copied());
         if record.data.status == ProposalStatus::Pending {
             card.warnings
                 .extend(replaced_by(record, &all).filter_map(|earlier| {
-                    let said = self::card(core, earlier, &rider, reader).changes;
+                    let said = self::card(core, earlier, &rider, reader, None).changes;
                     lost_with(earlier, &said, record)
                 }));
         }
@@ -271,6 +298,7 @@ pub(crate) fn card(
     record: &Record<Proposal>,
     rider: &Rider,
     reader: &Reader<'_>,
+    held: Option<&'static str>,
 ) -> ProposalCard {
     let profile = &rider.profile;
     let Proposal {
@@ -299,7 +327,7 @@ pub(crate) fn card(
     let obstacle = decision
         .as_ref()
         .filter(|d| !d.reversal.is_empty() && d.undone_at.is_none())
-        .map(|d| obstacle(d, &draft.changes, reader));
+        .map(|d| obstacle(d, &draft.changes, reader).or_else(|| held.map(str::to_owned)));
     let mut topics: Vec<ProposalTopic> = Vec::new();
     for topic in draft.changes.iter().map(ProposalTopic::of) {
         if !topics.contains(&topic) {
@@ -308,9 +336,16 @@ pub(crate) fn card(
     }
     let created = decision.as_ref().map_or(&[][..], |d| &d.created);
     let plans = before.plans(&draft.changes, created);
+    // Why it cannot be applied while a ride is on.
+    let ridden = (*status == ProposalStatus::Pending)
+        .then(|| held.map(str::to_owned))
+        .flatten();
     let offers = match (status, &obstacle) {
         (ProposalStatus::Pending, _) => vec![
-            Offer::new(Action::Accept, "Accept", Command::Accept { id: record.id }),
+            Offer {
+                refused_text: ridden.clone(),
+                ..Offer::new(Action::Accept, "Accept", Command::Accept { id: record.id })
+            },
             Offer::new(
                 Action::Decline,
                 "Decline",
@@ -390,7 +425,13 @@ pub(crate) fn card(
         can_undo: obstacle == Some(None),
         cannot_undo: obstacle.flatten(),
         warnings: if *status == ProposalStatus::Pending {
+            let going = going_by(reader, &draft.changes).unwrap_or(0);
+            let there = leaves_intervals_text(core, going).map(str::to_owned);
             warnings(&draft.changes, rider.today)
+                .into_iter()
+                .chain(there)
+                .chain(ridden)
+                .collect()
         } else {
             Vec::new()
         },
@@ -596,6 +637,43 @@ fn warnings(changes: &[Change], today: Date) -> Vec<String> {
         .collect()
 }
 
+/// How many entries of a plan on the calendar carrying the changes out would take off, as
+/// far as their kinds tell: those of a plan that is stopped, removed or rewritten, and of
+/// a session that is taken out or moved into a week that is left out.
+fn going_by(reader: &Reader<'_>, changes: &[Change]) -> Result<usize> {
+    let is_open = |row: &Record<PlannedSession>| row.data.status != SessionStatus::Done;
+    // The entry that stands for a session of a plan, if it is not done.
+    let of_session = |id: Id<PlanSession>| -> Result<bool> {
+        let Some(session) = reader.find(id)? else {
+            return Ok(false);
+        };
+        let entries = reader.entries_by_session(session.data.plan)?;
+        Ok(entries.get(&id).is_some_and(is_open))
+    };
+    let mut count = 0;
+    for change in changes {
+        count += match change {
+            Change::StopPlan { id, .. }
+            | Change::RemovePlan { id, .. }
+            | Change::RewritePlan { id, .. } => match reader.find(*id)? {
+                Some(_) => going(reader, *id)?,
+                None => 0,
+            },
+            Change::RemovePlanSession { id, .. } => usize::from(of_session(*id)?),
+            Change::ChangePlanSession { id, session, .. } => {
+                let plan = reader.find(session.plan)?;
+                let is_left_out = plan.is_some_and(|plan| {
+                    matches!(plan.data.standing,
+                        Standing::Followed { from_week, .. } if session.week < from_week)
+                });
+                usize::from(is_left_out && of_session(*id)?)
+            }
+            _ => 0,
+        };
+    }
+    Ok(count)
+}
+
 /// Says what a draft would make a second time: an accepted proposal may have waited beside
 /// another with the same in it, or be an old one.
 fn made_before(reader: &Reader<'_>, draft: &Draft) -> Result<Option<String>> {
@@ -659,7 +737,8 @@ fn made_before(reader: &Reader<'_>, draft: &Draft) -> Result<Option<String>> {
 
 /// Whether the coach may make a change without asking, with this much freedom. Figures and
 /// settings are always asked about, and so is whatever deletes something, follows a plan
-/// or stops one.
+/// or stops one. Whatever else a proposal would cost the calendar is asked about too:
+/// see [`Writer::takes_from_the_calendar`].
 fn is_free(
     reader: &Reader<'_>,
     change: &Change,
@@ -894,7 +973,11 @@ impl App {
     /// The rider says yes: the proposal is carried out, all of it or nothing.
     pub fn accept(&self, id: Id<Proposal>) -> Reply<()> {
         self.submit(move |core| {
+            // It stays as it is, to be accepted when the ride is over.
             core.store.write(|writer| {
+                if let Some(why) = would_touch(core, writer, |w| w.accept(id, ""))? {
+                    return Ok(Err(AppError::NotNow(why)));
+                }
                 let draft = writer.get(id)?.data.draft;
                 let twin = made_before(writer, &draft);
                 Ok(match twin {
@@ -919,7 +1002,7 @@ impl App {
     /// with the reason, if something of it has changed since.
     pub fn undo(&self, id: Id<Proposal>) -> Reply<()> {
         self.submit(move |core| {
-            core.store.write(|writer| writer.undo(id))?;
+            write_sparing(core, |writer| writer.undo(id))?;
             Ok(())
         })
     }
@@ -957,7 +1040,10 @@ impl App {
                     asks |= !is_free(writer, change, &freedom)?;
                 }
                 let proposal = put(writer, Source::Coach, draft)?;
-                if asks {
+                // Freedom to change is none to take off the calendar.
+                // Nor to touch what is being ridden.
+                let is_held = would_touch(core, writer, |w| w.accept(proposal.id, ""))?.is_some();
+                if asks || is_held || writer.takes_from_the_calendar(proposal.id)? {
                     Ok(proposal)
                 } else {
                     writer.accept_without_asking(proposal.id)

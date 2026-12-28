@@ -1,7 +1,7 @@
 extends TestCase
 ## The top bar's "Settings" and the pages under it, which switch by their title.
 
-const NAMES := ["Settings", "Rider", "Devices"]
+const NAMES := ["General", "Rider", "Devices"]
 const IDS := ["settings", "rider", "devices"]
 
 
@@ -167,7 +167,7 @@ func _lines(titles: TitleSwitch) -> int:
 
 
 func test_one_two_and_five_names() -> void:
-	var five := ["Settings", "Rider", "Devices", "Integrations", "Appearance"]
+	var five := ["General", "Rider", "Devices", "Integrations", "Appearance"]
 	for names: Array in [["Plans"], ["Plans", "Workouts"], five]:
 		var titles := await _switch(names, 1232)
 		equal(titles.get_child_count(), names.size(), "a button each")

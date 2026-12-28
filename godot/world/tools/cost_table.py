@@ -22,7 +22,7 @@ def main():
     print("| world | tier | draw calls (max) | triangles (max, M) | instances (k) | p50 ms | p95 ms | GPU ms | load | budget |")
     print("|---|---|---|---|---|---|---|---|---|---|", flush=True)
     for world in worlds:
-        for tier in ["full", "igpu"]:
+        for tier in ["medium", "low"]:
             args = ["--", "--world", world, "--quality", tier]
             # The cache first, so that building does not count as load.
             subprocess.run([godot, "--headless", "--path", str(ROOT / "harness"), *args, "--prepare"], capture_output=True, timeout=600)

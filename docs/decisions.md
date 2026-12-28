@@ -611,7 +611,7 @@ Append here: date, author, decision, why.
   - It can only take slope from an order. It holds order by order, from the speed that the wheel is taken to have up to 25 m/s; a later order of the ride can still be larger. Where nothing is known of the weight, on a wheel of 62 kg
     and with real gears, nothing changes.
 - 28.12, owner: the top bar's Rider, Devices and Settings are one entry, "Settings"; its page
-  switches between the three by its title, the names side by side, Settings first. More may
+  switches between the three by its title, the names side by side, General first (so named, not "Settings" a second time). More may
   stand there later. Engineering, the same day: the three share one column, the window's
   width, so the names keep their place (the devices' card, until then at most 1090 wide, is
   as wide as the others, and its heading is above it); which was open is not remembered, the
@@ -690,8 +690,32 @@ Append here: date, author, decision, why.
   - Migration 10 turns the plans of before into this: the calendar stays as it was, every entry and
     ride, and each session of a plan gets an identifier of its own. The plan file is version 2 (weeks
     and days); a file of version 1 is refused with that reason.
-  - What a proposal would do is found by carrying it out in the store and taking it back: there is no
-    second account of what following or stopping does.
+  - What a proposal would do, and what the rider's dialog of following says it would, is found by
+    carrying it out in the store and taking it back: there is no second account of what following
+    or stopping does.
+  - However free the coach is, he asks before an entry that was not ridden leaves the calendar or
+    is moved to a day gone by, whatever the change that does it is called: a proposal is carried
+    out and taken back in the store to find out.
+  - Which entry of the calendar is of the present following is said once, by the store: the one
+    first put on the day on which this following places its session.
+  - Whatever takes a plan's sessions off a calendar that is mirrored says that they leave
+    intervals.icu too.
+  - A rewriting, stopping or removal is made for the plan as it then was, with its sessions and
+    entries. After any change of those it is refused and has to be proposed anew.
+  - A stored plan or plan session with figures that do not hold is told as one that cannot be read.
+  - While a session of a plan is being ridden, or an interrupted ride of one can be carried on, the
+    plan is not stopped, rewritten or removed, by the rider or by accepting a proposal, which stays
+    pending. The rule is the app core's (`ride/spare.rs`), not the store's: the store does not know
+    that a ride is on.
+  - The same holds for every other door to that session, of a plan or not: removing or moving it in
+    the calendar or in its plan, giving it to another ride, undoing a change that brought it, and a
+    coach's change that would be applied without asking. Each change is tried out and taken back to
+    see what it does to the entry, so none is judged by its kind.
+  - A ride makes a pending stop or rewrite stale: it is proposed anew.
+  - A proposal to remove a plan that was waiting before migration 10 is refused, and is to be
+    proposed anew.
+  - Phases are ranges that do not overlap, so a phase wholly inside another loses the outer one its
+    tail in the migration.
   - A session of a followed plan that was ridden is refused any move, change or removal by the
     store itself, so no screen, proposal or undo can do it.
   - Replacing a plan's content (the coach's `propose_plan` with `replaces_plan_id`) keeps it the
@@ -710,6 +734,15 @@ Append here: date, author, decision, why.
     following, and each plan's own page. The calendar page lists the goal of every followed plan.
     What has no command yet (a new plan by hand, editing, moving or replacing a session from the
     plan's page, dragging) is not shown.
+- 2026-12-28, the agent, on the owner's decisions about the settings.
+  - A folder is never typed: it is chosen with the computer's own dialog, like a file. A setting
+    of this kind (`folder`) holds a whole path or nothing; the screen shows the path, cut in the
+    middle, with a button to choose and one to clear. A relative path stored before is not taken.
+  - The setting "Folder of the worlds" is gone: the app finds its own worlds. `--worlds` and
+    `COACH_WORLDS_DIR` stay, for development. A stored value of it is ignored.
+  - The quality of the worlds is one word that says nothing of hardware: "Low" and "Medium", the
+    default, with no help line. The tiers are called `low`, `medium` and `high` everywhere;
+    `high` is not offered yet. A value stored under an old name falls back to the default.
 - 2026-12-28, the agent: the home page is a page of its own.
   - The app opens on it and the mark in the top bar returns to it; the calendar is a page of its
     own. The core chooses between three layouts: a first start, today's session first (a plan is

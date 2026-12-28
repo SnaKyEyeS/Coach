@@ -8,14 +8,15 @@
 
 use core::fmt;
 use core::marker::PhantomData;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 /// Longest value of a text, in characters: more than any path has.
 const LONGEST_TEXT: usize = 4096;
 
-/// A setting whose value is a `T`: `bool`, `i64`, `f64` or, for a choice or a
-/// text, `String`.
+/// A setting whose value is a `T`: `bool`, `i64`, `f64` or, for a choice, a text
+/// or a folder, `String`.
 #[derive(Debug)]
 pub struct Setting<T> {
     /// Its description.
@@ -30,7 +31,7 @@ pub struct SettingSpec {
     pub key: &'static str,
     /// What it is called on the screen.
     pub label: &'static str,
-    /// What it does, in a sentence or two.
+    /// What it does, in a sentence or two; empty if its label and values say enough.
     pub help: &'static str,
     /// What values it takes.
     pub kind: SettingKind,
@@ -67,11 +68,14 @@ pub enum SettingKind {
         /// Its unit; empty if it has none.
         unit: &'static str,
     },
-    /// A line of text, such as a path.
+    /// A line of text, such as an address.
     Text {
         /// The value until it is set.
         default: &'static str,
     },
+    /// A folder on this computer, or none: its whole path, or empty. It is chosen with
+    /// the computer's own dialog, never typed.
+    Folder,
     /// One of several.
     Choice {
         /// The value until it is set.
@@ -100,7 +104,7 @@ pub enum SettingValue {
     Integer(i64),
     /// Of a number.
     Number(f64),
-    /// Of a choice or a text.
+    /// Of a choice, a text or a folder.
     Text(String),
 }
 
@@ -187,6 +191,7 @@ impl SettingSpec {
             SettingKind::Choice { default, .. } | SettingKind::Text { default } => {
                 SettingValue::Text(default.to_owned())
             }
+            SettingKind::Folder => SettingValue::Text(String::new()),
         }
     }
 
@@ -229,9 +234,13 @@ impl SettingSpec {
                 format!("a number from {min} to {max}"),
             ),
             (SettingKind::Text { .. }, value) => (
-                matches!(value, SettingValue::Text(text)
-                    if text.chars().count() <= LONGEST_TEXT && !text.contains(['\n', '\0'])),
+                matches!(value, SettingValue::Text(text) if is_a_line(text)),
                 format!("a line of at most {LONGEST_TEXT} characters"),
+            ),
+            (SettingKind::Folder, value) => (
+                matches!(value, SettingValue::Text(path)
+                    if path.is_empty() || (is_a_line(path) && Path::new(path).is_absolute())),
+                "the whole path of a folder, or empty".to_owned(),
             ),
             (SettingKind::Choice { options, .. }, value) => {
                 let values: Vec<&str> = options.iter().map(|option| option.value).collect();
@@ -251,6 +260,11 @@ impl SettingSpec {
             })
         }
     }
+}
+
+/// Whether a text is one line, no longer than any.
+fn is_a_line(text: &str) -> bool {
+    text.chars().count() <= LONGEST_TEXT && !text.contains(['\n', '\0'])
 }
 
 /// The setting stored under `key`.
@@ -319,6 +333,12 @@ impl Setting<String> {
         default: &'static str,
     ) -> Self {
         Self::new(key, label, help, SettingKind::Text { default })
+    }
+}
+
+impl Setting<String> {
+    const fn folder(key: &'static str, label: &'static str, help: &'static str) -> Self {
+        Self::new(key, label, help, SettingKind::Folder)
     }
 }
 
@@ -476,13 +496,12 @@ pub static GRADIENT_FELT: Setting<i64> = Setting::integer(
 );
 
 /// The folder that is watched for routes (the owner, 2026-12-24): what comes there is offered.
-pub static ROUTES_FOLDER: Setting<String> = Setting::text(
+pub static ROUTES_FOLDER: Setting<String> = Setting::folder(
     "routes.folder",
     "Folder watched for routes",
     "New GPX files there, such as the ones you download from Komoot, are offered to you while \
      the app runs. Nothing is taken in without your word, and nothing else in the folder is \
      looked at. Empty: no folder is watched.",
-    "",
 );
 
 /// Whether the app makes the gears (decision 53). The gears themselves are those of the
@@ -532,26 +551,15 @@ pub static MAPS_SERVER: Setting<String> = Setting::text(
     "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 );
 
-/// Where the worlds are.
-pub static WORLDS_DIRECTORY: Setting<String> = Setting::text(
-    "worlds.directory",
-    "Folder of the worlds",
-    "Where the virtual worlds are kept. Empty: where the app has put them.",
-    "",
-);
-
-/// How much of the machine the worlds may use. The values are the tiers of the renderer
-/// (`WorldView.prepare`).
+/// How much of the machine the worlds may use. The values are tiers of the renderer
+/// (`WorldView.prepare`); it has one more, "high", that needs a way to choose the card first.
+/// No help: the label and the words of the values are all there is to say.
 pub static WORLDS_QUALITY: Setting<String> = Setting::choice(
     "worlds.quality",
     "Quality of the worlds",
-    "The lighter one draws less dense and less far. Choose it if the picture stutters. It \
-     counts from the next ride on.",
-    "full",
-    &[
-        option("full", "Full"),
-        option("igpu", "Lighter, for a laptop's own graphics"),
-    ],
+    "",
+    "medium",
+    &[option("low", "Low"), option("medium", "Medium")],
 );
 
 /// Whether finished rides go to intervals.icu.
@@ -658,7 +666,6 @@ pub static ALL: &[&SettingSpec] = &[
     &FTP_TEST.spec,
     &ROUTE_SMOOTHING.spec,
     &WORLDS_QUALITY.spec,
-    &WORLDS_DIRECTORY.spec,
     &ROUTES_FOLDER.spec,
     &MAPS_SHOWN.spec,
     &MAPS_SERVER.spec,
@@ -681,7 +688,7 @@ mod tests {
     fn every_setting_is_described_and_its_default_valid() {
         for (index, spec) in ALL.iter().enumerate() {
             assert_eq!(spec.check(&spec.default_value()), Ok(()), "{}", spec.key);
-            assert!(!spec.label.is_empty() && !spec.help.is_empty());
+            assert!(!spec.label.is_empty(), "{}", spec.key);
             assert!(spec.key.split('.').count() == 2, "{}", spec.key);
             assert!(ALL[..index].iter().all(|other| other.key != spec.key));
         }
@@ -728,10 +735,25 @@ mod tests {
     #[test]
     fn a_text_is_one_line() {
         let text = |text: &str| SettingValue::Text(text.to_owned());
-        let check = |value: &SettingValue| check("worlds.directory", value);
-        assert!(check(&text("")).is_ok() && check(&text("/usr/share/worlds")).is_ok());
+        let check = |value: &SettingValue| check("maps.server", value);
+        assert!(
+            check(&text("")).is_ok()
+                && check(&text("https://tile.example/{z}/{x}/{y}.png")).is_ok()
+        );
         assert!(check(&text("a\nb")).is_err() && check(&SettingValue::Integer(1)).is_err());
         assert!(check(&text(&"x".repeat(5000))).is_err());
+    }
+
+    #[test]
+    fn a_folder_is_a_whole_path_or_none() {
+        let is_taken = |path: &str| {
+            let value = SettingValue::Text(path.to_owned());
+            ROUTES_FOLDER.spec.check(&value).is_ok()
+        };
+        assert!(is_taken("") && is_taken("/home/rider/Downloads"));
+        assert!(!is_taken("Downloads") && !is_taken("~/Downloads") && !is_taken("  "));
+        assert!(!is_taken("/a\nb") && !is_taken(&format!("/{}", "x".repeat(5000))));
+        assert!(ROUTES_FOLDER.spec.check(&SettingValue::Bool(true)).is_err());
     }
 
     #[test]

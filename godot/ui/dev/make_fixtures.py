@@ -277,6 +277,9 @@ def settings():
          "power_meter", options(("power_meter", "Pedals"), ("trainer", "Trainer"))),
         ("route.smoothing", "Smoothing of routes", "Over how many metres the altitudes are evened out.", 75,
          number(0, 300, "m")),
+        ("worlds.quality", "Quality of the worlds", "", "medium", options(("low", "Low"), ("medium", "Medium"))),
+        ("routes.folder", "Folder watched for routes",
+         "New GPX files there are offered to you while the app runs.", "", "folder"),
         ("sync.rides", "Send rides to intervals.icu", "What happens when a ride has been saved.", "ask",
          options(("ask", "Ask after each ride"), ("always", "Always"), ("never", "Never"))),
         ("interface.theme", "Theme", "The colours of the app.", "system",
@@ -365,7 +368,7 @@ def worlds():
                       "length_m": one["length_m"], "climb_m": one["climb_m"], "is_loop": True,
                       "route": "route.json", "picture": None, "place_text": None})
     return {"directory": None, "directory_from": "launch", "directory_text": "Given when the app was started.",
-            "quality": "full", "problems": [], "worlds": found}
+            "quality": "medium", "problems": [], "worlds": found}
 
 
 def core_words(data):
@@ -421,7 +424,6 @@ def core_words(data):
         one["applied_without_asking"] = False
     for one in states["settings"]["items"]:
         one["unavailable"] = None
-        one["in_use"] = None
         one["section"] = {"interface": "Display", "sync": "intervals.icu", "coach": "Coach"}.get(
             one["group"], "Riding")
 
@@ -901,9 +903,10 @@ def step6(data):
             "options": [offer("choose", o["label"], {"set_setting": {"key": item["key"], "value": o["value"]}},
                               is_chosen=o["value"] == item["value"]) for o in options],
             "value_text": next((o["label"] for o in options if o["value"] == item["value"]), None)
-            or (("On" if item["value"] else "Off") if kind == "toggle"
+            or ((item["value"] or "None") if kind == "folder"
+                else ("On" if item["value"] else "Off") if kind == "toggle"
                 else f"{item['value']} {bounds.get('unit', '')}".strip()),
-            "unavailable_text": None, "in_use_text": None, "problem_text": None, "confirm_text": None})
+            "unavailable_text": None, "confirm_text": None})
 
     sync = states["sync"]
     sync.update({"state_text": sync["status"], "problem_text": None, "compare_problem_text": None,

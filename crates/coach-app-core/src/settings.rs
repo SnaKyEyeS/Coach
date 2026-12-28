@@ -5,7 +5,7 @@ use std::sync::Arc;
 use coach_core::model::Source;
 use coach_core::model::settings::{
     ChoiceOption, MIRROR_CALENDAR, Setting, SettingKind, SettingSpec, SettingType, SettingValue,
-    WORLDS_DIRECTORY, ZOOM,
+    ZOOM,
 };
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ use crate::command::Command;
 use crate::error::Result;
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
-use crate::{sync, worlds};
+use crate::sync;
 
 /// How much one press of Ctrl + changes the zoom, in percent points.
 const ZOOM_STEP: i64 = 10;
@@ -38,7 +38,7 @@ pub struct SettingItem {
     pub section: String,
     /// Its name on the screen.
     pub label: String,
-    /// What it does, in a sentence or two.
+    /// What it does, in a sentence or two; empty if there is nothing to add to its label.
     pub help: String,
     /// What values it takes.
     pub form: SettingForm,
@@ -64,16 +64,10 @@ pub struct SettingItem {
     pub unavailable_text: Option<String>,
     /// What to ask before it is turned on.
     pub confirm_text: Option<String>,
-    /// What holds while it is empty.
-    pub in_use_text: Option<String>,
-    /// What is wrong with the value as it stands, in words: a folder with no worlds in it.
-    pub problem_text: Option<String>,
     /// Why it has no effect yet, in words; none if it has.
     pub unavailable: Option<String>,
     /// What to ask before it is turned on: how many sessions go to intervals.icu at once.
     pub confirm: Option<String>,
-    /// What holds while it is empty, in words: the folder of the worlds that is used.
-    pub in_use: Option<String>,
 }
 
 /// What values a setting takes, in a word.
@@ -88,8 +82,10 @@ pub enum FormKind {
     Number,
     /// One of `options`.
     Choice,
-    /// A line of text, such as a path.
+    /// A line of text, such as an address.
     Text,
+    /// A folder: its whole path, or empty. It is chosen with a dialog, not typed.
+    Folder,
 }
 
 /// What values a setting takes.
@@ -118,8 +114,10 @@ pub enum SettingForm {
     },
     /// One of these.
     Choice(Vec<ChoiceItem>),
-    /// A line of text, such as a path.
+    /// A line of text, such as an address.
     Text,
+    /// A folder, chosen with a dialog.
+    Folder,
 }
 
 /// One value of a choice.
@@ -146,6 +144,7 @@ impl From<SettingKind> for SettingForm {
                 unit: unit.to_owned(),
             },
             SettingKind::Text { .. } => Self::Text,
+            SettingKind::Folder => Self::Folder,
             SettingKind::Choice { options, .. } => Self::Choice(
                 options
                     .iter()
@@ -175,6 +174,7 @@ fn value_text(kind: SettingKind, value: &SettingValue) -> String {
             let option = options.iter().find(|option| option.value == text);
             option.map_or_else(|| text.clone(), |option| option.label.to_owned())
         }
+        (SettingKind::Folder, SettingValue::Text(path)) if path.is_empty() => "None".to_owned(),
         (_, SettingValue::Text(text)) => text.clone(),
         (_, SettingValue::Integer(number)) => number.to_string(),
         (_, SettingValue::Number(number)) => number.to_string(),
@@ -210,8 +210,6 @@ impl SettingsState {
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
-    let in_use = worlds::in_use(core, reader)?;
-    let no_worlds = worlds::none_found(core, reader)?;
     let confirm = sync::confirm_mirror(core, reader)?;
     let items = reader
         .settings()?
@@ -230,12 +228,10 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 }
                 SettingKind::Choice { .. } => (FormKind::Choice, None, None, ""),
                 SettingKind::Text { .. } => (FormKind::Text, None, None, ""),
+                SettingKind::Folder => (FormKind::Folder, None, None, ""),
             };
             let confirm = confirm.clone().filter(|_| key == MIRROR_CALENDAR.spec.key);
-            let in_use = in_use.clone().filter(|_| key == WORLDS_DIRECTORY.spec.key);
-            let problem = no_worlds.filter(|_| key == WORLDS_DIRECTORY.spec.key);
             SettingItem {
-                problem_text: problem.map(str::to_owned),
                 form_kind,
                 options: options(state.spec, &value),
                 min,
@@ -244,7 +240,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 value_text: value_text(kind, &value),
                 unavailable_text: sync::wish_unavailable(core, key).map(str::to_owned),
                 confirm_text: confirm.clone(),
-                in_use_text: in_use.clone(),
                 key: key.to_owned(),
                 group: state.spec.group().to_owned(),
                 section: state.spec.section().to_owned(),
@@ -256,7 +251,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 is_set,
                 unavailable: sync::wish_unavailable(core, key).map(str::to_owned),
                 confirm,
-                in_use,
             }
         })
         .collect();

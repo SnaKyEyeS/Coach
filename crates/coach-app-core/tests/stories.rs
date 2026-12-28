@@ -16,7 +16,7 @@ use coach_app_core::library::FileImport;
 use coach_app_core::prepare::{Place, RideChoice, RideKind};
 use coach_app_core::ride::{Progress, RideAction, RideStage};
 use coach_app_core::{App, CourseChoice};
-use coach_core::model::{ProfileField, ProfileValue, ProposalStatus};
+use coach_core::model::{Change, Draft, ProfileField, ProfileValue, ProposalStatus};
 use coach_core::units::Watts;
 use coach_devices::transport::sim::{HEART_RATE, SimTransport, TRAINER};
 use common::{Bench, EXAMPLE_PLAN, TODAY, clock, open};
@@ -635,7 +635,7 @@ async fn a_test_that_is_planned_is_ridden_by_the_protocol_he_chooses() {
     use coach_app_core::ftp_test::FtpProtocol;
     use coach_app_core::review::PlanVerdict;
     use coach_core::model::settings::{FTP_TEST, SettingValue};
-    use coach_core::model::{Change, Draft, PlannedSession, PlannedTest};
+    use coach_core::model::{PlannedSession, PlannedTest};
     let bench = Bench::ready().await;
     let app = &bench.app;
     let session = PlannedSession {
@@ -698,5 +698,101 @@ async fn a_test_that_is_planned_is_ridden_by_the_protocol_he_chooses() {
     assert_eq!(card.ride, Some(ride));
     let was = card.planned.unwrap().duration.unwrap();
     assert_eq!(was.time().as_secs() / 60, 35);
+    app.close().await;
+}
+
+const RIDDEN: &str = "That would take away or move the session that is being ridden: finish or \
+                      discard the ride first.";
+
+fn one_change(change: Change) -> Draft {
+    Draft {
+        changes: vec![change],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    }
+}
+
+/// While one of its sessions is being ridden a plan is not stopped, rewritten or removed,
+/// by the rider or by what the coach proposed: the ride keeps its session. Another plan is
+/// nobody's business.
+#[tokio::test(start_paused = true)]
+async fn a_plan_is_left_on_the_calendar_while_its_session_is_ridden() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    let next = app.calendar().latest().next.clone().unwrap();
+    let other = app.duplicate_plan(plan, None).await.unwrap();
+    app.store()
+        .write(|writer| writer.follow_from(other, common::EXAMPLE_START, 1, common::EXAMPLE_START))
+        .unwrap();
+    let stop = Change::StopPlan {
+        id: plan,
+        revision: None,
+    };
+    let proposal = app.propose_as_coach(one_change(stop)).await.unwrap().id;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    app.choose(RideChoice::Session(next.id)).await.unwrap();
+    let mut preparation = app.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(2)).await;
+
+    for refused in [
+        app.stop_plan(plan).await,
+        app.delete_plan(plan).await,
+        app.accept(proposal).await,
+    ] {
+        assert_eq!(refused.unwrap_err().to_string(), RIDDEN);
+    }
+    let card = app.proposals().latest().find(proposal).unwrap().clone();
+    assert_eq!(card.status, ProposalStatus::Pending);
+    assert!(card.warnings.iter().any(|text| text == RIDDEN), "{card:?}");
+    assert_eq!(card.offers[0].refused_text.as_deref(), Some(RIDDEN));
+    app.stop_plan(other).await.unwrap();
+
+    let end = bench.end().await;
+    let ride = end.ride.unwrap();
+    let entries = app.store().read(|r| r.sessions_of(plan)).unwrap();
+    assert!(
+        entries.iter().any(|entry| entry.data.ride == Some(ride)),
+        "the ride lost its session: {entries:?}"
+    );
+    // The ride is over: nothing stands in the way, though the proposal is now an old one.
+    let mut proposals = app.proposals();
+    let free = proposals.until(|state| {
+        let card = state.find(proposal);
+        card.is_some_and(|card| card.offers[0].refused_text.is_none())
+    });
+    free.await.unwrap();
+    app.stop_plan(plan).await.unwrap();
+    app.close().await;
+}
+
+/// So it is after a crash, while the ride can be carried on; discarded, it is out of the way.
+#[tokio::test(start_paused = true)]
+async fn a_plan_waits_for_an_interrupted_ride_of_its_session() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    let next = app.calendar().latest().next.clone().unwrap();
+    bench.set_rider(190).await;
+    bench.connect().await;
+    app.choose(RideChoice::Session(next.id)).await.unwrap();
+    let mut preparation = app.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(2)).await;
+    let after = bench.crashed();
+
+    let app = open(&after, &SimTransport::new(3), clock(TODAY));
+    let ride = app.launched().latest().unfinished[0].clone();
+    assert_eq!(ride.cannot_carry_on, None);
+    let refused = app.stop_plan(plan).await.unwrap_err();
+    assert_eq!(refused.to_string(), RIDDEN);
+    app.discard_unfinished(&ride.directory).await.unwrap();
+    app.stop_plan(plan).await.unwrap();
     app.close().await;
 }

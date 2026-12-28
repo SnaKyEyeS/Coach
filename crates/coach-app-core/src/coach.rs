@@ -114,7 +114,7 @@ const LONGEST_LINE: usize = 240;
 fn latest_change(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {
     let now = core.now();
     let since = now.date().saturating_sub(CHANGE_DAYS.days());
-    let proposals = proposals::load(core, reader)?;
+    let proposals = proposals::load(core, reader, &proposals::Held::new())?;
     let latest = proposals
         .recent
         .iter()

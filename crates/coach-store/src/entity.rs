@@ -17,6 +17,9 @@ pub trait Entity: Validate + Serialize + DeserializeOwned + Clone + PartialEq {
     const TABLE: &'static str;
     /// What it is called in a message.
     const NAME: &'static str;
+    /// Whether one that is stored is checked as it is read, and left out if it does not
+    /// hold: for those whose figures are counted with.
+    const IS_CHECKED_AS_READ: bool = false;
     /// The area it belongs to.
     const AREA: Area;
 
@@ -200,6 +203,7 @@ impl Entity for Plan {
     const TABLE: &'static str = "plan";
     const NAME: &'static str = "plan";
     const AREA: Area = Area::Calendar;
+    const IS_CHECKED_AS_READ: bool = true;
 
     /// It is not made shorter than its sessions reach.
     fn check_against(
@@ -232,6 +236,7 @@ impl Entity for PlanSession {
     const TABLE: &'static str = "plan_session";
     const NAME: &'static str = "plan session";
     const AREA: Area = Area::Calendar;
+    const IS_CHECKED_AS_READ: bool = true;
 
     fn links(&self) -> Vec<(&'static str, EntityLink)> {
         let origin = self.workout.as_ref().and_then(|workout| workout.origin);

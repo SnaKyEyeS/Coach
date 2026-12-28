@@ -274,6 +274,13 @@ impl Core {
         let _ = self.jobs.send(job);
     }
 
+    /// The ride that is on, or waits to be carried on, is another: what may be done to a
+    /// plan is told again, though nothing was stored.
+    pub(crate) fn ride_in_hand_changed(&self) {
+        lock(&self.touched).insert(coach_store::Area::Proposals);
+        self.enqueue(Box::new(|_| Box::new(|| {})));
+    }
+
     /// Makes the states again that depend on what was touched.
     fn refresh(self: &Arc<Self>) {
         use Area::{
@@ -303,7 +310,12 @@ impl Core {
             self.show(&states.gearing, gearing::load);
         }
         if is_any(&[Proposals, Profile, Calendar, Library]) {
-            self.show(&states.proposals, |reader| proposals::load(self, reader));
+            match proposals::held_back(self) {
+                Ok(held) => self.show(&states.proposals, |reader| {
+                    proposals::load(self, reader, &held)
+                }),
+                Err(error) => self.notice(error.to_string()),
+            }
         }
         if is_any(&[Library, Courses, Profile, Calendar]) {
             self.show(&states.library, |reader| library::load(self, reader));

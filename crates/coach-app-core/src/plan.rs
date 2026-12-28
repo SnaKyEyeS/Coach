@@ -19,6 +19,7 @@ use crate::command::Command;
 use crate::error::Result;
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
+use crate::ride::write_sparing;
 use crate::view::format::{count, day, day_of_year, length};
 use crate::wire::Span;
 
@@ -311,27 +312,43 @@ pub(crate) fn file_name(name: &str) -> String {
     }
 }
 
+/// What is said wherever entries of a plan are to leave the calendar, if it is mirrored to
+/// intervals.icu: that they leave that too. `going` is how many of them are not done.
+pub(crate) fn leaves_intervals_text(core: &Core, going: usize) -> Option<&'static str> {
+    (going > 0 && core.sync.mirrors())
+        .then_some("Those still to come are taken off intervals.icu too.")
+}
+
+/// How many entries of a plan are not done: those that leave the calendar with it.
+pub(crate) fn going(reader: &Reader<'_>, id: Id<Plan>) -> Result<usize> {
+    let rows = reader.sessions_of(id)?;
+    let open = rows
+        .iter()
+        .filter(|row| row.data.status != SessionStatus::Done);
+    Ok(open.count())
+}
+
+/// The question, with what it means for intervals.icu after it.
+pub(crate) fn asked(core: &Core, going: usize, question: String) -> String {
+    match leaves_intervals_text(core, going) {
+        Some(there) => format!("{question} {there}"),
+        None => question,
+    }
+}
+
 /// What is asked before a plan is stopped: what will leave the calendar.
 fn stop_question(core: &Core, reader: &Reader<'_>, record: &Record<Plan>) -> Result<String> {
-    let rows = reader.sessions_of(record.id)?;
-    let going = rows
-        .iter()
-        .filter(|row| row.data.status != SessionStatus::Done)
-        .count();
+    let going = going(reader, record.id)?;
     let what = match going {
         0 => "Nothing of it is left to take off the calendar.".to_owned(),
         1 => "The session of it that was not ridden leaves the calendar.".to_owned(),
         going => format!("Its {going} sessions that were not ridden leave the calendar."),
     };
-    let there = if going > 0 && core.sync.mirrors() {
-        " Those still to come are taken off intervals.icu too."
-    } else {
-        ""
-    };
-    Ok(format!(
-        "Stop following \"{}\"? {what} What was ridden stays.{there}",
+    let question = format!(
+        "Stop following \"{}\"? {what} What was ridden stays.",
         record.data.name
-    ))
+    );
+    Ok(asked(core, going, question))
 }
 
 /// What can be done with a plan, apart from looking at it.
@@ -363,9 +380,13 @@ pub(crate) fn offers(
         ),
         Offer::to_ask(Action::Rename, "Rename"),
         Offer::new(Action::Export, "Export", Command::ExportPlan { id }),
-        Offer::new(Action::Delete, "Delete", Command::DeletePlan { id }).asking(format!(
-            "Delete the plan \"{name}\"? Its workouts and the sessions that were not ridden go \
-             with it. What was ridden stays in the calendar."
+        Offer::new(Action::Delete, "Delete", Command::DeletePlan { id }).asking(asked(
+            core,
+            going(reader, id)?,
+            format!(
+                "Delete the plan \"{name}\"? Its workouts and the sessions that were not \
+                 ridden go with it. What was ridden stays in the calendar."
+            ),
         )),
     ])
 }
@@ -482,7 +503,7 @@ impl App {
     /// Deletes a plan with its workouts and the sessions that were not ridden. What was
     /// ridden stays in the calendar.
     pub fn delete_plan(&self, id: Id<Plan>) -> Reply<()> {
-        self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+        self.submit(move |core| write_sparing(core, |writer| writer.delete(id)))
     }
 }
 

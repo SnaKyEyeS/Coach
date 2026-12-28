@@ -1651,3 +1651,148 @@ async fn what_is_said_of_a_ride_found_there_stays_here_if_rides_are_never_to_go(
     );
     app.close().await;
 }
+
+// ---- Independent review of the plans in weeks ---------------------------------------
+
+/// Whatever takes a plan's sessions off the calendar takes them off intervals.icu, too. The
+/// rider settles that by his yes: so every question that leads there says it.
+#[tokio::test(start_paused = true)]
+async fn whoever_is_asked_to_take_a_plan_off_is_told_that_it_leaves_intervals_too() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let mut silent = Vec::new();
+    let row = app.plan().latest().plans[0].clone();
+    for offer in row
+        .offers
+        .iter()
+        .filter(|offer| ["Stop following", "Delete"].contains(&&*offer.label))
+    {
+        let asks = offer.confirm_text.clone().unwrap();
+        if !asks.contains("intervals.icu") {
+            silent.push(asks);
+        }
+    }
+    let file = app.store().read(|r| r.export_plan(plan)).unwrap();
+    for change in [
+        Change::StopPlan {
+            id: plan,
+            revision: None,
+        },
+        Change::RemovePlan {
+            id: plan,
+            revision: None,
+        },
+        Change::RewritePlan {
+            id: plan,
+            revision: None,
+            plan: file,
+            follow: None,
+        },
+    ] {
+        let draft = Draft {
+            changes: vec![change],
+            reason: "r".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        };
+        let made = app.propose_as_coach(draft).await.unwrap();
+        let proposals = app.proposals().latest();
+        let card = proposals.find(made.id).unwrap();
+        let preview = app.proposal_preview(made.id).await.unwrap().unwrap();
+        let said = format!(
+            "{} {} {}",
+            card.changes.join(" "),
+            card.warnings.join(" "),
+            preview.summary.join(" ")
+        );
+        if !said.contains("intervals.icu") {
+            silent.push(said);
+        }
+    }
+    let there = server.behaviour.events.lock().unwrap().len();
+    app.delete_plan(plan).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    until(app, |s| s.waiting == 0 && !s.is_busy).await;
+    let deleted = server.requests("DELETE");
+    assert_eq!(deleted, there);
+    assert!(
+        silent.is_empty(),
+        "{deleted} events were deleted there, and nothing of that in: {silent:#?}"
+    );
+    app.close().await;
+}
+
+/// Without the mirror nothing of the calendar is at intervals.icu, so no question says that
+/// anything leaves it: neither the list's, nor a session's, nor the coach's cards.
+#[tokio::test(start_paused = true)]
+async fn a_calendar_that_is_not_mirrored_is_taken_off_nowhere_else() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    app.open_plan(plan).await.unwrap();
+    let mut said = vec![format!("{:?}", app.plan().latest().plans[0].offers)];
+    said.push(format!("{:?}", app.open_plan_state().latest()));
+    let stop = Change::StopPlan {
+        id: plan,
+        revision: None,
+    };
+    let draft = Draft {
+        changes: vec![stop],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = app.propose_as_coach(draft).await.unwrap();
+    let card = app.proposals().latest().find(made.id).unwrap().clone();
+    let preview = app.proposal_preview(made.id).await.unwrap().unwrap();
+    said.push(format!("{:?} {:?}", card.warnings, preview.summary));
+    assert!(
+        !said
+            .iter()
+            .any(|text| text.contains("taken off intervals.icu")),
+        "{said:#?}"
+    );
+    app.close().await;
+}
+
+/// The card of a proposal that takes a plan off a mirrored calendar says once that it leaves
+/// intervals.icu too, with its details unfolded as well.
+#[tokio::test(start_paused = true)]
+async fn a_card_says_once_that_intervals_loses_the_sessions_too() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let stop = Change::StopPlan {
+        id: plan,
+        revision: None,
+    };
+    let draft = Draft {
+        changes: vec![stop],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = app.propose_as_coach(draft).await.unwrap();
+    let card = app.proposals().latest().find(made.id).unwrap().clone();
+    let preview = app.proposal_preview(made.id).await.unwrap().unwrap();
+    let unfolded: Vec<&String> = card
+        .changes
+        .iter()
+        .chain(&card.warnings)
+        .chain(&preview.summary)
+        .filter(|line| line.contains("taken off intervals.icu"))
+        .collect();
+    assert_eq!(unfolded.len(), 1, "{unfolded:?}");
+    app.close().await;
+}

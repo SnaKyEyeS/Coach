@@ -57,7 +57,7 @@ pub enum Error {
     #[error("The session is done: it stays on its day.")]
     DoneStays,
     /// It has changed since it was looked at.
-    #[error("the {what} has changed: revision {seen} was seen, it is at {current} now")]
+    #[error("{}", stale_text(what, *seen, *current))]
     Stale {
         /// What kind of thing.
         what: &'static str,
@@ -135,4 +135,17 @@ impl Error {
         let path = path.into();
         move |source| Self::Io { path, source }
     }
+}
+
+/// What a proposal that takes a plan's sessions was made for: the plan with all it holds.
+pub(crate) const WHOLE_PLAN: &str = "plan with its sessions and calendar";
+
+fn stale_text(what: &str, seen: u32, current: u32) -> String {
+    if what == WHOLE_PLAN {
+        // Its numbers stand for a state and mean nothing to read.
+        return "the plan or its calendar has changed since this was proposed: it has to be \
+                proposed anew"
+            .to_owned();
+    }
+    format!("the {what} has changed: revision {seen} was seen, it is at {current} now")
 }

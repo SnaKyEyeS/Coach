@@ -14,6 +14,8 @@ const COACH := "Coach"
 ## emptied once sent: the key is in no other place here.
 var _athlete := ""
 var _key := LineEdit.new()
+## The dialog that asks for a folder; kept while the screen is made anew.
+var folder_dialog: FileDialog
 
 
 func watched() -> Array[String]:
@@ -121,15 +123,6 @@ func _setting(item: Dictionary) -> Control:
 		var why := UI.paragraph(unavailable, "SmallMuted", 1.4)
 		why.add_theme_color_override("font_color", Tokens.c("warning"))
 		words.add_child(why)
-	var problem := Format.text(item, "problem_text")
-	if problem:
-		var what := UI.paragraph(problem, "SmallMuted", 1.4)
-		what.add_theme_color_override("font_color", Tokens.c("warning"))
-		words.add_child(what)
-	# What holds while it is empty.
-	var in_use := Format.text(item, "in_use_text")
-	if in_use:
-		words.add_child(UI.paragraph("In use: " + in_use, "SmallMuted", 1.4))
 	var control := _control(item)
 	if unavailable:
 		var buttons := control.find_children("*", "BaseButton", true, false)
@@ -166,7 +159,21 @@ func _control(item: Dictionary) -> Control:
 			field.edit.custom_minimum_size.x = 260
 			field.committed.connect(func(text: String) -> void: _give(key, text))
 			return field
+		"folder":
+			var folder := FolderField.new(str(item.value), str(item.value_text), key)
+			folder.asked.connect(choose_folder.bind(key, str(item.label), str(item.value)))
+			folder.cleared.connect(func() -> void: _give(key, ""))
+			return folder
 	return UI.label("This version cannot change it", "SmallMuted")
+
+
+## Asks for a folder with the computer's own dialog, and gives the setting what is chosen.
+func choose_folder(key: String, title: String, current: String) -> void:
+	if folder_dialog:
+		folder_dialog.queue_free()
+	folder_dialog = UI.folder_dialog(title, current, func(path: String) -> void: _give(key, path))
+	add_child(folder_dialog, false, Node.INTERNAL_MODE_BACK)
+	folder_dialog.popup_centered(Vector2i(800, 560))
 
 
 ## One of the core's offers, each with its own command. More than three go in a

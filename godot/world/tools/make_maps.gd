@@ -46,7 +46,7 @@ func _run() -> void:
 	var failed := 0
 	for id: String in (names if names else Array(World.ids())):
 		var started := Time.get_ticks_msec()
-		var build := WorldBuild.new(id, "", "full", {}, false)
+		var build := WorldBuild.new(id, "", "medium", {}, false)
 		build.start()
 		while build.busy():
 			await process_frame

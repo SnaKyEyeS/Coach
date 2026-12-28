@@ -3,7 +3,7 @@
 # 1440p and 1080p, in an invisible compositor of its own. One run on a quiet,
 # cool machine decides; a figure taken with a slowed clock is marked INVALID.
 #
-#   tools/bench_high.sh [--worlds a,b] [--levels full,high,...] [--sizes 2560x1440]
+#   tools/bench_high.sh [--worlds a,b] [--levels medium,high,...] [--sizes 2560x1440]
 #                       [--places 2] [--seconds 6] [--out FILE]
 #
 # GODOT names the engine and WESTON the compositor's package; without them,

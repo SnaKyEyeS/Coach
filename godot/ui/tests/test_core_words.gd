@@ -113,7 +113,7 @@ func test_mirroring_the_calendar_is_asked_first() -> void:
 	var settings: Dictionary = stage.core.object("settings").duplicate(true)
 	settings.items.append({"key": "sync.calendar", "label": "Mirror the calendar", "help": "", "section": "intervals.icu",
 		"form_kind": "toggle", "default": false, "value": false, "is_set": false, "unavailable_text": null,
-		"in_use_text": null, "confirm_text": "Send 72 planned sessions now?"})
+		"confirm_text": "Send 72 planned sessions now?"})
 	stage.fixture.set_area("settings", settings)
 	stage.shell.go("settings")
 	await stage.frames(5)

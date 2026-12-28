@@ -95,6 +95,28 @@ func test_what_the_coach_proposes_for_the_plan_is_answered_there() -> void:
 	check("accept" in _sent(stage), "sent")
 
 
+## What the card says a proposal would do is of the calendar as it is: it is
+## asked again when that or the plan changes.
+func test_what_a_proposal_would_do_is_shown_there_and_asked_again() -> void:
+	var stage := await _at()
+	var about: Array = stage.fixture.object_of("proposals").pending.filter(
+		func(one: Dictionary) -> bool: return _plan(stage).id in one.plans)
+	var id := str(about[0].id)
+	await stage.frames(3)
+	check(stage.press("See what it changes"), "the preview is offered")
+	await stage.frames(3)
+	equal(stage.shell.screen.find_children("*", "VBoxContainer", true, false).filter(
+		func(node: Node) -> bool: return node is ProposalPreview).size(), 1, "and unfolded")
+	var asked := func() -> int: return stage.fixture.chat().commands.filter(
+		func(command: Variant) -> bool: return command is Dictionary and command.has("preview")).size()
+	for area: String in ["calendar", "open_plan"]:
+		var before: int = asked.call()
+		stage.fixture.set_area(area, stage.fixture.object_of(area))
+		await stage.frames(3)
+		check(asked.call() > before, "asked again when %s changes" % area)
+	check(stage.shell.chat.previews.has(id), "it stays up meanwhile")
+
+
 func test_another_plan_does_not_show_them() -> void:
 	var stage := await _at("Base, 8 weeks")
 	check(stage.shell.screen.find_children("*", "PanelContainer", true, false).filter(

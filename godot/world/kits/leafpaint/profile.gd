@@ -31,7 +31,7 @@ func _run() -> void:
 	view.manual = true
 	view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(view)
-	await view.prepare(opts.world, "", opts.get("quality", "full"))
+	await view.prepare(opts.world, "", opts.get("quality", "medium"))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	rid = view.scene.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(rid, true)

@@ -11,6 +11,7 @@ mod lead_car;
 mod offers;
 mod race;
 mod road;
+mod spare;
 mod trainer;
 mod workout;
 
@@ -19,7 +20,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::gears::ShiftMode;
-use coach_core::model::{Id, Ride};
+use coach_core::model::{Id, PlannedSession, Ride};
 use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_devices::control::Load;
@@ -30,6 +31,8 @@ use coach_session::{
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{OwnedMutexGuard, mpsc, oneshot, watch};
+
+pub(crate) use spare::{in_hand, would_touch, write_sparing};
 
 use crate::app::{App, Core, lock};
 use crate::context::RideContext;
@@ -734,6 +737,8 @@ pub enum RideAction {
 /// The ride that occupies the devices.
 pub(crate) struct Current {
     commands: mpsc::UnboundedSender<Asked>,
+    /// The session of the calendar it is ridden for, if it is.
+    session: Option<Id<PlannedSession>>,
     /// The ride as the session has it, once there is one.
     snapshots: Option<watch::Receiver<Arc<RideSnapshot>>>,
 }
@@ -936,6 +941,7 @@ impl App {
             let (sender, commands) = mpsc::unbounded_channel();
             *ride = Some(Current {
                 commands: sender,
+                session: None,
                 snapshots: None,
             });
             commands
@@ -947,6 +953,7 @@ impl App {
             let failure = started.as_ref().err().map(ToString::to_string);
             if failure.is_some() {
                 *lock(&app.core().ride) = None;
+                app.core().ride_in_hand_changed();
                 show_stage(app.core(), RideStage::Idle);
             }
             prepare::failed(app.core(), failure);
@@ -958,29 +965,37 @@ impl App {
         let core = self.core();
         let is_new = matches!(what, Begin::New);
         let (launch, beginning) = self
-            .submit(move |core| match what {
-                Begin::New => {
-                    prepare::show(core);
-                    let missing = &core.states.preparation.latest().missing;
-                    if missing.is_empty() {
-                        Ok((prepare::launch(core, Origin::Prepared)?, Beginning::New))
-                    } else {
-                        Err(AppError::NotReady(missing.to_vec()))
+            .submit(move |core| {
+                let (launch, beginning) = match what {
+                    Begin::New => {
+                        prepare::show(core);
+                        let missing = &core.states.preparation.latest().missing;
+                        if missing.is_empty() {
+                            Ok((prepare::launch(core, Origin::Prepared)?, Beginning::New))
+                        } else {
+                            Err(AppError::NotReady(missing.to_vec()))
+                        }
                     }
+                    Begin::CarryOn {
+                        dir,
+                        how,
+                        as_prepared,
+                    } => {
+                        let origin = if as_prepared {
+                            Origin::Prepared
+                        } else {
+                            started_as(&dir)?
+                        };
+                        let beginning = Beginning::CarryOn { ride: dir, how };
+                        Ok((prepare::launch(core, origin)?, beginning))
+                    }
+                }?;
+                // Here, among the commands: none comes between this and what it forbids.
+                if let Some(ride) = lock(&core.ride).as_mut() {
+                    ride.session = launch.context.session;
                 }
-                Begin::CarryOn {
-                    dir,
-                    how,
-                    as_prepared,
-                } => {
-                    let origin = if as_prepared {
-                        Origin::Prepared
-                    } else {
-                        started_as(&dir)?
-                    };
-                    let beginning = Beginning::CarryOn { ride: dir, how };
-                    Ok((prepare::launch(core, origin)?, beginning))
-                }
+                core.ride_in_hand_changed();
+                Ok((launch, beginning))
             })
             .await?;
         // Not while the trainer is being freed of what a crash has left.
@@ -1243,6 +1258,7 @@ fn show_stage(core: &Core, stage: RideStage) {
 /// Nothing of the ride is shown any more, and another can begin.
 fn has_ended(core: &Core, stage: RideStage) {
     *lock(&core.ride) = None;
+    core.ride_in_hand_changed();
     core.states.ride_setup.publish(RideSetupState::default());
     core.states.ride_curve.publish(RideCurveState::default());
     core.states.ride_road.publish(RideRoadState::default());

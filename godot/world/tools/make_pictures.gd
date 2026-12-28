@@ -1,7 +1,7 @@
 extends SceneTree
 ## Draws each world's picture for the app's world picker: picture.webp in the
 ## world's folder, 960x540, the rider in frame at the world's default light, at
-## quality "full". The place is the world script's PICTURE_AT (metres along the
+## quality "medium". The place is the world script's PICTURE_AT (metres along the
 ## route), else the first of the route's capture points. `make_world_json.gd`
 ## then names the file in world.json: run it after this.
 ##

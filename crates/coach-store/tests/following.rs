@@ -889,3 +889,63 @@ fn a_goal_that_has_passed_stands_in_nobody_s_way() {
         "{refused}"
     );
 }
+
+/// A stopping and a removal are made for the plan as it then was, with its calendar. After
+/// any change of it they are not carried out, and can be proposed anew.
+#[test]
+fn a_stop_or_a_removal_of_an_older_plan_is_not_carried_out() {
+    for of in [
+        |id| Change::StopPlan { id, revision: None },
+        |id| Change::RemovePlan { id, revision: None },
+    ] {
+        let bench = Bench::new();
+        let store = &bench.store;
+        let plan = three_weeks(store, "P");
+        follow(store, plan, THIS_WEEK, 1);
+        let propose = |change: Change| {
+            let draft = Draft {
+                changes: vec![change],
+                reason: "r".to_owned(),
+                evidence: Vec::new(),
+                about: None,
+                expires_at: None,
+            };
+            let made = store.write(|w| w.propose(Source::Coach, draft));
+            made.unwrap().id
+        };
+        let changes: [&dyn Fn(); 4] = [
+            &|| {
+                let entry = row(store, "tue 2").id;
+                let to = date(2027, 1, 1);
+                store.write(|w| w.move_session(entry, to)).unwrap();
+            },
+            &|| {
+                let entry = row(store, "sat 2").id;
+                store.write(|w| w.delete(entry)).unwrap();
+            },
+            &|| {
+                let session = slot(store, plan, "sat 3").id;
+                store.write(|w| w.remove_plan_session(session)).unwrap();
+            },
+            &|| {
+                let entry = row(store, "sat 1").id;
+                let done = |s: &mut PlannedSession| s.status = SessionStatus::Done;
+                store.write(|w| w.edit(entry, done)).unwrap();
+            },
+        ];
+        for change in changes {
+            let proposal = propose(of(plan));
+            change();
+            let before = calendar(store);
+            let refused = store.write(|w| w.accept(proposal, "")).unwrap_err();
+            assert!(matches!(refused, Error::Stale { .. }), "{refused}");
+            assert!(refused.to_string().contains("proposed anew"), "{refused}");
+            assert_eq!(calendar(store), before);
+        }
+        // Made for how it is now, it is carried out; another plan's changes are no matter.
+        let proposal = propose(of(plan));
+        let other = three_weeks(store, "Q");
+        follow(store, other, THIS_WEEK, 1);
+        store.write(|w| w.accept(proposal, "")).unwrap();
+    }
+}

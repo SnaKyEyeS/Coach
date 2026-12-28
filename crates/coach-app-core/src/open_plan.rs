@@ -22,10 +22,11 @@ use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::plan::{
-    self, PlanProgress, Stands, WeekSum, date_in, hours_text, numbers, week_sums, weeks_text,
+    self, PlanProgress, Stands, WeekSum, asked, date_in, hours_text, numbers, week_sums, weeks_text,
 };
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
+use crate::ride::write_sparing;
 use crate::view::format::{day, days as days_text, length, whole};
 use crate::wire::Span;
 
@@ -229,27 +230,6 @@ pub(crate) fn day_name(day: PlanDay) -> &'static str {
     }
 }
 
-/// The entries of the calendar that stand for the sessions of a plan: of a followed one
-/// those of this following, of another what was ridden. Of two, the later.
-fn entries(
-    reader: &Reader<'_>,
-    record: &Record<Plan>,
-) -> Result<BTreeMap<Id<PlanSession>, Record<PlannedSession>>> {
-    let starts = match record.data.standing {
-        Standing::Followed { starts, .. } => Some(starts),
-        Standing::NotFollowed | Standing::Stopped { .. } => None,
-    };
-    Ok(reader
-        .sessions_of(record.id)?
-        .into_iter()
-        .filter(|row| {
-            let planned_for = row.data.moved_from.unwrap_or(row.data.date);
-            starts.is_none_or(|starts| planned_for >= starts)
-        })
-        .filter_map(|row| Some((row.data.slot?, row)))
-        .collect())
-}
-
 /// The Monday of a week of the plan on the calendar.
 fn monday_in(plan: &Plan, week: u16) -> Option<Date> {
     match plan.standing {
@@ -382,6 +362,7 @@ fn item(
     let is_ridden = is_followed && entry.is_some_and(|row| row.data.status == SessionStatus::Done);
     // What was ridden stays as it is: the store refuses all of these then.
     let ridden = is_ridden.then_some(RIDDEN);
+    let going = usize::from(entry.is_some_and(|row| row.data.status != SessionStatus::Done));
     Ok(PlanSessionItem {
         id,
         week: session.week,
@@ -404,9 +385,10 @@ fn item(
             Offer::to_ask(Action::Move, "Move").unless(ridden),
             Offer::to_ask(Action::ChooseWorkout, "Replace workout").unless(ridden),
             Offer::new(Action::Remove, "Remove", Command::RemovePlanSession { id })
-                .asking(format!(
-                    "Remove the session \"{}\" from the plan?",
-                    session.title
+                .asking(asked(
+                    core,
+                    going,
+                    format!("Remove the session \"{}\" from the plan?", session.title),
                 ))
                 .unless(ridden),
         ],
@@ -425,7 +407,7 @@ pub(crate) fn opened(
     let today = rider.today;
     let stands = Stands::of(plan, today);
     let sessions = reader.plan_sessions_of(record.id)?;
-    let entries = entries(reader, record)?;
+    let entries = reader.entries_by_session(record.id)?;
     let skipped: BTreeSet<Id<PlanSession>> = entries
         .iter()
         .filter(|(_, row)| row.data.status == SessionStatus::Skipped)
@@ -743,23 +725,19 @@ impl App {
     /// Puts a session of a plan on another week or day. One that was ridden stays.
     pub fn move_plan_session(&self, id: Id<PlanSession>, week: u16, day: PlanDay) -> Reply<()> {
         self.submit(move |core| {
-            core.store.write(|writer| {
+            write_sparing(core, |writer| {
                 edit_session(writer, id, |session| PlanSession {
                     week,
                     day,
                     ..session
                 })
-            })?;
-            Ok(())
+            })
         })
     }
 
     /// Takes a session out of a plan, and off the calendar what of it was not ridden.
     pub fn remove_plan_session(&self, id: Id<PlanSession>) -> Reply<()> {
-        self.submit(move |core| {
-            core.store.write(|writer| writer.remove_plan_session(id))?;
-            Ok(())
-        })
+        self.submit(move |core| write_sparing(core, |writer| writer.remove_plan_session(id)))
     }
 
     /// Puts a workout of the library in the place of a session's.
