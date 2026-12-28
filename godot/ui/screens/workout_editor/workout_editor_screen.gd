@@ -116,6 +116,11 @@ func _keep() -> void:
 		from.failed.emit(str(failure.get("message", "The core refused the command.")))
 
 
+# It takes the window: it is becoming a dialog.
+func page_width() -> String:
+	return "fill"
+
+
 func compose() -> Control:
 	_built = layout_key()
 	var wide := _built == "wide"

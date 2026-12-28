@@ -25,6 +25,10 @@ static func ids() -> Array:
 	return PAGES.map(func(entry: Array) -> String: return entry[0])
 
 
+func page_width() -> String:
+	return "wide"
+
+
 func escape() -> void:
 	shell.go("home")
 

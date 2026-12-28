@@ -80,6 +80,10 @@ func _grid() -> Variant:
 	return grid if grid is Dictionary and str(grid.id) == str(args.get("open", "")) else null
 
 
+func page_width() -> String:
+	return "wide"
+
+
 func compose() -> Control:
 	_scroll = null
 	var grid: Variant = _grid()

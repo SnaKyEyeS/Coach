@@ -3,8 +3,6 @@ extends Screen
 ## its group (a plan, the rider's own, the starters), and "Ride" on each. The arrows move from one "Ride"
 ## to the next and Enter takes it.
 
-## The widest the list gets (design pixels).
-const WIDTH := 900
 ## The command for an empty workout: nothing of the core offers it.
 const NEW := {"open_workout_editor": {"of": "new"}}
 ## Below this width the profile gives its room to the name.
@@ -33,6 +31,10 @@ func _exit_tree() -> void:
 
 func escape() -> void:
 	shell.go("home")
+
+
+func page_width() -> String:
+	return "regular"
 
 
 func compose() -> Control:
@@ -72,8 +74,6 @@ func compose() -> Control:
 			first = row.find_child("Ride", true, false) as Button
 	if first:
 		_take_keyboard.call_deferred(first)
-	column.custom_minimum_size.x = minf(WIDTH, maxf(size.x - 48.0, 0.0))
-	column.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var scroll := UI.scroll(UI.margin(column, 24, 20))
 	scroll.set_meta("scroll_key", "workouts")
 	return scroll

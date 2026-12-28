@@ -98,7 +98,10 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	_preparing_box.add_theme_constant_override("margin_bottom", 6)
 	_preparing_box.add_child(_preparing)
 	_preparing_box.visible = false
-	var column := UI.vbox(0, [_top, notices, _banner, _body, _preparing_box, _foot])
+	# What is said above and below a page stands in the widest column of the pages,
+	# as the two bars' contents do, so that it does not move from page to page.
+	var column := UI.vbox(0, [_top, PageColumn.new(notices, "wide"), PageColumn.new(_banner, "wide"), _body,
+		PageColumn.new(_preparing_box, "wide"), _foot])
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(column)

@@ -51,4 +51,4 @@ func _init(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := t
 	sync.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var margin := UI.margin(UI.hbox(22, [row, sync]), 24, 6)
 	margin.custom_minimum_size.y = Tokens.STATUS_BAR - 1
-	add_child(UI.vbox(0, [UI.rule(), margin]))
+	add_child(UI.vbox(0, [UI.rule(), PageColumn.new(margin, "wide")]))
