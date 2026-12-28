@@ -54,7 +54,7 @@ its last client unless a ride is on.
 `areas!` list). Each area has a revision that counts its changes.
 
 Areas: `calendar`, `coach_notes`, `devices`, `readings`, `fitness`, `launch`, `library`,
-`notices`, `plan`, `plan_week`, `preparation`, `race_setup`, `proposals`, `review`,
+`notices`, `plan`, `open_plan`, `preparation`, `race_setup`, `proposals`, `review`,
 `ride`, `ride_setup`, `ride_stage`, `ride_review`, `chosen_route`, `route_picker`,
 `found_routes`, `route_map`, `ride_road`, `ride_curve`, `live_ride`, `ride_race`,
 `race_field`, `strava_post`, `rider`, `gearing`, `settings`, `sync`, `system`, `worlds`.

@@ -584,3 +584,27 @@ Append here: date, author, decision, why.
     pass, whatever it assumes.
   - Left as they are: real gears, where nobody rides a light flywheel; the weight in the comparison
     of brake and power meter; and nothing is remembered from ride to ride, for a start teaches it.
+- 28.12, engineering, for the owner's decisions: **a training plan is a thing of weeks and days,
+  followed or not**.
+  - A plan has a length in weeks, phases by week and sessions by week and day. The only date it may
+    carry is its goal's. It gets dates when it is followed: from a chosen Monday, or so that its last
+    week is the goal's, beginning at a chosen week (after where it was stopped, if it was). Days
+    before today get nothing.
+  - Several plans can be followed at once. Following one takes nothing of another off the calendar;
+    the dialog says on how many days another has a session too. The home shows every followed goal.
+  - The store keeps the plan's sessions and the calendar's entries apart. The plan's are the truth of
+    the plan; a followed plan's entries name the session they stand for, and every change of the plan
+    is carried to them in the same transaction. A session moved, skipped or removed on the calendar
+    changes the calendar only. What is ridden is never changed or taken off. This is why the rows are
+    the store's: no screen and no coach tool can leave the two apart.
+  - Stopping takes off every entry that was not ridden. Deleting a plan does too.
+  - By hand a session can be moved, removed or given another workout, and a plan renamed or
+    duplicated. Plans are made with the coach only. The coach can do what the page can, and always
+    asks before following, stopping or deleting. "Put aside" is gone: a plan that is not followed
+    is simply that.
+  - Only the calendar is mirrored to intervals.icu, so only followed plans are.
+  - Migration 10 turns the plans of before into this: the calendar stays as it was, every entry and
+    ride, and each session of a plan gets an identifier of its own. The plan file is version 2 (weeks
+    and days); a file of version 1 is refused with that reason.
+  - What a proposal would do is found by carrying it out in the store and taking it back: there is no
+    second account of what following or stopping does.
