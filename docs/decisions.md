@@ -664,4 +664,13 @@ Append here: date, author, decision, why.
     ridden one is taken to be it; every other session is placed anew, so a session that had been
     moved or skipped on the calendar comes back where the new plan has it.
   - The coach may not propose to follow a plan from a Monday that its goal is not after. The
-    rider's own page allows it.
+    rider's own page allows it. (Superseded by the next entry.)
+- 2026-12-28, the agent: the Plans pages of the interface, first part.
+  - Nobody follows a plan from a Monday that its goal is not after: the store refuses it, and the
+    dialog says why before it can be confirmed. A plan whose goal has passed is followed again only
+    once its goal is changed, which only the coach can do so far.
+  - A calendar entry that is done keeps its day, refused by the store.
+  - The top bar has "Plans": the list (followed first), the menu of each plan, the dialog of
+    following, and each plan's own page. The calendar page lists the goal of every followed plan.
+    What has no command yet (a new plan by hand, editing, moving or replacing a session from the
+    plan's page, dragging) is not shown.
