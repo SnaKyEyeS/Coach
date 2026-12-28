@@ -30,7 +30,8 @@ static func dot_of(connection: Variant, size_px := 8.0) -> Dot:
 
 
 ## Without the core (`is_live` false) no device is shown as connected.
-func _init(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := true) -> void:
+func _init(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := true,
+		column := "wide") -> void:
 	theme_type_variation = "Bare"
 	var row := UI.flow(22)
 	# Nothing is said of the devices before the core has.
@@ -51,4 +52,4 @@ func _init(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := t
 	sync.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var margin := UI.margin(UI.hbox(22, [row, sync]), 24, 6)
 	margin.custom_minimum_size.y = Tokens.STATUS_BAR - 1
-	add_child(UI.vbox(0, [UI.rule(), PageColumn.new(margin, "wide")]))
+	add_child(UI.vbox(0, [UI.rule(), PageColumn.new(margin, column)]))

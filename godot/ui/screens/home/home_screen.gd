@@ -58,7 +58,7 @@ func _on_word() -> void:
 
 
 func page_width() -> String:
-	return "broad" if coach_open else "wide"
+	return "broad"
 
 
 func page_height() -> float:

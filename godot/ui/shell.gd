@@ -76,6 +76,8 @@ var _body := MarginContainer.new()
 ## What is being got ready behind the screens, in a line above the device bar.
 var _preparing := Label.new()
 var _preparing_box := MarginContainer.new()
+## The columns of what is said above and below a page.
+var _said: Array[PageColumn] = []
 var _foot := VBoxContainer.new()
 var _layers := Control.new()
 var _failure := ""
@@ -102,10 +104,9 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	_preparing_box.add_theme_constant_override("margin_bottom", 6)
 	_preparing_box.add_child(_preparing)
 	_preparing_box.visible = false
-	# What is said above and below a page stands in the widest column of the pages,
-	# as the two bars' contents do, so that it does not move from page to page.
-	var column := UI.vbox(0, [_top, PageColumn.new(notices, "wide"), PageColumn.new(_banner, "wide"), _body,
-		PageColumn.new(_preparing_box, "wide"), _foot])
+	for said: Control in [notices, _banner, _preparing_box]:
+		_said.append(PageColumn.new(said, "wide"))
+	var column := UI.vbox(0, [_top, _said[0], _said[1], _body, _said[2], _foot])
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(column)
@@ -340,6 +341,8 @@ func refresh_chrome() -> void:
 	UI.clear(_top)
 	UI.clear(_foot)
 	_top_bar = null
+	for said in _said:
+		said.set_width(_bar_width())
 	_preparing_box.visible = not _preparing.text.is_empty() and not full
 	if not full:
 		# A plan's week has its own place for the line of a move.
@@ -347,7 +350,8 @@ func refresh_chrome() -> void:
 		var extra := screen.top_bar_extra()
 		if line and extra:
 			extra = UI.hbox(16, [line, extra])
-		_top_bar = TopBar.new(screen_name, extra if extra else line, is_ready_for_commands())
+		_top_bar = TopBar.new(screen_name, extra if extra else line, is_ready_for_commands(),
+				_bar_width())
 		_top_bar.chosen.connect(func(to: String) -> void: go(to))
 		_top_bar.ride_wanted.connect(open_ride_menu)
 		_top.add_child(_top_bar)
@@ -356,11 +360,19 @@ func refresh_chrome() -> void:
 	_refresh_notices()
 
 
+## The column of what stands around the page: the page's own if that is wider than
+## `wide`, so that it is never narrower than the page; else `wide`, so that it
+## does not move from page to page.
+func _bar_width() -> String:
+	var named := screen.page_width()
+	return named if Tokens.PAGE.get(named, 0) > Tokens.PAGE.wide else "wide"
+
+
 func _add_status() -> void:
 	_short = size.y < SHORT
 	if not _short:
 		_foot.add_child(DeviceStatus.new(CoreTypes.devices(core), core.object("sync"),
-			is_ready_for_commands()))
+			is_ready_for_commands(), _bar_width()))
 
 
 func _on_resized() -> void:

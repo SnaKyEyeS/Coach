@@ -89,7 +89,7 @@ const ONE_COLUMN := 960
 ## The calendar scrolls sideways rather than get narrower than this.
 const CALENDAR_MIN := 760
 ## The widest a page's content gets (`Screen.page_width`): a card that asks one
-## thing, a list, a page of columns, and such a page with a panel beside it.
+## thing, a list, a page of columns, and the home page.
 ## Below these a page fills the window; the ride and the editor always do.
 const PAGE := {"narrow": 720, "regular": 900, "wide": 1280, "broad": 1684}
 ## The tallest a page whose pictures take the room gets, so that they keep their

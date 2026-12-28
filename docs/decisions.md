@@ -817,11 +817,12 @@ Append here: date, author, decision, why.
     `broad` 1684 (design pixels, so they follow the zoom; the page's margins come on top),
     or `fill`. Below its width a page fills the window as before.
   - Fill: the ride and the workout editor. Regular: Workouts. Narrow: the unfinished ride.
-    Broad: the home page with the coach open. Wide: every other page, the plan's grid too.
+    Broad: the home page in every state (the owner: it is the home, its layout may be wider).
+    Wide: every other page, the plan's grid too.
   - The column is centred in the room its parent leaves, so that a pane beside the pages
     moves it with no change to a page.
-  - The two bars keep their full width; their contents stand in the wide column on every
-    page, so that nothing moves from page to page.
+  - The two bars keep their full width; their contents stand in the wide column, or in the
+    page's where that is wider (the home page), and are never narrower than the page.
   - The home page and the page before a ride grow no taller than 1000, so that their
     pictures keep their shape in a high window.
 

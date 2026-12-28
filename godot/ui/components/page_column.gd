@@ -19,6 +19,14 @@ func _init(content: Control, named: String) -> void:
 	content.visibility_changed.connect(update_minimum_size)
 
 
+## Another name of `Tokens.PAGE`, for one that stays while pages change.
+func set_width(named: String) -> void:
+	assert(Tokens.PAGE.has(named), "no page width " + named)
+	if named != width_name:
+		width_name = named
+		queue_sort()
+
+
 func _get_minimum_size() -> Vector2:
 	var content := get_child(0) as Control
 	return content.get_combined_minimum_size() if content.visible else Vector2.ZERO

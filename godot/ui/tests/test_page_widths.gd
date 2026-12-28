@@ -112,15 +112,19 @@ func test_the_column_is_centred_in_what_a_side_pane_leaves() -> void:
 		check((column.get_child(0) as Control).size.x >= column.size.x - 1.0, id + " fills what is left")
 
 
-func test_the_bars_stand_in_the_widest_column_of_the_pages() -> void:
+func test_the_bars_stand_in_a_column_no_narrower_than_the_page() -> void:
 	var stage := await open(WIDE)
-	var columns := stage.shell.find_children("PageColumn", "Container", true, false).filter(
-		func(node: Node) -> bool: return not stage.shell.screen.is_ancestor_of(node) and node.is_visible_in_tree())
-	check(columns.size() >= 2, "the top bar and the device bar")
-	for column: PageColumn in columns:
-		if (column.get_child(0) as Control).visible:
-			equal(column.width_name, "wide", "their width")
-			_is_placed(column, "a bar")
+	# The home page is broader than the rest; a list keeps the bars at `wide`.
+	for at: Array in [["home", "broad"], ["workouts", "wide"], ["plans", "wide"], ["home", "broad"]]:
+		await _go(stage, at[0])
+		var columns := stage.shell.find_children("PageColumn", "Container", true, false).filter(
+			func(node: Node) -> bool:
+				return not stage.shell.screen.is_ancestor_of(node) and node.is_visible_in_tree())
+		check(columns.size() >= 2, "the top bar and the device bar")
+		for column: PageColumn in columns:
+			if (column.get_child(0) as Control).visible:
+				equal(column.width_name, at[1], at[0] + ": their width")
+				_is_placed(column, at[0] + ": a bar")
 
 
 func test_the_page_after_a_ride_is_a_column() -> void:
