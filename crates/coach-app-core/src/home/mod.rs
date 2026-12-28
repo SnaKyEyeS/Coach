@@ -589,7 +589,10 @@ fn last_ride(core: &Core, seen: &Seen) -> Option<LastRide> {
         title: title.text,
         date: facts.date,
         date_text: day(facts.date),
-        load_label: numbers.load_text.as_ref().map(|load| format!("Load {load}")),
+        load_label: numbers
+            .load_text
+            .as_ref()
+            .map(|load| format!("Load {load}")),
         numbers,
         blocks: crate::calendar::ride_blocks(facts, &seen.rider),
         open: Offer::new(Action::Open, "Open", Command::OpenRide { id: record.id }),
