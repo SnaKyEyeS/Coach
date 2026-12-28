@@ -284,6 +284,7 @@ pub(crate) fn offers(has_gears: bool) -> Vec<TestOffer> {
                 "Ride it",
                 Command::Choose {
                     ride: RideChoice::FtpTest(protocol),
+                    place: None,
                 },
             )
             .unless(protocol.unavailable(has_gears)),

@@ -414,7 +414,7 @@ async fn record() -> Vec<Scene> {
     };
     let ride: RideChoice = serde_json::from_value(json!({"session": next})).unwrap();
     host.begin();
-    host.send(Command::Choose { ride }).await;
+    host.send(Command::Choose { ride, place: None }).await;
     host.state("preparation", |state| state["can_start"] == true)
         .await;
     tokio::time::sleep(Duration::from_secs(2)).await;
@@ -479,6 +479,7 @@ async fn record() -> Vec<Scene> {
     let place = Place::World("holloway".to_owned());
     host.send(Command::Choose {
         ride: RideChoice::Free,
+        place: None,
     })
     .await;
     host.send(Command::ChoosePlace { place }).await;
@@ -508,7 +509,7 @@ async fn record() -> Vec<Scene> {
     // put elsewhere.
     host.begin();
     let ride = RideChoice::Race;
-    host.send(Command::Choose { ride }).await;
+    host.send(Command::Choose { ride, place: None }).await;
     let is_timed = |setup: &Value| setup["race"]["duration"].is_object();
     host.state("race_setup", is_timed).await;
     let anna = {
@@ -604,7 +605,7 @@ async fn record() -> Vec<Scene> {
         place: Place::Numbers,
     })
     .await;
-    host.send(Command::Choose { ride }).await;
+    host.send(Command::Choose { ride, place: None }).await;
     host.state("preparation", |state| state["can_start"] == true)
         .await;
     host.send(Command::StartRide).await;

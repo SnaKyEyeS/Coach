@@ -186,7 +186,9 @@ async fn from_the_first_launch_to_a_session_done() {
     assert_eq!((card.status, card.ride), (CardStatus::Done, end.ride));
     assert_eq!(card.blocks.len(), 8);
     assert_eq!(card.numbers.duration.as_ref().unwrap().s, 3900.0);
-    assert!(calendar.is_today_done);
+    let home = common::home(app).await;
+    let today = home.today.as_ref().unwrap();
+    assert_eq!(today.sessions[0].status_text, "Done");
     assert_ne!(calendar.next.as_ref().map(|next| next.id), Some(next.id));
     let fitness = app.fitness().latest();
     assert_eq!(fitness.days.last().map(|day| day.load), review.figures.load);

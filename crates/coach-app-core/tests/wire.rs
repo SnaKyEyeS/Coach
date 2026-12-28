@@ -244,6 +244,11 @@ fn commands() -> Vec<Command> {
         },
         C::Choose {
             ride: RideChoice::Session(id("session")),
+            place: None,
+        },
+        C::Choose {
+            ride: RideChoice::Free,
+            place: Some(Place::World("round_hill".to_owned())),
         },
         C::ChoosePlace {
             place: Place::Course(CourseChoice::Library(id("course"))),
@@ -583,6 +588,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     ask(Command::ChoosePlace { place }).await;
     ask(Command::Choose {
         ride: RideChoice::Session(next),
+        place: None,
     })
     .await;
     let mut preparation = app.preparation();
@@ -612,6 +618,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     // A test of the FTP, given up after some steps: paused, then among the past ones.
     ask(Command::Choose {
         ride: RideChoice::FtpTest(FtpProtocol::Ramp),
+        place: None,
     })
     .await;
     ask(Command::StartRide).await;
@@ -728,6 +735,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     // An interrupted ride, as another run of the app finds it.
     ask(Command::Choose {
         ride: RideChoice::Free,
+        place: None,
     })
     .await;
     ask(Command::ChoosePlace {
@@ -782,7 +790,11 @@ async fn every_state_answer_and_failure_can_be_sent() {
     ask(Command::CloseStravaPost).await;
     // A race there, with an attack that was put by hand.
     let race = RideChoice::Race;
-    ask(Command::Choose { ride: race }).await;
+    ask(Command::Choose {
+        ride: race,
+        place: None,
+    })
+    .await;
     let bot_id = app.race_setup().latest().race.as_ref().unwrap().bots[0]
         .id
         .clone();
@@ -804,6 +816,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     shorten(&mut race);
     ask(Command::Choose {
         ride: RideChoice::Free,
+        place: None,
     })
     .await;
     // A folder with a route in it, and one that comes.
@@ -874,6 +887,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
         Command::ChoosePlace { place },
         Command::Choose {
             ride: RideChoice::Race,
+            place: None,
         },
         Command::SetRaceLaps { laps: 1 },
         Command::SetRaceRollOut { metres: 250 },

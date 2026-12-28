@@ -308,6 +308,9 @@ pub enum Command {
     // Before the ride.
     Choose {
         ride: RideChoice,
+        /// Where it goes, chosen in the same step; none keeps what is chosen.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<Place>,
     },
     ChoosePlace {
         place: Place,
@@ -711,7 +714,7 @@ impl App {
             ),
             C::ReloadWorlds => self.answer(self.reload_worlds(), done),
             C::MeasureData => self.answer(self.measure_data(), done),
-            C::Choose { ride } => self.answer(self.choose(ride), done),
+            C::Choose { ride, place } => self.answer(self.choose_at(ride, place), done),
             C::ChoosePlace { place } => self.answer(self.choose_place(place), done),
             C::OpenRoutes => self.answer(self.open_routes(), done),
             C::CloseRoutes => self.answer(self.close_routes(), done),

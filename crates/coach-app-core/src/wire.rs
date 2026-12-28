@@ -57,8 +57,8 @@ use tokio::sync::watch;
 use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
-    calendar, coach, devices, fitness, found, gearing, launch, library, maps, notices, open_plan,
-    plan, prepare, proposals, race_setup, review, ride, rider, route_preview, settings,
+    calendar, coach, devices, fitness, found, gearing, home, launch, library, maps, notices,
+    open_plan, plan, prepare, proposals, race_setup, review, ride, rider, route_preview, settings,
     strava_post, sync, system, worlds,
 };
 
@@ -216,6 +216,8 @@ macro_rules! areas {
 areas! {
     /// The calendar ([`calendar`]).
     Calendar(calendar::CalendarState) = calendar,
+    /// The home page ([`home`]).
+    Home(home::HomeState) = home,
     /// The coaching log ([`coach`]).
     CoachNotes(coach::CoachNotes) = coach_notes,
     /// The devices and how they are connected ([`devices`]).

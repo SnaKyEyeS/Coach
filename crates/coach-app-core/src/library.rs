@@ -239,6 +239,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
                 "Ride it",
                 Command::Choose {
                     ride: RideChoice::Course(CourseChoice::Library(course.id)),
+                    place: None,
                 },
             ),
             remove_route(course.id, &course.data.name),
@@ -256,7 +257,11 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
 fn offers(id: Id<LibraryWorkout>, name: &str) -> Vec<Offer> {
     let ride = RideChoice::Workout(id);
     vec![
-        Offer::new(Action::Ride, "Ride it", Command::Choose { ride }),
+        Offer::new(
+            Action::Ride,
+            "Ride it",
+            Command::Choose { ride, place: None },
+        ),
         Offer::to_ask(Action::Schedule, "Put in the calendar"),
         Offer::new(Action::Delete, "Delete", Command::DeleteWorkout { id }).asking(format!(
             "Delete the workout \"{name}\"? Sessions with it stay in the calendar."

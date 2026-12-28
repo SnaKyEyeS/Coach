@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_app_core::devices::{Connection, Search};
+use coach_app_core::home::HomeState;
 use coach_app_core::library::FileImport;
 use coach_app_core::ride::{LiveRide, RideEnd, RideStage};
 use coach_app_core::{App, Clock, DataDir, DeviceSource, Options};
@@ -283,4 +284,14 @@ pub fn make_worlds(directory: &std::path::Path) {
         "{}",
     );
     std::fs::create_dir_all(directory.join("no_world")).unwrap();
+}
+
+/// The home page once the launch is over and every command so far is done.
+pub async fn home(app: &App) -> Arc<HomeState> {
+    app.home()
+        .until(|state| state.layout.is_some())
+        .await
+        .unwrap();
+    app.show_this_week().await.unwrap();
+    app.home().latest()
 }

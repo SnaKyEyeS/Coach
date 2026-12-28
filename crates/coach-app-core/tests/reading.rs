@@ -164,6 +164,8 @@ const ONLY_INFORM: &[&str] = &[
     "limits_text",
     "line_text",
     "no_ftp_text",
+    "no_plan_text",
+    "note_text",
     "notes_start_text",
     "place_text",
     "placing_text",

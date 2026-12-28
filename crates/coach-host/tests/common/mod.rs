@@ -65,7 +65,10 @@ pub async fn get_ready(client: &mut Client) {
 /// Starts a free ride and waits until it is under way.
 pub async fn start_ride(client: &mut Client) {
     let ride = RideChoice::Free;
-    client.send(Command::Choose { ride }).await.unwrap();
+    client
+        .send(Command::Choose { ride, place: None })
+        .await
+        .unwrap();
     let is_ready = client.until(|states| match states.get(Area::Preparation)? {
         AreaState::Preparation(preparation) => preparation.can_start.then_some(()),
         _ => None,

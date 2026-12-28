@@ -15,7 +15,11 @@ use crate::view::format::length;
 /// The way to their page: to the test he prefers.
 pub(crate) fn way(preferred: FtpProtocol) -> Offer {
     let ride = RideChoice::FtpTest(preferred);
-    Offer::new(Action::RideTest, "FTP test", Command::Choose { ride })
+    Offer::new(
+        Action::RideTest,
+        "FTP test",
+        Command::Choose { ride, place: None },
+    )
 }
 
 /// The page of the FTP tests.
@@ -64,6 +68,7 @@ pub(super) fn cards(
         } else {
             Command::Choose {
                 ride: RideChoice::FtpTest(protocol),
+                place: None,
             }
         };
         let long = length(protocol.workout().duration());

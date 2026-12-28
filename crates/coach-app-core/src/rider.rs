@@ -425,6 +425,7 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
                 "Ride it",
                 Command::Choose {
                     ride: RideChoice::Session(session.id),
+                    place: None,
                 },
             )],
         }),

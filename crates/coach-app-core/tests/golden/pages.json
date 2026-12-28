@@ -59023,14 +59023,14 @@
             "command": {
               "choose": {
                 "ride": {
-                  "session": "01a29e96-9b40-7000-8000-000000000020"
+                  "session": "01a29e96-9b40-7000-8000-000000000007"
                 }
               }
             },
             "confirm_text": null,
             "is_advised": true,
             "is_chosen": false,
-            "label": "Endurance · 1 h 15",
+            "label": "Core and balance · 30 min",
             "refused_text": null
           },
           {
@@ -59108,7 +59108,7 @@
               "date": "2026-12-23",
               "date_text": "Wed 23 Dec 2026",
               "day": "Wed 23 Dec 2026",
-              "ftp_text": "FTP 190 → 196 W proposed",
+              "ftp_text": "FTP 190 → 197 W proposed",
               "name": "20-minute test",
               "offers": [
                 {
@@ -59128,21 +59128,21 @@
               ],
               "outcome": "Waits for your answer.",
               "proposal": "01a29e96-9b40-7000-8000-000000000092",
-              "proposed": "FTP 190 → 196 W",
+              "proposed": "FTP 190 → 197 W",
               "protocol": "twenty_minutes",
               "result": {
                 "at": {
                   "s": 2460.0,
                   "text": "41:00"
                 },
-                "best_w": 206.2425,
-                "ftp_w": 196,
+                "best_w": 207.11833333333334,
+                "ftp_w": 197,
                 "protocol": "twenty_minutes",
-                "reasoning": "Your 20-minute average was 206 W, from 41:00 on; 95 % of it is 196 W."
+                "reasoning": "Your 20-minute average was 207 W, from 41:00 on; 95 % of it is 197 W."
               },
               "ride": "01a29e96-9b40-7000-8000-000000000091",
               "status": "pending",
-              "text": "20-minute test · FTP 190 → 196 W · Waits for your answer."
+              "text": "20-minute test · FTP 190 → 197 W · Waits for your answer."
             }
           ],
           "tests": [
@@ -61100,14 +61100,14 @@
             "command": {
               "choose": {
                 "ride": {
-                  "session": "01a29e96-9b40-7000-8000-000000000020"
+                  "session": "01a29e96-9b40-7000-8000-000000000007"
                 }
               }
             },
             "confirm_text": null,
             "is_advised": true,
             "is_chosen": false,
-            "label": "Endurance · 1 h 15",
+            "label": "Core and balance · 30 min",
             "refused_text": null
           },
           {
@@ -61185,7 +61185,7 @@
               "date": "2026-12-23",
               "date_text": "Wed 23 Dec 2026",
               "day": "Wed 23 Dec 2026",
-              "ftp_text": "FTP 190 → 196 W proposed",
+              "ftp_text": "FTP 190 → 197 W proposed",
               "name": "20-minute test",
               "offers": [
                 {
@@ -61205,21 +61205,21 @@
               ],
               "outcome": "Waits for your answer.",
               "proposal": "01a29e96-9b40-7000-8000-000000000092",
-              "proposed": "FTP 190 → 196 W",
+              "proposed": "FTP 190 → 197 W",
               "protocol": "twenty_minutes",
               "result": {
                 "at": {
                   "s": 2460.0,
                   "text": "41:00"
                 },
-                "best_w": 206.2425,
-                "ftp_w": 196,
+                "best_w": 207.11833333333334,
+                "ftp_w": 197,
                 "protocol": "twenty_minutes",
-                "reasoning": "Your 20-minute average was 206 W, from 41:00 on; 95 % of it is 196 W."
+                "reasoning": "Your 20-minute average was 207 W, from 41:00 on; 95 % of it is 197 W."
               },
               "ride": "01a29e96-9b40-7000-8000-000000000091",
               "status": "pending",
-              "text": "20-minute test · FTP 190 → 196 W · Waits for your answer."
+              "text": "20-minute test · FTP 190 → 197 W · Waits for your answer."
             }
           ],
           "tests": [

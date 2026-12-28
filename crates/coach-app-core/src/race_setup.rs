@@ -34,6 +34,7 @@ use crate::offer::Offer;
 use crate::prepare::{Ground, NO_FTP, ground, refused_road};
 use crate::reply::Watch;
 use crate::review::FigureLine;
+use crate::view::format::{count, road_length};
 use crate::wire::Span;
 
 pub use edit::{AttackChange, BotChange};
@@ -223,6 +224,20 @@ pub enum MarkKind {
     Lap,
     /// Somebody attacks.
     Attack,
+}
+
+/// A race on a road, in a line: "10.9 km · 1 lap · 11 riders". A road that is ridden once has
+/// no laps to tell of.
+pub(crate) fn summary(course: Arc<Course>, last: &LastRace) -> String {
+    let road = Road::new(course, last.laps, last.neutral_m);
+    let laps = road.laps.count() as usize;
+    let parts = [
+        Some(road_length(road.laps.race_m())),
+        road.is_loop().then(|| count(laps, "lap", "laps")),
+        Some(count(last.bots.len(), "rider", "riders")),
+    ];
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    parts.join(" · ")
 }
 
 /// The last race on the road that is chosen.

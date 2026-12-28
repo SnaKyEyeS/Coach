@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coach_core::model::{Id, PlannedSession, Record, Ride, RideFacts, RideOrigin, SessionStatus};
+use coach_core::model::{
+    Id, Plan, PlannedSession, Record, Ride, RideFacts, RideOrigin, SessionStatus,
+};
 use coach_core::units::Watts;
 use coach_store::{Area, Reader, Writer};
 use jiff::ToSpan as _;
@@ -13,7 +15,6 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, Rider};
-use crate::coach::{self, CoachLine};
 use crate::command::Command;
 use crate::error::Result;
 use crate::offer::{Action, Offer};
@@ -99,10 +100,6 @@ pub struct CalendarState {
     pub weeks: Arc<[Week]>,
     /// The next session to ride.
     pub next: Option<NextSession>,
-    /// Whether something planned for today has been done.
-    pub is_today_done: bool,
-    /// What the coach says; none if he has written nothing lately.
-    pub coach_line: Option<CoachLine>,
 }
 
 /// A day to choose.
@@ -498,7 +495,11 @@ fn offers(
     let of_session = |id: Id<PlannedSession>, action: CardAction| match action {
         CardAction::Ride => {
             let ride = RideChoice::Session(id);
-            Offer::new(Action::Ride, "Ride it", Command::Choose { ride })
+            Offer::new(
+                Action::Ride,
+                "Ride it",
+                Command::Choose { ride, place: None },
+            )
         }
         CardAction::Move => Offer::to_ask(Action::Move, "Move"),
         CardAction::Skip => Offer::new(Action::LeaveOut, "Skip", Command::SkipSession { id }),
@@ -591,6 +592,24 @@ impl Sums {
             ..self.totals
         }
     }
+}
+
+/// The order in which sessions are offered: by day, those still to ride first, and on one
+/// day that of the plan with the nearest goal before the others.
+pub(crate) fn order_sessions(sessions: &mut [Record<PlannedSession>], plans: &[Record<Plan>]) {
+    let goal = |session: &PlannedSession| {
+        let plan = plans.iter().find(|plan| Some(plan.id) == session.plan);
+        let date = plan.and_then(|plan| plan.data.goal.as_ref()?.date);
+        // A goal that has passed, or none, comes after all others.
+        date.filter(|date| *date >= session.date)
+            .unwrap_or(Date::MAX)
+    };
+    // Stable: otherwise in the order they were made.
+    sessions.sort_by_cached_key(|record| {
+        let session = &record.data;
+        let is_over = session.status != SessionStatus::Planned;
+        (session.date, is_over, goal(session))
+    });
 }
 
 /// The weeks from one Monday on.
@@ -700,10 +719,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
     let rider = core.rider(reader)?;
     let today = rider.today;
     let range = core.looks().calendar.unwrap_or_else(|| Range::usual(today));
-    let to_come = reader.sessions_between(today, today.saturating_add(AHEAD_DAYS.days()))?;
-    let is_today_done = to_come
-        .iter()
-        .any(|s| s.data.date == today && s.data.status == SessionStatus::Done);
+    let mut to_come = reader.sessions_between(today, today.saturating_add(AHEAD_DAYS.days()))?;
+    order_sessions(&mut to_come, &reader.all::<Plan>()?);
     let next = to_come
         .into_iter()
         .find(|session| session.data.status == SessionStatus::Planned)
@@ -764,8 +781,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
             .collect(),
         weeks: weeks_of(core, reader, range.monday, range.weeks, range.month)?.into(),
         next,
-        is_today_done,
-        coach_line: coach::line(core, reader)?,
     })
 }
 

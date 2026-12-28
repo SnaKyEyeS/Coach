@@ -84,6 +84,7 @@
 //! | [`launch`] | [`App::launched`] | An interrupted ride: carry on, save, discard |
 //! | [`devices`] | [`App::devices`], [`App::readings`] | The panel and the status bar; what they measure |
 //! | [`calendar`] | [`App::calendar`] | Weeks, days, the next session |
+//! | [`home`] | [`App::home`] | The page the app opens on: today, the ways into a ride, the week |
 //! | [`review`] | [`App::review`] | A ride looked at, and the summary after one |
 //! | [`library`] | [`App::library`] | Workouts, courses, files taken in |
 //! | [`plan`] | [`App::plan`] | The plan that is followed, week by week |
@@ -127,6 +128,7 @@ pub mod follow;
 pub mod found;
 pub mod ftp_test;
 pub mod gearing;
+pub mod home;
 pub mod launch;
 pub mod library;
 pub mod maps;

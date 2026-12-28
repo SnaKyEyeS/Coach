@@ -719,6 +719,7 @@ fn show(core: &Core, states: &[DeviceState]) {
     });
     prepare::show(core);
     crate::launch::show_devices(core);
+    crate::home::devices_changed(core);
 }
 
 fn show_readings(core: &Core, states: &[DeviceState]) {
@@ -748,6 +749,15 @@ fn show_readings(core: &Core, states: &[DeviceState]) {
 fn show_now(core: &Core) {
     let states = Arc::clone(&core.hub.states().borrow());
     show(core, &states);
+}
+
+/// The home page says whether a trainer is being looked for.
+fn search_changed(app: &App) {
+    let seen = |core: &Arc<Core>| {
+        crate::home::devices_changed(core);
+        Ok(())
+    };
+    app.submit(seen).forget();
 }
 
 /// Gives a device its natural role when it is seen to be up to it for the first
@@ -894,6 +904,7 @@ impl App {
             state.set_search(Search::Searching);
             state.nearby = Arc::default();
         });
+        search_changed(self);
         let task = this.handle().spawn(async move {
             let end = match search(&core).await {
                 Ok(()) => Search::Idle,
@@ -901,6 +912,7 @@ impl App {
             };
             if let Some(core) = core.upgrade() {
                 core.states.devices.change(|state| state.set_search(end));
+                search_changed(&App::of(&core));
             }
         });
         *lock(&this.search) = Some(task.abort_handle());
@@ -917,6 +929,7 @@ impl App {
                 state.set_search(Search::Idle);
             }
         });
+        search_changed(self);
     }
 
     /// Uses a device that was found: it is connected and remembered.

@@ -194,6 +194,7 @@ pub(crate) fn start(app: &App) {
         drop(this);
         app.submit(|core| {
             core.states.launch.change(|state| state.is_ready = true);
+            crate::home::refresh(core);
             Ok(())
         })
         .forget();

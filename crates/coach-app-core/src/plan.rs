@@ -397,7 +397,7 @@ fn row(core: &Core, reader: &Reader<'_>, rider: &Rider, record: &Record<Plan>) -
 
 /// The goals of the followed plans that are today or later, the nearest first; those of one
 /// day in the order of the plans.
-fn goals(today: Date, plans: &[Record<Plan>]) -> Vec<GoalLine> {
+pub(crate) fn goals(today: Date, plans: &[Record<Plan>]) -> Vec<GoalLine> {
     let mut goals: Vec<GoalLine> = plans
         .iter()
         .filter_map(|record| {

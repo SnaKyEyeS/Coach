@@ -65,6 +65,10 @@ pub enum Action {
     RideTest,
     /// Ride a workout. Which one is to be asked for: they are in the library.
     ChooseWorkout,
+    /// Choose another world or route: the page before the ride, with its picker open.
+    ChangePlace,
+    /// Prepare another race: the page before it, with the road picker open.
+    NewRace,
     /// Put a session on another day. The day is to be asked for: `move_session`.
     Move,
     /// Leave a session out.

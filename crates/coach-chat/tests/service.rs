@@ -555,8 +555,10 @@ async fn a_change_made_without_asking_is_announced_and_can_be_undone() {
     assert_eq!(changes.len(), 1);
     assert!(message.contains("undo"));
     // The home card says it until it is taken back.
-    let calendar = bench.app.calendar().latest();
-    let line = calendar.coach_line.as_ref().unwrap();
+    let mut home = bench.app.home();
+    home.until(|state| state.layout.is_some()).await.unwrap();
+    let home = bench.app.home().latest();
+    let line = home.coach.line.as_ref().unwrap();
     assert!(
         line.text.starts_with("Changed without asking: "),
         "{}",
@@ -564,10 +566,10 @@ async fn a_change_made_without_asking_is_announced_and_can_be_undone() {
     );
     assert_eq!(line.undo, Some(proposed.id));
     bench.app.undo(proposed.id).await.unwrap();
-    let calendar = bench.app.calendar().latest();
+    let home = bench.app.home().latest();
     assert!(
-        calendar
-            .coach_line
+        home.coach
+            .line
             .as_ref()
             .is_none_or(|line| line.undo.is_none())
     );

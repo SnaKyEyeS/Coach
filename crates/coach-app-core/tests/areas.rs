@@ -912,7 +912,8 @@ async fn the_settings_page_knows_the_data_and_the_coach() {
 async fn the_coach_says_on_the_home_screen_what_he_noted_last() {
     let bench = planned().await;
     let app = &bench.app;
-    let line = || app.calendar().latest().coach_line.clone();
+    common::home(app).await;
+    let line = || app.home().latest().coach.line.clone();
     assert_eq!(line(), None);
     let note = |source, date, text: &str| {
         let text = text.to_owned();
@@ -936,7 +937,7 @@ async fn the_coach_says_on_the_home_screen_what_he_noted_last() {
 
     // Nobody wants to read it weeks later.
     let later = open(&bench.root, &bench.sim, clock(date(2027, 1, 10)));
-    assert_eq!(later.calendar().latest().coach_line, None);
+    assert_eq!(common::home(&later).await.coach.line, None);
     later.close().await;
 }
 
@@ -1223,7 +1224,7 @@ async fn a_change_that_was_made_still_says_where_it_began() {
     assert_eq!(card(free.id).changes, text);
     app.move_session(next.id, saturday).await.unwrap();
     assert_eq!(card(free.id).changes, text);
-    let line = app.calendar().latest().coach_line.clone().unwrap();
+    let line = common::home(app).await.coach.line.clone().unwrap();
     assert_eq!(line.undo, Some(free.id));
     assert_eq!(
         line.text,
@@ -1252,7 +1253,7 @@ async fn a_change_that_was_made_still_says_where_it_began() {
     );
     // Taken back, the line goes back to what was changed before.
     app.undo(removed).await.unwrap();
-    let line = app.calendar().latest().coach_line.clone().unwrap();
+    let line = common::home(app).await.coach.line.clone().unwrap();
     assert_eq!(line.undo, Some(free.id));
     app.close().await;
 }
@@ -1714,7 +1715,7 @@ async fn the_coaching_log_can_be_read_and_put_right() {
         (1, "Slept well.")
     );
     // Neither on the home screen any more.
-    assert_eq!(app.calendar().latest().coach_line, None);
+    assert_eq!(common::home(app).await.coach.line, None);
     app.close().await;
 }
 

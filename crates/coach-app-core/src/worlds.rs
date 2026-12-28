@@ -690,6 +690,7 @@ impl App {
                 .map_err(crate::AppError::from)??;
             core.states.settings.publish(settings);
             crate::prepare::refresh(core);
+            crate::home::refresh(core);
             Ok(())
         })
     }

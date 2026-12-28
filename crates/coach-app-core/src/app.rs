@@ -44,9 +44,9 @@ use crate::view::format::moment;
 use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
-    calendar, coach, devices, fitness, found, ftp_test, gearing, launch, library, maps, open_plan,
-    plan, prepare, proposals, race_setup, review, ride, rider, settings, starters, strava_post,
-    sync, worlds,
+    calendar, coach, devices, fitness, found, ftp_test, gearing, home, launch, library, maps,
+    open_plan, plan, prepare, proposals, race_setup, review, ride, rider, settings, starters,
+    strava_post, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -169,6 +169,8 @@ pub(crate) struct Core {
     pub(crate) found: Mutex<found::Found>,
     pub(crate) race_times: Arc<Mutex<race_setup::Times>>,
     pub(crate) tests: Mutex<ftp_test::KnownTests>,
+    /// What the home page last said of the trainer.
+    pub(crate) home_seen: Mutex<Option<home::TrainerSeen>>,
     pub(crate) sync: sync::Sync,
     touched: Mutex<BTreeSet<Area>>,
     jobs: mpsc::UnboundedSender<Job>,
@@ -309,7 +311,7 @@ impl Core {
         if is_any(&[CoachingLog]) {
             self.show(&states.coach_notes, |reader| coach::notes(self, reader));
         }
-        if is_any(&[Calendar, Rides, Profile, CoachingLog, Proposals]) {
+        if is_any(&[Calendar, Rides, Profile]) {
             self.show(&states.calendar, |reader| calendar::load(self, reader));
         }
         // Loads depend on the rider and the protocol of a test; what stopping asks, on
@@ -333,6 +335,20 @@ impl Core {
             Calendar, Courses, Library, Profile, Bikes, Settings, Rides, Proposals, Races,
         ]) {
             prepare::refresh(self);
+        }
+        // Last: it quotes the library and the proposals as they are now.
+        if is_any(&[
+            Calendar,
+            Rides,
+            Profile,
+            Proposals,
+            CoachingLog,
+            Library,
+            Courses,
+            Races,
+            Settings,
+        ]) {
+            home::refresh(self);
         }
     }
 
@@ -492,6 +508,7 @@ impl App {
             found: Mutex::default(),
             race_times: Arc::default(),
             tests: Mutex::default(),
+            home_seen: Mutex::default(),
             sync: sync::Sync::default(),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
             jobs,
