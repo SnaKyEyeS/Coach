@@ -89,6 +89,7 @@ func _exit_tree() -> void:
 
 
 func _pick_up(card: SessionCard, data: Dictionary, at: Vector2) -> Dictionary:
+	_shell.forget_move()
 	data.grab = at
 	data.size = card.size
 	card.set_drag_preview(_preview(card, at))
@@ -195,8 +196,8 @@ func _drop_data(at: Vector2, data: Variant) -> void:
 func _draw() -> void:
 	var data := _carried()
 	if data.is_empty():
-		if _cards.has(_shell.moved_id):
-			Draw.rounded(self, _rect_of(_cards[_shell.moved_id]).grow(1), Color.TRANSPARENT, 9,
+		if _cards.has(_shell.moved_id()):
+			Draw.rounded(self, _rect_of(_cards[_shell.moved_id()]).grow(1), Color.TRANSPARENT, 9,
 				Tokens.c("accent"), 2)
 		return
 	var hovered := _under(get_local_mouse_position())

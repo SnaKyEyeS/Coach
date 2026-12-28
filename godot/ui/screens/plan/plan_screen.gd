@@ -169,6 +169,8 @@ func _week(plan: Dictionary) -> Control:
 		var said := UI.label(totals, "SmallMuted")
 		said.size_flags_vertical = Control.SIZE_SHRINK_END
 		head.add_child(said)
+	head.add_child(UI.spacer())
+	head.add_child(UndoLine.new(shell))
 	var box := UI.vbox(6, [head])
 	var about := Format.text(week, "about_text")
 	if about:

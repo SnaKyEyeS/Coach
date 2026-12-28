@@ -80,7 +80,8 @@ bar, and on the calendar. A page names what can be picked up and what takes it t
 `DragMove` (`components/drag_move.gd`), all from the core's state (`is_draggable`,
 `drop_days`, `drag`, `drop_text`): it works out no rule. The drop sends the same command as
 "Move to", which stays for the keyboard. The core answers `moved`, and the shell shows
-`UndoLine` at the foot of the page until 8 s have passed or anything else is done.
+`UndoLine` until 8 s have passed or anything else is done: at the right of the week's
+heading on a plan's page, in the top bar elsewhere, so that it lies over nothing.
 
 ## Keys of the ride
 

@@ -130,13 +130,13 @@ func test_a_session_is_dragged_to_another_day_of_its_week_and_back_by_undo() -> 
 	await _drop(stage, _middle(_days(stage)[to]))
 	equal(_sent(stage, from), [wanted], "the move, and nothing else: the card was not pressed")
 	check(stage.shell.popover == null, "no pop-up")
-	equal(stage.shell.moved_id, str(session.id), "the card that landed is outlined")
+	equal(stage.shell.moved_id(), str(session.id), "the card that landed is outlined")
 	check(stage.texts().contains("Moved to "), "the line says it: " + stage.texts())
 	check(stage.press("Undo"), "Undo")
 	await stage.frames(6)
 	equal(_sent(stage, from + 1), [{"undo_move": {"id": 1}}], "the core's undo")
 	check(stage.find_text("Undo") == null, "the line is gone")
-	equal(stage.shell.moved_id, "", "and the outline")
+	equal(stage.shell.moved_id(), "", "and the outline")
 
 
 func test_the_line_goes_at_the_next_thing_done() -> void:
@@ -248,6 +248,70 @@ func test_move_to_by_keyboard_in_a_plan_that_is_not_followed() -> void:
 		"week": int(session.week), "weekday": str(plan.move_days[to].weekday)}}],
 		"the same command as a drag")
 	check(stage.find_text("Undo") != null, "with its line")
+
+
+## The line of a move meets no card, as far as the page shows the card.
+func _check_the_line_is_clear(stage: Stage, when: String) -> void:
+	var undo := stage.find_text("Undo")
+	check(undo != null, "the line is there " + when)
+	if undo == null:
+		return
+	var line: Node = undo
+	while not line is UndoLine:
+		line = line.get_parent()
+	var rect := (line as Control).get_global_rect()
+	check(Rect2(Vector2.ZERO, Vector2(WINDOW)).encloses(rect), "the line is in the window %s: %s" % [when, rect])
+	for card: SessionCard in _cards(stage):
+		var above := card.get_parent()
+		while not above is ScrollContainer:
+			above = above.get_parent()
+		var shown := card.get_global_rect()
+		while above:
+			if above is ScrollContainer:
+				shown = shown.intersection((above as Control).get_global_rect())
+			above = above.get_parent()
+		check(not shown.intersects(rect), "a card under the line %s: %s and %s" % [when, shown, rect])
+
+
+func _scroll_down(stage: Stage, by: int) -> void:
+	for page: ScrollContainer in _nodes(stage, "*", "ScrollContainer"):
+		if page.has_meta("scroll_key") and page.get_meta("scroll_key") in ["plan", "calendar"]:
+			page.scroll_vertical += by
+	await stage.frames(3)
+
+
+func test_the_line_of_a_move_lies_over_no_card_in_a_tall_week_and_scrolled() -> void:
+	var stage := await _plan_page(RONDE)
+	var found := _liftable(stage)
+	# Onto a day that has a session: two on it, the week grows.
+	var plan: Dictionary = stage.fixture.object_of("open_plan").plan
+	var takes: Array = plan.weeks[int(plan.week.week) - 1].drop_days
+	var to := -1
+	for i in 7:
+		if i != found[2] and plan.week.days[i].weekday in takes and not plan.week.days[i].sessions.is_empty():
+			to = i
+	var at := _middle(_days(stage)[to])
+	await _carry(stage, found[0], at)
+	await _drop(stage, at)
+	equal(stage.fixture.object_of("open_plan").plan.week.days[to].sessions.size(), 2, "two on a day")
+	_check_the_line_is_clear(stage, "in the week")
+	await _scroll_down(stage, 60)
+	_check_the_line_is_clear(stage, "in the week, scrolled")
+
+
+func test_the_line_of_a_move_lies_over_no_card_of_the_calendar() -> void:
+	var stage := await _calendar_page()
+	var card: SessionCard = null
+	for one: SessionCard in _cards(stage):
+		if one.card.get("drag") != null:
+			card = one
+			break
+	var saturday := _middle(_date(stage, "2026-12-27"))
+	await _carry(stage, card, saturday)
+	await _drop(stage, saturday)
+	_check_the_line_is_clear(stage, "on the calendar")
+	await _scroll_down(stage, 200)
+	_check_the_line_is_clear(stage, "on the calendar, scrolled")
 
 
 ## Goes to a button by Tab and presses it.

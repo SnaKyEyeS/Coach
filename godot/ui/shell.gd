@@ -29,6 +29,8 @@ const FULL := ["ride"]
 ## In a window lower than this (design pixels) the device bar gives its room to
 ## the screen; the devices are still shown before a ride.
 const SHORT := 560.0
+## How long the line of a move stays.
+const MOVE_SAID_S := 8.0
 const DIED := "The core stopped during your ride. Recording stopped then, and the trainer may have held its last load: check that it is free. The core is running again."
 
 var core: CoreProxy
@@ -36,9 +38,9 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
-## The session that was last moved, while its undo line is up; "" for none.
-var moved_id := ""
-var _undo_line: UndoLine
+## What the core said of the last move, while its undo line is up; else empty.
+var moved := {}
+var _moved_timer := Timer.new()
 ## Who had the keyboard before the pop-ups that are up, and on which screen.
 var _opener: KeptFocus.Held
 var _opener_screen := ""
@@ -110,6 +112,10 @@ func _ready() -> void:
 	core.trouble_changed.connect(_refresh_banner)
 	core.failed.connect(_on_failure)
 	core.sent.connect(forget_move)
+	_moved_timer.wait_time = MOVE_SAID_S
+	_moved_timer.one_shot = true
+	_moved_timer.timeout.connect(forget_move)
+	add_child(_moved_timer)
 	notices.dismissed.connect(_dismiss)
 	DisplayServer.set_system_theme_change_callback(_apply_theme)
 	resized.connect(_on_resized)
@@ -256,7 +262,12 @@ func refresh_chrome() -> void:
 	_top_bar = null
 	_preparing_box.visible = not _preparing.text.is_empty() and not full
 	if not full:
-		_top_bar = TopBar.new(screen_name, screen.top_bar_extra(), is_ready_for_commands())
+		# A plan's week has its own place for the line of a move.
+		var line: UndoLine = null if screen_name == "plan" else UndoLine.new(self)
+		var extra := screen.top_bar_extra()
+		if line and extra:
+			extra = UI.hbox(16, [line, extra])
+		_top_bar = TopBar.new(screen_name, extra if extra else line, is_ready_for_commands())
 		_top_bar.chosen.connect(func(to: String) -> void: go(to))
 		_top_bar.ride_wanted.connect(open_ride_menu)
 		_top.add_child(_top_bar)
@@ -366,26 +377,24 @@ func carry_out(command: Variant) -> void:
 		_say_moved(answer.moved)
 
 
-## The line at the foot of the page, until it goes or anything else is done.
-func _say_moved(moved: Dictionary) -> void:
-	forget_move()
-	_undo_line = UndoLine.new(moved)
-	_undo_line.undo_wanted.connect(carry_out)
-	_undo_line.gone.connect(forget_move)
-	_body.add_child(_undo_line)
-	moved_id = str(moved.id)
+## Says what was moved, until a while has passed or anything else is done.
+func _say_moved(said: Dictionary) -> void:
+	moved = said
+	_moved_timer.start()
 	moved_changed.emit()
 
 
 func forget_move() -> void:
-	if not _undo_line:
+	if moved.is_empty():
 		return
-	# Not taken out here: a screen that is leaving sends its last command then.
-	_undo_line.hide()
-	_undo_line.queue_free()
-	_undo_line = null
-	moved_id = ""
+	moved = {}
+	_moved_timer.stop()
 	moved_changed.emit()
+
+
+## The session that was moved, while that is said; "" for none.
+func moved_id() -> String:
+	return str(moved.get("id", ""))
 
 
 ## The ride the core has made ready for Strava is shown while there is one.
