@@ -5,15 +5,17 @@ use coach_core::gears::sim::{RoadPlant, RoadPlantConfig};
 
 use super::*;
 
+type Failure = Box<dyn core::error::Error>;
+
 /// A ride on a wheel of 62 kg on which the pedals fall silent while he rests, and are heard again so many seconds after he has
 /// gone on. Meanwhile the trainer tells the power of its brake. What the journal has of the wheel under the pedals.
-fn left_under_the_pedals(back_after: u64) -> Vec<f64> {
+fn left_under_the_pedals(back_after: u64) -> Result<Vec<f64>, Failure> {
     let config = RideConfig {
         gears: Some(GearsConfig::default()),
         ..config()
     };
     let mode = RideMode::slope(GradePercent(0.0));
-    let mut bench = Bench::in_mode(mode, devices(), Roles::default(), config).unwrap();
+    let mut bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
     let mut plant = RoadPlant::new(
         RoadPlantConfig {
             power: 0.0,
@@ -45,11 +47,8 @@ fn left_under_the_pedals(back_after: u64) -> Vec<f64> {
         Body::Flywheel(shown) if shown.meter == PEDALS.0 => Some(shown.at_most_kg),
         _ => None,
     };
-    bench
-        .records()
-        .into_iter()
-        .filter_map(of_the_pedals)
-        .collect()
+    let left = bench.records().into_iter().filter_map(of_the_pedals);
+    Ok(left.collect())
 }
 
 /// What a wheel has shown is put down to the meter of the moment in which it is found, and that is up to some seconds after the
@@ -57,23 +56,25 @@ fn left_under_the_pedals(back_after: u64) -> Vec<f64> {
 /// with pedals: `docs/decisions.md` of 28.12 says that it cannot. It costs a later load for five rides, and is no blow.
 #[test]
 #[ignore = "open: what a meter that stood in has shown is noted under the pedals if they are back within some seconds"]
-fn a_meter_that_stood_in_leaves_nothing_under_the_pedals() {
+fn a_meter_that_stood_in_leaves_nothing_under_the_pedals() -> Result<(), Failure> {
     for back_after in 0..12 {
-        let left = left_under_the_pedals(back_after);
+        let left = left_under_the_pedals(back_after)?;
         assert!(
             left.iter().all(|most| *most >= 62.0),
             "back after {back_after} s: {left:?}"
         );
     }
+    Ok(())
 }
 
 /// If they are not back within some seconds nothing of it is under their name. (No test noticed when the line named the meter
 /// that he had chosen, and not the one of the moment.)
 #[test]
-fn a_meter_that_stands_in_to_the_end_leaves_nothing_under_the_pedals() {
-    let left = left_under_the_pedals(100);
+fn a_meter_that_stands_in_to_the_end_leaves_nothing_under_the_pedals() -> Result<(), Failure> {
+    let left = left_under_the_pedals(100)?;
     assert!(
         !left.is_empty() && left.iter().all(|most| *most >= 62.0),
         "{left:?}"
     );
+    Ok(())
 }

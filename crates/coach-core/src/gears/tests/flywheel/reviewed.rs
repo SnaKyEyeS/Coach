@@ -394,12 +394,11 @@ fn ridden(trip: &Trip, memory: Option<f64>, compares: bool, mut looks: Option<&m
         came.gone = came.gone.max(gone);
         // ---- The sensors, once a second each.
         let within = tick % 100;
-        if within == (trip.speed_at * 100.0) as usize {
-            if let Some(late) = trip.late {
-                let speed = speeds[tick.saturating_sub((late * 100.0) as usize)];
-                let speed = (trip.tells * speed * 360.0).round() / 360.0;
-                gears.trainer_speed(MetresPerSecond(speed as f32), now);
-            }
+        let tells_now = within == (trip.speed_at * 100.0) as usize;
+        if let Some(late) = trip.late.filter(|_| tells_now) {
+            let speed = speeds[tick.saturating_sub((late * 100.0) as usize)];
+            let speed = (trip.tells * speed * 360.0).round() / 360.0;
+            gears.trainer_speed(MetresPerSecond(speed as f32), now);
         }
         if within == 0 {
             let (watts, rpm) = if trip.by_the_turn {
@@ -550,8 +549,13 @@ fn line(name: &str, all: &[(Came, Came)]) -> String {
 }
 
 /// `EACH=4000 FIRST=0 TELLS=10 LOOK=1 cargo test -p coach-core --lib what_a_memory_changes_by_another_judge -- --ignored --nocapture`
+///
+/// `EACH=8000 FIRST=1000`, 80,000 rides, an order above 85 W: 1,016 with nothing remembered (1,430 W at most), 315 with a true
+/// bound (1,048), 365 with twice the weight, 377 too high, 226 with a half and 218 with 3 kg. Larger by more than 5 W and above
+/// 85: 53, 48, 32, 75 and 72, by up to 175 W with a true one, 425 too high. Of the 53 are 45 soft turns and then a stamp, and 15
+/// with a true speed. In the same state none is larger.
 #[test]
-#[ignore = "figures only"]
+#[ignore = "figures only: of 80,000 rides an order is above 85 W in 1,016 without a memory, in 315 with a true one"]
 fn what_a_memory_changes_by_another_judge() {
     let (first, each, tells, looks) = (
         read("FIRST", 0),
@@ -657,7 +661,7 @@ fn what_a_memory_changes_by_another_judge() {
 /// What rides one after the other show of a wheel of so many kg, and what the next one remembers: is a wheel of about 62 kg
 /// told what it is told today?
 #[test]
-#[ignore = "figures only"]
+#[ignore = "figures only: what is left of a wheel of 56 kg is less than 62 more often than one thinks"]
 fn what_rides_leave_of_a_wheel_near_the_usual_one() {
     let each = read("EACH", 400);
     let all: Vec<_> = std::thread::scope(|scope| {
@@ -708,8 +712,11 @@ fn what_rides_leave_of_a_wheel_near_the_usual_one() {
 /// **Is it a new danger or the old one at another moment?** Every ride in which an order above 85 W is larger for what is
 /// remembered, or in which he meets more within a second, is ridden again forty times with and without, each time a trifle otherwise:
 /// the order is answered some hundredths of a second sooner or later, and he goes on a moment later.
+///
+/// `EACH=2500`, 25,000 rides: 14 with a larger order for a true bound; of the forty 46 % are above 85 W without a memory and
+/// 73 % with. In 5 of the 14 it is not chance: the order is larger by more than 20 W on average.
 #[test]
-#[ignore = "figures only"]
+#[ignore = "figures only: 5 of 14 larger orders are larger however he rides them"]
 fn is_a_larger_order_a_new_danger_or_the_old_one_moved() {
     let (first, each) = (read("FIRST", 1000), read("EACH", 1000));
     let ridden_on = |kg: f64| {
@@ -803,8 +810,12 @@ fn is_a_larger_order_a_new_danger_or_the_old_one_moved() {
 
 /// Where a bound that is lower than the wheel comes from, with sensors that are right: how often a ride shows less than the wheel
 /// weighs, and less than 62 kg, by the lateness of its speed and by what the pedals measure.
+///
+/// `EACH=800`: with pedals that tell the power of every second none is under 62 kg on a wheel of 56 or 62. With pedals that
+/// measure whole turns 2 to 5 rides of 800 on 62 kg are (54.6 kg at least) and 45 to 69 on 56 kg; on 10 kg 43 to 138 show less than
+/// it weighs, down to 2.9 kg.
 #[test]
-#[ignore = "figures only"]
+#[ignore = "figures only: with pedals that measure whole turns a wheel of 62 kg shows less in 2 to 5 rides of 800"]
 fn where_a_bound_under_the_true_weight_comes_from() {
     let each = read("EACH", 800);
     let all: Vec<_> = std::thread::scope(|scope| {
@@ -864,8 +875,11 @@ fn one_ride_second_by_second() {
 /// The pedals are gone while he sets off again, and the trainer tells the power of its brake in their place, which knows nothing
 /// of what the wheel takes up. The journal puts what is found down to the meter of the moment, and it is found up to some
 /// seconds later: a ride with pedals can leave what the trainer said under their name.
+///
+/// Of 300 rides on 62 kg 22 leave less than 62 if the pedals are back after 3 s (25.5 kg at least), 62 after 5 s (11.1), 4 after 8 s
+/// and none after 1, 2 or 12.
 #[test]
-#[ignore = "figures only"]
+#[ignore = "figures only: 62 of 300 rides on 62 kg leave less if the pedals are back after 5 s"]
 fn what_a_meter_that_stood_in_leaves_under_the_pedals() {
     let each = read("EACH", 300);
     for kg in [20.0, 35.0, 62.0, 75.0] {
@@ -906,8 +920,11 @@ fn what_a_meter_that_stood_in_leaves_under_the_pedals() {
 /// Thirty rides one after the other on one trainer, each of which begins with the least of the last five: does what is
 /// remembered make a ride show less than it would by itself, so that the bound falls from ride to ride? And what a rider of a
 /// light wheel has of it in rows of rides as they come, and not with a bound that somebody has set.
+///
+/// 12,000 rides: the bound does not fall from ride to ride (1.38 to 1.50 times the weight on 3 to 5 kg in the first six rides, 1.10
+/// to 1.20 later). An order is above 85 W in 164 without a memory and in 51 with, larger in 10 (437 W for next to nothing in one, on 5 kg).
 #[test]
-#[ignore = "figures only"]
+#[ignore = "figures only: of 12,000 rides in rows an order is above 85 W in 164 without a memory, 51 with"]
 fn rides_in_a_row_that_remember() {
     let rows = read("ROWS", 40);
     let all: Vec<String> = std::thread::scope(|scope| {
