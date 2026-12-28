@@ -159,8 +159,12 @@ much more of every order, until the power meter has found it out.
     of itself, as long as what it has shown is 62 kg or more (`what_a_usual_flywheel_has_shown_changes_no_order`,
     `the_measured_trainer_is_told_what_it_was_told_before`). With pedals that measure whole turns 2 to 5 of 800 rides on
     62 kg show less (54.6 kg at least), and 45 to 69 of 800 on 56 kg; a meter that shows 10 % too little makes it 11 of 600
-    on 62. Then the wheel is taken for half of that for that ride and the next five that show it. It costs load, not
-    safety: 0.13 s longer against next to nothing on average, 6 s at most, 1 % less load (the reviewer's figures). The first two rides on
+    on 62. Then the wheel is taken for half of that for that ride and the next five that show it. On wheels of about this weight that costs load and is no
+    blow: in 16,000 rides on 50 to 69 kg, with 11 to 61.9 kg remembered, no order above 85 W is larger for it, and
+    those above 85 W fall from 70 to 1. Next to nothing to push against for 0.1 to 0.2 s longer on average and 8 s at
+    most, 0.8 to 1.5 % less load; what he meets within a second is over 20 W more in 34 of these rides and less in 80
+    (the reviewer's figures). On lighter wheels a bound that is too low can make a single order larger: 75 of 80,000
+    rides with half of the weight, above. The first two rides on
     the trainer that was measured gave 56 to 69 kg, so it can be one of these.
   - The figures are under "Open", "After a short stop on the lightest wheels".
 - **A trainer is caught lying only after more than two seconds** of the same impossible speed:
