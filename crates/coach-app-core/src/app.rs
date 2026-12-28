@@ -321,7 +321,16 @@ impl Core {
         if is_any(&[CoachingLog]) {
             self.show(&states.coach_notes, |reader| coach::notes(self, reader));
         }
-        if is_any(&[Calendar, Rides, Profile, CoachingLog, Proposals]) {
+        // What deleting a session asks depends on whether the calendar is mirrored.
+        if is_any(&[
+            Calendar,
+            Rides,
+            Profile,
+            CoachingLog,
+            Proposals,
+            Settings,
+            Sync,
+        ]) {
             self.show(&states.calendar, |reader| calendar::load(self, reader));
         }
         // Loads depend on the rider and the protocol of a test; what stopping asks, on

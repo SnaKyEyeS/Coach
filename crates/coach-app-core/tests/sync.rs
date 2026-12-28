@@ -1865,3 +1865,29 @@ async fn a_deletion_taken_over_from_there_waits_for_the_ride() {
     assert_eq!(entry.data.ride, end.ride);
     app.close().await;
 }
+
+/// The rider's own question before he deletes one session says it as well.
+#[tokio::test(start_paused = true)]
+async fn the_question_before_one_session_is_deleted_says_that_it_leaves_intervals() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    common::follow_example(app).await;
+    let question = || {
+        let calendar = app.calendar().latest().clone();
+        let next = calendar.next.as_ref().unwrap().id;
+        let days = calendar.weeks.iter().flat_map(|week| week.days.iter());
+        let mut cards = days.flat_map(|day| day.cards.iter());
+        let card = cards.find(|card| card.session == Some(next)).unwrap();
+        let mut asked = card.offers.iter().filter_map(|o| o.confirm_text.clone());
+        asked.next().unwrap()
+    };
+    assert!(!question().contains("intervals.icu"));
+    connect(app).await;
+    until_in_sync(app).await;
+    // The calendar is told again as soon as it is mirrored.
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let question = question();
+    assert!(question.contains("intervals.icu"), "{question}");
+    app.close().await;
+}

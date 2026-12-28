@@ -663,8 +663,8 @@ Append here: date, author, decision, why.
     out and taken back in the store to find out.
   - Which entry of the calendar is of the present following is said once, by the store: the one
     first put on the day on which this following places its session.
-  - Whatever takes a plan's sessions off a calendar that is mirrored says that they leave
-    intervals.icu too.
+  - Whatever takes a plan's sessions, or one session, off a calendar that is mirrored says that
+    they leave intervals.icu too.
   - A rewriting, stopping or removal is made for the plan as it then was, with its sessions and
     entries. After any change of those it is refused and has to be proposed anew.
   - A stored plan or plan session with figures that do not hold is told as one that cannot be read.
