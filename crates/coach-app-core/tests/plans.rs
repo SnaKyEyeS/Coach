@@ -808,3 +808,22 @@ async fn the_followed_plans_lead_the_list() {
     assert_eq!(listed(), [json!(third), json!(first), json!(second)]);
     bench.app.close().await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_session_moved_in_the_calendar_says_the_day_it_stands_on() {
+    let (bench, plan) = with_short().await;
+    follow(&bench, plan, NEXT_MONDAY).await;
+    let first = |opened: &Value| opened["week"]["days"][1]["sessions"][0].clone();
+    let session = first(&open(&bench, plan).await);
+    assert_eq!(session["calendar_date"], "2026-12-29");
+    let entry = session["card"]["session"].clone();
+    done(
+        &bench,
+        json!({"move_session": {"id": entry, "to": "2026-12-31"}}),
+    )
+    .await;
+    let session = first(&area(&bench, "open_plan")["plan"]);
+    assert_eq!(session["calendar_date"], "2026-12-31");
+    assert_eq!(session["calendar_text"], "In the calendar on Thu 31 Dec");
+    bench.app.close().await;
+}

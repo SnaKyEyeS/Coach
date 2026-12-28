@@ -208,6 +208,8 @@ pub struct PlanSessionItem {
     pub load_label: Option<String>,
     /// The entry of the calendar that stands for it, with what can be done with that.
     pub card: Option<Box<CalendarCard>>,
+    /// The day that entry stands on; None without one.
+    pub calendar_date: Option<Date>,
     /// Why it has no entry, or where else it is: "Not on the calendar", "In the calendar on
     /// Thu 24 Dec". None if it is where the plan says, or the plan is not followed.
     pub calendar_text: Option<String>,
@@ -396,6 +398,7 @@ fn item(
         workout,
         facts_text: facts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
         card,
+        calendar_date: entry.map(|row| row.data.date),
         calendar_text,
         offers: vec![
             Offer::to_ask(Action::Move, "Move").unless(ridden),

@@ -12829,6 +12829,7 @@
                 "is_today": true,
                 "sessions": [
                   {
+                    "calendar_date": "2026-12-22",
                     "calendar_text": null,
                     "card": {
                       "actions": [
@@ -12864,7 +12865,7 @@
                         }
                       ],
                       "description": "3 × 10 min at 183–193 W with 5 min easy between",
-                      "facts_text": "Tue 22 Dec 2026 · 11 min 40 s · load 7 · Done",
+                      "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 7 · Done",
                       "is_imported": false,
                       "load_label": "Load 7",
                       "moved_from": null,
@@ -12877,8 +12878,8 @@
                         "distance_m": 5256.636751556909,
                         "distance_text": "5.3 km",
                         "duration": {
-                          "s": 700.0,
-                          "text": "11 min 40 s"
+                          "s": 701.0,
+                          "text": "11 min 41 s"
                         },
                         "load": 7.098389553073736,
                         "load_text": "7",
@@ -13100,6 +13101,7 @@
                 "is_today": false,
                 "sessions": [
                   {
+                    "calendar_date": "2026-12-23",
                     "calendar_text": null,
                     "card": {
                       "actions": [
@@ -13379,7 +13381,7 @@
               }
             ],
             "heading_text": "Week 3 · 21 Dec to 27 Dec",
-            "totals_text": "20 min 25 s of 7 h 20 · load 11",
+            "totals_text": "20 min 27 s of 7 h 20 · load 11",
             "week": 3
           },
           "weeks": [
