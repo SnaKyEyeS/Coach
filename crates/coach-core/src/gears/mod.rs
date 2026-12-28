@@ -340,16 +340,8 @@ impl VirtualGears {
 
     /// The speed the trainer reports: that of its wheel.
     pub fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
-        // One that has shown to be light has stopped long before the usual one would. Legs that rest do not drive
-        // it, whatever cadence was told last.
-        let light = self
-            .flywheel
-            .lighter()
-            .filter(|_| self.legs.are_resting(at));
-        let runs_out = light.is_some_and(|flywheel| self.wheel.runs_out(speed, flywheel, at));
-        let legs = self.legs.cadence(at).filter(|_| !runs_out);
-        let legs = legs.map_or(0.0, |rpm| self.wheel_speed(rpm));
-        self.wheel.turn(speed, legs * EASIER, at);
+        let legs = self.legs.cadence(at).map(|rpm| self.wheel_speed(rpm));
+        self.wheel.turn(speed, legs.unwrap_or(0.0) * EASIER, at);
         // What is not believed teaches nothing either.
         if self.wheel.stands_the_test(speed.0.into()) {
             self.flywheel.turn(speed, at);
@@ -605,15 +597,15 @@ impl VirtualGears {
         });
         // Where nothing holds him yet a light wheel is much faster within a second, and what an order brings is
         // more by then. So one that has shown to be light is reckoned on until the next order, and not only until
-        // this one is there. But it may be lighter than it has shown: who has just begun again may have it as fast as
-        // he ever turns.
-        let watts = self.legs.may_give(now);
-        let turns = self.legs.may_turn(Rpm(START_CADENCE as f32), now);
-        let by_cadence = turns.map_or(0.0, |rpm| self.wheel_speed(rpm) - runs);
+        // this one is there: by what he may give, and to how fast he may turn, for it may be lighter than it has shown.
+        // Neither is sure. But this is all that is made of the weight: the more it may gain, the less is asked for at
+        // its speed and above, so no order is ever larger for it than without.
         let gains = self.flywheel.lighter().map_or(0.0, |flywheel| {
+            let watts = self.legs.may_give(now);
             let force = |speed: f64| had.force(speed);
             let by_energy = self.wheel.can_gain(runs, watts, force, flywheel, now);
-            by_energy.max(by_cadence)
+            let turns = self.legs.may_turn(Rpm(START_CADENCE as f32), now);
+            by_energy.max(self.wheel_speed(turns) - runs)
         });
         let gains = gains.max(changes);
         let by_legs = self.development.unsure();

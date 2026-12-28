@@ -152,15 +152,15 @@ fn after_a_stop_of_minutes_he_may_turn_as_fast_as_before_it() {
         legs.turn(Rpm(rpm), Instant(second * 1000));
         legs.push(Watts(watts), Instant(second * 1000));
         let turns = legs.may_turn(Rpm(85.0), Instant(second * 1000));
-        turns.map(|rpm| rpm.0.round())
+        turns.0.round() as i32
     };
     for at in 0..30 {
         second(at, 105.0, 200);
     }
     for at in 30..270 {
-        assert_eq!(second(at, 0.0, 0), Some(116.0), "{at} s");
+        assert_eq!(second(at, 0.0, 0), 116, "{at} s");
     }
-    assert_eq!(second(270, 20.0, 120), Some(116.0));
+    assert_eq!(second(270, 20.0, 120), 116);
 }
 
 /// Who has only rolled along at 50 rpm for the whole ride, down a hill in the hardest gear, and stops, may go off at
@@ -168,47 +168,8 @@ fn after_a_stop_of_minutes_he_may_turn_as_fast_as_before_it() {
 /// review: 60 rpm in place of 85 was noticed by no test.)
 #[test]
 fn who_has_rolled_along_slowly_may_go_off_at_a_usual_cadence() {
-    let on = |is_light| Riding {
-        load: alone(-4.0),
-        is_light,
-        is_pending: false,
-    };
     for most in [3.0, 6.0, 17.0, 40.0] {
-        let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
-        gears.begin(alone(-4.0), MetresPerSecond(0.0), Instant(0));
-        gears.shift(30);
-        // One that stops within three seconds, whatever it is taken for after that.
-        gears.flywheel = Flywheel::shown(&trainer(), 6.0);
-        let rides = (1..60).map(|second| (second, 50.0, 80, 6.25));
-        let stops = [(60, 0.0, 0, 3.0), (61, 0.0, 0, 0.0)];
-        let stands = (62..120).map(|second| (second, 0.0, 0, 0.0));
-        for (second, rpm, watts, speed) in rides.chain(stops).chain(stands) {
-            let at = Instant(second * 1000);
-            gears.cadence(Rpm(rpm), at);
-            gears.effort(Watts(watts), at);
-            gears.trainer_speed(MetresPerSecond(speed), at);
-            gears.road(on(watts == 0), at);
-            gears.road_taken();
-        }
-        assert!(gears.wheel.stands(Instant(119_500)), "{most} kg");
-        gears.flywheel = Flywheel::shown(&trainer(), most);
-        // He had paused the ride.
-        gears.begin(alone(-4.0), MetresPerSecond(0.0), Instant(119_000));
-        let before = gears.asked;
-        let at = Instant(120_000);
-        gears.cadence(Rpm(14.0), at);
-        gears.effort(Watts(110), at);
-        gears.trainer_speed(MetresPerSecond(1.7), at);
-        let order = gears.road(on(false), at);
-        for tenth in 0..=116 {
-            let speed = 0.1 * f64::from(tenth);
-            let more = force(&order, speed, 80.0) - force(&before, speed, 80.0);
-            let watts = more * speed.max(SLOW);
-            assert!(
-                watts < AT_ONCE + 5.0,
-                "{most} kg, {speed:.1} m/s: {watts:.0} W"
-            );
-        }
+        holds_up_to(11.6, most, a_first_turn(most, 50.0, 80));
     }
 }
 

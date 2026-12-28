@@ -4,6 +4,7 @@ use super::*;
 use crate::flywheel::Flywheel;
 
 mod review;
+mod stops;
 
 /// What is wrong with a trainer and its sensors.
 #[derive(Debug, Clone, Copy)]
@@ -208,69 +209,68 @@ fn a_speed_that_is_not_believed_teaches_nothing() {
     assert_eq!(gears.flywheel.at_most(), None);
 }
 
-/// A light wheel runs out only while his legs rest. Where he pushes on, a speed that falls as that of such a wheel
-/// would is a lie.
-#[test]
-fn a_wheel_that_is_pushed_does_not_run_out() {
-    let light = Flywheel::shown(&trainer(), 10.0);
-    let gears = told(light, &[7.5, 6.0, 4.5]);
-    assert_eq!(gears.wheel.believed(Instant(63_000)), None);
-}
-
-/// A minute down a hill in the hardest gear, a stop, and his first turn: the trainer says 1.7 m/s, and the wind of
-/// that gear is next to nothing at this speed. **Whatever his wheel has shown to weigh at most, it may be lighter
-/// still**: the order brings no more than any other at every speed that he can have until the next one, up to that of
-/// his legs. By half of a loose bound it was all of the road, 265 W a second later.
-#[test]
-fn a_first_turn_after_a_stop_brings_no_more_than_any_order_however_light_the_wheel() {
+/// He has ridden down this hill for a minute in the hardest gear, at this cadence and with so many watts, and has
+/// paused the ride for so long that even a wheel of 62 kg stands, which the trainer tells: it is believed. Now it has
+/// shown to weigh so much at most, and he turns the cranks once more. What he had, and the order for that.
+fn a_first_turn(most: f64, rpm: f32, watts: i16) -> (SimulationParameters, SimulationParameters) {
     let on = |is_light| Riding {
         load: alone(-4.0),
         is_light,
         is_pending: false,
     };
+    let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
+    gears.begin(alone(-4.0), MetresPerSecond(0.0), Instant(0));
+    gears.shift(30);
+    let speed = rpm / 60.0 * 7.5;
+    let rides = (1..60).map(|second| (second, rpm, watts, speed));
+    let runs_out = (60..300).map(|second| (second, 0.0, 0, speed - 0.05 * (second - 59) as f32));
+    for (second, rpm, watts, speed) in rides.chain(runs_out) {
+        let at = Instant(second * 1000);
+        gears.cadence(Rpm(rpm), at);
+        gears.effort(Watts(watts), at);
+        gears.trainer_speed(MetresPerSecond(speed.max(0.0)), at);
+        if watts > 0 {
+            gears.road(on(false), at);
+            gears.road_taken();
+        } else {
+            gears.let_go();
+            gears.roll_on(at);
+        }
+    }
+    assert!(gears.wheel.stands(Instant(299_500)), "{most} kg");
+    gears.begin(alone(-4.0), MetresPerSecond(0.0), Instant(299_100));
+    gears.road(on(true), Instant(299_100));
+    gears.road_taken();
+    gears.flywheel = Flywheel::shown(&trainer(), most);
+    let before = gears.asked;
+    let at = Instant(300_000);
+    gears.cadence(Rpm(14.0), at);
+    gears.effort(Watts(110), at);
+    gears.trainer_speed(MetresPerSecond(1.7), at);
+    (before, gears.road(on(false), at))
+}
+
+/// The order brings no more than any other at every speed up to this one.
+fn holds_up_to(
+    fastest: f64,
+    most: f64,
+    (before, order): (SimulationParameters, SimulationParameters),
+) {
+    let speeds = (0..).map(|tenth| 0.1 * f64::from(tenth));
+    for speed in speeds.take_while(|speed| *speed <= fastest) {
+        let more = force(&order, speed, 80.0) - force(&before, speed, 80.0);
+        let watts = more * speed.max(SLOW);
+        let of = format!("{most} kg, {speed:.1} m/s: {watts:.0} W");
+        assert!(watts < AT_ONCE + 5.0, "{of}");
+    }
+}
+
+/// His first turn after a stop down a hill: the trainer says 1.7 m/s, and the wind of the hardest gear is next to
+/// nothing at this speed. Whatever his wheel has shown to weigh at most, it may be lighter still: the order brings
+/// no more than any other up to the speed of his legs before the stop, and a tenth more.
+#[test]
+fn a_first_turn_after_a_stop_brings_no_more_than_any_order_however_light_the_wheel() {
     for most in [3.0, 6.0, 17.0, 40.0, 61.0] {
-        let config = GearsConfig::default();
-        let mut gears = VirtualGears::new(config, trainer(), riding(), Instant(0));
-        gears.begin(alone(-4.0), MetresPerSecond(0.0), Instant(0));
-        gears.shift(30);
-        // One that stops within three seconds, whatever it is taken for after that.
-        gears.flywheel = Flywheel::shown(&trainer(), 6.0);
-        let rides = (1..60).map(|second| (second, 85.0, 200, 10.6));
-        let stops = [(60, 0.0, 0, 7.0), (61, 0.0, 0, 3.0), (62, 0.0, 0, 0.0)];
-        let stands = (63..120).map(|second| (second, 0.0, 0, 0.0));
-        for (second, rpm, watts, speed) in rides.chain(stops).chain(stands) {
-            let at = Instant(second * 1000);
-            gears.cadence(Rpm(rpm), at);
-            gears.effort(Watts(watts), at);
-            gears.trainer_speed(MetresPerSecond(speed), at);
-            if second == 119 {
-                gears.begin(alone(-4.0), MetresPerSecond(0.0), at);
-            }
-            if watts > 0 || second == 119 {
-                gears.road(on(watts == 0), at);
-                gears.road_taken();
-            } else {
-                gears.let_go();
-                gears.roll_on(at);
-            }
-        }
-        assert!(gears.wheel.stands(Instant(119_500)), "{most} kg");
-        gears.flywheel = Flywheel::shown(&trainer(), most);
-        let before = gears.asked;
-        let at = Instant(120_000);
-        gears.cadence(Rpm(14.0), at);
-        gears.effort(Watts(110), at);
-        gears.trainer_speed(MetresPerSecond(1.7), at);
-        let order = gears.road(on(false), at);
-        // As fast as he turned before, and a tenth more.
-        for tenth in 0..=117 {
-            let speed = 0.1 * f64::from(tenth);
-            let more = force(&order, speed, 80.0) - force(&before, speed, 80.0);
-            let watts = more * speed.max(SLOW);
-            assert!(
-                watts < AT_ONCE + 5.0,
-                "{most} kg, {speed:.1} m/s: {watts:.0} W"
-            );
-        }
+        holds_up_to(11.7, most, a_first_turn(most, 85.0, 200));
     }
 }

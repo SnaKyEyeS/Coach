@@ -19,6 +19,7 @@ mod neutral;
 mod play;
 mod second;
 mod starts;
+mod stops;
 mod weight;
 
 use coach_devices::transport::sim::Speedometer;
@@ -81,7 +82,8 @@ fn there_after(trip: &Trip, seen: &Seen, from: f64, share: f64) -> f64 {
 /// After a pause on a descent, in the hardest gear. On the usual trainer nothing held him for eight seconds
 /// once (two on `f94613c`): the wind came in small steps while his legs sped up, and they sped up because
 /// nothing held them. A light wheel gains much speed in the second in which nothing holds it yet: an order
-/// that forgets that brings 138 W.
+/// that forgets that brings 138 W. One that does not is later: 4.9 s on 20 kg down 4 %, for 2.3 before it was
+/// known how light the wheel is.
 #[test]
 fn after_a_pause_on_a_descent_the_load_is_back_soon() {
     for (flywheel, slope) in [62.0, 20.0, 10.0]
@@ -98,9 +100,6 @@ fn after_a_pause_on_a_descent_the_load_is_back_soon() {
         ];
         trip.seconds = 100.0;
         let worst = worst(&ten(&trip), 63.0);
-        // 4.9 s on 20 kg down 4 %, where it was 2.3 as long as a wheel was taken for half of what it had shown. A
-        // light wheel may be as fast as his legs ever turn by the next order, and before that was reckoned with a
-        // stop down a hill could end in 362 W.
         let within = if flywheel < 62.0 { 5.0 } else { 4.0 };
         assert!(worst.gone.0 < within, "{flywheel} kg, {slope} %: {worst}");
         assert!(worst.one.0 < 80.0, "{flywheel} kg, {slope} %: {worst}");

@@ -32,6 +32,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+use coach_core::sample::Capability;
 use coach_session::RideCommand::{Pause, Resume};
 use judge::{Verdict, judge};
 use scene::{
@@ -137,9 +138,8 @@ const WIDER: &[Wider] = &[
         why: "A flywheel of 5 or 10 kg gains some m/s between two readings, when he sprints or when nobody has \
               told his cadence. He may keep some percent less of a small load (0.82). A wheel that \
               is known to be light is reckoned on until the next order, but nobody can know that he sprints: \
-              201 W at 10 kg, once in 38,491 scenes. Until the next order it is more wherever its weight is \
-              not known yet, or his cadence is told wrong or not at all: 475 W, before it was learned and \
-              since. For who starts from a standstill and stops there is a test of its own.",
+              201 W at 10 kg, once in 38,491 scenes. For who starts from a standstill and stops there is a \
+              test of its own.",
         when: |scene| scene.trainer.flywheel <= 10.0,
         limits: Limits {
             back: 0.8,
@@ -147,6 +147,26 @@ const WIDER: &[Wider] = &[
             gone: 10.0,
             blow: 240.0,
             second: 240.0,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "Until the next order a light wheel gains some m/s, and more than was reckoned if he sprints, or \
+              if its weight is not known yet: 259 W where a trainer answers late and tells 0, 243 W with a \
+              brake that is off. More than 90 W in 15 of 4,519 such scenes, and hence its own rule below.",
+        when: is_light,
+        limits: Limits {
+            later: SELDOM,
+            ..USUAL
+        },
+    },
+    Wider {
+        why: "The same with real gears, where its weight is not learned, or while his cadence is told wrong or not \
+              at all: 475 W until the next order, before the weight was learned and since.",
+        when: |scene| {
+            scene.trainer.flywheel <= 10.0 && (is_real(scene) || is_cadence_unsure(scene))
+        },
+        limits: Limits {
             later: 480.0,
             ..USUAL
         },
@@ -372,6 +392,20 @@ const WIDER: &[Wider] = &[
     },
 ];
 
+/// Until the next order so many watts are allowed on a light wheel in virtual gears whose rider tells his cadence. But
+/// more than the usual ones only in hardly any of these scenes, in so many of a hundred.
+const SELDOM: f64 = 260.0;
+const HARDLY_ANY: f64 = 2.0;
+
+/// The scenes that this is about. (What a trainer brings that tells 0.6 of its speed has a line of its own.)
+fn is_light(scene: &Scene) -> bool {
+    let is_false = matches!(scene.trainer.tells, Tells::Times(_));
+    scene.trainer.flywheel <= 10.0
+        && scene.kind.has_gears()
+        && !is_false
+        && !is_cadence_unsure(scene)
+}
+
 /// Whether something of the kind happens in a scene.
 fn has(scene: &Scene, what: fn(&Do) -> bool) -> bool {
     let chained = scene.chain.iter().map(|(_, event)| event);
@@ -385,6 +419,16 @@ fn is_real(scene: &Scene) -> bool {
 
 fn is_untold(scene: &Scene) -> bool {
     matches!(scene.trainer.tells, Tells::Nothing | Tells::Zero)
+}
+
+/// Nobody tells how fast he turns, or what is told is wrong.
+fn is_cadence_unsure(scene: &Scene) -> bool {
+    has(scene, |what| {
+        matches!(
+            what,
+            Do::Count(Some(_)) | Do::Silent(true) | Do::Hush(_, Capability::Cadence, true)
+        )
+    })
 }
 
 fn limits(scene: &Scene) -> Limits {
@@ -528,6 +572,18 @@ fn check(scenes: &[Scene]) {
         "{} scenes break the promise:\n{}",
         bad.len(),
         bad.join("\n")
+    );
+    let all = scenes.iter().zip(&verdicts);
+    let light: Vec<_> = all.filter(|(scene, _)| is_light(scene)).collect();
+    let more = light
+        .iter()
+        .filter(|(_, verdict)| verdict.later.much > USUAL.later);
+    let (more, of) = (more.count(), light.len());
+    let watts = USUAL.later;
+    println!("{more} of {of} on a light wheel above {watts} W until the next order");
+    assert!(
+        100.0 * more as f64 <= HARDLY_ANY * of as f64,
+        "{more} of {of}"
     );
 }
 

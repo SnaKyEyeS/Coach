@@ -1,6 +1,6 @@
-//! The weight of the flywheel, learned: rides of the independent review of `60b9c8a`, 2026-12-27. A wheel that has
-//! stood is believed, and he goes on down a hill; and a usual wheel that seems light because a sensor is off. And
-//! that the trainer that was measured is told what it was told before any weight was learned.
+//! The weight of the flywheel, learned: rides of its independent reviews, 2026-12-27 and 28. He goes on down a hill
+//! after a stop, with legs that do what nobody expected of them; and a usual wheel seems light because a sensor is
+//! off. And that the trainer that was measured is told what it was told before any weight was learned.
 
 use coach_core::sample::Capability::Power;
 use coach_devices::transport::sim::{PEDALS, Speedometer};
@@ -54,11 +54,10 @@ fn going_on_down_a_hill_is_no_blow_on_a_usual_flywheel() {
     }
 }
 
-/// Nor on the lightest. His first turn is told as 1 or 2 m/s, and by the weight that the wheel is taken for, half
-/// of what one start has shown, all of the road could come at once. But the wheel may be lighter still: a second later
-/// it had five times that speed, and the wind of a hard gear down a hill was there from one turn to the next, 197 W on
-/// 5 kg in these rides and up to 362 W on 4 kg in others. Since then who has just begun again is taken for one who
-/// may turn as fast as he ever does by the time of the next order.
+/// Nor on the lightest. As the learned weight was first built, a light wheel that had stood was believed because of it.
+/// His first turn was told as 1 or 2 m/s, by half of what one start had shown the whole road could come at once, and
+/// a second later the wheel had five times that speed: 197 W on 5 kg in these rides, up to 362 W on 4 kg in others. Since
+/// then the weight makes nothing believed that was not before.
 #[test]
 fn going_on_down_a_hill_is_no_blow_on_the_lightest_flywheel() {
     for flywheel in [4.0, 5.0, 6.0, 7.0] {
@@ -101,11 +100,10 @@ fn most_as_he_goes_off(flywheel: f64, rpm: f64, (rides, development): (f64, f64)
 }
 
 /// **His first turns may be more than a tenth faster than any of the last five minutes**: he has rolled along at
-/// 75 rpm, and after the stop nothing holds his legs. The order was worked out for 94 rpm, and what it brings beyond
-/// that grows with the cube of the speed. Before the weight was learned it was 55 W at most in the same rides, for
-/// the wheel that had stood was not believed.
+/// 75 rpm, and after the stop nothing holds his legs. While the learned weight let a wheel that had stood be believed,
+/// an order worked out for 94 rpm was 160 W on 5 kg at 100 rpm, 362 at 110 and 591 at 120, for what it brings beyond
+/// grows with the cube of the speed. Now it is as before any weight was learned, 55 W at most.
 #[test]
-#[ignore = "open: 160 W on 5 kg at 100 rpm, 362 at 110, 591 at 120; 183 on 7 kg and 90 on 10 at 110; 55 at most before"]
 fn who_goes_off_faster_than_he_has_turned_gets_no_blow() {
     for flywheel in [4.0, 5.0, 7.0, 10.0] {
         for rpm in [90.0, 100.0, 110.0, 120.0] {
@@ -119,10 +117,9 @@ fn who_goes_off_faster_than_he_has_turned_gets_no_blow() {
 }
 
 /// **A cadence says how fast the wheel is only if the bicycle's own gear is known**, and six seconds of a first start do
-/// not teach it: on 50 by 11 teeth the wheel is 1.27 times as fast as was reckoned at a usual 85 rpm. Before the
-/// weight was learned it was 61 W at most in the same rides.
+/// not teach it: on 50 by 11 teeth the wheel is 1.27 times as fast as was reckoned at a usual 85 rpm. That was 706 W on
+/// 4 kg while such a cadence was all that held an order back; before the weight was learned, and now, 61 W at most.
 #[test]
-#[ignore = "open: 706 W on 4 kg, 608 on 5 and 295 on 7 with 10.7 m a turn, 284, 371 and 186 with 9.5; 61 at most before"]
 fn a_first_stop_before_the_real_gear_is_known_is_no_blow() {
     for flywheel in [4.0, 5.0, 7.0, 10.0] {
         for development in [9.545, 10.7] {
@@ -171,9 +168,10 @@ fn who_turned_along_and_stamps_gets_no_blow() {
     }
 }
 
-/// But with 55 W for three seconds he counts as one who pushes, and from then on his orders are worked out for 55 W.
+/// With 55 W for three seconds he counts as one who pushes, and by that power nobody would expect what comes. But he may
+/// turn as fast as he ever does at any moment, also then. As long as that counted only until he had pushed it was 1,027
+/// W on 4 kg, 939 on 5, 815 on 7, 527 on 10 and 135 on 20; before the weight was learned 657, 565, 482, 440 and 219.
 #[test]
-#[ignore = "open: 1,027 W on 4 kg, 939 on 5, 815 on 7, 527 on 10, 135 on 20; 657, 565, 482, 440 and 219 before"]
 fn who_rode_softly_and_stamps_gets_no_blow() {
     for flywheel in [4.0, 5.0, 7.0, 10.0, 20.0] {
         let most = most_as_he_stamps(flywheel, 55.0);
