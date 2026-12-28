@@ -473,3 +473,8 @@ func test_the_mark_leads_home_from_every_page() -> void:
 		await stage.frames(5)
 		await _press(stage, "home")
 		equal(stage.shell.screen_name, "home", "from " + page)
+
+
+func test_the_app_opens_on_the_home_page() -> void:
+	var stage := await open(Vector2i(1280, 720))
+	equal(stage.shell.screen_name, "home", "what is shown first")
