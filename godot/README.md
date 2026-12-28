@@ -188,10 +188,12 @@ godot/real-core.sh            # walk, chat, rides and a killed host against coac
 godot/ui/dev/slot_test.sh     # rides ended and the app closed mid-build (some minutes, a window)
 ```
 
+The captures need a display to draw with: on Linux `capture.sh` starts a headless Weston of its
+own, so no window shows on the screen (`COACH_CAPTURE_HERE=1` draws on the current one).
+
 A GDScript error does not stop Godot: it can leave a process that never ends. The
 tests log every script error as a failure and give each test 30 s; keep scripts
-run from a shell under `timeout`. Capture and `real-core.sh` open a small window
-for a while. A covered window can block on vsync (`--disable-vsync`).
+run from a shell under `timeout`. `real-core.sh` opens a small window for a while. A covered window can block on vsync (`--disable-vsync`).
 
 `ui/tests/test_input.gd` drives the screens by pointer, wheel and keys at 100 %
 and 150 %: every button must be what the pointer finds, large enough, reached by
