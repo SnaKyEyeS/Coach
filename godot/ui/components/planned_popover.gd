@@ -8,10 +8,12 @@ signal command_wanted(name: String, arguments: Dictionary)
 signal ride_wanted(session: String)
 
 var _id := ""
+var _in_plan := {}
 
 
-func _init(card: Dictionary, date: String, calendar: Dictionary) -> void:
+func _init(card: Dictionary, date: String, calendar: Dictionary, in_plan := {}) -> void:
 	_id = str(card.session)
+	_in_plan = in_plan
 	add_theme_constant_override("separation", 20)
 	var numbers: Dictionary = card.numbers
 	var title := UI.vbox(6, [UI.paragraph(str(card.title), "Title", 1.2),
@@ -42,7 +44,15 @@ func _actions(card: Dictionary, date: String, to_come: Array) -> Control:
 		var ride := UI.button("Ride", "Primary", func() -> void: ride_wanted.emit(_id))
 		ride.custom_minimum_size.x = 140
 		buttons.append(ride)
-	if "move" in actions:
+	var places: Control = days
+	if "move" in actions and not _in_plan.is_empty():
+		if _in_plan.session.is_draggable:
+			var in_plan := PlanMove.new(_in_plan.plan, _in_plan.session)
+			in_plan.chosen.connect(func(command: Dictionary) -> void:
+				command_wanted.emit(command.keys()[0], command.values()[0]))
+			places = in_plan
+			buttons.append(UI.button("Move", "", func() -> void: places.visible = not places.visible))
+	elif "move" in actions:
 		buttons.append(UI.button("Move", "", func() -> void: days.visible = not days.visible))
 		for day: Dictionary in to_come:
 			if str(day.date) != date:
@@ -52,6 +62,8 @@ func _actions(card: Dictionary, date: String, to_come: Array) -> Control:
 		if one[0] in actions:
 			buttons.append(UI.button(one[1], "",
 				func() -> void: command_wanted.emit(one[2], {"id": _id})))
-	days.visible = false
+	places.visible = false
 	days.name = "Days"
-	return UI.vbox(14, [UI.flow(10, buttons), days])
+	if places != days:
+		days.free()
+	return UI.vbox(14, [UI.flow(10, buttons), places])

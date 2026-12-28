@@ -66,6 +66,18 @@ fn another_day(day: PlanDay) -> PlanDay {
         .unwrap()
 }
 
+/// Whether the ridden session can be dragged: in the plan, and on the calendar.
+fn picked_up(app: &App, ridden: &Ridden, date: Date) -> (bool, bool) {
+    let calendar = app.calendar().latest();
+    let cards = &calendar.day(date).unwrap().cards;
+    let card = cards.iter().find(|card| card.session == Some(ridden.entry));
+    let open = app.open_plan_state().latest();
+    let days = &open.plan.as_ref().unwrap().week.days;
+    let mut sessions = days.iter().flat_map(|day| &day.sessions);
+    let session = sessions.find(|session| session.id == ridden.slot);
+    (session.unwrap().is_draggable, card.unwrap().drag.is_some())
+}
+
 /// Follows the example plan through the coach, and begins the ride of its next session.
 async fn begin(bench: &Bench) -> Ridden {
     let app = &bench.app;
@@ -207,12 +219,14 @@ async fn every_door_to_the_ridden_session_is_shut_and_opens_again() {
             app.replace_plan_session_workout(slot, known).await,
         ),
         ("delete", app.delete_session(id).await),
-        ("move", app.move_session(id, later).await),
+        ("move", app.move_session(id, later).await.map(drop)),
         ("fulfil", app.fulfil_session(id, earlier).await),
         ("remove from plan", app.remove_plan_session(slot).await),
         (
             "move in plan",
-            app.move_plan_session(slot, planned.week, elsewhere).await,
+            app.move_plan_session(slot, planned.week, elsewhere)
+                .await
+                .map(drop),
         ),
         ("stop", app.stop_plan(ridden.plan).await),
         ("delete plan", app.delete_plan(ridden.plan).await),
@@ -223,6 +237,9 @@ async fn every_door_to_the_ridden_session_is_shut_and_opens_again() {
     }
     assert_eq!(entry(app, id), before);
     assert_eq!(session(app, slot), planned);
+    // Neither page lets it be picked up.
+    app.open_plan(ridden.plan).await.unwrap();
+    assert_eq!(picked_up(app, &ridden, before.date), (false, false));
     let card = app.proposals().latest().find(ridden.following).cloned();
     let card = card.unwrap();
     assert_eq!(card.cannot_undo.as_deref(), Some(RIDDEN));
@@ -272,7 +289,10 @@ async fn the_doors_open_once_the_ride_is_discarded() {
     app.delete_session(ridden.entry).await.expect_err("ridden");
     app.act(RideAction::Discard);
     bench.end().await;
-    let day = entry(app, ridden.entry).date.saturating_add(1.day());
+    app.open_plan(ridden.plan).await.unwrap();
+    let date = entry(app, ridden.entry).date;
+    assert_eq!(picked_up(app, &ridden, date), (true, true));
+    let day = date.saturating_add(1.day());
     app.move_session(ridden.entry, day).await.unwrap();
     app.delete_session(ridden.entry).await.unwrap();
     app.stop_plan(ridden.plan).await.unwrap();

@@ -14,6 +14,8 @@ signal connection_changed(status: String)
 signal event(service: String, event: Variant)
 ## Events were missed: ask the service how things stand.
 signal events_missed()
+## A command is being sent.
+signal sent()
 ## `build_trouble` says something else.
 signal trouble_changed()
 
@@ -87,6 +89,7 @@ func areas() -> PackedStringArray:
 ## `command` is `{name: arguments}`, or the name alone, as an offer of the core
 ## may give it.
 func send(command: Variant) -> Signal:
+	sent.emit()
 	return backend.send(command)
 
 
