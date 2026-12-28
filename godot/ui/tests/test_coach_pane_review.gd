@@ -272,15 +272,19 @@ func test_a_long_proposal_and_the_waiting_line_stay_in_the_drawer() -> void:
 	coach.delay = 0.0
 	var long := "Sweet spot with a very long name indeed ".repeat(6)
 	var proposals: Dictionary = stage.fixture.object_of("proposals").duplicate(true)
-	proposals.pending[0].changes = [long, "x".repeat(200)]
-	for line: Dictionary in proposals.pending[0].get("lines", []):
-		line.text = long
-	proposals.pending[0].reason = long
+	var changed := 0
+	for one: Dictionary in proposals.pending:
+		one.reason = long
+		for line: Dictionary in one.get("lines", []):
+			line.text = long + "x".repeat(200)
+			changed += 1
+	check(changed > 0, "there are lines to make long")
 	stage.fixture.set_area("proposals", proposals)
 	await _working(stage)
 	coach._say({"tool": {"conversation": coach.ID, "call": "c", "tool": "propose", "state": "waiting",
 		"text": "Proposing a change", "waiting_text": "Waiting for your answer"}})
 	await stage.frames(8)
+	check(stage.texts().contains("very long name"), "the long proposal is drawn")
 	var pane := _pane(stage)
 	check(pane.size.x <= Tokens.COACH_WIDTH + 0.5, "as wide as ever: %s" % pane.size.x)
 	check(pane.end.x <= stage.shell.size.x + 0.5, "in the window: %s" % pane)
