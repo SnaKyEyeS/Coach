@@ -82,7 +82,7 @@ func _remembered(devices: CoreTypes.DevicesState) -> Control:
 	var rows: Array = []
 	var remembered := devices.remembered
 	if remembered.is_empty():
-		rows.append(UI.paragraph("No device is remembered yet. Wake your trainer, turn the pedals and put the strap on, then take each into use from the list below.", "Muted"))
+		rows.append(UI.paragraph("Wake trainer, pedals and strap, then add each from below.", "Muted"))
 	elif layout_key() == "wide":
 		var labels: Array = []
 		for text in ["Used as", "Now", "Battery"]:
@@ -190,9 +190,9 @@ func _nearby(devices: CoreTypes.DevicesState) -> Control:
 		rows.append(said)
 	var nearby := devices.nearby
 	if failed:
-		rows.append(UI.paragraph("Check that this computer has Bluetooth and that it is switched on in the system's settings, then search again.", "Muted"))
+		rows.append(UI.paragraph("Check that Bluetooth is on, then search again.", "Muted"))
 	elif nearby.is_empty():
-		rows.append(UI.paragraph("Nothing else found so far." if searching else "Nothing else found. A device is seen only while it is awake and connected to nothing else: pedal, wear the strap, and close other apps that use it.", "Muted"))
+		rows.append(UI.paragraph("Nothing else found so far." if searching else "Nothing else found. Wake the device and close other apps using it.", "Muted"))
 	for found in nearby:
 		var take := OfferBar.new(found.offers, core, found.address, _asking, shell.is_ready_for_commands())
 		take.size_flags_vertical = Control.SIZE_SHRINK_CENTER

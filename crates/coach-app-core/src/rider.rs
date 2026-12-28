@@ -401,7 +401,7 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
                         Command::RemoveFigure { id: record.id },
                     )
                     .asking(format!(
-                        "Take \"{}\" of {} out of the history? The value before it holds again.",
+                        "Remove \"{}\" of {} from history? The previous value applies again.",
                         history_text(&record.data),
                         day_of_year(record.data.from)
                     )),
