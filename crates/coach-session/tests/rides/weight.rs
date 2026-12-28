@@ -67,6 +67,120 @@ fn going_on_down_a_hill_is_no_blow_on_the_lightest_flywheel() {
     }
 }
 
+/// Stops of a minute down steeper hills in hard gears, after so many seconds of riding at 75 rpm on a bicycle whose own
+/// gear is so many metres a turn. There is next to nothing to push against, and he goes off at so many rpm with up to
+/// 500 W. The most that an order comes to until the next one, and in how many of the 120 it is more than 85 W.
+fn most_as_he_goes_off(flywheel: f64, rpm: f64, (rides, development): (f64, f64)) -> (f64, usize) {
+    let mut trips = Vec::new();
+    for slope in [-4.0, -5.0, -6.0, -7.0] {
+        for stays in [7, 9, 10] {
+            for moment in 0..10_u32 {
+                let mut trip = Trip::new(Kind::Virtual, slope, 190.0, flywheel);
+                trip.meter = TELLS;
+                trip.plant.development = development;
+                (trip.standing, trip.seconds, trip.stays) = (true, rides + 80.0, Some(stays));
+                (trip.holds, trip.wobbles) = (Some((75.0, 280.0)), 3.0);
+                let at = rides + 0.23 * f64::from(moment);
+                let on = at + 60.0;
+                trip.then = vec![(at + 1.0, (rpm, 500.0))];
+                trip.acts = vec![
+                    (at, press(Pause)),
+                    (at, Do::Rest),
+                    (on, press(Resume)),
+                    (on + 0.09 * f64::from(moment), Do::Ride),
+                ];
+                trips.push(trip);
+            }
+        }
+    }
+    let done = play_all(&trips);
+    let most = done.iter().map(|(seen, _)| most_until_the_next(seen).0);
+    let most: Vec<f64> = most.collect();
+    let blows = most.iter().filter(|watts| **watts > 85.0).count();
+    (most.into_iter().fold(0.0, f64::max), blows)
+}
+
+/// **His first turns may be more than a tenth faster than any of the last five minutes**: he has rolled along at
+/// 75 rpm, and after the stop nothing holds his legs. The order was worked out for 94 rpm, and what it brings beyond
+/// that grows with the cube of the speed. Before the weight was learned it was 55 W at most in the same rides, for
+/// the wheel that had stood was not believed.
+#[test]
+#[ignore = "open: 160 W on 5 kg at 100 rpm, 362 at 110, 591 at 120; 183 on 7 kg and 90 on 10 at 110; 55 at most before"]
+fn who_goes_off_faster_than_he_has_turned_gets_no_blow() {
+    for flywheel in [4.0, 5.0, 7.0, 10.0] {
+        for rpm in [90.0, 100.0, 110.0, 120.0] {
+            let (most, blows) = most_as_he_goes_off(flywheel, rpm, (50.0, 7.5));
+            assert!(
+                most < 85.0,
+                "{flywheel} kg, {rpm} rpm: {most:.0} W, {blows} of 120"
+            );
+        }
+    }
+}
+
+/// **A cadence says how fast the wheel is only if the bicycle's own gear is known**, and six seconds of a first start do
+/// not teach it: on 50 by 11 teeth the wheel is 1.27 times as fast as was reckoned at a usual 85 rpm. Before the
+/// weight was learned it was 61 W at most in the same rides.
+#[test]
+#[ignore = "open: 706 W on 4 kg, 608 on 5 and 295 on 7 with 10.7 m a turn, 284, 371 and 186 with 9.5; 61 at most before"]
+fn a_first_stop_before_the_real_gear_is_known_is_no_blow() {
+    for flywheel in [4.0, 5.0, 7.0, 10.0] {
+        for development in [9.545, 10.7] {
+            let (most, blows) = most_as_he_goes_off(flywheel, 85.0, (6.0, development));
+            assert!(
+                most < 85.0,
+                "{flywheel} kg, {development} m a turn: {most:.0} W, {blows} of 120"
+            );
+        }
+    }
+}
+
+/// The most in rides of somebody who goes off with so many watts after a stop down a hill, and stamps four seconds
+/// later: 600 W.
+fn most_as_he_stamps(flywheel: f64, soft: f64) -> f64 {
+    let mut trips = Vec::new();
+    for slope in [-3.0, -4.0, -5.0, -6.0] {
+        for stays in [7, 10] {
+            for moment in 0..10_u32 {
+                let mut trip = Trip::new(Kind::Virtual, slope, 190.0, flywheel);
+                trip.meter = TELLS;
+                (trip.standing, trip.seconds, trip.stays) = (true, 120.0, Some(stays));
+                let at = 100.0 + 0.23 * f64::from(moment);
+                trip.acts = vec![
+                    (at - 60.0, Do::Rest),
+                    (at - 4.0, Do::Soft(70.0, soft)),
+                    (at, Do::Ride),
+                    (at + 0.01, Do::Push(600.0)),
+                ];
+                trips.push(trip);
+            }
+        }
+    }
+    let done = play_all(&trips);
+    let most = done.iter().map(|(seen, _)| most_until_the_next(seen).0);
+    most.fold(0.0, f64::max)
+}
+
+/// Who only turns along may be as fast as he ever turns by the next order, however long he has turned along. Before
+/// that was reckoned with it was 237 W on 4 kg and 133 on 10 in these rides.
+#[test]
+fn who_turned_along_and_stamps_gets_no_blow() {
+    for flywheel in [4.0, 5.0, 7.0, 10.0, 20.0] {
+        let most = most_as_he_stamps(flywheel, 40.0);
+        assert!(most < 85.0, "{flywheel} kg: {most:.0} W");
+    }
+}
+
+/// But with 55 W for three seconds he counts as one who pushes, and from then on his orders are worked out for 55 W.
+#[test]
+#[ignore = "open: 1,027 W on 4 kg, 939 on 5, 815 on 7, 527 on 10, 135 on 20; 657, 565, 482, 440 and 219 before"]
+fn who_rode_softly_and_stamps_gets_no_blow() {
+    for flywheel in [4.0, 5.0, 7.0, 10.0, 20.0] {
+        let most = most_as_he_stamps(flywheel, 55.0);
+        assert!(most < 85.0, "{flywheel} kg: {most:.0} W");
+    }
+}
+
 /// The measured trainer, and what makes its wheel seem light: a speed told 1.3 or 1.6 times, and pedals that fall
 /// silent while he sprints. He may have less for a while, and no larger order for it.
 #[test]

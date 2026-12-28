@@ -141,3 +141,110 @@ fn a_sprint_that_nobody_told_of_makes_no_wheel_lighter() {
         );
     }
 }
+
+/// A stop of minutes does not make him forget how fast he turns: who rode at 105 rpm may have the wheel there again
+/// with his first turns, and a tenth beyond. (Second review, 2026-12-28: a memory of ten seconds was noticed by no
+/// test but the numbers of a race.)
+#[test]
+fn after_a_stop_of_minutes_he_may_turn_as_fast_as_before_it() {
+    let mut legs = Legs::default();
+    let mut second = |second: u64, rpm: f32, watts: i16| {
+        legs.turn(Rpm(rpm), Instant(second * 1000));
+        legs.push(Watts(watts), Instant(second * 1000));
+        let turns = legs.may_turn(Rpm(85.0), Instant(second * 1000));
+        turns.map(|rpm| rpm.0.round())
+    };
+    for at in 0..30 {
+        second(at, 105.0, 200);
+    }
+    for at in 30..270 {
+        assert_eq!(second(at, 0.0, 0), Some(116.0), "{at} s");
+    }
+    assert_eq!(second(270, 20.0, 120), Some(116.0));
+}
+
+/// Who has only rolled along at 50 rpm for the whole ride, down a hill in the hardest gear, and stops, may go off at
+/// a usual cadence even so: his first order holds up to the speed of the wheel at 85 rpm and a tenth more. (Second
+/// review: 60 rpm in place of 85 was noticed by no test.)
+#[test]
+fn who_has_rolled_along_slowly_may_go_off_at_a_usual_cadence() {
+    let on = |is_light| Riding {
+        load: alone(-4.0),
+        is_light,
+        is_pending: false,
+    };
+    for most in [3.0, 6.0, 17.0, 40.0] {
+        let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
+        gears.begin(alone(-4.0), MetresPerSecond(0.0), Instant(0));
+        gears.shift(30);
+        // One that stops within three seconds, whatever it is taken for after that.
+        gears.flywheel = Flywheel::shown(&trainer(), 6.0);
+        let rides = (1..60).map(|second| (second, 50.0, 80, 6.25));
+        let stops = [(60, 0.0, 0, 3.0), (61, 0.0, 0, 0.0)];
+        let stands = (62..120).map(|second| (second, 0.0, 0, 0.0));
+        for (second, rpm, watts, speed) in rides.chain(stops).chain(stands) {
+            let at = Instant(second * 1000);
+            gears.cadence(Rpm(rpm), at);
+            gears.effort(Watts(watts), at);
+            gears.trainer_speed(MetresPerSecond(speed), at);
+            gears.road(on(watts == 0), at);
+            gears.road_taken();
+        }
+        assert!(gears.wheel.stands(Instant(119_500)), "{most} kg");
+        gears.flywheel = Flywheel::shown(&trainer(), most);
+        // He had paused the ride.
+        gears.begin(alone(-4.0), MetresPerSecond(0.0), Instant(119_000));
+        let before = gears.asked;
+        let at = Instant(120_000);
+        gears.cadence(Rpm(14.0), at);
+        gears.effort(Watts(110), at);
+        gears.trainer_speed(MetresPerSecond(1.7), at);
+        let order = gears.road(on(false), at);
+        for tenth in 0..=116 {
+            let speed = 0.1 * f64::from(tenth);
+            let more = force(&order, speed, 80.0) - force(&before, speed, 80.0);
+            let watts = more * speed.max(SLOW);
+            assert!(
+                watts < AT_ONCE + 5.0,
+                "{most} kg, {speed:.1} m/s: {watts:.0} W"
+            );
+        }
+    }
+}
+
+/// He lets go for two seconds only, and the wheel runs on nearly as fast as he ever turns. Then his cadence leaves it
+/// little room, but the energy does: on a light wheel the order holds beyond the speed of his legs as well. (Second
+/// review: the cadence in place of the energy, instead of the larger of the two, was noticed by no test.)
+#[test]
+fn a_fast_light_wheel_may_get_faster_than_his_legs_were() {
+    let on = |is_light| Riding {
+        load: alone(-1.0),
+        is_light,
+        is_pending: false,
+    };
+    let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
+    gears.begin(alone(-1.0), MetresPerSecond(0.0), Instant(0));
+    gears.shift(30);
+    gears.flywheel = Flywheel::shown(&trainer(), 6.0);
+    let rides = (1..60).map(|second| (second, 85.0, 300, 10.6));
+    let rests = [(60, 0.0, 0, 11.4), (61, 0.0, 0, 11.4)];
+    for (second, rpm, watts, speed) in rides.chain(rests) {
+        let at = Instant(second * 1000);
+        gears.cadence(Rpm(rpm), at);
+        gears.effort(Watts(watts), at);
+        gears.trainer_speed(MetresPerSecond(speed), at);
+        gears.road(on(watts == 0), at);
+        gears.road_taken();
+    }
+    // The trainer holds nothing any more, so that nothing holds him.
+    gears.let_go();
+    let at = Instant(62_000);
+    gears.cadence(Rpm(91.0), at);
+    gears.effort(Watts(110), at);
+    gears.trainer_speed(MetresPerSecond(11.4), at);
+    gears.roll_on(at);
+    let span = gears.span(gears.legs.cadence(at), &gears.had(false), at);
+    // His legs may have it at 11.7 m/s, and 300 W make it a good deal faster than that.
+    assert!((11.0..12.0).contains(&span.runs), "{:.1} m/s", span.runs);
+    assert!(span.fastest > 13.0, "{:.1} m/s", span.fastest);
+}
