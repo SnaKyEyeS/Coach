@@ -276,6 +276,7 @@ def settings():
          "power_meter", options(("power_meter", "Pedals"), ("trainer", "Trainer"))),
         ("route.smoothing", "Smoothing of routes", "Over how many metres the altitudes are evened out.", 75,
          number(0, 300, "m")),
+        ("worlds.quality", "Quality of the worlds", "", "medium", options(("low", "Low"), ("medium", "Medium"))),
         ("routes.folder", "Folder watched for routes",
          "New GPX files there are offered to you while the app runs.", "", "folder"),
         ("sync.rides", "Send rides to intervals.icu", "What happens when a ride has been saved.", "ask",
@@ -366,7 +367,7 @@ def worlds():
                       "length_m": one["length_m"], "climb_m": one["climb_m"], "is_loop": True,
                       "route": "route.json", "picture": None, "place_text": None})
     return {"directory": None, "directory_from": "launch", "directory_text": "Given when the app was started.",
-            "quality": "full", "problems": [], "worlds": found}
+            "quality": "medium", "problems": [], "worlds": found}
 
 
 def core_words(data):

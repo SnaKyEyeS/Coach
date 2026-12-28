@@ -38,7 +38,7 @@ pub struct SettingItem {
     pub section: String,
     /// Its name on the screen.
     pub label: String,
-    /// What it does, in a sentence or two.
+    /// What it does, in a sentence or two; empty if there is nothing to add to its label.
     pub help: String,
     /// What values it takes.
     pub form: SettingForm,

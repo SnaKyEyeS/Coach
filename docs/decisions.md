@@ -699,3 +699,12 @@ Append here: date, author, decision, why.
     following, and each plan's own page. The calendar page lists the goal of every followed plan.
     What has no command yet (a new plan by hand, editing, moving or replacing a session from the
     plan's page, dragging) is not shown.
+- 2026-12-28, the agent, on the owner's decisions about the settings.
+  - A folder is never typed: it is chosen with the computer's own dialog, like a file. A setting
+    of this kind (`folder`) holds a whole path or nothing; the screen shows the path, cut in the
+    middle, with a button to choose and one to clear. A relative path stored before is not taken.
+  - The setting "Folder of the worlds" is gone: the app finds its own worlds. `--worlds` and
+    `COACH_WORLDS_DIR` stay, for development. A stored value of it is ignored.
+  - The quality of the worlds is one word that says nothing of hardware: "Low" and "Medium", the
+    default, with no help line. The tiers are called `low`, `medium` and `high` everywhere;
+    `high` is not offered yet. A value stored under an old name falls back to the default.

@@ -183,7 +183,7 @@ func _free_at_random() -> void:
 		# Half of them from nothing, so that every stage comes round.
 		v.options = {"no-cache": "1"} if i % 2 == 0 else {}
 		add_child(v)
-		v.prepare("larch_climb", "", "igpu")
+		v.prepare("larch_climb", "", "low")
 		# Mostly early, where the stages are many; some well into the build.
 		var after := pow(rng.randf(), 2.0) * 12.0
 		await _wait(after)
@@ -211,7 +211,7 @@ func _run(button: Button) -> void:
 	var mode := get_window().mode
 	var title := get_window().title
 	_measure()
-	await view.prepare("holloway", "", "igpu")
+	await view.prepare("holloway", "", "low")
 	_held("preparing holds no frame long")
 	_measure()
 	await _wait(1.0)
@@ -267,7 +267,7 @@ func _run(button: Button) -> void:
 	check("release during prepare", view.get_child_count() == 0 and errors.size() == 1, errors)
 	values.clear()
 	_measure()
-	await view.prepare("larch_climb", "", "igpu", 500.0)
+	await view.prepare("larch_climb", "", "low", 500.0)
 	_held("a second world holds no frame long")
 	check("prepares again after that", view.route_length > 100.0 and absf(view.ride_position - 500.0) < 1.0, view.ride_position)
 	view.queue_free()

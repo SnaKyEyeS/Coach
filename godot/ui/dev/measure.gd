@@ -10,7 +10,7 @@ extends Node
 ## `--world=NAME` chooses the world of `ride-world` and `race-world` (else
 ## larch_climb), `--riders=N` how many others a race has (else 20; 0 for none, so
 ## that what the riders cost is the difference). The field of a race is invented
-## (`measure_race.gd`). `--quality=igpu` chooses what is measured.
+## (`measure_race.gd`). `--quality=low` chooses what is measured.
 ## Added by `main.gd`. Under a tiling compositor the window has whatever size it
 ## is given, so the ride is drawn in a viewport of its own.
 ## Add `ENGINE="--gpu-index 0 --disable-vsync"`: a covered window can block on vsync.

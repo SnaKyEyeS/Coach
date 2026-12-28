@@ -261,3 +261,21 @@ async fn without_a_place_for_worlds_there_are_none() {
     let again = open(&bench.root, &bench.sim, clock(TODAY));
     again.close().await;
 }
+
+/// The tiers were called "full" and "igpu": a data directory that holds one of them starts
+/// with the worlds at their usual quality.
+#[tokio::test(start_paused = true)]
+async fn a_quality_stored_under_an_old_name_is_the_usual_one() {
+    for old in ["\"full\"", "\"igpu\""] {
+        let bench = ready().await;
+        bench.app.close().await;
+        store_setting(&bench, "worlds.quality", old);
+        let app = open(&bench.root, &bench.sim, clock(TODAY));
+        assert_eq!(app.worlds().latest().quality, "medium", "{old}");
+        app.set_setting("worlds.quality", SettingValue::Text("low".to_owned()))
+            .await
+            .unwrap();
+        assert_eq!(app.worlds().latest().quality, "low");
+        app.close().await;
+    }
+}

@@ -8360,7 +8360,7 @@ class SettingItem:
 		get:
 			return raw["label"]
 
-	## What it does, in a sentence or two.
+	## What it does, in a sentence or two; empty if there is nothing to add to its label.
 	var help: String:
 		get:
 			return raw["help"]

@@ -31,7 +31,7 @@ pub struct SettingSpec {
     pub key: &'static str,
     /// What it is called on the screen.
     pub label: &'static str,
-    /// What it does, in a sentence or two.
+    /// What it does, in a sentence or two; empty if its label and values say enough.
     pub help: &'static str,
     /// What values it takes.
     pub kind: SettingKind,
@@ -551,18 +551,15 @@ pub static MAPS_SERVER: Setting<String> = Setting::text(
     "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 );
 
-/// How much of the machine the worlds may use. The values are the tiers of the renderer
-/// (`WorldView.prepare`).
+/// How much of the machine the worlds may use. The values are tiers of the renderer
+/// (`WorldView.prepare`); it has one more, "high", that needs a way to choose the card first.
+/// No help: the label and the words of the values are all there is to say.
 pub static WORLDS_QUALITY: Setting<String> = Setting::choice(
     "worlds.quality",
     "Quality of the worlds",
-    "The lighter one draws less dense and less far. Choose it if the picture stutters. It \
-     counts from the next ride on.",
-    "full",
-    &[
-        option("full", "Full"),
-        option("igpu", "Lighter, for a laptop's own graphics"),
-    ],
+    "",
+    "medium",
+    &[option("low", "Low"), option("medium", "Medium")],
 );
 
 /// Whether finished rides go to intervals.icu.
@@ -691,7 +688,7 @@ mod tests {
     fn every_setting_is_described_and_its_default_valid() {
         for (index, spec) in ALL.iter().enumerate() {
             assert_eq!(spec.check(&spec.default_value()), Ok(()), "{}", spec.key);
-            assert!(!spec.label.is_empty() && !spec.help.is_empty());
+            assert!(!spec.label.is_empty(), "{}", spec.key);
             assert!(spec.key.split('.').count() == 2, "{}", spec.key);
             assert!(ALL[..index].iter().all(|other| other.key != spec.key));
         }

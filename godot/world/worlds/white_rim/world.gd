@@ -295,7 +295,7 @@ func _stone(variant: int) -> Mesh:
 
 ## Cheaper levels leave out the grit and thin the small stones.
 func quality_rules(quality: String) -> Dictionary:
-	if quality != "igpu":
+	if quality != "low":
 		return {}
 	return {"drop": ["grit"], "keep": {"rubble": 0.6}}
 

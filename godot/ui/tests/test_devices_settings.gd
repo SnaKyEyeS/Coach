@@ -98,6 +98,16 @@ func test_a_folder_is_chosen_with_a_dialog_and_never_typed() -> void:
 	dialog.hide()
 
 
+func test_a_setting_without_help_is_its_label_and_values() -> void:
+	var stage := await _on("settings")
+	var row := _button(stage, "worlds.quality=low").get_parent()
+	while not row.has_meta("setting"):
+		row = row.get_parent()
+	var words := row.get_child(0)
+	equal(words.get_children().map(func(one: Node) -> String: return (one as Label).text),
+		["Quality of the worlds"], "no line under it")
+
+
 func test_a_long_choice_is_a_list_that_sends_the_core_s_command() -> void:
 	var stage := await _on("settings")
 	var lists := {}

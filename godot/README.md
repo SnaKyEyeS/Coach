@@ -162,4 +162,4 @@ draws the tiles in their states over bright and dark worlds.
 never run.
 
 Measuring: `godot/run.sh --core=fixture --measure=idle|ride|ride-world|race-world|race-above`
-(`--world=NAME`, `--riders=N`, `--quality=igpu`, `--world-layout=compact`).
+(`--world=NAME`, `--riders=N`, `--quality=low`, `--world-layout=compact`).
