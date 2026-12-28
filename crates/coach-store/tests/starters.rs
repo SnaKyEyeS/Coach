@@ -1,5 +1,7 @@
 //! The library's one turn for the workouts that come with the app.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use coach_core::model::{LibraryWorkout, Record, Source};
 use coach_core::workout::Workout;
 use coach_store::{DataDir, Store};

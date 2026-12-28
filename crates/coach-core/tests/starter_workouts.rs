@@ -1,6 +1,8 @@
 //! The workouts that come with the app (`examples/workouts/`): each is what was asked of
 //! it, block for block, in per cent of FTP.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::fs;
 use std::path::Path;
 use std::time::Duration;

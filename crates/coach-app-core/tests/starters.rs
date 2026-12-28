@@ -1,6 +1,8 @@
 //! The workouts that come with the app: an empty library is given them, once in the life
 //! of the data.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 mod common;
 
 use std::path::{Path, PathBuf};
