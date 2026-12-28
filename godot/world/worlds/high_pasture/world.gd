@@ -893,7 +893,7 @@ func _lake_materials() -> Array:
 
 ## The clouds among the summits pass to and fro, hiding and showing them.
 func update(_s: float, _canopy: float) -> void:
-	var t := Time.get_ticks_msec() * 0.001
+	var t := minutes * 60.0
 	for c: Array in _clouds:
 		var home: Vector3 = c[1]
 		var across := Vector3(home.z, 0, -home.x).normalized()

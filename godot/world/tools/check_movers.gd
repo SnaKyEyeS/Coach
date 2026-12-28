@@ -6,8 +6,12 @@ extends RefCounted
 ##   (a far mark drawn larger than life is over the road it is seen against).
 ##   A part that World.update() moves or resizes (a barge) is asked every STEP
 ##   of the lap, where it is then and near that rider.
-## Read from the extras' meshes; what a shader moves (wind, birds, clouds) is
-## not seen. Run by tools/check_worlds.gd.
+##   A part that moves with the ride's time (clouds, birds: World.minutes) is
+##   asked every TICK of MINUTES, wherever the rider is.
+## And one moment of a ride is one picture: asked twice for the same place and
+## time, with a wait between, every part must be where it was.
+## Read from the extras' meshes; what a shader moves (wind, painted skies, water)
+## is not seen. Run by tools/check_worlds.gd.
 
 const Built := preload("built.gd")
 
@@ -17,9 +21,13 @@ const HIGH := 60.0  ## m over the road
 const STEP := 10.0  ## m between the rider's places for what moves along
 const NEAR := 150.0  ## m from the rider
 const ANGLES := 720
+const MINUTES := 10.0  ## of a ride that what moves with time is followed over
+const TICK := 2.0  ## s between those moments
+const WAIT := 40  ## ms of the machine's clock between the two askings of a moment
 
 
-## The number of moving parts over the road. It leaves the world updated and
+## The number of faults: moving parts over the road, and parts that are not where
+## the ride's moment says. It leaves the world updated and
 ## turned as it asked for it.
 func check(built: Built, id: String) -> int:
 	var route := built.route
@@ -72,12 +80,7 @@ func check(built: Built, id: String) -> int:
 		for node: MeshInstance3D in nodes:
 			if not built.placed(node).is_equal_approx(before[node]):
 				movers[node] = true
-	for node: MeshInstance3D in movers.keys():
-		var up: Node = node
-		while up != built.content:
-			if up.has_meta("turns"):
-				movers.erase(node)  # swept above
-			up = up.get_parent()
+	_drop_turning(built, movers)
 	var points := {}
 	for node: MeshInstance3D in movers:
 		points[node] = _samples(node.mesh, 1.0)
@@ -100,9 +103,87 @@ func check(built: Built, id: String) -> int:
 	for node: MeshInstance3D in over:
 		found += 1
 		print("%s: what moves along is over the road for a rider at %.0f m (at %s)" % [id, over[node], built.placed(node).origin])
+	found += _by_time(built, id, nodes)
+
 	var clear := "" if least == INF else ", what turns no nearer than %.1f m to the road's middle" % least
 	print("%s: %d turning, %d moving along, %d over the road%s" % [id, turning.size(), movers.size(), found, clear])
-	return found
+	return found + _moments(built, id, nodes)
+
+
+## Takes what turns out of `movers`: it was swept over its full turn.
+func _drop_turning(built: Built, movers: Dictionary) -> void:
+	for node: MeshInstance3D in movers.keys():
+		var up: Node = node
+		while up != built.content:
+			if up.has_meta("turns"):
+				movers.erase(node)
+			up = up.get_parent()
+
+
+## What moves with the ride's time, followed over MINUTES: the number of parts
+## that come over the road.
+func _by_time(built: Built, id: String, nodes: Array) -> int:
+	var at := built.route.length * 0.5
+	_ask(built, at, 0.0)
+	var before := {}
+	for node: MeshInstance3D in nodes:
+		before[node] = built.placed(node)
+	var movers := {}
+	for minute: float in [0.3, 1.1, 2.9]:
+		_ask(built, at, minute)
+		for node: MeshInstance3D in nodes:
+			if not built.placed(node).is_equal_approx(before[node]):
+				movers[node] = true
+	var count := movers.size()
+	_drop_turning(built, movers)
+	var points := {}
+	for node: MeshInstance3D in movers:
+		points[node] = _samples(node.mesh, 1.0)
+	var over := {}
+	for tick in int(MINUTES * 60.0 / TICK):
+		_ask(built, at, tick * TICK / 60.0)
+		for node: MeshInstance3D in movers:
+			if over.has(node) or not built.shown(node):
+				continue
+			var placed := built.placed(node)
+			var box: AABB = placed * node.mesh.get_aabb()
+			# Far above or far from every road: no point of it need be asked.
+			var middle := box.get_center()
+			if built.route.nearest(middle.x, middle.z, box.size.length() + 24.0)[0] > box.size.length() + 24.0:
+				continue
+			for p: Vector3 in points[node]:
+				if _aside(built.route, placed * p) < HALF + MARGIN:
+					over[node] = tick * TICK
+					break
+	_ask(built, 0.0, 0.0)
+	for node: MeshInstance3D in over:
+		print("%s: what moves with time is over the road %.0f s into a ride (at %s)" % [id, over[node], built.placed(node).origin])
+	print("%s: %d moving with the ride's time" % [id, count])
+	return over.size()
+
+
+## The number of parts that are elsewhere when the same moment is asked again.
+func _moments(built: Built, id: String, nodes: Array) -> int:
+	var at := built.route.length * 0.3
+	_ask(built, at, 3.0)
+	var first := {}
+	for node: MeshInstance3D in nodes:
+		first[node] = built.placed(node)
+	OS.delay_msec(WAIT)
+	_ask(built, built.route.length * 0.7, 7.0)
+	_ask(built, at, 3.0)
+	var moved := 0
+	for node: MeshInstance3D in nodes:
+		if built.placed(node) != first[node]:
+			moved += 1
+	if moved:
+		print("%s: %d parts are elsewhere at the same moment of a ride: they go by another clock" % [id, moved])
+	return moved
+
+
+func _ask(built: Built, s: float, minutes: float) -> void:
+	built.world.minutes = minutes
+	built.world.update(s, built.land.canopy(s))
 
 
 ## The road's middle from `q` in plan, INF where `q` is under the road or high
