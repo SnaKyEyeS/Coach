@@ -350,8 +350,6 @@ class Action:
 	const CHANGE_PLACE := "change_place"
 	## Prepare another race: the page before it, with the road picker open.
 	const NEW_RACE := "new_race"
-	## Put a session on another day. The day is to be asked for: `move_session`.
-	const MOVE := "move"
 	## Leave a session out.
 	const LEAVE_OUT := "leave_out"
 	## Take up again what was left out.
@@ -506,8 +504,6 @@ class CardAction:
 	const OPEN_RIDE := "open_ride"
 	## Ride it: `App::choose`.
 	const RIDE := "ride"
-	## Put it on another day: `App::move_session`.
-	const MOVE := "move"
 	## Leave it out: `App::skip_session`.
 	const SKIP := "skip"
 	## Take it up again: `App::restore_session`.
@@ -721,8 +717,10 @@ class HeldWord:
 class HomeLayout:
 	## Nothing ridden and nothing planned, and there are steps to get going.
 	const FIRST_START := "first_start"
-	## A plan or a session says what today holds.
+	## A plan or a session says what today holds, and it holds something.
 	const TODAY := "today"
+	## The same with nothing on today: today is a line, and the ways into a ride lead.
+	const REST := "rest"
 	## The ways into a ride.
 	const RIDE := "ride"
 
@@ -1557,14 +1555,6 @@ class CalendarState:
 		get:
 			return raw["month_after"]
 
-	## The days a session can be moved to, from today on.
-	var days_to_come: Array[DayItem]:
-		get:
-			var all: Array[DayItem] = []
-			for one: Dictionary in raw["days_to_come"]:
-				all.append(DayItem.new(one))
-			return all
-
 	## The weeks shown, oldest first.
 	var weeks: Array[Week]:
 		get:
@@ -2281,26 +2271,6 @@ class Day:
 			for one: Dictionary in raw["cards"]:
 				all.append(CalendarCard.new(one))
 			return all
-
-
-## A day to choose.
-class DayItem:
-	extends Read
-
-	## Which. A day, "2026-12-25".
-	var date: String:
-		get:
-			return raw["date"]
-
-	## It in words: "Fri 25 Dec". Old: read `DayItem.date_text`.
-	var label: String:
-		get:
-			return raw["label"]
-
-	## The same.
-	var date_text: String:
-		get:
-			return raw["date_text"]
 
 
 ## A device that is remembered.
@@ -3812,19 +3782,24 @@ class HomeState:
 		get:
 			return raw["line_text"]
 
-	## What today holds, in the layout `today`. May be null.
+	## What today holds, in the layouts `today` and `rest`. May be null.
 	var today: HomeToday:
 		get:
 			var value: Variant = raw["today"]
 			return HomeToday.new(value) if value is Dictionary else null
 
-	## What is planned for tomorrow, only if nothing is planned today.
-	var tomorrow: Array[HomeTomorrow]:
+	## What is planned for tomorrow, in the layout `rest`. May be null.
+	var tomorrow: HomeTomorrow:
 		get:
-			var all: Array[HomeTomorrow] = []
-			for one: Dictionary in raw["tomorrow"]:
-				all.append(HomeTomorrow.new(one))
-			return all
+			var value: Variant = raw["tomorrow"]
+			return HomeTomorrow.new(value) if value is Dictionary else null
+
+	## The heading line with every goal in it, where a plan leads and there are more goals than one:
+	## "Week 3 of 17 · Club hill climb in 39 days · Ronde in 101 days". For a window with no room
+	## for the goals themselves. A text, or null.
+	var goals_line_text: Variant:
+		get:
+			return raw["goals_line_text"]
 
 	## That no plan is followed, or that the followed one is finished, in the layout `ride`. A text,
 	## or null.
@@ -3908,27 +3883,22 @@ class HomeToday:
 		get:
 			return raw["head_text"]
 
-	## More of it: "A rest day in your plan." A text, or null.
+	## More of it: "Rest day", "Session skipped", "Your plan begins Mon 4 Jan." A text, or null.
 	var empty_text: Variant:
 		get:
 			return raw["empty_text"]
 
 
-## A session of tomorrow.
+## What tomorrow holds, in a line.
 class HomeTomorrow:
 	extends Read
 
-	## Its name.
-	var title: String:
+	## "Tomorrow: Sweet spot 3 × 12 · 1 h 10", "Tomorrow: 2 sessions · 2 h 10".
+	var line_text: String:
 		get:
-			return raw["title"]
+			return raw["line_text"]
 
-	## Its length and load.
-	var facts_text: String:
-		get:
-			return raw["facts_text"]
-
-	## The small picture of it.
+	## The small picture of it; empty with more sessions than one.
 	var blocks: Array[Block]:
 		get:
 			var all: Array[Block] = []
@@ -4021,18 +3991,22 @@ class LastRide:
 		get:
 			return raw["load_label"]
 
-	## The small picture of it.
-	var blocks: Array[Block]:
+	## The small chart of it; none for a ride with neither power nor heart rate. May be null.
+	var trace: RideTrace:
 		get:
-			var all: Array[Block] = []
-			for one: Dictionary in raw["blocks"]:
-				all.append(Block.new(one))
-			return all
+			var value: Variant = raw["trace"]
+			return RideTrace.new(value) if value is Dictionary else null
 
 	## Looks at it.
 	var open: Offer:
 		get:
 			return Offer.new(raw["open"])
+
+	## Chooses the same again; none if it cannot be ridden again. May be null.
+	var again: Offer:
+		get:
+			var value: Variant = raw["again"]
+			return Offer.new(value) if value is Dictionary else null
 
 
 ## What was found when the app started.
@@ -5561,31 +5535,11 @@ class MoveDay:
 		get:
 			return raw["weekday"]
 
-	## "Tuesday".
-	var label: String:
-		get:
-			return raw["label"]
-
 	## What the bar of a week that takes this day adds for a session of it held there: "drop to move
 	## to its Tuesday".
 	var bar_text: String:
 		get:
 			return raw["bar_text"]
-
-
-## A week to move a session to.
-class MoveWeek:
-	extends Read
-
-	## Which, from 1.
-	var week: int:
-		get:
-			return int(raw["week"])
-
-	## "Week 3", with its Monday if it has one: "Week 3 · 21 Dec".
-	var label: String:
-		get:
-			return raw["label"]
 
 
 ## A rider to be named over where he is drawn.
@@ -6013,14 +5967,6 @@ class OpenedPlan:
 		get:
 			var value: Variant = raw["current_week"]
 			return null if value == null else int(value)
-
-	## The weeks a session can be moved to.
-	var move_weeks: Array[MoveWeek]:
-		get:
-			var all: Array[MoveWeek] = []
-			for one: Dictionary in raw["move_weeks"]:
-				all.append(MoveWeek.new(one))
-			return all
 
 	## The days a session can be moved to.
 	var move_days: Array[MoveDay]:
@@ -8926,6 +8872,19 @@ class RideStep:
 			return raw["is_done"]
 
 
+## A ride over its time, in few points.
+class RideTrace:
+	extends Read
+
+	## Evenly spread from its start to its end.
+	var points: Array[TracePoint]:
+		get:
+			var all: Array[TracePoint] = []
+			for one: Dictionary in raw["points"]:
+				all.append(TracePoint.new(one))
+			return all
+
+
 ## The workout of a ride.
 class RideWorkout:
 	extends Read
@@ -10080,6 +10039,11 @@ class StripDay:
 		get:
 			return raw["label"]
 
+	## What stands over its pop-up: "Friday 25 December".
+	var heading_text: String:
+		get:
+			return raw["heading_text"]
+
 	## Whether it is today.
 	var is_today: bool:
 		get:
@@ -10090,10 +10054,17 @@ class StripDay:
 		get:
 			return raw["title_text"]
 
-	## Its length and load: "1 h 05 · load 66", "1 h 10 · est. 72". A text, or null.
+	## Its length and load: "1 h 05 · load 66", "1 h 10 · est. 72"; of a session that was skipped or
+	## missed its length alone, beside `Self::status_text`. A text, or null.
 	var facts_text: Variant:
 		get:
 			return raw["facts_text"]
+
+	## What the calendar says of a session that was not ridden when it should: "Skipped", "Missed",
+	## "1 skipped". A text, or null.
+	var status_text: Variant:
+		get:
+			return raw["status_text"]
 
 	## The day as the calendar has it: what a click on it opens.
 	var calendar_day: Day:
@@ -10545,6 +10516,27 @@ class Tick:
 	var text: String:
 		get:
 			return raw["text"]
+
+
+## A stretch of a ride. The heights are shares of the chart, from 0 to 1.
+class TracePoint:
+	extends Read
+
+	## The height of the mean power; none where none was measured. A float, or null.
+	var power: Variant:
+		get:
+			return raw["power"]
+
+	## The zone of that power; none without it or without an FTP. An int, or null.
+	var zone: Variant:
+		get:
+			var value: Variant = raw["zone"]
+			return null if value == null else int(value)
+
+	## The height of the mean heart rate; none where none was measured. A float, or null.
+	var heart_rate: Variant:
+		get:
+			return raw["heart_rate"]
 
 
 ## Where on Earth a route is, to be drawn over a map. All in degrees.

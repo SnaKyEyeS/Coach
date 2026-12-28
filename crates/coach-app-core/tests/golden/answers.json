@@ -1381,8 +1381,8 @@
               {
                 "actions": [
                   "ride",
-                  "move",
-                  "skip"
+                  "skip",
+                  "delete"
                 ],
                 "blocks": [
                   {
@@ -1458,16 +1458,6 @@
                   },
                   {
                     "about_text": null,
-                    "action": "move",
-                    "command": null,
-                    "confirm_text": null,
-                    "is_advised": false,
-                    "is_chosen": false,
-                    "label": "Move",
-                    "refused_text": null
-                  },
-                  {
-                    "about_text": null,
                     "action": "leave_out",
                     "command": {
                       "skip_session": {
@@ -1478,6 +1468,20 @@
                     "is_advised": false,
                     "is_chosen": false,
                     "label": "Skip",
+                    "refused_text": null
+                  },
+                  {
+                    "about_text": null,
+                    "action": "delete",
+                    "command": {
+                      "delete_session": {
+                        "id": "01a29e96-9b40-73ec-a085-c20e33b1b5d5"
+                      }
+                    },
+                    "confirm_text": "Delete the session \"Endurance\" from the calendar?",
+                    "is_advised": false,
+                    "is_chosen": false,
+                    "label": "Delete",
                     "refused_text": null
                   }
                 ],
@@ -1585,7 +1589,7 @@
           ]
         }
       },
-      "id": "01a29e96-9b40-7000-8000-000000000009",
+      "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
       "revision": 1,
       "source": "coach"
     }

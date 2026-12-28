@@ -3,23 +3,6 @@
     "revision": 8,
     "state": {
       "calendar": {
-        "days_to_come": [
-          {
-            "date": "2026-12-22",
-            "date_text": "Tue 22 Dec",
-            "label": "Tue 22 Dec"
-          },
-          {
-            "date": "2026-12-23",
-            "date_text": "Wed 23 Dec",
-            "label": "Wed 23 Dec"
-          },
-          {
-            "date": "2026-12-24",
-            "date_text": "Thu 24 Dec",
-            "label": "Thu 24 Dec"
-          }
-        ],
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -311,8 +294,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -388,16 +371,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -408,6 +381,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-73ec-a085-c20e33b1b5d5"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -473,8 +460,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -550,16 +537,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -570,6 +547,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Sweet spot 3 × 10\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -690,8 +681,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -767,16 +758,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -787,6 +768,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -852,8 +847,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -929,16 +924,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -949,6 +934,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00db5360cef8"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance 60 min\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -962,8 +961,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [],
                     "description": "",
@@ -1011,16 +1010,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -1031,6 +1020,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000004"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Core and balance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -1057,8 +1060,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -1134,16 +1137,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -1154,6 +1147,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00dc7ff9bd53"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance 60 min\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -1207,23 +1214,6 @@
     "revision": 6,
     "state": {
       "calendar": {
-        "days_to_come": [
-          {
-            "date": "2026-12-22",
-            "date_text": "Tue 22 Dec",
-            "label": "Tue 22 Dec"
-          },
-          {
-            "date": "2026-12-23",
-            "date_text": "Wed 23 Dec",
-            "label": "Wed 23 Dec"
-          },
-          {
-            "date": "2026-12-24",
-            "date_text": "Thu 24 Dec",
-            "label": "Thu 24 Dec"
-          }
-        ],
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -1401,8 +1391,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -1478,16 +1468,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -1498,6 +1478,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-73ec-a085-c20e33b1b5d5"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -1563,8 +1557,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -1640,16 +1634,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -1660,6 +1644,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Sweet spot 3 × 10\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -1673,8 +1671,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [],
                     "description": "",
@@ -1722,16 +1720,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -1742,6 +1730,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-73ec-a085-c212cf214431"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Core and balance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -1768,8 +1770,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -1845,16 +1847,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -1865,6 +1857,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -1929,8 +1935,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -2006,16 +2012,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -2026,6 +2022,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00db5360cef8"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance 60 min\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -2039,8 +2049,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [],
                     "description": "",
@@ -2088,16 +2098,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -2108,6 +2108,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000004"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Core and balance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -2134,8 +2148,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -2211,16 +2225,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -2231,6 +2235,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00dc7ff9bd53"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance 60 min\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -2284,23 +2302,6 @@
     "revision": 14,
     "state": {
       "calendar": {
-        "days_to_come": [
-          {
-            "date": "2026-12-22",
-            "date_text": "Tue 22 Dec",
-            "label": "Tue 22 Dec"
-          },
-          {
-            "date": "2026-12-23",
-            "date_text": "Wed 23 Dec",
-            "label": "Wed 23 Dec"
-          },
-          {
-            "date": "2026-12-24",
-            "date_text": "Thu 24 Dec",
-            "label": "Thu 24 Dec"
-          }
-        ],
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -2544,8 +2545,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -2621,16 +2622,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -2641,6 +2632,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-73ec-a085-c20e33b1b5d5"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar? Those still to come are taken off intervals.icu too.",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -2806,27 +2811,27 @@
                         "has_height": true,
                         "is_free": false,
                         "left": 0.0,
-                        "left_height": 0.4642857,
+                        "left_height": 0.46380952,
                         "right": 0.57142854,
-                        "right_height": 0.4642857,
+                        "right_height": 0.46380952,
                         "zone": 1
                       },
                       {
                         "has_height": true,
                         "is_free": false,
                         "left": 0.57142854,
-                        "left_height": 0.51619047,
+                        "left_height": 0.5157143,
                         "right": 0.68571424,
-                        "right_height": 0.51619047,
+                        "right_height": 0.5157143,
                         "zone": 1
                       },
                       {
                         "has_height": true,
                         "is_free": false,
                         "left": 0.68571424,
-                        "left_height": 0.58047616,
+                        "left_height": 0.5790476,
                         "right": 0.8,
-                        "right_height": 0.58047616,
+                        "right_height": 0.5790476,
                         "zone": 2
                       }
                     ],
@@ -2840,19 +2845,19 @@
                     "moved_from_text": null,
                     "notes": "",
                     "numbers": {
-                      "average_heart_rate": 116.55428571428571,
-                      "average_heart_rate_text": "117 bpm",
-                      "distance_m": 3837.270128234224,
+                      "average_heart_rate": 116.40190476190476,
+                      "average_heart_rate_text": "116 bpm",
+                      "distance_m": 3832.9822739454685,
                       "distance_text": "3.8 km",
                       "duration": {
                         "s": 525.0,
                         "text": "8 min 45 s"
                       },
-                      "load": 4.194108772415565,
+                      "load": 4.181577085508537,
                       "load_text": "4",
                       "no_ftp_text": null,
-                      "normalized_power_text": "113 W",
-                      "normalized_power_w": 112.61875921792367
+                      "normalized_power_text": "112 W",
+                      "normalized_power_w": 112.45038508861502
                     },
                     "offers": [
                       {
@@ -2893,8 +2898,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -2952,16 +2957,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -2972,6 +2967,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Sweet spot 3 × 10\" from the calendar? Those still to come are taken off intervals.icu too.",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -2985,8 +2994,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -3062,16 +3071,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -3082,6 +3081,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar? Those still to come are taken off intervals.icu too.",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -3111,9 +3124,9 @@
                 "Load 18",
                 "of 7 h 05 planned"
               ],
-              "done_distance_m": 9362.114266113902,
+              "done_distance_m": 9357.826411825146,
               "done_distance_text": "9.4 km",
-              "done_load": 18.375995036754723,
+              "done_load": 18.363463349847695,
               "done_load_text": "18",
               "done_time": {
                 "s": 1226.0,
@@ -3147,8 +3160,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -3224,16 +3237,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -3244,6 +3247,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00db5360cef8"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance 60 min\" from the calendar? Those still to come are taken off intervals.icu too.",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -3257,8 +3274,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [],
                     "description": "",
@@ -3306,16 +3323,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -3326,6 +3333,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000004"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Core and balance\" from the calendar? Those still to come are taken off intervals.icu too.",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -3352,8 +3373,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -3429,16 +3450,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -3449,6 +3460,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00dc7ff9bd53"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance 60 min\" from the calendar? Those still to come are taken off intervals.icu too.",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -3502,23 +3527,6 @@
     "revision": 2,
     "state": {
       "calendar": {
-        "days_to_come": [
-          {
-            "date": "2026-12-22",
-            "date_text": "Tue 22 Dec",
-            "label": "Tue 22 Dec"
-          },
-          {
-            "date": "2026-12-23",
-            "date_text": "Wed 23 Dec",
-            "label": "Wed 23 Dec"
-          },
-          {
-            "date": "2026-12-24",
-            "date_text": "Thu 24 Dec",
-            "label": "Thu 24 Dec"
-          }
-        ],
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -3743,23 +3751,6 @@
     "revision": 7,
     "state": {
       "calendar": {
-        "days_to_come": [
-          {
-            "date": "2026-12-22",
-            "date_text": "Tue 22 Dec",
-            "label": "Tue 22 Dec"
-          },
-          {
-            "date": "2026-12-23",
-            "date_text": "Wed 23 Dec",
-            "label": "Wed 23 Dec"
-          },
-          {
-            "date": "2026-12-24",
-            "date_text": "Thu 24 Dec",
-            "label": "Thu 24 Dec"
-          }
-        ],
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -3937,8 +3928,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -4014,16 +4005,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -4034,6 +4015,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-73ec-a085-c20e33b1b5d5"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -4099,8 +4094,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -4176,16 +4171,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -4196,6 +4181,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Sweet spot 3 × 10\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -4209,8 +4208,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [],
                     "description": "",
@@ -4256,16 +4255,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -4276,6 +4265,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-73ec-a085-c212cf214431"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Core and balance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -4302,8 +4305,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -4379,16 +4382,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -4399,6 +4392,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -4463,8 +4470,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -4540,16 +4547,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -4560,6 +4557,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00db5360cef8"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance 60 min\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -4573,8 +4584,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [],
                     "description": "",
@@ -4622,16 +4633,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -4642,6 +4643,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000004"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Core and balance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -4668,8 +4683,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -4745,16 +4760,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -4765,6 +4770,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00dc7ff9bd53"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance 60 min\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -9276,38 +9295,29 @@
             "week_text": "Week 3 of 17"
           }
         ],
+        "goals_line_text": "Week 1 of 6 · Club hill climb in 40 days · We Ride Flanders 160 km in 102 days",
         "goals_title_text": "Goals",
         "heading_text": "Tuesday 22 December",
         "last_ride": {
-          "blocks": [
-            {
-              "has_height": true,
-              "is_free": false,
-              "left": 0.0,
-              "left_height": 0.53300905,
-              "right": 0.08571429,
-              "right_height": 0.53300905,
-              "zone": 2
+          "again": {
+            "about_text": null,
+            "action": "ride_free",
+            "command": {
+              "choose": {
+                "place": {
+                  "course": {
+                    "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+                  }
+                },
+                "ride": "free"
+              }
             },
-            {
-              "has_height": true,
-              "is_free": false,
-              "left": 0.08571429,
-              "left_height": 0.52988183,
-              "right": 0.17142858,
-              "right_height": 0.52988183,
-              "zone": 2
-            },
-            {
-              "has_height": true,
-              "is_free": false,
-              "left": 0.17142858,
-              "left_height": 0.52988183,
-              "right": 0.25714287,
-              "right_height": 0.52988183,
-              "zone": 2
-            }
-          ],
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "date": "2026-12-22",
           "date_text": "Tue 22 Dec",
           "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
@@ -9341,7 +9351,26 @@
             "label": "Open",
             "refused_text": null
           },
-          "title": "Free ride"
+          "title": "Free ride",
+          "trace": {
+            "points": [
+              {
+                "heart_rate": 0.43963552,
+                "power": 0.52114224,
+                "zone": 2
+              },
+              {
+                "heart_rate": 0.42141235,
+                "power": 0.50631523,
+                "zone": 2
+              },
+              {
+                "heart_rate": 0.42141235,
+                "power": 0.5041186,
+                "zone": 2
+              }
+            ]
+          }
         },
         "layout": "today",
         "line_text": "Week 1 of 6 · 40 days to Club hill climb",
@@ -10014,7 +10043,7 @@
           ],
           "sessions_text": "2 sessions · 1 h 16"
         },
-        "tomorrow": [],
+        "tomorrow": null,
         "week": {
           "days": [
             {
@@ -10031,8 +10060,10 @@
                 "takes_drop": false
               },
               "facts_text": null,
+              "heading_text": "Monday 21 December",
               "is_today": false,
               "label": "Mon 21",
+              "status_text": null,
               "title_text": null
             },
             {
@@ -10041,8 +10072,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -10118,16 +10149,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -10138,6 +10159,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Sweet spot 3 × 10\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -10254,8 +10289,10 @@
                 "takes_drop": true
               },
               "facts_text": "1 h 16 · est. 79",
+              "heading_text": "Tuesday 22 December",
               "is_today": true,
               "label": "Tue 22 · Today",
+              "status_text": null,
               "title_text": "2 sessions"
             },
             {
@@ -10264,8 +10301,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -10341,16 +10378,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -10361,6 +10388,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -10383,8 +10424,10 @@
                 "takes_drop": true
               },
               "facts_text": "1 h 15 · est. 52",
+              "heading_text": "Wednesday 23 December",
               "is_today": false,
               "label": "Wed 23",
+              "status_text": null,
               "title_text": "Endurance"
             }
           ],
@@ -10461,38 +10504,27 @@
             "week_text": "Week 3 of 17"
           }
         ],
+        "goals_line_text": "Week 1 of 6 · Club hill climb in 40 days · We Ride Flanders 160 km in 102 days",
         "goals_title_text": "Goals",
         "heading_text": "Tuesday 22 December",
         "last_ride": {
-          "blocks": [
-            {
-              "has_height": true,
-              "is_free": false,
-              "left": 0.0,
-              "left_height": 0.5971429,
-              "right": 0.13333333,
-              "right_height": 0.5971429,
-              "zone": 2
+          "again": {
+            "about_text": null,
+            "action": "ride",
+            "command": {
+              "choose": {
+                "place": "numbers",
+                "ride": {
+                  "workout": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                }
+              }
             },
-            {
-              "has_height": true,
-              "is_free": false,
-              "left": 0.13333333,
-              "left_height": 0.66238093,
-              "right": 0.93333334,
-              "right_height": 0.66238093,
-              "zone": 2
-            },
-            {
-              "has_height": true,
-              "is_free": false,
-              "left": 0.93333334,
-              "left_height": 0.7557143,
-              "right": 1.0,
-              "right_height": 0.7557143,
-              "zone": 3
-            }
-          ],
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "date": "2026-12-20",
           "date_text": "Sun 20 Dec",
           "id": "01a29449-e340-7435-bc5a-8722284e8a74",
@@ -10526,7 +10558,26 @@
             "label": "Open",
             "refused_text": null
           },
-          "title": "Endurance"
+          "title": "Endurance",
+          "trace": {
+            "points": [
+              {
+                "heart_rate": 0.26696712,
+                "power": 0.2517091,
+                "zone": 1
+              },
+              {
+                "heart_rate": 0.37169063,
+                "power": 0.27136305,
+                "zone": 1
+              },
+              {
+                "heart_rate": 0.42672333,
+                "power": 0.2772608,
+                "zone": 1
+              }
+            ]
+          }
         },
         "layout": "today",
         "line_text": "Week 1 of 6 · 40 days to Club hill climb",
@@ -11102,7 +11153,7 @@
           ],
           "sessions_text": "2 sessions · 1 h 35"
         },
-        "tomorrow": [],
+        "tomorrow": null,
         "week": {
           "days": [
             {
@@ -11119,8 +11170,10 @@
                 "takes_drop": false
               },
               "facts_text": null,
+              "heading_text": "Monday 21 December",
               "is_today": false,
               "label": "Mon 21",
+              "status_text": null,
               "title_text": null
             },
             {
@@ -11129,8 +11182,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -11206,16 +11259,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -11226,6 +11269,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Sweet spot 3 × 10\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -11239,8 +11296,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [],
                     "description": "",
@@ -11288,16 +11345,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -11308,6 +11355,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-73ec-a085-c212cf214431"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Core and balance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -11330,8 +11391,10 @@
                 "takes_drop": true
               },
               "facts_text": "1 h 35 · est. 64",
+              "heading_text": "Tuesday 22 December",
               "is_today": true,
               "label": "Tue 22 · Today",
+              "status_text": null,
               "title_text": "2 sessions"
             },
             {
@@ -11340,8 +11403,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -11417,16 +11480,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -11437,6 +11490,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -11459,8 +11526,10 @@
                 "takes_drop": true
               },
               "facts_text": "1 h 15 · est. 52",
+              "heading_text": "Wednesday 23 December",
               "is_today": false,
               "label": "Wed 23",
+              "status_text": null,
               "title_text": "Endurance"
             }
           ],
@@ -11481,6 +11550,7 @@
         },
         "ftp": null,
         "goals": [],
+        "goals_line_text": null,
         "goals_title_text": "",
         "heading_text": "",
         "last_ride": null,
@@ -11490,7 +11560,7 @@
         "quick_starts": [],
         "steps": [],
         "today": null,
-        "tomorrow": [],
+        "tomorrow": null,
         "week": null
       }
     }
@@ -11563,38 +11633,27 @@
             "week_text": "Week 3 of 17"
           }
         ],
+        "goals_line_text": "Week 1 of 6 · Club hill climb in 40 days · We Ride Flanders 160 km in 102 days",
         "goals_title_text": "Goals",
         "heading_text": "Tuesday 22 December",
         "last_ride": {
-          "blocks": [
-            {
-              "has_height": true,
-              "is_free": false,
-              "left": 0.0,
-              "left_height": 0.5971429,
-              "right": 0.13333333,
-              "right_height": 0.5971429,
-              "zone": 2
+          "again": {
+            "about_text": null,
+            "action": "ride",
+            "command": {
+              "choose": {
+                "place": "numbers",
+                "ride": {
+                  "workout": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                }
+              }
             },
-            {
-              "has_height": true,
-              "is_free": false,
-              "left": 0.13333333,
-              "left_height": 0.66238093,
-              "right": 0.93333334,
-              "right_height": 0.66238093,
-              "zone": 2
-            },
-            {
-              "has_height": true,
-              "is_free": false,
-              "left": 0.93333334,
-              "left_height": 0.7557143,
-              "right": 1.0,
-              "right_height": 0.7557143,
-              "zone": 3
-            }
-          ],
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "date": "2026-12-20",
           "date_text": "Sun 20 Dec",
           "id": "01a29449-e340-7435-bc5a-8722284e8a74",
@@ -11628,7 +11687,26 @@
             "label": "Open",
             "refused_text": null
           },
-          "title": "Endurance"
+          "title": "Endurance",
+          "trace": {
+            "points": [
+              {
+                "heart_rate": 0.26696712,
+                "power": 0.2517091,
+                "zone": 1
+              },
+              {
+                "heart_rate": 0.37169063,
+                "power": 0.27136305,
+                "zone": 1
+              },
+              {
+                "heart_rate": 0.42672333,
+                "power": 0.2772608,
+                "zone": 1
+              }
+            ]
+          }
         },
         "layout": "today",
         "line_text": "Week 1 of 6 · 40 days to Club hill climb",
@@ -12204,7 +12282,7 @@
           ],
           "sessions_text": "2 sessions · 1 h 35"
         },
-        "tomorrow": [],
+        "tomorrow": null,
         "week": {
           "days": [
             {
@@ -12221,8 +12299,10 @@
                 "takes_drop": false
               },
               "facts_text": null,
+              "heading_text": "Monday 21 December",
               "is_today": false,
               "label": "Mon 21",
+              "status_text": null,
               "title_text": null
             },
             {
@@ -12231,8 +12311,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -12308,16 +12388,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -12328,6 +12398,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Sweet spot 3 × 10\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -12341,8 +12425,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [],
                     "description": "",
@@ -12388,16 +12472,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -12408,6 +12482,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-73ec-a085-c212cf214431"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Core and balance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -12430,8 +12518,10 @@
                 "takes_drop": true
               },
               "facts_text": "1 h 35 · est. 64",
+              "heading_text": "Tuesday 22 December",
               "is_today": true,
               "label": "Tue 22 · Today",
+              "status_text": null,
               "title_text": "2 sessions"
             },
             {
@@ -12440,8 +12530,8 @@
                   {
                     "actions": [
                       "ride",
-                      "move",
-                      "skip"
+                      "skip",
+                      "delete"
                     ],
                     "blocks": [
                       {
@@ -12517,16 +12607,6 @@
                       },
                       {
                         "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
@@ -12537,6 +12617,20 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Skip",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "delete",
+                        "command": {
+                          "delete_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
+                          }
+                        },
+                        "confirm_text": "Delete the session \"Endurance\" from the calendar?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Delete",
                         "refused_text": null
                       }
                     ],
@@ -12559,8 +12653,10 @@
                 "takes_drop": true
               },
               "facts_text": "1 h 15 · est. 52",
+              "heading_text": "Wednesday 23 December",
               "is_today": false,
               "label": "Wed 23",
+              "status_text": null,
               "title_text": "Endurance"
             }
           ],
@@ -16148,32 +16244,15 @@
           "move_days": [
             {
               "bar_text": "drop to move to its Monday",
-              "label": "Monday",
               "weekday": "monday"
             },
             {
               "bar_text": "drop to move to its Tuesday",
-              "label": "Tuesday",
               "weekday": "tuesday"
             },
             {
               "bar_text": "drop to move to its Wednesday",
-              "label": "Wednesday",
               "weekday": "wednesday"
-            }
-          ],
-          "move_weeks": [
-            {
-              "label": "Week 1 · 7 Dec",
-              "week": 1
-            },
-            {
-              "label": "Week 2 · 14 Dec",
-              "week": 2
-            },
-            {
-              "label": "Week 3 · 21 Dec",
-              "week": 3
             }
           ],
           "name": "Ronde van Vlaanderen 160 km",
@@ -16278,8 +16357,8 @@
                     "card": {
                       "actions": [
                         "ride",
-                        "move",
-                        "skip"
+                        "skip",
+                        "delete"
                       ],
                       "blocks": [
                         {
@@ -16337,16 +16416,6 @@
                         },
                         {
                           "about_text": null,
-                          "action": "move",
-                          "command": null,
-                          "confirm_text": null,
-                          "is_advised": false,
-                          "is_chosen": false,
-                          "label": "Move",
-                          "refused_text": null
-                        },
-                        {
-                          "about_text": null,
                           "action": "leave_out",
                           "command": {
                             "skip_session": {
@@ -16357,6 +16426,20 @@
                           "is_advised": false,
                           "is_chosen": false,
                           "label": "Skip",
+                          "refused_text": null
+                        },
+                        {
+                          "about_text": null,
+                          "action": "delete",
+                          "command": {
+                            "delete_session": {
+                              "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                            }
+                          },
+                          "confirm_text": "Delete the session \"Sweet spot 3 × 10\" from the calendar? Those still to come are taken off intervals.icu too.",
+                          "is_advised": false,
+                          "is_chosen": false,
+                          "label": "Delete",
                           "refused_text": null
                         }
                       ],
@@ -16379,16 +16462,6 @@
                     "load_text": "64",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "choose_workout",
@@ -16551,8 +16624,8 @@
                     "card": {
                       "actions": [
                         "ride",
-                        "move",
-                        "skip"
+                        "skip",
+                        "delete"
                       ],
                       "blocks": [
                         {
@@ -16628,16 +16701,6 @@
                         },
                         {
                           "about_text": null,
-                          "action": "move",
-                          "command": null,
-                          "confirm_text": null,
-                          "is_advised": false,
-                          "is_chosen": false,
-                          "label": "Move",
-                          "refused_text": null
-                        },
-                        {
-                          "about_text": null,
                           "action": "leave_out",
                           "command": {
                             "skip_session": {
@@ -16648,6 +16711,20 @@
                           "is_advised": false,
                           "is_chosen": false,
                           "label": "Skip",
+                          "refused_text": null
+                        },
+                        {
+                          "about_text": null,
+                          "action": "delete",
+                          "command": {
+                            "delete_session": {
+                              "id": "01a29e96-9b40-7000-8000-000000000003"
+                            }
+                          },
+                          "confirm_text": "Delete the session \"Endurance\" from the calendar? Those still to come are taken off intervals.icu too.",
+                          "is_advised": false,
+                          "is_chosen": false,
+                          "label": "Delete",
                           "refused_text": null
                         }
                       ],
@@ -16670,16 +16747,6 @@
                     "load_text": "52",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "move",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Move",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "choose_workout",
