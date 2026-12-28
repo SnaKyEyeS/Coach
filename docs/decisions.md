@@ -584,3 +584,16 @@ Append here: date, author, decision, why.
     pass, whatever it assumes.
   - Left as they are: real gears, where nobody rides a light flywheel; the weight in the comparison
     of brake and power meter; and nothing is remembered from ride to ride, for a start teaches it.
+- 28.12, owner: a few starter workouts come with the app, so that a fresh install has
+  something to ride. Engineering, the same day:
+  - Six files in the workout format (`examples/workouts/`), targets in per cent of FTP, read
+    at run time from the folder the launcher names or the installed one, as the worlds are.
+    Both packages carry them.
+  - They are put into the library once, and only into an empty one; a library that holds a
+    workout is never given them. From then on they are ordinary workouts. That it happened is
+    a row of the database's `setting` table that is no setting and on no screen: it lives and
+    is backed up with the library it speaks of, and needs no migration.
+  - With no folder, or one file that cannot be read, none is put in and nothing is marked:
+    they come at a later start.
+  - They are listed under "Starter workouts": those of no plan that the app itself made.
+    The core now says each workout's heading. The demo has them beside its plan's.
