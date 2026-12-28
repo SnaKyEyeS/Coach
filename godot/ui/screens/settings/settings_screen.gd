@@ -123,15 +123,6 @@ func _setting(item: Dictionary) -> Control:
 		var why := UI.paragraph(unavailable, "SmallMuted", 1.4)
 		why.add_theme_color_override("font_color", Tokens.c("warning"))
 		words.add_child(why)
-	var problem := Format.text(item, "problem_text")
-	if problem:
-		var what := UI.paragraph(problem, "SmallMuted", 1.4)
-		what.add_theme_color_override("font_color", Tokens.c("warning"))
-		words.add_child(what)
-	# What holds while it is empty.
-	var in_use := Format.text(item, "in_use_text")
-	if in_use:
-		words.add_child(UI.paragraph("In use: " + in_use, "SmallMuted", 1.4))
 	var control := _control(item)
 	if unavailable:
 		var buttons := control.find_children("*", "BaseButton", true, false)

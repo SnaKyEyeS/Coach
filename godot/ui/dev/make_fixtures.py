@@ -426,7 +426,6 @@ def core_words(data):
         one["applied_without_asking"] = False
     for one in states["settings"]["items"]:
         one["unavailable"] = None
-        one["in_use"] = None
         one["section"] = {"interface": "Display", "sync": "intervals.icu", "coach": "Coach"}.get(
             one["group"], "Riding")
 
@@ -909,7 +908,7 @@ def step6(data):
             or ((item["value"] or "None") if kind == "folder"
                 else ("On" if item["value"] else "Off") if kind == "toggle"
                 else f"{item['value']} {bounds.get('unit', '')}".strip()),
-            "unavailable_text": None, "in_use_text": None, "problem_text": None, "confirm_text": None})
+            "unavailable_text": None, "confirm_text": None})
 
     sync = states["sync"]
     sync.update({"state_text": sync["status"], "problem_text": None, "compare_problem_text": None,

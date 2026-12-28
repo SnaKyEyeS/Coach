@@ -57,27 +57,13 @@ func test_a_setting_the_core_adds_appears() -> void:
 	var stage := await _on("settings")
 	var settings := stage.fixture.object_of("settings").duplicate(true)
 	settings.items.append({"key": "bell.loud", "group": "bell", "section": "Bell",
-		"label": "Ring loudly", "help": "", "in_use_text": null,
+		"label": "Ring loudly", "help": "",
 		"form_kind": "toggle", "default": false, "value": false, "is_set": false,
 		"unavailable_text": "Not on this computer."})
 	stage.fixture.set_area("settings", settings)
 	await stage.frames(5)
 	check(stage.texts().contains("Ring loudly") and stage.texts().contains("BELL"), "in a card of its group")
 	check(_button(stage, "bell.loud=true").disabled, "and off while it has no effect")
-
-
-func test_what_is_wrong_with_a_setting_is_said_under_it() -> void:
-	var stage := await _on("settings")
-	var said := "No worlds found in this folder."
-	check(not stage.texts().contains(said), "nothing wrong, nothing said")
-	var settings := stage.fixture.object_of("settings").duplicate(true)
-	settings.items.append({"key": "worlds.directory", "group": "worlds", "section": "Worlds",
-		"label": "Folder of the worlds", "help": "", "form_kind": "text", "default": "", "value": "/nowhere",
-		"value_text": "/nowhere", "is_set": true, "in_use_text": null, "problem_text": said,
-		"unavailable_text": null, "confirm_text": null})
-	stage.fixture.set_area("settings", settings)
-	await stage.frames(5)
-	check(stage.texts().contains(said), "the core's line")
 
 
 func test_a_folder_is_chosen_with_a_dialog_and_never_typed() -> void:

@@ -9,11 +9,18 @@ use std::time::Duration;
 use coach_app_core::prepare::{Place, RideChoice, RideKind};
 use coach_app_core::ride::RideAction;
 use coach_app_core::worlds::WorldsFrom;
-use coach_core::model::settings::{GRADIENT_FELT, SettingValue, WORLDS_DIRECTORY};
+use coach_core::model::settings::{GRADIENT_FELT, SettingValue};
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::control::Load;
 use coach_session::Resumption;
 use common::{Bench, TODAY, clock, make_worlds, open, options};
+
+/// Writes a setting into the database, as a version that had it did.
+fn store_setting(bench: &Bench, key: &str, value: &str) {
+    let database = rusqlite::Connection::open(bench.root.path().join("data/coach.db")).unwrap();
+    let sql = "INSERT INTO setting (key, value, source, updated_ms) VALUES (?1, ?2, 'user', 0)";
+    assert_eq!(database.execute(sql, (key, value)).unwrap(), 1, "{key}");
+}
 
 /// A bench with the two worlds, a rider and devices.
 async fn ready() -> Bench {
@@ -57,19 +64,14 @@ async fn the_catalogue_says_what_there_is_and_what_is_wrong() {
         assert!(problems.contains(expected), "{expected}: {problems}");
     }
 
-    // Another directory, by the setting; and one that is not there.
-    let other = bench.root.path().join("other");
-    make_worlds(&other);
-    std::fs::remove_dir_all(other.join("climb")).unwrap();
-    let set = |path: String| app.set_setting(WORLDS_DIRECTORY.spec.key, SettingValue::Text(path));
-    set(other.display().to_string()).await.unwrap();
+    // Looked at again when asked.
+    let worlds = bench.root.path().join("worlds");
+    std::fs::remove_dir_all(worlds.join("climb")).unwrap();
+    app.reload_worlds().await.unwrap();
     assert_eq!(app.worlds().latest().worlds.len(), 1);
-    make_worlds(&other);
+    make_worlds(&worlds);
     app.reload_worlds().await.unwrap();
     assert_eq!(app.worlds().latest().worlds.len(), 2);
-    set("/no/worlds/here".to_owned()).await.unwrap();
-    let state = app.worlds().latest();
-    assert!(state.worlds.is_empty() && state.problems.len() == 1);
     app.close().await;
 }
 
@@ -226,78 +228,25 @@ async fn it_is_said_which_folder_is_used_and_why() {
         options.worlds_from = WorldsFrom::App;
     });
     let app = &bench.app;
-    let in_use = || {
-        let settings = app.settings().latest();
-        let item = settings
-            .items
-            .iter()
-            .find(|i| i.key == WORLDS_DIRECTORY.spec.key);
-        item.unwrap().in_use.clone()
-    };
     let worlds = app.worlds().latest();
     assert_eq!(worlds.directory_from, Some(WorldsFrom::App));
     assert_eq!(worlds.directory_text, "The app's own, installed with it.");
-    let directory = worlds.directory.clone().unwrap();
-    assert_eq!(
-        in_use(),
-        Some(format!("{directory}. The app's own, installed with it."))
-    );
-
-    let chosen = SettingValue::Text(directory);
-    app.set_setting(WORLDS_DIRECTORY.spec.key, chosen)
-        .await
-        .unwrap();
-    let worlds = app.worlds().latest();
-    assert_eq!(worlds.directory_from, Some(WorldsFrom::Settings));
-    assert_eq!(worlds.directory_text, "Chosen in the settings.");
-    // The field itself has it.
-    assert_eq!(in_use(), None);
-
-    assert_eq!(worlds.quality, "full");
-    let lighter = SettingValue::Text("igpu".to_owned());
-    app.set_setting("worlds.quality", lighter).await.unwrap();
-    assert_eq!(app.worlds().latest().quality, "igpu");
+    assert!(worlds.directory.is_some());
     app.close().await;
 }
 
+/// The folder that could be chosen once: a data directory that holds it still starts, and
+/// the app finds its own worlds.
 #[tokio::test(start_paused = true)]
-async fn a_chosen_folder_without_worlds_is_said_under_it() {
-    let bench = Bench::with(|root, options| {
-        let worlds = root.path().join("worlds");
-        make_worlds(&worlds);
-        options.worlds = Some(worlds);
-    });
-    let app = &bench.app;
-    let said = || {
-        let settings = app.settings().latest();
-        let item = settings
-            .items
-            .iter()
-            .find(|i| i.key == WORLDS_DIRECTORY.spec.key);
-        item.unwrap().problem_text.clone()
-    };
-    let none = Some("No worlds found in this folder.".to_owned());
-    let set = |path: &std::path::Path| {
-        let value = SettingValue::Text(path.display().to_string());
-        app.set_setting(WORLDS_DIRECTORY.spec.key, value)
-    };
-    assert_eq!(said(), None);
-
-    let empty = bench.root.path().join("empty");
-    std::fs::create_dir(&empty).unwrap();
-    set(&empty).await.unwrap();
-    assert_eq!(said(), none);
-    // Looked at again once there are some.
-    make_worlds(&empty);
-    app.reload_worlds().await.unwrap();
-    assert_eq!(said(), None);
-
-    set(&bench.root.path().join("not there")).await.unwrap();
-    assert_eq!(said(), none);
-    app.set_setting(WORLDS_DIRECTORY.spec.key, SettingValue::Text(String::new()))
-        .await
-        .unwrap();
-    assert_eq!(said(), None);
+async fn a_folder_of_worlds_stored_before_is_no_trouble() {
+    let bench = ready().await;
+    bench.app.close().await;
+    store_setting(&bench, "worlds.directory", "\"/nowhere\"");
+    let mut options = options(&bench.root, &bench.sim, clock(TODAY));
+    options.worlds = Some(bench.root.path().join("worlds"));
+    let app = coach_app_core::App::attach(options).unwrap();
+    assert_eq!(app.worlds().latest().worlds.len(), 2);
+    assert!(app.notices().latest().notices.is_empty());
     app.close().await;
 }
 

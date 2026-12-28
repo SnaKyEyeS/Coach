@@ -551,14 +551,6 @@ pub static MAPS_SERVER: Setting<String> = Setting::text(
     "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 );
 
-/// Where the worlds are.
-pub static WORLDS_DIRECTORY: Setting<String> = Setting::text(
-    "worlds.directory",
-    "Folder of the worlds",
-    "Where the virtual worlds are kept. Empty: where the app has put them.",
-    "",
-);
-
 /// How much of the machine the worlds may use. The values are the tiers of the renderer
 /// (`WorldView.prepare`).
 pub static WORLDS_QUALITY: Setting<String> = Setting::choice(
@@ -677,7 +669,6 @@ pub static ALL: &[&SettingSpec] = &[
     &FTP_TEST.spec,
     &ROUTE_SMOOTHING.spec,
     &WORLDS_QUALITY.spec,
-    &WORLDS_DIRECTORY.spec,
     &ROUTES_FOLDER.spec,
     &MAPS_SHOWN.spec,
     &MAPS_SERVER.spec,
@@ -747,8 +738,8 @@ mod tests {
     #[test]
     fn a_text_is_one_line() {
         let text = |text: &str| SettingValue::Text(text.to_owned());
-        let check = |value: &SettingValue| check("worlds.directory", value);
-        assert!(check(&text("")).is_ok() && check(&text("/usr/share/worlds")).is_ok());
+        let check = |value: &SettingValue| check("maps.server", value);
+        assert!(check(&text("")).is_ok() && check(&text("https://tile.example/{z}/{x}/{y}.png")).is_ok());
         assert!(check(&text("a\nb")).is_err() && check(&SettingValue::Integer(1)).is_err());
         assert!(check(&text(&"x".repeat(5000))).is_err());
     }

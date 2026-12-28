@@ -5,7 +5,7 @@ use std::sync::Arc;
 use coach_core::model::Source;
 use coach_core::model::settings::{
     ChoiceOption, MIRROR_CALENDAR, Setting, SettingKind, SettingSpec, SettingType, SettingValue,
-    WORLDS_DIRECTORY, ZOOM,
+    ZOOM,
 };
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ use crate::command::Command;
 use crate::error::Result;
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
-use crate::{sync, worlds};
+use crate::sync;
 
 /// How much one press of Ctrl + changes the zoom, in percent points.
 const ZOOM_STEP: i64 = 10;
@@ -64,16 +64,10 @@ pub struct SettingItem {
     pub unavailable_text: Option<String>,
     /// What to ask before it is turned on.
     pub confirm_text: Option<String>,
-    /// What holds while it is empty.
-    pub in_use_text: Option<String>,
-    /// What is wrong with the value as it stands, in words: a folder with no worlds in it.
-    pub problem_text: Option<String>,
     /// Why it has no effect yet, in words; none if it has.
     pub unavailable: Option<String>,
     /// What to ask before it is turned on: how many sessions go to intervals.icu at once.
     pub confirm: Option<String>,
-    /// What holds while it is empty, in words: the folder of the worlds that is used.
-    pub in_use: Option<String>,
 }
 
 /// What values a setting takes, in a word.
@@ -216,8 +210,6 @@ impl SettingsState {
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
-    let in_use = worlds::in_use(core, reader)?;
-    let no_worlds = worlds::none_found(core, reader)?;
     let confirm = sync::confirm_mirror(core, reader)?;
     let items = reader
         .settings()?
@@ -239,10 +231,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 SettingKind::Folder => (FormKind::Folder, None, None, ""),
             };
             let confirm = confirm.clone().filter(|_| key == MIRROR_CALENDAR.spec.key);
-            let in_use = in_use.clone().filter(|_| key == WORLDS_DIRECTORY.spec.key);
-            let problem = no_worlds.filter(|_| key == WORLDS_DIRECTORY.spec.key);
             SettingItem {
-                problem_text: problem.map(str::to_owned),
                 form_kind,
                 options: options(state.spec, &value),
                 min,
@@ -251,7 +240,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 value_text: value_text(kind, &value),
                 unavailable_text: sync::wish_unavailable(core, key).map(str::to_owned),
                 confirm_text: confirm.clone(),
-                in_use_text: in_use.clone(),
                 key: key.to_owned(),
                 group: state.spec.group().to_owned(),
                 section: state.spec.section().to_owned(),
@@ -263,7 +251,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 is_set,
                 unavailable: sync::wish_unavailable(core, key).map(str::to_owned),
                 confirm,
-                in_use,
             }
         })
         .collect();

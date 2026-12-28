@@ -263,7 +263,7 @@
         "command": {
           "follow_plan": {
             "from_week": 1,
-            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "id": "01a29e96-9b40-7000-8000-000000000008",
             "starts": "2026-12-28"
           }
         },
@@ -274,7 +274,7 @@
         "refused_text": null
       },
       "places_text": "81 sessions go on the calendar, from Tue 29 Dec to Thu 22 Apr.",
-      "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+      "plan": "01a29e96-9b40-7000-8000-000000000008",
       "shared_days_text": "Another followed plan has a session on Tue 29 Dec, Wed 30 Dec, Thu 31 Dec and 63 more days too.",
       "starts_date": "2026-12-28",
       "title_text": "Follow \"Ronde van Vlaanderen 160 km (copy)\"",
@@ -329,7 +329,7 @@
     "made_log_entry": "01a29e96-9b40-7049-a466-0a009af78806"
   },
   "made_plan": {
-    "made_plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+    "made_plan": "01a29e96-9b40-7000-8000-000000000008"
   },
   "made_session": {
     "made_session": "01a29e96-9b40-7357-9803-4069104228e5"
@@ -879,13 +879,13 @@
     "session": {
       "data": {
         "date": "2026-12-22",
-        "plan": "01a29e96-9b40-7000-8000-000000000009",
+        "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
         "slot": "01a29e96-9b40-7000-8000-000000000005",
         "status": "planned",
         "title": "Sweet spot 3 × 10",
         "workout": {
           "origin": {
-            "id": "01a29e96-9b40-7000-8000-000000000010",
+            "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "revision": 1
           },
           "workout": {
@@ -1544,7 +1544,7 @@
     "workout": {
       "data": {
         "code": "SS1",
-        "plan": "01a29e96-9b40-7000-8000-000000000009",
+        "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
         "workout": {
           "description": "Hard but steady.",
           "name": "Sweet spot 3 × 10",
@@ -1599,7 +1599,7 @@
           ]
         }
       },
-      "id": "01a29e96-9b40-7000-8000-000000000010",
+      "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
       "revision": 1,
       "source": "coach"
     }

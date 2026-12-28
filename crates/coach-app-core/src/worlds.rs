@@ -50,7 +50,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use coach_core::course::{AfterTheEnd, Course, CourseError, CoursePoint};
-use coach_core::model::settings::{WORLDS_DIRECTORY, WORLDS_QUALITY};
+use coach_core::model::settings::WORLDS_QUALITY;
 use coach_core::race::lane::WIDEST_M;
 use coach_core::units::Metres;
 use coach_store::Reader;
@@ -90,7 +90,7 @@ pub struct WorldsState {
     pub directory_path: Option<String>,
     /// Why there; none if nothing says where.
     pub directory_from: Option<WorldsFrom>,
-    /// That in a sentence: "Chosen in the settings."
+    /// That in a sentence: "The app's own, installed with it."
     pub directory_text: String,
     /// How well they are to be drawn: a tier of the renderer, as the setting
     /// `worlds.quality` has it.
@@ -105,8 +105,6 @@ pub struct WorldsState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorldsFrom {
-    /// The rider has chosen the folder in the settings.
-    Settings,
     /// Whoever started the app has named it.
     Launch,
     /// It is the app's own, installed with it.
@@ -116,43 +114,20 @@ pub enum WorldsFrom {
 impl WorldsFrom {
     fn sentence(self) -> &'static str {
         match self {
-            Self::Settings => "Chosen in the settings.",
             Self::Launch => "Given when the app was started.",
             Self::App => "The app's own, installed with it.",
         }
     }
 }
 
-/// Where the worlds are, and what says so.
-fn place(core: &Core, reader: &Reader<'_>) -> Result<Option<(PathBuf, WorldsFrom)>> {
-    let chosen = reader.setting(&WORLDS_DIRECTORY)?;
-    Ok(match chosen.trim() {
-        "" => {
-            let given = core.options.worlds.clone();
-            given.map(|directory| (directory, core.options.worlds_from))
-        }
-        chosen => Some((PathBuf::from(chosen), WorldsFrom::Settings)),
-    })
+/// Where the worlds are, and what says so: whoever started the app, or else it is the app
+/// that came with them.
+fn place(core: &Core) -> Option<(PathBuf, WorldsFrom)> {
+    let given = core.options.worlds.clone();
+    given.map(|directory| (directory, core.options.worlds_from))
 }
 
-/// The folder that is used while the setting is empty, in words; none if it is not.
-pub(crate) fn in_use(core: &Core, reader: &Reader<'_>) -> Result<Option<String>> {
-    Ok(match place(core, reader)? {
-        Some((_, WorldsFrom::Settings)) => None,
-        Some((directory, from)) => Some(format!("{}. {}", directory.display(), from.sentence())),
-        None => Some(NOWHERE.to_owned()),
-    })
-}
-
-const NOWHERE: &str = "No folder of worlds came with the app, and none is chosen.";
-
-/// That the folder the rider has chosen holds no world, in words; none if it holds one,
-/// or if he has chosen none.
-pub(crate) fn none_found(core: &Core, reader: &Reader<'_>) -> Result<Option<&'static str>> {
-    let state = load(core, reader, false)?;
-    let is_chosen = state.directory_from == Some(WorldsFrom::Settings);
-    Ok((is_chosen && state.worlds.is_empty()).then_some("No worlds found in this folder."))
-}
+const NOWHERE: &str = "No folder of worlds came with the app, and none was given.";
 
 /// A world to choose.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -641,7 +616,7 @@ pub(crate) fn road_of(core: &Core, world: &str) -> Option<Loaded> {
 
 /// Looks for the worlds, unless that was done in this directory already.
 pub(crate) fn load(core: &Core, reader: &Reader<'_>, is_forced: bool) -> Result<WorldsState> {
-    let (directory, directory_from) = place(core, reader)?.unzip();
+    let (directory, directory_from) = place(core).unzip();
     let quality = reader.setting(&WORLDS_QUALITY)?;
     let mut catalogue = lock(&core.worlds);
     if is_forced || catalogue.directory != directory {
@@ -683,12 +658,6 @@ impl App {
                 .read(|reader| Ok(load(core, reader, true)))
                 .map_err(crate::AppError::from)??;
             core.states.worlds.publish(worlds);
-            // Its line under the folder goes by what was found.
-            let settings = core
-                .store
-                .read(|reader| Ok(crate::settings::load(core, reader)))
-                .map_err(crate::AppError::from)??;
-            core.states.settings.publish(settings);
             crate::prepare::refresh(core);
             Ok(())
         })

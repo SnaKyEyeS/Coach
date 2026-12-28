@@ -90,7 +90,6 @@ ServiceFailure.called                    8  -> ServiceFailure.name
 ServiceFailure.why                       8  -> ServiceFailure.text
 SettingItem.confirm                      8  -> SettingItem.confirm_text
 SettingItem.form                         5  -> SettingItem.form_kind, SettingItem.options, SettingItem.min, SettingItem.max, SettingItem.unit
-SettingItem.in_use                       8  -> SettingItem.in_use_text
 SettingItem.unavailable                  8  -> SettingItem.unavailable_text
 SyncDifference.choices                   7  -> SyncDifference.offers
 SyncOverview.compare_problem             8  -> SyncOverview.compare_problem_text

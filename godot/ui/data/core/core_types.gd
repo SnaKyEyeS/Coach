@@ -1054,8 +1054,6 @@ class WorkoutGroup:
 
 ## What says where the worlds are.
 class WorldsFrom:
-	## The rider has chosen the folder in the settings.
-	const SETTINGS := "settings"
 	## Whoever started the app has named it.
 	const LAUNCH := "launch"
 	## It is the app's own, installed with it.
@@ -8432,17 +8430,6 @@ class SettingItem:
 		get:
 			return raw["confirm_text"]
 
-	## What holds while it is empty. A text, or null.
-	var in_use_text: Variant:
-		get:
-			return raw["in_use_text"]
-
-	## What is wrong with the value as it stands, in words: a folder with no worlds in it. A text,
-	## or null.
-	var problem_text: Variant:
-		get:
-			return raw["problem_text"]
-
 	## Why it has no effect yet, in words; none if it has. A text, or null. Old: read
 	## `SettingItem.unavailable_text`.
 	var unavailable: Variant:
@@ -8454,12 +8441,6 @@ class SettingItem:
 	var confirm: Variant:
 		get:
 			return raw["confirm"]
-
-	## What holds while it is empty, in words: the folder of the worlds that is used. A text, or
-	## null. Old: read `SettingItem.in_use_text`.
-	var in_use: Variant:
-		get:
-			return raw["in_use"]
 
 
 ## Every setting with its value.
@@ -9792,7 +9773,7 @@ class WorldsState:
 		get:
 			return raw["directory_from"]
 
-	## That in a sentence: "Chosen in the settings."
+	## That in a sentence: "The app's own, installed with it."
 	var directory_text: String:
 		get:
 			return raw["directory_text"]

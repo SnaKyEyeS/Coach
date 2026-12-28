@@ -174,11 +174,15 @@ impl Bench {
             last.is_some_and(|last| last + 2000 > now)
         };
         let rides = self.app.store().data_dir().rides();
-        let riding = std::fs::read_dir(rides).into_iter().flatten().last();
+        // The directories are named after the time: the last by name is the one that is on.
+        let riding = std::fs::read_dir(rides)
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.unwrap().path())
+            .max();
         if self.app.ride().latest().is_active()
-            && let Some(ride) = riding
+            && let Some(path) = riding
         {
-            let path = ride.unwrap().path();
             let started = std::time::Instant::now();
             while !written(&path) {
                 assert!(started.elapsed() < Duration::from_secs(60), "{path:?}");
