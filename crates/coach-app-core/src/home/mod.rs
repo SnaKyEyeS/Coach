@@ -151,6 +151,8 @@ pub struct LastRide {
     pub date_text: String,
     /// Its figures.
     pub numbers: CardNumbers,
+    /// Its load as it is shown: "Load 57".
+    pub load_label: Option<String>,
     /// The small picture of it.
     pub blocks: Arc<[Block]>,
     /// Looks at it.
@@ -566,7 +568,7 @@ fn ftp_line(seen: &Seen, protocol: FtpProtocol) -> FtpLine {
             };
             format!("FTP {}, set {set}", power(f64::from(*watts)))
         }
-        _ => "Your FTP is not set".to_owned(),
+        _ => "FTP not set".to_owned(),
     };
     FtpLine {
         text,
@@ -577,6 +579,7 @@ fn ftp_line(seen: &Seen, protocol: FtpProtocol) -> FtpLine {
 fn last_ride(core: &Core, seen: &Seen) -> Option<LastRide> {
     let record = seen.rides.first()?;
     let facts = &record.data.facts;
+    let numbers = crate::calendar::ride_numbers(facts);
     let mut title = week::ride_title(core, &record.data);
     if title.is_place {
         title.text = format!("Free ride, {}", title.text);
@@ -586,7 +589,8 @@ fn last_ride(core: &Core, seen: &Seen) -> Option<LastRide> {
         title: title.text,
         date: facts.date,
         date_text: day(facts.date),
-        numbers: crate::calendar::ride_numbers(facts),
+        load_label: numbers.load_text.as_ref().map(|load| format!("Load {load}")),
+        numbers,
         blocks: crate::calendar::ride_blocks(facts, &seen.rider),
         open: Offer::new(Action::Open, "Open", Command::OpenRide { id: record.id }),
     })

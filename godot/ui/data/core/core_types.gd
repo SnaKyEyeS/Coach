@@ -3519,6 +3519,11 @@ class LastRide:
 		get:
 			return CardNumbers.new(raw["numbers"])
 
+	## Its load as it is shown: "Load 57". A text, or null.
+	var load_label: Variant:
+		get:
+			return raw["load_label"]
+
 	## The small picture of it.
 	var blocks: Array[Block]:
 		get:

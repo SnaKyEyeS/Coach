@@ -251,10 +251,9 @@ fn free(core: &Core, chosen: Option<Chosen>, flat: &Place) -> QuickStart {
             preview,
             ..
         }) => {
-            let facts = preview.as_ref().map_or_else(
-                || "Level, without an end".to_owned(),
-                |preview| preview.facts_text.clone(),
-            );
+            let facts = preview
+                .as_ref()
+                .map_or_else(|| "Level".to_owned(), |preview| preview.facts_text.clone());
             (title, facts, picture_path, preview)
         }
         None => ("Flat road".to_owned(), String::new(), None, None),

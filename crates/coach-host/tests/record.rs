@@ -403,14 +403,18 @@ async fn record() -> Vec<Scene> {
         &mut scenes,
     );
 
-    // The session of today, before it is ridden.
+    // The session of today with a workout, before it is ridden. (The demo's second plan
+    // puts one without a workout on the same day, and its nearer goal puts that first.)
     let next = {
         let said = host.said.lock().unwrap();
-        let mut calendars = said
+        let mut homes = said
             .iter()
             .rev()
-            .filter_map(|said| in_line(&said.what, "calendar"));
-        calendars.next().unwrap()["next"]["id"].clone()
+            .filter_map(|said| in_line(&said.what, "home"));
+        let home = homes.next().unwrap();
+        let sessions = home["today"]["sessions"].as_array().unwrap();
+        let has_workout = |session: &&Value| !session["blocks"].as_array().unwrap().is_empty();
+        sessions.iter().find(has_workout).unwrap()["id"].clone()
     };
     let ride: RideChoice = serde_json::from_value(json!({"session": next})).unwrap();
     host.begin();
@@ -701,5 +705,5 @@ async fn the_recordings_are_what_the_host_says() {
         }
     }
     assert_eq!(names.len(), 14, "{names:?}");
-    assert_eq!(areas.len(), 34, "{areas:?}");
+    assert_eq!(areas.len(), 35, "{areas:?}");
 }

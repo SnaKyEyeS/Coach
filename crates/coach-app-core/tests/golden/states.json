@@ -9138,6 +9138,7 @@
           "date": "2026-12-22",
           "date_text": "Tue 22 Dec",
           "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
+          "load_label": "Load 14",
           "numbers": {
             "average_heart_rate": 130.71571428571428,
             "average_heart_rate_text": "131 bpm",
@@ -10309,6 +10310,7 @@
           "date": "2026-12-20",
           "date_text": "Sun 20 Dec",
           "id": "01a29449-e340-7435-bc5a-8722284e8a74",
+          "load_label": "Load 71",
           "numbers": {
             "average_heart_rate": 137.80040008890865,
             "average_heart_rate_text": "138 bpm",
@@ -11395,6 +11397,7 @@
           "date": "2026-12-20",
           "date_text": "Sun 20 Dec",
           "id": "01a29449-e340-7435-bc5a-8722284e8a74",
+          "load_label": "Load 71",
           "numbers": {
             "average_heart_rate": 137.80040008890865,
             "average_heart_rate_text": "138 bpm",

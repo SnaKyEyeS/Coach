@@ -54,9 +54,10 @@
   },
   "choose": {
     "choose": {
-      "ride": {
-        "session": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"
-      }
+      "place": {
+        "world": "round_hill"
+      },
+      "ride": "free"
     }
   },
   "choose_intensity": {

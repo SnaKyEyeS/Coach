@@ -134,7 +134,7 @@ async fn the_welcome_goes_with_the_first_ride() {
     let state = home(&bench.app).await;
     assert_eq!(state.layout, Some(HomeLayout::Ride));
     assert!(state.steps.is_empty());
-    assert_eq!(state.ftp.as_ref().unwrap().text, "Your FTP is not set");
+    assert_eq!(state.ftp.as_ref().unwrap().text, "FTP not set");
 }
 
 #[tokio::test(start_paused = true)]
