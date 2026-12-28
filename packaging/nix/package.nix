@@ -1,6 +1,6 @@
 # Coach as an installable application for Linux (docs/install.md): `coach`, the launcher,
 # with the background program and the command line beside it, the interface as an export
-# of Godot, the worlds, a desktop entry and the licences. Three parts, so that a change to
+# of Godot, the worlds, the starter workouts, a desktop entry and the licences. Three parts, so that a change to
 # the interface does not build the Rust again.
 {
   lib,
@@ -179,6 +179,7 @@ stdenvNoCC.mkDerivation {
       (root + "/godot/ui/design/logo/logo.svg")
       (root + "/godot/ui/fonts/OFL.txt")
       (root + "/godot/world/worlds")
+      (root + "/examples/workouts")
       (root + "/LICENSE")
     ];
   };
@@ -212,6 +213,8 @@ stdenvNoCC.mkDerivation {
     for world in godot/world/worlds/*/; do
       install -Dm644 -t "$out/share/coach/worlds/$(basename "$world")" "$world"/*.json
     done
+    # And the workouts an empty library is given.
+    install -Dm644 -t $out/share/coach/workouts examples/workouts/*.json
 
     for png in packaging/icons/coach-*.png; do
       side="''${png##*-}"

@@ -116,6 +116,7 @@ pkgs.stdenvNoCC.mkDerivation {
       ))
       ./export_presets.cfg
       ./README.txt
+      (root + "/examples/workouts")
       (root + "/LICENSE")
     ];
   };
@@ -169,6 +170,8 @@ pkgs.stdenvNoCC.mkDerivation {
     for world in godot/world/worlds/*/; do
       install -Dm644 -t "$contents/Resources/worlds/$(basename "$world")" "$world"/*.json
     done
+    # And the workouts an empty library is given.
+    install -Dm644 -t "$contents/Resources/workouts" examples/workouts/*.json
 
     # Ad hoc: macOS runs no unsigned program on Apple Silicon.
     rcodesign sign app/Coach.app
