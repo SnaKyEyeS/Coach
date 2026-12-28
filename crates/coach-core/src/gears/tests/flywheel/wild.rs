@@ -168,8 +168,9 @@ impl Wild {
 pub(super) struct Came {
     /// The most that an order brings until the next one, in watts at the wheel's true speed.
     pub(super) order: f64,
-    /// The most by which the load is more than a second before, at the speed of now.
-    pub(super) second: f64,
+    /// The most by which the load on his legs is more than it was a second before, whether an order brings it or the wheel
+    /// that gains speed on a road that it has already.
+    pub(super) meets: f64,
     /// The longest time that he pushed against less than a third of what the road takes, or of what he gives where that
     /// is less, in seconds; and the energy that the load took from him, in joules.
     pub(super) gone: f64,
@@ -209,7 +210,7 @@ pub(super) fn rides(
     // An order, and the one that it would be with nothing remembered.
     let mut under_way: Option<(u32, SimulationParameters, SimulationParameters)> = None;
     let mut instead = nothing;
-    let mut held = std::collections::VecDeque::from(vec![nothing; TICKS as usize]);
+    let mut felt = std::collections::VecDeque::from(vec![0.0; TICKS as usize]);
     let (mut speeds, mut given, mut gone) = (vec![], 0.0, 0.0);
     let (mut paused, mut begins) = (false, true);
     let mut came = Came::default();
@@ -241,11 +242,11 @@ pub(super) fn rides(
         given += plant.power().as_f64() / f64::from(TICKS);
         let speed = f64::from(plant.speed().0);
         let watts = |road: &SimulationParameters| ride.gain * force(road, speed, 80.0) * speed;
-        held.push_back(has);
-        let before = held.pop_front().unwrap_or(nothing);
+        felt.push_back(watts(&has));
+        let before = felt.pop_front().unwrap_or(0.0);
         if legs.is_some() {
             came.order = came.order.max(watts(&has) - watts(&had));
-            came.second = came.second.max(watts(&has) - watts(&before));
+            came.meets = came.meets.max(watts(&has) - before);
             came.work += watts(&has) * TICK;
             let more = watts(&has) - watts(&instead);
             came.more = came.more.max(more);
@@ -366,9 +367,9 @@ fn no_memory_makes_an_order_of_a_ride_at_random_larger() {
     }
 }
 
-/// The figures of `docs/load-safety.md`.
+/// The figures of `docs/load-safety.md`, of `EACH=20000 FIRST=5000`; `TELLS=16` for a trainer that tells 1.6 times its speed.
 #[test]
-#[ignore = "figures only: of 27,000 rides an order is above 85 W in 72 without a memory, 17 with a true one, 25 too high, 3 too low"]
+#[ignore = "figures only: of 180,000 rides an order is above 85 W in 513 without a memory, 150 with a true one, 216 too high, 23 too low"]
 fn what_a_memory_changes_in_rides_at_random() {
     let read = |name: &str, or: u64| {
         let read = std::env::var(name).ok();
@@ -405,19 +406,19 @@ fn what_a_memory_changes_in_rides_at_random() {
             .count();
         let met = all
             .iter()
-            .filter(|(a, b)| b.second > 140.0 && b.second > a.second + 20.0)
+            .filter(|(a, b)| b.meets > 200.0 && b.meets > a.meets + 20.0)
             .count();
         let mean =
             |of: fn(&(Came, Came)) -> f64| all.iter().map(of).sum::<f64>() / all.len() as f64;
         let ((o0, o1, ou), (s0, s1, su), (_, _, gu)) =
-            (of(|c| c.order), of(|c| c.second), of(|c| c.gone));
+            (of(|c| c.order), of(|c| c.meets), of(|c| c.gone));
         println!(
-            "{name:46} {:6} | order {o0:4.0} ({:4}) -> {o1:4.0} ({:4}), new {new:3} gone {gone_new:4}, up {ou:4.0} | second {s0:4.0} ({:4}) -> {s1:4.0} ({:4}), new {met:3}, up {su:4.0} | little {:4.2} -> {:4.2} s, up {gu:4.1} | work {:5.1} % | same state: more {:4.0} W, then over had {:4.0} W",
+            "{name:46} {:6} | order {o0:4.0} ({:4}) -> {o1:4.0} ({:4}), new {new:3} gone {gone_new:4}, up {ou:4.0} | meets {s0:4.0} ({:4}) -> {s1:4.0} ({:4}), new {met:3}, up {su:4.0} | little {:4.2} -> {:4.2} s, up {gu:4.1} | work {:5.1} % | same state: more {:4.0} W, then over had {:4.0} W",
             all.len(),
             above(|it| it.0.order, 85.0),
             above(|it| it.1.order, 85.0),
-            above(|it| it.0.second, 140.0),
-            above(|it| it.1.second, 140.0),
+            above(|it| it.0.meets, 200.0),
+            above(|it| it.1.meets, 200.0),
             mean(|it| it.0.gone),
             mean(|it| it.1.gone),
             100.0 * mean(|it| it.1.work) / mean(|it| it.0.work) - 100.0,
@@ -471,15 +472,15 @@ fn what_a_memory_changes_in_rides_at_random() {
         worst.sort_by(|a, b| (b.3.order - b.2.order).total_cmp(&(a.3.order - a.2.order)));
         for (_, ride, a, b) in worst.iter().take(6) {
             println!(
-                "   {} kg, {:?} late, {}, {} m, {:.0} -> {:.0} W, second {:.0} -> {:.0}",
+                "   {} kg, {:?} late, {}, {} m, {:.0} -> {:.0} W, meets {:.0} -> {:.0}",
                 ride.flywheel,
                 ride.late,
                 KINDS[ride.kind],
                 ride.development,
                 a.order,
                 b.order,
-                a.second,
-                b.second
+                a.meets,
+                b.meets
             );
         }
     }
