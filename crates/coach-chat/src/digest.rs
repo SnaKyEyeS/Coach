@@ -42,13 +42,14 @@ pub async fn digest(app: &App) -> Result<String> {
     }
 
     let plan = app.plan().latest();
-    if let Some(plan) = &plan.active {
-        let _ = write!(text, "\nPlan followed: {}", quoted(&plan.name, NAME));
-        if let Some(goal) = &plan.goal {
-            let _ = write!(text, ", for {} on {}", quoted(&goal.name, NAME), goal.date);
+    for row in plan.plans.iter().filter(|row| row.is_followed) {
+        let _ = write!(text, "\nPlan followed: {}", quoted(&row.name, NAME));
+        if let Some(goal) = plan.goals.iter().find(|goal| goal.plan == row.id) {
+            let name = quoted(&goal.name, NAME);
+            let _ = write!(text, ", for {name} on {}", goal.goal_date);
         }
-        if let Some(week) = plan.current_week {
-            let _ = write!(text, "; week {} of {}", week + 1, plan.weeks.len());
+        if let Some(progress) = &row.progress {
+            let _ = write!(text, "; week {} of {}", progress.week, progress.of_weeks);
         }
         text += ".\n";
     }

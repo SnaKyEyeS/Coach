@@ -344,7 +344,7 @@ pub(crate) fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<File
                     .write(|writer| writer.import_plan(Source::Import, &plan))?;
                 Ok(FileImport::Plan {
                     text: format!(
-                        "Imported a plan: {}, {}.",
+                        "Imported a plan: {}, {}. It is not followed yet.",
                         count(made.workouts, "workout", "workouts"),
                         count(made.sessions, "session", "sessions")
                     ),

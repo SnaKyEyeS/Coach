@@ -30,16 +30,28 @@ async fn from_the_first_launch_to_a_session_done() {
     let bench = Bench::new();
     let app = &bench.app;
     assert!(app.calendar().latest().next.is_none());
-    assert!(app.plan().latest().active.is_none());
+    assert!(app.plan().latest().plans.is_empty());
 
     // The plan.
     let imported = app.import_file(EXAMPLE_PLAN).await.unwrap();
-    assert!(matches!(imported, FileImport::Plan { sessions: 81, .. }));
+    let FileImport::Plan {
+        plan: id,
+        sessions: 81,
+        ..
+    } = imported
+    else {
+        panic!("{imported:?}");
+    };
+    // It is not on the calendar until it is followed.
+    assert!(app.calendar().latest().next.is_none());
+    common::follow_since_start(app, id);
+    app.close_plan().await.unwrap();
     let next = app.calendar().latest().next.clone().unwrap();
     assert_eq!((next.date, &*next.title), (TODAY, "Sweet spot 3 × 10"));
-    let plan = app.plan().latest().active.clone().unwrap();
-    assert_eq!((plan.weeks.len(), plan.current_week), (17, Some(2)));
-    assert_eq!(plan.days_to_goal, Some(102));
+    let plans = app.plan().latest();
+    let progress = plans.plans[0].progress.clone().unwrap();
+    assert_eq!((progress.week, progress.of_weeks), (3, 17));
+    assert_eq!(plans.goals[0].days_to_goal, 102);
 
     // Without a rider and devices nothing starts, and the app says why.
     app.choose(RideChoice::Session(next.id)).await.unwrap();
@@ -203,7 +215,7 @@ async fn from_the_first_launch_to_a_session_done() {
 #[tokio::test(start_paused = true)]
 async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
     let bench = Bench::ready().await;
-    bench.app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(&bench.app).await;
     let session = bench.app.calendar().latest().next.clone().unwrap();
     bench
         .app
@@ -445,7 +457,7 @@ async fn a_course_is_ridden_with_and_without_a_workout() {
     assert!(review.series.altitude_m.iter().flatten().count() > 100);
 
     // Along it a workout keeps its targets.
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     let workout = app.library().latest();
     let easy = workout
         .workouts

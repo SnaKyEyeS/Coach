@@ -480,7 +480,7 @@ pub(crate) fn all() -> &'static [Tool] {
                           remove_workout {id, revision?}\n\
                           set_profile {value: {ftp_w|weight_kg|max_heart_rate_bpm|...: n}, from?, note?}\n\
                           set_setting {key, value}\n\
-                          change_plan {id, name?, goal?, phases?, notes?, is_archived?, revision?}\n\
+                          change_plan {id, name?, goal?, phases?, notes?, revision?}\n\
                           remove_plan {id, revision?}",
             writes: true,
             schema: proposals::propose_schema,
@@ -490,7 +490,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "propose_plan",
             label: "Proposing a plan (waiting for you)",
             done: "Proposed a plan",
-            description: "Propose a whole new plan (goal, phases, workouts, dated sessions) in \
+            description: "Propose a whole new plan (goal, phases, workouts, sessions by week and day) in \
                           the plan format of get_format. Same answers as propose.",
             writes: true,
             schema: proposals::propose_plan_schema,

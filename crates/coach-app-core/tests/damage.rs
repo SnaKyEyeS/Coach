@@ -59,6 +59,15 @@ async fn one_row_that_cannot_be_read_empties_no_screen() {
         assert_eq!(database.execute(&sql, []).unwrap(), 1, "{table}");
 
         let app = open(&damaged, &SimTransport::new(3), clock(TODAY));
+        // A ride is read where it is shown: by the card of the session it fulfilled,
+        // as an opened plan has them.
+        if table == "ride" {
+            let plan = app.plan().latest().plans[0].id;
+            app.open_plan(plan).await.unwrap();
+            for week in 1..=2 {
+                app.open_plan_week(week).await.unwrap();
+            }
+        }
         let notices = app.notices().latest().notices.clone();
         let is_told = notices.iter().any(|n| n.text.contains("cannot be read"));
         assert!(is_told, "{table}: {notices:#?}");
@@ -70,10 +79,8 @@ async fn one_row_that_cannot_be_read_empties_no_screen() {
             Area::Rider,
             Area::Fitness,
         ] {
-            // The only plan is the one that is damaged.
-            let is_empty = (table, area) == ("plan", Area::Plan);
             let revision = app.snapshot(area).revision;
-            assert!(is_empty || revision > 1, "{table} takes {area:?} along");
+            assert!(revision > 1, "{table} takes {area:?} along");
         }
         // The error of a whole state reads like this.
         let is_lost = notices.iter().any(|n| n.text.contains("the stored"));

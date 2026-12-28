@@ -43,8 +43,8 @@ fn preview() -> ProposalPreview {
             dates_text: Some("5 Jan to 30 Jan".to_owned()),
             phases: vec![PreviewPhase {
                 name: "Base".to_owned(),
-                start: day(4),
-                end: day(31),
+                start: Some(day(4)),
+                end: Some(day(31)),
                 dates_text: "4 Jan to 31 Jan".to_owned(),
             }],
             first: Some(day(5)),

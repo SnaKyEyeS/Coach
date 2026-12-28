@@ -29,7 +29,8 @@ use coach_app_core::system::CoachConnection;
 use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{
-    Bike, Change, Draft, Id, LogEntry, PlannedSession, ProfileEntry, ProfileValue, Ride, Source,
+    Bike, Change, Draft, Id, LogEntry, PlanDay, PlannedSession, ProfileEntry, ProfileValue, Ride,
+    Source,
 };
 use coach_core::race::plan::Style;
 use coach_core::race::presets::{FieldLevel, Temper};
@@ -139,15 +140,43 @@ fn commands() -> Vec<Command> {
         },
         C::DeleteWorkout { id: id("workout") },
         C::DeleteCourse { id: id("course") },
-        C::PlanOverview { id: id("plan") },
-        C::ExportPlan { id: id("plan") },
-        C::OpenPlanWeek { date: Some(last) },
-        C::ClosePlanWeek,
-        C::ArchivePlan {
+        C::OpenPlan { id: id("plan") },
+        C::ClosePlan,
+        C::OpenPlanWeek { week: 15 },
+        C::PreviewFollow {
             id: id("plan"),
-            is_archived: true,
+            starts: Some(first),
+            ends_on_goal: false,
+            from_week: Some(5),
         },
+        C::FollowPlan {
+            id: id("plan"),
+            starts: first,
+            from_week: 1,
+        },
+        C::StopPlan { id: id("plan") },
+        C::RenamePlan {
+            id: id("plan"),
+            name: "Spring".to_owned(),
+        },
+        C::DuplicatePlan {
+            id: id("plan"),
+            name: None,
+        },
+        C::ExportPlan { id: id("plan") },
         C::DeletePlan { id: id("plan") },
+        C::MovePlanSession {
+            id: id("plan session"),
+            week: 3,
+            weekday: PlanDay::Saturday,
+        },
+        C::RemovePlanSession {
+            id: id("plan session"),
+        },
+        C::ReplacePlanSessionWorkout {
+            id: id("plan session"),
+            workout: id("workout"),
+        },
         C::SetFigure {
             value: ProfileValue::Ftp(200),
             from: Some(first),
@@ -499,9 +528,23 @@ async fn every_state_answer_and_failure_can_be_sent() {
         json: FtpProtocol::Ramp.workout().to_json(),
     })
     .await;
-    let plan = app.plan().latest().active.clone().unwrap().id;
-    ask(Command::PlanOverview { id: plan }).await;
+    let plan = app.plan().latest().plans[0].id;
     ask(Command::ExportPlan { id: plan }).await;
+    let Answer::MadePlan(copy) = ask(Command::DuplicatePlan {
+        id: plan,
+        name: None,
+    })
+    .await
+    else {
+        panic!("no copy");
+    };
+    ask(Command::PreviewFollow {
+        id: copy,
+        starts: None,
+        ends_on_goal: false,
+        from_week: None,
+    })
+    .await;
     let entry = LogEntry {
         date: TODAY,
         text: "Slept badly.".to_owned(),
@@ -664,6 +707,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let moved = app.planned_session(moved.id).await.unwrap();
     let mut session = moved.data;
     session.workout = Some(tempo.into());
+    (session.test, session.duration_s) = (None, None);
     session.notes = "Easier than planned.".to_owned();
     let change = Change::ReplaceSession {
         id: moved.id,
@@ -690,10 +734,13 @@ async fn every_state_answer_and_failure_can_be_sent() {
         place: Place::World("round_hill".to_owned()),
     })
     .await;
-    ask(Command::OpenPlanWeek { date: None }).await;
-    let mut plan_week = round_trip(&app.snapshot(Area::PlanWeek));
-    shorten(&mut plan_week);
-    ask(Command::ClosePlanWeek).await;
+    ask(Command::OpenPlan {
+        id: app.plan().latest().plans[0].id,
+    })
+    .await;
+    let mut open_plan = round_trip(&app.snapshot(Area::OpenPlan));
+    shorten(&mut open_plan);
+    ask(Command::ClosePlan).await;
     let mut chosen_route = round_trip(&app.snapshot(Area::ChosenRoute));
     shorten(&mut chosen_route);
     let trainer = app.devices().latest();
@@ -794,7 +841,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     states.insert("route_map, open".to_owned(), open_map);
     states.insert("race_setup, in a world".to_owned(), race);
     states.insert("chosen_route, a world".to_owned(), chosen_route);
-    states.insert("plan_week, open".to_owned(), plan_week);
+    states.insert("open_plan, open".to_owned(), open_plan);
     states.insert("found_routes, some".to_owned(), found_routes);
     states.insert("launch, after a crash in a workout".to_owned(), crashed);
     let directory = other.launched().latest().unfinished[0].directory.clone();

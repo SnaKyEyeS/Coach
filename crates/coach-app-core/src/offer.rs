@@ -69,7 +69,7 @@ pub enum Action {
     Move,
     /// Leave a session out.
     LeaveOut,
-    /// Take up again what was left out or put aside.
+    /// Take up again what was left out.
     TakeUpAgain,
     /// Put a workout in the calendar. The day is to be asked for: `schedule`.
     Schedule,
@@ -77,8 +77,12 @@ pub enum Action {
     Edit,
     /// Delete it for good.
     Delete,
-    /// Put a plan aside.
-    PutAside,
+    /// Put a plan's sessions on the calendar. What to choose is asked for: `preview_follow`.
+    Follow,
+    /// Take them off again.
+    Stop,
+    /// Make a copy.
+    Duplicate,
     /// Have it as a file.
     Export,
     /// Put a notice away.

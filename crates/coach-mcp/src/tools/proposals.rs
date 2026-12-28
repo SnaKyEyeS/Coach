@@ -241,7 +241,7 @@ pub(super) async fn propose_plan(call: Call) -> Result<Done, ToolError> {
         // First, so that the codes of its workouts are free again.
         changes.push(Change::RemovePlan { id, revision: None });
     }
-    changes.push(Change::CreatePlan(plan));
+    changes.push(Change::CreatePlan { plan, follow: None });
     let draft = Draft {
         changes,
         reason: arguments.reason,
@@ -307,7 +307,7 @@ fn expiry(today: Date, changes: &[Change]) -> Result<Timestamp, ToolError> {
 fn is_creation(change: &Change) -> bool {
     matches!(
         change,
-        Change::CreateSession(_) | Change::CreateWorkout(_) | Change::CreatePlan(_)
+        Change::CreateSession(_) | Change::CreateWorkout(_) | Change::CreatePlan { .. }
     )
 }
 

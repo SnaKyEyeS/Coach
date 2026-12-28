@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use coach_app_core::App;
+use coach_app_core::{App, AppError};
 use coach_core::model::{
     Change, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlannedSession, PlannedTest,
     PlannedWorkout, ProfileEntry, ProfileValue, SessionStatus, SettingChange, WorkoutOrigin,
@@ -85,7 +85,6 @@ pub(crate) enum ChangeInput {
         goal: Option<GoalEvent>,
         phases: Option<Vec<Phase>>,
         notes: Option<String>,
-        is_archived: Option<bool>,
     },
     RemovePlan {
         id: Id<Plan>,
@@ -362,7 +361,6 @@ async fn one(
             goal,
             phases,
             notes,
-            is_archived,
         } => {
             let before = match working.plans.get(&id) {
                 Some(Some(plan)) => plan.clone(),
@@ -374,7 +372,8 @@ async fn one(
                 goal: goal.or(before.goal),
                 phases: phases.unwrap_or(before.phases),
                 notes: notes.unwrap_or(before.notes),
-                is_archived: is_archived.unwrap_or(before.is_archived),
+                weeks: before.weeks,
+                standing: before.standing,
             };
             working.plans.insert(id, Some(plan.clone()));
             Change::ReplacePlan { id, revision, plan }
@@ -391,21 +390,10 @@ async fn one(
 
 /// A plan as it is stored.
 async fn stored_plan(app: &App, id: Id<Plan>) -> Result<Plan, ToolError> {
-    let state = app.plan().latest();
-    let card = state
-        .plans
-        .iter()
-        .find(|plan| plan.id == id)
-        .ok_or_else(|| ToolError::new(format!("there is no plan {id}")))?;
-    let overview = app.plan_overview(id).await?;
-    let current = overview.as_ref();
-    Ok(Plan {
-        name: card.name.clone(),
-        goal: card.goal.clone(),
-        phases: current.map_or_else(Vec::new, |plan| {
-            plan.phases.iter().map(|span| span.phase.clone()).collect()
-        }),
-        notes: current.map_or_else(String::new, |plan| plan.notes.clone()),
-        is_archived: card.is_archived,
-    })
+    let found = app
+        .store()
+        .read(|reader| reader.find(id))
+        .map_err(AppError::from)?;
+    let found = found.ok_or_else(|| ToolError::new(format!("there is no plan {id}")))?;
+    Ok(found.data)
 }

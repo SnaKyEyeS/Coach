@@ -26,7 +26,7 @@ use coach_core::model::settings::{SettingValue, UPLOAD_RIDES};
 use coach_core::model::{
     Change, Draft, Id, ProfileField, ProfileValue, ProposalStatus, Ride, SettingChange, Source,
 };
-use common::{Bench, EXAMPLE_PLAN, TODAY, clock, options};
+use common::{Bench, TODAY, clock, options};
 use serde_json::{Value, json};
 
 const KEY: &str = "not-a-real-key";
@@ -327,7 +327,7 @@ async fn the_calendar_is_mirrored_as_it_changes() {
     let bench = bench(&server);
     let app = &bench.app;
     bench.set_rider(190).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     assert_eq!(server.requests(""), 0);
     connect(app).await;
     until_in_sync(app).await;
@@ -403,7 +403,7 @@ async fn the_calendar_is_mirrored_as_it_changes() {
         }
     }
     assert_eq!(count, 5);
-    let plan = app.plan().latest().active.clone().unwrap().id;
+    let plan = app.plan().latest().plans[0].id;
     app.delete_plan(plan).await.unwrap();
     let shown = still(&*until(app, |s| still(s).is_some()).await).unwrap();
     assert!(
@@ -422,7 +422,7 @@ async fn the_calendar_is_mirrored_as_it_changes() {
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert!(still(&app.sync().latest()).is_none());
     assert_eq!(server.requests("DELETE"), deleted);
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     until(app, |s| s.waiting > 0 || s.is_busy).await;
     until_in_sync(app).await;
 
@@ -444,7 +444,7 @@ async fn connecting_an_account_writes_nothing_until_mirroring_is_on() {
     let bench = bench(&server);
     let app = &bench.app;
     bench.set_rider(190).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     bench.connect().await;
     assert_eq!(app.sync().latest().question, None);
     // An account is connected, and nothing is written before he has answered: neither the
@@ -701,7 +701,7 @@ async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
     let bench = bench(&server);
     let app = &bench.app;
     same_rider(&bench).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     connect(app).await;
     until_in_sync(app).await;
     let next = || app.calendar().latest().next.clone().unwrap();
@@ -785,7 +785,7 @@ async fn what_was_changed_on_both_sides_is_not_replaced_unasked() {
     let bench = bench(&server);
     let app = &bench.app;
     same_rider(&bench).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     connect(app).await;
     until_in_sync(app).await;
     let ours = app.calendar().latest().next.clone().unwrap();
@@ -843,7 +843,7 @@ async fn nothing_of_one_account_reaches_another() {
     let app = &bench.app;
     bench.set_rider(190).await;
     bench.connect().await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     connect(app).await;
     until_in_sync(app).await;
     let review = || app.review().latest().ride().cloned().unwrap();
@@ -1010,7 +1010,7 @@ async fn turning_the_mirror_on_and_off_counts_at_once() {
     let bench = bench(&server);
     let app = &bench.app;
     same_rider(&bench).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
     until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
     let mirror = |on| app.set_setting("sync.calendar", SettingValue::Bool(on));
@@ -1044,7 +1044,7 @@ async fn an_account_starts_with_nothing_sent_whatever_the_last_one_was_told() {
     let app = &bench.app;
     same_rider(&bench).await;
     bench.connect().await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     // Without an account there is nothing to say it of.
     let mirror = |on| app.set_setting("sync.calendar", SettingValue::Bool(on));
     assert!(mirror(true).await.is_err());
@@ -1117,7 +1117,7 @@ async fn turning_the_mirror_on_says_beforehand_how_much_goes() {
     let bench = bench(&server);
     let app = &bench.app;
     same_rider(&bench).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     assert_eq!(app.sync().latest().would_mirror, None);
     app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
     let would = app.sync().latest().would_mirror.unwrap();
@@ -1217,7 +1217,7 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     let bench = bench(&server);
     let app = &bench.app;
     same_rider(&bench).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     connect(app).await;
     until_in_sync(app).await;
     let next = app.calendar().latest().next.clone().unwrap();

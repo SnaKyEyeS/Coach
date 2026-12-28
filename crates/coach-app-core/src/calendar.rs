@@ -435,7 +435,7 @@ pub(crate) fn ride_blocks(facts: &RideFacts, rider: &Rider) -> Arc<[Block]> {
     blocks(&stretches, Watts(facts.ftp_w), &zones).into()
 }
 
-fn session_card(
+pub(crate) fn session_card(
     core: &Core,
     record: &Record<PlannedSession>,
     ride: Option<&Record<Ride>>,

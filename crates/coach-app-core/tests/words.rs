@@ -20,7 +20,7 @@ async fn planned() -> Bench {
         options.worlds = Some(worlds);
     });
     bench.set_rider(190).await;
-    bench.app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(&bench.app).await;
     bench
 }
 
@@ -117,9 +117,11 @@ async fn a_session_and_its_ride_have_their_lines() {
         "{more:?}"
     );
 
-    let weeks = area(&bench, "plan")["active"]["weeks"].clone();
+    let id = area(&bench, "plan")["plans"][0]["id"].clone();
+    send(&bench, &json!({"open_plan": {"id": id}})).await;
+    let weeks = area(&bench, "open_plan")["plan"]["weeks"].clone();
     let told = weeks[2]["facts_text"].as_str().unwrap();
-    assert!(told.starts_with("21 Dec · load "), "{told}");
+    assert!(told.starts_with("Week 3 · 21 Dec · load "), "{told}");
     assert!(told.ends_with(&format!(" planned · {load} done")), "{told}");
 
     let review = area(&bench, "ride_review")["ride"].clone();
@@ -288,7 +290,7 @@ async fn what_a_file_brought_is_told_in_a_line() {
     let plan = std::fs::read_to_string(EXAMPLE_PLAN).unwrap();
     assert_eq!(
         told("plan.json", &plan).await,
-        "Imported a plan: 13 workouts, 81 sessions."
+        "Imported a plan: 13 workouts, 81 sessions. It is not followed yet."
     );
     let openers = "<workout_file><name>Openers</name><workout>\
          <SteadyState Duration=\"60\" Power=\"0.8\"/></workout></workout_file>";
@@ -397,7 +399,19 @@ async fn how_a_ride_felt_is_said_and_changed_on_any_ride() {
 #[tokio::test(start_paused = true)]
 async fn the_plan_and_any_week_of_it_have_their_lines() {
     let bench = planned().await;
-    let plan = area(&bench, "plan")["active"].clone();
+    let row = area(&bench, "plan")["plans"][0].clone();
+    assert_eq!(
+        row["file_name"],
+        format!("{}.json", row["name"].as_str().unwrap())
+    );
+    // What loses something is asked first, and nothing else.
+    for offer in row["offers"].as_array().unwrap() {
+        let is_asked = offer["confirm_text"].is_string();
+        let loses = offer["action"] == "delete" || offer["action"] == "stop";
+        assert_eq!(is_asked, loses, "{offer}");
+    }
+    send(&bench, &json!({"open_plan": {"id": row["id"]}})).await;
+    let plan = area(&bench, "open_plan")["plan"].clone();
     let text = |name: &str| plan[name].as_str().unwrap().to_owned();
     assert_eq!(
         plan["facts_text"],
@@ -405,46 +419,35 @@ async fn the_plan_and_any_week_of_it_have_their_lines() {
     );
     assert!(text("notes").starts_with(&text("notes_start_text")));
     assert!(!text("notes_start_text").contains('\n') && !text("notes_start_text").is_empty());
-    // What is done with it: it loses something only by deleting, and that is asked first.
-    let card = area(&bench, "plan")["plans"][0].clone();
-    assert_eq!(
-        card["file_name"],
-        format!("{}.json", card["name"].as_str().unwrap())
-    );
-    for offer in card["offers"].as_array().unwrap() {
-        let is_asked = offer["confirm_text"].is_string();
-        assert_eq!(is_asked, offer["action"] == "delete", "{offer}");
-    }
     let weeks = plan["weeks"].as_array().unwrap();
     for week in weeks {
-        let planned = week["totals"]["planned_load_text"].as_str().unwrap();
-        let monday = week["monday_text"].as_str().unwrap();
-        assert_eq!(
-            week["facts_text"],
-            format!("{monday} · load {planned} planned")
+        let planned = week["planned_load_text"].as_str().unwrap();
+        let [label, monday] = ["label", "monday_text"].map(|n| week[n].as_str().unwrap());
+        let line = format!("{label} · {monday} · load {planned} planned");
+        assert!(
+            week["facts_text"].as_str().unwrap().starts_with(&line),
+            "{week}"
         );
     }
-    send(&bench, &json!({"open_plan_week": {"date": null}})).await;
-    let week = area(&bench, "plan_week")["week"].clone();
+    let shown = plan["week"].clone();
     let (phase, notes) = (
-        week["phase_name"].as_str().unwrap(),
-        week["phase_notes"].as_str().unwrap(),
+        shown["phase_name"].as_str().unwrap(),
+        shown["phase_notes"].as_str().unwrap(),
     );
-    assert_eq!(week["head_text"], format!("This week · {phase}: {notes}"));
-    for day in week["days"].as_array().unwrap() {
-        let is_empty = day["cards"].as_array().unwrap().is_empty();
+    assert_eq!(shown["head_text"], format!("This week · {phase}: {notes}"));
+    for day in shown["days"].as_array().unwrap() {
+        let is_empty = day["sessions"].as_array().unwrap().is_empty();
         assert_eq!(
             day["empty_text"],
             if is_empty { json!("Rest") } else { Value::Null }
         );
     }
     // One that is far ahead.
-    let last = plan["weeks"].as_array().unwrap().last().unwrap();
+    let last = weeks.last().unwrap();
     send(&bench, &last["open"]["command"]).await;
-    let week = area(&bench, "plan_week")["week"].clone();
-    assert_eq!(week["monday_date"], last["monday_date"]);
-    let head = week["head_text"].as_str().unwrap();
-    let [title, place] = ["title_text", "place_text"].map(|name| week[name].as_str().unwrap());
-    assert!(head.starts_with(&format!("{title} · {place}")), "{head}");
+    let far = area(&bench, "open_plan")["plan"]["week"].clone();
+    assert_eq!(far["title_text"], last["label"]);
+    let head = far["head_text"].as_str().unwrap();
+    assert!(head.starts_with(last["label"].as_str().unwrap()), "{head}");
     bench.app.close().await;
 }

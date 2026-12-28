@@ -49,134 +49,20 @@
         "month_date": "2026-12-01",
         "month_text": "December 2026",
         "next": {
-          "date": "2026-12-23",
-          "date_text": "Wed 23 Dec",
-          "day": "Wed 23 Dec",
-          "description": "1 h 00 at 128–149 W",
+          "date": "2026-12-22",
+          "date_text": "Tue 22 Dec",
+          "day": "Tue 22 Dec",
+          "description": "",
           "duration": {
-            "s": 4500.0,
-            "text": "1 h 15"
+            "s": 1800.0,
+            "text": "30 min"
           },
-          "facts_text": "1 h 15 · 1 h 00 at 128–149 W · estimated load 52",
-          "heading_text": "Next session · Wed 23 Dec",
+          "facts_text": "30 min",
+          "heading_text": "Today's session",
           "id": "01a29e96-9b40-7588-862e-00d7e1e75655",
           "notes": "",
-          "title": "Endurance",
-          "workout": {
-            "blocks": [
-              {
-                "has_height": true,
-                "is_free": false,
-                "left": 0.0,
-                "left_height": 0.5,
-                "right": 0.13333333,
-                "right_height": 0.7,
-                "zone": 2
-              },
-              {
-                "has_height": true,
-                "is_free": false,
-                "left": 0.13333333,
-                "left_height": 0.6595238,
-                "right": 0.93333334,
-                "right_height": 0.6595238,
-                "zone": 2
-              },
-              {
-                "has_height": true,
-                "is_free": false,
-                "left": 0.93333334,
-                "left_height": 0.6,
-                "right": 1.0,
-                "right_height": 0.45238096,
-                "zone": 1
-              }
-            ],
-            "duration": {
-              "s": 4500.0,
-              "text": "1 h 15"
-            },
-            "facts_text": "1 h 15 · estimated load 52",
-            "lines": [
-              {
-                "cadence": null,
-                "cue": "Warm-up",
-                "length": "10 min",
-                "target": "105 → 147 W"
-              },
-              {
-                "cadence": null,
-                "cue": "Endurance",
-                "length": "1 h 00",
-                "target": "128–149 W"
-              },
-              {
-                "cadence": null,
-                "cue": "Cool-down",
-                "length": "5 min",
-                "target": "126 → 95 W"
-              }
-            ],
-            "load": 52.39283191262981,
-            "power_zones": [
-              {
-                "share": 0.083111115,
-                "time": {
-                  "s": 374.0,
-                  "text": "6:14"
-                },
-                "zone": 1
-              },
-              {
-                "share": 0.9168889,
-                "time": {
-                  "s": 4126.0,
-                  "text": "1:08:46"
-                },
-                "zone": 2
-              },
-              {
-                "share": 0.0,
-                "time": {
-                  "s": 0.0,
-                  "text": "0:00"
-                },
-                "zone": 3
-              }
-            ],
-            "problem": null,
-            "problem_text": null,
-            "sentence": "1 h 00 at 128–149 W",
-            "steps": [
-              {
-                "length": {
-                  "s": 600.0,
-                  "text": "10 min"
-                },
-                "line": 0,
-                "name": "Warm-up",
-                "target_text": "105 → 147 W"
-              },
-              {
-                "length": {
-                  "s": 3600.0,
-                  "text": "1 h 00"
-                },
-                "line": 1,
-                "name": "Endurance",
-                "target_text": "128–149 W"
-              },
-              {
-                "length": {
-                  "s": 300.0,
-                  "text": "5 min"
-                },
-                "line": 2,
-                "name": "Cool-down",
-                "target_text": "126 → 95 W"
-              }
-            ]
-          }
+          "title": "Core and balance",
+          "workout": null
         },
         "previous": {
           "about_text": null,
@@ -559,6 +445,85 @@
                     "status": "done",
                     "status_text": "Done",
                     "title": "Sweet spot 3 × 10"
+                  },
+                  {
+                    "actions": [
+                      "ride",
+                      "move",
+                      "skip"
+                    ],
+                    "blocks": [],
+                    "description": "",
+                    "facts_text": "Tue 22 Dec 2026 · 30 min",
+                    "is_imported": false,
+                    "load_label": null,
+                    "moved_from": null,
+                    "moved_from_date": null,
+                    "moved_from_text": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "average_heart_rate_text": null,
+                      "distance_m": null,
+                      "distance_text": null,
+                      "duration": {
+                        "s": 1800.0,
+                        "text": "30 min"
+                      },
+                      "load": null,
+                      "load_text": null,
+                      "no_ftp_text": null,
+                      "normalized_power_text": null,
+                      "normalized_power_w": null
+                    },
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "ride",
+                        "command": {
+                          "choose": {
+                            "ride": {
+                              "session": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                            }
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Ride it",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "leave_out",
+                        "command": {
+                          "skip_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Skip",
+                        "refused_text": null
+                      }
+                    ],
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-7588-862e-00d7e1e75655",
+                    "status": "planned",
+                    "status_text": "Planned",
+                    "title": "Core and balance"
                   }
                 ],
                 "date": "2026-12-22",
@@ -636,7 +601,7 @@
                         "command": {
                           "choose": {
                             "ride": {
-                              "session": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                              "session": "01a29e96-9b40-7000-8000-000000000003"
                             }
                           }
                         },
@@ -661,7 +626,7 @@
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
-                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
                           }
                         },
                         "confirm_text": null,
@@ -673,7 +638,7 @@
                     ],
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7588-862e-00d7e1e75655",
+                    "session": "01a29e96-9b40-7000-8000-000000000003",
                     "status": "planned",
                     "status_text": "Planned",
                     "title": "Endurance"
@@ -693,7 +658,7 @@
             "totals": {
               "detail_texts": [
                 "Load 7",
-                "of 7 h 20 planned"
+                "of 7 h 50 planned"
               ],
               "done_distance_m": 5256.636751556909,
               "done_distance_text": "5.3 km",
@@ -707,8 +672,8 @@
               "planned_load": 334.5300834887048,
               "planned_load_text": "335",
               "planned_time": {
-                "s": 26400.0,
-                "text": "7 h 20"
+                "s": 28200.0,
+                "text": "7 h 50"
               }
             }
           },
@@ -832,6 +797,85 @@
                     "status": "planned",
                     "status_text": "Planned",
                     "title": "Endurance 60 min"
+                  },
+                  {
+                    "actions": [
+                      "ride",
+                      "move",
+                      "skip"
+                    ],
+                    "blocks": [],
+                    "description": "",
+                    "facts_text": "Tue 29 Dec 2026 · 30 min",
+                    "is_imported": false,
+                    "load_label": null,
+                    "moved_from": null,
+                    "moved_from_date": null,
+                    "moved_from_text": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "average_heart_rate_text": null,
+                      "distance_m": null,
+                      "distance_text": null,
+                      "duration": {
+                        "s": 1800.0,
+                        "text": "30 min"
+                      },
+                      "load": null,
+                      "load_text": null,
+                      "no_ftp_text": null,
+                      "normalized_power_text": null,
+                      "normalized_power_w": null
+                    },
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "ride",
+                        "command": {
+                          "choose": {
+                            "ride": {
+                              "session": "01a29e96-9b40-7000-8000-000000000004"
+                            }
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Ride it",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "leave_out",
+                        "command": {
+                          "skip_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000004"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Skip",
+                        "refused_text": null
+                      }
+                    ],
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-7000-8000-000000000004",
+                    "status": "planned",
+                    "status_text": "Planned",
+                    "title": "Core and balance"
                   }
                 ],
                 "date": "2026-12-29",
@@ -975,12 +1019,12 @@
                 "s": 0.0,
                 "text": "0 s"
               },
-              "headline_text": "6 h 40",
+              "headline_text": "7 h 10",
               "planned_load": 371.5304569323667,
               "planned_load_text": "372",
               "planned_time": {
-                "s": 24000.0,
-                "text": "6 h 40"
+                "s": 25800.0,
+                "text": "7 h 10"
               }
             }
           }
@@ -1562,6 +1606,85 @@
                     "status": "planned",
                     "status_text": "Planned",
                     "title": "Sweet spot 3 × 10"
+                  },
+                  {
+                    "actions": [
+                      "ride",
+                      "move",
+                      "skip"
+                    ],
+                    "blocks": [],
+                    "description": "",
+                    "facts_text": "Tue 22 Dec 2026 · 30 min",
+                    "is_imported": false,
+                    "load_label": null,
+                    "moved_from": null,
+                    "moved_from_date": null,
+                    "moved_from_text": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "average_heart_rate_text": null,
+                      "distance_m": null,
+                      "distance_text": null,
+                      "duration": {
+                        "s": 1800.0,
+                        "text": "30 min"
+                      },
+                      "load": null,
+                      "load_text": null,
+                      "no_ftp_text": null,
+                      "normalized_power_text": null,
+                      "normalized_power_w": null
+                    },
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "ride",
+                        "command": {
+                          "choose": {
+                            "ride": {
+                              "session": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                            }
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Ride it",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "leave_out",
+                        "command": {
+                          "skip_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Skip",
+                        "refused_text": null
+                      }
+                    ],
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-7588-862e-00d7e1e75655",
+                    "status": "planned",
+                    "status_text": "Planned",
+                    "title": "Core and balance"
                   }
                 ],
                 "date": "2026-12-22",
@@ -1639,7 +1762,7 @@
                         "command": {
                           "choose": {
                             "ride": {
-                              "session": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                              "session": "01a29e96-9b40-7000-8000-000000000003"
                             }
                           }
                         },
@@ -1664,7 +1787,7 @@
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
-                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
                           }
                         },
                         "confirm_text": null,
@@ -1676,7 +1799,7 @@
                     ],
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7588-862e-00d7e1e75655",
+                    "session": "01a29e96-9b40-7000-8000-000000000003",
                     "status": "planned",
                     "status_text": "Planned",
                     "title": "Endurance"
@@ -1705,12 +1828,12 @@
                 "s": 0.0,
                 "text": "0 s"
               },
-              "headline_text": "7 h 20",
+              "headline_text": "7 h 50",
               "planned_load": 334.5300834887048,
               "planned_load_text": "335",
               "planned_time": {
-                "s": 26400.0,
-                "text": "7 h 20"
+                "s": 28200.0,
+                "text": "7 h 50"
               }
             }
           },
@@ -1834,6 +1957,85 @@
                     "status": "planned",
                     "status_text": "Planned",
                     "title": "Endurance 60 min"
+                  },
+                  {
+                    "actions": [
+                      "ride",
+                      "move",
+                      "skip"
+                    ],
+                    "blocks": [],
+                    "description": "",
+                    "facts_text": "Tue 29 Dec 2026 · 30 min",
+                    "is_imported": false,
+                    "load_label": null,
+                    "moved_from": null,
+                    "moved_from_date": null,
+                    "moved_from_text": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "average_heart_rate_text": null,
+                      "distance_m": null,
+                      "distance_text": null,
+                      "duration": {
+                        "s": 1800.0,
+                        "text": "30 min"
+                      },
+                      "load": null,
+                      "load_text": null,
+                      "no_ftp_text": null,
+                      "normalized_power_text": null,
+                      "normalized_power_w": null
+                    },
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "ride",
+                        "command": {
+                          "choose": {
+                            "ride": {
+                              "session": "01a29e96-9b40-7000-8000-000000000004"
+                            }
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Ride it",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "leave_out",
+                        "command": {
+                          "skip_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000004"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Skip",
+                        "refused_text": null
+                      }
+                    ],
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-7000-8000-000000000004",
+                    "status": "planned",
+                    "status_text": "Planned",
+                    "title": "Core and balance"
                   }
                 ],
                 "date": "2026-12-29",
@@ -1977,12 +2179,12 @@
                 "s": 0.0,
                 "text": "0 s"
               },
-              "headline_text": "6 h 40",
+              "headline_text": "7 h 10",
               "planned_load": 371.5304569323667,
               "planned_load_text": "372",
               "planned_time": {
-                "s": 24000.0,
-                "text": "6 h 40"
+                "s": 25800.0,
+                "text": "7 h 10"
               }
             }
           }
@@ -1995,7 +2197,7 @@
     "state": {
       "calendar": {
         "coach_line": {
-          "at_unix_ms": 1797958240000,
+          "at_unix_ms": 1797958239000,
           "day": "Tue 22 Dec",
           "offers": [
             {
@@ -2013,7 +2215,7 @@
               "refused_text": null
             }
           ],
-          "text": "Changed without asking: Wed 23 Dec: Endurance moves to Thu 24 Dec. You can undo it.",
+          "text": "Changed without asking: Tue 22 Dec: Core and balance moves to Wed 23 Dec. You can undo it.",
           "undo": "01a29ea8-db20-77bd-8dc2-daa07e4b3936",
           "written_text": "Tue 22 Dec"
         },
@@ -2055,18 +2257,18 @@
         "month_date": "2026-12-01",
         "month_text": "December 2026",
         "next": {
-          "date": "2026-12-24",
-          "date_text": "Thu 24 Dec",
-          "day": "Thu 24 Dec",
-          "description": "Easier than planned.",
+          "date": "2026-12-23",
+          "date_text": "Wed 23 Dec",
+          "day": "Wed 23 Dec",
+          "description": "1 h 00 at 128–149 W",
           "duration": {
-            "s": 1200.0,
-            "text": "20 min"
+            "s": 4500.0,
+            "text": "1 h 15"
           },
-          "facts_text": "20 min · Easier than planned. · estimated load 21",
-          "heading_text": "Next session · Thu 24 Dec",
-          "id": "01a29e96-9b40-7588-862e-00d7e1e75655",
-          "notes": "Easier than planned.",
+          "facts_text": "1 h 15 · 1 h 00 at 128–149 W · estimated load 52",
+          "heading_text": "Next session · Wed 23 Dec",
+          "id": "01a29e96-9b40-7000-8000-000000000003",
+          "notes": "",
           "title": "Endurance",
           "workout": {
             "blocks": [
@@ -2074,64 +2276,112 @@
                 "has_height": true,
                 "is_free": false,
                 "left": 0.0,
-                "left_height": 0.8,
+                "left_height": 0.5,
+                "right": 0.13333333,
+                "right_height": 0.7,
+                "zone": 2
+              },
+              {
+                "has_height": true,
+                "is_free": false,
+                "left": 0.13333333,
+                "left_height": 0.6595238,
+                "right": 0.93333334,
+                "right_height": 0.6595238,
+                "zone": 2
+              },
+              {
+                "has_height": true,
+                "is_free": false,
+                "left": 0.93333334,
+                "left_height": 0.6,
                 "right": 1.0,
-                "right_height": 0.8,
-                "zone": 3
+                "right_height": 0.45238096,
+                "zone": 1
               }
             ],
             "duration": {
-              "s": 1200.0,
-              "text": "20 min"
+              "s": 4500.0,
+              "text": "1 h 15"
             },
-            "facts_text": "20 min · estimated load 21",
+            "facts_text": "1 h 15 · estimated load 52",
             "lines": [
               {
                 "cadence": null,
-                "cue": "Steady",
-                "length": "20 min",
-                "target": "168 W"
+                "cue": "Warm-up",
+                "length": "10 min",
+                "target": "105 → 147 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Endurance",
+                "length": "1 h 00",
+                "target": "128–149 W"
+              },
+              {
+                "cadence": null,
+                "cue": "Cool-down",
+                "length": "5 min",
+                "target": "126 → 95 W"
               }
             ],
-            "load": 21.333333333333336,
+            "load": 52.39283191262981,
             "power_zones": [
               {
-                "share": 0.0,
+                "share": 0.083111115,
                 "time": {
-                  "s": 0.0,
-                  "text": "0:00"
+                  "s": 374.0,
+                  "text": "6:14"
                 },
                 "zone": 1
               },
               {
-                "share": 0.0,
+                "share": 0.9168889,
                 "time": {
-                  "s": 0.0,
-                  "text": "0:00"
+                  "s": 4126.0,
+                  "text": "1:08:46"
                 },
                 "zone": 2
               },
               {
-                "share": 1.0,
+                "share": 0.0,
                 "time": {
-                  "s": 1200.0,
-                  "text": "20:00"
+                  "s": 0.0,
+                  "text": "0:00"
                 },
                 "zone": 3
               }
             ],
             "problem": null,
             "problem_text": null,
-            "sentence": "20 min at 168 W",
+            "sentence": "1 h 00 at 128–149 W",
             "steps": [
               {
                 "length": {
-                  "s": 1200.0,
-                  "text": "20 min"
+                  "s": 600.0,
+                  "text": "10 min"
                 },
                 "line": 0,
-                "name": "Steady",
-                "target_text": "168 W"
+                "name": "Warm-up",
+                "target_text": "105 → 147 W"
+              },
+              {
+                "length": {
+                  "s": 3600.0,
+                  "text": "1 h 00"
+                },
+                "line": 1,
+                "name": "Endurance",
+                "target_text": "128–149 W"
+              },
+              {
+                "length": {
+                  "s": 300.0,
+                  "text": "5 min"
+                },
+                "line": 2,
+                "name": "Cool-down",
+                "target_text": "126 → 95 W"
               }
             ]
           }
@@ -2568,11 +2818,11 @@
                         "s": 525.0,
                         "text": "8 min 45 s"
                       },
-                      "load": 4.191320152683725,
+                      "load": 4.191300279561825,
                       "load_text": "4",
                       "no_ftp_text": null,
                       "normalized_power_text": "113 W",
-                      "normalized_power_w": 112.58131346593709
+                      "normalized_power_w": 112.58104656377537
                     },
                     "offers": [
                       {
@@ -2607,10 +2857,207 @@
                 "label": "22"
               },
               {
-                "cards": [],
+                "cards": [
+                  {
+                    "actions": [
+                      "ride",
+                      "move",
+                      "skip"
+                    ],
+                    "blocks": [
+                      {
+                        "has_height": true,
+                        "is_free": false,
+                        "left": 0.0,
+                        "left_height": 0.5,
+                        "right": 0.13333333,
+                        "right_height": 0.7,
+                        "zone": 2
+                      },
+                      {
+                        "has_height": true,
+                        "is_free": false,
+                        "left": 0.13333333,
+                        "left_height": 0.6595238,
+                        "right": 0.93333334,
+                        "right_height": 0.6595238,
+                        "zone": 2
+                      },
+                      {
+                        "has_height": true,
+                        "is_free": false,
+                        "left": 0.93333334,
+                        "left_height": 0.6,
+                        "right": 1.0,
+                        "right_height": 0.45238096,
+                        "zone": 1
+                      }
+                    ],
+                    "description": "1 h 00 at 128–149 W",
+                    "facts_text": "Wed 23 Dec 2026 · 1 h 15 · estimated load 52",
+                    "is_imported": false,
+                    "load_label": "Est. load 52",
+                    "moved_from": null,
+                    "moved_from_date": null,
+                    "moved_from_text": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "average_heart_rate_text": null,
+                      "distance_m": null,
+                      "distance_text": null,
+                      "duration": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "load": 52.39283191262981,
+                      "load_text": "52",
+                      "no_ftp_text": null,
+                      "normalized_power_text": null,
+                      "normalized_power_w": null
+                    },
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "ride",
+                        "command": {
+                          "choose": {
+                            "ride": {
+                              "session": "01a29e96-9b40-7000-8000-000000000003"
+                            }
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Ride it",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "leave_out",
+                        "command": {
+                          "skip_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Skip",
+                        "refused_text": null
+                      }
+                    ],
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-7000-8000-000000000003",
+                    "status": "planned",
+                    "status_text": "Planned",
+                    "title": "Endurance"
+                  },
+                  {
+                    "actions": [
+                      "ride",
+                      "move",
+                      "skip"
+                    ],
+                    "blocks": [
+                      {
+                        "has_height": true,
+                        "is_free": false,
+                        "left": 0.0,
+                        "left_height": 0.8,
+                        "right": 1.0,
+                        "right_height": 0.8,
+                        "zone": 3
+                      }
+                    ],
+                    "description": "Easier than planned.",
+                    "facts_text": "Wed 23 Dec 2026 · 20 min · estimated load 21",
+                    "is_imported": false,
+                    "load_label": "Est. load 21",
+                    "moved_from": "2026-12-22",
+                    "moved_from_date": "2026-12-22",
+                    "moved_from_text": "Tue 22 Dec",
+                    "notes": "Easier than planned.",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "average_heart_rate_text": null,
+                      "distance_m": null,
+                      "distance_text": null,
+                      "duration": {
+                        "s": 1200.0,
+                        "text": "20 min"
+                      },
+                      "load": 21.333333333333336,
+                      "load_text": "21",
+                      "no_ftp_text": null,
+                      "normalized_power_text": null,
+                      "normalized_power_w": null
+                    },
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "ride",
+                        "command": {
+                          "choose": {
+                            "ride": {
+                              "session": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                            }
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Ride it",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "leave_out",
+                        "command": {
+                          "skip_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Skip",
+                        "refused_text": null
+                      }
+                    ],
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-7588-862e-00d7e1e75655",
+                    "status": "planned",
+                    "status_text": "Planned",
+                    "title": "Core and balance"
+                  }
+                ],
                 "date": "2026-12-23",
                 "date_text": "23",
-                "empty_text": "Rest",
+                "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
@@ -2622,22 +3069,22 @@
             "totals": {
               "detail_texts": [
                 "Load 11",
-                "of 6 h 25 planned"
+                "of 7 h 40 planned"
               ],
               "done_distance_m": 9089.075565051899,
               "done_distance_text": "9.1 km",
-              "done_load": 11.289709705757462,
+              "done_load": 11.289689832635561,
               "done_load_text": "11",
               "done_time": {
                 "s": 1226.0,
                 "text": "20 min 26 s"
               },
               "headline_text": "20 min 26 s",
-              "planned_load": 303.47058490940833,
-              "planned_load_text": "303",
+              "planned_load": 355.8634168220381,
+              "planned_load_text": "356",
               "planned_time": {
-                "s": 23100.0,
-                "text": "6 h 25"
+                "s": 27600.0,
+                "text": "7 h 40"
               }
             }
           },
@@ -2761,6 +3208,85 @@
                     "status": "planned",
                     "status_text": "Planned",
                     "title": "Endurance 60 min"
+                  },
+                  {
+                    "actions": [
+                      "ride",
+                      "move",
+                      "skip"
+                    ],
+                    "blocks": [],
+                    "description": "",
+                    "facts_text": "Tue 29 Dec 2026 · 30 min",
+                    "is_imported": false,
+                    "load_label": null,
+                    "moved_from": null,
+                    "moved_from_date": null,
+                    "moved_from_text": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "average_heart_rate_text": null,
+                      "distance_m": null,
+                      "distance_text": null,
+                      "duration": {
+                        "s": 1800.0,
+                        "text": "30 min"
+                      },
+                      "load": null,
+                      "load_text": null,
+                      "no_ftp_text": null,
+                      "normalized_power_text": null,
+                      "normalized_power_w": null
+                    },
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "ride",
+                        "command": {
+                          "choose": {
+                            "ride": {
+                              "session": "01a29e96-9b40-7000-8000-000000000004"
+                            }
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Ride it",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "leave_out",
+                        "command": {
+                          "skip_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000004"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Skip",
+                        "refused_text": null
+                      }
+                    ],
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-7000-8000-000000000004",
+                    "status": "planned",
+                    "status_text": "Planned",
+                    "title": "Core and balance"
                   }
                 ],
                 "date": "2026-12-29",
@@ -2904,12 +3430,12 @@
                 "s": 0.0,
                 "text": "0 s"
               },
-              "headline_text": "6 h 40",
+              "headline_text": "7 h 10",
               "planned_load": 371.5304569323667,
               "planned_load_text": "372",
               "planned_time": {
-                "s": 24000.0,
-                "text": "6 h 40"
+                "s": 25800.0,
+                "text": "7 h 10"
               }
             }
           }
@@ -3716,6 +4242,85 @@
                     "status": "planned",
                     "status_text": "Planned",
                     "title": "Sweet spot 3 × 10"
+                  },
+                  {
+                    "actions": [
+                      "ride",
+                      "move",
+                      "skip"
+                    ],
+                    "blocks": [],
+                    "description": "",
+                    "facts_text": "Tue 22 Dec 2026 · 30 min",
+                    "is_imported": false,
+                    "load_label": null,
+                    "moved_from": null,
+                    "moved_from_date": null,
+                    "moved_from_text": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "average_heart_rate_text": null,
+                      "distance_m": null,
+                      "distance_text": null,
+                      "duration": {
+                        "s": 1800.0,
+                        "text": "30 min"
+                      },
+                      "load": null,
+                      "load_text": null,
+                      "no_ftp_text": null,
+                      "normalized_power_text": null,
+                      "normalized_power_w": null
+                    },
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "ride",
+                        "command": {
+                          "choose": {
+                            "ride": {
+                              "session": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                            }
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Ride it",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "leave_out",
+                        "command": {
+                          "skip_session": {
+                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Skip",
+                        "refused_text": null
+                      }
+                    ],
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-7588-862e-00d7e1e75655",
+                    "status": "planned",
+                    "status_text": "Planned",
+                    "title": "Core and balance"
                   }
                 ],
                 "date": "2026-12-22",
@@ -3793,7 +4398,7 @@
                         "command": {
                           "choose": {
                             "ride": {
-                              "session": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                              "session": "01a29e96-9b40-7000-8000-000000000003"
                             }
                           }
                         },
@@ -3818,7 +4423,7 @@
                         "action": "leave_out",
                         "command": {
                           "skip_session": {
-                            "id": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                            "id": "01a29e96-9b40-7000-8000-000000000003"
                           }
                         },
                         "confirm_text": null,
@@ -3830,7 +4435,7 @@
                     ],
                     "planned": null,
                     "ride": null,
-                    "session": "01a29e96-9b40-7588-862e-00d7e1e75655",
+                    "session": "01a29e96-9b40-7000-8000-000000000003",
                     "status": "planned",
                     "status_text": "Planned",
                     "title": "Endurance"
@@ -3859,12 +4464,12 @@
                 "s": 0.0,
                 "text": "0 s"
               },
-              "headline_text": "7 h 20",
+              "headline_text": "7 h 50",
               "planned_load": 334.5300834887048,
               "planned_load_text": "335",
               "planned_time": {
-                "s": 26400.0,
-                "text": "7 h 20"
+                "s": 28200.0,
+                "text": "7 h 50"
               }
             }
           },
@@ -3988,6 +4593,85 @@
                     "status": "planned",
                     "status_text": "Planned",
                     "title": "Endurance 60 min"
+                  },
+                  {
+                    "actions": [
+                      "ride",
+                      "move",
+                      "skip"
+                    ],
+                    "blocks": [],
+                    "description": "",
+                    "facts_text": "Tue 29 Dec 2026 · 30 min",
+                    "is_imported": false,
+                    "load_label": null,
+                    "moved_from": null,
+                    "moved_from_date": null,
+                    "moved_from_text": null,
+                    "notes": "",
+                    "numbers": {
+                      "average_heart_rate": null,
+                      "average_heart_rate_text": null,
+                      "distance_m": null,
+                      "distance_text": null,
+                      "duration": {
+                        "s": 1800.0,
+                        "text": "30 min"
+                      },
+                      "load": null,
+                      "load_text": null,
+                      "no_ftp_text": null,
+                      "normalized_power_text": null,
+                      "normalized_power_w": null
+                    },
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "ride",
+                        "command": {
+                          "choose": {
+                            "ride": {
+                              "session": "01a29e96-9b40-7000-8000-000000000004"
+                            }
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Ride it",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "leave_out",
+                        "command": {
+                          "skip_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000004"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Skip",
+                        "refused_text": null
+                      }
+                    ],
+                    "planned": null,
+                    "ride": null,
+                    "session": "01a29e96-9b40-7000-8000-000000000004",
+                    "status": "planned",
+                    "status_text": "Planned",
+                    "title": "Core and balance"
                   }
                 ],
                 "date": "2026-12-29",
@@ -4131,12 +4815,12 @@
                 "s": 0.0,
                 "text": "0 s"
               },
-              "headline_text": "6 h 40",
+              "headline_text": "7 h 10",
               "planned_load": 371.5304569323667,
               "planned_load_text": "372",
               "planned_time": {
-                "s": 24000.0,
-                "text": "6 h 40"
+                "s": 25800.0,
+                "text": "7 h 10"
               }
             }
           }
@@ -11960,79 +12644,735 @@
       }
     }
   },
-  "plan, after the ride": {
-    "revision": 4,
+  "open_plan, after the ride": {
+    "revision": 1,
     "state": {
-      "plan": {
-        "active": {
+      "open_plan": {
+        "plan": null
+      }
+    }
+  },
+  "open_plan, before the ride": {
+    "revision": 1,
+    "state": {
+      "open_plan": {
+        "plan": null
+      }
+    }
+  },
+  "open_plan, empty": {
+    "revision": 1,
+    "state": {
+      "open_plan": {
+        "plan": null
+      }
+    }
+  },
+  "open_plan, in the ride": {
+    "revision": 1,
+    "state": {
+      "open_plan": {
+        "plan": null
+      }
+    }
+  },
+  "open_plan, open": {
+    "revision": 2,
+    "state": {
+      "open_plan": {
+        "plan": {
           "current_week": 2,
-          "current_week_text": "Week 3 of 17",
-          "days_to_goal": 102,
           "facts_text": "Sat 3 Apr 2027 · in 102 days · Week 3 of 17",
-          "goal": {
-            "date": "2027-04-03",
-            "name": "We Ride Flanders 160 km",
-            "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
-          },
+          "file_name": "Ronde van Vlaanderen 160 km.json",
           "goal_text": "Sat 3 Apr 2027 · in 102 days",
-          "highest_load": 482.3646393306551,
+          "highest_load": 482.0,
+          "hours_text": "2 h 30 to 10 h 07 a week",
           "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+          "is_followed": true,
+          "move_days": [
+            {
+              "label": "Monday",
+              "weekday": "monday"
+            },
+            {
+              "label": "Tuesday",
+              "weekday": "tuesday"
+            },
+            {
+              "label": "Wednesday",
+              "weekday": "wednesday"
+            }
+          ],
+          "move_weeks": [
+            {
+              "label": "Week 1 · 7 Dec",
+              "week": 1
+            },
+            {
+              "label": "Week 2 · 14 Dec",
+              "week": 2
+            },
+            {
+              "label": "Week 3 · 21 Dec",
+              "week": 3
+            }
+          ],
           "name": "Ronde van Vlaanderen 160 km",
           "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
           "notes_start_text": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.",
-          "phases": [
+          "offers": [
             {
-              "dates_text": "7 Dec to 3 Jan",
-              "end_date": "2027-01-03",
-              "first_week": 0,
-              "last_week": 3,
-              "name": "Restart",
-              "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
-              "phase": {
-                "end": "2027-01-03",
-                "name": "Restart",
-                "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
-                "start": "2026-12-07"
+              "about_text": null,
+              "action": "stop",
+              "command": {
+                "stop_plan": {
+                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                }
               },
-              "start_date": "2026-12-07"
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 74 sessions that were not ridden leave the calendar. What was ridden stays. Those still to come are taken off intervals.icu too.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Stop following",
+              "refused_text": null
             },
             {
-              "dates_text": "4 Jan to 31 Jan",
-              "end_date": "2027-01-31",
-              "first_week": 4,
-              "last_week": 7,
-              "name": "Base",
-              "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
-              "phase": {
-                "end": "2027-01-31",
-                "name": "Base",
-                "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
-                "start": "2027-01-04"
-              },
-              "start_date": "2027-01-04"
+              "about_text": null,
+              "action": "rename",
+              "command": null,
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Rename",
+              "refused_text": null
             },
             {
-              "dates_text": "1 Feb to 28 Feb",
-              "end_date": "2027-02-28",
-              "first_week": 8,
-              "last_week": 11,
-              "name": "Build",
-              "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
-              "phase": {
-                "end": "2027-02-28",
-                "name": "Build",
-                "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
-                "start": "2027-02-01"
+              "about_text": null,
+              "action": "duplicate",
+              "command": {
+                "duplicate_plan": {
+                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+                  "name": null
+                }
               },
-              "start_date": "2027-02-01"
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Duplicate",
+              "refused_text": null
             }
           ],
+          "phases": [
+            {
+              "first_week": 1,
+              "last_week": 4,
+              "name": "Restart",
+              "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
+              "span_text": "7 Dec to 3 Jan"
+            },
+            {
+              "first_week": 5,
+              "last_week": 8,
+              "name": "Base",
+              "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
+              "span_text": "4 Jan to 31 Jan"
+            },
+            {
+              "first_week": 9,
+              "last_week": 12,
+              "name": "Build",
+              "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
+              "span_text": "1 Feb to 28 Feb"
+            }
+          ],
+          "progress": {
+            "of_weeks": 17,
+            "share": 0.17647058823529413,
+            "text": "Week 3 of 17",
+            "week": 3
+          },
+          "state_text": "Followed",
+          "title_text": "We Ride Flanders 160 km",
+          "week": {
+            "days": [
+              {
+                "date": "2026-12-21",
+                "date_text": "Mon 21 Dec",
+                "empty_text": "Rest",
+                "is_past": true,
+                "is_today": false,
+                "sessions": [],
+                "weekday": "monday",
+                "weekday_text": "Monday"
+              },
+              {
+                "date": "2026-12-22",
+                "date_text": "Tue 22 Dec",
+                "empty_text": null,
+                "is_past": false,
+                "is_today": true,
+                "sessions": [
+                  {
+                    "calendar_text": null,
+                    "card": {
+                      "actions": [
+                        "open_ride"
+                      ],
+                      "blocks": [
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.0,
+                          "left_height": 0.50476193,
+                          "right": 0.08571429,
+                          "right_height": 0.50476193,
+                          "zone": 1
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.08571429,
+                          "left_height": 0.5271429,
+                          "right": 0.17142858,
+                          "right_height": 0.5271429,
+                          "zone": 1
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.17142858,
+                          "left_height": 0.54285717,
+                          "right": 0.25714287,
+                          "right_height": 0.54285717,
+                          "zone": 1
+                        }
+                      ],
+                      "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                      "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 7 · Done",
+                      "is_imported": false,
+                      "load_label": "Load 7",
+                      "moved_from": null,
+                      "moved_from_date": null,
+                      "moved_from_text": null,
+                      "notes": "",
+                      "numbers": {
+                        "average_heart_rate": 120.35857142857142,
+                        "average_heart_rate_text": "120 bpm",
+                        "distance_m": 5256.636751556909,
+                        "distance_text": "5.3 km",
+                        "duration": {
+                          "s": 701.0,
+                          "text": "11 min 41 s"
+                        },
+                        "load": 7.098389553073736,
+                        "load_text": "7",
+                        "no_ftp_text": null,
+                        "normalized_power_text": "127 W",
+                        "normalized_power_w": 126.882416064525
+                      },
+                      "offers": [
+                        {
+                          "about_text": null,
+                          "action": "open",
+                          "command": {
+                            "open_ride": {
+                              "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                            }
+                          },
+                          "confirm_text": null,
+                          "is_advised": false,
+                          "is_chosen": false,
+                          "label": "Open",
+                          "refused_text": null
+                        }
+                      ],
+                      "planned": {
+                        "average_heart_rate": null,
+                        "average_heart_rate_text": null,
+                        "distance_m": null,
+                        "distance_text": null,
+                        "duration": {
+                          "s": 3900.0,
+                          "text": "1 h 05"
+                        },
+                        "load": 64.33225153560105,
+                        "load_text": "64",
+                        "no_ftp_text": null,
+                        "normalized_power_text": null,
+                        "normalized_power_w": null
+                      },
+                      "ride": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
+                      "session": "01a29e96-9b40-73ec-a085-c212cf214431",
+                      "status": "done",
+                      "status_text": "Done",
+                      "title": "Sweet spot 3 × 10"
+                    },
+                    "duration": {
+                      "s": 3900.0,
+                      "text": "1 h 05"
+                    },
+                    "facts_text": "1 h 05 · estimated load 64",
+                    "id": "01a29e96-9b40-7000-8000-000000000005",
+                    "load": 64.33225153560105,
+                    "load_text": "64",
+                    "notes": "",
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": "It has been ridden: it stays where it is."
+                      },
+                      {
+                        "about_text": null,
+                        "action": "choose_workout",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Replace workout",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "remove",
+                        "command": {
+                          "remove_plan_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000005"
+                          }
+                        },
+                        "confirm_text": "Remove the session \"Sweet spot 3 × 10\" from the plan?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Remove",
+                        "refused_text": null
+                      }
+                    ],
+                    "title": "Sweet spot 3 × 10",
+                    "week": 3,
+                    "weekday": "tuesday",
+                    "workout": {
+                      "blocks": [
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.0,
+                          "left_height": 0.5,
+                          "right": 0.18461539,
+                          "right_height": 0.7,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.18461539,
+                          "left_height": 0.8952381,
+                          "right": 0.33846155,
+                          "right_height": 0.8952381,
+                          "zone": 3
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.33846155,
+                          "left_height": 0.552381,
+                          "right": 0.41538462,
+                          "right_height": 0.552381,
+                          "zone": 1
+                        }
+                      ],
+                      "duration": {
+                        "s": 3900.0,
+                        "text": "1 h 05"
+                      },
+                      "facts_text": "1 h 05 · estimated load 64",
+                      "lines": [
+                        {
+                          "cadence": null,
+                          "cue": "Warm-up",
+                          "length": "12 min",
+                          "target": "105 → 147 W"
+                        },
+                        {
+                          "cadence": null,
+                          "cue": "Sweet spot",
+                          "length": "3 × 10 min",
+                          "target": "183–193 W"
+                        },
+                        {
+                          "cadence": null,
+                          "cue": "Easy",
+                          "length": "3 × 5 min",
+                          "target": "116 W"
+                        }
+                      ],
+                      "load": 64.33225153560105,
+                      "power_zones": [
+                        {
+                          "share": 0.36717948,
+                          "time": {
+                            "s": 1432.0,
+                            "text": "23:52"
+                          },
+                          "zone": 1
+                        },
+                        {
+                          "share": 0.17128205,
+                          "time": {
+                            "s": 668.0,
+                            "text": "11:08"
+                          },
+                          "zone": 2
+                        },
+                        {
+                          "share": 0.46153846,
+                          "time": {
+                            "s": 1800.0,
+                            "text": "30:00"
+                          },
+                          "zone": 3
+                        }
+                      ],
+                      "problem": null,
+                      "problem_text": null,
+                      "sentence": "3 × 10 min at 183–193 W with 5 min easy between",
+                      "steps": [
+                        {
+                          "length": {
+                            "s": 720.0,
+                            "text": "12 min"
+                          },
+                          "line": 0,
+                          "name": "Warm-up",
+                          "target_text": "105 → 147 W"
+                        },
+                        {
+                          "length": {
+                            "s": 600.0,
+                            "text": "10 min"
+                          },
+                          "line": 1,
+                          "name": "Sweet spot 1 of 3",
+                          "target_text": "183–193 W"
+                        },
+                        {
+                          "length": {
+                            "s": 300.0,
+                            "text": "5 min"
+                          },
+                          "line": 2,
+                          "name": "Easy",
+                          "target_text": "116 W"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "weekday": "tuesday",
+                "weekday_text": "Tuesday"
+              },
+              {
+                "date": "2026-12-23",
+                "date_text": "Wed 23 Dec",
+                "empty_text": null,
+                "is_past": false,
+                "is_today": false,
+                "sessions": [
+                  {
+                    "calendar_text": null,
+                    "card": {
+                      "actions": [
+                        "ride",
+                        "move",
+                        "skip"
+                      ],
+                      "blocks": [
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.0,
+                          "left_height": 0.5,
+                          "right": 0.13333333,
+                          "right_height": 0.7,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.13333333,
+                          "left_height": 0.6595238,
+                          "right": 0.93333334,
+                          "right_height": 0.6595238,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.93333334,
+                          "left_height": 0.6,
+                          "right": 1.0,
+                          "right_height": 0.45238096,
+                          "zone": 1
+                        }
+                      ],
+                      "description": "1 h 00 at 128–149 W",
+                      "facts_text": "Wed 23 Dec 2026 · 1 h 15 · estimated load 52",
+                      "is_imported": false,
+                      "load_label": "Est. load 52",
+                      "moved_from": null,
+                      "moved_from_date": null,
+                      "moved_from_text": null,
+                      "notes": "",
+                      "numbers": {
+                        "average_heart_rate": null,
+                        "average_heart_rate_text": null,
+                        "distance_m": null,
+                        "distance_text": null,
+                        "duration": {
+                          "s": 4500.0,
+                          "text": "1 h 15"
+                        },
+                        "load": 52.39283191262981,
+                        "load_text": "52",
+                        "no_ftp_text": null,
+                        "normalized_power_text": null,
+                        "normalized_power_w": null
+                      },
+                      "offers": [
+                        {
+                          "about_text": null,
+                          "action": "ride",
+                          "command": {
+                            "choose": {
+                              "ride": {
+                                "session": "01a29e96-9b40-7000-8000-000000000003"
+                              }
+                            }
+                          },
+                          "confirm_text": null,
+                          "is_advised": false,
+                          "is_chosen": false,
+                          "label": "Ride it",
+                          "refused_text": null
+                        },
+                        {
+                          "about_text": null,
+                          "action": "move",
+                          "command": null,
+                          "confirm_text": null,
+                          "is_advised": false,
+                          "is_chosen": false,
+                          "label": "Move",
+                          "refused_text": null
+                        },
+                        {
+                          "about_text": null,
+                          "action": "leave_out",
+                          "command": {
+                            "skip_session": {
+                              "id": "01a29e96-9b40-7000-8000-000000000003"
+                            }
+                          },
+                          "confirm_text": null,
+                          "is_advised": false,
+                          "is_chosen": false,
+                          "label": "Skip",
+                          "refused_text": null
+                        }
+                      ],
+                      "planned": null,
+                      "ride": null,
+                      "session": "01a29e96-9b40-7000-8000-000000000003",
+                      "status": "planned",
+                      "status_text": "Planned",
+                      "title": "Endurance"
+                    },
+                    "duration": {
+                      "s": 4500.0,
+                      "text": "1 h 15"
+                    },
+                    "facts_text": "1 h 15 · estimated load 52",
+                    "id": "01a29e96-9b40-7000-8000-000000000006",
+                    "load": 52.39283191262981,
+                    "load_text": "52",
+                    "notes": "",
+                    "offers": [
+                      {
+                        "about_text": null,
+                        "action": "move",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Move",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "choose_workout",
+                        "command": null,
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Replace workout",
+                        "refused_text": null
+                      },
+                      {
+                        "about_text": null,
+                        "action": "remove",
+                        "command": {
+                          "remove_plan_session": {
+                            "id": "01a29e96-9b40-7000-8000-000000000006"
+                          }
+                        },
+                        "confirm_text": "Remove the session \"Endurance\" from the plan?",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Remove",
+                        "refused_text": null
+                      }
+                    ],
+                    "title": "Endurance",
+                    "week": 3,
+                    "weekday": "wednesday",
+                    "workout": {
+                      "blocks": [
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.0,
+                          "left_height": 0.5,
+                          "right": 0.13333333,
+                          "right_height": 0.7,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.13333333,
+                          "left_height": 0.6595238,
+                          "right": 0.93333334,
+                          "right_height": 0.6595238,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.93333334,
+                          "left_height": 0.6,
+                          "right": 1.0,
+                          "right_height": 0.45238096,
+                          "zone": 1
+                        }
+                      ],
+                      "duration": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "facts_text": "1 h 15 · estimated load 52",
+                      "lines": [
+                        {
+                          "cadence": null,
+                          "cue": "Warm-up",
+                          "length": "10 min",
+                          "target": "105 → 147 W"
+                        },
+                        {
+                          "cadence": null,
+                          "cue": "Endurance",
+                          "length": "1 h 00",
+                          "target": "128–149 W"
+                        },
+                        {
+                          "cadence": null,
+                          "cue": "Cool-down",
+                          "length": "5 min",
+                          "target": "126 → 95 W"
+                        }
+                      ],
+                      "load": 52.39283191262981,
+                      "power_zones": [
+                        {
+                          "share": 0.083111115,
+                          "time": {
+                            "s": 374.0,
+                            "text": "6:14"
+                          },
+                          "zone": 1
+                        },
+                        {
+                          "share": 0.9168889,
+                          "time": {
+                            "s": 4126.0,
+                            "text": "1:08:46"
+                          },
+                          "zone": 2
+                        },
+                        {
+                          "share": 0.0,
+                          "time": {
+                            "s": 0.0,
+                            "text": "0:00"
+                          },
+                          "zone": 3
+                        }
+                      ],
+                      "problem": null,
+                      "problem_text": null,
+                      "sentence": "1 h 00 at 128–149 W",
+                      "steps": [
+                        {
+                          "length": {
+                            "s": 600.0,
+                            "text": "10 min"
+                          },
+                          "line": 0,
+                          "name": "Warm-up",
+                          "target_text": "105 → 147 W"
+                        },
+                        {
+                          "length": {
+                            "s": 3600.0,
+                            "text": "1 h 00"
+                          },
+                          "line": 1,
+                          "name": "Endurance",
+                          "target_text": "128–149 W"
+                        },
+                        {
+                          "length": {
+                            "s": 300.0,
+                            "text": "5 min"
+                          },
+                          "line": 2,
+                          "name": "Cool-down",
+                          "target_text": "126 → 95 W"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "weekday": "wednesday",
+                "weekday_text": "Wednesday"
+              }
+            ],
+            "head_text": "This week · Restart: Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
+            "phase_name": "Restart",
+            "phase_notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
+            "title_text": "This week",
+            "week": 3
+          },
           "week_text": "Week 3 of 17",
           "weeks": [
             {
-              "facts_text": "7 Dec · load 182 planned · 182 done",
-              "label": "7 Dec",
-              "monday": "2026-12-07",
+              "done_load": 182.0,
+              "done_load_text": "182",
+              "facts_text": "Week 1 · 7 Dec · load 182 planned · 182 done",
+              "is_current": false,
+              "label": "Week 1",
               "monday_date": "2026-12-07",
               "monday_text": "7 Dec",
               "open": {
@@ -12040,7 +13380,7 @@
                 "action": "open",
                 "command": {
                   "open_plan_week": {
-                    "date": "2026-12-07"
+                    "week": 1
                   }
                 },
                 "confirm_text": null,
@@ -12049,32 +13389,20 @@
                 "label": "Open",
                 "refused_text": null
               },
-              "totals": {
-                "detail_texts": [
-                  "Load 182",
-                  "120 km"
-                ],
-                "done_distance_m": 120056.03491431038,
-                "done_distance_text": "120 km",
-                "done_load": 182.08799483705525,
-                "done_load_text": "182",
-                "done_time": {
-                  "s": 14700.0,
-                  "text": "4 h 05"
-                },
-                "headline_text": "4 h 05",
-                "planned_load": 181.52735254458094,
-                "planned_load_text": "182",
-                "planned_time": {
-                  "s": 14700.0,
-                  "text": "4 h 05"
-                }
-              }
+              "planned_load": 182.0,
+              "planned_load_text": "182",
+              "planned_time": {
+                "s": 14700.0,
+                "text": "4 h 05"
+              },
+              "week": 1
             },
             {
-              "facts_text": "14 Dec · load 324 planned · 290 done",
-              "label": "14 Dec",
-              "monday": "2026-12-14",
+              "done_load": 290.0,
+              "done_load_text": "290",
+              "facts_text": "Week 2 · 14 Dec · load 324 planned · 290 done",
+              "is_current": false,
+              "label": "Week 2",
               "monday_date": "2026-12-14",
               "monday_text": "14 Dec",
               "open": {
@@ -12082,7 +13410,7 @@
                 "action": "open",
                 "command": {
                   "open_plan_week": {
-                    "date": "2026-12-14"
+                    "week": 2
                   }
                 },
                 "confirm_text": null,
@@ -12091,32 +13419,20 @@
                 "label": "Open",
                 "refused_text": null
               },
-              "totals": {
-                "detail_texts": [
-                  "Load 290",
-                  "173 km"
-                ],
-                "done_distance_m": 172926.9949901792,
-                "done_distance_text": "173 km",
-                "done_load": 290.16131202273283,
-                "done_load_text": "290",
-                "done_time": {
-                  "s": 21000.0,
-                  "text": "5 h 50"
-                },
-                "headline_text": "5 h 50",
-                "planned_load": 323.8832455107287,
-                "planned_load_text": "324",
-                "planned_time": {
-                  "s": 25500.0,
-                  "text": "7 h 05"
-                }
-              }
+              "planned_load": 324.0,
+              "planned_load_text": "324",
+              "planned_time": {
+                "s": 25500.0,
+                "text": "7 h 05"
+              },
+              "week": 2
             },
             {
-              "facts_text": "21 Dec · load 335 planned · 7 done",
-              "label": "21 Dec",
-              "monday": "2026-12-21",
+              "done_load": 11.0,
+              "done_load_text": "11",
+              "facts_text": "Week 3 · 21 Dec · load 335 planned · 11 done",
+              "is_current": true,
+              "label": "Week 3",
               "monday_date": "2026-12-21",
               "monday_text": "21 Dec",
               "open": {
@@ -12124,7 +13440,7 @@
                 "action": "open",
                 "command": {
                   "open_plan_week": {
-                    "date": "2026-12-21"
+                    "week": 3
                   }
                 },
                 "confirm_text": null,
@@ -12133,345 +13449,497 @@
                 "label": "Open",
                 "refused_text": null
               },
-              "totals": {
-                "detail_texts": [
-                  "Load 7",
-                  "of 7 h 20 planned"
-                ],
-                "done_distance_m": 5256.636751556909,
-                "done_distance_text": "5.3 km",
-                "done_load": 7.098389553073736,
-                "done_load_text": "7",
-                "done_time": {
-                  "s": 701.0,
-                  "text": "11 min 41 s"
-                },
-                "headline_text": "11 min 41 s",
-                "planned_load": 334.5300834887048,
-                "planned_load_text": "335",
-                "planned_time": {
-                  "s": 26400.0,
-                  "text": "7 h 20"
-                }
-              }
+              "planned_load": 335.0,
+              "planned_load_text": "335",
+              "planned_time": {
+                "s": 26400.0,
+                "text": "7 h 20"
+              },
+              "week": 3
             }
-          ]
-        },
+          ],
+          "weeks_text": "17 weeks"
+        }
+      }
+    }
+  },
+  "plan, after the ride": {
+    "revision": 5,
+    "state": {
+      "plan": {
+        "goals": [
+          {
+            "days_to_goal": 40,
+            "days_to_goal_text": "in 40 days",
+            "goal_date": "2027-01-31",
+            "goal_date_text": "Sun 31 Jan 2027",
+            "name": "Club hill climb",
+            "open": {
+              "about_text": null,
+              "action": "open",
+              "command": {
+                "open_plan": {
+                  "id": "01a29e96-9b40-7000-8000-000000000007"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Open",
+              "refused_text": null
+            },
+            "plan": "01a29e96-9b40-7000-8000-000000000007",
+            "week_text": "Week 1 of 6"
+          },
+          {
+            "days_to_goal": 102,
+            "days_to_goal_text": "in 102 days",
+            "goal_date": "2027-04-03",
+            "goal_date_text": "Sat 3 Apr 2027",
+            "name": "We Ride Flanders 160 km",
+            "open": {
+              "about_text": null,
+              "action": "open",
+              "command": {
+                "open_plan": {
+                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Open",
+              "refused_text": null
+            },
+            "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "week_text": "Week 3 of 17"
+          }
+        ],
         "plans": [
           {
             "file_name": "Ronde van Vlaanderen 160 km.json",
-            "goal": {
-              "date": "2027-04-03",
-              "name": "We Ride Flanders 160 km",
-              "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
-            },
-            "goal_text": "Sat 3 Apr 2027 · in 102 days",
+            "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
+            "hours_text": "2 h 30 to 10 h 07 a week",
             "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-            "is_archived": false,
+            "is_followed": true,
             "name": "Ronde van Vlaanderen 160 km",
             "offers": [
               {
                 "about_text": null,
-                "action": "export",
+                "action": "open",
                 "command": {
-                  "export_plan": {
+                  "open_plan": {
                     "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Export",
-                "refused_text": null
-              },
-              {
-                "about_text": "Its sessions stay in the calendar.",
-                "action": "put_aside",
-                "command": {
-                  "archive_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-                    "is_archived": true
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put aside",
+                "label": "Open",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "stop",
                 "command": {
-                  "delete_plan": {
+                  "stop_plan": {
                     "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
-                "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions still to do go with it. What was ridden or left out stays in the calendar.",
+                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 74 sessions that were not ridden leave the calendar. What was ridden stays.",
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Stop following",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "rename",
+                "command": null,
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Rename",
                 "refused_text": null
               }
-            ]
+            ],
+            "progress": {
+              "of_weeks": 17,
+              "share": 0.17647058823529413,
+              "text": "Week 3 of 17",
+              "week": 3
+            },
+            "shape": [
+              0.4623745978715239,
+              0.6714489809206572,
+              0.6935211585013977
+            ],
+            "state_text": "Followed",
+            "weeks": 17,
+            "weeks_text": "17 weeks"
+          },
+          {
+            "file_name": "Club hill climb.json",
+            "goal_text": "Club hill climb · Sun 31 Jan 2027 · in 40 days",
+            "hours_text": "30 min a week",
+            "id": "01a29e96-9b40-7000-8000-000000000007",
+            "is_followed": true,
+            "name": "Club hill climb",
+            "offers": [
+              {
+                "about_text": null,
+                "action": "open",
+                "command": {
+                  "open_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000007"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Open",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "stop",
+                "command": {
+                  "stop_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000007"
+                  }
+                },
+                "confirm_text": "Stop following \"Club hill climb\"? Its 6 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Stop following",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "rename",
+                "command": null,
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Rename",
+                "refused_text": null
+              }
+            ],
+            "progress": {
+              "of_weeks": 6,
+              "share": 0.16666666666666666,
+              "text": "Week 1 of 6",
+              "week": 1
+            },
+            "shape": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "state_text": "Followed",
+            "weeks": 6,
+            "weeks_text": "6 weeks"
+          },
+          {
+            "file_name": "Ronde van Vlaanderen 160 km (copy).json",
+            "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
+            "hours_text": "2 h 30 to 10 h 07 a week",
+            "id": "01a29e96-9b40-7000-8000-000000000008",
+            "is_followed": false,
+            "name": "Ronde van Vlaanderen 160 km (copy)",
+            "offers": [
+              {
+                "about_text": null,
+                "action": "open",
+                "command": {
+                  "open_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000008"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Open",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "follow",
+                "command": {
+                  "preview_follow": {
+                    "ends_on_goal": false,
+                    "from_week": null,
+                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "starts": null
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Follow",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "rename",
+                "command": null,
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Rename",
+                "refused_text": null
+              }
+            ],
+            "progress": null,
+            "shape": [
+              0.4623745978715239,
+              0.6714489809206572,
+              0.6935211585013977
+            ],
+            "state_text": "Not followed",
+            "weeks": 17,
+            "weeks_text": "17 weeks"
           }
         ]
       }
     }
   },
   "plan, before the ride": {
-    "revision": 3,
+    "revision": 4,
     "state": {
       "plan": {
-        "active": {
-          "current_week": 2,
-          "current_week_text": "Week 3 of 17",
-          "days_to_goal": 102,
-          "facts_text": "Sat 3 Apr 2027 · in 102 days · Week 3 of 17",
-          "goal": {
-            "date": "2027-04-03",
-            "name": "We Ride Flanders 160 km",
-            "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
+        "goals": [
+          {
+            "days_to_goal": 40,
+            "days_to_goal_text": "in 40 days",
+            "goal_date": "2027-01-31",
+            "goal_date_text": "Sun 31 Jan 2027",
+            "name": "Club hill climb",
+            "open": {
+              "about_text": null,
+              "action": "open",
+              "command": {
+                "open_plan": {
+                  "id": "01a29e96-9b40-7000-8000-000000000007"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Open",
+              "refused_text": null
+            },
+            "plan": "01a29e96-9b40-7000-8000-000000000007",
+            "week_text": "Week 1 of 6"
           },
-          "goal_text": "Sat 3 Apr 2027 · in 102 days",
-          "highest_load": 482.3646393306551,
-          "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-          "name": "Ronde van Vlaanderen 160 km",
-          "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
-          "notes_start_text": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.",
-          "phases": [
-            {
-              "dates_text": "7 Dec to 3 Jan",
-              "end_date": "2027-01-03",
-              "first_week": 0,
-              "last_week": 3,
-              "name": "Restart",
-              "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
-              "phase": {
-                "end": "2027-01-03",
-                "name": "Restart",
-                "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
-                "start": "2026-12-07"
-              },
-              "start_date": "2026-12-07"
-            },
-            {
-              "dates_text": "4 Jan to 31 Jan",
-              "end_date": "2027-01-31",
-              "first_week": 4,
-              "last_week": 7,
-              "name": "Base",
-              "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
-              "phase": {
-                "end": "2027-01-31",
-                "name": "Base",
-                "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
-                "start": "2027-01-04"
-              },
-              "start_date": "2027-01-04"
-            },
-            {
-              "dates_text": "1 Feb to 28 Feb",
-              "end_date": "2027-02-28",
-              "first_week": 8,
-              "last_week": 11,
-              "name": "Build",
-              "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
-              "phase": {
-                "end": "2027-02-28",
-                "name": "Build",
-                "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
-                "start": "2027-02-01"
-              },
-              "start_date": "2027-02-01"
-            }
-          ],
-          "week_text": "Week 3 of 17",
-          "weeks": [
-            {
-              "facts_text": "7 Dec · load 182 planned · 182 done",
-              "label": "7 Dec",
-              "monday": "2026-12-07",
-              "monday_date": "2026-12-07",
-              "monday_text": "7 Dec",
-              "open": {
-                "about_text": null,
-                "action": "open",
-                "command": {
-                  "open_plan_week": {
-                    "date": "2026-12-07"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Open",
-                "refused_text": null
-              },
-              "totals": {
-                "detail_texts": [
-                  "Load 182",
-                  "120 km"
-                ],
-                "done_distance_m": 120056.03491431038,
-                "done_distance_text": "120 km",
-                "done_load": 182.08799483705525,
-                "done_load_text": "182",
-                "done_time": {
-                  "s": 14700.0,
-                  "text": "4 h 05"
-                },
-                "headline_text": "4 h 05",
-                "planned_load": 181.52735254458094,
-                "planned_load_text": "182",
-                "planned_time": {
-                  "s": 14700.0,
-                  "text": "4 h 05"
+          {
+            "days_to_goal": 102,
+            "days_to_goal_text": "in 102 days",
+            "goal_date": "2027-04-03",
+            "goal_date_text": "Sat 3 Apr 2027",
+            "name": "We Ride Flanders 160 km",
+            "open": {
+              "about_text": null,
+              "action": "open",
+              "command": {
+                "open_plan": {
+                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                 }
-              }
-            },
-            {
-              "facts_text": "14 Dec · load 324 planned · 290 done",
-              "label": "14 Dec",
-              "monday": "2026-12-14",
-              "monday_date": "2026-12-14",
-              "monday_text": "14 Dec",
-              "open": {
-                "about_text": null,
-                "action": "open",
-                "command": {
-                  "open_plan_week": {
-                    "date": "2026-12-14"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Open",
-                "refused_text": null
               },
-              "totals": {
-                "detail_texts": [
-                  "Load 290",
-                  "173 km"
-                ],
-                "done_distance_m": 172926.9949901792,
-                "done_distance_text": "173 km",
-                "done_load": 290.16131202273283,
-                "done_load_text": "290",
-                "done_time": {
-                  "s": 21000.0,
-                  "text": "5 h 50"
-                },
-                "headline_text": "5 h 50",
-                "planned_load": 323.8832455107287,
-                "planned_load_text": "324",
-                "planned_time": {
-                  "s": 25500.0,
-                  "text": "7 h 05"
-                }
-              }
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Open",
+              "refused_text": null
             },
-            {
-              "facts_text": "21 Dec · load 335 planned",
-              "label": "21 Dec",
-              "monday": "2026-12-21",
-              "monday_date": "2026-12-21",
-              "monday_text": "21 Dec",
-              "open": {
-                "about_text": null,
-                "action": "open",
-                "command": {
-                  "open_plan_week": {
-                    "date": "2026-12-21"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Open",
-                "refused_text": null
-              },
-              "totals": {
-                "detail_texts": [
-                  "planned"
-                ],
-                "done_distance_m": 0.0,
-                "done_distance_text": "0 m",
-                "done_load": 0.0,
-                "done_load_text": "0",
-                "done_time": {
-                  "s": 0.0,
-                  "text": "0 s"
-                },
-                "headline_text": "7 h 20",
-                "planned_load": 334.5300834887048,
-                "planned_load_text": "335",
-                "planned_time": {
-                  "s": 26400.0,
-                  "text": "7 h 20"
-                }
-              }
-            }
-          ]
-        },
+            "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "week_text": "Week 3 of 17"
+          }
+        ],
         "plans": [
           {
             "file_name": "Ronde van Vlaanderen 160 km.json",
-            "goal": {
-              "date": "2027-04-03",
-              "name": "We Ride Flanders 160 km",
-              "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
-            },
-            "goal_text": "Sat 3 Apr 2027 · in 102 days",
+            "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
+            "hours_text": "2 h 30 to 10 h 07 a week",
             "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-            "is_archived": false,
+            "is_followed": true,
             "name": "Ronde van Vlaanderen 160 km",
             "offers": [
               {
                 "about_text": null,
-                "action": "export",
+                "action": "open",
                 "command": {
-                  "export_plan": {
+                  "open_plan": {
                     "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Export",
-                "refused_text": null
-              },
-              {
-                "about_text": "Its sessions stay in the calendar.",
-                "action": "put_aside",
-                "command": {
-                  "archive_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-                    "is_archived": true
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put aside",
+                "label": "Open",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "stop",
                 "command": {
-                  "delete_plan": {
+                  "stop_plan": {
                     "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
-                "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions still to do go with it. What was ridden or left out stays in the calendar.",
+                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 sessions that were not ridden leave the calendar. What was ridden stays.",
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Stop following",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "rename",
+                "command": null,
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Rename",
                 "refused_text": null
               }
-            ]
+            ],
+            "progress": {
+              "of_weeks": 17,
+              "share": 0.17647058823529413,
+              "text": "Week 3 of 17",
+              "week": 3
+            },
+            "shape": [
+              0.4623745978715239,
+              0.6714489809206572,
+              0.6935211585013977
+            ],
+            "state_text": "Followed",
+            "weeks": 17,
+            "weeks_text": "17 weeks"
+          },
+          {
+            "file_name": "Club hill climb.json",
+            "goal_text": "Club hill climb · Sun 31 Jan 2027 · in 40 days",
+            "hours_text": "30 min a week",
+            "id": "01a29e96-9b40-7000-8000-000000000007",
+            "is_followed": true,
+            "name": "Club hill climb",
+            "offers": [
+              {
+                "about_text": null,
+                "action": "open",
+                "command": {
+                  "open_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000007"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Open",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "stop",
+                "command": {
+                  "stop_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000007"
+                  }
+                },
+                "confirm_text": "Stop following \"Club hill climb\"? Its 6 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Stop following",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "rename",
+                "command": null,
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Rename",
+                "refused_text": null
+              }
+            ],
+            "progress": {
+              "of_weeks": 6,
+              "share": 0.16666666666666666,
+              "text": "Week 1 of 6",
+              "week": 1
+            },
+            "shape": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "state_text": "Followed",
+            "weeks": 6,
+            "weeks_text": "6 weeks"
+          },
+          {
+            "file_name": "Ronde van Vlaanderen 160 km (copy).json",
+            "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
+            "hours_text": "2 h 30 to 10 h 07 a week",
+            "id": "01a29e96-9b40-7000-8000-000000000008",
+            "is_followed": false,
+            "name": "Ronde van Vlaanderen 160 km (copy)",
+            "offers": [
+              {
+                "about_text": null,
+                "action": "open",
+                "command": {
+                  "open_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000008"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Open",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "follow",
+                "command": {
+                  "preview_follow": {
+                    "ends_on_goal": false,
+                    "from_week": null,
+                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "starts": null
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Follow",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "rename",
+                "command": null,
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Rename",
+                "refused_text": null
+              }
+            ],
+            "progress": null,
+            "shape": [
+              0.4623745978715239,
+              0.6714489809206572,
+              0.6935211585013977
+            ],
+            "state_text": "Not followed",
+            "weeks": 17,
+            "weeks_text": "17 weeks"
           }
         ]
       }
@@ -12481,539 +13949,249 @@
     "revision": 1,
     "state": {
       "plan": {
-        "active": null,
+        "goals": [],
         "plans": []
       }
     }
   },
   "plan, in the ride": {
-    "revision": 3,
+    "revision": 4,
     "state": {
       "plan": {
-        "active": {
-          "current_week": 2,
-          "current_week_text": "Week 3 of 17",
-          "days_to_goal": 102,
-          "facts_text": "Sat 3 Apr 2027 · in 102 days · Week 3 of 17",
-          "goal": {
-            "date": "2027-04-03",
-            "name": "We Ride Flanders 160 km",
-            "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
+        "goals": [
+          {
+            "days_to_goal": 40,
+            "days_to_goal_text": "in 40 days",
+            "goal_date": "2027-01-31",
+            "goal_date_text": "Sun 31 Jan 2027",
+            "name": "Club hill climb",
+            "open": {
+              "about_text": null,
+              "action": "open",
+              "command": {
+                "open_plan": {
+                  "id": "01a29e96-9b40-7000-8000-000000000007"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Open",
+              "refused_text": null
+            },
+            "plan": "01a29e96-9b40-7000-8000-000000000007",
+            "week_text": "Week 1 of 6"
           },
-          "goal_text": "Sat 3 Apr 2027 · in 102 days",
-          "highest_load": 482.3646393306551,
-          "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-          "name": "Ronde van Vlaanderen 160 km",
-          "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
-          "notes_start_text": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.",
-          "phases": [
-            {
-              "dates_text": "7 Dec to 3 Jan",
-              "end_date": "2027-01-03",
-              "first_week": 0,
-              "last_week": 3,
-              "name": "Restart",
-              "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
-              "phase": {
-                "end": "2027-01-03",
-                "name": "Restart",
-                "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
-                "start": "2026-12-07"
-              },
-              "start_date": "2026-12-07"
-            },
-            {
-              "dates_text": "4 Jan to 31 Jan",
-              "end_date": "2027-01-31",
-              "first_week": 4,
-              "last_week": 7,
-              "name": "Base",
-              "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
-              "phase": {
-                "end": "2027-01-31",
-                "name": "Base",
-                "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15.",
-                "start": "2027-01-04"
-              },
-              "start_date": "2027-01-04"
-            },
-            {
-              "dates_text": "1 Feb to 28 Feb",
-              "end_date": "2027-02-28",
-              "first_week": 8,
-              "last_week": 11,
-              "name": "Build",
-              "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
-              "phase": {
-                "end": "2027-02-28",
-                "name": "Build",
-                "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end.",
-                "start": "2027-02-01"
-              },
-              "start_date": "2027-02-01"
-            }
-          ],
-          "week_text": "Week 3 of 17",
-          "weeks": [
-            {
-              "facts_text": "7 Dec · load 182 planned · 182 done",
-              "label": "7 Dec",
-              "monday": "2026-12-07",
-              "monday_date": "2026-12-07",
-              "monday_text": "7 Dec",
-              "open": {
-                "about_text": null,
-                "action": "open",
-                "command": {
-                  "open_plan_week": {
-                    "date": "2026-12-07"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Open",
-                "refused_text": null
-              },
-              "totals": {
-                "detail_texts": [
-                  "Load 182",
-                  "120 km"
-                ],
-                "done_distance_m": 120056.03491431038,
-                "done_distance_text": "120 km",
-                "done_load": 182.08799483705525,
-                "done_load_text": "182",
-                "done_time": {
-                  "s": 14700.0,
-                  "text": "4 h 05"
-                },
-                "headline_text": "4 h 05",
-                "planned_load": 181.52735254458094,
-                "planned_load_text": "182",
-                "planned_time": {
-                  "s": 14700.0,
-                  "text": "4 h 05"
+          {
+            "days_to_goal": 102,
+            "days_to_goal_text": "in 102 days",
+            "goal_date": "2027-04-03",
+            "goal_date_text": "Sat 3 Apr 2027",
+            "name": "We Ride Flanders 160 km",
+            "open": {
+              "about_text": null,
+              "action": "open",
+              "command": {
+                "open_plan": {
+                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                 }
-              }
-            },
-            {
-              "facts_text": "14 Dec · load 324 planned · 290 done",
-              "label": "14 Dec",
-              "monday": "2026-12-14",
-              "monday_date": "2026-12-14",
-              "monday_text": "14 Dec",
-              "open": {
-                "about_text": null,
-                "action": "open",
-                "command": {
-                  "open_plan_week": {
-                    "date": "2026-12-14"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Open",
-                "refused_text": null
               },
-              "totals": {
-                "detail_texts": [
-                  "Load 290",
-                  "173 km"
-                ],
-                "done_distance_m": 172926.9949901792,
-                "done_distance_text": "173 km",
-                "done_load": 290.16131202273283,
-                "done_load_text": "290",
-                "done_time": {
-                  "s": 21000.0,
-                  "text": "5 h 50"
-                },
-                "headline_text": "5 h 50",
-                "planned_load": 323.8832455107287,
-                "planned_load_text": "324",
-                "planned_time": {
-                  "s": 25500.0,
-                  "text": "7 h 05"
-                }
-              }
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Open",
+              "refused_text": null
             },
-            {
-              "facts_text": "21 Dec · load 335 planned",
-              "label": "21 Dec",
-              "monday": "2026-12-21",
-              "monday_date": "2026-12-21",
-              "monday_text": "21 Dec",
-              "open": {
-                "about_text": null,
-                "action": "open",
-                "command": {
-                  "open_plan_week": {
-                    "date": "2026-12-21"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Open",
-                "refused_text": null
-              },
-              "totals": {
-                "detail_texts": [
-                  "planned"
-                ],
-                "done_distance_m": 0.0,
-                "done_distance_text": "0 m",
-                "done_load": 0.0,
-                "done_load_text": "0",
-                "done_time": {
-                  "s": 0.0,
-                  "text": "0 s"
-                },
-                "headline_text": "7 h 20",
-                "planned_load": 334.5300834887048,
-                "planned_load_text": "335",
-                "planned_time": {
-                  "s": 26400.0,
-                  "text": "7 h 20"
-                }
-              }
-            }
-          ]
-        },
+            "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "week_text": "Week 3 of 17"
+          }
+        ],
         "plans": [
           {
             "file_name": "Ronde van Vlaanderen 160 km.json",
-            "goal": {
-              "date": "2027-04-03",
-              "name": "We Ride Flanders 160 km",
-              "notes": "About 1,800 m of climbing. Finish comfortably and not empty."
-            },
-            "goal_text": "Sat 3 Apr 2027 · in 102 days",
+            "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
+            "hours_text": "2 h 30 to 10 h 07 a week",
             "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-            "is_archived": false,
+            "is_followed": true,
             "name": "Ronde van Vlaanderen 160 km",
             "offers": [
               {
                 "about_text": null,
-                "action": "export",
+                "action": "open",
                 "command": {
-                  "export_plan": {
+                  "open_plan": {
                     "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Export",
-                "refused_text": null
-              },
-              {
-                "about_text": "Its sessions stay in the calendar.",
-                "action": "put_aside",
-                "command": {
-                  "archive_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-                    "is_archived": true
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put aside",
+                "label": "Open",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "stop",
                 "command": {
-                  "delete_plan": {
+                  "stop_plan": {
                     "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
-                "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions still to do go with it. What was ridden or left out stays in the calendar.",
+                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 sessions that were not ridden leave the calendar. What was ridden stays.",
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Stop following",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "rename",
+                "command": null,
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Rename",
                 "refused_text": null
               }
-            ]
+            ],
+            "progress": {
+              "of_weeks": 17,
+              "share": 0.17647058823529413,
+              "text": "Week 3 of 17",
+              "week": 3
+            },
+            "shape": [
+              0.4623745978715239,
+              0.6714489809206572,
+              0.6935211585013977
+            ],
+            "state_text": "Followed",
+            "weeks": 17,
+            "weeks_text": "17 weeks"
+          },
+          {
+            "file_name": "Club hill climb.json",
+            "goal_text": "Club hill climb · Sun 31 Jan 2027 · in 40 days",
+            "hours_text": "30 min a week",
+            "id": "01a29e96-9b40-7000-8000-000000000007",
+            "is_followed": true,
+            "name": "Club hill climb",
+            "offers": [
+              {
+                "about_text": null,
+                "action": "open",
+                "command": {
+                  "open_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000007"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Open",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "stop",
+                "command": {
+                  "stop_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000007"
+                  }
+                },
+                "confirm_text": "Stop following \"Club hill climb\"? Its 6 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Stop following",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "rename",
+                "command": null,
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Rename",
+                "refused_text": null
+              }
+            ],
+            "progress": {
+              "of_weeks": 6,
+              "share": 0.16666666666666666,
+              "text": "Week 1 of 6",
+              "week": 1
+            },
+            "shape": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "state_text": "Followed",
+            "weeks": 6,
+            "weeks_text": "6 weeks"
+          },
+          {
+            "file_name": "Ronde van Vlaanderen 160 km (copy).json",
+            "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
+            "hours_text": "2 h 30 to 10 h 07 a week",
+            "id": "01a29e96-9b40-7000-8000-000000000008",
+            "is_followed": false,
+            "name": "Ronde van Vlaanderen 160 km (copy)",
+            "offers": [
+              {
+                "about_text": null,
+                "action": "open",
+                "command": {
+                  "open_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000008"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Open",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "follow",
+                "command": {
+                  "preview_follow": {
+                    "ends_on_goal": false,
+                    "from_week": null,
+                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "starts": null
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Follow",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "rename",
+                "command": null,
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Rename",
+                "refused_text": null
+              }
+            ],
+            "progress": null,
+            "shape": [
+              0.4623745978715239,
+              0.6714489809206572,
+              0.6935211585013977
+            ],
+            "state_text": "Not followed",
+            "weeks": 17,
+            "weeks_text": "17 weeks"
           }
         ]
-      }
-    }
-  },
-  "plan_week, after the ride": {
-    "revision": 1,
-    "state": {
-      "plan_week": {
-        "week": null
-      }
-    }
-  },
-  "plan_week, before the ride": {
-    "revision": 1,
-    "state": {
-      "plan_week": {
-        "week": null
-      }
-    }
-  },
-  "plan_week, empty": {
-    "revision": 1,
-    "state": {
-      "plan_week": {
-        "week": null
-      }
-    }
-  },
-  "plan_week, in the ride": {
-    "revision": 1,
-    "state": {
-      "plan_week": {
-        "week": null
-      }
-    }
-  },
-  "plan_week, open": {
-    "revision": 2,
-    "state": {
-      "plan_week": {
-        "week": {
-          "days": [
-            {
-              "cards": [],
-              "date": "2026-12-21",
-              "date_text": "21",
-              "empty_text": "Rest",
-              "is_in_month": true,
-              "is_past": true,
-              "is_today": false,
-              "label": "21"
-            },
-            {
-              "cards": [
-                {
-                  "actions": [
-                    "open_ride"
-                  ],
-                  "blocks": [
-                    {
-                      "has_height": true,
-                      "is_free": false,
-                      "left": 0.0,
-                      "left_height": 0.50476193,
-                      "right": 0.08571429,
-                      "right_height": 0.50476193,
-                      "zone": 1
-                    },
-                    {
-                      "has_height": true,
-                      "is_free": false,
-                      "left": 0.08571429,
-                      "left_height": 0.5271429,
-                      "right": 0.17142858,
-                      "right_height": 0.5271429,
-                      "zone": 1
-                    },
-                    {
-                      "has_height": true,
-                      "is_free": false,
-                      "left": 0.17142858,
-                      "left_height": 0.54285717,
-                      "right": 0.25714287,
-                      "right_height": 0.54285717,
-                      "zone": 1
-                    }
-                  ],
-                  "description": "3 × 10 min at 183–193 W with 5 min easy between",
-                  "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 7 · Done",
-                  "is_imported": false,
-                  "load_label": "Load 7",
-                  "moved_from": null,
-                  "moved_from_date": null,
-                  "moved_from_text": null,
-                  "notes": "",
-                  "numbers": {
-                    "average_heart_rate": 120.35857142857142,
-                    "average_heart_rate_text": "120 bpm",
-                    "distance_m": 5256.636751556909,
-                    "distance_text": "5.3 km",
-                    "duration": {
-                      "s": 701.0,
-                      "text": "11 min 41 s"
-                    },
-                    "load": 7.098389553073736,
-                    "load_text": "7",
-                    "no_ftp_text": null,
-                    "normalized_power_text": "127 W",
-                    "normalized_power_w": 126.882416064525
-                  },
-                  "offers": [
-                    {
-                      "about_text": null,
-                      "action": "open",
-                      "command": {
-                        "open_ride": {
-                          "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
-                        }
-                      },
-                      "confirm_text": null,
-                      "is_advised": false,
-                      "is_chosen": false,
-                      "label": "Open",
-                      "refused_text": null
-                    }
-                  ],
-                  "planned": {
-                    "average_heart_rate": null,
-                    "average_heart_rate_text": null,
-                    "distance_m": null,
-                    "distance_text": null,
-                    "duration": {
-                      "s": 3900.0,
-                      "text": "1 h 05"
-                    },
-                    "load": 64.33225153560105,
-                    "load_text": "64",
-                    "no_ftp_text": null,
-                    "normalized_power_text": null,
-                    "normalized_power_w": null
-                  },
-                  "ride": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
-                  "session": "01a29e96-9b40-73ec-a085-c212cf214431",
-                  "status": "done",
-                  "status_text": "Done",
-                  "title": "Sweet spot 3 × 10"
-                },
-                {
-                  "actions": [
-                    "open_ride"
-                  ],
-                  "blocks": [
-                    {
-                      "has_height": true,
-                      "is_free": false,
-                      "left": 0.0,
-                      "left_height": 0.46333334,
-                      "right": 0.57142854,
-                      "right_height": 0.46333334,
-                      "zone": 1
-                    },
-                    {
-                      "has_height": true,
-                      "is_free": false,
-                      "left": 0.57142854,
-                      "left_height": 0.51714283,
-                      "right": 0.68571424,
-                      "right_height": 0.51714283,
-                      "zone": 1
-                    },
-                    {
-                      "has_height": true,
-                      "is_free": false,
-                      "left": 0.68571424,
-                      "left_height": 0.5809524,
-                      "right": 0.8,
-                      "right_height": 0.5809524,
-                      "zone": 2
-                    }
-                  ],
-                  "description": "",
-                  "facts_text": "Tue 22 Dec 2026 · 8 min 45 s · load 4 · Not planned",
-                  "is_imported": false,
-                  "load_label": "Load 4",
-                  "moved_from": null,
-                  "moved_from_date": null,
-                  "moved_from_text": null,
-                  "notes": "",
-                  "numbers": {
-                    "average_heart_rate": 116.38285714285715,
-                    "average_heart_rate_text": "116 bpm",
-                    "distance_m": 3832.438813494989,
-                    "distance_text": "3.8 km",
-                    "duration": {
-                      "s": 525.0,
-                      "text": "8 min 45 s"
-                    },
-                    "load": 4.191320152683725,
-                    "load_text": "4",
-                    "no_ftp_text": null,
-                    "normalized_power_text": "113 W",
-                    "normalized_power_w": 112.58131346593709
-                  },
-                  "offers": [
-                    {
-                      "about_text": null,
-                      "action": "open",
-                      "command": {
-                        "open_ride": {
-                          "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
-                        }
-                      },
-                      "confirm_text": null,
-                      "is_advised": false,
-                      "is_chosen": false,
-                      "label": "Open",
-                      "refused_text": null
-                    }
-                  ],
-                  "planned": null,
-                  "ride": "01a29ea1-65f2-7909-a66c-54b8df7e34ef",
-                  "session": null,
-                  "status": "unplanned",
-                  "status_text": "Not planned",
-                  "title": "Ramp test"
-                }
-              ],
-              "date": "2026-12-22",
-              "date_text": "22",
-              "empty_text": null,
-              "is_in_month": true,
-              "is_past": false,
-              "is_today": true,
-              "label": "22"
-            },
-            {
-              "cards": [],
-              "date": "2026-12-23",
-              "date_text": "23",
-              "empty_text": "Rest",
-              "is_in_month": true,
-              "is_past": false,
-              "is_today": false,
-              "label": "23"
-            }
-          ],
-          "head_text": "This week · Restart: Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
-          "monday_date": "2026-12-21",
-          "phase_name": "Restart",
-          "phase_notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
-          "place_text": "Week 3 of 17",
-          "title_text": "This week",
-          "totals": {
-            "detail_texts": [
-              "Load 11",
-              "of 6 h 25 planned"
-            ],
-            "done_distance_m": 9089.075565051899,
-            "done_distance_text": "9.1 km",
-            "done_load": 11.289709705757462,
-            "done_load_text": "11",
-            "done_time": {
-              "s": 1226.0,
-              "text": "20 min 26 s"
-            },
-            "headline_text": "20 min 26 s",
-            "planned_load": 303.47058490940833,
-            "planned_load_text": "303",
-            "planned_time": {
-              "s": 23100.0,
-              "text": "6 h 25"
-            }
-          }
-        }
       }
     }
   },
@@ -13294,7 +14472,7 @@
         },
         "ride_offers": [
           {
-            "about_text": "Next session · Wed 23 Dec",
+            "about_text": "Today's session",
             "action": "ride",
             "command": {
               "choose": {
@@ -13306,7 +14484,7 @@
             "confirm_text": null,
             "is_advised": true,
             "is_chosen": false,
-            "label": "Endurance · 1 h 15",
+            "label": "Core and balance · 30 min",
             "refused_text": null
           },
           {
@@ -13948,7 +15126,7 @@
         },
         "ride_offers": [
           {
-            "about_text": "Next session · Wed 23 Dec",
+            "about_text": "Today's session",
             "action": "ride",
             "command": {
               "choose": {
@@ -13960,7 +15138,7 @@
             "confirm_text": null,
             "is_advised": true,
             "is_chosen": false,
-            "label": "Endurance · 1 h 15",
+            "label": "Core and balance · 30 min",
             "refused_text": null
           },
           {
@@ -14498,7 +15676,7 @@
     }
   },
   "preparation, in a world": {
-    "revision": 18,
+    "revision": 19,
     "state": {
       "preparation": {
         "can_start": true,
@@ -14656,19 +15834,19 @@
         },
         "ride_offers": [
           {
-            "about_text": "Next session · Thu 24 Dec",
+            "about_text": "Next session · Wed 23 Dec",
             "action": "ride",
             "command": {
               "choose": {
                 "ride": {
-                  "session": "01a29e96-9b40-7588-862e-00d7e1e75655"
+                  "session": "01a29e96-9b40-7000-8000-000000000003"
                 }
               }
             },
             "confirm_text": null,
             "is_advised": true,
             "is_chosen": false,
-            "label": "Endurance · 20 min",
+            "label": "Endurance · 1 h 15",
             "refused_text": null
           },
           {
@@ -15082,7 +16260,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -15127,6 +16304,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [],
             "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
@@ -15189,7 +16367,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29ea8-d738-75c0-a417-d228e0034398",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -15200,9 +16377,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958240000,
+            "made_at_unix_ms": 1797958238000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958240000,
+            "made_unix_ms": 1797958238000,
             "offers": [
               {
                 "about_text": null,
@@ -15234,6 +16411,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [
               {
                 "high": 59,
@@ -15284,9 +16462,9 @@
               "FTP 210 → 215 W"
             ],
             "closed_because": "replaced by a newer proposal",
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958238000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958238000,
             "evidence": [],
             "examples": [
               {
@@ -15316,7 +16494,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -15331,6 +16508,7 @@
             "made_text": "Tue 22 Dec, 17:30",
             "made_unix_ms": 1797957000000,
             "offers": [],
+            "plans": [],
             "power_zones_after": [
               {
                 "high": 119,
@@ -15402,7 +16580,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -15447,6 +16624,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [],
             "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
@@ -15505,7 +16683,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -15550,6 +16727,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [
               {
                 "high": 119,
@@ -15622,7 +16800,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -15667,6 +16844,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [],
             "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
@@ -15725,7 +16903,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -15770,6 +16947,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [
               {
                 "high": 119,
@@ -15842,7 +17020,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -15887,6 +17064,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [],
             "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
@@ -15925,25 +17103,24 @@
               {
                 "because_text": "Replaced by a newer proposal",
                 "line": {
-                  "date": "2026-12-24",
-                  "date_text": "Thu 24 Dec",
-                  "day": "Thu 24 Dec",
+                  "date": "2026-12-23",
+                  "date_text": "Wed 23 Dec",
+                  "day": "Wed 23 Dec",
                   "fields": [
                     {
                       "after": "Tue 29 Dec",
-                      "before": "Thu 24 Dec",
+                      "before": "Wed 23 Dec",
                       "name": "Day",
-                      "text": "Day: Thu 24 Dec → Tue 29 Dec"
+                      "text": "Day: Wed 23 Dec → Tue 29 Dec"
                     }
                   ],
-                  "text": "Endurance moves to Tue 29 Dec",
+                  "text": "Core and balance moves to Tue 29 Dec",
                   "workout": null
                 },
                 "place": 0
               }
             ],
             "id": "01a29e96-9b40-7000-8000-000000000001",
-            "is_about_plan": true,
             "lines": [
               {
                 "date": "2026-12-30",
@@ -15967,9 +17144,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958241000,
+            "made_at_unix_ms": 1797958239000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958241000,
+            "made_unix_ms": 1797958239000,
             "offers": [
               {
                 "about_text": null,
@@ -16001,6 +17178,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [],
             "power_zones_after_text": null,
             "reason": "A rest day helps.",
@@ -16026,12 +17204,12 @@
             "can_undo": true,
             "cannot_undo": null,
             "changes": [
-              "Thu 24 Dec: Endurance changes: its steps, its length, its notes, the name of its workout, its description and its tags"
+              "Wed 23 Dec: Core and balance changes: its steps, its length, its notes and the name of its workout"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958241000,
+            "decided_at_unix_ms": 1797958239000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958241000,
+            "decided_unix_ms": 1797958239000,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -16039,18 +17217,17 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29ea8-db20-756a-9c7c-2e5e5c83f3eb",
-            "is_about_plan": true,
             "lines": [
               {
-                "date": "2026-12-24",
-                "date_text": "Thu 24 Dec",
-                "day": "Thu 24 Dec",
+                "date": "2026-12-23",
+                "date_text": "Wed 23 Dec",
+                "day": "Wed 23 Dec",
                 "fields": [
                   {
                     "after": "20 min",
-                    "before": "1 h 15",
+                    "before": "30 min",
                     "name": "Length",
-                    "text": "Length: 1 h 15 → 20 min"
+                    "text": "Length: 30 min → 20 min"
                   },
                   {
                     "after": "Easier than planned.",
@@ -16060,12 +17237,12 @@
                   },
                   {
                     "after": "Tempo",
-                    "before": "Endurance",
+                    "before": null,
                     "name": "Workout",
-                    "text": "Workout: Endurance → Tempo"
+                    "text": "Workout: nothing → Tempo"
                   }
                 ],
-                "text": "Endurance changes: its steps, its length, its notes, the name of its workout, its description and its tags",
+                "text": "Core and balance changes: its steps, its length, its notes and the name of its workout",
                 "workout": {
                   "after": {
                     "blocks": [
@@ -16134,127 +17311,13 @@
                       }
                     ]
                   },
-                  "before": {
-                    "blocks": [
-                      {
-                        "has_height": true,
-                        "is_free": false,
-                        "left": 0.0,
-                        "left_height": 0.5,
-                        "right": 0.13333333,
-                        "right_height": 0.7,
-                        "zone": 2
-                      },
-                      {
-                        "has_height": true,
-                        "is_free": false,
-                        "left": 0.13333333,
-                        "left_height": 0.6595238,
-                        "right": 0.93333334,
-                        "right_height": 0.6595238,
-                        "zone": 2
-                      },
-                      {
-                        "has_height": true,
-                        "is_free": false,
-                        "left": 0.93333334,
-                        "left_height": 0.6,
-                        "right": 1.0,
-                        "right_height": 0.45238096,
-                        "zone": 1
-                      }
-                    ],
-                    "duration": {
-                      "s": 4500.0,
-                      "text": "1 h 15"
-                    },
-                    "facts_text": "1 h 15 · estimated load 52",
-                    "lines": [
-                      {
-                        "cadence": null,
-                        "cue": "Warm-up",
-                        "length": "10 min",
-                        "target": "105 → 147 W"
-                      },
-                      {
-                        "cadence": null,
-                        "cue": "Endurance",
-                        "length": "1 h 00",
-                        "target": "128–149 W"
-                      },
-                      {
-                        "cadence": null,
-                        "cue": "Cool-down",
-                        "length": "5 min",
-                        "target": "126 → 95 W"
-                      }
-                    ],
-                    "load": 52.39283191262981,
-                    "power_zones": [
-                      {
-                        "share": 0.083111115,
-                        "time": {
-                          "s": 374.0,
-                          "text": "6:14"
-                        },
-                        "zone": 1
-                      },
-                      {
-                        "share": 0.9168889,
-                        "time": {
-                          "s": 4126.0,
-                          "text": "1:08:46"
-                        },
-                        "zone": 2
-                      },
-                      {
-                        "share": 0.0,
-                        "time": {
-                          "s": 0.0,
-                          "text": "0:00"
-                        },
-                        "zone": 3
-                      }
-                    ],
-                    "problem": null,
-                    "problem_text": null,
-                    "sentence": "1 h 00 at 128–149 W",
-                    "steps": [
-                      {
-                        "length": {
-                          "s": 600.0,
-                          "text": "10 min"
-                        },
-                        "line": 0,
-                        "name": "Warm-up",
-                        "target_text": "105 → 147 W"
-                      },
-                      {
-                        "length": {
-                          "s": 3600.0,
-                          "text": "1 h 00"
-                        },
-                        "line": 1,
-                        "name": "Endurance",
-                        "target_text": "128–149 W"
-                      },
-                      {
-                        "length": {
-                          "s": 300.0,
-                          "text": "5 min"
-                        },
-                        "line": 2,
-                        "name": "Cool-down",
-                        "target_text": "126 → 95 W"
-                      }
-                    ]
-                  }
+                  "before": null
                 }
               }
             ],
-            "made_at_unix_ms": 1797958241000,
+            "made_at_unix_ms": 1797958239000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958241000,
+            "made_unix_ms": 1797958239000,
             "offers": [
               {
                 "about_text": null,
@@ -16270,6 +17333,9 @@
                 "label": "Undo",
                 "refused_text": null
               }
+            ],
+            "plans": [
+              "01a29e96-9b40-7000-8000-000000000007"
             ],
             "power_zones_after": [],
             "power_zones_after_text": null,
@@ -16294,12 +17360,12 @@
             "can_undo": false,
             "cannot_undo": "What it changed has been changed again since.",
             "changes": [
-              "Wed 23 Dec: Endurance moves to Thu 24 Dec"
+              "Tue 22 Dec: Core and balance moves to Wed 23 Dec"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958241000,
+            "decided_at_unix_ms": 1797958239000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958241000,
+            "decided_unix_ms": 1797958239000,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -16307,27 +17373,26 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29ea8-db20-77bd-8dc2-daa07e4b3936",
-            "is_about_plan": true,
             "lines": [
               {
-                "date": "2026-12-23",
-                "date_text": "Wed 23 Dec",
-                "day": "Wed 23 Dec",
+                "date": "2026-12-22",
+                "date_text": "Tue 22 Dec",
+                "day": "Tue 22 Dec",
                 "fields": [
                   {
-                    "after": "Thu 24 Dec",
-                    "before": "Wed 23 Dec",
+                    "after": "Wed 23 Dec",
+                    "before": "Tue 22 Dec",
                     "name": "Day",
-                    "text": "Day: Wed 23 Dec → Thu 24 Dec"
+                    "text": "Day: Tue 22 Dec → Wed 23 Dec"
                   }
                 ],
-                "text": "Endurance moves to Thu 24 Dec",
+                "text": "Core and balance moves to Wed 23 Dec",
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958241000,
+            "made_at_unix_ms": 1797958239000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958241000,
+            "made_unix_ms": 1797958239000,
             "offers": [
               {
                 "about_text": null,
@@ -16343,6 +17408,9 @@
                 "label": "Undo",
                 "refused_text": "What it changed has been changed again since."
               }
+            ],
+            "plans": [
+              "01a29e96-9b40-7000-8000-000000000007"
             ],
             "power_zones_after": [],
             "power_zones_after_text": null,
@@ -16370,9 +17438,9 @@
               "FTP 210 → 220 W"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958238000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958238000,
             "evidence": [],
             "examples": [
               {
@@ -16402,7 +17470,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29ea8-d738-761a-9e0c-0ce4e43411db",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -16413,10 +17480,11 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958240000,
+            "made_at_unix_ms": 1797958238000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958240000,
+            "made_unix_ms": 1797958238000,
             "offers": [],
+            "plans": [],
             "power_zones_after": [
               {
                 "high": 122,
@@ -16448,9 +17516,9 @@
             "topics": [
               "rider"
             ],
-            "undone_at_unix_ms": 1797958240000,
+            "undone_at_unix_ms": 1797958238000,
             "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958240000,
+            "undone_unix_ms": 1797958238000,
             "warnings": []
           }
         ]
@@ -16488,7 +17556,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -16533,6 +17600,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [],
             "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
@@ -16561,9 +17629,9 @@
               "FTP 210 → 220 W"
             ],
             "closed_because": null,
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958238000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958238000,
             "evidence": [],
             "examples": [
               {
@@ -16593,7 +17661,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29ea8-d738-761a-9e0c-0ce4e43411db",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -16604,10 +17671,11 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958240000,
+            "made_at_unix_ms": 1797958238000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958240000,
+            "made_unix_ms": 1797958238000,
             "offers": [],
+            "plans": [],
             "power_zones_after": [
               {
                 "high": 122,
@@ -16639,9 +17707,9 @@
             "topics": [
               "rider"
             ],
-            "undone_at_unix_ms": 1797958240000,
+            "undone_at_unix_ms": 1797958238000,
             "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958240000,
+            "undone_unix_ms": 1797958238000,
             "warnings": []
           },
           {
@@ -16658,9 +17726,9 @@
               "FTP 210 → 107 W"
             ],
             "closed_because": "replaced by a newer proposal",
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958238000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958238000,
             "evidence": [
               "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W. That is 1.57 W/kg at 68 kg."
             ],
@@ -16692,7 +17760,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29ea8-d738-75c0-a417-d228e0034398",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -16703,10 +17770,11 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958240000,
+            "made_at_unix_ms": 1797958238000,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958240000,
+            "made_unix_ms": 1797958238000,
             "offers": [],
+            "plans": [],
             "power_zones_after": [
               {
                 "high": 59,
@@ -16755,9 +17823,9 @@
               "FTP 210 → 215 W"
             ],
             "closed_because": "replaced by a newer proposal",
-            "decided_at_unix_ms": 1797958240000,
+            "decided_at_unix_ms": 1797958238000,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958240000,
+            "decided_unix_ms": 1797958238000,
             "evidence": [],
             "examples": [
               {
@@ -16787,7 +17855,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -16802,6 +17869,7 @@
             "made_text": "Tue 22 Dec, 17:30",
             "made_unix_ms": 1797957000000,
             "offers": [],
+            "plans": [],
             "power_zones_after": [
               {
                 "high": 119,
@@ -16882,7 +17950,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-771a-888d-d113abd71764",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -16927,6 +17994,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [],
             "power_zones_after_text": null,
             "reason": "Your heart rate was higher than your maximum.",
@@ -16985,7 +18053,6 @@
             "expires_unix_ms": null,
             "fallen": [],
             "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
-            "is_about_plan": false,
             "lines": [
               {
                 "date": null,
@@ -17030,6 +18097,7 @@
                 "refused_text": null
               }
             ],
+            "plans": [],
             "power_zones_after": [
               {
                 "high": 119,

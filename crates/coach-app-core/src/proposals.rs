@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use coach_core::model::settings::COACH_FREEDOM;
 use coach_core::model::{
-    Change, Decision, Draft, EntityLink, Id, LibraryWorkout, Plan, PlannedSession, Profile,
-    ProfileEntry, ProfileField, ProfileValue, Proposal, ProposalStatus, Record, Reversal, Source,
+    Change, Decision, Draft, EntityLink, Id, LibraryWorkout, Plan, PlanDay, PlanSession,
+    PlannedSession, Profile, ProfileEntry, ProfileField, ProfileValue, Proposal, ProposalStatus,
+    Record, Reversal, Source, monday_of,
 };
 use coach_core::units::Watts;
 use coach_store::{Entity, Reader, Writer};
@@ -18,7 +19,7 @@ use crate::app::{App, Core, Rider};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
-use crate::plan_week::is_about_plan;
+use crate::open_plan::refuse_moving_ridden;
 use crate::reply::{Reply, Watch};
 use crate::rider::{ZoneRange, power_zone_ranges};
 use crate::sync;
@@ -104,9 +105,9 @@ pub struct ProposalCard {
     pub status_text: String,
     /// What it is about, each once.
     pub topics: Vec<ProposalTopic>,
-    /// Whether it concerns the plan that is followed: that itself, its sessions or workouts, a
-    /// session put into its time, or another plan.
-    pub is_about_plan: bool,
+    /// The plans it concerns: those it makes, changes or removes, and those whose sessions
+    /// or workouts it does.
+    pub plans: Vec<Id<Plan>>,
     /// What the rider said to it.
     pub answer: String,
     /// Why the app closed it before the rider answered, such as "replaced by a newer
@@ -161,6 +162,8 @@ pub enum AboutKind {
     Session,
     /// A plan.
     Plan,
+    /// A session of a plan.
+    PlanSession,
     /// A workout of the library.
     Workout,
     /// An imported route.
@@ -211,9 +214,15 @@ impl ProposalTopic {
             Change::CreateWorkout(_)
             | Change::ReplaceWorkout { .. }
             | Change::RemoveWorkout { .. } => Self::Library,
-            Change::CreatePlan(_) | Change::ReplacePlan { .. } | Change::RemovePlan { .. } => {
-                Self::Plan
-            }
+            Change::CreatePlan { .. }
+            | Change::ReplacePlan { .. }
+            | Change::RemovePlan { .. }
+            | Change::FollowPlan { .. }
+            | Change::StopPlan { .. }
+            | Change::DuplicatePlan { .. }
+            | Change::AddPlanSession(_)
+            | Change::ChangePlanSession { .. }
+            | Change::RemovePlanSession { .. } => Self::Plan,
         }
     }
 }
@@ -290,15 +299,15 @@ pub(crate) fn card(
     let obstacle = decision
         .as_ref()
         .filter(|d| !d.reversal.is_empty() && d.undone_at.is_none())
-        .map(|d| obstacle(&d.reversal, &draft.changes, reader));
+        .map(|d| obstacle(d, &draft.changes, reader));
     let mut topics: Vec<ProposalTopic> = Vec::new();
     for topic in draft.changes.iter().map(ProposalTopic::of) {
         if !topics.contains(&topic) {
             topics.push(topic);
         }
     }
-    // What cannot be read now is not said to.
-    let is_about_plan = is_about_plan(core, reader, &draft.changes).unwrap_or(false);
+    let created = decision.as_ref().map_or(&[][..], |d| &d.created);
+    let plans = before.plans(&draft.changes, created);
     let offers = match (status, &obstacle) {
         (ProposalStatus::Pending, _) => vec![
             Offer::new(Action::Accept, "Accept", Command::Accept { id: record.id }),
@@ -365,7 +374,7 @@ pub(crate) fn card(
         status: *status,
         status_text: status_text(*status, decision.as_ref()),
         topics,
-        is_about_plan,
+        plans,
         answer: decision
             .as_ref()
             .map(|decision| decision.note.clone())
@@ -398,6 +407,7 @@ fn about(link: EntityLink) -> (AboutKind, String) {
         EntityLink::Plan(id) => (AboutKind::Plan, id.to_string()),
         EntityLink::Workout(id) => (AboutKind::Workout, id.to_string()),
         EntityLink::Course(id) => (AboutKind::Course, id.to_string()),
+        EntityLink::PlanSession(id) => (AboutKind::PlanSession, id.to_string()),
         EntityLink::Proposal(id) => (AboutKind::Proposal, id.to_string()),
         EntityLink::Conversation(id) => (AboutKind::Conversation, id.to_string()),
     }
@@ -467,10 +477,14 @@ fn examples(change: &Change, profile: &Profile, reversal: &[Reversal]) -> Vec<Ta
 
 /// What keeps a proposal that was carried out from being taken back, as the store would
 /// say it when it is tried ([`Writer::undo`]); none if nothing does.
-fn obstacle(reversal: &[Reversal], changes: &[Change], reader: &Reader<'_>) -> Option<String> {
+fn obstacle(decision: &Decision, changes: &[Change], reader: &Reader<'_>) -> Option<String> {
     fn revision<T: Entity>(reader: &Reader<'_>, id: &str) -> Option<u32> {
         let found = reader.find::<T>(id.parse().ok()?).ok()??;
         Some(found.revision)
+    }
+    let reversal = &*decision.reversal;
+    if let Ok(Some(why)) = reader.plan_undo_obstacle(reversal, decision.at) {
+        return Some(format!("{}.", capitalised(why)));
     }
     // Of what was changed several times, how it was left counts.
     let mut seen: Vec<&str> = Vec::new();
@@ -482,6 +496,7 @@ fn obstacle(reversal: &[Reversal], changes: &[Change], reader: &Reader<'_>) -> O
                 let now = match &**kind {
                     ProfileEntry::TABLE => revision::<ProfileEntry>(reader, id),
                     PlannedSession::TABLE => revision::<PlannedSession>(reader, id),
+                    PlanSession::TABLE => revision::<PlanSession>(reader, id),
                     LibraryWorkout::TABLE => revision::<LibraryWorkout>(reader, id),
                     Plan::TABLE => revision::<Plan>(reader, id),
                     _ => return Some(SINCE.to_owned()),
@@ -502,9 +517,12 @@ fn obstacle(reversal: &[Reversal], changes: &[Change], reader: &Reader<'_>) -> O
             return Some(SINCE.to_owned());
         }
     }
-    let is_new_plan = changes
-        .iter()
-        .any(|change| matches!(change, Change::CreatePlan(_)));
+    let is_new_plan = changes.iter().any(|change| {
+        matches!(
+            change,
+            Change::CreatePlan { .. } | Change::DuplicatePlan { .. }
+        )
+    });
     if is_new_plan && has_grown(reversal, reader) {
         return Some("Sessions or workouts have been added to its plan since.".to_owned());
     }
@@ -525,12 +543,23 @@ fn has_grown(reversal: &[Reversal], reader: &Reader<'_>) -> bool {
         Reversal::Thing { kind, id, .. } if kind == Plan::TABLE => id.parse::<Id<Plan>>().ok(),
         _ => None,
     });
-    plans.into_iter().any(|plan| {
+    // A plan that was there before is not one the proposal made.
+    let is_new = |plan: &Id<Plan>| {
+        let id = plan.to_string();
+        reversal.iter().any(
+            |step| matches!(step, Reversal::Thing { id: made, before: None, .. } if *made == id),
+        )
+    };
+    plans.filter(is_new).any(|plan| {
         let sessions = reader.sessions_of(plan).unwrap_or_default();
+        let of_the_plan = reader.plan_sessions_of(plan).unwrap_or_default();
         let workouts = reader.workouts_of(plan).unwrap_or_default();
         sessions
             .iter()
             .any(|session| !made(&session.id.to_string()))
+            || of_the_plan
+                .iter()
+                .any(|session| !made(&session.id.to_string()))
             || workouts
                 .iter()
                 .any(|workout| !made(&workout.id.to_string()))
@@ -543,6 +572,14 @@ fn warnings(changes: &[Change], today: Date) -> Vec<String> {
     let past = |title: &str, date: Date| {
         (date < today).then(|| format!("{title} would be put on {}, which is past.", day(date)))
     };
+    let from_before = |starts: Option<Date>| {
+        let starts = starts.filter(|starts| *starts < monday_of(today))?;
+        Some(format!(
+            "The plan would be followed from {}, which is past: nothing is put on the days \
+             gone by.",
+            day(starts)
+        ))
+    };
     changes
         .iter()
         .filter_map(|change| match change {
@@ -550,16 +587,8 @@ fn warnings(changes: &[Change], today: Date) -> Vec<String> {
                 past(&session.title, session.date)
             }
             Change::MoveSession { to, .. } => past("A session", *to),
-            Change::CreatePlan(plan) => {
-                let sessions = plan.sessions.iter();
-                match sessions.filter(|session| session.date < today).count() {
-                    0 => None,
-                    1 => Some("1 session of the plan is on a day that is past.".to_owned()),
-                    count => Some(format!(
-                        "{count} sessions of the plan are on days that are past."
-                    )),
-                }
-            }
+            Change::CreatePlan { follow, .. } => from_before(follow.and_then(|f| f.starts)),
+            Change::FollowPlan { follow, .. } => from_before(follow.starts),
             _ => None,
         })
         .collect()
@@ -603,16 +632,21 @@ fn made_before(reader: &Reader<'_>, draft: &Draft) -> Result<Option<String>> {
                     )));
                 }
             }
-            Change::CreatePlan(new) => {
+            Change::CreatePlan { plan: new, .. } => {
                 let there = reader.all::<Plan>()?;
                 let is_twin = |known: &Record<Plan>| {
                     let data = &known.data;
-                    (&data.name, &data.goal) == (&new.name, &new.goal)
-                        && !data.is_archived
-                        && !goes(known.id)
+                    (&data.name, &data.goal) == (&new.name, &new.goal) && !goes(known.id)
                 };
                 if there.iter().any(is_twin) {
                     return Ok(Some(format!("The plan {} is there already.", new.name)));
+                }
+            }
+            Change::AddPlanSession(new) => {
+                let there = reader.plan_sessions_of(new.plan)?;
+                if there.iter().any(|known| known.data == *new) {
+                    let title = &new.title;
+                    return Ok(Some(format!("{title} is in the plan there already.")));
                 }
             }
             _ => {}
@@ -622,7 +656,8 @@ fn made_before(reader: &Reader<'_>, draft: &Draft) -> Result<Option<String>> {
 }
 
 /// Whether the coach may make a change without asking, with this much freedom. Figures and
-/// settings are always asked about, and so is whatever deletes something.
+/// settings are always asked about, and so is whatever deletes something, follows a plan
+/// or stops one.
 fn is_free(
     reader: &Reader<'_>,
     change: &Change,
@@ -633,13 +668,22 @@ fn is_free(
         | Change::SetSetting(_)
         | Change::RemoveSession { .. }
         | Change::RemoveWorkout { .. }
-        | Change::RemovePlan { .. } => false,
+        | Change::RemovePlan { .. }
+        | Change::RemovePlanSession { .. }
+        | Change::FollowPlan { .. }
+        | Change::StopPlan { .. }
+        | Change::CreatePlan {
+            follow: Some(_), ..
+        } => false,
         Change::CreateSession(_) | Change::ReplaceSession { .. } | Change::MoveSession { .. } => {
             matches!(freedom, "sessions" | "plan")
         }
-        Change::CreateWorkout(_) | Change::ReplaceWorkout { .. } | Change::CreatePlan(_) => {
-            freedom == "plan"
-        }
+        Change::CreateWorkout(_)
+        | Change::ReplaceWorkout { .. }
+        | Change::CreatePlan { follow: None, .. }
+        | Change::DuplicatePlan { .. }
+        | Change::AddPlanSession(_)
+        | Change::ChangePlanSession { .. } => freedom == "plan",
         Change::ReplacePlan { id, plan, .. } => {
             let takes_goal = plan.goal.is_none()
                 && reader
@@ -658,10 +702,15 @@ enum Subject<'a> {
     Session(Id<PlannedSession>),
     Workout(Id<LibraryWorkout>),
     Plan(Id<Plan>),
+    PlanSession(Id<PlanSession>),
+    /// Whether a plan is followed.
+    Following(Id<Plan>),
+    Copy(Id<Plan>),
     /// The same thing made twice.
     NewSession(Date, &'a str),
     NewWorkout(&'a str),
     NewPlan(&'a str),
+    NewPlanSession(Id<Plan>, u16, PlanDay, &'a str),
 }
 
 /// What a change leaves no room for beside it.
@@ -678,7 +727,15 @@ fn subject(change: &Change) -> Subject<'_> {
         Change::ReplacePlan { id, .. } | Change::RemovePlan { id, .. } => Subject::Plan(*id),
         Change::CreateSession(session) => Subject::NewSession(session.date, &session.title),
         Change::CreateWorkout(workout) => Subject::NewWorkout(&workout.workout.name),
-        Change::CreatePlan(plan) => Subject::NewPlan(&plan.name),
+        Change::CreatePlan { plan, .. } => Subject::NewPlan(&plan.name),
+        Change::FollowPlan { id, .. } | Change::StopPlan { id, .. } => Subject::Following(*id),
+        Change::DuplicatePlan { id, .. } => Subject::Copy(*id),
+        Change::ChangePlanSession { id, .. } | Change::RemovePlanSession { id, .. } => {
+            Subject::PlanSession(*id)
+        }
+        Change::AddPlanSession(session) => {
+            Subject::NewPlanSession(session.plan, session.week, session.day, &session.title)
+        }
     }
 }
 
@@ -740,21 +797,34 @@ fn capitalised(text: &str) -> String {
 /// other: a swap must not become a mere deletion.
 fn hangs_together(fallen: &[&Change], rest: &[&Change]) -> bool {
     use Change::{
-        CreatePlan, CreateSession, CreateWorkout, RemovePlan, RemoveSession, RemoveWorkout,
-        ReplacePlan,
+        AddPlanSession, CreatePlan, CreateSession, CreateWorkout, DuplicatePlan, FollowPlan,
+        RemovePlan, RemovePlanSession, RemoveSession, RemoveWorkout, ReplacePlan, StopPlan,
     };
     let any = |changes: &[&Change], is_it: fn(&Change) -> bool| changes.iter().any(|c| is_it(c));
     let is_of_a_plan = |change: &Change| {
         matches!(
             change,
-            CreatePlan(_) | ReplacePlan { .. } | RemovePlan { .. }
+            CreatePlan { .. }
+                | ReplacePlan { .. }
+                | RemovePlan { .. }
+                | FollowPlan { .. }
+                | StopPlan { .. }
+                | DuplicatePlan { .. }
         )
     };
-    let adds = |change: &Change| matches!(change, CreateSession(_) | CreateWorkout(_));
+    let adds = |change: &Change| {
+        matches!(
+            change,
+            CreateSession(_) | CreateWorkout(_) | AddPlanSession(_)
+        )
+    };
     let deletes = |change: &Change| {
         matches!(
             change,
-            RemoveSession { .. } | RemoveWorkout { .. } | RemovePlan { .. }
+            RemoveSession { .. }
+                | RemoveWorkout { .. }
+                | RemovePlan { .. }
+                | RemovePlanSession { .. }
         )
     };
     any(fallen, is_of_a_plan) || (any(fallen, adds) && any(rest, deletes))
@@ -801,6 +871,17 @@ pub(crate) fn put(
     Ok(made)
 }
 
+/// Refuses a change of a plan's session that would move one that was ridden: as on the
+/// page, it stays where it is.
+fn moves_nothing_ridden(reader: &Reader<'_>, draft: &Draft) -> Result<()> {
+    for change in &draft.changes {
+        if let Change::ChangePlanSession { id, session, .. } = change {
+            refuse_moving_ridden(reader, *id, session.week, session.day)?;
+        }
+    }
+    Ok(())
+}
+
 /// Whether nobody may even suggest it: what leaves the computer.
 fn is_for_the_rider_alone(change: &Change) -> bool {
     matches!(change, Change::SetSetting(setting) if sync::is_of_account(&setting.key))
@@ -818,6 +899,9 @@ impl App {
         self.submit(move |core| {
             core.store.write(|writer| {
                 let draft = writer.get(id)?.data.draft;
+                if let Err(refused) = moves_nothing_ridden(writer, &draft) {
+                    return Ok(Err(refused));
+                }
                 let twin = made_before(writer, &draft);
                 Ok(match twin {
                     Ok(None) => writer.accept(id, "").map(|_| Ok(()))?,
@@ -866,6 +950,8 @@ impl App {
                         .to_owned(),
                 ));
             }
+            core.store
+                .read(|reader| Ok(moves_nothing_ridden(reader, &draft)))??;
             let twin = core
                 .store
                 .read(|reader| Ok(made_before(reader, &draft)))??;

@@ -263,6 +263,11 @@ impl Sync {
     pub(crate) fn is_connected(&self) -> bool {
         lock(&self.client).is_some()
     }
+
+    /// Whether the calendar goes to an account.
+    pub(crate) fn mirrors(&self) -> bool {
+        self.is_connected() && self.wishes().mirrors()
+    }
 }
 
 /// What the platform said, without anything of the request.

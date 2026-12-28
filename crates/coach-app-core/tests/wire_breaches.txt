@@ -55,10 +55,7 @@ NearbyDevice.kind                        1  -> NearbyDevice.kind_text
 NextSession.day                          4  -> NextSession.date_text
 NextTest.day                             4  -> NextTest.date_text
 PastTest.day                             4  -> PastTest.date_text
-Phase.end                                4  -> PhaseSpan.end_date
-Phase.start                              4  -> PhaseSpan.start_date
 PlanWeek.label                           4  -> PlanWeek.monday_text
-PlanWeek.monday                          4  -> PlanWeek.monday_date
 PreparationState.can_start               7  -> PreparationState.start_offer
 PreparationState.failure                 8  -> PreparationState.failure_text
 PreparationState.place                   5  -> PreparationState.chosen_place, RouteChoice.is_chosen

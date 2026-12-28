@@ -2,12 +2,12 @@
 
 use std::collections::HashMap;
 
-use coach_app_core::App;
 use coach_app_core::calendar::{CalendarCard, CardNumbers};
 use coach_app_core::preview::WorkoutPreview;
+use coach_app_core::{App, AppError};
 use coach_core::ftp_test::FtpProtocol;
 use coach_core::model::settings::FTP_TEST;
-use coach_core::model::{Id, LibraryWorkout, Plan, PlannedSession};
+use coach_core::model::{Id, LibraryWorkout, Plan, PlannedSession, Record, Standing};
 use coach_core::workout::Workout;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -152,28 +152,36 @@ pub(super) async fn list_plans(call: Call) -> Result<Done, ToolError> {
     #[serde(deny_unknown_fields)]
     struct None {}
     let None {} = call.arguments()?;
-    let state = call.app.plan().latest();
-    let active = state.active.as_ref().map(|plan| plan.id);
-    let plans: Vec<Value> = state
-        .plans
-        .iter()
+    let plans: Vec<Value> = stored_plans(&call.app)?
+        .into_iter()
         .map(|plan| {
             without_nulls(json!({
                 "id": plan.id,
-                "name": plan.name,
-                "goal": plan.goal,
-                "is_archived": plan.is_archived,
-                "is_active": active == Some(plan.id),
+                "name": plan.data.name,
+                "goal": plan.data.goal,
+                "weeks": plan.data.weeks,
+                "is_followed": is_followed(&plan.data),
             }))
         })
         .collect();
     Ok(json!({"today": call.today(), "plans": plans}).into())
 }
 
+fn stored_plans(app: &App) -> Result<Vec<Record<Plan>>, ToolError> {
+    let plans = app.store().read(|reader| reader.all::<Plan>());
+    Ok(plans.map_err(AppError::from)?)
+}
+
+fn is_followed(plan: &Plan) -> bool {
+    matches!(plan.standing, Standing::Followed { .. })
+}
+
 async fn plan_value(app: &App, id: Id<Plan>) -> Result<Value, ToolError> {
-    let state = app.plan().latest();
-    let card = state.plans.iter().find(|plan| plan.id == id);
     let overview = app.plan_overview(id).await?;
+    let goal = stored_plans(app)?
+        .into_iter()
+        .find(|plan| plan.id == id)
+        .and_then(|plan| plan.data.goal);
     let workouts: Vec<String> = app
         .library()
         .latest()
@@ -188,61 +196,59 @@ async fn plan_value(app: &App, id: Id<Plan>) -> Result<Value, ToolError> {
             )
         })
         .collect();
-    let Some(overview) = overview else {
-        return Ok(without_nulls(json!({
-            "id": id,
-            "name": card.map(|plan| &plan.name),
-            "workouts": workouts,
-            "note": "The plan says nothing about any day.",
-        })));
-    };
     let weeks: Vec<Value> = overview
         .weeks
         .iter()
         .take(MOST_WEEKS)
         .map(|week| {
-            json!({
-                "monday": week.monday,
-                "planned_duration_s": week.totals.planned_time.s,
-                "planned_load": week.totals.planned_load.round(),
-                "done_duration_s": week.totals.done_time.s,
-                "done_load": week.totals.done_load.round(),
-            })
+            without_nulls(json!({
+                "week": week.week,
+                "monday": week.monday_date,
+                "planned_duration_s": week.planned_time.s,
+                "planned_load": week.planned_load.round(),
+                "done_load": week.done_load.round(),
+            }))
         })
         .collect();
     let phases: Vec<Value> = overview
         .phases
         .iter()
-        .map(|span| {
+        .map(|phase| {
             without_nulls(json!({
-                "name": span.phase.name,
-                "start": span.phase.start,
-                "end": span.phase.end,
-                "notes": (!span.phase.notes.is_empty()).then_some(&span.phase.notes),
+                "name": phase.name,
+                "first_week": phase.first_week,
+                "last_week": phase.last_week,
+                "notes": (!phase.notes.is_empty()).then_some(&phase.notes),
             }))
         })
         .collect();
     Ok(without_nulls(json!({
         "id": id,
         "name": overview.name,
-        "goal": overview.goal,
-        "days_to_goal": overview.days_to_goal,
+        "goal": goal,
+        "state": overview.state_text,
         "notes": overview.notes,
         "phases": phases,
-        "current_week": overview.current_week,
+        "current_week": overview.current_week.map(|week| week + 1),
         "weeks_in_all": overview.weeks.len(),
         "weeks": weeks,
         "workouts": workouts,
     })))
 }
 
-/// The plan that is followed, for the resource.
+/// The plans that are followed, for the resource: one as it is, several in a list.
 pub(crate) async fn active_plan(app: &App) -> Result<Value, ToolError> {
-    let active = app.plan().latest().active.as_ref().map(|plan| plan.id);
-    match active {
-        Some(id) => plan_value(app, id).await,
-        None => Ok(json!({"note": "No plan is followed."})),
+    let mut plans = Vec::new();
+    for plan in stored_plans(app)? {
+        if is_followed(&plan.data) {
+            plans.push(plan_value(app, plan.id).await?);
+        }
     }
+    Ok(match plans.len() {
+        0 => json!({"note": "No plan is followed."}),
+        1 => plans.remove(0),
+        _ => json!({"plans": plans}),
+    })
 }
 
 pub(super) async fn get_plan(call: Call) -> Result<Done, ToolError> {

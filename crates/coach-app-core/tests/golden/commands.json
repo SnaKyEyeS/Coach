@@ -41,12 +41,6 @@
       "send": true
     }
   },
-  "archive_plan": {
-    "archive_plan": {
-      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4",
-      "is_archived": true
-    }
-  },
   "carry_on": {
     "carry_on": {
       "directory": "2026-12-22T17-00-00Z",
@@ -100,7 +94,7 @@
       "world_id": "round_hill"
     }
   },
-  "close_plan_week": "close_plan_week",
+  "close_plan": "close_plan",
   "close_ride": "close_ride",
   "close_route_map": "close_route_map",
   "close_routes": "close_routes",
@@ -169,6 +163,12 @@
       "id": 1
     }
   },
+  "duplicate_plan": {
+    "duplicate_plan": {
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4",
+      "name": null
+    }
+  },
   "edit_log_entry": {
     "edit_log_entry": {
       "id": "01a29eb2-1280-7e33-8659-3673124fc84e",
@@ -206,6 +206,13 @@
     "fitness_between": {
       "first": "2026-12-01",
       "last": "2026-12-31"
+    }
+  },
+  "follow_plan": {
+    "follow_plan": {
+      "from_week": 1,
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4",
+      "starts": "2026-12-01"
     }
   },
   "forget_device": {
@@ -248,6 +255,13 @@
     }
   },
   "measure_data": "measure_data",
+  "move_plan_session": {
+    "move_plan_session": {
+      "id": "01a29e96-9b40-7000-8000-000000000001",
+      "week": 3,
+      "weekday": "saturday"
+    }
+  },
   "move_race_attack": {
     "move_race_attack": {
       "at_m": 12400.0,
@@ -272,9 +286,14 @@
       "ride_id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
     }
   },
+  "open_plan": {
+    "open_plan": {
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
+    }
+  },
   "open_plan_week": {
     "open_plan_week": {
-      "date": "2026-12-31"
+      "week": 15
     }
   },
   "open_ride": {
@@ -315,11 +334,6 @@
       }
     }
   },
-  "plan_overview": {
-    "plan_overview": {
-      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
-    }
-  },
   "planned_session": {
     "planned_session": {
       "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"
@@ -328,6 +342,14 @@
   "prepare_strava_post": {
     "prepare_strava_post": {
       "ride_id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
+  "preview_follow": {
+    "preview_follow": {
+      "ends_on_goal": false,
+      "from_week": 5,
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4",
+      "starts": "2026-12-01"
     }
   },
   "propose_as_coach": {
@@ -368,6 +390,11 @@
       "id": "01a29eb2-1280-773f-b36b-d504716f069b"
     }
   },
+  "remove_plan_session": {
+    "remove_plan_session": {
+      "id": "01a29e96-9b40-7000-8000-000000000001"
+    }
+  },
   "remove_race_attack": {
     "remove_race_attack": {
       "attack_id": "a7"
@@ -376,6 +403,18 @@
   "remove_race_bot": {
     "remove_race_bot": {
       "bot_id": "r1-1"
+    }
+  },
+  "rename_plan": {
+    "rename_plan": {
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4",
+      "name": "Spring"
+    }
+  },
+  "replace_plan_session_workout": {
+    "replace_plan_session_workout": {
+      "id": "01a29e96-9b40-7000-8000-000000000001",
+      "workout": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
     }
   },
   "reset_setting": {
@@ -511,6 +550,11 @@
     }
   },
   "start_ride": "start_ride",
+  "stop_plan": {
+    "stop_plan": {
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
+    }
+  },
   "stop_search": "stop_search",
   "sync_now": "sync_now",
   "undo": {

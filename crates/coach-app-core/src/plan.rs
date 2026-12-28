@@ -1,309 +1,293 @@
-//! The plans, and the one that is followed: its goal, its phases and how its weeks
-//! went.
+//! The plans: a list of them, each with where it stands and what can be done with it, and
+//! the goals of those that are followed. One plan opened is in
+//! [`open_plan`](crate::open_plan), following one in [`follow`](crate::follow).
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
-use coach_core::model::{GoalEvent, Id, Phase, Plan, PlannedSession, Record};
+use coach_core::model::{
+    Id, Plan, PlanSession, Record, SessionStatus, Source, Standing, date_of, week_number,
+};
 use coach_store::Reader;
-use jiff::ToSpan as _;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::app::{App, Core};
-use crate::calendar::{Week, WeekTotals, monday, weeks};
+use crate::app::{App, Core, Rider};
+use crate::calendar::{CardNumbers, session_numbers};
 use crate::command::Command;
 use crate::error::Result;
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
-use crate::view::format::days;
+use crate::view::format::{count, day, day_of_year, length};
+use crate::wire::Span;
 
 /// The plans.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PlanState {
     /// Every plan, in the order they were made.
-    pub plans: Arc<[PlanCard]>,
-    /// The one that is followed.
-    pub active: Option<Arc<PlanOverview>>,
+    pub plans: Arc<[PlanRow]>,
+    /// The goals of the followed plans that are not over, the nearest first.
+    pub goals: Vec<GoalLine>,
 }
 
-/// A plan in a list.
+/// A plan in the list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PlanCard {
+pub struct PlanRow {
     /// Which.
     pub id: Id<Plan>,
     /// Its name.
     pub name: String,
-    /// What it works towards.
-    pub goal: Option<GoalEvent>,
-    /// The day of the goal in words, and how far off it is. None without a goal.
+    /// What it works towards: "Gran Fondo · Sat 3 Apr 2027 · in 101 days". None without a
+    /// goal.
     pub goal_text: Option<String>,
-    /// No longer followed.
-    pub is_archived: bool,
+    /// How many weeks it has.
+    pub weeks: u16,
+    /// That in words: "17 weeks".
+    pub weeks_text: String,
+    /// The time of its weeks, from the least to the most: "2 h 30 to 10 h a week". None if
+    /// no session says how long it is.
+    pub hours_text: Option<String>,
+    /// A bar for each week: its planned load as a share of the highest, 0 to 1.
+    pub shape: Vec<f64>,
+    /// It is on the calendar.
+    pub is_followed: bool,
+    /// Where it stands: "Not followed", "Followed", "Begins Mon 4 Jan", "Finished" or
+    /// "Stopped after week 5".
+    pub state_text: String,
+    /// How far along it is, while it runs.
+    pub progress: Option<PlanProgress>,
     /// What to call its file when it is exported: "RVV 2027.json".
     pub file_name: String,
     /// What can be done with it.
     pub offers: Vec<Offer>,
 }
 
-/// A plan as a whole.
+/// How far along a followed plan is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PlanOverview {
-    /// Which.
-    pub id: Id<Plan>,
-    /// Its name.
-    pub name: String,
-    /// What it works towards.
-    pub goal: Option<GoalEvent>,
-    /// Days until the goal; negative once it is over.
-    pub days_to_goal: Option<i32>,
-    /// The event's day in words, and how far off it is: "Sat 3 Apr 2027 · in 101 days".
-    pub goal_text: Option<String>,
-    /// The day of the goal and which week it is, in a line: "Sat 3 Apr 2027 · in 101 days ·
-    /// Week 3 of 17". Empty without either.
-    pub facts_text: String,
-    /// Its rules and notes.
-    pub notes: String,
-    /// The first line of those, where there is no room for all.
-    pub notes_start_text: String,
-    /// Its phases with their weeks.
-    pub phases: Vec<PhaseSpan>,
-    /// Its weeks.
-    pub weeks: Vec<PlanWeek>,
-    /// The highest load of a week, planned or done: where its bars reach the top.
-    pub highest_load: f64,
-    /// Which of the weeks is now, from 0; none before and after the plan.
-    pub current_week: Option<usize>,
+pub struct PlanProgress {
+    /// The week of the plan it is in, from 1.
+    pub week: u16,
+    /// The weeks it has.
+    pub of_weeks: u16,
+    /// The share of its weeks that have begun, 0 to 1.
+    pub share: f64,
     /// That in words: "Week 3 of 17".
-    pub week_text: Option<String>,
-    /// The same.
-    pub current_week_text: Option<String>,
+    pub text: String,
 }
 
-/// A phase of a plan.
+/// The goal of a followed plan.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PhaseSpan {
-    /// The phase.
-    pub phase: Phase,
-    /// Its name.
+pub struct GoalLine {
+    /// Which plan.
+    pub plan: Id<Plan>,
+    /// The name of the goal.
     pub name: String,
-    /// What it is for.
-    pub notes: String,
-    /// Its first day.
-    pub start_date: Date,
-    /// Its last day.
-    pub end_date: Date,
-    /// Both in words: "21 Dec to 3 Jan".
-    pub dates_text: String,
-    /// The first of its weeks, from 0.
-    pub first_week: usize,
-    /// The last of its weeks. A week belongs to the phase of its Monday.
-    pub last_week: usize,
-}
-
-/// A week of a plan.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PlanWeek {
-    /// Its Monday.
-    pub monday: Date,
-    /// That day in words: "21 Dec".
-    pub label: String,
-    /// The same as `monday`.
-    pub monday_date: Date,
-    /// That day in words: "21 Dec".
-    pub monday_text: String,
-    /// Planned and done. What was done counts every ride of the week.
-    pub totals: WeekTotals,
-    /// It in a line: "21 Dec · load 335 planned · 123 done".
-    pub facts_text: String,
-    /// Shows its days: see [`PlanWeekState`](crate::plan_week::PlanWeekState).
+    /// Its day.
+    pub goal_date: Date,
+    /// That in words: "Sat 3 Apr 2027".
+    pub goal_date_text: String,
+    /// Days until then.
+    pub days_to_goal: i32,
+    /// That in words: "today", "tomorrow", "in 101 days".
+    pub days_to_goal_text: String,
+    /// "Week 3 of 17", while the plan runs.
+    pub week_text: Option<String>,
+    /// Opens the plan.
     pub open: Offer,
 }
 
-/// The first and the last day a plan says anything about.
-fn span(plan: &Plan, sessions: &[Record<PlannedSession>]) -> Option<(Date, Date)> {
-    let days = sessions.iter().map(|session| session.data.date);
-    let phases = plan
-        .phases
-        .iter()
-        .flat_map(|phase| [phase.start, phase.end]);
-    let goal = plan.goal.iter().map(|goal| goal.date);
-    let days: Vec<Date> = days.chain(phases).chain(goal).collect();
-    Some((*days.iter().min()?, *days.iter().max()?))
+/// Where a plan stands today.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stands {
+    NotFollowed,
+    /// After this week of it.
+    Stopped(u16),
+    /// Followed from this Monday, which is to come.
+    Begins(Date),
+    /// In this week of it.
+    Running(u16),
+    /// Followed past its last week.
+    Finished,
 }
 
-fn days_between(from: Date, to: Date) -> i32 {
+impl Stands {
+    pub(crate) fn of(plan: &Plan, today: Date) -> Self {
+        match plan.standing {
+            Standing::NotFollowed => Self::NotFollowed,
+            Standing::Stopped { after_week } => Self::Stopped(after_week),
+            Standing::Followed { starts, from_week } => match week_number(starts, today) {
+                None => Self::Begins(starts),
+                Some(since) => {
+                    let week = from_week.saturating_add(since - 1);
+                    if week > plan.weeks {
+                        Self::Finished
+                    } else {
+                        Self::Running(week)
+                    }
+                }
+            },
+        }
+    }
+
+    pub(crate) fn is_followed(self) -> bool {
+        matches!(self, Self::Begins(_) | Self::Running(_) | Self::Finished)
+    }
+
+    pub(crate) fn text(self) -> String {
+        match self {
+            Self::NotFollowed => "Not followed".to_owned(),
+            Self::Stopped(week) => format!("Stopped after week {week}"),
+            Self::Begins(starts) => format!("Begins {}", day(starts)),
+            Self::Running(_) => "Followed".to_owned(),
+            Self::Finished => "Finished".to_owned(),
+        }
+    }
+
+    pub(crate) fn progress(self, weeks: u16) -> Option<PlanProgress> {
+        let Self::Running(week) = self else {
+            return None;
+        };
+        Some(PlanProgress {
+            week,
+            of_weeks: weeks,
+            share: f64::from(week) / f64::from(weeks),
+            text: format!("Week {week} of {weeks}"),
+        })
+    }
+}
+
+/// The day of a week and a day of a plan on the calendar; none if the plan is not followed
+/// or the week is left out of the following.
+pub(crate) fn date_in(plan: &Plan, session: &PlanSession) -> Option<Date> {
+    match plan.standing {
+        Standing::Followed { starts, from_week } => {
+            date_of(starts, from_week, session.week, session.day)
+        }
+        Standing::NotFollowed | Standing::Stopped { .. } => None,
+    }
+}
+
+/// What a session of a plan amounts to for the rider: judged with the figures of its day if
+/// it has one that is past, else with those of today.
+pub(crate) fn numbers(
+    core: &Core,
+    rider: &Rider,
+    session: &PlanSession,
+    date: Option<Date>,
+) -> CardNumbers {
+    let entry = session.planned_on(date.unwrap_or(rider.today), None);
+    session_numbers(core, &entry, rider)
+}
+
+/// The planned load and time of each week of a plan.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct WeekSum {
+    pub(crate) load: f64,
+    pub(crate) time: Duration,
+}
+
+/// The sums of the weeks of a plan, from week 1. `skipped` are the sessions left out of the
+/// calendar on purpose: they count for nothing, as in the calendar's totals.
+pub(crate) fn week_sums(
+    core: &Core,
+    rider: &Rider,
+    plan: &Plan,
+    sessions: &[Record<PlanSession>],
+    skipped: &BTreeSet<Id<PlanSession>>,
+) -> Vec<WeekSum> {
+    let mut sums = vec![WeekSum::default(); plan.weeks.into()];
+    for record in sessions
+        .iter()
+        .filter(|record| !skipped.contains(&record.id))
+    {
+        let session = &record.data;
+        let Some(sum) = sums.get_mut(usize::from(session.week).saturating_sub(1)) else {
+            continue;
+        };
+        let numbers = numbers(core, rider, session, date_in(plan, session));
+        sum.load += numbers.load.unwrap_or(0.0);
+        sum.time += numbers.duration.map_or(Duration::ZERO, |span| span.time());
+    }
+    sums
+}
+
+/// A time of a week in few words: "45 min", "2 h 30", "10 h".
+fn hours(time: Duration) -> String {
+    let minutes = (time.as_secs() + 30) / 60;
+    match minutes % 60 {
+        0 if minutes > 0 => format!("{} h", minutes / 60),
+        _ => length(Duration::from_secs(minutes * 60)),
+    }
+}
+
+/// The range of the weeks that have any time.
+pub(crate) fn hours_text(sums: &[WeekSum]) -> Option<String> {
+    let times = sums
+        .iter()
+        .map(|sum| sum.time)
+        .filter(|time| !time.is_zero());
+    let least = hours(times.clone().min()?);
+    let most = hours(times.max()?);
+    Some(if least == most {
+        format!("{most} a week")
+    } else {
+        format!("{least} to {most} a week")
+    })
+}
+
+fn shape(sums: &[WeekSum]) -> Vec<f64> {
+    let highest = sums.iter().map(|sum| sum.load).fold(0.0, f64::max);
+    sums.iter()
+        .map(|sum| {
+            if highest > 0.0 {
+                sum.load / highest
+            } else {
+                0.0
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn weeks_text(weeks: u16) -> String {
+    count(weeks.into(), "week", "weeks")
+}
+
+/// Days from one day to another.
+pub(crate) fn days_between(from: Date, to: Date) -> i32 {
     from.until(to).map_or(0, |span| span.get_days())
 }
 
-/// A day, and how far off it is.
-fn goal_text(today: Date, date: Date) -> String {
-    let day = date.strftime("%a %-d %b %Y");
+/// How far off a day is that has not passed; none for one that has.
+fn away_text(today: Date, date: Date) -> Option<String> {
     match days_between(today, date) {
-        0 => format!("{day} · today"),
-        1 => format!("{day} · tomorrow"),
-        days if days > 1 => format!("{day} · in {days} days"),
-        _ => day.to_string(),
+        0 => Some("today".to_owned()),
+        1 => Some("tomorrow".to_owned()),
+        days if days > 1 => Some(format!("in {days} days")),
+        _ => None,
     }
 }
 
-/// The line about a week: what was planned, and what was done as soon as there is any.
-fn week_text(week: &Week) -> String {
-    let totals = &week.totals;
-    let mut text = format!(
-        "{} · load {} planned",
-        week.monday.strftime("%-d %b"),
-        totals.planned_load_text
-    );
-    if totals.done_time.s > 0.0 {
-        text.push_str(&format!(" · {} done", totals.done_load_text));
-    }
-    text
-}
-
-/// The plan as a whole; `None` if it says nothing about any day.
-pub(crate) fn overview(
-    core: &Core,
-    reader: &Reader<'_>,
-    record: &Record<Plan>,
-) -> Result<Option<PlanOverview>> {
-    let plan = &record.data;
-    let sessions = reader.sessions_of(record.id)?;
-    let Some((first, last)) = span(plan, &sessions) else {
-        return Ok(None);
-    };
-    let today = core.today();
-    let start = monday(first);
-    let week_of = |date: Date| usize::try_from(days_between(start, date) / 7).unwrap_or(0);
-    let count = u8::try_from(week_of(last) + 1).unwrap_or(u8::MAX);
-    let weeks: Vec<PlanWeek> = weeks(core, reader, start, count)?
-        .into_iter()
-        .map(|week| PlanWeek {
-            facts_text: week_text(&week),
-            label: week.monday.strftime("%-d %b").to_string(),
-            monday_date: week.monday,
-            monday_text: week.monday.strftime("%-d %b").to_string(),
-            open: Offer::new(
-                Action::Open,
-                "Open",
-                Command::OpenPlanWeek {
-                    date: Some(week.monday),
-                },
-            ),
-            monday: week.monday,
-            totals: week.totals,
-        })
-        .collect();
-    let phases = plan
-        .phases
-        .iter()
-        .map(|phase| {
-            let begins_on = monday(phase.start);
-            let first_week = week_of(if begins_on == phase.start {
-                phase.start
-            } else {
-                begins_on.saturating_add(7.days())
-            });
-            PhaseSpan {
-                name: phase.name.clone(),
-                notes: phase.notes.clone(),
-                start_date: phase.start,
-                end_date: phase.end,
-                dates_text: days(phase.start, phase.end),
-                phase: phase.clone(),
-                first_week,
-                last_week: week_of(phase.end).max(first_week),
-            }
-        })
-        .collect();
-    let loads = weeks
-        .iter()
-        .flat_map(|w| [w.totals.planned_load, w.totals.done_load]);
-    let highest_load = loads.fold(0.0, f64::max);
-    let is_now = (start..=last).contains(&today);
-    let week_text = is_now.then(|| format!("Week {} of {}", week_of(today) + 1, weeks.len()));
-    let goal_day = plan.goal.as_ref().map(|goal| goal_text(today, goal.date));
-    let facts = [goal_day.as_deref(), week_text.as_deref()];
-    Ok(Some(PlanOverview {
-        facts_text: facts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
-        notes_start_text: plan.notes.lines().next().unwrap_or_default().to_owned(),
-        id: record.id,
-        name: plan.name.clone(),
-        days_to_goal: plan
-            .goal
-            .as_ref()
-            .map(|goal| days_between(today, goal.date)),
-        goal_text: goal_day,
-        goal: plan.goal.clone(),
-        notes: plan.notes.clone(),
-        phases,
-        current_week: is_now.then(|| week_of(today)),
-        current_week_text: week_text.clone(),
-        week_text,
-        weeks,
-        highest_load,
-    }))
-}
-
-/// The plan that is followed: of those not archived the one under way, or that
-/// begins next, or else the one that ended last.
-fn active(today: Date, reader: &Reader<'_>, plans: &[Record<Plan>]) -> Result<Option<usize>> {
-    let mut best: Option<((u8, i32), usize)> = None;
-    for (index, record) in plans.iter().enumerate() {
-        let sessions = reader.sessions_of(record.id)?;
-        let Some((first, last)) = span(&record.data, &sessions) else {
-            continue;
-        };
-        if record.data.is_archived {
-            continue;
-        }
-        let rank = if last < today {
-            (2, days_between(last, today))
-        } else if first > today {
-            (1, days_between(today, first))
-        } else {
-            // Of two under way, the one that ends first.
-            (0, days_between(today, last))
-        };
-        if best.is_none_or(|(known, _)| rank < known) {
-            best = Some((rank, index));
-        }
-    }
-    Ok(best.map(|(_, index)| index))
-}
-
-/// The plan that is followed, as a whole.
-pub(crate) fn followed(core: &Core, reader: &Reader<'_>) -> Result<Option<PlanOverview>> {
-    let plans = reader.all::<Plan>()?;
-    match active(core.today(), reader, &plans)? {
-        Some(index) => overview(core, reader, &plans[index]),
-        None => Ok(None),
+/// A day, and how far off it is: "Sat 3 Apr 2027 · in 101 days".
+pub(crate) fn goal_day_text(today: Date, date: Date) -> String {
+    let day = day_of_year(date);
+    match away_text(today, date) {
+        Some(away) => format!("{day} · {away}"),
+        None => day,
     }
 }
 
-/// The plan that is followed, and its days.
-pub(crate) struct Followed {
-    pub(crate) id: Id<Plan>,
-    pub(crate) first: Date,
-    pub(crate) last: Date,
-}
-
-/// Which plan is followed; none if none is.
-pub(crate) fn followed_days(core: &Core, reader: &Reader<'_>) -> Result<Option<Followed>> {
-    let plans = reader.all::<Plan>()?;
-    let Some(index) = active(core.today(), reader, &plans)? else {
-        return Ok(None);
-    };
-    let plan = &plans[index];
-    let sessions = reader.sessions_of(plan.id)?;
-    Ok(span(&plan.data, &sessions).map(|(first, last)| Followed {
-        id: plan.id,
-        first,
-        last,
-    }))
+/// The goal of a plan in a line.
+fn goal_line(today: Date, plan: &Plan) -> Option<String> {
+    let goal = plan.goal.as_ref()?;
+    Some(match goal.date {
+        Some(date) => format!("{} · {}", goal.name, goal_day_text(today, date)),
+        None => goal.name.clone(),
+    })
 }
 
 /// A file name for a plan: its name without what a file system does not take.
-fn file_name(name: &str) -> String {
+pub(crate) fn file_name(name: &str) -> String {
     let is_kept = |letter: char| !letter.is_control() && !r#"/\:*?"<>|"#.contains(letter);
     let kept: String = name
         .chars()
@@ -319,54 +303,132 @@ fn file_name(name: &str) -> String {
     }
 }
 
-/// What can be done with a plan.
-fn offers(id: Id<Plan>, plan: &Plan) -> Vec<Offer> {
-    let archive = |is_archived| Command::ArchivePlan { id, is_archived };
-    vec![
+/// What is asked before a plan is stopped: what will leave the calendar.
+fn stop_question(core: &Core, reader: &Reader<'_>, record: &Record<Plan>) -> Result<String> {
+    let rows = reader.sessions_of(record.id)?;
+    let going = rows
+        .iter()
+        .filter(|row| row.data.status != SessionStatus::Done)
+        .count();
+    let what = match going {
+        0 => "Nothing of it is left to take off the calendar.".to_owned(),
+        1 => "The session of it that was not ridden leaves the calendar.".to_owned(),
+        going => format!("Its {going} sessions that were not ridden leave the calendar."),
+    };
+    let there = if going > 0 && core.sync.mirrors() {
+        " Those still to come are taken off intervals.icu too."
+    } else {
+        ""
+    };
+    Ok(format!(
+        "Stop following \"{}\"? {what} What was ridden stays.{there}",
+        record.data.name
+    ))
+}
+
+/// What can be done with a plan, apart from looking at it.
+pub(crate) fn offers(
+    core: &Core,
+    reader: &Reader<'_>,
+    record: &Record<Plan>,
+) -> Result<Vec<Offer>> {
+    let id = record.id;
+    let name = &record.data.name;
+    let following = if matches!(record.data.standing, Standing::Followed { .. }) {
+        Offer::new(Action::Stop, "Stop following", Command::StopPlan { id })
+            .asking(stop_question(core, reader, record)?)
+    } else {
+        let ask = Command::PreviewFollow {
+            id,
+            starts: None,
+            ends_on_goal: false,
+            from_week: None,
+        };
+        Offer::new(Action::Follow, "Follow", ask)
+    };
+    Ok(vec![
+        following,
+        Offer::to_ask(Action::Rename, "Rename"),
+        Offer::new(
+            Action::Duplicate,
+            "Duplicate",
+            Command::DuplicatePlan { id, name: None },
+        ),
         Offer::new(Action::Export, "Export", Command::ExportPlan { id }),
-        if plan.is_archived {
-            Offer::new(Action::TakeUpAgain, "Take up again", archive(false))
-        } else {
-            let about = "Its sessions stay in the calendar.".to_owned();
-            Offer {
-                about_text: Some(about),
-                ..Offer::new(Action::PutAside, "Put aside", archive(true))
-            }
-        },
         Offer::new(Action::Delete, "Delete", Command::DeletePlan { id }).asking(format!(
-            "Delete the plan \"{}\"? Its workouts and the sessions still to do go with it. What \
-             was ridden or left out stays in the calendar.",
-            plan.name
+            "Delete the plan \"{name}\"? Its workouts and the sessions that were not ridden go \
+             with it. What was ridden stays in the calendar."
         )),
-    ]
+    ])
+}
+
+fn row(core: &Core, reader: &Reader<'_>, rider: &Rider, record: &Record<Plan>) -> Result<PlanRow> {
+    let plan = &record.data;
+    let sessions = reader.plan_sessions_of(record.id)?;
+    let sums = week_sums(core, rider, plan, &sessions, &BTreeSet::new());
+    let stands = Stands::of(plan, rider.today);
+    let open = Offer::new(Action::Open, "Open", Command::OpenPlan { id: record.id });
+    let offers = std::iter::once(open)
+        .chain(offers(core, reader, record)?)
+        .collect();
+    Ok(PlanRow {
+        id: record.id,
+        name: plan.name.clone(),
+        goal_text: goal_line(rider.today, plan),
+        weeks: plan.weeks,
+        weeks_text: weeks_text(plan.weeks),
+        hours_text: hours_text(&sums),
+        shape: shape(&sums),
+        is_followed: stands.is_followed(),
+        state_text: stands.text(),
+        progress: stands.progress(plan.weeks),
+        file_name: file_name(&plan.name),
+        offers,
+    })
+}
+
+/// The goals of the followed plans that are today or later, the nearest first; those of one
+/// day in the order of the plans.
+fn goals(today: Date, plans: &[Record<Plan>]) -> Vec<GoalLine> {
+    let mut goals: Vec<GoalLine> = plans
+        .iter()
+        .filter_map(|record| {
+            let plan = &record.data;
+            let stands = Stands::of(plan, today);
+            let goal = plan.goal.as_ref().filter(|_| stands.is_followed())?;
+            let date = goal.date?;
+            Some(GoalLine {
+                plan: record.id,
+                name: goal.name.clone(),
+                goal_date: date,
+                goal_date_text: day_of_year(date),
+                days_to_goal: days_between(today, date),
+                days_to_goal_text: away_text(today, date)?,
+                week_text: stands.progress(plan.weeks).map(|progress| progress.text),
+                open: Offer::new(Action::Open, "Open", Command::OpenPlan { id: record.id }),
+            })
+        })
+        .collect();
+    goals.sort_by_key(|goal| goal.goal_date);
+    goals
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<PlanState> {
+    let rider = core.rider(reader)?;
     let plans = reader.all::<Plan>()?;
-    let today = core.today();
-    let active = match active(today, reader, &plans)? {
-        Some(index) => overview(core, reader, &plans[index])?,
-        None => None,
-    };
+    let rows = plans
+        .iter()
+        .map(|record| row(core, reader, &rider, record))
+        .collect::<Result<Vec<_>>>()?;
     Ok(PlanState {
-        active: active.map(Arc::new),
-        plans: plans
-            .into_iter()
-            .map(|record| PlanCard {
-                file_name: file_name(&record.data.name),
-                offers: offers(record.id, &record.data),
-                goal_text: record
-                    .data
-                    .goal
-                    .as_ref()
-                    .map(|goal| goal_text(today, goal.date)),
-                id: record.id,
-                name: record.data.name,
-                goal: record.data.goal,
-                is_archived: record.data.is_archived,
-            })
-            .collect(),
+        goals: goals(rider.today, &plans),
+        plans: rows.into(),
     })
+}
+
+/// A plan's length as words and times, for whoever tells them elsewhere.
+pub(crate) fn planned_time(sum: WeekSum) -> Span {
+    Span::length(sum.time)
 }
 
 impl App {
@@ -374,16 +436,6 @@ impl App {
     #[must_use]
     pub fn plan(&self) -> Watch<PlanState> {
         self.core().states.plan.watch()
-    }
-
-    /// Any plan as a whole; `None` if it says nothing about any day.
-    pub fn plan_overview(&self, id: Id<Plan>) -> Reply<Option<PlanOverview>> {
-        self.submit(move |core| {
-            core.store.read(|reader| {
-                let plan = reader.get(id)?;
-                Ok(overview(core, reader, &plan))
-            })?
-        })
     }
 
     /// A plan as a file: what is planned, without what became of it.
@@ -394,17 +446,27 @@ impl App {
         })
     }
 
-    /// Puts a plan aside, or takes it up again. Its sessions stay in the calendar.
-    pub fn archive_plan(&self, id: Id<Plan>, is_archived: bool) -> Reply<()> {
+    /// Gives a plan another name.
+    pub fn rename_plan(&self, id: Id<Plan>, name: String) -> Reply<()> {
         self.submit(move |core| {
             core.store
-                .write(|writer| writer.edit(id, |plan| plan.is_archived = is_archived))?;
+                .write(|writer| writer.edit(id, |plan| plan.name = name))?;
             Ok(())
         })
     }
 
-    /// Deletes a plan with its workouts and the sessions still to do. Those done or
-    /// skipped stay.
+    /// Makes a copy of a plan with its workouts and sessions, not followed, and says which
+    /// it is. `name`: what to call it; by default its name with "(copy)".
+    pub fn duplicate_plan(&self, id: Id<Plan>, name: Option<String>) -> Reply<Id<Plan>> {
+        self.submit(move |core| {
+            Ok(core
+                .store
+                .write(|writer| writer.duplicate_plan(Source::User, id, name))?)
+        })
+    }
+
+    /// Deletes a plan with its workouts and the sessions that were not ridden. What was
+    /// ridden stays in the calendar.
     pub fn delete_plan(&self, id: Id<Plan>) -> Reply<()> {
         self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
     }
@@ -412,6 +474,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use jiff::civil::date;
+
     use super::*;
 
     #[test]
@@ -426,5 +490,57 @@ mod tests {
             assert_eq!(file_name(name), file);
         }
         assert_eq!(file_name(&"a".repeat(900)).len(), 105);
+    }
+
+    #[test]
+    fn a_range_of_hours_is_told_in_few_words() {
+        let weeks = |minutes: &[u64]| -> Vec<WeekSum> {
+            minutes
+                .iter()
+                .map(|minutes| WeekSum {
+                    load: 0.0,
+                    time: Duration::from_secs(minutes * 60),
+                })
+                .collect()
+        };
+        for (minutes, text) in [
+            (&[150_u64, 600, 0][..], Some("2 h 30 to 10 h a week")),
+            (&[300, 300], Some("5 h a week")),
+            (&[45], Some("45 min a week")),
+            (&[0, 0], None),
+            (&[], None),
+        ] {
+            assert_eq!(hours_text(&weeks(minutes)).as_deref(), text);
+        }
+    }
+
+    #[test]
+    fn a_plan_stands_by_the_weeks_that_have_passed() {
+        let plan = Plan {
+            weeks: 3,
+            standing: Standing::Followed {
+                starts: date(2027, 1, 4),
+                from_week: 2,
+            },
+            ..Plan::default()
+        };
+        for (today, stands, text) in [
+            (
+                date(2027, 1, 3),
+                Stands::Begins(date(2027, 1, 4)),
+                "Begins Mon 4 Jan",
+            ),
+            (date(2027, 1, 4), Stands::Running(2), "Followed"),
+            (date(2027, 1, 17), Stands::Running(3), "Followed"),
+            (date(2027, 1, 18), Stands::Finished, "Finished"),
+        ] {
+            assert_eq!(Stands::of(&plan, today), stands);
+            assert_eq!(stands.text(), text);
+        }
+        assert_eq!(
+            Stands::Running(2).progress(3).map(|p| (p.text, p.week)),
+            Some(("Week 2 of 3".to_owned(), 2))
+        );
+        assert_eq!(Stands::Finished.progress(3), None);
     }
 }

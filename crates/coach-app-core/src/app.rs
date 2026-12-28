@@ -44,9 +44,8 @@ use crate::view::format::moment;
 use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
-    calendar, coach, devices, fitness, found, ftp_test, gearing, launch, library, maps, plan,
-    plan_week, prepare, proposals, race_setup, review, ride, rider, settings, strava_post, sync,
-    worlds,
+    calendar, coach, devices, fitness, found, ftp_test, gearing, launch, library, maps, open_plan,
+    plan, prepare, proposals, race_setup, review, ride, rider, settings, strava_post, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -308,9 +307,11 @@ impl Core {
         if is_any(&[Calendar, Rides, Profile, CoachingLog, Proposals]) {
             self.show(&states.calendar, |reader| calendar::load(self, reader));
         }
-        if is_any(&[Calendar, Rides, Profile]) {
+        // Loads depend on the rider and the protocol of a test; what stopping asks, on
+        // whether the calendar is mirrored.
+        if is_any(&[Calendar, Rides, Profile, Settings, Sync]) {
             self.show(&states.plan, |reader| plan::load(self, reader));
-            plan_week::refresh(self);
+            open_plan::refresh(self);
         }
         if is_any(&[Rides]) {
             self.show(&states.fitness, |reader| fitness::load(self, reader));
@@ -451,8 +452,13 @@ impl App {
     /// If the data cannot be opened.
     pub fn attach(options: Options) -> Result<Self> {
         let clock = Arc::clone(&options.clock);
-        let store =
-            Store::open_with_clock(options.data.clone(), Arc::new(move || clock().timestamp()))?;
+        // The store's day is the app's: what is past when a plan is followed.
+        let zone = (options.clock)().time_zone().clone();
+        let store = Store::open_in(
+            options.data.clone(),
+            Arc::new(move || clock().timestamp()),
+            zone,
+        )?;
         let transport: Arc<dyn Transport> = match &options.devices {
             DeviceSource::Bluetooth => Arc::new(Bluetooth::default()),
             DeviceSource::Simulated { seed } => Arc::new(SimTransport::new(*seed).with_one_gear()),

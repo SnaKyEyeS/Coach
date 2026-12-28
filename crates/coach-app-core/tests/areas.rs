@@ -35,7 +35,7 @@ use serde_json::{Value, json};
 async fn planned() -> Bench {
     let bench = Bench::new();
     bench.set_rider(190).await;
-    bench.app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(&bench.app).await;
     bench
 }
 
@@ -473,7 +473,7 @@ async fn the_rider_has_a_history() {
     let bike = app.rider().latest().bike.clone().unwrap();
     assert_eq!(bike.mass_kg, 12.0);
 
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     let test = app.rider().latest().next_test.clone().unwrap();
     assert_eq!(test.day, "Thu 31 Dec");
     app.close().await;
@@ -578,39 +578,36 @@ async fn the_coach_asks_unless_he_has_the_freedom() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_plan_is_looked_at_exported_and_put_aside() {
+async fn a_plan_is_looked_at_exported_and_deleted() {
     let bench = planned().await;
     let app = &bench.app;
-    let plan = app.plan().latest().active.clone().unwrap();
-    let phases: Vec<_> = plan
+    let plan = app.plan().latest().plans[0].id;
+    let opened = app.plan_overview(plan).await.unwrap();
+    let phases: Vec<_> = opened
         .phases
         .iter()
-        .map(|span| (&*span.phase.name, span.first_week, span.last_week))
+        .map(|phase| (&*phase.name, phase.first_week, phase.last_week))
         .collect();
     assert_eq!(
         phases,
         [
-            ("Restart", 0, 3),
-            ("Base", 4, 7),
-            ("Build", 8, 11),
-            ("Specific", 12, 14),
-            ("Taper", 15, 16)
+            ("Restart", 1, 4),
+            ("Base", 5, 8),
+            ("Build", 9, 12),
+            ("Specific", 13, 15),
+            ("Taper", 16, 17)
         ]
     );
-    assert_eq!(plan.weeks[2].label, "21 Dec");
-    assert!(plan.highest_load >= plan.weeks[2].totals.planned_load);
-    let file = app.export_plan(plan.id).await.unwrap();
-    app.archive_plan(plan.id, true).await.unwrap();
-    assert!(app.plan().latest().active.is_none());
-    assert!(app.plan().latest().plans[0].is_archived);
+    assert_eq!(opened.weeks[2].monday_text.as_deref(), Some("21 Dec"));
+    assert!(opened.highest_load >= opened.weeks[2].planned_load);
+    let file = app.export_plan(plan).await.unwrap();
     let imported = app.import("again.json", file.into()).await.unwrap();
     let FileImport::Plan { plan: copy, .. } = imported else {
         panic!("{imported:?}");
     };
-    assert_eq!(app.plan().latest().active.as_ref().unwrap().id, copy);
     app.delete_plan(copy).await.unwrap();
     assert!(app.plan_overview(copy).await.is_err());
-    assert!(app.plan_overview(plan.id).await.unwrap().is_some());
+    assert!(app.plan_overview(plan).await.is_ok());
     app.close().await;
 }
 
@@ -646,7 +643,11 @@ fn no_caller_waits_for_another() {
     );
     let app = App::launch(options).unwrap();
     app.set_figure(ProfileValue::Ftp(190), None).wait().unwrap();
-    app.import_file(EXAMPLE_PLAN).wait().unwrap();
+    let imported = app.import_file(EXAMPLE_PLAN).wait().unwrap();
+    let FileImport::Plan { plan, .. } = imported else {
+        panic!("{imported:?}");
+    };
+    common::follow_since_start(&app, plan);
 
     // Two that look all the time, and one that writes.
     let is_over = Arc::new(AtomicBool::new(false));
@@ -722,9 +723,22 @@ async fn example_data_fill_every_screen() {
     let made = app.fill_with_demo().await.unwrap();
     assert!(app.fill_with_demo().await.is_err());
     assert!(made.rides.len() >= 6, "{}", made.rides.len());
-    let plan = app.plan().latest().active.clone().unwrap();
+    let plan = app.plan_overview(made.plan).await.unwrap();
     assert_eq!(plan.current_week, Some(2));
-    assert!(plan.weeks[1].totals.done_load > 100.0);
+    assert!(plan.weeks[1].done_load > 100.0);
+    // Two plans are followed, each with its goal, and a day has a session of each.
+    let list = app.plan().latest();
+    assert!(list.plans.iter().all(|row| row.is_followed));
+    let goals: Vec<_> = list.goals.iter().map(|goal| goal.plan).collect();
+    assert_eq!(goals, [made.beside, made.plan]);
+    let shared = app.store().read(|reader| {
+        let of = |plan| reader.sessions_of(plan);
+        let (main, beside) = (of(made.plan)?, of(made.beside)?);
+        Ok(beside
+            .iter()
+            .any(|one| main.iter().any(|other| other.data.date == one.data.date)))
+    });
+    assert!(shared.unwrap());
     let calendar = app.calendar().latest();
     let statuses: Vec<_> = calendar
         .weeks
@@ -1247,9 +1261,9 @@ async fn a_change_that_was_made_still_says_where_it_began() {
 async fn a_proposal_is_previewed_as_it_would_be_carried_out() {
     let bench = planned().await;
     let app = &bench.app;
-    let plan = app.plan().latest().active.clone().unwrap().id;
+    let plan = app.plan().latest().plans[0].id;
     let next = app.calendar().latest().next.clone().unwrap().id;
-    // Skipped, it is not among those that go with their plan.
+    // Skipped, it goes with its plan like all that was not ridden.
     app.skip_session(next).await.unwrap();
     let proposed = app
         .propose_as_coach(Draft {
@@ -1266,7 +1280,7 @@ async fn a_proposal_is_previewed_as_it_would_be_carried_out() {
         .unwrap()
         .id;
     let preview = app.proposal_preview(proposed).await.unwrap().unwrap();
-    assert!(preview.sessions.iter().all(|session| session.date != TODAY));
+    assert!(preview.sessions.iter().any(|session| session.date == TODAY));
     let removed = preview.sessions.len() + preview.sessions_not_listed as usize;
     let count = || {
         let sessions = app.store().read(|reader| reader.all::<PlannedSession>());
@@ -1370,7 +1384,8 @@ async fn nothing_is_left_for_the_interface_to_word() {
     let calendar = app.calendar().latest();
     let card = &calendar.day(TODAY).unwrap().cards[0];
     assert_eq!(card.status_text, "Done");
-    let plan = app.plan().latest().active.clone().unwrap();
+    let plan = app.plan().latest().plans[0].id;
+    let plan = app.plan_overview(plan).await.unwrap();
     assert_eq!(
         plan.goal_text.as_deref(),
         Some("Sat 3 Apr 2027 · in 102 days")
@@ -1521,7 +1536,7 @@ async fn a_card_shows_all_of_what_is_accepted() {
     // A plan: every field by its name.
     let plans = app.store().read(|reader| reader.all::<Plan>()).unwrap();
     let mut plan = plans[0].data.clone();
-    plan.goal.as_mut().unwrap().date = date(2027, 4, 10);
+    plan.goal.as_mut().unwrap().date = Some(date(2027, 4, 10));
     plan.phases.pop();
     plan.notes = "Less.".to_owned();
     let made = app
@@ -1944,7 +1959,7 @@ async fn deleting_always_asks_at_every_step_of_the_coachs_freedom() {
     (spare.code, spare.plan) = (None, None);
     let spare = Change::CreateWorkout(spare);
     let next = app.calendar().latest().next.clone().unwrap().id;
-    let plan = app.plan().latest().active.clone().unwrap().id;
+    let plan = app.plan().latest().plans[0].id;
     let known = app.store().read(|reader| reader.get(plan)).unwrap().data;
     let renamed = Plan {
         name: "Other name".to_owned(),

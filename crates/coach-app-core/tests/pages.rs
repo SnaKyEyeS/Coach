@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use coach_app_core::CourseChoice;
 use coach_app_core::calendar::{CalendarCard, CardStatus};
+use coach_app_core::demo::DemoData;
 use coach_app_core::ftp_test::FtpProtocol;
 use coach_app_core::library::FileImport;
 use coach_app_core::prepare::{Place, RideChoice};
@@ -34,14 +35,14 @@ const FIRST: Date = date(2026, 12, 7);
 const CLIMB_PERCENT: f64 = 2.4;
 
 /// The demo's plan and rides with the rider of the scenario.
-async fn season() -> Bench {
+async fn season() -> (Bench, DemoData) {
     let bench = Bench::with(|_, options| options.clock = clock(TODAY));
     let app = &bench.app;
-    app.fill_with_demo().await.unwrap();
+    let made = app.fill_with_demo().await.unwrap();
     for value in [ProfileValue::Weight(60.0), ProfileValue::Ftp(190)] {
         app.set_figure(value, Some(FIRST)).await.unwrap();
     }
-    bench
+    (bench, made)
 }
 
 /// Fifty kilometres to the north at one gradient.
@@ -69,7 +70,7 @@ async fn begin(bench: &Bench, choice: RideChoice) {
 
 #[tokio::test(start_paused = true)]
 async fn the_pages_of_the_scenario_are_what_the_core_says() {
-    let bench = season().await;
+    let (bench, made) = season().await;
     let app = &bench.app;
     let mut pages: BTreeMap<String, Value> = BTreeMap::new();
     let mut take = |area: Area, name: &str| {
@@ -81,28 +82,28 @@ async fn the_pages_of_the_scenario_are_what_the_core_says() {
         content
     };
 
-    let plan = take(Area::Plan, "a season");
-    let active = &plan["active"];
-    let weeks = active["weeks"].as_array().unwrap();
-    assert_eq!((weeks.len(), &active["current_week"]), (17, &2.into()));
-    assert_eq!(active["phases"].as_array().unwrap().len(), 5);
-    assert!(active["notes_start_text"].as_str().unwrap().len() > 20);
+    let list = take(Area::Plan, "a season");
+    assert_eq!(list["plans"].as_array().unwrap().len(), 2);
+    assert_eq!(list["goals"].as_array().unwrap().len(), 2);
+    app.open_plan(made.plan).await.unwrap();
+    let plan = take(Area::OpenPlan, "a season")["plan"].clone();
+    let weeks = plan["weeks"].as_array().unwrap();
+    assert_eq!((weeks.len(), &plan["current_week"]), (17, &2.into()));
+    assert_eq!(plan["phases"].as_array().unwrap().len(), 5);
+    assert!(plan["notes_start_text"].as_str().unwrap().len() > 20);
     // What is behind was ridden, nearly as it was planned.
     for week in &weeks[..2] {
-        let totals = &week["totals"];
-        let [done, planned] = ["done_load", "planned_load"].map(|n| totals[n].as_f64().unwrap());
-        assert!(done > planned * 0.5 && planned > 0.0, "{totals}");
+        let [done, planned] = ["done_load", "planned_load"].map(|n| week[n].as_f64().unwrap());
+        assert!(done > planned * 0.5 && planned > 0.0, "{week}");
     }
-    let offers = plan["plans"][0]["offers"].as_array().unwrap();
-    let aside = offers.iter().find(|offer| offer["action"] == "put_aside");
-    assert!(aside.unwrap()["about_text"].is_string());
-    for week in weeks {
-        let monday = week["monday_date"].as_str().unwrap();
-        let date = Some(monday.parse().unwrap());
-        app.open_plan_week(date).await.unwrap();
-        take(Area::PlanWeek, monday);
+    let offers = plan["offers"].as_array().unwrap();
+    let stop = offers.iter().find(|offer| offer["action"] == "stop");
+    assert!(stop.unwrap()["confirm_text"].is_string());
+    for week in 1..=17 {
+        app.open_plan_week(week).await.unwrap();
+        take(Area::OpenPlan, &format!("week {week}"));
     }
-    app.close_plan_week().await.unwrap();
+    app.close_plan().await.unwrap();
 
     // An FTP test, ridden to its end. Up an even climb, where the simulated rider makes more
     // than on the flat: enough for an FTP above the one he has.
