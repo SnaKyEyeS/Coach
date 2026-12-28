@@ -214,6 +214,11 @@ static func _panels(theme: Theme) -> void:
 		"Row": [clear, Tokens.c("line"), 8, 14, 9],
 		"Menu": [Tokens.c("panel"), Tokens.c("line_modal"), 10, 10, 10],
 		"Modal": [Tokens.c("panel"), Tokens.c("line_modal"), 12, dialog, dialog],
+		# The same two around a `Popover`, which keeps `Popover.RING` of the
+		# padding inside what scrolls.
+		"PopMenu": [Tokens.c("panel"), Tokens.c("line_modal"), 10, 10 - Popover.RING, 10 - Popover.RING],
+		"PopModal": [Tokens.c("panel"), Tokens.c("line_modal"), 12, dialog - Popover.RING,
+			dialog - Popover.RING],
 		"Banner": [Tokens.c("card_head"), Tokens.c("line_strong"), 8, inset, inset - 2],
 		"Float": [Tokens.c("surface_float"), Tokens.c("line"), 12, 0, 0],
 		"Bare": [clear, clear, 0, 0, 0],
