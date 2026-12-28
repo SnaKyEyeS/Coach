@@ -65,7 +65,7 @@ func test_tab_gives_the_keyboard_to_the_first_control() -> void:
 	stage.key(KEY_TAB)
 	await stage.frames()
 	var focused := stage.gui_get_focus_owner()
-	check(focused is Button and (focused as Button).text == "Calendar", "the first page button")
+	equal(str(focused.get_meta("focus_key", "")) if focused else "nothing", "home", "the mark, which is the way home")
 
 
 func test_idle_screens_ask_for_no_processing() -> void:
