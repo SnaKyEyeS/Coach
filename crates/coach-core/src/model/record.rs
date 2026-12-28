@@ -3,7 +3,9 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{Conversation, CourseInfo, Id, LibraryWorkout, Plan, PlannedSession, Proposal, Ride};
+use super::{
+    Conversation, CourseInfo, Id, LibraryWorkout, Plan, PlanSession, PlannedSession, Proposal, Ride,
+};
 
 /// Who or what something came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -50,6 +52,8 @@ pub enum EntityLink {
     Plan(Id<Plan>),
     /// A planned session.
     Session(Id<PlannedSession>),
+    /// A session of a plan.
+    PlanSession(Id<PlanSession>),
     /// A ride.
     Ride(Id<Ride>),
     /// A course.

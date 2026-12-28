@@ -1,4 +1,9 @@
 //! Plans, the library of workouts and the sessions in the calendar.
+//!
+//! A [`Plan`] has a length in weeks, and its sessions ([`PlanSession`]) stand at a week and a
+//! day. It has no dates until it is followed: then its sessions are put on the calendar as
+//! [`PlannedSession`]s, which name the slot they came from. Where they fall is
+//! [`place`](super::place).
 
 use core::time::Duration;
 use std::borrow::Cow;
@@ -6,13 +11,16 @@ use std::borrow::Cow;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use super::{Id, LINE, NOTE, Record, Ride};
+use super::placing::monday_of;
+use super::{Id, InWeeks, LINE, NOTE, PlanDay, Record, Ride};
 use crate::ftp_test::FtpProtocol;
 use crate::problem::{Report, Validate};
 use crate::workout::Workout;
 
 /// Longest planned session.
 const LONGEST_SESSION_S: f64 = 48.0 * 3600.0;
+/// Longest plan, in weeks.
+pub(super) const MOST_WEEKS: u16 = 520;
 
 /// What a plan works towards.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,8 +28,9 @@ const LONGEST_SESSION_S: f64 = 48.0 * 3600.0;
 pub struct GoalEvent {
     /// Its name.
     pub name: String,
-    /// The day.
-    pub date: Date,
+    /// The day, if it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<Date>,
     /// Distance, climbing, what is hoped for.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
@@ -33,18 +42,39 @@ pub struct GoalEvent {
 pub struct Phase {
     /// Its name.
     pub name: String,
-    /// First day.
-    pub start: Date,
-    /// Last day.
-    pub end: Date,
+    /// First week of the plan it covers, from 1.
+    pub first_week: u16,
+    /// Last week it covers.
+    pub last_week: u16,
     /// What it is for.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
 }
 
-/// A training plan: what it is for and how it is divided. Its sessions are
-/// entries of the calendar that name it.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// Whether a plan is on the calendar. Only following and stopping change it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Standing {
+    /// Written, and not on the calendar.
+    #[default]
+    NotFollowed,
+    /// Its sessions are on the calendar.
+    Followed {
+        /// The Monday of the first week that was placed.
+        starts: Date,
+        /// Which week of the plan that is.
+        from_week: u16,
+    },
+    /// Was followed, and stopped: what was ridden is on the calendar.
+    Stopped {
+        /// The last week in which a session of it was ridden.
+        after_week: u16,
+    },
+}
+
+/// A training plan: what it is for, how long it is and how it is divided. Its sessions
+/// are [`PlanSession`]s that name it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Plan {
     /// Its name.
@@ -52,21 +82,38 @@ pub struct Plan {
     /// What it works towards, if anything in particular.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<GoalEvent>,
+    /// How many weeks it has.
+    pub weeks: u16,
     /// Its phases, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub phases: Vec<Phase>,
     /// Everything else: rules, fuelling, what to do in a bad week.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
-    /// No longer followed, kept to look at.
+    /// Whether it is followed.
     #[serde(default)]
-    pub is_archived: bool,
+    pub standing: Standing,
+}
+
+/// One week, with nothing in it yet.
+impl Default for Plan {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            goal: None,
+            weeks: 1,
+            phases: Vec::new(),
+            notes: String::new(),
+            standing: Standing::NotFollowed,
+        }
+    }
 }
 
 impl Validate for Plan {
     fn check(&self, report: &mut Report) {
         report.title("name", &self.name, LINE);
         report.text("notes", &self.notes, NOTE);
+        report.within("weeks", self.weeks.into(), 1.0, MOST_WEEKS.into());
         if let Some(goal) = &self.goal {
             report.field("goal", |report| {
                 report.title("name", &goal.name, LINE);
@@ -78,16 +125,103 @@ impl Validate for Plan {
                 report.item(index, |report| {
                     report.title("name", &phase.name, LINE);
                     report.text("notes", &phase.notes, NOTE);
-                    report.ensure(phase.start <= phase.end, "end", "is before the start");
+                    report.ensure(phase.first_week >= 1, "first_week", "weeks count from 1");
+                    report.ensure(
+                        phase.first_week <= phase.last_week,
+                        "last_week",
+                        "is before the first",
+                    );
+                    report.ensure(
+                        phase.last_week <= self.weeks,
+                        "last_week",
+                        format!("is after the plan's {} weeks", self.weeks),
+                    );
                     let previous = index.checked_sub(1).map(|index| &self.phases[index]);
                     report.ensure(
-                        previous.is_none_or(|previous| previous.end < phase.start),
-                        "start",
+                        previous.is_none_or(|previous| previous.last_week < phase.first_week),
+                        "first_week",
                         "is not after the end of the phase before",
                     );
                 });
             }
         });
+        report.field("standing", |report| match self.standing {
+            Standing::NotFollowed => {}
+            Standing::Followed { starts, from_week } => {
+                report.ensure(monday_of(starts) == starts, "starts", "must be a Monday");
+                report.ensure(from_week >= 1, "from_week", "weeks count from 1");
+            }
+            Standing::Stopped { after_week } => {
+                report.ensure(after_week >= 1, "after_week", "weeks count from 1");
+            }
+        });
+    }
+}
+
+/// A session of a plan: what is planned for a day of one of its weeks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanSession {
+    /// The plan.
+    pub plan: Id<Plan>,
+    /// The week, from 1.
+    pub week: u16,
+    /// The day of that week.
+    pub day: PlanDay,
+    /// What the calendar shows.
+    pub title: String,
+    /// What to ride.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workout: Option<PlannedWorkout>,
+    /// A test, in place of a workout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<PlannedTest>,
+    /// How long it is meant to take, in seconds, if neither a workout nor a test says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_s: Option<u32>,
+    /// Whatever there is to say about it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+}
+
+impl PlanSession {
+    /// The entry of the calendar that stands for it on `date`, still to do. `slot` is
+    /// what it is stored as, if it is.
+    #[must_use]
+    pub fn planned_on(&self, date: Date, slot: Option<Id<Self>>) -> PlannedSession {
+        PlannedSession {
+            plan: Some(self.plan),
+            slot,
+            workout: self.workout.clone(),
+            test: self.test,
+            duration_s: self.duration_s,
+            notes: self.notes.clone(),
+            ..PlannedSession::new(date, self.title.clone())
+        }
+    }
+}
+
+impl InWeeks for PlanSession {
+    fn week(&self) -> u16 {
+        self.week
+    }
+
+    fn day(&self) -> PlanDay {
+        self.day
+    }
+}
+
+impl Validate for PlanSession {
+    fn check(&self, report: &mut Report) {
+        report.title("title", &self.title, LINE);
+        report.within("week", self.week.into(), 1.0, MOST_WEEKS.into());
+        check_content(
+            report,
+            &self.notes,
+            self.workout.as_ref(),
+            self.test,
+            self.duration_s,
+        );
     }
 }
 
@@ -220,6 +354,9 @@ pub struct PlannedSession {
     /// The plan it belongs to, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<Id<Plan>>,
+    /// The session of the plan that put it there, if following it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<Id<PlanSession>>,
     /// What to ride. None for a session without a set course of things, such as
     /// a long ride outdoors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -252,6 +389,7 @@ impl PlannedSession {
             date,
             title: title.into(),
             plan: None,
+            slot: None,
             workout: None,
             test: None,
             duration_s: None,
@@ -335,24 +473,46 @@ pub(super) fn check_length(
     );
 }
 
+/// The length of a session that says its own.
+pub(super) fn check_duration(report: &mut Report, duration_s: Option<u32>) {
+    if let Some(seconds) = duration_s {
+        report.within("duration_s", seconds.into(), 60.0, LONGEST_SESSION_S);
+    }
+}
+
+/// What a session of a plan and one of the calendar say alike.
+fn check_content(
+    report: &mut Report,
+    notes: &str,
+    workout: Option<&PlannedWorkout>,
+    test: Option<PlannedTest>,
+    duration_s: Option<u32>,
+) {
+    report.text("notes", notes, NOTE);
+    if let Some(planned) = workout {
+        report.field("workout", |report| {
+            report.field("workout", |report| planned.workout.check(report));
+        });
+    }
+    check_length(report, workout.is_some(), test, duration_s.is_some());
+    check_duration(report, duration_s);
+}
+
 impl Validate for PlannedSession {
     fn check(&self, report: &mut Report) {
         report.title("title", &self.title, LINE);
-        report.text("notes", &self.notes, NOTE);
-        if let Some(planned) = &self.workout {
-            report.field("workout", |report| {
-                report.field("workout", |report| planned.workout.check(report));
-            });
-        }
-        check_length(
+        check_content(
             report,
-            self.workout.is_some(),
+            &self.notes,
+            self.workout.as_ref(),
             self.test,
-            self.duration_s.is_some(),
+            self.duration_s,
         );
-        if let Some(seconds) = self.duration_s {
-            report.within("duration_s", seconds.into(), 60.0, LONGEST_SESSION_S);
-        }
+        report.ensure(
+            self.slot.is_none() || self.plan.is_some(),
+            "slot",
+            "is of no plan",
+        );
         report.ensure(
             self.ride.is_none() || self.status == SessionStatus::Done,
             "status",
@@ -384,26 +544,59 @@ mod tests {
     }
 
     #[test]
-    fn phases_are_in_order_and_do_not_overlap() {
-        let phase = |start, end| Phase {
+    fn phases_are_in_order_within_the_plan_and_do_not_overlap() {
+        let phase = |first_week, last_week| Phase {
             name: "p".to_owned(),
-            start,
-            end,
+            first_week,
+            last_week,
             notes: String::new(),
         };
         let plan = Plan {
             name: "Plan".to_owned(),
-            phases: vec![
-                phase(date(2026, 12, 7), date(2027, 1, 3)),
-                phase(date(2027, 1, 3), date(2027, 1, 1)),
-            ],
+            weeks: 8,
+            phases: vec![phase(1, 4), phase(4, 3), phase(9, 9)],
             ..Plan::default()
         };
         assert_eq!(
             plan.validate().map_err(|e| e.to_string()),
-            Err("phases[1].end: is before the start; \
-                 phases[1].start: is not after the end of the phase before"
+            Err("phases[1].last_week: is before the first; \
+                 phases[1].first_week: is not after the end of the phase before; \
+                 phases[2].last_week: is after the plan's 8 weeks"
                 .to_owned())
+        );
+    }
+
+    #[test]
+    fn a_standing_is_of_weeks_from_a_monday() {
+        let with = |standing| {
+            let plan = Plan {
+                name: "Plan".to_owned(),
+                standing,
+                ..Plan::default()
+            };
+            plan.validate().map_err(|e| e.to_string())
+        };
+        assert_eq!(
+            with(Standing::Followed {
+                starts: date(2027, 1, 5),
+                from_week: 0
+            }),
+            Err("standing.starts: must be a Monday; \
+                 standing.from_week: weeks count from 1"
+                .to_owned())
+        );
+        assert!(with(Standing::Stopped { after_week: 0 }).is_err());
+    }
+
+    #[test]
+    fn a_slot_is_of_a_plan() {
+        let session = PlannedSession {
+            slot: Some(Id::derived(jiff::Timestamp::UNIX_EPOCH, "slot")),
+            ..PlannedSession::new(date(2026, 12, 22), "Ride")
+        };
+        assert_eq!(
+            session.validate().map_err(|e| e.to_string()),
+            Err("slot: is of no plan".to_owned())
         );
     }
 

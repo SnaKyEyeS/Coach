@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use super::settings::{self, SettingValue};
 use super::{
-    EntityLink, Id, LINE, LibraryWorkout, NOTE, Plan, PlanFile, PlannedSession, ProfileEntry,
-    Source,
+    EntityLink, Follow, Id, LINE, LibraryWorkout, NOTE, Plan, PlanFile, PlanSession,
+    PlannedSession, ProfileEntry, Source,
 };
 use crate::problem::{Report, Validate};
 
@@ -77,9 +77,16 @@ pub enum Change {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         revision: Option<u32>,
     },
-    /// Add a plan with its workouts and sessions.
-    CreatePlan(PlanFile),
-    /// Change a plan's name, goal, phases or notes.
+    /// Add a plan with its workouts and sessions, and follow it if that is said.
+    CreatePlan {
+        /// The plan.
+        plan: PlanFile,
+        /// How to follow it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        follow: Option<Follow>,
+    },
+    /// Change a plan's name, goal, length, phases or notes. Whether it is followed
+    /// stays.
     ReplacePlan {
         /// Which.
         id: Id<Plan>,
@@ -89,10 +96,60 @@ pub enum Change {
         /// The new content.
         plan: Plan,
     },
-    /// Remove a plan with its workouts and the sessions still to do.
+    /// Remove a plan with its workouts and the sessions that were not ridden.
     RemovePlan {
         /// Which.
         id: Id<Plan>,
+        /// The revision that was seen (see [`Change`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u32>,
+    },
+    /// Put a plan's sessions on the calendar.
+    FollowPlan {
+        /// Which.
+        id: Id<Plan>,
+        /// The revision that was seen (see [`Change`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u32>,
+        /// From when.
+        follow: Follow,
+    },
+    /// Take what was not ridden of a followed plan off the calendar.
+    StopPlan {
+        /// Which.
+        id: Id<Plan>,
+        /// The revision that was seen (see [`Change`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u32>,
+    },
+    /// Make a copy of a plan with its workouts and sessions, not followed.
+    DuplicatePlan {
+        /// Which.
+        id: Id<Plan>,
+        /// The revision that was seen (see [`Change`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u32>,
+        /// What to call the copy. Default: the name with "(copy)".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// Add a session to a plan.
+    AddPlanSession(PlanSession),
+    /// Put a session of a plan's content in place of what it is, also on another week
+    /// or day.
+    ChangePlanSession {
+        /// Which.
+        id: Id<PlanSession>,
+        /// The revision that was seen (see [`Change`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u32>,
+        /// The new content. Its plan is the one it has.
+        session: PlanSession,
+    },
+    /// Take a session out of a plan.
+    RemovePlanSession {
+        /// Which.
+        id: Id<PlanSession>,
         /// The revision that was seen (see [`Change`]).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         revision: Option<u32>,
@@ -108,15 +165,22 @@ impl Change {
             | Self::SetSetting(_)
             | Self::CreateSession(_)
             | Self::CreateWorkout(_)
-            | Self::CreatePlan(_) => None,
+            | Self::CreatePlan { .. }
+            | Self::AddPlanSession(_) => None,
             Self::ReplaceSession { id, revision, .. }
             | Self::MoveSession { id, revision, .. }
             | Self::RemoveSession { id, revision } => Some((EntityLink::Session(*id), revision)),
             Self::ReplaceWorkout { id, revision, .. } | Self::RemoveWorkout { id, revision } => {
                 Some((EntityLink::Workout(*id), revision))
             }
-            Self::ReplacePlan { id, revision, .. } | Self::RemovePlan { id, revision } => {
-                Some((EntityLink::Plan(*id), revision))
+            Self::ReplacePlan { id, revision, .. }
+            | Self::RemovePlan { id, revision }
+            | Self::FollowPlan { id, revision, .. }
+            | Self::StopPlan { id, revision }
+            | Self::DuplicatePlan { id, revision, .. } => Some((EntityLink::Plan(*id), revision)),
+            Self::ChangePlanSession { id, revision, .. }
+            | Self::RemovePlanSession { id, revision } => {
+                Some((EntityLink::PlanSession(*id), revision))
             }
         }
     }
@@ -144,12 +208,33 @@ impl Validate for Change {
                 }
             }),
             Self::CreateSession(session) => {
-                report.field("create_session", |report| session.check(report));
+                report.field("create_session", |report| {
+                    session.check(report);
+                    report.ensure(session.slot.is_none(), "slot", "is given by following");
+                });
             }
             Self::CreateWorkout(workout) => {
                 report.field("create_workout", |report| workout.check(report));
             }
-            Self::CreatePlan(plan) => report.field("create_plan", |report| plan.check(report)),
+            Self::CreatePlan { plan, follow } => report.field("create_plan", |report| {
+                report.field("plan", |report| plan.check(report));
+                if let Some(follow) = follow {
+                    report.field("follow", |report| {
+                        follow.check(report);
+                        report.ensure(
+                            follow.from_week.is_none_or(|week| week <= plan.weeks),
+                            "from_week",
+                            format!("is after the plan's {} weeks", plan.weeks),
+                        );
+                        let goal = plan.goal.as_ref().and_then(|goal| goal.date);
+                        report.ensure(
+                            !follow.ends_on_goal || goal.is_some(),
+                            "ends_on_goal",
+                            "the plan has no goal with a date",
+                        );
+                    });
+                }
+            }),
             Self::ReplaceSession { session, .. } => report.field("replace_session", |report| {
                 report.field("session", |report| session.check(report));
             }),
@@ -159,10 +244,28 @@ impl Validate for Change {
             Self::ReplacePlan { plan, .. } => report.field("replace_plan", |report| {
                 report.field("plan", |report| plan.check(report));
             }),
+            Self::FollowPlan { follow, .. } => report.field("follow_plan", |report| {
+                report.field("follow", |report| follow.check(report));
+            }),
+            Self::DuplicatePlan { name, .. } => {
+                if let Some(name) = name {
+                    report.field("duplicate_plan", |report| report.title("name", name, LINE));
+                }
+            }
+            Self::AddPlanSession(session) => {
+                report.field("add_plan_session", |report| session.check(report));
+            }
+            Self::ChangePlanSession { session, .. } => {
+                report.field("change_plan_session", |report| {
+                    report.field("session", |report| session.check(report));
+                });
+            }
             Self::MoveSession { .. }
             | Self::RemoveSession { .. }
             | Self::RemoveWorkout { .. }
-            | Self::RemovePlan { .. } => {}
+            | Self::RemovePlan { .. }
+            | Self::StopPlan { .. }
+            | Self::RemovePlanSession { .. } => {}
         }
     }
 }
@@ -389,6 +492,81 @@ mod tests {
                 Some((EntityLink::Plan(uuid.parse()?), Some(3)))
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn the_changes_of_plans_are_written_by_name_and_checked()
+    -> Result<(), Box<dyn core::error::Error>> {
+        let id = "019b472d-6280-7f04-84bb-a4ed8541eb11";
+        let session = format!(r#"{{"plan": "{id}", "week": 2, "day": "monday", "title": "Ride"}}"#);
+        let json = format!(
+            r#"{{"reason": "r", "changes": [
+                {{"follow_plan": {{"id": "{id}", "follow": {{"starts": "2027-01-04"}}}}}},
+                {{"stop_plan": {{"id": "{id}", "revision": 2}}}},
+                {{"duplicate_plan": {{"id": "{id}", "name": "Again"}}}},
+                {{"add_plan_session": {session}}},
+                {{"change_plan_session": {{"id": "{id}", "session": {session}}}}},
+                {{"remove_plan_session": {{"id": "{id}"}}}}
+            ]}}"#
+        );
+        let mut draft: Draft = from_json(&json)?;
+        let targets: Vec<_> = draft
+            .changes
+            .iter_mut()
+            .map(|change| change.target_mut().map(|(link, _)| link))
+            .collect();
+        let plan = EntityLink::Plan(id.parse()?);
+        let slot = EntityLink::PlanSession(id.parse()?);
+        assert_eq!(
+            targets,
+            [
+                Some(plan),
+                Some(plan),
+                Some(plan),
+                None,
+                Some(slot),
+                Some(slot)
+            ]
+        );
+        for (change, problem) in [
+            (
+                format!(r#"{{"follow_plan": {{"id": "{id}", "follow": {{}}}}}}"#),
+                "changes[0].follow_plan.follow.starts: or `ends_on_goal` is needed",
+            ),
+            (
+                format!(r#"{{"duplicate_plan": {{"id": "{id}", "name": " "}}}}"#),
+                "changes[0].duplicate_plan.name: ",
+            ),
+            (
+                format!(
+                    r#"{{"add_plan_session": {{"plan": "{id}", "week": 0, "day": "monday", "title": "t"}}}}"#
+                ),
+                "changes[0].add_plan_session.week: ",
+            ),
+            (
+                format!(
+                    r#"{{"create_session": {{"date": "2027-01-04", "title": "t", "plan": "{id}", "slot": "{id}"}}}}"#
+                ),
+                "changes[0].create_session.slot: is given by following",
+            ),
+            (
+                r#"{"create_plan": {"plan": {"name": "p", "weeks": 2},
+                    "follow": {"ends_on_goal": true, "from_week": 3}}}"#
+                    .to_owned(),
+                "changes[0].create_plan.follow.from_week: is after the plan's 2 weeks; \
+                 changes[0].create_plan.follow.ends_on_goal: the plan has no goal with a date",
+            ),
+        ] {
+            let json = format!(r#"{{"changes": [{change}], "reason": "r"}}"#);
+            let found = from_json::<Draft>(&json).map_err(|error| error.to_string());
+            assert!(
+                found
+                    .as_ref()
+                    .is_err_and(|found| found.starts_with(problem)),
+                "{found:?} is not {problem}"
+            );
+        }
         Ok(())
     }
 
