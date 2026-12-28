@@ -31,6 +31,10 @@
 //!
 //! A new setting needs none of this. One that is renamed or takes other values does:
 //! rewrite the table `setting`.
+//!
+//! That table also keeps the one mark of the app's own, which is no setting and on no
+//! screen: that the library has had its turn for the starter workouts
+//! ([`STARTERS_MARK`](crate::reader::STARTERS_MARK)). A rewrite of the table keeps it.
 
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension as _, TransactionBehavior};
