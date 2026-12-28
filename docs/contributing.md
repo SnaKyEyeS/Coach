@@ -27,8 +27,8 @@ Refactor to keep it so. In practice:
 
 One way on Linux (x86-64) and on a Mac (Apple Silicon): [Nix](https://nixos.org/download/)
 with flakes, and nothing else to install. `nix develop` gives the toolchain of the flake's
-lock: Rust with clippy and rustfmt, pkg-config, and on Linux mold, clang and the libraries
-for Bluetooth and graphics. Godot is not in the shell: `godot/engine.sh` fetches the one of
+lock: Rust with clippy and rustfmt, pkg-config, and on Linux mold, clang and D-Bus, for
+Bluetooth. Graphics need no library from the shell. Godot is not in the shell: `godot/engine.sh` fetches the one of
 the same lock, unless `$GODOT` names another or a Godot 4.7 is on the `PATH` or in
 `/Applications`. `./coach` and `./check` enter the shell by themselves when there is no
 `cargo` on the `PATH`.
@@ -125,7 +125,7 @@ The app as installed, without a clone, is the flake's package (`install.md`,
 One script, the same for a person, an agent and CI: the workspace's tests, the build of
 the host and the command line, clippy with `-D warnings`, the format check, the
 interface's headless tests, the worlds' checks that need no window
-(`spikes/world-godot/tools/check.sh`), and the interface's tests against the real host. It runs every step and
+(`godot/world/tools/check.sh`), and the interface's tests against the real host. It runs every step and
 says at the end which failed. `COACH_JOBS` sets the cargo jobs (default 2): heavy parallel
 builds have crashed a development laptop. A first run takes long.
 
@@ -182,7 +182,7 @@ A test that asks a real service or a real account is marked `#[ignore]` and stay
   In this order. The second needs `python3`, which the dev shell does not bring. These
   commands were read in the code, not run for this page. `coach-chat` has golden files of its own
   (`COACH_WRITE_GOLDEN=1 cargo test -p coach-chat --test wire`). The worlds' `world.json`
-  and maps are made by tools in `spikes/world-godot/tools/`.
+  and maps are made by tools in `godot/world/tools/`.
 
 ## Tests and data
 
@@ -213,7 +213,7 @@ or an order more or less). These paths decide it:
 | `crates/coach-core/src/engine.rs`, `workout/resolve.rs` | Which target in watts a workout asks for, and when |
 | `crates/coach-core/src/codec/ftms/` | How an order is written to the trainer |
 | `crates/coach-core/src/race/` (above all `shelter.rs`, `hold.rs`, `race.rs`, `road.rs`) | The shelter and the place on the road that a race feeds in |
-| `crates/coach-core/src/course.rs`, `crates/coach-sync/src/route/`, `spikes/world-godot/worlds/*/route.json` | The gradients of the roads that are ridden |
+| `crates/coach-core/src/course.rs`, `crates/coach-sync/src/route/`, `godot/world/worlds/*/route.json` | The gradients of the roads that are ridden |
 | `crates/coach-session/src/machine/` | The ride's decisions: `resistance/`, `road.rs`, `mod.rs`, `restore.rs` |
 | `crates/coach-session/src/rig.rs`, `session.rs`, `config.rs`, `mode.rs`, `device.rs`, `recovery.rs` | Orders and answers, the figures, what the ride hears of legs and wheel |
 | `crates/coach-devices/src/control/` | The trainer's control: requests, repeats, restore, release |

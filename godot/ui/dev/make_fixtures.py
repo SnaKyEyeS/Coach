@@ -347,9 +347,9 @@ def live(t):
 
 
 def worlds():
-    """The worlds of the spike, as the core would list them."""
+    """The drawn worlds, as the core would list them."""
     found = []
-    for path in sorted((HERE / ".." / ".." / ".." / "spikes" / "world-godot" / "worlds").glob("*/world.json")):
+    for path in sorted((HERE / ".." / ".." / "world" / "worlds").glob("*/world.json")):
         one = json.loads(path.read_text())
         found.append({"id": one["id"], "name": one["name"], "description": one["description"],
                       "length_m": one["length_m"], "climb_m": one["climb_m"], "is_loop": True,
@@ -644,10 +644,10 @@ def route_choice(world, rid, name, source, seen, chosen=False, about="", removab
 
 def route_worlds():
     """The pickers' worlds: no world (the flat road and two imported routes, made of the
-    spike's roads) and the spike's worlds with their one route each."""
-    spike = HERE / ".." / ".." / ".." / "spikes" / "world-godot" / "worlds"
+    worlds' roads) and the drawn worlds with their one route each."""
+    drawn = HERE / ".." / ".." / "world" / "worlds"
     road = lambda path: json.loads((path / "route.json").read_text())
-    found = sorted(path.parent for path in spike.glob("*/world.json"))
+    found = sorted(path.parent for path in drawn.glob("*/world.json"))
     by_id = {json.loads((path / "world.json").read_text())["id"]: path for path in found}
     plain = [route_choice(None, "flat", "Flat road", "Plain road", None, True,
                           "A road with no end and no hills.")]
@@ -935,8 +935,8 @@ def publish_offer(ride_id):
 def ridden_road(world_id, metres):
     """The road of a ride of `metres` round a world, as the core gives it: every lap one
     after the other with its places, and no world drawn under it."""
-    spike = HERE / ".." / ".." / ".." / "spikes" / "world-godot" / "worlds"
-    path = next(p.parent for p in sorted(spike.glob("*/world.json"))
+    drawn = HERE / ".." / ".." / "world" / "worlds"
+    path = next(p.parent for p in sorted(drawn.glob("*/world.json"))
                 if json.loads(p.read_text())["id"] == world_id)
     one, lap = json.loads((path / "world.json").read_text()), json.loads((path / "route.json").read_text())["points"]
     points, along, laps = [lap[0]], 0.0, 0

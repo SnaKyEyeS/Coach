@@ -1,7 +1,7 @@
 class_name WorldSlot
 extends Control
 ## The place behind the numbers where the 3D world goes. It holds a `WorldView`
-## of `res://world/` (links to the worlds' own project, see the README), gives it
+## of `res://world/` (the worlds, see its README), gives it
 ## the core's readings and the room the tiles leave, and lets it go when the
 ## ride ends. Without a world to show it draws a plain backdrop that says why.
 ## The shell owns one for as long as it lives, so that the ride screen can be

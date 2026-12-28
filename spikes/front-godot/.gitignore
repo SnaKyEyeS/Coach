@@ -1,8 +1,0 @@
-rust/target/
-godot/.godot/
-godot/fonts/
-godot/vendor_world/
-godot/core/
-godot/worlds/
-godot/kits/
-results/*.log

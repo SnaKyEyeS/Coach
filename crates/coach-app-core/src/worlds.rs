@@ -699,7 +699,7 @@ mod tests {
     /// map of the world.
     #[test]
     fn every_world_lies_where_it_says_with_north_up() -> std::result::Result<(), String> {
-        let worlds = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spikes/world-godot/worlds");
+        let worlds = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../godot/world/worlds");
         let mut count = 0;
         for entry in fs::read_dir(worlds).map_err(|error| error.to_string())? {
             let directory = entry.map_err(|error| error.to_string())?.path();

@@ -107,12 +107,13 @@ pkgs.stdenvNoCC.mkDerivation {
   src = fs.toSource {
     inherit root;
     fileset = fs.unions [
-      (root + "/godot")
-      # What godot/world links to.
-      (root + "/spikes/world-godot/core")
-      (root + "/spikes/world-godot/kits")
-      (root + "/spikes/world-godot/worlds")
-      (root + "/spikes/world-godot/world_view.tscn")
+      # Without what only serves to work on the worlds.
+      (fs.difference (root + "/godot") (
+        fs.unions [
+          (root + "/godot/world/harness")
+          (root + "/godot/world/tools")
+        ]
+      ))
       ./export_presets.cfg
       ./README.txt
       (root + "/LICENSE")
@@ -165,7 +166,7 @@ pkgs.stdenvNoCC.mkDerivation {
     chmod 755 "$contents/MacOS/Coach"
     install -m755 ${host}/bin/coach-host "$contents/MacOS/"
     # The background program reads the roads of the worlds, not the interface's package.
-    for world in spikes/world-godot/worlds/*/; do
+    for world in godot/world/worlds/*/; do
       install -Dm644 -t "$contents/Resources/worlds/$(basename "$world")" "$world"/*.json
     done
 

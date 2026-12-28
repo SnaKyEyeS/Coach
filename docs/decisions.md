@@ -506,6 +506,46 @@ Append here: date, author, decision, why.
     annotations have it; nothing new is stored).
   - A race's pop-up in the calendar is wide, with the card across it, where the window is at
     least 1100 design pixels. Twenty-one riders need no scrolling at 1280 by 720.
+- 27.12, engineering (the worlds' place, issue 9):
+  - The virtual worlds live in `godot/world/`, beside the interface that draws them and is
+    shipped with them; they are no spike any more. The interface reaches them as before, at
+    `res://world/`, and the host by the same `COACH_WORLDS_DIR` or the folder of the package.
+    Stored data and the generated worlds' cache are unaffected: rides hold a world's
+    identifier, and the paths inside the project are the same.
+  - What was four links is now the files themselves. The project that runs a world alone is
+    `godot/world/harness/` (`project.godot`, `main.tscn` and links to the files): Godot leaves
+    out any folder of a project that holds a `project.godot`, so it cannot stand in
+    `godot/world/` itself. The tools open it with `--path harness`.
+  - The packages ship what they did: `harness/`, `tools/` and `results/` are left out of
+    their sources.
+- 27.12, engineering (two Godot projects stay, issue 82):
+  - Looked at: running the worlds' tools from the interface's project, to end
+    `godot/world/harness/`. Not done. Godot makes a project's autoloads for a script run
+    with `-s` too, and the interface's one autoload is its client of the core, which starts
+    the host on the rider's own data unless every run is told otherwise; nothing would stop
+    a run that forgot. The tools would also share the app's `user://` and its settings (low
+    processor mode, the window's size, the renderer), which are not theirs. The harness
+    keeps a tool's run apart from the app for the price of a project file and five links.
+  - Gone, as nothing used them: `godot/world/CORE-CHANGES.md` (git has the history),
+    `godot/world/results/` (three old measurements), `godot/world/tools/bench.py` (it waited
+    for a spike's processes; `bench_all` measures every world).
+- 27.12, engineering (the spikes go):
+  - `spikes/` is removed: the first trial of the chat (`coach-chat`), the comparison of
+    interface frameworks that led to Godot (`framework-3d`) and the first Godot interface
+    (`front-godot`). Their answers are in this log, nothing used them any more, and git keeps
+    them. The worlds, the fourth, had moved to `godot/world/` the same day.
+  - The rule from now on: a spike is a stand-alone project in `spikes/` and is removed once
+    its answer is recorded.
+- 27.12, engineering (the development shell's libraries):
+  - On Linux the shell now holds one library, D-Bus, for Bluetooth: `libdbus-sys` finds it
+    at build time and the programs carry its path, so the shell sets no `LD_LIBRARY_PATH`
+    any more.
+  - Gone: Wayland, the Vulkan loader, xkbcommon, libxcb, libX11, fontconfig, FreeType and
+    libglvnd (no crate links or opens them; the Godot of the lock carries the paths of its
+    own), and OpenSSL (no crate uses it: TLS is rustls). The packages name their own.
+  - Seen: the engine draws with no library path under Wayland and X11, with Vulkan and with
+    OpenGL. With OpenGL under Wayland, which the app does not use by itself, Mesa then
+    prints warnings about the second graphics card and draws all the same.
 - 27.12 and 28.12, engineering, simulated only: **with virtual gears the weight of the trainer's
   flywheel is learned, and never asked for; what is learned can only make an order smaller** (issue
   35; issue 34 stays open). Reviewed independently twice under the load rule. Each review found that

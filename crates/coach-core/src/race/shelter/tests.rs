@@ -60,6 +60,20 @@ fn a_pair_by_gap_is_as_in_the_table() {
     }
 }
 
+/// Three other projects save a rider 17.8 %, 23.3 % and 27 % of the drag 3 m behind one rider
+/// (issue 39; from their published formulas, not from running them). The measurements behind such
+/// figures disagree widely, and whether each counts the 3 m from wheel to wheel, as here, has not
+/// been checked: so this pins the figure here and that it lies among theirs, and no more.
+#[test]
+fn three_metres_behind_a_wheel_is_within_what_others_save() {
+    let ours = behind(3.0, 0.0);
+    assert_near(ours, 0.20, 1e-9, "3 m behind one rider");
+    assert!(
+        (0.178..=0.27).contains(&ours),
+        "outside the three others: {ours}"
+    );
+}
+
 #[test]
 fn a_pair_by_offset_is_as_in_the_table() {
     for (offset, kept, level) in [

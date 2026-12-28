@@ -74,6 +74,10 @@ fn pid(address: &HostAddress) -> Pid {
 }
 
 /// Waits for a process that is a child of nobody here.
+///
+/// Also after a host was killed and its client has noticed: the client's connection closing
+/// does not say that the process has let go of its listening socket, and a search for a host
+/// in that instant finds the one that is dying.
 async fn wait_for_end(address: &HostAddress) {
     soon(async {
         // One that ended is a zombie as long as this process lives.
@@ -126,6 +130,7 @@ async fn what_a_killed_host_leaves_is_replaced_and_its_ride_is_offered() {
         }
     };
     assert!(matches!(gone, ClientError::Gone(None)));
+    wait_for_end(&killed).await;
     assert!(killed.socket.exists() && bench.data.join("host.lock").exists());
     assert_eq!(find(&bench.runtime, &bench.data).await, None);
 
@@ -325,6 +330,7 @@ async fn a_ride_goes_on_soon_after_its_host_was_killed() {
     kill_process(pid(&killed), Signal::KILL).unwrap();
     while soon(client.changed()).await.is_ok() {}
     let noticed = since.elapsed();
+    wait_for_end(&killed).await;
     let next = bench.host().await;
     let mut client = Client::connect(&next, "test").await.unwrap();
     client.subscribe(Area::ALL);
@@ -408,6 +414,7 @@ async fn a_race_goes_on_after_its_host_was_killed() {
     let before = race_when(&mut client, |race| race.place_m > 60.0).await;
     kill_process(pid(&killed), Signal::KILL).unwrap();
     while soon(client.changed()).await.is_ok() {}
+    wait_for_end(&killed).await;
 
     let next = bench.host().await;
     let mut client = Client::connect(&next, "test").await.unwrap();

@@ -51,6 +51,6 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
 gdscript/warnings/unsafe_property_access=2
 gdscript/warnings/directory_rules={
 "res://addons": 0,
-; The worlds are built elsewhere (`spikes/world-godot`, linked in here).
+; The worlds keep their own rules of style (`world/README.md`).
 "res://world": 0
 }
