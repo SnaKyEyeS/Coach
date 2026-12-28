@@ -19,6 +19,7 @@ extends Control
 
 ## The mark on the core's side of what has been asked for, so that a page that
 ## is made anew does not ask again.
+const PictureFile := preload("res://ui/components/picture_file.gd")
 const ASKED := "route_map_asked"
 ## Set while the map over the page holds the core's one.
 const HELD := "route_map_held"
@@ -531,7 +532,7 @@ class Sheet extends Control:
 
 	static func _tile(path: String) -> ImageTexture:
 		if not _tiles.has(path):
-			var image := WorldPicker._read(path)
+			var image := PictureFile.read(path)
 			if image == null:
 				return null
 			image.generate_mipmaps()

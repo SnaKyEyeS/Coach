@@ -55,7 +55,7 @@ func test_devices_and_settings_buttons_are_where_they_are_drawn() -> void:
 
 func test_home_popovers_by_pointer_and_escape() -> void:
 	for zoom in ZOOMS:
-		var stage := await _open_at(zoom)
+		var stage := await _open_at(zoom, "calendar")
 		for ridden in [true, false]:
 			var what := "%s popover at %d %%" % ["ride's" if ridden else "session's", zoom]
 			var card := _cards(stage, ridden)[-1] as Control

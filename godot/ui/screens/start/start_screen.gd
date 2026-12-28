@@ -10,6 +10,15 @@ const RidersPopup := preload("res://ui/screens/start/riders_popup.gd")
 var _asking := {}
 
 
+func _ready() -> void:
+	super()
+	# Another world or route was asked for: its picker is open at once, and not
+	# again when the page is made anew.
+	if args.get("picker", false):
+		args.erase("picker")
+		open_picker.call_deferred(WorldPicker)
+
+
 func watched() -> Array[String]:
 	return ["preparation", "chosen_route", "race_setup"]
 
@@ -114,7 +123,7 @@ func _place(route: Dictionary, race: CoreTypes.RaceSetup) -> Control:
 
 
 func _back() -> Control:
-	var back := UI.button("‹ Calendar", "Back", func() -> void: shell.go("home"))
+	var back := UI.button("‹ Home", "Back", func() -> void: shell.go("home"))
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return back
 

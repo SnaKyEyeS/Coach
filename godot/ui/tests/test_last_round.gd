@@ -92,7 +92,7 @@ func test_a_ride_that_could_not_be_saved_is_offered_at_once() -> void:
 	check(stage.texts().contains("Ride not saved yet"), "the core's title")
 	stage.fixture.interrupt()
 	await stage.frames(3)
-	stage.press("Back to the calendar")
+	stage.press("Back home")
 	await stage.frames(10)
 	equal(stage.shell.screen_name, "recover", "offered without a restart")
 	check(stage.find_text("Carry on where it stopped") != null, "Carry on")
@@ -122,7 +122,7 @@ func test_the_tool_line_is_worded_by_the_core() -> void:
 	var chat: CoachChat = stage.shell.chat
 	var body := {"conversation": chat.get("conversation_id"), "call": "c", "tool": "propose"}
 	stage.fixture.chat().delay = 0.0
-	stage.press("How was last week?")
+	stage.press("Ask your coach…")
 	await stage.frames(10)
 	chat.ask("I can't ride on Friday.")
 	await stage.frames(10)

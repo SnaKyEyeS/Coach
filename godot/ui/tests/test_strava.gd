@@ -16,6 +16,8 @@ func _ready_stage(theme := "dark") -> Stage:
 
 
 func _past_ride(stage: Stage) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(4)
 	for card in stage.shell.find_children("*", "BaseButton", true, false):
 		var session := card as SessionCard
 		if session and session.card.get("ride") != null:

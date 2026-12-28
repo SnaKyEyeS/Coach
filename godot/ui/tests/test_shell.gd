@@ -4,7 +4,7 @@ extends TestCase
 func test_navigation_between_the_pages() -> void:
 	var stage := await open()
 	for page in [["Settings", "settings"], ["Rider", "rider"], ["Devices", "devices"], ["Workouts", "workouts"],
-			["Calendar", "home"]]:
+			["Calendar", "calendar"]]:
 		check(stage.press(page[0]), page[0])
 		await stage.frames()
 		equal(stage.shell.screen_name, page[1], "screen")
@@ -42,14 +42,14 @@ func test_theme_follows_the_setting() -> void:
 func test_connecting_and_lost_are_said() -> void:
 	var stage := await open(Vector2i(1440, 900), "mockup", "connecting")
 	check(stage.texts().contains("Connecting to the core…"), "connecting")
-	check(stage.texts().contains("Waiting for the calendar…"), "no invented content")
+	check(stage.texts().contains("Waiting for the core…"), "no invented content")
 	stage.fixture.set_status("ready")
 	await stage.frames(5)
-	check(stage.texts().contains("December 2026"), "then the calendar")
+	check(stage.texts().contains("Friday 25 December"), "then the home page")
 	stage.fixture.set_status("lost")
 	await stage.frames(5)
 	check(stage.texts().contains("Connection to the core lost"), "lost")
-	check(stage.texts().contains("December 2026"), "what was there stays")
+	check(stage.texts().contains("Friday 25 December"), "what was there stays")
 
 
 func test_a_refused_command_is_said() -> void:

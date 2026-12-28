@@ -240,7 +240,7 @@ func test_the_code_to_sign_in_is_given_up() -> void:
 	var coach := stage.fixture.chat()
 	coach.delay = 0.0
 	coach.readiness = "not_logged_in"
-	stage.press("How was last week?")
+	stage.press("Ask your coach…")
 	await stage.frames(6)
 	stage.press("Sign in")
 	await stage.frames(6)

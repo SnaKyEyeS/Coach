@@ -30,7 +30,7 @@ func test_a_plan_is_followed_and_stopped_from_the_pages() -> void:
 	await until(func() -> bool: return says("Following · week"), "followed")
 
 	stage.shell.go("home")
-	await until(func() -> bool: return says("Real day"), "its goal is on the calendar page")
+	await until(func() -> bool: return says("Real day"), "its goal is on the home page")
 	press("goal " + id)
 	await until(func() -> bool: return stage.shell.screen_name == "plan" and says("Following · week"),
 		"the goal opens the plan")

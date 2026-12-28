@@ -7,6 +7,7 @@ extends Control
 ## the line stands on the plain ground, and contour lines can stand around it.
 
 ## Room left around the line.
+const PictureFile := preload("res://ui/components/picture_file.gd")
 const PADDING := 18.0
 ## Whether it is marked as a race's: where it starts and where it finishes.
 enum Ends {UNMARKED, LOOP, ONE_WAY}
@@ -137,7 +138,7 @@ func backdrop_rect() -> Rect2:
 ## A picture of a world as a texture with mipmaps; null if it cannot be read.
 static func picture_of(path: String) -> ImageTexture:
 	if not _pictures.has(path):
-		var image := WorldPicker._read(path)
+		var image := PictureFile.read(path)
 		if image == null:
 			return null
 		image.generate_mipmaps()

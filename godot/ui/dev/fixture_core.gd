@@ -15,7 +15,7 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "open_plan", "plan",
+const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "home", "launch", "library", "live_ride", "notices", "open_plan", "plan",
 	"preparation", "proposals", "readings", "review", "ride", "ride_review", "ride_setup", "rider", "route_map", "route_picker", "settings",
 	"strava_post", "sync", "system", "worlds"]
 
@@ -114,6 +114,12 @@ func chat() -> FixtureChat:
 ## What an area holds, for tests to change.
 func object_of(area: String) -> Dictionary:
 	return _content.get(area, {})
+
+
+## The home page in one of its layouts: "plan", "done", "two", "rest", "none",
+## "first".
+func show_home(name_of: String) -> void:
+	set_area("home", _data.homes[name_of].duplicate(true))
 
 
 ## As after a crash: a ride waits to be decided on.
@@ -226,6 +232,8 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			_note_publication(str(arguments.ride_id), arguments.is_published)
 		"choose":
 			_choose(arguments.ride)
+			if arguments.has("place"):
+				_set_field("preparation", "place", arguments.place)
 		"choose_place":
 			_set_field("preparation", "place", arguments.place)
 		"open_routes":

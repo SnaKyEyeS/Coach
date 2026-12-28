@@ -59,8 +59,10 @@ func test_after_a_ride_and_from_the_calendar() -> void:
 	check(not says("Publish to Strava?"), "nothing left to ask")
 	await until(func() -> bool: return stage.find_text("Done") != null, "the summary", 20.0)
 	press("Done")
-	if not await until(func() -> bool: return stage.shell.screen_name == "home", "the calendar", 20.0):
+	if not await until(func() -> bool: return stage.shell.screen_name == "home", "the home page", 20.0):
 		return
+	check(says("LAST RIDE"), "with the ride on it")
+	stage.shell.go("calendar")
 	await stage.frames(10)
 	var cards := func() -> Array:
 		return stage.shell.find_children("*", "BaseButton", true, false).filter(func(node: Node) -> bool:

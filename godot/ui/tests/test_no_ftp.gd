@@ -79,6 +79,8 @@ func test_the_summary_says_why_instead_of_a_load() -> void:
 
 func test_a_calendar_card_without_a_strip_keeps_no_room_for_one() -> void:
 	var stage := await open()
+	stage.shell.go("calendar")
+	await stage.frames(4)
 	var cards := stage.shell.find_children("*", "BaseButton", true, false).filter(
 		func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).card.get("ride") != null)
 	var data: Dictionary = cards[0].card.duplicate(true)

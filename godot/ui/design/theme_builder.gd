@@ -200,6 +200,13 @@ static func _panels(theme: Theme) -> void:
 	# A plan of the list: the followed ones have the accent's line.
 	panels["PlanBox"] = [clear, Tokens.c("line"), 10, 14, 6]
 	panels["PlanBoxFollowed"] = [clear, Tokens.c("accent"), 10, 14, 6]
+	# The home page: today's frame, the ways into a ride and its slim rows.
+	panels["HomeToday"] = [clear, Tokens.c("accent"), 10, 18, 13]
+	panels["HomeTile"] = [Tokens.c("card"), Tokens.c("line"), 10, 11, 10]
+	panels["HomeTileLead"] = [Tokens.c("card"), Tokens.c("accent"), 10, 14, 12]
+	panels["HomeTileLarge"] = [Tokens.c("card"), Tokens.c("line"), 10, 14, 12]
+	panels["HomeLine"] = [clear, Tokens.c("line"), 10, 15, 7]
+	panels["HomeRow"] = [Tokens.c("card"), Tokens.c("line"), 10, 15, 8]
 	for name in panels:
 		var p: Array = panels[name]
 		theme.set_type_variation(name, "PanelContainer")

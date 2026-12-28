@@ -5,6 +5,7 @@ A map from area to content, the reviews by ride, and a short recorded ride (a
 list of live_ride snapshots with their times). `ui/tests/test_fixtures.gd` holds
 every object here to the keys of the golden examples.
 """
+import copy
 import datetime as dt
 import json
 import math
@@ -112,7 +113,7 @@ def calendar():
                     "title": "Sweet spot 3 × 12 min",
                     "notes": "3 × 12 min at 167–175 W with 5 min easy between",
                     "duration": span(4200, "1 h 10"), "workout": workout()}
-    return {"today": "2026-12-23", "weeks": weeks, "next": next_session, "is_today_done": True}
+    return {"today": "2026-12-23", "weeks": weeks, "next": next_session}
 
 
 def workout():
@@ -387,10 +388,6 @@ def core_words(data):
                                             for i in range(14)]})
     calendar_state["next"]["description"] = calendar_state["next"]["notes"]
     calendar_state["next"]["workout"]["sentence"] = calendar_state["next"]["notes"]
-    calendar_state["coach_line"] = {
-        "at_unix_ms": 1797957000000, "day": "Mon 21 Dec",
-        "text": "Monday's 3 × 10 went as planned and your heart rate stayed steady across the "
-                "efforts, so Friday goes to 3 × 12."}
     for one in data["reviews"].values():
         one["upload_page"] = None
         one["figures"]["no_ftp_text"] = None
@@ -996,6 +993,192 @@ def review_offers(ride):
     return offers
 
 
+def quick_start(data, kind, label, title, facts, note, ride, choose, world=None, shape=None):
+    """A way into a ride, as the core's `home` has them."""
+    seen = None
+    if world:
+        found = next(w for w in data["route_worlds"] if w["id"] == world)
+        seen = found["routes"][0]["preview"]
+    return {"kind": kind, "label": label, "title": title, "facts_text": facts, "note_text": note,
+            "picture_path": None, "preview": seen, "blocks": blocks(shape) if shape else [],
+            "ride": ride, "choose": choose}
+
+
+def quick_starts(data, advised=None, first=False):
+    """A free ride, a race and a workout; `first` is what a first start offers."""
+    free_world = "flemish_sky" if first else "hairpins"
+
+    def ride(kind, label, what, place, action):
+        command = {"choose": {"ride": what, "place": place}}
+        return offer(action, label, command, is_advised=advised == kind)
+
+    def other(action, label, what, world):
+        return offer(action, label, {"choose": {"ride": what, "place": {"world": world}}})
+
+    sweet = {"workout": "01a29e96-9b40-7000-8000-00000000ffff"}
+    return [
+        quick_start(data, "free", "Free ride", "Flemish Sky" if first else "The Hairpins",
+                    "15.2 km · 17 m ↑" if first else "14.4 km · 429 m ↑",
+                    "A flat one to start" if first else "Last ridden Wed 23 Dec",
+                    ride("free", "Ride", "free", {"world": free_world}, "ride_free"),
+                    other("change_place", "Change…", "free", free_world), world=free_world),
+        quick_start(data, "race", "Race", "The Holloway", "10.9 km · 1 lap · 11 riders",
+                    None if first else "Saved race",
+                    ride("race", "Race", "race", {"world": "holloway"}, "ride_race"),
+                    other("new_race", "New race…", "race", "holloway"), world="holloway"),
+        quick_start(data, "workout", "Workout", "Sweet spot 3 × 10", "1 h 05" if first else "1 h 05 · load 66",
+                    "Targets need your FTP" if first else "Last ridden Mon 21 Dec",
+                    ride("workout", "Ride", sweet, "numbers", "ride"),
+                    offer("choose_workout", "Library…", None), shape=SS),
+    ]
+
+
+def home_session(card, title, facts, about, plan_name, advised):
+    done = card["status"] == "done"
+    if done:
+        command = offer("open", "Open the ride", {"open_ride": {"id": card["ride"]}})
+    else:
+        command = offer("ride", "Ride", {"choose": {"ride": {"session": card["session"]}}},
+                        is_advised=advised)
+    return {"id": card["session"], "title": title, "facts_text": facts, "about_text": about,
+            "plan_name": plan_name, "blocks": card["blocks"], "status": card["status"],
+            "status_text": "Done" if done else "Planned", "offer": command}
+
+
+def week_strip(data, today, layout, cards_by_date, totals):
+    days = []
+    monday = dt.date(2026, 12, 21)
+    for i in range(7):
+        day = monday + dt.timedelta(days=i)
+        cards = cards_by_date.get(day.isoformat(), [])
+        is_today = day.isoformat() == today
+        label = f"{day:%a} {day.day}"
+        empty = None
+        if not cards:
+            empty = "Rest" if layout == "today" else "Today" if is_today else None
+        if is_today and layout == "today":
+            label += " · Today"
+        title, facts = None, None
+        if len(cards) == 1:
+            one = cards[0]
+            title = one["title"]
+            load = one["numbers"]["load_text"]
+            done = one["ride"] is not None
+            facts = " · ".join(filter(None, [one["numbers"]["duration"]["text"],
+                                             load and (f"load {load}" if done else f"est. {load}")]))
+        elif cards:
+            title, facts = f"{len(cards)} sessions", "2 h 10 · est. 132"
+        days.append({"label": label, "is_today": is_today, "title_text": title, "facts_text": facts,
+                     "calendar_day": {"date": day.isoformat(), "label": str(day.day), "cards": cards,
+                                      "empty_text": empty, "date_text": str(day.day), "is_in_month": True,
+                                      "is_past": day.isoformat() < today, "is_today": is_today}})
+    return {"totals_text": totals, "days": days}
+
+
+def last_ride(card, title):
+    numbers = card["numbers"]
+    return {"id": card["ride"], "title": title, "date": "2026-12-23", "date_text": "Wed 23 Dec",
+            "numbers": numbers,
+            "load_label": numbers["load_text"] and f"Load {numbers['load_text']}",
+            "blocks": card["blocks"], "open": offer("open", "Open", {"open_ride": {"id": card["ride"]}})}
+
+
+def coach_slot(text=None, day=None, proposals=0, about=None):
+    line = None
+    if text:
+        line = {"at_unix_ms": 1797957000000, "day": day, "written_text": day, "text": text, "undo": None,
+                "offers": []}
+    said = None if not proposals else "1 proposed change" if proposals == 1 else f"{proposals} proposed changes"
+    return {"line": line, "about_text": about, "proposals": proposals, "proposals_text": said}
+
+
+def first_steps(name=None):
+    def step(kind, title, state, about, label, advised, offered=None, done=False):
+        return {"kind": kind, "title": title, "state_text": state, "about_text": about, "is_done": done,
+                "label": label, "offer": offered, "is_advised": advised}
+
+    test = offer("ride_test", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}})
+    return [
+        step("trainer", "Connect a trainer", name or "Searching, none found yet",
+             "Turn it on and pedal a little.", "Devices", name is None, done=name is not None),
+        step("rider", "Say who you are", "Weight and FTP not set", "For speed, zones and load.", "Rider",
+             name is not None),
+        step("ftp_test", "No FTP yet?", "Optional, needs a trainer", "A test finds it, any day.",
+             "FTP test", False, test),
+    ]
+
+
+def home(data):
+    """The home page: `states["home"]` with a plan, and `homes` with every other layout."""
+    states = data["states"]
+    week = {day["date"]: day["cards"] for day in states["calendar"]["weeks"][1]["days"]}
+    done21, done23 = week["2026-12-21"][0], week["2026-12-23"][0]
+    today, long_ride = dict(week["2026-12-25"][0]), week["2026-12-27"][0]
+    goals = states["plan"]["goals"]
+    said = ("Monday's 3 × 10 went as planned and your heart rate stayed steady across the efforts, "
+            "so Friday goes to 3 × 12.")
+    ride_it = home_session(today, "Sweet spot 3 × 12 min", "1 h 10 · estimated load 72",
+                           "3 × 12 min at 167–175 W with 5 min easy between", "Ronde van Vlaanderen", True)
+    plan_week = {date: week.get(date, []) for date in ("2026-12-21", "2026-12-23", "2026-12-25",
+                                                       "2026-12-27")}
+    base = {"layout": "today", "heading_text": "Friday 25 December",
+            "line_text": "Week 3 of 17 · 99 days to We Ride Flanders 160 km",
+            "today": {"sessions": [ride_it], "sessions_text": None, "head_text": None, "empty_text": None},
+            "tomorrow": [], "no_plan_text": None, "quick_starts": quick_starts(data), "ftp": None,
+            "goals": goals, "goals_title_text": states["plan"]["goals_title_text"],
+            "last_ride": last_ride(done23, "Endurance, Zone 2"),
+            "week": week_strip(data, "2026-12-25", "today", plan_week,
+                               "2 h 20 of 6 h 00 planned · load 123"),
+            "coach": coach_slot(said, "Mon 21 Dec", 1), "steps": []}
+
+    done = copy.deepcopy(base)
+    ridden = dict(today, status="done", ride=done21["ride"])
+    done["today"]["sessions"] = [home_session(ridden, "Sweet spot 3 × 12 min", "1 h 10 · load 72", None,
+                                              "Ronde van Vlaanderen", False)]
+
+    two = copy.deepcopy(base)
+    second = dict(today, session=ident(), title="Tempo 2 × 16")
+    two["today"] = {"sessions": [ride_it, home_session(second, "Tempo 2 × 16", "1 h 00 · estimated load 60",
+                                                       None, "Spring Hills Gran Fondo", False)],
+                    "sessions_text": "2 sessions · 2 h 10", "head_text": None, "empty_text": None}
+    two["week"] = week_strip(data, "2026-12-25", "today",
+                             dict(plan_week, **{"2026-12-25": [today, second]}),
+                             "2 h 20 of 7 h 00 planned · load 123")
+
+    rest = copy.deepcopy(base)
+    rest.update({"heading_text": "Thursday 24 December",
+                 "line_text": "Week 3 of 17 · 100 days to We Ride Flanders 160 km",
+                 "today": {"sessions": [], "sessions_text": None, "head_text": "Nothing planned today",
+                           "empty_text": "A rest day in your plan."},
+                 "tomorrow": [{"title": "Sweet spot 3 × 12", "facts_text": "1 h 10 · estimated load 72",
+                               "blocks": today["blocks"]}],
+                 "week": week_strip(data, "2026-12-24", "today", plan_week,
+                                    "2 h 20 of 6 h 00 planned · load 123")})
+
+    ftp = offer("ride_test", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}})
+    none = copy.deepcopy(base)
+    none.update({"layout": "ride", "heading_text": "Ride", "line_text": "Friday 25 December", "today": None,
+                 "no_plan_text": "No plan followed.", "quick_starts": quick_starts(data, advised="free"),
+                 "ftp": {"text": "FTP 190 W, set 7 Dec", "offer": ftp}, "goals": [], "goals_title_text": "Goal",
+                 "last_ride": last_ride(done23, "Free ride, The Hairpins"),
+                 "week": week_strip(data, "2026-12-25", "ride",
+                                    {"2026-12-21": [done21], "2026-12-23": [done23]},
+                                    "2 rides · 2 h 20 · 59 km · load 123"),
+                 "coach": coach_slot("Two rides this week, 2 h 20. Your heart rate stayed steady on the "
+                                     "long one.", "Wed 23 Dec")})
+
+    first = copy.deepcopy(none)
+    first.update({"layout": "first_start", "heading_text": "Welcome to Coach",
+                  "line_text": "Connect a trainer and you can ride. Everything else can wait.",
+                  "no_plan_text": None, "quick_starts": quick_starts(data, first=True), "ftp": None,
+                  "last_ride": None, "week": None, "steps": first_steps(),
+                  "coach": coach_slot(about="Tell me what you ride for, and I can make you a plan. "
+                                            "Or just ride.")})
+
+    states["home"] = base
+    data["homes"] = {"plan": base, "done": done, "two": two, "rest": rest, "none": none, "first": first}
+
+
 def main():
     pages = core_pages()
     cal = calendar()
@@ -1079,6 +1262,7 @@ def main():
         ride = data[after]["ride_review"]["ride"]
         data["reviews"][ride["id"]] = ride
     data["strava_post"] = strava_post()
+    home(data)
     # The devices before a ride with the pedals' battery getting low.
     low = [dict(one) for one in data["states"]["preparation"]["devices"]]
     low[1].update({"battery_percent": 15, "battery_low_text": "Battery low, 15 %"})

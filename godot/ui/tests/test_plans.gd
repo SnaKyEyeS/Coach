@@ -312,6 +312,8 @@ func test_the_calendar_page_lists_every_followed_plan_s_goal() -> void:
 
 func test_without_a_followed_plan_there_is_no_goal() -> void:
 	var stage := await open(Vector2i(1440, 900))
-	stage.fixture.set_area("plan", {"plans": [], "goals": [], "goals_title_text": "Goals"})
+	var home: Dictionary = stage.core.object("home").duplicate(true)
+	home.goals = []
+	stage.fixture.set_area("home", home)
 	await stage.frames(4)
 	check(stage.find_text("All plans") == null, "no card")

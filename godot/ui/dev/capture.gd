@@ -12,12 +12,19 @@ const ZOOMS := [100, 150]
 
 ## name → [scenario, status, what brings the stage there]
 var _shots := {
-	"home": ["mockup", "ready", _nothing],
-	"home-popover": ["mockup", "ready", _popover],
-	"home-planned": ["mockup", "ready", _planned.bind(false)],
-	"home-planned-move": ["mockup", "ready", _planned.bind(true)],
-	"home-popover-upload": ["mockup", "ready", _popover_upload],
-	"home-strava-post": ["mockup", "ready", _strava_post],
+	"home": ["mockup", "ready", _home.bind("plan")],
+	"home-done": ["mockup", "ready", _home.bind("done")],
+	"home-two": ["mockup", "ready", _home.bind("two")],
+	"home-rest": ["mockup", "ready", _home.bind("rest")],
+	"home-none": ["mockup", "ready", _home.bind("none")],
+	"home-first": ["mockup", "ready", _home.bind("first")],
+	"home-interrupted": ["mockup", "ready", _recover.bind(false)],
+	"calendar": ["mockup", "ready", _page.bind("calendar")],
+	"calendar-popover": ["mockup", "ready", _popover],
+	"calendar-planned": ["mockup", "ready", _planned.bind(false)],
+	"calendar-planned-move": ["mockup", "ready", _planned.bind(true)],
+	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
+	"calendar-strava-post": ["mockup", "ready", _strava_post],
 	"recover": ["mockup", "ready", _recover.bind(false)],
 	"recover-discard": ["mockup", "ready", _recover.bind(true)],
 	"ride-saved-question": ["mockup", "ready", _ride.bind(false, "saved")],
@@ -33,7 +40,6 @@ var _shots := {
 	"plan": ["mockup", "ready", _plan.bind("Ronde van Vlaanderen 160 km", "")],
 	"plan-menu": ["mockup", "ready", _plan.bind("Ronde van Vlaanderen 160 km", "menu")],
 	"plan-card": ["mockup", "ready", _plan.bind("Base, 8 weeks", "card")],
-	"home-goals": ["mockup", "ready", _goals],
 	"ride-summary": ["mockup", "ready", _saved.bind(false)],
 	"ride-summary-test": ["mockup", "ready", _saved.bind(true)],
 	"start-ftp-test": ["mockup", "ready", _ftp_tests],
@@ -482,14 +488,6 @@ func _plan(stage: Stage, name_of: String, then: String) -> void:
 	await stage.frames(6)
 
 
-## The calendar page scrolled to the goals.
-func _goals(stage: Stage) -> void:
-	await stage.frames(8)
-	for page: ScrollContainer in stage.shell.screen.find_children("*", "ScrollContainer", true, false):
-		page.scroll_vertical = 4000
-	await stage.frames(4)
-
-
 ## The page after a saved ride, as a core said it: a sweet-spot ride, or with
 ## `test` a 20-minute test and the update it led to.
 func _saved(stage: Stage, test: bool) -> void:
@@ -511,6 +509,20 @@ func _ftp_tests(stage: Stage) -> void:
 
 func _nothing(_stage: Stage) -> void:
 	pass
+
+
+## The home page in one of its layouts, with the worlds' own pictures.
+func _home(stage: Stage, layout: String) -> void:
+	stage.fixture.show_home(layout)
+	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
+	_give_pictures(home.quick_starts.filter(func(start: Dictionary) -> bool: return start.preview != null)
+		.map(func(start: Dictionary) -> Dictionary:
+			start.id = "holloway" if start.kind == "race" else (
+				"flemish_sky" if layout == "first" else "hairpins")
+			return start))
+	for start: Dictionary in home.quick_starts:
+		start.erase("id")
+	stage.fixture.set_area("home", home)
 
 
 ## The Race page on the recorded race or a state made from it. `open`: "" the
@@ -656,6 +668,8 @@ func _page(stage: Stage, page: String) -> void:
 
 
 func _popover(stage: Stage) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(4)
 	# The session of the mock-up: Monday's.
 	for card in stage.shell.find_children("*", "BaseButton", true, false):
 		var session := card as SessionCard
@@ -665,6 +679,8 @@ func _popover(stage: Stage) -> void:
 
 
 func _planned(stage: Stage, move: bool) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(4)
 	for card in stage.shell.find_children("*", "BaseButton", true, false):
 		var session := card as SessionCard
 		if session and session.card.get("ride") == null:
@@ -719,7 +735,7 @@ func _coach(stage: Stage, state: String) -> void:
 		coach.script_name = "waiting"
 	elif state != "open":
 		coach.script_name = state
-	stage.press("How was last week?")
+	stage.press("Ask your coach…")
 	await stage.frames()
 	if state == "signing-in":
 		await stage.frames(4)

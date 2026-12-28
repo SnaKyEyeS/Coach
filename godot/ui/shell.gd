@@ -12,6 +12,7 @@ signal close_wanted
 
 const SCREENS := {
 	"home": "res://ui/screens/home/home_screen.gd",
+	"calendar": "res://ui/screens/calendar/calendar_screen.gd",
 	"start": "res://ui/screens/start/start_screen.gd",
 	"ride": "res://ui/screens/ride/ride_screen.gd",
 	"recover": "res://ui/screens/recover/recover_screen.gd",
@@ -122,9 +123,11 @@ func setting(key: String, otherwise: Variant) -> Variant:
 
 ## Shows a screen.
 func go(to: String, args := {}) -> void:
-	# An interrupted ride is decided on before the calendar.
-	if to in ["home", "recover"]:
-		to = "recover" if _is_interrupted() else "home"
+	# An interrupted ride is decided on before the home page and the calendar.
+	if to in ["home", "calendar", "recover"] and _is_interrupted():
+		to = "recover"
+	elif to == "recover":
+		to = "home"
 	close_popover()
 	if screen and screen_name == "ride" and to != "ride":
 		screen.leaving()
@@ -145,13 +148,23 @@ func go(to: String, args := {}) -> void:
 
 ## Asks for `choice` to be ridden and shows the screen before the ride.
 func prepare_ride(choice: Variant) -> void:
+	prepare({"choose": {"ride": choice}})
+
+
+## Sends a command of the core that chooses a ride, and shows the screen before
+## the ride, made with `args`.
+func prepare(command: Variant, args := {}) -> void:
 	# The page after a ride is left first, so that the ride is let go.
 	if screen_name == "ride":
 		go("home")
 	var from := screen
-	var result: Dictionary = await core.act("choose", {"ride": choice})
-	if result.get("ok", false) and screen == from:
-		go("start")
+	var proxy := core
+	var result: Dictionary = await proxy.send(command)
+	if not result.get("ok", false):
+		var failure: Dictionary = result.get("failure", {})
+		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+	elif screen == from:
+		go("start", args)
 
 
 ## The menu of the top bar's "Ride"; nothing over a ride or without the core.
@@ -558,7 +571,7 @@ func _on_changed(area: String) -> void:
 				_drop_close_question()
 				request_close()
 		"launch":
-			if (screen_name == "home" and _is_interrupted()) \
+			if (screen_name in ["home", "calendar"] and _is_interrupted()) \
 					or (screen_name == "recover" and not _is_interrupted()):
 				go("home")
 

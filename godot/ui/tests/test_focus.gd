@@ -143,6 +143,8 @@ func test_every_control_of_a_rebuilt_page_keeps_the_keyboard() -> void:
 ## Closing what was opened from a page gives the keyboard back to its opener.
 func test_a_closed_pop_up_gives_the_keyboard_back() -> void:
 	var stage := await open()
+	stage.shell.go("calendar")
+	await stage.frames(4)
 	var cards := _focusable(stage.shell.screen).filter(func(node: Node) -> bool: return node is SessionCard)
 	check(cards.size() > 1, "there are cards")
 	var tried := {}

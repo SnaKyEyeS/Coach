@@ -14,7 +14,7 @@ signal back_wanted
 func _init(page: Dictionary, narrow: bool, low: bool) -> void:
 	name = "FtpChoice"
 	add_theme_constant_override("separation", 10 if low else 12)
-	var back := UI.button("‹ Calendar", "Back", func() -> void: back_wanted.emit())
+	var back := UI.button("‹ Home", "Back", func() -> void: back_wanted.emit())
 	back.set_meta("focus_key", "back")
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_child(back)
