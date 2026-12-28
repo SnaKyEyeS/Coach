@@ -16,9 +16,10 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core, Rider};
 use crate::calendar::{CardNumbers, session_numbers};
 use crate::command::Command;
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
+use crate::ride::{PLAN_RIDDEN, plans_ridden};
 use crate::view::format::{count, day, day_of_year, length};
 use crate::wire::Span;
 
@@ -311,6 +312,19 @@ pub(crate) fn file_name(name: &str) -> String {
     }
 }
 
+/// Refuses what would take these plans off the calendar while one of them is ridden.
+pub(crate) fn spare_ridden(
+    core: &Core,
+    reader: &Reader<'_>,
+    plans: impl IntoIterator<Item = Id<Plan>>,
+) -> Result<()> {
+    let ridden = plans_ridden(core, reader)?;
+    if plans.into_iter().any(|plan| ridden.contains(&plan)) {
+        return Err(AppError::NotNow(PLAN_RIDDEN));
+    }
+    Ok(())
+}
+
 /// What is said wherever entries of a plan are to leave the calendar, if it is mirrored to
 /// intervals.icu: that they leave that too. `going` is how many of them are not done.
 pub(crate) fn leaves_intervals_text(core: &Core, going: usize) -> Option<&'static str> {
@@ -502,7 +516,11 @@ impl App {
     /// Deletes a plan with its workouts and the sessions that were not ridden. What was
     /// ridden stays in the calendar.
     pub fn delete_plan(&self, id: Id<Plan>) -> Reply<()> {
-        self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+        self.submit(move |core| {
+            core.store
+                .read(|reader| Ok(spare_ridden(core, reader, [id])))??;
+            Ok(core.store.write(|writer| writer.delete(id))?)
+        })
     }
 }
 

@@ -1761,3 +1761,38 @@ async fn a_calendar_that_is_not_mirrored_is_taken_off_nowhere_else() {
     );
     app.close().await;
 }
+
+/// The card of a proposal that takes a plan off a mirrored calendar says once that it leaves
+/// intervals.icu too, with its details unfolded as well.
+#[tokio::test(start_paused = true)]
+async fn a_card_says_once_that_intervals_loses_the_sessions_too() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let stop = Change::StopPlan {
+        id: plan,
+        revision: None,
+    };
+    let draft = Draft {
+        changes: vec![stop],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = app.propose_as_coach(draft).await.unwrap();
+    let card = app.proposals().latest().find(made.id).unwrap().clone();
+    let preview = app.proposal_preview(made.id).await.unwrap().unwrap();
+    let unfolded: Vec<&String> = card
+        .changes
+        .iter()
+        .chain(&card.warnings)
+        .chain(&preview.summary)
+        .filter(|line| line.contains("taken off intervals.icu"))
+        .collect();
+    assert_eq!(unfolded.len(), 1, "{unfolded:?}");
+    app.close().await;
+}

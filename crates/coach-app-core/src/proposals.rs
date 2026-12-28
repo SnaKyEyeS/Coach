@@ -19,7 +19,7 @@ use crate::app::{App, Core, Rider};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
-use crate::plan::{going, leaves_intervals_text};
+use crate::plan::{going, leaves_intervals_text, spare_ridden};
 use crate::reply::{Reply, Watch};
 use crate::rider::{ZoneRange, power_zone_ranges};
 use crate::sync;
@@ -309,9 +309,17 @@ pub(crate) fn card(
     }
     let created = decision.as_ref().map_or(&[][..], |d| &d.created);
     let plans = before.plans(&draft.changes, created);
+    // Why it cannot be applied while a ride is on.
+    let ridden = (*status == ProposalStatus::Pending)
+        .then(|| spare_ridden(core, reader, plans_taken(&draft.changes)).err())
+        .flatten()
+        .map(|error| error.to_string());
     let offers = match (status, &obstacle) {
         (ProposalStatus::Pending, _) => vec![
-            Offer::new(Action::Accept, "Accept", Command::Accept { id: record.id }),
+            Offer {
+                refused_text: ridden.clone(),
+                ..Offer::new(Action::Accept, "Accept", Command::Accept { id: record.id })
+            },
             Offer::new(
                 Action::Decline,
                 "Decline",
@@ -396,6 +404,7 @@ pub(crate) fn card(
             warnings(&draft.changes, rider.today)
                 .into_iter()
                 .chain(there)
+                .chain(ridden)
                 .collect()
         } else {
             Vec::new()
@@ -602,10 +611,20 @@ fn warnings(changes: &[Change], today: Date) -> Vec<String> {
         .collect()
 }
 
+/// The plans that the changes stop, rewrite or remove.
+fn plans_taken(changes: &[Change]) -> impl Iterator<Item = Id<Plan>> + '_ {
+    changes.iter().filter_map(|change| match change {
+        Change::StopPlan { id, .. }
+        | Change::RewritePlan { id, .. }
+        | Change::RemovePlan { id, .. } => Some(*id),
+        _ => None,
+    })
+}
+
 /// How many entries of a plan on the calendar carrying the changes out would take off, as
 /// far as their kinds tell: those of a plan that is stopped, removed or rewritten, and of
 /// a session that is taken out or moved into a week that is left out.
-pub(crate) fn going_by(reader: &Reader<'_>, changes: &[Change]) -> Result<usize> {
+fn going_by(reader: &Reader<'_>, changes: &[Change]) -> Result<usize> {
     let is_open = |row: &Record<PlannedSession>| row.data.status != SessionStatus::Done;
     // The entry that stands for a session of a plan, if it is not done.
     let of_session = |id: Id<PlanSession>| -> Result<bool> {
@@ -938,6 +957,13 @@ impl App {
     /// The rider says yes: the proposal is carried out, all of it or nothing.
     pub fn accept(&self, id: Id<Proposal>) -> Reply<()> {
         self.submit(move |core| {
+            // It stays as it is, to be accepted when the ride is over.
+            core.store.read(|reader| {
+                let proposal = reader.find(id)?;
+                let draft = proposal.map(|proposal| proposal.data.draft);
+                let changes = draft.as_ref().map_or(&[][..], |draft| &draft.changes);
+                Ok(spare_ridden(core, reader, plans_taken(changes)))
+            })??;
             core.store.write(|writer| {
                 let draft = writer.get(id)?.data.draft;
                 let twin = made_before(writer, &draft);

@@ -668,6 +668,15 @@ Append here: date, author, decision, why.
   - A rewriting, stopping or removal is made for the plan as it then was, with its sessions and
     entries. After any change of those it is refused and has to be proposed anew.
   - A stored plan or plan session with figures that do not hold is told as one that cannot be read.
+  - While a session of a plan is being ridden, or an interrupted ride of one can be carried on, the
+    plan is not stopped, rewritten or removed, by the rider or by accepting a proposal, which stays
+    pending. The rule is the app core's (`plans_ridden`), not the store's: the store does not know
+    that a ride is on.
+  - A ride makes a pending stop or rewrite stale: it is proposed anew.
+  - A proposal to remove a plan that was waiting before migration 10 is refused, and is to be
+    proposed anew.
+  - Phases are ranges that do not overlap, so a phase wholly inside another loses the outer one its
+    tail in the migration.
   - A session of a followed plan that was ridden is refused any move, change or removal by the
     store itself, so no screen, proposal or undo can do it.
   - Replacing a plan's content (the coach's `propose_plan` with `replaces_plan_id`) keeps it the

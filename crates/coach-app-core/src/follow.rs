@@ -16,6 +16,7 @@ use crate::app::{App, Core};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plan::spare_ridden;
 use crate::reply::Reply;
 use crate::view::format::{count, day, day_of_year};
 
@@ -366,6 +367,8 @@ impl App {
     /// Takes what was not ridden of a followed plan off the calendar.
     pub fn stop_plan(&self, id: Id<Plan>) -> Reply<()> {
         self.submit(move |core| {
+            core.store
+                .read(|reader| Ok(spare_ridden(core, reader, [id])))??;
             core.store.write(|writer| writer.stop(id))?;
             Ok(())
         })

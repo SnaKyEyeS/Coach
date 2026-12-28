@@ -14,12 +14,13 @@ mod road;
 mod trainer;
 mod workout;
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::gears::ShiftMode;
-use coach_core::model::{Id, Ride};
+use coach_core::model::{Id, Plan, PlannedSession, Ride};
 use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_devices::control::Load;
@@ -28,6 +29,7 @@ use coach_session::{
     Beginning, Missing, PauseCause, Refusal, ResumeError, Resumption, RideCommand, RideSnapshot,
     RideState, Session, Setup, StartError,
 };
+use coach_store::Reader;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{OwnedMutexGuard, mpsc, oneshot, watch};
 
@@ -731,9 +733,35 @@ pub enum RideAction {
     Discard,
 }
 
+/// Why a plan cannot be stopped, rewritten or removed now.
+pub(crate) const PLAN_RIDDEN: &str =
+    "A session of this plan is being ridden: finish or discard the ride first.";
+
+/// The plans of which a session is being ridden: by the ride that is on, or by one that was
+/// interrupted and can be carried on. Its session would leave the calendar with the plan,
+/// and the ride would have nothing to be noted on. This is the app's to keep, not the
+/// store's: the store does not know that a ride is on.
+pub(crate) fn plans_ridden(core: &Core, reader: &Reader<'_>) -> Result<BTreeSet<Id<Plan>>> {
+    let on = lock(&core.ride).as_ref().and_then(|ride| ride.session);
+    let waiting = core.states.launch.latest();
+    let rides = core.store.data_dir().rides();
+    let waiting = waiting
+        .unfinished
+        .iter()
+        .filter(|ride| ride.cannot_carry_on.is_none())
+        .filter_map(|ride| RideContext::of(&RideDir::open(rides.join(&ride.directory)))?.session);
+    let mut plans = BTreeSet::new();
+    for session in on.into_iter().chain(waiting) {
+        plans.extend(reader.find(session)?.and_then(|session| session.data.plan));
+    }
+    Ok(plans)
+}
+
 /// The ride that occupies the devices.
 pub(crate) struct Current {
     commands: mpsc::UnboundedSender<Asked>,
+    /// The session of the calendar it is ridden for, if it is.
+    session: Option<Id<PlannedSession>>,
     /// The ride as the session has it, once there is one.
     snapshots: Option<watch::Receiver<Arc<RideSnapshot>>>,
 }
@@ -936,6 +964,7 @@ impl App {
             let (sender, commands) = mpsc::unbounded_channel();
             *ride = Some(Current {
                 commands: sender,
+                session: None,
                 snapshots: None,
             });
             commands
@@ -947,6 +976,7 @@ impl App {
             let failure = started.as_ref().err().map(ToString::to_string);
             if failure.is_some() {
                 *lock(&app.core().ride) = None;
+                app.core().ride_in_hand_changed();
                 show_stage(app.core(), RideStage::Idle);
             }
             prepare::failed(app.core(), failure);
@@ -958,29 +988,37 @@ impl App {
         let core = self.core();
         let is_new = matches!(what, Begin::New);
         let (launch, beginning) = self
-            .submit(move |core| match what {
-                Begin::New => {
-                    prepare::show(core);
-                    let missing = &core.states.preparation.latest().missing;
-                    if missing.is_empty() {
-                        Ok((prepare::launch(core, Origin::Prepared)?, Beginning::New))
-                    } else {
-                        Err(AppError::NotReady(missing.to_vec()))
+            .submit(move |core| {
+                let (launch, beginning) = match what {
+                    Begin::New => {
+                        prepare::show(core);
+                        let missing = &core.states.preparation.latest().missing;
+                        if missing.is_empty() {
+                            Ok((prepare::launch(core, Origin::Prepared)?, Beginning::New))
+                        } else {
+                            Err(AppError::NotReady(missing.to_vec()))
+                        }
                     }
+                    Begin::CarryOn {
+                        dir,
+                        how,
+                        as_prepared,
+                    } => {
+                        let origin = if as_prepared {
+                            Origin::Prepared
+                        } else {
+                            started_as(&dir)?
+                        };
+                        let beginning = Beginning::CarryOn { ride: dir, how };
+                        Ok((prepare::launch(core, origin)?, beginning))
+                    }
+                }?;
+                // Here, among the commands: none comes between this and what it forbids.
+                if let Some(ride) = lock(&core.ride).as_mut() {
+                    ride.session = launch.context.session;
                 }
-                Begin::CarryOn {
-                    dir,
-                    how,
-                    as_prepared,
-                } => {
-                    let origin = if as_prepared {
-                        Origin::Prepared
-                    } else {
-                        started_as(&dir)?
-                    };
-                    let beginning = Beginning::CarryOn { ride: dir, how };
-                    Ok((prepare::launch(core, origin)?, beginning))
-                }
+                core.ride_in_hand_changed();
+                Ok((launch, beginning))
             })
             .await?;
         // Not while the trainer is being freed of what a crash has left.
@@ -1243,6 +1281,7 @@ fn show_stage(core: &Core, stage: RideStage) {
 /// Nothing of the ride is shown any more, and another can begin.
 fn has_ended(core: &Core, stage: RideStage) {
     *lock(&core.ride) = None;
+    core.ride_in_hand_changed();
     core.states.ride_setup.publish(RideSetupState::default());
     core.states.ride_curve.publish(RideCurveState::default());
     core.states.ride_road.publish(RideRoadState::default());
