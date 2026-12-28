@@ -444,9 +444,7 @@ pub(crate) fn upload_text(status: &SyncStatus, now: &Zoned) -> Option<String> {
         SyncStatus::Waiting {
             problem: Some(problem),
             ..
-        } if problem.starts_with(&offline) => {
-            "Waiting for a connection: the ride stays here and is sent later".to_owned()
-        }
+        } if problem.starts_with(&offline) => "Offline: the ride is sent later".to_owned(),
         // Not tried again by itself: the rider has to do something about it.
         SyncStatus::Waiting {
             problem: Some(problem),
@@ -483,11 +481,11 @@ pub(crate) fn annotation_text(status: &AnnotationStatus) -> Option<String> {
     Some(match status {
         AnnotationStatus::Nothing => return None,
         AnnotationStatus::Waiting { problem: None } => {
-            format!("What you say of this ride is waiting to be sent to {NAME}")
+            format!("Your notes are waiting to go to {NAME}")
         }
         AnnotationStatus::Waiting {
             problem: Some(problem),
-        } => format!("What you say of this ride is waiting to be sent to {NAME}: {problem}"),
+        } => format!("Your notes are waiting to go to {NAME}: {problem}"),
         AnnotationStatus::Told(there) => {
             let felt = there.feel.is_some() || there.exertion.is_some();
             match (felt, there.description.is_some()) {
@@ -513,7 +511,7 @@ pub(crate) fn annotation_text(status: &AnnotationStatus) -> Option<String> {
                 }
                 _ => other.join(""),
             };
-            format!("{NAME} has another {listed} for this ride, which is kept there")
+            format!("{NAME} has another {listed} for this ride, kept there")
         }
         AnnotationStatus::Refused { reason } => {
             format!("What you say of this ride was not taken by {NAME}: {reason}")
@@ -655,7 +653,7 @@ fn would_mirror(core: &Core, reader: &Reader<'_>) -> Result<Option<(u32, u32)>> 
 pub(crate) fn confirm_mirror(core: &Core, reader: &Reader<'_>) -> Result<Option<String>> {
     Ok(would_mirror(core, reader)?.map(|(sent, deleted)| {
         let now = match sent {
-            0 => format!("Send your planned sessions to the calendar of {NAME}? None is new now"),
+            0 => format!("Send planned sessions to {NAME}? None are new yet"),
             1 => format!("Send 1 planned session to your {NAME} calendar now"),
             sent => format!("Send {sent} planned sessions to your {NAME} calendar now"),
         };
@@ -665,11 +663,11 @@ pub(crate) fn confirm_mirror(core: &Core, reader: &Reader<'_>) -> Result<Option<
         } else {
             format!("{now}, and {after}?")
         };
-        text.push_str(" What you delete here is deleted there, too, unless it was changed there");
+        text.push_str(" Deleting here deletes there too, unless changed there");
         text.push_str(&match deleted {
             0 => ".".to_owned(),
-            1 => ": also the one that you have deleted already.".to_owned(),
-            deleted => format!(": also the {deleted} that you have deleted already."),
+            1 => ": including the one already deleted.".to_owned(),
+            deleted => format!(": including the {deleted} already deleted."),
         });
         text
     }))
@@ -680,12 +678,11 @@ fn question(core: &Core, reader: &Reader<'_>) -> Result<Option<MirrorQuestion>> 
     let wishes = core.sync.wishes();
     let text = confirm_mirror(core, reader)?.filter(|_| wishes.is_mirror_open());
     let rides = if !wishes.asks_about_rides() {
-        "Your rides stay here, as the settings say."
+        "Your rides stay here (see Settings)."
     } else if wishes.has_rule_for_rides() && !wishes.sends_rides() {
-        "You are asked about each ride, as the settings say."
+        "You are asked about each ride (see Settings)."
     } else {
-        "Your rides are sent there by themselves once you have answered. The settings can \
-         change that."
+        "After you answer, rides are sent automatically. Change this in Settings."
     };
     let answer = |action, label: &str, mirrors: bool| {
         let key = MIRROR_CALENDAR.spec.key.to_owned();

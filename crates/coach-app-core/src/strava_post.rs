@@ -45,15 +45,11 @@ const MOST: u32 = 99;
 /// Metres between two points of the road as it was ridden, at least.
 const APART_M: f64 = 2.0;
 
-const UNTRIED: &str = "It is not known yet what Strava makes of such a file. Let only yourself \
-     see it at first, and look whether it is called a Virtual Ride.";
-const OWN_HEIGHTS: &str = "Strava may look up its own heights for the place, and then shows \
-     another profile and another climb than yours.";
-const REAL_ROAD: &str = "On a real road the file has no positions, so Strava shows no map: \
-     first it must be seen that it takes such a ride as a virtual one, and not as one outdoors.";
-const LOST: &str =
-    "The world of this ride is not here any more: the post has neither its name nor a map.";
-const NOT_RECORDED: &str = "This ride was recorded without positions, so Strava shows no map.";
+const UNTRIED: &str = "Keep it private at first and check Strava calls it a Virtual Ride.";
+const OWN_HEIGHTS: &str = "Strava may show a different profile and climb.";
+const REAL_ROAD: &str = "No map on Strava: real-road rides are sent without positions.";
+const LOST: &str = "This ride's world is gone: no name or map.";
+const NOT_RECORDED: &str = "No positions recorded: no map on Strava.";
 
 /// The ride that is made ready for Strava.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -164,9 +160,7 @@ impl Place {
                 name,
                 laid_at: None,
             } => {
-                return vec![format!(
-                    "{name} has no place on Earth yet, so Strava shows no map."
-                )];
+                return vec![format!("No map on Strava for {name} yet.")];
             }
             Self::World { .. } => &[NOT_RECORDED],
             Self::Route { .. } => &[REAL_ROAD],
@@ -362,10 +356,7 @@ pub(crate) fn question(reader: &Reader<'_>, id: Id<Ride>) -> Result<Option<Publi
 pub(crate) fn prepare(id: Id<Ride>) -> Offer {
     let command = Command::PrepareStravaPost { ride_id: id };
     Offer {
-        about_text: Some(
-            "Puts a file in your downloads and writes the words. You upload it yourself."
-                .to_owned(),
-        ),
+        about_text: Some("Makes the file and text. You upload it yourself.".to_owned()),
         ..Offer::new(Action::Publish, "Prepare for Strava", command)
     }
 }
