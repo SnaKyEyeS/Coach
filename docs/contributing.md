@@ -129,9 +129,21 @@ interface's headless tests, the worlds' checks that need no window
 says at the end which failed. `COACH_JOBS` sets the cargo jobs (default 2): heavy parallel
 builds have crashed a development laptop. A first run takes long.
 
+`./check PART...` runs the named steps only (`./check clippy format`), to repeat what
+failed. Only `./check` alone is the gate.
+
 GitHub runs it in the same dev shell, on Linux and on a Mac, for every pull request into
 `develop` and every push to it, and on any branch when asked by hand (Actions, "Run
-workflow"): 20 to 40 minutes. The repository is public, so the runs cost nothing.
+workflow"). The repository is public, so the runs cost nothing.
+
+On Linux the gate is split into jobs that run side by side: `tests-session` (the tests of
+`coach-session`, the longest), `tests-rest` (the tests of the workspace without it), `lint`
+(clippy and format), `interface` (build, interface, real host) and `worlds`. A last job,
+`linux`, succeeds only if all of them did; it is the check that the rule on `develop` asks
+for. The two shares of the tests are made of one package's name, so a new package is tested
+without a change; `./check` fails if one of its steps is in no job. A share compiles the
+dependencies with the features that its packages ask for, so `coach-session` gets fewer
+there than in `cargo test --workspace`; the Mac's job runs `./check` whole.
 
 A second job builds the Linux package (`nix build .#default`, `packaging/nix/`) for the
 same pull requests and pushes. It is not the gate, and the rule on `develop` does not ask
@@ -152,7 +164,7 @@ A test that asks a real service or a real account is marked `#[ignore]` and stay
   owner's agent to review it; the load rule below says what must be reviewed.
 - The owner's agent merges pull requests. A pull request is merged when GitHub's run of
   the gate is green, whoever made it (and, under the load rule, after its review). The
-  rule on `develop` asks for the Linux job; a red Mac job is read first, and what it shows
+  rule on `develop` asks for the job `linux`; a red Mac job is read first, and what it shows
   is cured or gets an issue.
 - The repository is public: an issue, a pull request, a comment and a run's log are read
   by anybody. Nothing personal goes there.
