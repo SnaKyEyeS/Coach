@@ -49,6 +49,8 @@ static func _under(id: String) -> Array:
 	match id:
 		"home":
 			return ["start", "recover", "plan", "ride"]
+		"workouts":
+			return ["workout_editor"]
 		"settings":
 			return SettingsPage.ids()
 	return []

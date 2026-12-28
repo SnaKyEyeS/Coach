@@ -118,6 +118,10 @@ static func _buttons(theme: Theme) -> void:
 	_button(theme, "NavCurrent", {"radius": 6, "normal": Tokens.c("card_head"),
 		"hover": Tokens.c("card_head")}, text, text, 14, "medium")
 	_page_titles(theme)
+	# A step in the editor's list: flat, the chosen one marked.
+	_button(theme, "StepRow", {"radius": 6, "hover": wash, "pressed": press}, text, text, 0)
+	_button(theme, "StepRowChosen", {"radius": 6, "edge": Tokens.c("accent"), "normal": Tokens.c("card_head"),
+		"hover": Tokens.c("card_head")}, text, text, 0)
 	_button(theme, "Pill", {"radius": 22, "edge": Tokens.c("line"), "hover": wash, "pressed": press},
 		Tokens.c("text_soft"), text, 12)
 	theme.set_font_size("font_size", "Pill", Tokens.size("small"))
@@ -189,6 +193,10 @@ static func _panels(theme: Theme) -> void:
 		"Banner": [Tokens.c("card_head"), Tokens.c("line_strong"), 8, inset, inset - 2],
 		"Float": [Tokens.c("surface_float"), Tokens.c("line"), 12, 0, 0],
 		"Bare": [clear, clear, 0, 0, 0],
+		# The editor's shape and its two halves: close to their edges, so that
+		# all of a workout shows without scrolling.
+		"EditorShape": [Tokens.c("card"), Tokens.c("line"), 10, 1, 1],
+		"EditorCard": [Tokens.c("card"), Tokens.c("line"), 10, 12, 9],
 	}
 	for name in panels:
 		var p: Array = panels[name]

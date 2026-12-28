@@ -86,6 +86,15 @@ question is asked.
    null where the core may leave a value out (`Format.text`, not `str()`).
 5. Add its shots to `ui/dev/capture.gd` and a test to `ui/tests/`.
 
+## The workout editor
+
+`ui/screens/workout_editor/` draws the core's `workout_editor` area and sends what the
+hand did; it works out no figure. It is updated in place, not rebuilt, so that an edge
+that is pulled and a field that is typed into stay under the hand. A screen that must not
+be left without a question answers `Screen.holds_back`. Keys: Enter chooses a row,
+Delete removes the chosen step when its row has the keyboard, Alt with up or down moves a
+row, Escape lets go of what is carried or pulled and else is Cancel.
+
 ## Data
 
 Everything goes through the autoload `Core` (`ui/data/core_proxy.gd`):
