@@ -14,6 +14,12 @@ func _plan_file() -> String:
 	return path
 
 
+## A plan followed on a Monday has begun; on any other day it begins with the
+## next one.
+func _followed() -> bool:
+	return says("Following · week") or says("Begins ")
+
+
 func test_a_plan_is_followed_and_stopped_from_the_pages() -> void:
 	var stage := await open_real("plans")
 	var core := stage.core
@@ -27,12 +33,12 @@ func test_a_plan_is_followed_and_stopped_from_the_pages() -> void:
 	await until(func() -> bool: return says("Starts on Monday") and says("go on the calendar"),
 		"the dialog says what following would be")
 	press("follow go")
-	await until(func() -> bool: return says("Following · week"), "followed")
+	await until(_followed, "followed")
 
 	stage.shell.go("home")
 	await until(func() -> bool: return says("Real day"), "its goal is on the home page")
 	press("goal " + id)
-	await until(func() -> bool: return stage.shell.screen_name == "plan" and says("Following · week"),
+	await until(func() -> bool: return stage.shell.screen_name == "plan" and _followed(),
 		"the goal opens the plan")
 	press("plan menu")
 	await stage.frames(3)
