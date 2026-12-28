@@ -100,7 +100,7 @@ func test_the_calendar_stands_alone_and_escape_goes_home() -> void:
 	equal(stage.shell.screen_name, "home", "Escape goes home")
 
 
-func test_the_coach_is_asked_about_a_ride_on_the_home_page() -> void:
+func test_the_coach_is_asked_about_a_ride_from_the_calendar() -> void:
 	var stage := await _calendar()
 	var card: SessionCard = stage.shell.find_children("*", "BaseButton", true, false).filter(
 		func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).card.get("ride") != null)[0]
@@ -109,8 +109,9 @@ func test_the_coach_is_asked_about_a_ride_on_the_home_page() -> void:
 	check(stage.press("Ask your coach about this ride") or stage.press("Ask the coach about this ride"),
 		"the pop-up's way to the coach")
 	await stage.frames(6)
-	equal(stage.shell.screen_name, "home", "there")
-	equal(stage.shell.screen.get(&"coach_open"), true, "with the panel open")
+	equal(stage.shell.screen_name, "calendar", "still on the calendar")
+	check(stage.shell.popover == null, "the pop-up is out of the way")
+	equal(stage.shell.coach_open, true, "with the panel open")
 	check(stage.shell.chat.draft.contains("About my ride"), "and the question begun")
 
 

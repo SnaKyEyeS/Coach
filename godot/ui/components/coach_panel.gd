@@ -1,6 +1,9 @@
+class_name CoachPanel
 extends PanelContainer
-## The conversation with the coach beside the calendar. Text streams into the
-## last answer without remaking the rest.
+## The conversation with the coach, in the drawer over whichever page is shown.
+## There is one of it for as long as the window is, so what is typed and how far
+## it is scrolled stay. Text streams into the last answer without remaking the
+## rest; while it is not shown it follows nothing.
 
 signal closed
 
@@ -78,15 +81,29 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 
 func _ready() -> void:
 	_chat.changed.connect(_update)
+	_core.connection_changed.connect(func(_status: String) -> void: _update())
+	visibility_changed.connect(_update)
+
+
+func _exit_tree() -> void:
+	if _chat.changed.is_connected(_update):
+		_chat.changed.disconnect(_update)
+
+
+## The rider has asked for it: it looks whether the coach can be talked to, shows
+## what is to be sent and takes the keyboard.
+func opened() -> void:
+	_input.text = _chat.draft
 	_chat.check()
 	_update()
 	_input.grab_focus.call_deferred(true)
 	_input.set_deferred("caret_column", _input.text.length())
 
 
-func _exit_tree() -> void:
-	if _chat.changed.is_connected(_update):
-		_chat.changed.disconnect(_update)
+## Made anew in the colours of the theme.
+func restyle() -> void:
+	_shape = ""
+	_update()
 
 
 func _submit() -> void:
@@ -98,6 +115,8 @@ func _submit() -> void:
 
 
 func _update() -> void:
+	if not is_visible_in_tree():
+		return
 	_send.visible = not _chat.is_busy
 	_stop.visible = _chat.is_busy
 	_send.disabled = not _chat.is_available() or _chat.readiness() == "unavailable" \
@@ -106,10 +125,17 @@ func _update() -> void:
 	var shape := _shape_now()
 	var last := _live_text()
 	if shape == _shape and _streaming and last != "":
-		_streaming.text = Markdown.to_bbcode(last.strip_edges())
+		var said := Markdown.to_bbcode(last.strip_edges())
+		if said == _streaming.text:
+			return
+		_streaming.text = said
 	elif shape != _shape:
 		_shape = shape
+		var held := KeptFocus.hold(self)
 		_rebuild()
+		KeptFocus.give_back(self, held)
+	else:
+		return
 	_at_end = true
 	_follow.call_deferred()
 

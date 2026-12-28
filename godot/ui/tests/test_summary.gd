@@ -108,8 +108,9 @@ func test_the_proposal_and_the_coach() -> void:
 	equal(_sent(stage, "accept").size(), 1, "accepted")
 	check(stage.press("Ask the coach about this ride"), "asked")
 	await stage.frames(8)
-	check(stage.shell.screen.get("coach_open") == true, "the coach")
-	equal(_sent(stage, "leave_ride").size(), 1, "the ride is let go")
+	check(stage.shell.coach_open, "the coach")
+	equal(stage.shell.screen_name, "ride", "still on the ride's page")
+	equal(_sent(stage, "leave_ride").size(), 0, "and it is not let go")
 
 
 func test_rows_the_state_does_not_have_are_left_out() -> void:

@@ -58,7 +58,7 @@ func compose() -> Control:
 		# Not a dead end: the coach is who makes them.
 		column.add_child(UI.paragraph("There are no workouts yet. Your coach can make them with you.", "Muted"))
 		column.add_child(UI.hbox(0, [UI.button("Ask your coach", "Primary",
-			func() -> void: shell.go("home", {"coach": true}), Tokens.BAR_BUTTON)]))
+			func() -> void: shell.ask_coach(), Tokens.BAR_BUTTON)]))
 	# The core puts them in order and says what each group is called.
 	var heading := ""
 	var first: Button = null

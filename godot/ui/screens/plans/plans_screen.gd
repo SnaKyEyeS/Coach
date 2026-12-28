@@ -42,7 +42,7 @@ func escape() -> void:
 
 func compose() -> Control:
 	var ask := UI.button("Ask the coach for a plan", "Primary",
-		func() -> void: shell.go("home", {"coach": true}), Tokens.TARGET)
+		func() -> void: shell.ask_coach(), Tokens.TARGET)
 	ask.name = "AskForPlan"
 	ask.set_meta("focus_key", "ask for a plan")
 	var bring := UI.button("Import…", "", ask_for_file, Tokens.TARGET)

@@ -98,9 +98,9 @@ func test_every_screen_is_made_over_every_golden_phase() -> void:
 		stage.shell.go("home")
 		await stage.frames(2)
 		if stage.shell.screen_name == "home":
-			stage.shell.screen.toggle_coach(true)
+			stage.shell.toggle_coach(true)
 			await stage.frames(3)
-			stage.shell.screen.toggle_coach(false)
+			stage.shell.toggle_coach(false)
 			var open: Variant = stage.core.object("review").get("open")
 			if open:
 				stage.shell.screen.open_ride(str(open.id))

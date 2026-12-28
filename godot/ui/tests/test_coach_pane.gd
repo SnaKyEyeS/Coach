@@ -1,0 +1,228 @@
+extends TestCase
+## The coach's drawer: one of it, over the right edge of whichever page is shown.
+
+const PAGES := ["home", "calendar", "plans", "workouts", "settings", "rider", "devices"]
+
+
+func _field(stage: Stage) -> LineEdit:
+	for node: LineEdit in stage.shell.coach_panel.find_children("*", "LineEdit", true, false):
+		if str(node.get_meta("focus_key", "")) == "coach message" and node.is_visible_in_tree():
+			return node
+	return null
+
+
+func _button(stage: Stage) -> Button:
+	for node: Button in stage.shell.find_children("*", "Button", true, false):
+		if str(node.get_meta("focus_key", "")) == "coach" and node.is_visible_in_tree():
+			return node
+	return null
+
+
+func _press_button(stage: Stage) -> void:
+	_button(stage).pressed.emit()
+	await stage.frames(5)
+
+
+func _sends(stage: Stage) -> Array:
+	return stage.fixture.chat().commands.filter(
+		func(c: Variant) -> bool: return c is Dictionary and c.has("send")).map(
+		func(c: Dictionary) -> Dictionary: return c.send)
+
+
+func _page(stage: Stage) -> Control:
+	return stage.shell.screen.get_parent()
+
+
+func test_the_top_bar_opens_it_over_every_page_whose_place_stays() -> void:
+	var stage := await open(Vector2i(1440, 900))
+	for name: String in PAGES:
+		stage.shell.go(name)
+		await stage.frames(4)
+		var whole := _page(stage).get_global_rect()
+		var wide := _button(stage).size.x
+		check(_field(stage) == null, name + ": closed at first")
+		equal(_button(stage).theme_type_variation, &"Nav", name + ": not pressed")
+		check(_button(stage).get_global_rect().end.x
+			<= stage.find_text("Ride").get_global_rect().position.x, name + ": at the left of Ride")
+		await _press_button(stage)
+		equal(stage.shell.screen_name, name, name + ": the page stays")
+		equal(_button(stage).theme_type_variation, &"NavCurrent", name + ": pressed")
+		equal(_button(stage).size.x, wide, name + ": as wide")
+		check(_field(stage) != null, name + ": the drawer")
+		var pane := stage.shell.coach_panel.get_global_rect()
+		equal(_page(stage).get_global_rect(), whole, name + ": the page's place is the same")
+		equal([pane.end.x, pane.position.y, pane.end.y, pane.size.x],
+			[whole.end.x, whole.position.y, whole.end.y, float(Tokens.COACH_WIDTH)],
+			name + ": at the right edge, between the bars")
+		await _press_button(stage)
+		check(_field(stage) == null, name + ": closed again")
+		equal(_page(stage).get_global_rect(), whole, name + ": the same still")
+
+
+func test_it_stays_open_with_its_draft_and_place_from_page_to_page() -> void:
+	var stage := await open()
+	stage.fixture.chat().delay = 0.0
+	stage.shell.ask_coach("About Friday")
+	await stage.frames(5)
+	var panel := stage.shell.coach_panel
+	for i in 8:
+		stage.shell.chat.ask("Question %d" % i)
+		await stage.frames(3)
+	stage.shell.chat.draft = "Half a question"
+	_field(stage).text = "Half a question"
+	var scroll := panel.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
+	scroll.scroll_vertical = 40
+	await stage.frames(2)
+	for name: String in PAGES:
+		stage.shell.go(name)
+		await stage.frames(4)
+		check(stage.shell.coach_panel == panel and _field(stage) != null, name + ": the same pane")
+		equal(_field(stage).text, "Half a question", name + ": the draft")
+		equal(scroll.scroll_vertical, 40, name + ": where it was scrolled to")
+
+
+func test_c_opens_it_and_escape_closes_it_from_inside_only() -> void:
+	var stage := await open()
+	stage.shell.go("calendar")
+	await stage.frames(4)
+	stage.key(KEY_C)
+	await stage.frames(5)
+	check(_field(stage) != null and _field(stage).has_focus(), "open, ready to type")
+	stage.key(KEY_ESCAPE)
+	await stage.frames(4)
+	check(_field(stage) == null, "closed")
+	equal(stage.shell.screen_name, "calendar", "the page is not left")
+	stage.shell.toggle_coach(true)
+	await stage.frames(4)
+	_field(stage).release_focus()
+	stage.key(KEY_ESCAPE)
+	await stage.frames(4)
+	equal(stage.shell.screen_name, "home", "from the page, Escape is the page's")
+	check(_field(stage) != null, "and the drawer stays")
+
+
+func test_a_click_on_the_page_leaves_it_open() -> void:
+	var stage := await open()
+	stage.shell.go("calendar")
+	await stage.frames(4)
+	stage.shell.toggle_coach(true)
+	await stage.frames(4)
+	stage.click(_page(stage).get_global_rect().position + Vector2(8, 8))
+	await stage.frames(4)
+	check(_field(stage) != null and stage.shell.popover == null, "open, and nothing dimmed")
+
+
+func test_closing_does_not_stop_the_coach_and_the_button_says_how_it_stands() -> void:
+	var stage := await open()
+	var coach := stage.fixture.chat()
+	coach.delay = 0.0
+	coach.script_name = "quiet"
+	stage.shell.ask_coach()
+	await stage.frames(4)
+	var wide := _button(stage).size.x
+	stage.shell.chat.ask("How was my week?")
+	await stage.frames(3)
+	await _press_button(stage)
+	check(not "cancel" in coach.commands, "not stopped")
+	var mark := _button(stage).get_node("Mark") as Control
+	check(mark.visible and mark.get_meta("working"), "working")
+	equal(_button(stage).size.x, wide, "as wide while working")
+	coach._say({"text": {"conversation": coach.ID, "text": "A steady week."}})
+	coach._say({"turn_ended": {"conversation": coach.ID, "outcome": "answered", "usage": null}})
+	await stage.frames(3)
+	check(mark.visible and mark.get_meta("unread") and not mark.get_meta("working"), "unread")
+	equal(_button(stage).size.x, wide, "as wide with the dot")
+	await _press_button(stage)
+	check(stage.texts().contains("A steady week."), "the answer is there")
+	check(not (_button(stage).get_node("Mark") as Control).visible, "and read")
+
+
+func test_it_slides_in_and_out() -> void:
+	var stage := await open()
+	stage.shell.set_slide(0.1)
+	stage.shell.toggle_coach(true)
+	await stage.frames(1)
+	var panel := stage.shell.coach_panel
+	await get_tree().create_timer(0.3).timeout
+	equal(panel.get_global_rect().end.x, stage.shell.size.x, "in")
+	stage.shell.toggle_coach(false)
+	await get_tree().create_timer(0.3).timeout
+	check(not panel.visible, "out")
+
+
+func test_typing_at_the_home_page_s_field_goes_on_in_the_pane() -> void:
+	var stage := await open()
+	var ask := stage.find_text("Ask your coach…") as Button
+	ask.grab_focus()
+	for letter in ["r", "c"]:
+		var event := InputEventKey.new()
+		event.keycode = letter.to_upper().unicode_at(0) as Key
+		event.unicode = letter.unicode_at(0)
+		event.pressed = true
+		stage.push_input(event, true)
+		await stage.frames(4)
+		if letter == "r":
+			check(stage.shell.popover == null, "no menu of rides")
+			equal(_field(stage).text, "r", "the letter is there")
+
+
+func test_a_message_says_which_page_it_was_sent_from() -> void:
+	var stage := await open()
+	stage.fixture.chat().delay = 0.0
+	stage.shell.go("calendar")
+	await stage.frames(4)
+	stage.shell.ask_coach()
+	await stage.frames(4)
+	stage.shell.chat.ask("How was my week?")
+	await stage.frames(3)
+	stage.shell.go("workouts")
+	await stage.frames(4)
+	stage.shell.chat.ask("And these?")
+	await stage.frames(3)
+	equal(_sends(stage), [{"text": "How was my week?", "at": {"page": "calendar"}},
+		{"text": "And these?", "at": {"page": "workouts"}}], "the page of each")
+
+
+func test_a_ride_asked_about_from_its_pop_up_is_told_once() -> void:
+	var stage := await open()
+	stage.fixture.chat().delay = 0.0
+	stage.shell.go("calendar")
+	await stage.frames(4)
+	stage.shell.ask_coach("About my ride: ", {"page": "ride", "id": "abc"})
+	await stage.frames(4)
+	stage.shell.chat.ask("About my ride: how was it?")
+	await stage.frames(3)
+	stage.shell.chat.ask("And now?")
+	await stage.frames(3)
+	equal(_sends(stage).map(func(s: Dictionary) -> Dictionary: return s.at),
+		[{"page": "ride", "id": "abc"}, {"page": "calendar"}], "the ride, then the page")
+
+
+func test_in_a_narrow_window_it_stays_inside() -> void:
+	for case in [[Vector2i(1100, 700), 100], [Vector2i(1280, 720), 175], [Vector2i(800, 600), 175]]:
+		var stage := await open(case[0])
+		stage.fixture.set_setting("interface.zoom", case[1])
+		await stage.frames(6)
+		stage.shell.go("calendar")
+		await stage.frames(4)
+		var whole := _page(stage).get_global_rect()
+		stage.shell.toggle_coach(true)
+		await stage.frames(5)
+		var how := "%s at %d %%" % [case[0], case[1]]
+		equal(_page(stage).get_global_rect(), whole, how + ": the page's place is the same")
+		var pane := stage.shell.coach_panel.get_global_rect()
+		check(pane.end.x <= stage.shell.size.x and pane.position.x >= 0.0, how + ": in the window: %s" % pane)
+		close()
+
+
+func test_it_gives_way_to_a_ride_and_comes_back() -> void:
+	var stage := await open()
+	stage.shell.toggle_coach(true)
+	await stage.frames(5)
+	stage.fixture.start_ride(false)
+	await stage.frames(8)
+	equal(stage.shell.screen_name, "ride", "riding")
+	check(_field(stage) == null and _button(stage) == null, "neither the pane nor its button")
+	stage.key(KEY_C)
+	await stage.frames(3)
+	check(stage.shell.coach_open and _field(stage) == null, "C does nothing there")

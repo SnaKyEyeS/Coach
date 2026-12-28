@@ -65,6 +65,14 @@ var _shots := {
 	"home-coach-preview": ["mockup", "ready", _coach.bind("preview")],
 	"home-coach-gone": ["mockup", "ready", _coach.bind("gone")],
 	"home-coach-signing-in": ["mockup", "ready", _coach.bind("signing-in")],
+	"drawer-calendar": ["mockup", "ready", _drawer.bind(_page.bind("calendar"))],
+	"drawer-plans": ["mockup", "ready", _drawer.bind(_plans.bind("", ""))],
+	"drawer-plan": ["mockup", "ready", _drawer.bind(_plan.bind("Ronde van Vlaanderen 160 km", ""))],
+	"drawer-plan-grid": ["mockup", "ready", _drawer.bind(_plan_grid.bind("Base, 8 weeks", ""))],
+	"drawer-workouts": ["mockup", "ready", _drawer.bind(_workouts)],
+	"drawer-home": ["mockup", "ready", _drawer.bind(_home.bind("plan"))],
+	"drawer-button-working": ["mockup", "ready", _drawer_closed.bind("quiet")],
+	"drawer-button-unread": ["mockup", "ready", _drawer_closed.bind("answer")],
 	"devices-none": ["mockup", "ready", _devices.bind("none")],
 	"devices-found": ["mockup", "ready", _devices.bind("found")],
 	"devices-off": ["mockup", "ready", _devices.bind("off")],
@@ -839,6 +847,33 @@ func _editor(stage: Stage, which: String) -> void:
 
 func _editor_pages() -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
+
+
+## The coach's drawer over a page, with a question and its answer.
+func _drawer(stage: Stage, page: Callable) -> void:
+	await page.call(stage)
+	await stage.frames(6)
+	var coach := stage.fixture.chat()
+	coach.delay = 0.0
+	stage.shell.ask_coach()
+	await stage.frames(4)
+	stage.shell.chat.ask("How was my last session, and how am I doing so far?")
+	await stage.frames(4)
+
+
+## The calendar with the drawer closed again: while an answer is made ("quiet"
+## never comes), or with one unread.
+func _drawer_closed(stage: Stage, script: String) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(4)
+	var coach := stage.fixture.chat()
+	coach.delay = 0.0
+	coach.script_name = script
+	stage.shell.ask_coach()
+	await stage.frames(4)
+	stage.shell.toggle_coach(false)
+	stage.shell.chat.ask("How was my last session?")
+	await stage.frames(4)
 
 
 ## The menu of "Ride" over the coach's panel.

@@ -93,8 +93,8 @@ func test_an_empty_library_says_so() -> void:
 	check(stage.texts().contains("There are no workouts yet"), "said")
 	check(stage.press("Ask your coach"), "and a way on")
 	await stage.frames(5)
-	equal(stage.shell.screen_name, "home", "to the coach")
-	check(stage.find_text("Free ride", stage.shell.screen) == null, "who is open")
+	equal(stage.shell.screen_name, "workouts", "the page stays")
+	check(stage.shell.coach_open and stage.shell.coach_panel.is_visible_in_tree(), "the coach is asked")
 
 
 func _import_button(stage: Stage) -> Button:

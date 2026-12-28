@@ -127,8 +127,8 @@ func test_asking_for_a_change_opens_the_coach() -> void:
 	var stage := await _at()
 	check(stage.press("Ask the coach to change this plan"), "asked")
 	await stage.frames(6)
-	equal(stage.shell.screen_name, "home", "at the coach")
-	check(stage.shell.screen.get("coach_open") == true, "the panel")
+	equal(stage.shell.screen_name, "plan", "still on the plan")
+	check(stage.shell.coach_open, "the panel")
 	check(stage.shell.chat.draft.contains("Ronde van Vlaanderen"), "what it is about")
 
 

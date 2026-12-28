@@ -123,11 +123,11 @@ func test_without_a_plan_the_coach_and_the_plans_are_near() -> void:
 	var stage := await _home("none")
 	check(stage.press("Ask the coach for a plan"), "asked")
 	await stage.frames(4)
-	equal(stage.shell.screen.get(&"coach_open"), true, "the panel opens")
+	equal(stage.shell.coach_open, true, "the panel opens")
 	equal(stage.shell.chat.draft, "Plan a new goal", "with the question begun")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(4)
-	equal(stage.shell.screen.get(&"coach_open"), false, "Escape closes it")
+	equal(stage.shell.coach_open, false, "Escape closes it")
 	check(stage.press("Plans"), "the plans")
 	await stage.frames(4)
 	equal(stage.shell.screen_name, "plans", "there")
@@ -274,7 +274,7 @@ func test_coach_panel_streams_and_offers_a_proposal() -> void:
 	check(stage.texts().contains("Applied."), "and says so")
 	stage.key(KEY_ESCAPE)
 	await stage.frames()
-	check(stage.texts().contains("THIS WEEK"), "Escape gives the page back")
+	check(not stage.shell.coach_open, "Escape closes it")
 
 
 ## The panel open, with the coach playing `script`, and a question asked.
@@ -352,7 +352,9 @@ func test_a_coach_that_stops_is_said_once() -> void:
 	var stage := await _asked("waiting")
 	stage.fixture.coach_stops()
 	await stage.frames(6)
-	equal(stage.texts().count("chat stopped unexpectedly"), 1, "once in the panel")
+	var said := stage.shell.coach_panel.find_children("*", "Label", true, false).filter(
+		func(n: Label) -> bool: return n.is_visible_in_tree() and n.text.contains("chat stopped unexpectedly"))
+	equal(said.size(), 1, "once in the panel")
 	check(not stage.shell.chat.is_busy, "no answer is waited for")
 	check(stage.find_text("Send again") == null, "sending again would not help")
 	check((stage.find_text("→") as BaseButton).disabled, "nothing can be sent")

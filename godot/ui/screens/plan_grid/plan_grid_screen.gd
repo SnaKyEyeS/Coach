@@ -119,9 +119,8 @@ func _head(grid: Dictionary) -> Control:
 	more.pressed.connect(func() -> void: _actions.menu(more, menu_of))
 	var line := UI.hbox(10, [back, field, more, UI.expand(_said(grid))])
 	var ask := UI.button("Ask the coach to change this plan", "", func() -> void:
-		if shell.chat.draft.is_empty():
-			shell.chat.draft = "About my plan “%s”: " % grid.name
-		shell.go("home", {"coach": true}), Tokens.BAR_BUTTON)
+		shell.ask_coach("About my plan “%s”: " % grid.name if shell.chat.draft.is_empty() else ""),
+		Tokens.BAR_BUTTON)
 	ask.name = "Ask"
 	ask.set_meta("focus_key", "ask the coach")
 	line.add_child(ask)

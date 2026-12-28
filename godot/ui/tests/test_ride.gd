@@ -25,7 +25,8 @@ func test_a_ride_takes_the_screen_and_snapshots_reach_it() -> void:
 	stage.fixture.show_snapshot(0, {"power_3s_w": 250})
 	await stage.frames()
 	equal(Format.whole(layout.power.live.power_3s_w), "250", "the next snapshot")
-	check(stage.shell.find_children("*", "Button", true, false).is_empty(), "no control while riding")
+	check(stage.shell.find_children("*", "Button", true, false).filter(
+		func(n: Button) -> bool: return n.is_visible_in_tree()).is_empty(), "no control while riding")
 
 
 func test_space_pauses_and_resumes_and_escape_closes_the_top_layer() -> void:

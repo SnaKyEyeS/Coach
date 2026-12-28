@@ -54,7 +54,7 @@ func test_from_an_empty_directory_to_a_saved_ride() -> void:
 
 	stage.shell.go("home")
 	await stage.frames(3)
-	stage.shell.screen.toggle_coach(true)
+	stage.shell.toggle_coach(true)
 	stage.shell.chat.check()
 	await until(func() -> bool: return says("Sign in") and says("not signed in"), "the coach says to sign in")
 

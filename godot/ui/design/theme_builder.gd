@@ -193,7 +193,7 @@ static func _panels(theme: Theme) -> void:
 		"Well": [Tokens.c("bg"), Tokens.c("line_strong"), 10, inset, inset],
 		"Effort": [clear, Tokens.c("line_modal"), 8, inset, inset - 2],
 		"Bubble": [Tokens.c("card_head"), clear, 12, inset, inset - 2],
-		"SidePanel": [Tokens.c("panel"), Tokens.c("line"), 10, 1, 1],
+		"SidePanel": [Tokens.c("panel"), Tokens.c("line"), 0, 1, 1],
 		"Row": [clear, Tokens.c("line"), 8, 14, 9],
 		"Menu": [Tokens.c("panel"), Tokens.c("line_modal"), 10, 10, 10],
 		"Modal": [Tokens.c("panel"), Tokens.c("line_modal"), 12, dialog, dialog],
@@ -219,6 +219,14 @@ static func _panels(theme: Theme) -> void:
 		var p: Array = panels[name]
 		theme.set_type_variation(name, "PanelContainer")
 		theme.set_stylebox("panel", name, pad(box(p[0], p[1], p[2]), p[3], p[4]))
+	# The coach's drawer: a line and a soft shadow at its left edge only.
+	var drawer := theme.get_stylebox("panel", "SidePanel") as StyleBoxFlat
+	drawer.set_border_width_all(0)
+	drawer.border_width_left = 1
+	drawer.content_margin_right = 0
+	drawer.shadow_color = Tokens.c("drawer_shadow")
+	drawer.shadow_size = 18
+	drawer.shadow_offset = Vector2(-4, 0)
 
 
 ## Radio buttons and check boxes: the engine's marks are made for one dark grey

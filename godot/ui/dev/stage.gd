@@ -27,6 +27,7 @@ func _init(window := Vector2i(1440, 900), scenario := "mockup", status := "ready
 	add_child(core)
 	shell = Shell.new(core, CoachChat.new(core))
 	shell.forced_theme = theme
+	shell.set_slide(0.0)
 	shell.zoom_wanted.connect(set_zoom)
 	set_zoom(1.0)
 
