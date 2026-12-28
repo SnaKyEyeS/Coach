@@ -71,7 +71,7 @@ static func _under(id: String) -> Array:
 		"home":
 			return ["start", "recover", "ride"]
 		"plans":
-			return ["plan"]
+			return ["plan", "plan_grid"]
 		"workouts":
 			return ["workout_editor"]
 		"settings":

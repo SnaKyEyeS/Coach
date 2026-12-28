@@ -188,6 +188,12 @@ func _side(plan: Dictionary) -> Control:
 		card.answered.connect(func(id: String, accept: bool) -> void:
 			core.act("accept" if accept else "decline", {"id": id} if accept else {"id": id, "note": ""}))
 		side.add_child(card)
+	var edit := UI.button("Edit plan", "", func() -> void: shell.go("plan_grid", {"open": str(plan.id)}),
+		Tokens.TARGET_LARGE)
+	edit.name = "Edit"
+	edit.set_meta("focus_key", "edit plan")
+	edit.disabled = not shell.is_ready_for_commands()
+	side.add_child(edit)
 	if not plan.is_followed:
 		var follow := _follow_button(plan)
 		if follow:

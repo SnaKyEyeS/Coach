@@ -786,3 +786,16 @@ Append here: date, author, decision, why.
     planned. Whether to ask about the sessions of a plan waits for the plans in weeks.
   - Left out of the menu: "Put in the calendar", which the interface has no way to ask a
     day for, and "Export…", which does not exist.
+
+- 2026-12-28, owner: a plan is edited and made by hand in a grid (weeks by days) with the
+  library's workouts beside it to drag onto days; "Edit plan" on its week view opens it,
+  "New plan" makes an empty one. No Cancel: every change is kept and can be undone.
+  Engineering, the same day:
+  - The hand's changes are the coach's `Change`s, applied by the same store code, so that
+    both make the same plan and the calendar of a followed plan follows the same rules.
+  - A followed plan takes nothing on a day that has passed; a ridden session is not
+    changed, and editing deletes no ridden one.
+  - Undo is kept in memory: it ends when the app is closed.
+  - A session is removed by its menu, not by dragging it away. A goal's date is typed.
+  - Of a week's menu there are "Name a phase", "Add a week" and, on the last, "Remove";
+    weeks are not copied, cleared or inserted.
