@@ -2,8 +2,8 @@
 
 /// Figures of a trainer that FTMS neither tells nor sets, taken while it simulates a road.
 ///
-/// They are the same for every trainer as long as nobody has measured another one: those of a
-/// KICKR CORE 2 with a Zwift Cog. How much hangs on each is said beside it.
+/// But for `shown_flywheel` they are the same for every trainer as long as nobody has measured another
+/// one: those of a KICKR CORE 2 with a Zwift Cog. How much hangs on each is said beside it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TrainerFigures {
     /// The mass it moves up a slope, in kg: rider and bicycle as the trainer imagines them,
@@ -27,6 +27,11 @@ pub struct TrainerFigures {
     /// In virtual gears a trainer that tells its speed shows within seconds if it is lighter
     /// ([`crate::flywheel::Flywheel`]), and this is only what it is taken for until then.
     pub flywheel: f64,
+    /// The most that its flywheel can weigh by what earlier rides on this very trainer have shown, in
+    /// kg; none, the default, if there were none or they showed nothing. It is what makes this figure one
+    /// of a single trainer. Only virtual gears look at it, and it only ever makes an order of theirs
+    /// smaller: one that is wrong, in either direction, asks for no more than none would.
+    pub shown_flywheel: Option<f64>,
     /// The lightest that this flywheel may be in truth, and the heaviest, in kg: how slow a wheel
     /// can be at all is reckoned with these ([`crate::rise::Reckoned::slowest`]), and how fast it can
     /// have become where nobody tells ([`crate::rise::Wheel::speed`]). Default 5 to 150, a guess: the
@@ -51,6 +56,7 @@ impl Default for TrainerFigures {
         Self {
             mass: 80.0,
             flywheel: 62.0,
+            shown_flywheel: None,
             lightest_flywheel: 5.0,
             heaviest_flywheel: 150.0,
             least_force: 8.0,

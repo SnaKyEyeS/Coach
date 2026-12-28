@@ -4,8 +4,10 @@ use super::*;
 use crate::flywheel::Flywheel;
 
 mod easier;
+mod remembered;
 mod review;
 mod stops;
+mod wild;
 
 /// What is wrong with a trainer and its sensors.
 #[derive(Debug, Clone, Copy)]
@@ -28,8 +30,19 @@ const NOTHING: Odd = Odd {
 
 /// A person over a road that goes up and down, from a standstill, who rests for some seconds every half a
 /// minute. What there is to see of the gears before every order, with the road that it is for.
-fn ride(mass: f64, odd: Odd, seconds: u64, mut see: impl FnMut(&VirtualGears, Riding, Instant)) {
-    let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
+fn ride(mass: f64, odd: Odd, seconds: u64, see: impl FnMut(&VirtualGears, Riding, Instant)) {
+    ride_on(trainer(), mass, odd, seconds, see);
+}
+
+/// The same with what is known of the trainer.
+fn ride_on(
+    trainer: TrainerFigures,
+    mass: f64,
+    odd: Odd,
+    seconds: u64,
+    mut see: impl FnMut(&VirtualGears, Riding, Instant),
+) {
+    let mut gears = VirtualGears::new(GearsConfig::default(), trainer, riding(), Instant(0));
     let config = RoadPlantConfig {
         flywheel: mass,
         gain: odd.gain,

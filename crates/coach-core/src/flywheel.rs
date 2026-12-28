@@ -31,8 +31,24 @@
 //! taken for what it was taken for before anything was learned: **what is learned can only make a wheel
 //! lighter than that** ([`Flywheel::lighter`]).
 //!
-//! A trainer that tells no speed, or one that stands still, teaches nothing. And nothing is kept beyond a ride:
-//! its first start teaches it again, within seconds.
+//! A trainer that tells no speed, or one that stands still, teaches nothing.
+//!
+//! # What earlier rides have shown
+//!
+//! On the lightest wheels a ride often shows nothing, or only late. So what the last rides on the same trainer have
+//! shown counts from the first second on ([`TrainerFigures::shown_flywheel`]). It is kept apart from what this ride
+//! shows, for it may be of another wheel: a trainer whose setting was changed, a sensor that was off that day.
+//!
+//! - *The wheel is lighter than remembered*: this ride shows less, sooner or later, and the lesser counts, as if nothing
+//!   were remembered. Until then an order asks for less than with nothing remembered, only not as much less as it could.
+//! - *It is heavier than remembered*: then every load comes later than it need, for the whole ride. The ride cannot find
+//!   out: what it shows is at most so much, and a heavy wheel and a start against a strong brake look alike. Only what the
+//!   brake really takes would tell them apart, and that is what must not be relied on here.
+//!
+//! In both cases an order is held to the one that there would be with this ride's own knowledge alone
+//! (`gears/mod.rs`), so a wrong memory is no worse than none. What is remembered is the least of what the last
+//! [`REMEMBERED_RIDES`] rides that showed anything have shown: a wrong one is forgotten after as many rides. That
+//! is why a ride also tells of a wheel that is *not* light.
 
 use crate::trainer::TrainerFigures;
 use crate::units::{Instant, MetresPerSecond, Watts};
@@ -57,6 +73,18 @@ const LEAST_GAIN: f64 = 8.0;
 /// first rests, and up to 2.5 times in the first seconds of a ride.
 const LOOSE: f64 = 2.0;
 
+/// So many rides back it is looked what a trainer's flywheel has shown. More would find the best start of more rides,
+/// and keep a wrong one longer: it costs time for so many rides.
+pub const REMEMBERED_RIDES: usize = 5;
+
+/// The most that a flywheel can weigh, in kg, by what each of the last rides on it has shown, the latest first. Rides
+/// that have shown nothing are not in it: they say nothing.
+#[must_use]
+pub fn remembered(shown: impl IntoIterator<Item = f64>) -> Option<f64> {
+    let shown = shown.into_iter().filter(|most| most.is_finite());
+    shown.take(REMEMBERED_RIDES).min_by(f64::total_cmp)
+}
+
 /// The flywheel of one trainer, during one ride.
 #[derive(Debug, Clone)]
 pub struct Flywheel {
@@ -70,17 +98,20 @@ pub struct Flywheel {
     given: Vec<(f64, Instant)>,
     /// The watts of the last call.
     gives: f64,
-    /// The most that it can weigh, by the best stretch so far.
+    /// The most that it can weigh, by the best stretch of this ride so far.
     most: Option<f64>,
+    /// The same by earlier rides.
+    remembered: Option<f64>,
 }
 
 impl Flywheel {
-    /// That of such a trainer, of which nothing is learned yet.
+    /// That of such a trainer, of which this ride has shown nothing yet.
     #[must_use]
     pub fn new(trainer: &TrainerFigures) -> Self {
         Self {
             assumed: trainer.flywheel,
             impossible: trainer.lightest_flywheel / LOOSE,
+            remembered: trainer.shown_flywheel,
             told: Vec::new(),
             given: Vec::new(),
             gives: 0.0,
@@ -97,14 +128,20 @@ impl Flywheel {
         }
     }
 
-    /// The most that it can weigh, in kg, by what it has shown; none if it has shown nothing.
+    /// With this in memory in place of what there was.
+    #[cfg(test)]
+    pub(crate) fn remember(&mut self, most: Option<f64>) {
+        self.remembered = most;
+    }
+
+    /// The most that it can weigh, in kg, by what it has shown in this ride; none if it has shown nothing.
     #[must_use]
     pub fn at_most(&self) -> Option<f64> {
         self.most
     }
 
-    /// The least that it is to be taken for, in kg, if it has shown that it is lighter than the usual one. None as
-    /// long as the usual figure can be true, and then nothing is to be done that is not done for the trainer that was
+    /// The least that it is to be taken for, in kg, if it has shown in this ride that it is lighter than the usual one.
+    /// None as long as the usual figure can be true, and then nothing is to be done that is not done for the trainer that was
     /// measured.
     ///
     /// **It is good for one thing: how fast the wheel can be until the next order**, so that this one asks for less. It is
@@ -113,7 +150,20 @@ impl Flywheel {
     /// and how fast those are nobody knows.
     #[must_use]
     pub fn lighter(&self) -> Option<f64> {
-        let most = self.most.filter(|most| *most < self.assumed);
+        self.lighter_by(self.most)
+    }
+
+    /// The same by earlier rides; none if this one has shown as much itself. **Whoever makes something of it holds it to
+    /// what he would make of [`Flywheel::lighter`]**: it may be of another wheel.
+    #[must_use]
+    pub fn lighter_as_remembered(&self) -> Option<f64> {
+        let known = self.lighter();
+        self.lighter_by(self.remembered.filter(|most| *most >= self.impossible))
+            .filter(|remembered| known.is_none_or(|known| *remembered < known))
+    }
+
+    fn lighter_by(&self, most: Option<f64>) -> Option<f64> {
+        let most = most.filter(|most| *most < self.assumed);
         most.map(|most| most / LOOSE)
     }
 
