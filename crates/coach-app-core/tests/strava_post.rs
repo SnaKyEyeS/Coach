@@ -347,10 +347,7 @@ async fn where_no_place_can_be_given_there_is_no_map_and_that_is_said() {
         "{made}"
     );
     let note = made["notes"][0].as_str().unwrap();
-    assert!(
-        note.contains("no place on Earth") && note.contains("no map"),
-        "{note}"
-    );
+    assert!(note.starts_with("No map on Strava for "), "{note}");
     // Its heights are in the file.
     assert_eq!(made["preview"]["slices"].as_array().unwrap().len(), 200);
 
@@ -369,7 +366,7 @@ async fn where_no_place_can_be_given_there_is_no_map_and_that_is_said() {
     assert_eq!(made["title"], "Up / down: a test");
     assert_eq!(made["file_name"], "2026-12-22 Up down a test.fit");
     assert!(
-        made["notes"][0].as_str().unwrap().contains("real road"),
+        made["notes"][0].as_str().unwrap().contains("real-road"),
         "{made}"
     );
     // The file for intervals.icu has them.
@@ -499,10 +496,7 @@ async fn carried_on_after_a_crash_it_is_still_somewhere() {
         (&json!("Indoor ride"), &json!([]))
     );
     assert!(
-        made["notes"][0]
-            .as_str()
-            .unwrap()
-            .contains("not here any more"),
+        made["notes"][0].as_str().unwrap().contains("world is gone"),
         "{made}"
     );
     bench.app.close().await;
@@ -538,7 +532,7 @@ async fn the_words_claim_no_more_than_was_ridden_and_only_of_his_own_rides() {
     assert_eq!(review(&other)["publication_state"], "not_available");
     assert_eq!(offer(&review(&other)["offers"], "publish"), Value::Null);
     let why = send(&other, &prepare(&id)).await.unwrap_err();
-    assert!(why.contains("recorded elsewhere"), "{why}");
+    assert!(why.contains("Recorded elsewhere"), "{why}");
     assert_eq!(downloads(&other), [""; 0]);
     other.app.close().await;
     bench.app.close().await;

@@ -35,7 +35,7 @@ class Base extends VBoxContainer:
 			_problem.name = "Problem"
 			_problem.add_theme_color_override("font_color", Tokens.c("warning"))
 			add_child(_problem)
-		_problem.text = str(failure.get("message", "The core refused the command."))
+		_problem.text = str(failure.get("message", CoreProxy.REFUSED))
 
 	func title(text: String) -> void:
 		var label := UI.paragraph(text, "Subtitle", 1.25)

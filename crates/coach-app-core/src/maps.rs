@@ -224,11 +224,10 @@ fn placed(frame: &Frame, tile: Tile, path: &std::path::Path) -> MapTile {
 
 /// What a failure means for the rider: the line is there all the same.
 fn problem(error: &TileError) -> String {
-    let what = match error {
-        TileError::Paused => "the map server has refused or failed, and is left alone for a while",
-        error => return format!("There is no map: {error}."),
-    };
-    format!("There is no map: {what}.")
+    match error {
+        TileError::Paused => "No map: the map server is paused after a failure.".to_owned(),
+        error => format!("There is no map: {error}."),
+    }
 }
 
 impl MappedRoute {

@@ -89,7 +89,7 @@ async fn a_ride_is_in_the_calendar_also_without_its_fit_file() {
     let end = bench.end().await;
     assert_eq!(end.title, "Ride saved, without its FIT file");
     assert!(
-        end.problems[0].starts_with("Ride saved; its FIT file could not be made: "),
+        end.problems[0].starts_with("Ride saved, FIT file failed: "),
         "{:?}",
         end.problems
     );
@@ -187,7 +187,7 @@ async fn a_ride_that_cannot_be_closed_is_offered_at_once() {
     app.act(RideAction::Save);
     let end = bench.end().await;
     assert_eq!((&*end.title, end.ride), ("Ride not saved yet", None));
-    assert!(end.problems[0].contains("Its recording is safe"));
+    assert!(end.problems[0].contains("The recording is safe"));
     let offered = app.launched().latest().unfinished[0].clone();
     assert_eq!(
         offered.cannot_carry_on.as_deref(),
@@ -382,7 +382,7 @@ async fn the_rider_can_release_the_trainer_himself() {
     let Answer::TrainerReleased(said) = answer else {
         panic!("{answer:?}");
     };
-    assert!(said.contains("is released"), "{said}");
+    assert!(said.contains("released."), "{said}");
     bench.assert_trainer_is_free();
     // Also if it was free already; not in a ride, and not what is no trainer.
     assert!(app.dispatch(command.clone()).await.is_ok());
@@ -516,7 +516,7 @@ async fn a_rider_without_an_ftp_can_ride_all_but_a_workout() {
         assert!(preparation.can_start, "{ride:?}: {:?}", preparation.missing);
         let mut remarks = preparation.remarks.iter();
         assert!(
-            remarks.any(|text| text.contains("no power zones and no load")),
+            remarks.any(|text| text.contains("no zones or load")),
             "{:?}",
             preparation.remarks
         );
@@ -528,7 +528,7 @@ async fn a_rider_without_an_ftp_can_ride_all_but_a_workout() {
         assert!(setup["ride"]["ftp_w"].is_null(), "{setup}");
         assert_eq!(setup["ride"]["zone_bar"], serde_json::json!([]));
         let why = setup["ride"]["no_ftp_text"].as_str().unwrap().to_owned();
-        assert!(why.contains("Your FTP is not set"), "{why}");
+        assert!(why.contains("FTP not set"), "{why}");
         let live = wire(bench.live());
         assert!(live["power_3s_w"].as_i64().unwrap() > 50);
         for field in ["power_zone", "target_zone", "needle", "target_mark"] {
@@ -546,7 +546,7 @@ async fn a_rider_without_an_ftp_can_ride_all_but_a_workout() {
             assert!(figures[field].is_null(), "{field}: {figures}");
         }
         let why = figures["no_ftp_text"].as_str().unwrap();
-        assert!(why.contains("no zones, no intensity and no load"), "{why}");
+        assert!(why.contains("no zones or load"), "{why}");
         app.leave_ride();
     }
     let calendar = app.calendar().latest();
@@ -557,7 +557,7 @@ async fn a_rider_without_an_ftp_can_ride_all_but_a_workout() {
     assert!(
         cards
             .iter()
-            .all(|card| why(card).unwrap().contains("no load"))
+            .all(|card| why(card).is_some_and(|why| why.contains("load")))
     );
     assert_eq!(app.fitness().latest().rides_without_load, 5);
 

@@ -80,7 +80,7 @@ async fn a_first_start_welcomes_and_says_the_steps() {
     assert_eq!(state.heading_text, "Welcome to Coach");
     assert_eq!(
         state.line_text.as_deref(),
-        Some("Connect a trainer and you can ride. Everything else can wait.")
+        Some("Connect a trainer to ride. The rest can wait.")
     );
     let steps: Vec<_> = state
         .steps

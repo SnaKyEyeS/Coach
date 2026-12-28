@@ -29,7 +29,7 @@ func test_from_an_empty_directory_to_a_saved_ride() -> void:
 	check(says("Connect a trainer") and says("Say who you are"), "one for the trainer, one for the rider")
 
 	stage.shell.go("start")
-	await until(func() -> bool: return says("Choose a session") and says("search for it among the devices"),
+	await until(func() -> bool: return says("Choose a session") and says("search in Devices"),
 		"the screen before a ride says what is missing")
 
 	stage.shell.go("rider")

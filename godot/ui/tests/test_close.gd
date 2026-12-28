@@ -128,7 +128,7 @@ func test_discarding_a_finished_ride_is_asked_twice() -> void:
 	await stage.frames(3)
 	equal(_sent_acts(stage), [], "not yet")
 	await stage.frames(3)
-	check(stage.texts().contains("this cannot be undone"), "the core's question")
+	check(stage.texts().contains("This cannot be undone"), "the core's question")
 	(stage.find_text("Discard ride", stage.shell.closing_box) as BaseButton).pressed.emit()
 	await stage.frames(8)
 	equal(_sent_acts(stage), ["discard"], "discarded")
@@ -141,7 +141,7 @@ func test_a_ride_not_begun_cannot_be_saved() -> void:
 	var at := await _at("ready")
 	var stage: Stage = at[0]
 	check((stage.find_text("Save ride", stage.shell.closing_box) as BaseButton).disabled, "refused")
-	check(stage.texts().contains("The ride has not started yet"), "and why")
+	check(stage.texts().contains("Pedal to start the ride first"), "and why")
 	stage.press("Discard ride")
 	await stage.frames(8)
 	equal(_sent_acts(stage), ["discard"], "nothing to ask about")

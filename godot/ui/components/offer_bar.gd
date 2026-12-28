@@ -206,6 +206,6 @@ static func _carry_out(core: CoreProxy, command: Variant, action: String, answer
 	var result: Dictionary = await core.send(command)
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
-		core.failed.emit(str(failure.get("message", "The core refused the command.")))
+		core.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 	if answered.is_valid():
 		answered.call(action, result)

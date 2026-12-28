@@ -409,7 +409,7 @@ async fn the_calendar_is_mirrored_as_it_changes() {
     assert!(
         shown
             .text
-            .starts_with("5 sessions that were deleted here are still there"),
+            .starts_with("5 sessions deleted here are still there"),
         "{shown:?}"
     );
     until(app, |s| s.waiting == 0 && !s.is_busy).await;
@@ -472,7 +472,7 @@ async fn connecting_an_account_writes_nothing_until_mirroring_is_on() {
     assert!(
         question
             .rides
-            .contains("by themselves once you have answered")
+            .contains("After you answer, rides are sent automatically")
     );
     let review = || app.review().latest().ride().cloned().unwrap();
     let before = ride(&bench).await;
@@ -639,7 +639,7 @@ async fn what_cannot_be_sent_waits_or_is_refused_and_says_why() {
         .await
         .unwrap();
     assert_eq!(state.status, "1 waiting for a connection");
-    upload_says(&app, "Waiting for a connection").await;
+    upload_says(&app, "Offline").await;
     let failure = Failure::from(&app.dispatch(Command::PullProfile).await.unwrap_err());
     assert_eq!(failure.kind, FailureKind::Offline);
     app.close().await;
@@ -953,8 +953,7 @@ async fn figures_and_rides_there_are_told_without_changing_anything() {
             "FTP: 200 W there, 190 W here.",
             "Maximum heart rate: 191 bpm there, not set here.",
             "Evening ride, Tue 22 Dec, 17:30 (45 min), is there and not here.",
-            "1 ride of the last 30 days came there from a service that does not let other apps \
-             read them, such as Strava. To have them here, import their files.",
+            "1 recent ride cannot be read from there (e.g. from Strava). Import its file.",
         ]
     );
     assert!(app.proposals().latest().pending.is_empty());
@@ -1155,8 +1154,8 @@ async fn turning_the_mirror_on_says_beforehand_how_much_goes() {
     app.delete_session(next).await.unwrap();
     let confirm = setting(app, "sync.calendar").confirm.unwrap();
     assert!(
-        confirm.starts_with("Send your planned sessions to the calendar of intervals.icu?")
-            && confirm.ends_with("also the one that you have deleted already."),
+        confirm.starts_with("Send planned sessions to intervals.icu?")
+            && confirm.ends_with("including the one already deleted."),
         "{confirm}"
     );
     tokio::time::sleep(Duration::from_secs(4000)).await;
@@ -1229,7 +1228,10 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     app.sync_now().await.unwrap();
     let changed = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChanged).cloned();
     let shown = changed(&*until(app, |s| changed(s).is_some()).await).unwrap();
-    assert!(shown.text.contains("cannot be taken over"), "{shown:?}");
+    assert!(
+        shown.text.contains("Steps or text also changed there"),
+        "{shown:?}"
+    );
     // The day is taken over. The steps are still in question, and nothing replaces them.
     let take = app.settle_difference(&*shown.id, DifferenceAction::TakeTheirs);
     let Settled::Proposed(made) = take.await.unwrap() else {
@@ -1298,7 +1300,7 @@ async fn the_coach_does_not_decide_what_leaves_the_computer() {
             expires_at: None,
         };
         let error = app.propose_as_coach(draft).await.unwrap_err().to_string();
-        assert!(error.contains("only the rider"), "{error}");
+        assert!(error.contains("Only you can change"), "{error}");
     }
     app.close().await;
 }
@@ -1587,7 +1589,7 @@ async fn how_it_felt_follows_the_ride_and_replaces_nothing_there() {
         .unwrap();
     annotation_says(
         app,
-        "intervals.icu has another effort (9 of 10) for this ride, which is kept there",
+        "intervals.icu has another effort (9 of 10) for this ride, kept there",
     )
     .await;
     assert_eq!(review().annotation_state, Some(AnnotationWord::Kept));
@@ -1598,8 +1600,7 @@ async fn how_it_felt_follows_the_ride_and_replaces_nothing_there() {
         .unwrap();
     annotation_says(
         app,
-        "intervals.icu has another effort (9 of 10) and description for this ride, which is \
-         kept there",
+        "intervals.icu has another effort (9 of 10) and description for this ride, kept there",
     )
     .await;
     app.annotate_ride(id, Annotation::Feel(None)).await.unwrap();

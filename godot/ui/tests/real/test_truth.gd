@@ -10,11 +10,11 @@ func test_the_core_killed_and_frozen_during_a_ride() -> void:
 	await get_tree().create_timer(5.0).timeout
 	var pid := host_pid()
 	OS.execute("kill", ["-STOP", str(pid)])
-	var silent := await until(func() -> bool: return says("The core does not answer. What is shown is old."),
+	var silent := await until(func() -> bool: return says("Coach is not responding. What you see is old."),
 		"a silent core that lives: said, and no word of the ride having stopped", 40.0)
 	OS.execute("kill", ["-CONT", str(pid)])
 	if silent:
-		await until(func() -> bool: return stage.core.status() == "ready" and not says("does not answer"),
+		await until(func() -> bool: return stage.core.status() == "ready" and not says("is not responding"),
 			"back", 40.0)
 	OS.kill(pid)
 	await until(func() -> bool: return says("The core has stopped. Recording has stopped"), "a dead core: ease off", 10.0)
@@ -75,7 +75,7 @@ func test_a_core_of_another_build_is_said() -> void:
 	var pid := host_pid()
 	# As if this interface were newer than the core that runs the ride.
 	client.build = "a-newer-build"
-	await until(func() -> bool: return says("An older core is still running your ride."), "said over the ride", 5.0)
+	await until(func() -> bool: return says("An older Coach is running your ride."), "said over the ride", 5.0)
 	check(host_pid() == pid and stage.shell.screen_name == "ride", "and the ride goes on being drawn")
 	await get_tree().create_timer(4.0).timeout
 	stage.key(KEY_SPACE)

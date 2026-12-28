@@ -38,29 +38,18 @@ impl Refusal {
     pub fn text(self) -> &'static str {
         match self {
             Self::RideIsOver => "There is no ride now.",
-            Self::NotStarted => "The ride has not started yet: it begins when you pedal.",
+            Self::NotStarted => "Pedal to start the ride first.",
             Self::NoSteps => "This ride has no workout, so it has no steps.",
-            Self::StepJustBegun => {
-                "This step has only just begun. It can be skipped after its first second."
-            }
+            Self::StepJustBegun => "A step can be skipped after its first second.",
             Self::StepIsPast => "That step is not ahead of you any more.",
             Self::StepIsLongest => "This step cannot be made any longer.",
             Self::AtTheLimit => "That is as far as it goes.",
             Self::NotUpToTheRider => "How hard this ride is cannot be changed.",
             Self::NoOtherMeter => "There is no other device here that measures power.",
-            Self::NothingToMatch => {
-                "Only a workout matches the trainer to your power meter: there is nothing to \
-                 switch."
-            }
-            Self::NoGears => {
-                "There are no gears here. They are for riding on a road, not for the power \
-                 targets of a workout."
-            }
+            Self::NothingToMatch => "Power matching is for workouts only.",
+            Self::NoGears => "No gears in ERG workouts.",
             Self::NoFurtherGear => "There is no further gear that way.",
-            Self::FrontFollows => {
-                "The chainring shifts together with the sprockets. Choose manual shifting to \
-                 shift it on its own."
-            }
+            Self::FrontFollows => "To shift the chainring alone, choose manual shifting.",
         }
     }
 }

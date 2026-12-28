@@ -406,8 +406,7 @@ async fn a_followed_plan_that_is_replaced_stays_followed() {
     assert_eq!(
         preview.summary[..2],
         [
-            "The plan Mine is replaced. It stays followed: what was ridden stays, and its \
-             other sessions on the calendar give way to the new ones.",
+            "The plan Mine is replaced. It keeps being followed: ridden sessions stay, others are replaced.",
             "2 sessions are added, 2 sessions are removed."
         ]
     );

@@ -371,7 +371,7 @@ func test_a_race_is_started_from_a_line_at_the_foot() -> void:
 		equal(_stage.shell.find_children("*", "PanelContainer", true, false).filter(
 			func(panel: Node) -> bool: return (panel as PanelContainer).theme_type_variation == "Modal").size(), 0,
 			"no box")
-		for said: String in ["Start pedalling", "The race starts with your first strokes.", "Start now", "End ride"]:
+		for said: String in ["Start pedalling", "The race starts when you pedal.", "Start now", "End ride"]:
 			check(_stage.texts().contains(said), said)
 		if lines.is_empty():
 			continue

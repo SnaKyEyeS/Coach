@@ -165,7 +165,11 @@ async fn the_settings_and_the_bicycle_decide() {
     bench.ride_for(Duration::from_secs(5)).await;
     assert_eq!(bench.live().gears, None);
     let refused = act(&bench, RideAction::Shift { by: 1 }).await;
-    assert!(refused.unwrap_err().starts_with("There are no gears here."));
+    assert!(
+        refused
+            .unwrap_err()
+            .starts_with("No gears in ERG workouts.")
+    );
     act(&bench, RideAction::Save).await.unwrap();
     bench.end().await;
     app.close().await;

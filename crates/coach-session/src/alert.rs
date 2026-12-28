@@ -89,11 +89,10 @@ impl Alert {
                     .to_owned()
             }
             Self::ReferenceFallback { lost, using } => format!(
-                "No power from {lost}: power is now read from {using} until it is back. Turning \
-                 the cranks may wake it."
+                "No power from {lost}: using {using}. Turn the cranks to wake it."
             ),
             Self::NoPower { lost } => {
-                format!("No power from {lost}, and no other meter to use instead.")
+                format!("No power from {lost}, and no other meter.")
             }
             Self::TrainerNotFollowing => {
                 "The power meter does not show what the trainer is told to hold. The trainer may be \
@@ -114,14 +113,11 @@ impl Alert {
                     .to_owned()
             }
             Self::HeartRateLost => {
-                "Nothing from the heart-rate sensor. The ride goes on; check that the strap is \
-                 worn and its electrodes are wet. Your system may also be asking you to accept a \
-                 pairing request."
+                "No heart rate. Check the strap is worn and wet; accept any pairing request."
                     .to_owned()
             }
             Self::NotRecording { reason } => format!(
-                "The ride file cannot be written ({reason}). The ride goes on, but what happens \
-                 now is lost."
+                "Cannot save the ride file ({reason}): from now on it is lost."
             ),
         }
     }

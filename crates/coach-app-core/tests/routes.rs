@@ -323,7 +323,10 @@ async fn an_imported_route_can_be_removed_and_nothing_else() {
     // Deleting always asks.
     let question = up["remove"]["confirm_text"].as_str().unwrap();
     assert!(question.starts_with("Remove \"Up\"?"), "{question}");
-    assert!(question.contains("keep their own recording"), "{question}");
+    assert!(
+        question.contains("Past rides and your imported file stay"),
+        "{question}"
+    );
 
     // It was the one chosen: the flat road is ridden instead, and that is said.
     choose(&bench, "Up").await;
@@ -335,11 +338,7 @@ async fn an_imported_route_can_be_removed_and_nothing_else() {
         assert!(preparation.can_start, "{:?}", preparation.missing);
         preparation.remarks.join(" ")
     };
-    assert!(
-        told().contains("The route you had chosen was removed"),
-        "{}",
-        told()
-    );
+    assert!(told().contains("Your route was removed"), "{}", told());
     // Until he chooses again.
     choose(&bench, "Flat road").await;
     assert!(!told().contains("removed"), "{}", told());
@@ -471,7 +470,7 @@ async fn the_route_that_is_chosen_is_shown_without_a_picker() {
         flat["about_text"]
             .as_str()
             .unwrap()
-            .starts_with("A flat road, no scenery.")
+            .starts_with("Flat road, no scenery.")
     );
 
     let place = Place::World("round_hill".to_owned());

@@ -19,6 +19,8 @@ signal sent()
 ## `build_trouble` says something else.
 signal trouble_changed()
 
+## What is said of a refused command that comes with no reason.
+const REFUSED := "That did not work."
 const CLIENT := "res://core/core_client.gd"
 const FIXTURE := "res://ui/dev/fixture_core.gd"
 
@@ -141,7 +143,7 @@ func act(name: String, arguments: Variant = null) -> Dictionary:
 	var result: Dictionary = await send({name: arguments})
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
-		failed.emit(str(failure.get("message", "The core refused the command.")))
+		failed.emit(str(failure.get("message", REFUSED)))
 	return result
 
 

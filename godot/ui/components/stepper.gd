@@ -121,7 +121,7 @@ static func _ask(core: CoreProxy, asked: Dictionary, shown: Dictionary, key: Str
 		answered.call(result)
 	elif not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
-		core.failed.emit(str(failure.get("message", "The core refused the command.")))
+		core.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 
 
 ## The signs are drawn, not written: a font sets them above or below the middle.

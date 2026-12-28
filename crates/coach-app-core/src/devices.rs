@@ -457,18 +457,12 @@ pub(crate) fn silence(state: &DeviceState) -> Option<String> {
         return None;
     }
     let (what, cure) = match state.missing() {
-        Some(Capability::HeartRate) => (
-            "no heart rate",
-            "Wear the strap with its electrodes wet; your",
-        ),
-        Some(Capability::Power | Capability::Cadence) => {
-            ("no power", "Turn the cranks to wake it; your")
-        }
-        _ => ("nothing", "Your"),
+        Some(Capability::HeartRate) => ("no heart rate", "Wet the strap; accept"),
+        Some(Capability::Power | Capability::Cadence) => ("no power", "Turn the cranks; accept"),
+        _ => ("nothing arrives", "Accept"),
     };
     Some(format!(
-        "It connects, but {what} arrives. {cure} system may also be asking you to accept a \
-         pairing request."
+        "Connected, but {what}. {cure} any pairing request."
     ))
 }
 
@@ -577,11 +571,9 @@ fn about(kind: &str, link: Option<String>, is_simulated: bool, signal: Option<i1
 /// What to say of a pod that Zwift has locked, as it tells itself. Coach does nothing
 /// about the lock.
 fn lock_text(state: &DeviceState) -> Option<String> {
-    state.is_locked.then(|| {
-        "Zwift has locked this pod: it is connected, but tells of no button. To \
-         unlock it, open the Zwift app and connect it there once."
-            .to_owned()
-    })
+    state
+        .is_locked
+        .then(|| "Locked by Zwift: connect this pod once in the Zwift app.".to_owned())
 }
 
 fn card(core: &Core, state: &DeviceState) -> DeviceCard {

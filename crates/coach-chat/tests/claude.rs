@@ -419,7 +419,10 @@ async fn a_claude_code_that_does_not_know_the_effort_says_so() {
         let Some(TurnEvent::Failed(failure)) = events.last() else {
             panic!("{events:?}");
         };
-        assert!(failure.message.contains("too old"), "{failure:?}");
+        assert!(
+            failure.message.contains("Update Claude Code"),
+            "{failure:?}"
+        );
         assert!(!failure.message.contains("--"), "{failure:?}");
         // Asked once, not again without the conversation.
         assert_eq!(bench.file("starts.txt").lines().count(), 1);

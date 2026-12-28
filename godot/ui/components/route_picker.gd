@@ -87,7 +87,7 @@ func compose(_place: Variant) -> void:
 		bring.disabled = not shell.is_ready_for_commands()
 		left.add_child(bring)
 	else:
-		left.add_child(UI.paragraph("More routes for this world will come.", "SmallMuted"))
+		left.add_child(UI.paragraph("More routes to come.", "SmallMuted"))
 	left.custom_minimum_size.x = LIST if none else NARROW_LIST
 	_preview = UI.vbox(8)
 	UI.expand(_preview)
@@ -120,7 +120,7 @@ func _show_route() -> void:
 		return
 	var seen := one.preview
 	if seen == null:
-		var words := UI.paragraph(str(one.about_text) if one.about_text != null else "There is nothing to show of it.",
+		var words := UI.paragraph(str(one.about_text) if one.about_text != null else "No preview.",
 			"Muted")
 		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		words.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER

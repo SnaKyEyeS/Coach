@@ -41,14 +41,14 @@ func test_theme_follows_the_setting() -> void:
 
 func test_connecting_and_lost_are_said() -> void:
 	var stage := await open(Vector2i(1440, 900), "mockup", "connecting")
-	check(stage.texts().contains("Connecting to the core…"), "connecting")
-	check(stage.texts().contains("Waiting for the core…"), "no invented content")
+	check(stage.texts().contains("Connecting…"), "connecting")
+	check(stage.texts().contains("Loading…"), "no invented content")
 	stage.fixture.set_status("ready")
 	await stage.frames(5)
 	check(stage.texts().contains("Friday 25 December"), "then the home page")
 	stage.fixture.set_status("lost")
 	await stage.frames(5)
-	check(stage.texts().contains("Connection to the core lost"), "lost")
+	check(stage.texts().contains("Connection lost"), "lost")
 	check(stage.texts().contains("Friday 25 December"), "what was there stays")
 
 

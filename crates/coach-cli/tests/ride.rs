@@ -393,9 +393,38 @@ impl Terminal {
             .contains(LocalModes::ICANON)
     }
 
-    /// Waits for the end, and checks that the terminal is as it was.
+    /// The thread that copies the screen can be behind a program that has ended:
+    /// its last lines are then not on the screen yet. A mark written at the
+    /// program's end of the line is read after all of them, so this waits for the
+    /// mark and takes it off the screen.
+    fn read_to_the_end(&self) {
+        const MARK: &[u8] = b"\x1e<all of it was read>\x1e";
+        File::from(self.line.try_clone().unwrap())
+            .write_all(MARK)
+            .unwrap();
+        let started = Instant::now();
+        loop {
+            let is_read = {
+                let mut screen = self.screen.lock().unwrap();
+                let mark = screen.windows(MARK.len()).position(|part| part == MARK);
+                mark.inspect(|&at| screen.truncate(at)).is_some()
+            };
+            if is_read {
+                return;
+            }
+            assert!(
+                started.elapsed() < LONG_WAIT,
+                "the screen was not read to its end"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Waits for the end, and checks that the terminal is as it was. All that the
+    /// program wrote is on the screen when this returns.
     fn finish(&mut self) -> std::process::ExitStatus {
         let status = self.child.wait().unwrap();
+        self.read_to_the_end();
         let after = tcgetattr(&self.line).unwrap();
         assert_eq!(after.local_modes, self.before.local_modes);
         assert_eq!(after.input_modes, self.before.input_modes);

@@ -57,8 +57,8 @@ async fn from_the_first_launch_to_a_session_done() {
     app.choose(RideChoice::Session(next.id)).await.unwrap();
     let preparation = app.preparation().latest();
     let missing = preparation.missing.join(" ");
-    assert!(missing.contains("FTP is not set"), "{missing}");
-    assert!(missing.contains("No trainer is remembered"), "{missing}");
+    assert!(missing.contains("FTP not set"), "{missing}");
+    assert!(missing.contains("No trainer set up"), "{missing}");
     assert!(matches!(
         app.start_ride().await,
         Err(AppError::NotReady(why)) if why.len() == 2
@@ -286,14 +286,12 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
     assert_eq!(from, [CarryOnFrom::SameSecond, CarryOnFrom::StepStart]);
     assert!(on.places[0].label.starts_with("At 28:"), "{on:?}");
     assert!(
-        on.places[1]
-            .text
-            .starts_with("\"Sweet spot\" is ridden again"),
+        on.places[1].text.starts_with("Restart \"Sweet spot\""),
         "{on:?}"
     );
     // Not before the trainer is there, which the state follows.
     assert_eq!(on.missing.len(), 1, "{on:?}");
-    assert!(on.missing[0].contains("is not connected yet"), "{on:?}");
+    assert!(on.missing[0].contains("not connected:"), "{on:?}");
     let mut launched = app.launched();
     let ready = launched.until(|state| {
         let on = state.unfinished[0].carrying_on.as_ref().unwrap();
@@ -554,7 +552,7 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     let why = live.standstill.clone().unwrap();
     assert_eq!(
         (live.is_paused, &*why.title, &*why.explanation),
-        (true, "Paused", "You stopped pedalling. Pedal to carry on.")
+        (true, "Paused", "Pedal to carry on.")
     );
     // Who stands still is not told that he is under his target.
     assert!(live.target_w.is_some() && live.adherence_text.is_none());
@@ -592,10 +590,7 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     assert_eq!(past.proposed.as_ref(), proposal.changes.first());
     let told = format!("{}, declined", proposal.changes[0]);
     assert_eq!(past.ftp_text.as_ref(), Some(&told));
-    assert_eq!(
-        (&*past.outcome, &*past.answer),
-        ("Declined. Nothing changed.", "Bad legs")
-    );
+    assert_eq!((&*past.outcome, &*past.answer), ("Declined.", "Bad legs"));
 
     // One that was given up in the warm-up says nothing, and is known all the same.
     app.choose(RideChoice::FtpTest(FtpProtocol::Ramp))
@@ -614,7 +609,7 @@ async fn an_ftp_test_ends_when_the_legs_do_and_proposes_its_result() {
     let both = app.rider().latest().past_tests.clone();
     assert_eq!(both.len(), 2);
     assert_eq!((both[0].ride, &both[0].result), (short, &None));
-    assert_eq!(both[0].outcome, "Not ridden far enough to say anything.");
+    assert_eq!(both[0].outcome, "Too short to give a result.");
     assert_eq!(both[0].ftp_text, None);
     assert_eq!(both[1], known[0]);
 
@@ -701,8 +696,7 @@ async fn a_test_that_is_planned_is_ridden_by_the_protocol_he_chooses() {
     app.close().await;
 }
 
-const RIDDEN: &str = "That would take away, move or change the session that is being ridden: \
-                      finish or discard the ride first.";
+const RIDDEN: &str = "Finish or discard the current ride first.";
 
 fn one_change(change: Change) -> Draft {
     Draft {

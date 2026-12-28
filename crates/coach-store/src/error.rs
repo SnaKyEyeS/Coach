@@ -87,10 +87,7 @@ pub enum Error {
         reason: String,
     },
     /// The database was made by a newer version of the app.
-    #[error(
-        "The data was last used by a newer Coach (version {found} of the data, this one knows \
-         {known}). Nothing was changed: start the newer one."
-    )]
+    #[error("This data is from a newer Coach: start that one. Nothing was changed.")]
     NewerDatabase {
         /// The version found.
         found: u32,
@@ -143,9 +140,7 @@ pub(crate) const WHOLE_PLAN: &str = "plan with its sessions and calendar";
 fn stale_text(what: &str, seen: u32, current: u32) -> String {
     if what == WHOLE_PLAN {
         // Its numbers stand for a state and mean nothing to read.
-        return "the plan or its calendar has changed since this was proposed: it has to be \
-                proposed anew"
-            .to_owned();
+        return "the plan has changed since: ask for it again".to_owned();
     }
     format!("the {what} has changed: revision {seen} was seen, it is at {current} now")
 }

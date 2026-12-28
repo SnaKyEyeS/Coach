@@ -46,7 +46,7 @@ func _exit_tree() -> void:
 func compose() -> Control:
 	var preparation := core.object("preparation")
 	if preparation.is_empty():
-		return UI.margin(UI.label("Waiting for the core…", "Muted"), 24, 24)
+		return UI.margin(UI.label("Loading…", "Muted"), 24, 24)
 	var narrow := layout_key().begins_with("narrow")
 	var route: Variant = core.object("chosen_route").get("route")
 	var is_race := PreRideColumn.is_race(preparation)

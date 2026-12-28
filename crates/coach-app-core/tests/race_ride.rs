@@ -124,7 +124,7 @@ async fn a_race_is_ridden_from_its_page_to_the_calendar() {
     assert!(grid.name_tags.iter().all(|tag| !tag.is_attacking));
     assert_eq!(
         live(app).standstill.unwrap().text,
-        "Start pedalling. The race starts with your first strokes."
+        "Start pedalling. The race starts when you pedal."
     );
     let field = app.race_field().latest();
     assert_eq!(field.road_width_m, Some(6.0));
@@ -205,7 +205,7 @@ async fn a_race_is_ridden_from_its_page_to_the_calendar() {
     );
     assert_eq!(
         live(app).standstill.unwrap().text,
-        "Race paused. Everybody waits where they are until you carry on."
+        "Race paused. Everybody waits until you carry on."
     );
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!(app.race_field().latest(), waiting);
@@ -218,8 +218,7 @@ async fn a_race_is_ridden_from_its_page_to_the_calendar() {
         area(app, "ride_setup")["ride"]["end_question"],
         json!({
             "title": "End the race here?",
-            "explanation": "You are not at the finish: the ride is saved, and the race as not \
-                            finished.",
+            "explanation": "Not finished: saved as an unfinished race.",
         })
     );
     send(app, json!({"act": {"action": "resume"}})).await;
@@ -350,10 +349,7 @@ async fn a_race_waits_with_a_reason() {
     assert_eq!(ride["pause"], "power_lost");
     assert_eq!(ride["progress"], "paused_power_lost");
     let why = ride["standstill"]["text"].as_str().unwrap();
-    assert!(
-        why.starts_with("Race paused. Nothing tells your power"),
-        "{why}"
-    );
+    assert!(why.starts_with("Race paused. No power."), "{why}");
     let at = my_race(app).place_m;
     tokio::time::sleep(Duration::from_secs(30)).await;
     assert_eq!(my_race(app).place_m, at);
@@ -426,9 +422,7 @@ async fn a_sleep_is_told_until_he_rides_again() {
         bench.sim.mute(name, true);
     }
     sleep.0.fetch_add(600, Ordering::Relaxed);
-    let no_power = ", and nothing tells your power yet. Everybody waits where they are. Turn the \
-                    cranks to wake the power meter: the race goes on when it is back and you \
-                    pedal.";
+    let no_power = ". Turn the cranks to wake the power meter.";
     for _ in 0..4 {
         wait(4).await;
         assert_eq!(told(), asleep(no_power));
@@ -436,15 +430,12 @@ async fn a_sleep_is_told_until_he_rides_again() {
     bench.sim.fail_connects(TRAINER, 1000);
     bench.sim.drop_link(TRAINER);
     wait(1).await;
-    let neither = ". The trainer is not back yet, and nothing tells your power. Everybody waits \
-                   where they are. Turn the cranks to wake the power meter: the race goes on when \
-                   both are back and you pedal.";
+    let neither = ". Waiting for the trainer and the power meter: turn the cranks.";
     assert_eq!(told(), asleep(neither));
     // He pedals, and the pedals wake up. The trainer takes its time.
     bench.sim.mute(PEDALS, false);
     bench.sim.set_cadence(88.0);
-    let no_trainer = ", and the trainer is not back yet. Everybody waits where they are until it \
-                      is back and you pedal.";
+    let no_trainer = ". Waiting for the trainer.";
     for _ in 0..4 {
         wait(5).await;
         assert_eq!(told(), asleep(no_trainer));
@@ -455,17 +446,14 @@ async fn a_sleep_is_told_until_he_rides_again() {
     bench.sim.mute(TRAINER, false);
     bench.sim.fail_connects(TRAINER, 0);
     wait(120).await;
-    assert_eq!(
-        told(),
-        asleep(". Everybody waits where they are. Pedal to carry on.")
-    );
+    assert_eq!(told(), asleep(". Pedal to carry on."));
     bench.sim.set_cadence(88.0);
     wait(5).await;
     assert_eq!(told(), (Value::Null, String::new()));
 
     // Asked for, it stays so, whatever the computer does.
     send(app, json!({"act": {"action": "pause"}})).await;
-    let words = "Race paused. Everybody waits where they are until you carry on.";
+    let words = "Race paused. Everybody waits until you carry on.";
     sleep.0.fetch_add(600, Ordering::Relaxed);
     wait(3).await;
     assert_eq!(told(), (json!("asked"), words.to_owned()));
@@ -498,8 +486,7 @@ async fn a_sleep_without_the_trainer_says_so_in_every_ride() {
         bench.sim.drop_link(TRAINER);
         sleep.0.fetch_add(600, Ordering::Relaxed);
         // He pedals all the while.
-        let words = "Paused. The computer slept, and the trainer is not back yet. The clock waits \
-                     for it.";
+        let words = "Paused. The computer slept. Waiting for the trainer.";
         for _ in 0..5 {
             wait(5).await;
             assert_eq!(standstill(app), (json!("slept"), words.to_owned()));
@@ -611,7 +598,7 @@ async fn he_wins_and_the_others_come_in() {
     }
     assert!((10..1800).contains(&seconds), "{seconds} s");
     wait(120).await;
-    let words = "Paused. You stopped pedalling. Pedal to carry on.";
+    let words = "Paused. Pedal to carry on.";
     assert_eq!(told(), (json!("not_pedalling"), words.to_owned()));
     assert_eq!(race(app).result.len(), 4);
     bench.sim.set_cadence(88.0);
@@ -683,8 +670,7 @@ async fn a_race_on_a_road_that_has_changed_says_so() {
             .unwrap();
         let go_on = serde_json::to_value(&state.unfinished[0].offers[0]).unwrap();
         let refused = try_send(&app, go_on["command"].clone()).await.unwrap_err();
-        let why = "This race cannot be carried on: its road has changed since. What you rode \
-                   is there and can be saved.";
+        let why = "The road has changed, so this race cannot go on. You can still save it.";
         assert_eq!(refused.message, why);
         let offers = serde_json::to_value(&app.launched().latest().unfinished[0].offers).unwrap();
         assert_eq!(offers[0]["refused_text"], why);
@@ -736,8 +722,7 @@ async fn what_cannot_be_carried_on_says_so_and_can_be_saved() {
     let refused = try_send(&other, go_on["command"].clone())
         .await
         .unwrap_err();
-    let why = "This race cannot be carried on: played again from its recording, it does not \
-               come out as it was. What you rode is there and can be saved.";
+    let why = "This race cannot be resumed. You can still save it.";
     assert_eq!(refused.message, why);
     let offers = serde_json::to_value(&other.launched().latest().unfinished[0].offers).unwrap();
     assert_eq!(
@@ -920,8 +905,7 @@ async fn a_race_rolls_out_behind_a_lead_car() {
     );
     assert_eq!(
         live(app).standstill.unwrap().text,
-        "Start pedalling. The field rolls out behind the lead car with your first strokes, and the \
-         race starts after 1.0 km."
+        "Start pedalling. Pedal to roll out behind the lead car; racing starts after 1.0 km."
     );
     assert!(
         (-1000.0..-980.0).contains(&grid.place_m),
