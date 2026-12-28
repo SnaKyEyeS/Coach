@@ -89,6 +89,8 @@ func test_a_tile_offers_another() -> void:
 	var stage := await _home()
 	await _press(stage, "choose workout")
 	equal(stage.shell.screen_name, "workouts", "the library")
+	await stage.frames(3)
+	check(stage.shell.screen.find_child("New", true, false) != null, "where a new one is made")
 
 
 func test_without_a_workout_the_tile_says_so() -> void:
