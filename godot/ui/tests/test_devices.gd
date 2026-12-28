@@ -40,7 +40,7 @@ func _press(stage: Stage, focus_key: String) -> void:
 
 func test_an_empty_directory_offers_a_search() -> void:
 	var stage := await _on("empty")
-	check(stage.texts().contains("No device is remembered yet"), "nothing remembered")
+	check(stage.texts().contains("Wake trainer, pedals and strap"), "nothing remembered")
 	check(_button(stage, "search") != null, "the search")
 	equal(_replay(stage).sent, [{"search_devices": null}], "which begins by itself")
 
@@ -123,7 +123,7 @@ func test_what_is_found_and_what_is_wrong_is_said() -> void:
 	check(stage.texts().contains("KICKR CORE 2") and stage.texts().contains("-58 dBm"), "found, with its signal")
 	check(_button(stage, "remember D1") != null and _button(stage, "search").text == "Stop searching", "its offers")
 	await _say(stage, "off")
-	check(stage.texts().contains("no adapter found") and stage.texts().contains("switched on"), "a failed search")
+	check(stage.texts().contains("no adapter found") and stage.texts().contains("Bluetooth is on"), "a failed search")
 	await _say(stage, "held")
 	check(stage.texts().contains("Device busy") and stage.texts().contains("not in reach yet"), "why not")
 
@@ -161,7 +161,7 @@ func test_nothing_is_claimed_without_the_core() -> void:
 ## A device that connects and sends nothing: the core's sentence on its card, and
 ## its alert over the ride, word for word.
 func test_a_silent_device_is_said_in_the_core_s_words() -> void:
-	var sentence := "It connects, but no heart rate arrives. Wear the strap with its electrodes wet; your system may also be asking you to accept a pairing request."
+	var sentence := "Connected, but no heart rate. Wet the strap; accept any pairing request."
 	var stage := await _on("empty")
 	var devices := DeviceStates.of("lost")
 	devices.remembered[2].problem_text = sentence

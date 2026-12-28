@@ -170,7 +170,7 @@ async fn a_strap_that_waits_to_be_paired_is_told_once_and_steadily() {
         let card = strap();
         assert_eq!(card.connection, Connection::Silent, "after {passed} s");
         let why = card.problem_text.unwrap();
-        assert!(why.contains("no heart rate arrives"), "{why}");
+        assert!(why.contains("but no heart rate"), "{why}");
         assert!(why.contains("pairing request"), "{why}");
         tokio::time::sleep(second).await;
     }
@@ -357,7 +357,7 @@ async fn a_ride_of_another_recorder_is_taken_in_and_can_fulfil_a_session() {
         FileImport::Ride {
             ride,
             is_known: true,
-            text: "That file is a ride you have already.".to_owned(),
+            text: "You already have that ride.".to_owned(),
         }
     );
     let calendar = app.calendar().latest();
@@ -1155,10 +1155,7 @@ async fn a_ride_of_less_than_a_second_does_not_vanish_without_a_word() {
     let end = bench.end().await;
     assert_eq!(end.ride, None);
     let said = end.nothing_kept.clone().unwrap();
-    assert!(
-        said.contains("before a second of it was recorded"),
-        "{said}"
-    );
+    assert!(said.contains("Nothing was ridden"), "{said}");
     let notices = app.notices().latest();
     assert_eq!(notices.notices.len(), 1, "{notices:?}");
     assert_eq!(
@@ -1529,7 +1526,7 @@ async fn a_card_shows_all_of_what_is_accepted() {
     assert!(change.before.unwrap().lines.len() > change.after.unwrap().lines.len());
     let preview = app.proposal_preview(made).await.unwrap().unwrap();
     assert!(
-        preview.summary[0].contains("keep the steps they have"),
+        preview.summary[0].contains("keep their steps"),
         "{preview:?}"
     );
 
@@ -1563,7 +1560,7 @@ async fn a_card_shows_all_of_what_is_accepted() {
     assert_eq!(count(&phases.before), count(&phases.after) + 1);
     let preview = app.proposal_preview(made).await.unwrap().unwrap();
     assert!(
-        preview.summary[0].contains("The plan itself changes"),
+        preview.summary[0].contains("No session moves"),
         "{preview:?}"
     );
     app.close().await;
@@ -1640,7 +1637,7 @@ async fn the_same_is_not_made_twice_and_the_past_is_pointed_out() {
     let card = app.proposals().latest().find(late).unwrap().clone();
     assert_eq!(
         card.warnings,
-        ["Openers would be put on Wed 23 Dec, which is past."]
+        ["Openers would fall on Wed 23 Dec, which is past."]
     );
     app.accept(late).await.unwrap();
     assert!(
@@ -1918,7 +1915,7 @@ async fn without_an_ftp_it_is_said_what_to_do_and_the_ramp_finds_one() {
     let missing = app.preparation().latest().missing.clone();
     assert_eq!(
         *missing,
-        ["Your FTP is not set. Set it on the Rider page, or ride the ramp test to find it."]
+        ["FTP not set: set it on the Rider page, or ride the ramp test."]
     );
 
     // The ramp can be ridden without: it begins as for somebody, and says so.
@@ -1932,7 +1929,7 @@ async fn without_an_ftp_it_is_said_what_to_do_and_the_ramp_finds_one() {
         .iter()
         .find(|r| r.contains("FTP"))
         .unwrap();
-    assert!(remark.contains("as for an FTP of 200 W"), "{remark}");
+    assert!(remark.contains("starts from 200 W"), "{remark}");
     let ride = preparation.ride.clone().unwrap();
     assert_eq!(ride.workout.as_ref().unwrap().lines[0].target, "92 W");
     app.start_ride().await.unwrap();
@@ -2113,13 +2110,7 @@ async fn what_can_be_done_with_a_device_is_offered_ready_to_be_sent() {
         "Power, cadence, speed, resistance"
     );
     let release = offer(&trainer.offers, Action::Release).unwrap();
-    assert!(
-        release
-            .about_text
-            .as_ref()
-            .unwrap()
-            .contains("takes the load off")
-    );
+    assert!(release.about_text.as_ref().unwrap().contains("releases"));
     // What it is used for is one of several, and the one that holds is marked.
     let chosen = |name: &str| {
         let offers = card(name).use_offers;

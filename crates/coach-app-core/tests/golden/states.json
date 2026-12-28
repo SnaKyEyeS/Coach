@@ -5263,7 +5263,7 @@
     "state": {
       "chosen_route": {
         "route": {
-          "about_text": "A flat road, no scenery. Choose a world or one of your routes to see it here.",
+          "about_text": "Flat road, no scenery. Pick a world or a route.",
           "picture_path": null,
           "preview": null,
           "problem_text": null,
@@ -5537,7 +5537,7 @@
                     "id": "01a29e96-9b40-7792-a33e-316bbeb8e8cd"
                   }
                 },
-                "confirm_text": "Delete this note? Your coach will not know of it any more.",
+                "confirm_text": "Delete this note? Your coach will forget it.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -5575,7 +5575,7 @@
                     "id": "01a29e96-9b40-7049-a466-0a009af78806"
                   }
                 },
-                "confirm_text": "Delete this note? Your coach will not know of it any more.",
+                "confirm_text": "Delete this note? Your coach will forget it.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -5628,7 +5628,7 @@
                     "id": "01a29e96-9b40-7792-a33e-316bbeb8e8cd"
                   }
                 },
-                "confirm_text": "Delete this note? Your coach will not know of it any more.",
+                "confirm_text": "Delete this note? Your coach will forget it.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -5666,7 +5666,7 @@
                     "id": "01a29e96-9b40-7049-a466-0a009af78806"
                   }
                 },
-                "confirm_text": "Delete this note? Your coach will not know of it any more.",
+                "confirm_text": "Delete this note? Your coach will forget it.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -5729,7 +5729,7 @@
                     "id": "01a29e96-9b40-7792-a33e-316bbeb8e8cd"
                   }
                 },
-                "confirm_text": "Delete this note? Your coach will not know of it any more.",
+                "confirm_text": "Delete this note? Your coach will forget it.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -5767,7 +5767,7 @@
                     "id": "01a29e96-9b40-7049-a466-0a009af78806"
                   }
                 },
-                "confirm_text": "Delete this note? Your coach will not know of it any more.",
+                "confirm_text": "Delete this note? Your coach will forget it.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -6256,7 +6256,7 @@
             "name": "SIM Trainer",
             "offers": [
               {
-                "about_text": "If it is hard to pedal without a ride, this takes the load off.",
+                "about_text": "Pedals heavy with no ride? This releases the load.",
                 "action": "release",
                 "command": {
                   "release_trainer": {
@@ -6304,7 +6304,7 @@
             "release": {
               "is_advised": false,
               "label": "Release the trainer",
-              "text": "If it is hard to pedal without a ride, this takes the load off."
+              "text": "Pedals heavy with no ride? This releases the load."
             },
             "use_offers": [
               {
@@ -7527,7 +7527,7 @@
     "revision": 2,
     "state": {
       "gearing": {
-        "applies_text": "A ride takes the gears when it starts: a change counts from the next one.",
+        "applies_text": "Changes apply from your next ride.",
         "cassette": {
           "count_max": 13,
           "limits_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
@@ -7905,7 +7905,7 @@
     "revision": 2,
     "state": {
       "gearing": {
-        "applies_text": "A ride takes the gears when it starts: a change counts from the next one.",
+        "applies_text": "Changes apply from your next ride.",
         "cassette": {
           "count_max": 13,
           "limits_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
@@ -8283,7 +8283,7 @@
     "revision": 2,
     "state": {
       "gearing": {
-        "applies_text": "A ride takes the gears when it starts: a change counts from the next one.",
+        "applies_text": "Changes apply from your next ride.",
         "cassette": {
           "count_max": 13,
           "limits_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
@@ -8661,7 +8661,7 @@
     "revision": 2,
     "state": {
       "gearing": {
-        "applies_text": "A ride takes the gears when it starts: a change counts from the next one.",
+        "applies_text": "Changes apply from your next ride.",
         "cassette": {
           "count_max": 13,
           "limits_text": "1 to 13 sprockets, each with 9 to 60 teeth.",
@@ -12377,7 +12377,7 @@
                   "readiness_text": "Searching…",
                   "role": "trainer",
                   "role_text": "Trainer",
-                  "text": "Not seen yet. Plug it in, and close other apps that use it."
+                  "text": "Not seen yet. Plug it in; close other apps using it."
                 },
                 {
                   "battery_low_text": null,
@@ -12405,7 +12405,7 @@
                 }
               ],
               "missing": [
-                "SIM Trainer is not connected yet: plug it in, and close other apps that use it."
+                "SIM Trainer not connected: plug it in; close other apps using it."
               ],
               "places": [
                 {
@@ -12438,7 +12438,7 @@
                 "is_advised": true,
                 "is_chosen": false,
                 "label": "Carry on where it stopped",
-                "refused_text": "SIM Trainer is not connected yet: plug it in, and close other apps that use it."
+                "refused_text": "SIM Trainer not connected: plug it in; close other apps using it."
               },
               {
                 "about_text": null,
@@ -12509,7 +12509,7 @@
                   "readiness_text": "Searching…",
                   "role": "trainer",
                   "role_text": "Trainer",
-                  "text": "Not seen yet. Plug it in, and close other apps that use it."
+                  "text": "Not seen yet. Plug it in; close other apps using it."
                 },
                 {
                   "battery_low_text": null,
@@ -12537,7 +12537,7 @@
                 }
               ],
               "missing": [
-                "SIM Trainer is not connected yet: plug it in, and close other apps that use it."
+                "SIM Trainer not connected: plug it in; close other apps using it."
               ],
               "places": [
                 {
@@ -12570,7 +12570,7 @@
                 "is_advised": true,
                 "is_chosen": false,
                 "label": "Carry on where it stopped",
-                "refused_text": "SIM Trainer is not connected yet: plug it in, and close other apps that use it."
+                "refused_text": "SIM Trainer not connected: plug it in; close other apps using it."
               },
               {
                 "about_text": null,
@@ -12707,7 +12707,7 @@
                     "id": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
                   }
                 },
-                "confirm_text": "Remove \"Demo loop\"? Rides along it keep their own recording, and the file you imported stays where it is.",
+                "confirm_text": "Remove \"Demo loop\"? Past rides and your imported file stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Remove",
@@ -13325,7 +13325,7 @@
                     "id": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
                   }
                 },
-                "confirm_text": "Remove \"Demo loop\"? Rides along it keep their own recording, and the file you imported stays where it is.",
+                "confirm_text": "Remove \"Demo loop\"? Past rides and your imported file stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Remove",
@@ -13954,7 +13954,7 @@
                     "id": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
                   }
                 },
-                "confirm_text": "Remove \"Demo loop\"? Rides along it keep their own recording, and the file you imported stays where it is.",
+                "confirm_text": "Remove \"Demo loop\"? Past rides and your imported file stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Remove",
@@ -15792,8 +15792,8 @@
           "speed_number_text": "0.0",
           "speed_text": "0.0 km/h",
           "standstill": {
-            "explanation": "You stopped pedalling. Pedal to carry on.",
-            "text": "Paused. You stopped pedalling. Pedal to carry on.",
+            "explanation": "Pedal to carry on.",
+            "text": "Paused. Pedal to carry on.",
             "title": "Paused"
           },
           "step": 26,
@@ -15971,7 +15971,7 @@
                   "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 sessions that were not ridden leave the calendar. What was ridden stays. Those still to come are taken off intervals.icu too.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 unridden sessions leave the calendar. Ridden ones stay. Those still to come are taken off intervals.icu too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -16788,7 +16788,7 @@
                     "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
-                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -16855,7 +16855,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000007"
                   }
                 },
-                "confirm_text": "Stop following \"Club hill climb\"? Its 5 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Club hill climb\"? Its 5 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -17047,7 +17047,7 @@
                     "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
-                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -17114,7 +17114,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000007"
                   }
                 },
-                "confirm_text": "Stop following \"Club hill climb\"? Its 6 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Club hill climb\"? Its 6 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -17316,7 +17316,7 @@
                     "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
-                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -17383,7 +17383,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000007"
                   }
                 },
-                "confirm_text": "Stop following \"Club hill climb\"? Its 6 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Club hill climb\"? Its 6 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -17632,7 +17632,7 @@
         ],
         "remarks": [],
         "ride": {
-          "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+          "description": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
           "kind": {
             "ftp_test": "ramp"
           },
@@ -17872,7 +17872,7 @@
               "duration_text": "35 min",
               "name": "Ramp test",
               "offer": {
-                "about_text": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+                "about_text": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
                 "action": "choose",
                 "command": {
                   "choose": {
@@ -18008,7 +18008,7 @@
               "duration_text": "1 h 11",
               "name": "20-minute test",
               "offer": {
-                "about_text": "One long even effort after a hard warm-up; you set the pace. The trainer holds the targets around it, but none during the 20 minutes: there you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+                "about_text": "One long effort you pace yourself. FTP is 95 % of your 20-minute average.",
                 "action": "choose",
                 "command": {
                   "choose": {
@@ -18610,7 +18610,7 @@
             "readiness_text": "Not set",
             "role": "trainer",
             "role_text": "Trainer",
-            "text": "None is remembered: search for it among the devices."
+            "text": "Not set up: search in Devices."
           },
           {
             "battery_low_text": null,
@@ -18622,7 +18622,7 @@
             "readiness_text": "Not set",
             "role": "power_reference",
             "role_text": "Power",
-            "text": "None is remembered: search for it among the devices."
+            "text": "Not set up: search in Devices."
           },
           {
             "battery_low_text": null,
@@ -18634,7 +18634,7 @@
             "readiness_text": "Not set",
             "role": "heart_rate",
             "role_text": "Heart rate",
-            "text": "None is remembered: search for it among the devices."
+            "text": "Not set up: search in Devices."
           }
         ],
         "failure": null,
@@ -18642,7 +18642,7 @@
         "intensity_percent": 100,
         "missing": [
           "Nothing is chosen yet.",
-          "Nothing that measures power is remembered: search for it among the devices."
+          "No power meter set up: search in Devices."
         ],
         "place": "numbers",
         "power_from": "power_meter",
@@ -20424,7 +20424,7 @@
             "answer": "",
             "applied_without_asking": true,
             "can_undo": false,
-            "cannot_undo": "What it changed has been changed again since.",
+            "cannot_undo": "Changed again since.",
             "changes": [
               "Tue 22 Dec: Sweet spot 3 × 10 moves to Wed 23 Dec"
             ],
@@ -20472,7 +20472,7 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Undo",
-                "refused_text": "What it changed has been changed again since."
+                "refused_text": "Changed again since."
               }
             ],
             "plans": [
@@ -20578,7 +20578,7 @@
             "reason": "Your profile at intervals.icu has other figures.",
             "source": "sync",
             "status": "accepted",
-            "status_text": "Undone: it is as it was before.",
+            "status_text": "Undone.",
             "topics": [
               "rider"
             ],
@@ -20769,7 +20769,7 @@
             "reason": "Your profile at intervals.icu has other figures.",
             "source": "sync",
             "status": "accepted",
-            "status_text": "Undone: it is as it was before.",
+            "status_text": "Undone.",
             "topics": [
               "rider"
             ],
@@ -22216,7 +22216,7 @@
                   "level": "easier"
                 }
               },
-              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "confirm_text": "Remake riders and attacks? Your changes are lost.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Easier",
@@ -22230,7 +22230,7 @@
                   "level": "even"
                 }
               },
-              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "confirm_text": "Remake riders and attacks? Your changes are lost.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Even",
@@ -22244,7 +22244,7 @@
                   "level": "harder"
                 }
               },
-              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "confirm_text": "Remake riders and attacks? Your changes are lost.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Harder",
@@ -22291,7 +22291,7 @@
               "refused_text": null
             },
             {
-              "about_text": "The same riders, and other events. Without it the race is the same one again.",
+              "about_text": "New events, same riders.",
               "action": "shuffle",
               "command": {
                 "shuffle_race": null
@@ -22305,7 +22305,7 @@
           ],
           "problem_text": null,
           "roll_out": {
-            "about_text": "About 1 min behind the lead car. The race counts from the flag. Downhill, up to 8 %: the trainer's gear is not learned there.",
+            "about_text": "About 1 min behind the lead car. Racing starts at the flag. Downhill, up to 8 %: the trainer's gear is not learned there.",
             "is_told": true,
             "length_m": 500.0,
             "length_text": "500 m",
@@ -22365,7 +22365,7 @@
                   "temper": "calm"
                 }
               },
-              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "confirm_text": "Remake riders and attacks? Your changes are lost.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Calm",
@@ -22379,7 +22379,7 @@
                   "temper": "mixed"
                 }
               },
-              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "confirm_text": "Remake riders and attacks? Your changes are lost.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Mixed",
@@ -22393,7 +22393,7 @@
                   "temper": "lively"
                 }
               },
-              "confirm_text": "Make the riders and their attacks anew? What you have changed about them is lost.",
+              "confirm_text": "Remake riders and attacks? Your changes are lost.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Lively",
@@ -22744,7 +22744,7 @@
           "note_text": "",
           "offers": [
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -22855,7 +22855,7 @@
                 "refused_text": null
               },
               {
-                "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+                "about_text": "Makes the file and text. You upload it yourself.",
                 "action": "publish",
                 "command": {
                   "prepare_strava_post": {
@@ -23225,7 +23225,7 @@
           "note_text": "",
           "offers": [
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -23652,7 +23652,7 @@
               "refused_text": null
             },
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -24082,7 +24082,7 @@
           "note_text": "",
           "offers": [
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -24731,7 +24731,7 @@
           "note_text": "",
           "offers": [
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -24821,7 +24821,7 @@
                 "refused_text": null
               },
               {
-                "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+                "about_text": "Makes the file and text. You upload it yourself.",
                 "action": "publish",
                 "command": {
                   "prepare_strava_post": {
@@ -25278,7 +25278,7 @@
           "note_text": "",
           "offers": [
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -25370,7 +25370,7 @@
                 "refused_text": null
               },
               {
-                "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+                "about_text": "Makes the file and text. You upload it yourself.",
                 "action": "publish",
                 "command": {
                   "prepare_strava_post": {
@@ -25706,7 +25706,7 @@
           "note_text": "",
           "offers": [
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -25817,7 +25817,7 @@
                 "refused_text": null
               },
               {
-                "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+                "about_text": "Makes the file and text. You upload it yourself.",
                 "action": "publish",
                 "command": {
                   "prepare_strava_post": {
@@ -26189,7 +26189,7 @@
           "note_text": "",
           "offers": [
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -26649,7 +26649,7 @@
           "note_text": "",
           "offers": [
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -27113,7 +27113,7 @@
             ]
           },
           "end_question": {
-            "explanation": "You are not at the finish: the ride is saved, and the race as not finished.",
+            "explanation": "Not finished: saved as an unfinished race.",
             "title": "End the race here?"
           },
           "ftp_w": 210,
@@ -27608,7 +27608,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d2707e26b423"
                   }
                 },
-                "confirm_text": "Take \"FTP set to 210 W\" of Mon 7 Dec 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"FTP set to 210 W\" of Mon 7 Dec 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -27637,7 +27637,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d26fb2e423a2"
                   }
                 },
-                "confirm_text": "Take \"FTP set to 200 W\" of Sat 7 Nov 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"FTP set to 200 W\" of Sat 7 Nov 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -27666,7 +27666,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d26e41b523fd"
                   }
                 },
-                "confirm_text": "Take \"Resting heart rate set to 52 bpm\" of Sat 7 Nov 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"Resting heart rate set to 52 bpm\" of Sat 7 Nov 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -27784,7 +27784,7 @@
         },
         "tests": [
           {
-            "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+            "description": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
             "duration": {
               "s": 2100.0,
               "text": "35 min"
@@ -27812,7 +27812,7 @@
             "unavailable": null
           },
           {
-            "description": "One long even effort after a hard warm-up; you set the pace. The trainer holds the targets around it, but none during the 20 minutes: there you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+            "description": "One long effort you pace yourself. FTP is 95 % of your 20-minute average.",
             "duration": {
               "s": 4260.0,
               "text": "1 h 11"
@@ -27951,7 +27951,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d2707e26b423"
                   }
                 },
-                "confirm_text": "Take \"FTP set to 210 W\" of Mon 7 Dec 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"FTP set to 210 W\" of Mon 7 Dec 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -27980,7 +27980,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d26fb2e423a2"
                   }
                 },
-                "confirm_text": "Take \"FTP set to 200 W\" of Sat 7 Nov 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"FTP set to 200 W\" of Sat 7 Nov 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -28009,7 +28009,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d26e41b523fd"
                   }
                 },
-                "confirm_text": "Take \"Resting heart rate set to 52 bpm\" of Sat 7 Nov 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"Resting heart rate set to 52 bpm\" of Sat 7 Nov 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -28085,7 +28085,7 @@
         },
         "tests": [
           {
-            "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+            "description": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
             "duration": {
               "s": 2100.0,
               "text": "35 min"
@@ -28113,7 +28113,7 @@
             "unavailable": null
           },
           {
-            "description": "One long even effort after a hard warm-up; you set the pace. The trainer holds the targets around it, but none during the 20 minutes: there you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+            "description": "One long effort you pace yourself. FTP is 95 % of your 20-minute average.",
             "duration": {
               "s": 4260.0,
               "text": "1 h 11"
@@ -28252,7 +28252,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d2707e26b423"
                   }
                 },
-                "confirm_text": "Take \"FTP set to 210 W\" of Mon 7 Dec 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"FTP set to 210 W\" of Mon 7 Dec 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -28281,7 +28281,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d26fb2e423a2"
                   }
                 },
-                "confirm_text": "Take \"FTP set to 200 W\" of Sat 7 Nov 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"FTP set to 200 W\" of Sat 7 Nov 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -28310,7 +28310,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d26e41b523fd"
                   }
                 },
-                "confirm_text": "Take \"Resting heart rate set to 52 bpm\" of Sat 7 Nov 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"Resting heart rate set to 52 bpm\" of Sat 7 Nov 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -28386,7 +28386,7 @@
         },
         "tests": [
           {
-            "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+            "description": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
             "duration": {
               "s": 2100.0,
               "text": "35 min"
@@ -28414,7 +28414,7 @@
             "unavailable": null
           },
           {
-            "description": "One long even effort after a hard warm-up; you set the pace. The trainer holds the targets around it, but none during the 20 minutes: there you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+            "description": "One long effort you pace yourself. FTP is 95 % of your 20-minute average.",
             "duration": {
               "s": 4260.0,
               "text": "1 h 11"
@@ -28517,7 +28517,7 @@
         },
         "tests": [
           {
-            "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+            "description": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
             "duration": {
               "s": 2100.0,
               "text": "35 min"
@@ -28545,7 +28545,7 @@
             "unavailable": null
           },
           {
-            "description": "One long even effort after a hard warm-up; you set the pace. The trainer holds the targets around it, but none during the 20 minutes: there you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+            "description": "One long effort you pace yourself. FTP is 95 % of your 20-minute average.",
             "duration": {
               "s": 4260.0,
               "text": "1 h 11"
@@ -28684,7 +28684,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d2707e26b423"
                   }
                 },
-                "confirm_text": "Take \"FTP set to 210 W\" of Mon 7 Dec 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"FTP set to 210 W\" of Mon 7 Dec 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -28713,7 +28713,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d26fb2e423a2"
                   }
                 },
-                "confirm_text": "Take \"FTP set to 200 W\" of Sat 7 Nov 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"FTP set to 200 W\" of Sat 7 Nov 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -28742,7 +28742,7 @@
                     "id": "01a29e96-9b40-7025-8ea6-d26e41b523fd"
                   }
                 },
-                "confirm_text": "Take \"Resting heart rate set to 52 bpm\" of Sat 7 Nov 2026 out of the history? The value before it holds again.",
+                "confirm_text": "Remove \"Resting heart rate set to 52 bpm\" of Sat 7 Nov 2026 from history? The previous value applies again.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Take out",
@@ -28818,7 +28818,7 @@
         },
         "tests": [
           {
-            "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+            "description": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
             "duration": {
               "s": 2100.0,
               "text": "35 min"
@@ -28846,7 +28846,7 @@
             "unavailable": null
           },
           {
-            "description": "One long even effort after a hard warm-up; you set the pace. The trainer holds the targets around it, but none during the 20 minutes: there you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+            "description": "One long effort you pace yourself. FTP is 95 % of your 20-minute average.",
             "duration": {
               "s": 4260.0,
               "text": "1 h 11"
@@ -29029,7 +29029,7 @@
       "route_picker": {
         "worlds": [
           {
-            "about_text": "The plain screen, with the numbers and the graph.",
+            "about_text": "Just numbers and the graph.",
             "id": null,
             "is_chosen": false,
             "name": "No world",
@@ -29302,7 +29302,7 @@
                       "id": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
                     }
                   },
-                  "confirm_text": "Remove \"Demo loop\"? Rides along it keep their own recording, and the file you imported stays where it is.",
+                  "confirm_text": "Remove \"Demo loop\"? Past rides and your imported file stay.",
                   "is_advised": false,
                   "is_chosen": false,
                   "label": "Remove",
@@ -29668,18 +29668,18 @@
                   "value": "nothing"
                 },
                 {
-                  "label": "Sessions still to do, in the whole calendar: add, change and move them",
+                  "label": "Add, change and move sessions still to do",
                   "value": "sessions"
                 },
                 {
-                  "label": "Also workouts, plans and the goal: add and change them",
+                  "label": "Also workouts, plans and the goal",
                   "value": "plan"
                 }
               ]
             },
             "form_kind": "choice",
             "group": "coach",
-            "help": "Deleting always asks you: a session, a workout, a plan or its goal. So do the rider profile and the settings. Whatever is not covered here comes as a proposal that you accept or decline.",
+            "help": "Deleting, your profile and your settings always ask.",
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
@@ -29713,7 +29713,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Sessions still to do, in the whole calendar: add, change and move them",
+                "label": "Add, change and move sessions still to do",
                 "refused_text": null
               },
               {
@@ -29728,7 +29728,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Also workouts, plans and the goal: add and change them",
+                "label": "Also workouts, plans and the goal",
                 "refused_text": null
               }
             ],
@@ -29746,7 +29746,7 @@
             "form": "toggle",
             "form_kind": "toggle",
             "group": "coach",
-            "help": "The coach can read power, heart rate and the step of the workout while you ride.",
+            "help": "It sees your power, heart rate and step.",
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
@@ -29767,7 +29767,7 @@
             "form": "toggle",
             "form_kind": "toggle",
             "group": "ride",
-            "help": "The timer stops when the legs do and goes on with them.",
+            "help": "",
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
@@ -29801,18 +29801,18 @@
                   "value": "nothing"
                 },
                 {
-                  "label": "Sessions still to do, in the whole calendar: add, change and move them",
+                  "label": "Add, change and move sessions still to do",
                   "value": "sessions"
                 },
                 {
-                  "label": "Also workouts, plans and the goal: add and change them",
+                  "label": "Also workouts, plans and the goal",
                   "value": "plan"
                 }
               ]
             },
             "form_kind": "choice",
             "group": "coach",
-            "help": "Deleting always asks you: a session, a workout, a plan or its goal. So do the rider profile and the settings. Whatever is not covered here comes as a proposal that you accept or decline.",
+            "help": "Deleting, your profile and your settings always ask.",
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
@@ -29846,7 +29846,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Sessions still to do, in the whole calendar: add, change and move them",
+                "label": "Add, change and move sessions still to do",
                 "refused_text": null
               },
               {
@@ -29861,7 +29861,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Also workouts, plans and the goal: add and change them",
+                "label": "Also workouts, plans and the goal",
                 "refused_text": null
               }
             ],
@@ -29879,7 +29879,7 @@
             "form": "toggle",
             "form_kind": "toggle",
             "group": "coach",
-            "help": "The coach can read power, heart rate and the step of the workout while you ride.",
+            "help": "It sees your power, heart rate and step.",
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
@@ -29900,7 +29900,7 @@
             "form": "toggle",
             "form_kind": "toggle",
             "group": "ride",
-            "help": "The timer stops when the legs do and goes on with them.",
+            "help": "",
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
@@ -29934,18 +29934,18 @@
                   "value": "nothing"
                 },
                 {
-                  "label": "Sessions still to do, in the whole calendar: add, change and move them",
+                  "label": "Add, change and move sessions still to do",
                   "value": "sessions"
                 },
                 {
-                  "label": "Also workouts, plans and the goal: add and change them",
+                  "label": "Also workouts, plans and the goal",
                   "value": "plan"
                 }
               ]
             },
             "form_kind": "choice",
             "group": "coach",
-            "help": "Deleting always asks you: a session, a workout, a plan or its goal. So do the rider profile and the settings. Whatever is not covered here comes as a proposal that you accept or decline.",
+            "help": "Deleting, your profile and your settings always ask.",
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
@@ -29979,7 +29979,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Sessions still to do, in the whole calendar: add, change and move them",
+                "label": "Add, change and move sessions still to do",
                 "refused_text": null
               },
               {
@@ -29994,7 +29994,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Also workouts, plans and the goal: add and change them",
+                "label": "Also workouts, plans and the goal",
                 "refused_text": null
               }
             ],
@@ -30012,7 +30012,7 @@
             "form": "toggle",
             "form_kind": "toggle",
             "group": "coach",
-            "help": "The coach can read power, heart rate and the step of the workout while you ride.",
+            "help": "It sees your power, heart rate and step.",
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
@@ -30033,7 +30033,7 @@
             "form": "toggle",
             "form_kind": "toggle",
             "group": "ride",
-            "help": "The timer stops when the legs do and goes on with them.",
+            "help": "",
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
@@ -30067,18 +30067,18 @@
                   "value": "nothing"
                 },
                 {
-                  "label": "Sessions still to do, in the whole calendar: add, change and move them",
+                  "label": "Add, change and move sessions still to do",
                   "value": "sessions"
                 },
                 {
-                  "label": "Also workouts, plans and the goal: add and change them",
+                  "label": "Also workouts, plans and the goal",
                   "value": "plan"
                 }
               ]
             },
             "form_kind": "choice",
             "group": "coach",
-            "help": "Deleting always asks you: a session, a workout, a plan or its goal. So do the rider profile and the settings. Whatever is not covered here comes as a proposal that you accept or decline.",
+            "help": "Deleting, your profile and your settings always ask.",
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
@@ -30112,7 +30112,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Sessions still to do, in the whole calendar: add, change and move them",
+                "label": "Add, change and move sessions still to do",
                 "refused_text": null
               },
               {
@@ -30127,7 +30127,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Also workouts, plans and the goal: add and change them",
+                "label": "Also workouts, plans and the goal",
                 "refused_text": null
               }
             ],
@@ -30145,7 +30145,7 @@
             "form": "toggle",
             "form_kind": "toggle",
             "group": "coach",
-            "help": "The coach can read power, heart rate and the step of the workout while you ride.",
+            "help": "It sees your power, heart rate and step.",
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
@@ -30166,7 +30166,7 @@
             "form": "toggle",
             "form_kind": "toggle",
             "group": "ride",
-            "help": "The timer stops when the legs do and goes on with them.",
+            "help": "",
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
@@ -30226,8 +30226,8 @@
           "file_path": "/home/rider/Downloads/2026-12-22 The Round Hill.fit",
           "folder_path": "/home/rider/Downloads",
           "notes": [
-            "It is not known yet what Strava makes of such a file. Let only yourself see it at first, and look whether it is called a Virtual Ride.",
-            "Strava may look up its own heights for the place, and then shows another profile and another climb than yours."
+            "Keep it private at first and check Strava calls it a Virtual Ride.",
+            "Strava may show a different profile and climb."
           ],
           "offers": [
             {
@@ -30424,8 +30424,8 @@
               "refused_text": null
             }
           ],
-          "rides": "Your rides are sent there by themselves once you have answered. The settings can change that.",
-          "text": "Send 72 planned sessions to your intervals.icu calendar now, and every change from now on? What you delete here is deleted there, too, unless it was changed there.",
+          "rides": "After you answer, rides are sent automatically. Change this in Settings.",
+          "text": "Send 72 planned sessions to your intervals.icu calendar now, and every change from now on? Deleting here deletes there too, unless changed there.",
           "yes": "Send them"
         },
         "refused": 0,
@@ -30539,7 +30539,7 @@
             "kind": "rides_withheld",
             "offers": [],
             "proposal": null,
-            "text": "1 ride of the last 30 days came there from a service that does not let other apps read them, such as Strava. To have them here, import their files."
+            "text": "1 recent ride cannot be read from there (e.g. from Strava). Import its file."
           }
         ],
         "differences_text": "3 differences with intervals.icu",
@@ -30621,7 +30621,7 @@
       "system": {
         "backed_up_at_unix_ms": null,
         "backed_up_unix_ms": null,
-        "backup_text": "There is no copy of your data yet: the first is made when Coach starts again.",
+        "backup_text": "First copy at the next start.",
         "coach": "unknown",
         "coach_is_trouble": false,
         "coach_state": "unknown",
@@ -30646,7 +30646,7 @@
       "system": {
         "backed_up_at_unix_ms": null,
         "backed_up_unix_ms": null,
-        "backup_text": "There is no copy of your data yet: the first is made when Coach starts again.",
+        "backup_text": "First copy at the next start.",
         "coach": "unknown",
         "coach_is_trouble": false,
         "coach_state": "unknown",
@@ -30671,7 +30671,7 @@
       "system": {
         "backed_up_at_unix_ms": null,
         "backed_up_unix_ms": null,
-        "backup_text": "There is no copy of your data yet: the first is made when Coach starts again.",
+        "backup_text": "First copy at the next start.",
         "coach": {
           "ready": {
             "subscription": "Team"
@@ -30716,7 +30716,7 @@
       "system": {
         "backed_up_at_unix_ms": null,
         "backed_up_unix_ms": null,
-        "backup_text": "There is no copy of your data yet: the first is made when Coach starts again.",
+        "backup_text": "First copy at the next start.",
         "coach": "unknown",
         "coach_is_trouble": false,
         "coach_state": "unknown",
@@ -30741,7 +30741,7 @@
       "system": {
         "backed_up_at_unix_ms": null,
         "backed_up_unix_ms": null,
-        "backup_text": "There is no copy of your data yet: the first is made when Coach starts again.",
+        "backup_text": "First copy at the next start.",
         "coach": "unknown",
         "coach_is_trouble": false,
         "coach_state": "unknown",
@@ -30853,7 +30853,7 @@
             "command": {
               "close_workout_editor": null
             },
-            "confirm_text": "Leave without saving your changes?",
+            "confirm_text": "Discard your changes?",
             "is_advised": false,
             "is_chosen": false,
             "label": "Cancel",

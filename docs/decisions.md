@@ -786,3 +786,17 @@ Append here: date, author, decision, why.
     planned. Whether to ask about the sessions of a plan waits for the plans in weeks.
   - Left out of the menu: "Put in the calendar", which the interface has no way to ask a
     day for, and "Export…", which does not exist.
+- 28.12, owner: the app's explanatory texts are short and plain. A new text is written so:
+  - Say what it does for the rider, not how it works.
+  - One short line: a setting's help about 60 characters at most, a question's body one
+    sentence. Nothing under a control whose label or options already say it (an empty help
+    draws no line).
+  - What must be known before something is lost, deleted, sent or published is said, once
+    and shortly.
+  - Plain words, the app's vocabulary, British spelling, sentence case. "Coach", not "the
+    core". A refusal without a reason is said as "That did not work."
+  - A sentence with a figure is built by the core.
+  - What tells a rider what to do about the trainer's load during a ride was left as it
+    was: a change to those texts is looked at with the load rule in mind.
+  - Engineering, the same day: the sentence that refused a race on a steep road could no
+    longer show (races are ridden on hills) and is gone, with the limit that only served it.

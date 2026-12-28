@@ -245,7 +245,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000001"
                   }
                 },
-                "confirm_text": "Remove \"Demo loop\"? Rides along it keep their own recording, and the file you imported stays where it is.",
+                "confirm_text": "Remove \"Demo loop\"? Past rides and your imported file stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Remove",
@@ -9519,7 +9519,7 @@
             "command": {
               "close_workout_editor": null
             },
-            "confirm_text": "Leave without saving your changes?",
+            "confirm_text": "Discard your changes?",
             "is_advised": false,
             "is_chosen": false,
             "label": "Cancel",
@@ -10452,7 +10452,7 @@
             "command": {
               "close_workout_editor": null
             },
-            "confirm_text": "Leave without saving your changes?",
+            "confirm_text": "Discard your changes?",
             "is_advised": false,
             "is_chosen": false,
             "label": "Cancel",
@@ -11173,7 +11173,7 @@
             "command": {
               "close_workout_editor": null
             },
-            "confirm_text": "Leave without saving your changes?",
+            "confirm_text": "Discard your changes?",
             "is_advised": false,
             "is_chosen": false,
             "label": "Cancel",

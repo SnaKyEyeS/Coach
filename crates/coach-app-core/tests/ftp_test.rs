@@ -271,9 +271,7 @@ async fn without_virtual_gears_it_says_what_to_do() {
     set(&bench, VIRTUAL_GEARS.spec.key, SettingValue::Bool(false)).await;
     let why = refused(&bench);
     assert!(
-        why.as_str()
-            .unwrap()
-            .contains("Turn them on in the settings"),
+        why.as_str().unwrap().contains("turn them on in Settings"),
         "{why}"
     );
     // Wherever it is offered.
@@ -345,7 +343,7 @@ async fn the_tests_have_a_way_and_a_page_of_their_own() {
         long["about_text"]
             .as_str()
             .unwrap()
-            .starts_with("One long even effort")
+            .starts_with("One long effort")
     );
     send(&bench, &long["command"]).await.unwrap();
     assert_eq!(switch(&bench), are(false));

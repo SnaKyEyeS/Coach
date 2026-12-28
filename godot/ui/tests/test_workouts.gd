@@ -90,7 +90,7 @@ func test_an_empty_library_says_so() -> void:
 	var library := _library()
 	library.workouts = []
 	var stage := await _at_the_workouts(library)
-	check(stage.texts().contains("There are no workouts yet"), "said")
+	check(stage.texts().contains("No workouts yet."), "said")
 	check(stage.press("Ask your coach"), "and a way on")
 	await stage.frames(5)
 	equal(stage.shell.screen_name, "home", "to the coach")

@@ -257,7 +257,7 @@ static func build(state: String, panel: Color) -> Dictionary:
 		card.adherence = ""
 		card.zones = []
 		card.mark = -1.0
-		card.no_zones = "Your FTP is not set: this ride has no power zones and no load. Set it on the Rider page to have them from the next ride on."
+		card.no_zones = "FTP not set: no zones or load. Set it on the Rider page."
 		graph.blocks = []
 		graph.right_figure = ""
 		graph.right_word = ""

@@ -22,8 +22,7 @@ use common::{Bench, EXAMPLE_PLAN, TODAY, clock, open};
 use jiff::ToSpan as _;
 use jiff::civil::Date;
 
-const RIDDEN: &str = "That would take away, move or change the session that is being ridden: \
-                      finish or discard the ride first.";
+const RIDDEN: &str = "Finish or discard the current ride first.";
 
 fn draft(change: Change) -> Draft {
     Draft {

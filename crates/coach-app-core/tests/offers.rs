@@ -198,7 +198,7 @@ async fn a_plan_can_be_stopped_followed_exported_and_deleted() {
     );
     let answer = press(&bench, offer(card, "export")).await;
     assert!(matches!(answer, Answer::Text(_)), "{answer:?}");
-    assert!(asks(offer(card, "stop")).contains("What was ridden stays."));
+    assert!(asks(offer(card, "stop")).contains("Ridden ones stay."));
     press(&bench, offer(card, "stop")).await;
     let stopped = area(&bench, "plan");
     let card = &of(&stopped);
@@ -217,7 +217,7 @@ async fn a_plan_can_be_stopped_followed_exported_and_deleted() {
     // What goes with it, and what stays.
     let question = asks(offer(card, "delete"));
     assert!(
-        question.contains("not ridden") && question.contains("stays"),
+        question.contains("unridden") && question.contains("go too"),
         "{question}"
     );
     press(&bench, offer(card, "delete")).await;
@@ -293,7 +293,7 @@ async fn a_proposal_is_answered_and_taken_back_by_its_offers() {
     press(&bench, offer(&card(&bench, "pending", &later), "accept")).await;
     let stuck = card(&bench, "recent", &id);
     let why = offer(&stuck, "undo")["refused_text"].as_str().unwrap();
-    assert!(why.contains("changed again"), "{why}");
+    assert!(why.contains("Changed again"), "{why}");
     press(&bench, offer(&card(&bench, "recent", &later), "undo")).await;
     assert_eq!(actions(&card(&bench, "recent", &later)), [""; 0]);
 

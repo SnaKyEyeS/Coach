@@ -162,7 +162,7 @@ async fn a_pod_that_zwift_has_locked_says_so() {
     assert_eq!(card().problem_text, None);
     tokio::time::sleep(Duration::from_secs(60)).await;
     let why = card().problem_text.unwrap();
-    assert!(why.starts_with("Zwift has locked this pod"), "{why}");
+    assert!(why.starts_with("Locked by Zwift"), "{why}");
     assert_eq!(card().connection, Connection::Connected);
     // Connected anew after Zwift has unlocked it.
     bench.sim.unlock(CLICK_LEFT);

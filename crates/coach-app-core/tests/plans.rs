@@ -321,7 +321,7 @@ async fn days_shared_with_another_followed_plan_are_counted_once() {
     follow(&bench, plan, NEXT_MONDAY).await;
     assert_eq!(
         shared().await,
-        "Another followed plan has a session on Tue 29 Dec, Tue 5 Jan and Sun 17 Jan too."
+        "Another plan also has sessions on Tue 29 Dec, Tue 5 Jan and Sun 17 Jan."
     );
     // What is skipped or done is no longer in the way.
     let first = entries(&bench)[0].id;
@@ -330,7 +330,7 @@ async fn days_shared_with_another_followed_plan_are_counted_once() {
     mark_done(&bench, second).await;
     assert_eq!(
         shared().await,
-        "Another followed plan has a session on Sun 17 Jan too."
+        "Another plan also has sessions on Sun 17 Jan."
     );
     bench.app.close().await;
 }
@@ -346,8 +346,7 @@ async fn a_stopped_plan_offers_to_go_on_where_it_was_stopped() {
     let stop = listed["offers"][1].clone();
     assert_eq!(
         stop["confirm_text"],
-        "Stop following \"Short\"? Its 2 sessions that were not ridden leave the calendar. \
-         What was ridden stays."
+        "Stop following \"Short\"? Its 2 unridden sessions leave the calendar. Ridden ones stay."
     );
     done(&bench, stop["command"].clone()).await;
     assert_eq!(days(&bench), [(TODAY, "First".to_owned())]);
@@ -680,10 +679,7 @@ async fn the_coach_changes_a_plan_within_its_freedom() {
     let (waits, asks) = propose(&bench, Change::AddPlanSession(friday.clone())).await;
     assert!(asks);
     let preview = app.proposal_preview(waits).await.unwrap().unwrap();
-    assert_eq!(
-        preview.summary,
-        ["The plan changes and the calendar stays as it is."]
-    );
+    assert_eq!(preview.summary, ["The calendar stays as it is."]);
     assert_eq!(
         card(&bench, waits)["changes"][0],
         "First is added to the plan Short, week 1, Friday"
@@ -821,7 +817,7 @@ async fn a_new_plan_is_put_on_the_calendar_only_if_that_is_said() {
     let preview = app.proposal_preview(id).await.unwrap().unwrap();
     assert_eq!(
         preview.summary,
-        ["The new plan is not put on the calendar: following it does that."]
+        ["Following the new plan puts it on the calendar."]
     );
     let outline = preview.plan.unwrap();
     assert_eq!(outline.dates_text, None);
@@ -888,7 +884,7 @@ async fn a_goal_that_has_passed_reads_so_and_stands_in_nobody_s_way() {
     let told = dialog(&bench, old, json!({})).await;
     assert_eq!(
         told["goal_passed_text"],
-        "The goal's day, Tue 1 Dec 2026, has passed: the plan is followed without it."
+        "The goal (Tue 1 Dec 2026) has passed and is ignored."
     );
     assert_eq!(told["end_on_goal_text"], Value::Null);
     assert_eq!(told["can_end_on_goal"], false);

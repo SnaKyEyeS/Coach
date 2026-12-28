@@ -107,7 +107,7 @@ async fn the_rider_can_see_when_his_data_was_copied() {
     let system = app.system().latest();
     assert_eq!(system.backed_up_at_unix_ms, None);
     assert!(
-        system.backup_text.contains("no copy"),
+        system.backup_text.contains("First copy"),
         "{}",
         system.backup_text
     );
@@ -116,10 +116,7 @@ async fn the_rider_can_see_when_his_data_was_copied() {
     let app = start();
     let system = app.system().latest();
     assert!(system.backed_up_at_unix_ms.is_some());
-    assert_eq!(
-        system.backup_text,
-        "Your data was last copied on Tue 22 Dec 2026, 17:30."
-    );
+    assert_eq!(system.backup_text, "Last copy: Tue 22 Dec 2026, 17:30.");
     app.close().await;
 }
 

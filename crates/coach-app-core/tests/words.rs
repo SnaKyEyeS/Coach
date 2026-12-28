@@ -290,7 +290,7 @@ async fn what_a_file_brought_is_told_in_a_line() {
     let plan = std::fs::read_to_string(EXAMPLE_PLAN).unwrap();
     assert_eq!(
         told("plan.json", &plan).await,
-        "Imported a plan: 13 workouts, 81 sessions. It is not followed yet."
+        "Imported a plan: 13 workouts, 81 sessions. Not followed yet."
     );
     let openers = "<workout_file><name>Openers</name><workout>\
          <SteadyState Duration=\"60\" Power=\"0.8\"/></workout></workout_file>";
@@ -302,7 +302,7 @@ async fn what_a_file_brought_is_told_in_a_line() {
          <trkpt lat=\"50.01\" lon=\"4\"/><trkpt lat=\"50.02\" lon=\"4\"/></trkseg></trk></gpx>";
     assert_eq!(
         told("up.gpx", flat).await,
-        "Imported the route “Up”. The file has no altitude, so it is flat."
+        "Imported the route “Up”. No altitude: the route is flat."
     );
     bench.app.close().await;
 }

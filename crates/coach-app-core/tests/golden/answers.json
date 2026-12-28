@@ -117,7 +117,7 @@
         ]
       },
       "workout": {
-        "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+        "description": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
         "name": "Ramp test",
         "steps": [
           {
@@ -275,7 +275,7 @@
       },
       "places_text": "81 sessions go on the calendar, from Tue 29 Dec to Thu 22 Apr.",
       "plan": "01a29e96-9b40-7000-8000-000000000008",
-      "shared_days_text": "Another followed plan has a session on Tue 29 Dec, Wed 30 Dec, Thu 31 Dec and 63 more days too.",
+      "shared_days_text": "Another plan also has sessions on Tue 29 Dec, Wed 30 Dec, Thu 31 Dec and 63 more days.",
       "starts_date": "2026-12-28",
       "title_text": "Follow \"Ronde van Vlaanderen 160 km (copy)\"",
       "weeks": [
@@ -302,7 +302,7 @@
       "plan": {
         "plan": "01a2a3bc-f740-72d9-8a90-fbf1b04f6607",
         "sessions": 81,
-        "text": "Imported a plan: 13 workouts, 81 sessions. It is not followed yet.",
+        "text": "Imported a plan: 13 workouts, 81 sessions. Not followed yet.",
         "workouts": 13
       }
     }
@@ -651,7 +651,7 @@
       "note_text": "",
       "offers": [
         {
-          "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+          "about_text": "Makes the file and text. You upload it yourself.",
           "action": "publish",
           "command": {
             "prepare_strava_post": {
@@ -918,7 +918,7 @@
     }
   },
   "trainer_released": {
-    "trainer_released": "SIM Trainer is released. If the pedals are still heavy, unplug it for a moment."
+    "trainer_released": "SIM Trainer released. Pedals still heavy? Unplug it briefly."
   },
   "weeks": {
     "weeks": [

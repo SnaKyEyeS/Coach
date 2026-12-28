@@ -443,7 +443,7 @@ async fn the_attacks_of_a_rider_come_one_after_another() {
     assert!((1..5).contains(&count), "{count}");
     assert_eq!(
         answer.unwrap_err().message,
-        "There is no room for it beside the other attacks of Emil."
+        "No room beside Emil's other attacks."
     );
     app.close().await;
 }
@@ -524,7 +524,7 @@ async fn what_does_not_fit_the_road_waits_for_one_where_it_does() {
     assert_eq!(by_hand.attack_count, Some(3));
     assert!(by_hand.about_text.ends_with(", a few planned attacks"));
     let no_loop = refused(app, json!({"set_race_laps": {"laps": 3}})).await;
-    assert!(no_loop.starts_with("This road is no loop"), "{no_loop}");
+    assert!(no_loop.starts_with("Not a loop"), "{no_loop}");
     // It is timed without them, and changed as anywhere.
     timed(app).await;
     send(
@@ -603,7 +603,7 @@ async fn a_steep_roll_out_is_told() {
     let app = &bench.app;
     let told = |app: &App| {
         let text = race(app).roll_out.about_text;
-        let (_, steep) = text.split_once("counts from the flag.").unwrap();
+        let (_, steep) = text.split_once("Racing starts at the flag.").unwrap();
         steep.to_owned()
     };
     for (name, height, steep) in [
@@ -669,10 +669,7 @@ async fn a_road_that_cannot_be_raced_says_why() {
     send(app, json!({"choose_place": {"place": short}})).await;
     let short = race(app);
     let told = short.problem_text.unwrap();
-    assert!(
-        told.starts_with("This race is hardly longer than"),
-        "{told}"
-    );
+    assert!(told.starts_with("Too short for this field"), "{told}");
     assert_eq!(
         (
             short.attack_count_text.as_deref().unwrap(),
@@ -846,7 +843,7 @@ async fn without_an_ftp_it_is_said_what_to_do() {
     send(app, json!({"choose": {"ride": "race"}})).await;
     let race = race(app);
     let told = race.problem_text.unwrap();
-    assert!(told.starts_with("Your FTP is not set."), "{told}");
+    assert!(told.starts_with("FTP not set:"), "{told}");
     assert_eq!(race.bots[0].ftp_w, None);
     assert_eq!(race.bots[0].level.value_text, "105 %");
     assert_eq!(race.figures[2].text, "–");
@@ -966,7 +963,7 @@ async fn what_cannot_be_is_said_in_words_and_changes_nothing() {
         alone["about_text"],
         "Race against one rider at 98 % of your FTP, one planned attack"
     );
-    let sentence = "Somebody has to be there to race against.";
+    let sentence = "Add at least one rider.";
     let remove = offer(&alone["bots"][0]["offers"], "Remove");
     assert_eq!(remove["refused_text"], sentence);
     assert_eq!(refused(app, remove["command"].clone()).await, sentence);
@@ -1004,15 +1001,14 @@ async fn a_race_has_a_neutral_roll_out() {
     };
     assert_eq!(told(&setup), (500.0, 0.0, "500 m".to_owned()));
     // The end of the lap goes down the hill.
-    let about = "About 1 min behind the lead car. The race counts from the flag. Downhill, up to \
-                 8 %: the trainer's gear is not learned there.";
+    let about = "About 1 min behind the lead car. Racing starts at the flag. Downhill, up to 8 %: the trainer's gear is not learned there.";
     assert_eq!(setup["roll_out"]["about_text"], about);
     assert_eq!(setup["roll_out"]["is_told"], true);
     let with = timed(app).await;
     press(app, &offer(&setup["roll_out"]["lengths"], "None")).await;
     let without = seen(app);
     assert_eq!(told(&without), (0.0, 0.0, "None".to_owned()));
-    let about = "The race begins from a standstill.";
+    let about = "Standing start.";
     assert_eq!(without["roll_out"]["about_text"], about);
     assert_eq!(without["roll_out"]["is_told"], false);
     for same in ["bots", "marks", "length_m", "is_customized", "attack_count"] {
@@ -1032,8 +1028,8 @@ async fn a_race_has_a_neutral_roll_out() {
     go_to(app, Value::Null, &id).await;
     let once = seen(app);
     assert_eq!(told(&once), (500.0, 500.0, "500 m".to_owned()));
-    let about = "The road's first 500 m, about 1 min behind the lead car. The race counts from the \
-                 flag.";
+    let about =
+        "The road's first 500 m, about 1 min behind the lead car. Racing starts at the flag.";
     assert_eq!(once["roll_out"]["about_text"], about);
     let (distance, text) = figure(&race(app), "distance");
     let length = race(app).length_m.unwrap();

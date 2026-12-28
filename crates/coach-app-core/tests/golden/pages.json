@@ -123,7 +123,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -176,7 +176,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -2867,7 +2867,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000002"
                 }
               },
-              "confirm_text": "Delete the plan \"Base, 8 weeks\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Base, 8 weeks\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -3869,7 +3869,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000002"
                 }
               },
-              "confirm_text": "Delete the plan \"Base, 8 weeks\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Base, 8 weeks\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -4807,7 +4807,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000031"
                 }
               },
-              "confirm_text": "Stop following \"Club hill climb\"? Its 6 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Club hill climb\"? Its 6 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -4860,7 +4860,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000031"
                 }
               },
-              "confirm_text": "Delete the plan \"Club hill climb\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Club hill climb\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -5469,7 +5469,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000044"
                 }
               },
-              "confirm_text": "Delete the plan \"Spring build\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Spring build\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -7158,7 +7158,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000049"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -9286,7 +9286,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -9339,7 +9339,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -11390,7 +11390,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -11443,7 +11443,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -14380,7 +14380,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -14433,7 +14433,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -17241,7 +17241,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -17294,7 +17294,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -20471,7 +20471,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -20524,7 +20524,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -23872,7 +23872,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -23925,7 +23925,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -26733,7 +26733,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -26786,7 +26786,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -30134,7 +30134,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -30187,7 +30187,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -32585,7 +32585,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -32638,7 +32638,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -34725,7 +34725,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -34778,7 +34778,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -37362,7 +37362,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -37415,7 +37415,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -40086,7 +40086,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -40139,7 +40139,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -43316,7 +43316,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -43369,7 +43369,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -46069,7 +46069,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -46122,7 +46122,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -48822,7 +48822,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -48875,7 +48875,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -51521,7 +51521,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -51574,7 +51574,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -54100,7 +54100,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Stop following",
@@ -54153,7 +54153,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000001"
                 }
               },
-              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+              "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -56977,7 +56977,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000001"
                   }
                 },
-                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -57030,7 +57030,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000001"
                   }
                 },
-                "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+                "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -57096,7 +57096,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000262"
                   }
                 },
-                "confirm_text": "Stop following \"Club hill climb\"? Its 6 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Club hill climb\"? Its 6 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -57149,7 +57149,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000262"
                   }
                 },
-                "confirm_text": "Delete the plan \"Club hill climb\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+                "confirm_text": "Delete the plan \"Club hill climb\"? Its workouts and unridden sessions go too.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -57264,7 +57264,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000049"
                   }
                 },
-                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 73 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -57317,7 +57317,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000049"
                   }
                 },
-                "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+                "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -57383,7 +57383,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000031"
                   }
                 },
-                "confirm_text": "Stop following \"Club hill climb\"? Its 6 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Club hill climb\"? Its 6 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -57436,7 +57436,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000031"
                   }
                 },
-                "confirm_text": "Delete the plan \"Club hill climb\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+                "confirm_text": "Delete the plan \"Club hill climb\"? Its workouts and unridden sessions go too.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -57547,7 +57547,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000002"
                   }
                 },
-                "confirm_text": "Delete the plan \"Base, 8 weeks\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+                "confirm_text": "Delete the plan \"Base, 8 weeks\"? Its workouts and unridden sessions go too.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -57655,7 +57655,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000044"
                   }
                 },
-                "confirm_text": "Delete the plan \"Spring build\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+                "confirm_text": "Delete the plan \"Spring build\"? Its workouts and unridden sessions go too.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -57752,7 +57752,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000031"
                   }
                 },
-                "confirm_text": "Stop following \"Club hill climb\"? Its 6 sessions that were not ridden leave the calendar. What was ridden stays.",
+                "confirm_text": "Stop following \"Club hill climb\"? Its 6 unridden sessions leave the calendar. Ridden ones stay.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Stop following",
@@ -57805,7 +57805,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000031"
                   }
                 },
-                "confirm_text": "Delete the plan \"Club hill climb\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+                "confirm_text": "Delete the plan \"Club hill climb\"? Its workouts and unridden sessions go too.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -57916,7 +57916,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000049"
                   }
                 },
-                "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+                "confirm_text": "Delete the plan \"Ronde van Vlaanderen 160 km\"? Its workouts and unridden sessions go too.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -58033,7 +58033,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000002"
                   }
                 },
-                "confirm_text": "Delete the plan \"Base, 8 weeks\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+                "confirm_text": "Delete the plan \"Base, 8 weeks\"? Its workouts and unridden sessions go too.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -58141,7 +58141,7 @@
                     "id": "01a29e96-9b40-7000-8000-000000000044"
                   }
                 },
-                "confirm_text": "Delete the plan \"Spring build\"? Its workouts and the sessions that were not ridden go with it. What was ridden stays in the calendar.",
+                "confirm_text": "Delete the plan \"Spring build\"? Its workouts and unridden sessions go too.",
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Delete",
@@ -59150,7 +59150,7 @@
               "duration_text": "35 min",
               "name": "Ramp test",
               "offer": {
-                "about_text": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+                "about_text": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
                 "action": "choose",
                 "command": {
                   "set_setting": {
@@ -59893,7 +59893,7 @@
               "duration_text": "1 h 11",
               "name": "20-minute test",
               "offer": {
-                "about_text": "One long even effort after a hard warm-up; you set the pace. The trainer holds the targets around it, but none during the 20 minutes: there you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+                "about_text": "One long effort you pace yourself. FTP is 95 % of your 20-minute average.",
                 "action": "choose",
                 "command": {
                   "set_setting": {
@@ -60353,7 +60353,7 @@
         ],
         "remarks": [],
         "ride": {
-          "description": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+          "description": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
           "kind": {
             "ftp_test": "ramp"
           },
@@ -61227,7 +61227,7 @@
               "duration_text": "35 min",
               "name": "Ramp test",
               "offer": {
-                "about_text": "Short, very hard at the end, no pacing to get right. The trainer holds each target, which rises every minute. Keep pedalling until you can no longer hold your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % of your best minute.",
+                "about_text": "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
                 "action": "choose",
                 "command": {
                   "choose": {
@@ -61971,7 +61971,7 @@
               "duration_text": "1 h 11",
               "name": "20-minute test",
               "offer": {
-                "about_text": "One long even effort after a hard warm-up; you set the pace. The trainer holds the targets around it, but none during the 20 minutes: there you choose the power with cadence and gears. FTP is taken as 95 % of your 20-minute average.",
+                "about_text": "One long effort you pace yourself. FTP is 95 % of your 20-minute average.",
                 "action": "choose",
                 "command": {
                   "choose": {
@@ -63221,7 +63221,7 @@
           "note_text": "",
           "offers": [
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -63364,7 +63364,7 @@
                 "refused_text": null
               },
               {
-                "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+                "about_text": "Makes the file and text. You upload it yourself.",
                 "action": "publish",
                 "command": {
                   "prepare_strava_post": {
@@ -66999,7 +66999,7 @@
           "note_text": "",
           "offers": [
             {
-              "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+              "about_text": "Makes the file and text. You upload it yourself.",
               "action": "publish",
               "command": {
                 "prepare_strava_post": {
@@ -67123,7 +67123,7 @@
                 "refused_text": null
               },
               {
-                "about_text": "Puts a file in your downloads and writes the words. You upload it yourself.",
+                "about_text": "Makes the file and text. You upload it yourself.",
                 "action": "publish",
                 "command": {
                   "prepare_strava_post": {

@@ -268,23 +268,23 @@ def settings():
     number = lambda low, high, unit: {"integer": {"min": low, "max": high, "unit": unit}}
     items = [
         ("coach.freedom", "What the coach may change without asking",
-         "Whatever is not covered here comes as a proposal that you accept or decline.", "nothing",
+         "Deleting, your profile and your settings always ask.", "nothing",
          options(("nothing", "Nothing: always ask"), ("sessions", "Sessions of the calendar"),
                  ("plan", "Sessions, workouts and plans"))),
         ("coach.sees_live_ride", "Let the coach follow the ride",
-         "The coach can read power, heart rate and the step of the workout while you ride.", False, "toggle"),
-        ("ride.power_source", "Power measured by", "Whose power is shown, recorded and held to the target.",
+         "It sees your power, heart rate and step.", False, "toggle"),
+        ("ride.power_source", "Power measured by", "Can also be changed before each ride.",
          "power_meter", options(("power_meter", "Pedals"), ("trainer", "Trainer"))),
-        ("route.smoothing", "Smoothing of routes", "Over how many metres the altitudes are evened out.", 75,
+        ("route.smoothing", "Smoothing of routes", "Higher values soften short climbs.", 75,
          number(0, 300, "m")),
         ("worlds.quality", "Quality of the worlds", "", "medium", options(("low", "Low"), ("medium", "Medium"))),
         ("routes.folder", "Folder watched for routes",
-         "New GPX files there are offered to you while the app runs.", "", "folder"),
-        ("sync.rides", "Send rides to intervals.icu", "What happens when a ride has been saved.", "ask",
+         "New GPX files in it are offered to you.", "", "folder"),
+        ("sync.rides", "Send rides to intervals.icu", "", "ask",
          options(("ask", "Ask after each ride"), ("always", "Always"), ("never", "Never"))),
-        ("interface.theme", "Theme", "The colours of the app.", "system",
+        ("interface.theme", "Theme", "", "system",
          options(("system", "As the desktop"), ("dark", "Dark"), ("light", "Light"))),
-        ("interface.zoom", "Zoom", "The size of everything on the screen.", 100, number(50, 300, "%")),
+        ("interface.zoom", "Zoom", "", 100, number(50, 300, "%")),
     ]
     return {"items": [{"key": k, "group": k.split(".")[0], "label": l, "help": h, "form": f, "default": v,
                        "value": v, "is_set": False} for k, l, h, v, f in items]}
@@ -882,14 +882,13 @@ def step6(data):
 
     items = states["settings"]["items"]
     model = next(item for item in items if item["key"] == "coach.model")
-    model["help"] = "A larger model thinks more about your training and uses more of your Claude subscription."
+    model["help"] = ""
     model["form"] = {"choice": [{"value": v, "label": label} for v, label in (
         ("haiku", "Haiku: quickest, uses the least"), ("sonnet", "Sonnet"), ("opus", "Opus: uses more"),
         ("fable", "Fable: the largest, uses the most"))]}
     items.append({
         **model, "key": "coach.effort", "label": "The coach's effort", "default": "medium", "value": "medium",
-        "help": "Higher effort: slower answers and more of your subscription's usage, for more careful "
-                "planning. A change counts from your next message, and the conversation goes on.",
+        "help": "",
         "form": {"choice": [{"value": v, "label": label} for v, label in (
             ("low", "Low: quickest, uses the least"), ("medium", "Medium"), ("high", "High"),
             ("xhigh", "Very high"), ("max", "Highest: slowest, uses the most"))]}})
@@ -938,7 +937,7 @@ def step6(data):
 
 def publish_offer(ride_id):
     return offer("publish", "Prepare for Strava", {"prepare_strava_post": {"ride_id": ride_id}},
-                 about_text="Puts a file in your downloads and writes the words. You upload it yourself.")
+                 about_text="Makes the file and text. You upload it yourself.")
 
 
 def ridden_road(world_id, metres):
@@ -978,10 +977,8 @@ def strava_post():
                            "Workout: 3 × 10 min at 183–193 W\nAverage 148 W, normalized 151 W",
             "file_path": f"{folder}/{name}", "file_name": name, "folder_path": folder,
             "upload_url": "https://www.strava.com/upload/select",
-            "notes": ["It is not known yet what Strava makes of such a file. Let only yourself see it at "
-                      "first, and look whether it is called a Virtual Ride.",
-                      "Strava may look up its own heights for the place, and then shows another profile and "
-                      "another climb than yours."],
+            "notes": ["Keep it private at first and check Strava calls it a Virtual Ride.",
+                      "Strava may show a different profile and climb."],
             "preview": road, "offers": []}
 
 
@@ -1175,10 +1172,10 @@ def home(data):
 
     first = copy.deepcopy(none)
     first.update({"layout": "first_start", "heading_text": "Welcome to Coach",
-                  "line_text": "Connect a trainer and you can ride. Everything else can wait.",
+                  "line_text": "Connect a trainer to ride. The rest can wait.",
                   "no_plan_text": None, "quick_starts": quick_starts(data, first=True), "ftp": None,
                   "last_ride": None, "week": None, "steps": first_steps(),
-                  "coach": coach_slot(about="Tell me what you ride for, and I can make you a plan. "
+                  "coach": coach_slot(about="Tell me your goal and I'll plan it. "
                                             "Or just ride.")})
 
     states["home"] = base

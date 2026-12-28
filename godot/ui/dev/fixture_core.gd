@@ -20,7 +20,7 @@ const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "ho
 	"strava_post", "sync", "system", "workout_editor", "worlds"]
 
 ## The core's words for what a ride not yet begun refuses.
-const NOT_STARTED := "The ride has not started yet: it begins when you pedal."
+const NOT_STARTED := "Pedal to start the ride first."
 
 ## Every command sent, for tests.
 
@@ -624,7 +624,7 @@ func _shown_route() -> Variant:
 			var about: String = world.about_text
 			if own:
 				about = "Your route, without a world" if route.remove != null else \
-					"A flat road, no scenery. Choose a world or one of your routes to see it here."
+					"Flat road, no scenery. Pick a world or a route."
 			return {"world_id": world.id, "route_id": route.id, "title": route.name if own else world.name,
 				"about_text": about, "picture_path": null if own else _world_file(world.id, "picture.webp"),
 				"preview": _with_files(route.preview, world.id), "problem_text": null}
@@ -754,7 +754,7 @@ func _answer_proposal(id: String, how: String) -> void:
 		if str(proposal.id) == id:
 			proposals.pending.erase(proposal)
 			proposal.status = how
-			proposal.status_text = "Applied." if how == "accepted" else "Declined. Nothing changed."
+			proposal.status_text = "Applied." if how == "accepted" else "Declined."
 			proposal.can_undo = how == "accepted"
 			proposal.offers = [_plain_offer("undo", "Undo", {"undo": {"id": id}})] if proposal.can_undo else []
 			proposals.recent.push_front(proposal)
@@ -767,7 +767,7 @@ func _undo_proposal(id: String) -> void:
 		if str(proposal.id) == id:
 			proposal.can_undo = false
 			proposal.undone_at_unix_ms = 1797957000000
-			proposal.status_text = "Undone: it is as it was before."
+			proposal.status_text = "Undone."
 			proposal.offers = []
 	set_area("proposals", proposals)
 
@@ -794,10 +794,10 @@ func restart(service: String) -> void:
 
 ## The host says that the coach has stopped, as it does when its chat ends.
 func coach_stops() -> void:
-	var why := "The coach is unavailable: its chat stopped unexpectedly. Start it again, or close Coach and open it again."
+	var why := "The coach is unavailable: its chat stopped unexpectedly. Start it again, or restart Coach."
 	var system := object_of("system").duplicate(true)
 	system.services_down = [{"service": "chat", "called": "The coach", "name": "The coach",
-		"why": "its chat stopped unexpectedly. Start it again, or close Coach and open it again", "text": why}]
+		"why": "its chat stopped unexpectedly. Start it again, or restart Coach", "text": why}]
 	set_area("system", system)
 	event.emit("chat", {"trouble": {"kind": "not_running", "text": why, "retry_unix_ms": null, "retry_text": null,
 		"offers": [FixtureChat.offer_of("restart", "Start the coach again")]}})
@@ -807,10 +807,10 @@ func coach_stops() -> void:
 ## snapshots that are changed here.
 static func _say(live: Dictionary) -> void:
 	var progress := str(live.progress)
-	var still: Variant = {"ready": ["Start pedalling", "The clock starts with your first strokes."],
+	var still: Variant = {"ready": ["Start pedalling", "The clock starts when you pedal."],
 		"paused": ["Paused", "The clock waits until you go on."],
 		"paused_not_pedalling": ["Paused", "You stopped pedalling. Pedal to go on."],
-		"paused_trainer_lost": ["Paused", "The trainer is lost. The clock waits for it."],
+		"paused_trainer_lost": ["Paused", "Trainer lost. Waiting for it."],
 		"finished": ["Workout finished", "Save the ride, or discard it."]}.get(progress)
 	live.standstill = {"title": still[0], "explanation": still[1], "text": "%s. %s" % still} if still else null
 	live.is_paused = progress.begins_with("paused")
@@ -846,7 +846,7 @@ func _ride_offers(progress: String) -> Array:
 	var offers: Array = []
 	if is_ready:
 		offers.append(_offer("start", "Start now", "start",
-			{"about_text": "Your first pedal strokes do it as well."}))
+			{"about_text": "Or just start pedalling."}))
 	elif progress.begins_with("paused"):
 		offers.append(_offer("go_on", "Carry on", "resume", {"is_advised": true}))
 	elif not finished:
@@ -860,7 +860,7 @@ func _ride_offers(progress: String) -> Array:
 	offers.append(_offer("save", "Save ride", "save",
 		{"is_advised": finished, "refused_text": NOT_STARTED if is_ready else null}))
 	offers.append(_offer("discard", "Discard ride", "discard", {} if is_ready else
-		{"confirm_text": "Discard this ride? Nothing of it is kept, and this cannot be undone."}))
+		{"confirm_text": "Discard this ride? Nothing is kept. This cannot be undone."}))
 	return offers
 
 
@@ -956,7 +956,7 @@ class FixtureChat extends Node:
 	const ANSWER := "Yes. Your last hard session was **Monday**, so the sweet-spot work can wait a day without loss.\n\nI'd do it like this:\n- the sweet spot on Saturday\n- the long ride on Sunday, a little shorter since it follows a hard day"
 	const NOTE := "Monday's 3 × 10 went as planned and your heart rate stayed steady across the efforts, so Friday goes to 3 × 12."
 	const FAILURES := {
-		"not_installed": "Claude Code is not installed on this computer. Install it, sign in, and try again.",
+		"not_installed": "Claude Code is not installed. Install it, sign in and try again.",
 		"not_logged_in": "You are not signed in to Claude. Sign in to Claude with the button below.",
 		"usage_limit": "You have reached the limit of your Claude subscription.",
 		"no_model": "The chosen model cannot be used with your account.",

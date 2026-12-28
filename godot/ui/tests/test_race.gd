@@ -132,10 +132,10 @@ func test_laps_and_riders_are_stepped() -> void:
 func test_a_level_after_changes_by_hand_is_asked_about() -> void:
 	var stage := await _page()
 	await _press("Harder")
-	check(_replay.sent.is_empty() and stage.texts().contains("Make the riders"), "asked first")
+	check(_replay.sent.is_empty() and stage.texts().contains("Remake riders"), "asked first")
 	equal(stage.gui_get_focus_owner(), _by_key("no"), "the keyboard on Cancel")
 	await _key(KEY_ESCAPE)
-	check(not stage.texts().contains("Make the riders") and stage.shell.screen_name == "start", "Escape takes it back")
+	check(not stage.texts().contains("Remake riders") and stage.shell.screen_name == "start", "Escape takes it back")
 	await _press("Calm")
 	await _press("no")
 	check(_replay.sent.is_empty(), "cancelled")
@@ -802,7 +802,7 @@ func test_the_neutral_start_s_line_is_written_when_the_core_says_so() -> void:
 			"About 1 min behind the lead car. The race counts from the flag. " \
 				+ "Downhill, up to 10 %: the trainer's gear is not learned there.",
 			"About 4 min behind the lead car. The race counts from the flag. Uphill, up to 13 %.",
-			"This road is too short for one: the race begins from a standstill."]:
+			"Road too short for a roll-out: standing start."]:
 		await _page(Vector2i(1440, 900), func() -> void:
 			RaceStates.edit(_replay, func(race: Dictionary) -> void:
 				race.roll_out.merge({"about_text": words, "is_told": true}, true)))
@@ -812,7 +812,7 @@ func test_the_neutral_start_s_line_is_written_when_the_core_says_so() -> void:
 	await _page(Vector2i(1440, 900), func() -> void:
 		RaceStates.edit(_replay, func(race: Dictionary) -> void:
 			race.roll_out.merge({"length_m": 0.0, "length_text": "None", "is_told": false,
-				"about_text": "The race begins from a standstill."}, true)))
+				"about_text": "Standing start."}, true)))
 	check(_find("Neutral start about") == null, "nothing to say of none")
 
 

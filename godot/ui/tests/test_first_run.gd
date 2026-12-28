@@ -64,7 +64,7 @@ func test_nothing_typed_on_the_rider_page_is_dropped_silently() -> void:
 	stage.shell.go("rider")
 	await stage.frames(3)
 	await _type(stage, "bike", "8")
-	check(stage.texts().contains("bike’s weight cannot be set"), "no bike: said")
+	check(stage.texts().contains("no bike to set the weight on"), "no bike: said")
 	await _type(stage, "weight_kg", "seventy")
 	check(stage.texts().contains("“seventy” is not a number."), "not a number: said")
 

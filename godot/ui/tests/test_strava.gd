@@ -44,7 +44,7 @@ func test_a_past_ride_is_made_ready_and_shown() -> void:
 	var stage := await _ready_stage()
 	await _past_ride(stage)
 	var ride: Dictionary = stage.fixture.object_of("review").open
-	check(stage.texts().contains("Puts a file in your downloads"), "what preparing does is said")
+	check(stage.texts().contains("Makes the file and text"), "what preparing does is said")
 	check(stage.press("Prepare for Strava"), "offered on a past ride")
 	await stage.frames(6)
 	equal(_sent(stage, "prepare_strava_post"), [{"ride_id": str(ride.id)}], "the offer's command")
@@ -99,11 +99,11 @@ func test_no_road_and_no_offer() -> void:
 	review.open.offers = review.open.offers.filter(
 		func(offer: Dictionary) -> bool: return offer.action != "publish")
 	review.open.publication_state = "not_available"
-	review.open.publication_text = "This ride was recorded elsewhere, and is published from there."
+	review.open.publication_text = "Recorded elsewhere: publish it from there."
 	stage.fixture.set_area("review", review)
 	await stage.frames(4)
 	check(stage.find_text("Prepare for Strava") == null, "nothing to prepare")
-	check(stage.texts().contains("published from there"), "and why")
+	check(stage.texts().contains("publish it from there"), "and why")
 	var placeless: Dictionary = stage.fixture._strava_post(str(review.open.id))
 	placeless.preview.map = []
 	stage.fixture.set_area("strava_post", {"post": placeless})
