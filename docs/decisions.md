@@ -825,3 +825,24 @@ Append here: date, author, decision, why.
     as dragging does there; on the calendar and the home page it moves the day only.
   - The Undo of the grid and the one after a drag each take back only the change they name;
     taking one back tells the other the new revisions, so that it still can be.
+
+- 2026-12-28, owner: the home page on a day with nothing planned, the week's strip, moving a
+  session and the last ride.
+  - With nothing planned, today is a short line and the three quick starts are large. In a low
+    window the goals go into the heading line.
+  - A day of the strip opens a pop-up, with one session or several alike. A skipped session says
+    so there, as on the calendar.
+  - There is one way to move a session: dragging it, also in the strip. "Move" and "Move to" are
+    gone everywhere, and with them the way to move one by the keyboard.
+  - The last ride has a small chart of power and heart rate, "Open" and "Ride it again".
+  Engineering, the same day:
+  - The core has a layout of its own for such a day (`rest`).
+  - The chart's points are made from the ride's recording, at most 120, and kept in memory for
+    the latest ride only, so the recording is read once a run; nothing new is stored.
+  - "Ride it again" is the `choose` of the quick starts. It is not offered for a ride recorded
+    elsewhere, an FTP test, a workout that the library no longer holds as it was ridden, or a
+    road or world that is gone. A race is the race as it is saved now.
+  - Where the last ride has a chart it is higher than the week, and the goals stand beside it,
+    so in a low window they stay out of the heading then.
+  - With a session today, a low window says the goals in the heading where there is a last
+    ride, whose chart needs their room.
