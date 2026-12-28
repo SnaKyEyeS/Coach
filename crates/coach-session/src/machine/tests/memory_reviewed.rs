@@ -66,3 +66,14 @@ fn a_meter_that_stood_in_leaves_nothing_under_the_pedals() {
         );
     }
 }
+
+/// If they are not back within some seconds nothing of it is under their name. (No test noticed when the line named the meter
+/// that he had chosen, and not the one of the moment.)
+#[test]
+fn a_meter_that_stands_in_to_the_end_leaves_nothing_under_the_pedals() {
+    let left = left_under_the_pedals(100);
+    assert!(
+        !left.is_empty() && left.iter().all(|most| *most >= 62.0),
+        "{left:?}"
+    );
+}

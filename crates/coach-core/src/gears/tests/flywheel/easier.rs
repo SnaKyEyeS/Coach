@@ -290,3 +290,29 @@ fn a_wheel_that_is_taken_to_be_very_fast_is_no_reason_for_a_larger_order_either(
     // Held at 25 m/s only it was up to 269 W more.
     assert!(worst < 1.0 && lowered > 20, "{worst:.0} W, {lowered}");
 }
+
+/// What an order brings where the wheel is taken to be fastest by what is remembered is spent, too: the next one has only the
+/// rest of what may come at once. (Review of 2026-12-28: no test noticed when it was looked at only as far as this ride
+/// lets the wheel go.)
+#[test]
+fn what_an_order_brings_at_the_speed_that_is_remembered_is_spent() {
+    let gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
+    let mut chance = Chance(5);
+    let mut spent = 0;
+    for _ in 0..100_000 {
+        let mut state = State::any(&mut chance);
+        state.under_way = None;
+        let Span {
+            arrives, fastest, ..
+        } = state.span;
+        let mut after = gears.clone();
+        let told = state.worked_out(&mut after, [arrives, arrives, fastest]);
+        let had = force(&state.asked, fastest, 80.0) * state.eased_to;
+        let brings = (force(&told, fastest, 80.0) - had) * fastest;
+        let left = |rise: &Rise| rise.force(10.0) * 10.0;
+        let most = (left(&state.rise) - brings.max(0.0)).max(0.0);
+        assert!(left(&after.rise) <= most + 0.01, "{state:?}: {told:?}");
+        spent += u32::from(brings > 5.0);
+    }
+    assert!(spent > 1000, "{spent}");
+}

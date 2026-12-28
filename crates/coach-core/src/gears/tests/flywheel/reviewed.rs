@@ -902,3 +902,111 @@ fn what_a_meter_that_stood_in_leaves_under_the_pedals() {
         }
     }
 }
+
+/// Thirty rides one after the other on one trainer, each of which begins with the least of the last five: does what is
+/// remembered make a ride show less than it would by itself, so that the bound falls from ride to ride? And what a rider of a
+/// light wheel has of it in rows of rides as they come, and not with a bound that somebody has set.
+#[test]
+#[ignore = "figures only"]
+fn rides_in_a_row_that_remember() {
+    let rows = read("ROWS", 40);
+    let all: Vec<String> = std::thread::scope(|scope| {
+        let wheels = WHEELS.map(|kg| {
+            scope.spawn(move || {
+                let mut pairs = Vec::new();
+                let (mut lower, mut higher, mut silent, mut under) = (0, 0, 0, 0);
+                let (mut first, mut last) = (Vec::new(), Vec::new());
+                for row in 0..rows {
+                    let mut shown = Vec::new();
+                    for ride in 0..30 {
+                        let trip = Trip::any(row * 70_001 + ride * 13 + kg as u64, kg);
+                        let memory = remembered(shown.iter().rev().flatten().copied());
+                        let (alone, with) = (
+                            ridden(&trip, None, false, None),
+                            ridden(&trip, memory, false, None),
+                        );
+                        lower += u32::from(with.shown < alone.shown && with.shown.is_some());
+                        higher += u32::from(with.shown > alone.shown && alone.shown.is_some());
+                        silent += u32::from(with.shown.is_none());
+                        under += u32::from(memory.is_some_and(|most| most < 0.95 * kg));
+                        if let Some(most) = memory {
+                            if ride <= 6 { &mut first } else { &mut last }.push(most / kg);
+                        }
+                        shown.push(with.shown);
+                        pairs.push((alone, with));
+                    }
+                }
+                let mean = |of: &[f64]| of.iter().sum::<f64>() / of.len().max(1) as f64;
+                format!(
+                    "{}\n     shows less than alone in {lower} rides, more in {higher}, nothing in {silent}; begins with less than the wheel weighs in {under}; remembered / true {:.2} in the first rides, {:.2} later\n",
+                    line(&format!("{kg} kg in rows"), &pairs),
+                    mean(&first),
+                    mean(&last)
+                )
+            })
+        });
+        wheels
+            .into_iter()
+            .map(|one| one.join().unwrap_or_default())
+            .collect()
+    });
+    println!("{}", all.concat());
+}
+
+/// By this trainer, this rider and this judge, too, no order asks for more for what is remembered than the one with nothing
+/// remembered in the same state, at the speed that the wheel is taken to have and up to 30 m/s, to within the steps: whatever is
+/// remembered, on wheels of 3 to 62 kg, by a trainer that tells its true speed, a wrong or a late one or none. And at the speeds
+/// that the wheel really has it is never much more than he had already.
+#[test]
+fn no_memory_asks_for_more_in_the_same_state_by_another_judge() {
+    let ridden_on = |kg: f64| {
+        let mut worst: (f64, f64) = (0.0, 0.0);
+        for seed in 0..48 {
+            let trip = Trip {
+                tells: [1.0, 1.0, 0.6, 1.3, 1.6][(seed % 5) as usize],
+                ..Trip::any(seed * 7919 + kg as u64, kg)
+            };
+            for (_, memory) in memories(kg) {
+                let came = ridden(&trip, Some(memory), true, None);
+                worst = (worst.0.max(came.more), worst.1.max(came.over_had));
+            }
+        }
+        worst
+    };
+    std::thread::scope(|scope| {
+        let each = WHEELS.map(|kg| (kg, scope.spawn(move || ridden_on(kg))));
+        for (kg, one) in each {
+            let (more, over_had) = one.join().unwrap_or((f64::NAN, f64::NAN));
+            assert!(more < 1.0 && over_had < 80.0, "{kg} kg: {more}, {over_had}");
+        }
+    });
+}
+
+/// A memory that says no less than the usual 62 kg, or something that no wheel can be, is none: the same ride to the last bit.
+#[test]
+fn a_memory_that_is_none_changes_nothing_by_another_judge() {
+    for kg in [4.0, 20.0, 62.0] {
+        for seed in 0..16 {
+            let trip = Trip::any(seed * 6151 + 3, kg);
+            let looks = |memory| {
+                let mut looks = Vec::new();
+                let came = ridden(&trip, memory, false, Some(&mut looks));
+                (looks, came.work.to_bits(), came.order.to_bits())
+            };
+            let without = looks(None);
+            for memory in [
+                62.0,
+                77.5,
+                1e300,
+                f64::INFINITY,
+                f64::NAN,
+                2.4,
+                5e-324,
+                0.0,
+                -3.0,
+            ] {
+                assert_eq!(looks(Some(memory)), without, "{kg} kg, {memory}: {trip:?}");
+            }
+        }
+    }
+}

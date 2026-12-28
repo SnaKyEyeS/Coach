@@ -17,8 +17,8 @@ use coach_record::flywheel;
 use coach_record::journal::{Body, Entry};
 use coach_record::store::{RideDir, RideStore};
 use coach_session::{
-    Beginning, RideCommand, RideConfig, RideMode, Roles, Session, Setup, SleepMeter, StartError,
-    WallClock,
+    Beginning, Resumption, RideCommand, RideConfig, RideMode, Roles, Session, Setup, SleepMeter,
+    StartError, WallClock,
 };
 
 struct Awake;
@@ -246,7 +246,51 @@ async fn no_journal_keeps_a_ride_from_starting() {
     ride().await;
 }
 
-/// With real gears nothing is read and nothing changes, whatever is remembered.
+/// A ride that is carried on after a crash begins with what its own first part has shown: every order is the one of a ride that is
+/// told so, and not the one of a ride that is told of a usual wheel.
+#[tokio::test(start_paused = true)]
+async fn a_ride_carried_on_begins_with_its_own_first_part() {
+    let mut told = Vec::new();
+    let mut shown = None;
+    for how in 0..3 {
+        let root = tempfile::tempdir().unwrap();
+        let store = RideStore::new(root.path());
+        let bench = Bench::new(8.0).await;
+        let session = bench.start(&store, true, None).await.unwrap();
+        session.send(RideCommand::Start);
+        for (rides, rests) in [(30.0, 5.0), (30.0, 0.0)] {
+            bench.sim.set_cadence(85.0);
+            seconds(rides).await;
+            bench.sim.set_cadence(0.0);
+            seconds(rests).await;
+        }
+        let (all, _) = lines(&broken_off(session).await);
+        shown = shown.or(all.last().map(|(_, most)| *most));
+        seconds(60.0).await;
+        let ride = store.unfinished().unwrap().remove(0);
+        let set = [None, shown, Some(80.0)][how];
+        let mut setup = bench.setup(&store, true, set);
+        setup.beginning = Beginning::CarryOn {
+            ride,
+            how: Resumption::default(),
+        };
+        setup.wall_clock.now = "2026-12-26T17:10:00Z".parse().unwrap();
+        let begun = tokio::time::Instant::now();
+        let session = Session::start(&bench.hub, setup).await.unwrap();
+        bench.sim.set_cadence(85.0);
+        seconds(20.0).await;
+        let _ = broken_off(session).await;
+        let loads = bench.sim.loads().into_iter();
+        let later = loads.filter(|held| held.at >= begun);
+        told.push(later.map(|held| held.load).collect::<Vec<_>>());
+    }
+    assert!(shown.is_some_and(|most| most < 20.0), "{shown:?}");
+    assert!(told[0].len() > 5, "{told:?}");
+    assert_eq!(told[0], told[1]);
+    assert_ne!(told[0], told[2]);
+}
+
+/// With real gears nothing changes, whatever is remembered.
 #[tokio::test(start_paused = true)]
 async fn a_memory_is_nothing_to_real_gears() {
     let mut told = Vec::new();
