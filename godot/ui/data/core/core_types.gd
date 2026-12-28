@@ -3991,11 +3991,17 @@ class LastRide:
 		get:
 			return raw["load_label"]
 
-	## The small chart of it; none for a ride with neither power nor heart rate. May be null.
+	## The small chart of it; none for a ride with neither power nor heart rate, and none yet while
+	## `Self::trace_is_coming`. May be null.
 	var trace: RideTrace:
 		get:
 			var value: Variant = raw["trace"]
 			return RideTrace.new(value) if value is Dictionary else null
+
+	## The recording is being read: the chart keeps its room.
+	var trace_is_coming: bool:
+		get:
+			return raw["trace_is_coming"]
 
 	## Looks at it.
 	var open: Offer:
@@ -10070,6 +10076,30 @@ class StripDay:
 	var calendar_day: Day:
 		get:
 			return Day.new(raw["calendar_day"])
+
+	## What the pop-up of a day of several says of each of `Day::cards`, in their order.
+	var entries: Array[StripEntry]:
+		get:
+			var all: Array[StripEntry] = []
+			for one: Dictionary in raw["entries"]:
+				all.append(StripEntry.new(one))
+			return all
+
+
+## One of a day of several, in its pop-up.
+class StripEntry:
+	extends Read
+
+	## Its length and load, and where it stands unless it is planned and to come; without the day,
+	## which stands over the pop-up: "1 h 00 · estimated load 60".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
+	## The plan it is of, if more than one plan is followed. A text, or null.
+	var plan_name: Variant:
+		get:
+			return raw["plan_name"]
 
 
 ## Something that is not the same at intervals.icu and here.

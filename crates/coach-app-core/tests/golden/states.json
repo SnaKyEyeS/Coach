@@ -9352,25 +9352,8 @@
             "refused_text": null
           },
           "title": "Free ride",
-          "trace": {
-            "points": [
-              {
-                "heart_rate": 0.43963552,
-                "power": 0.52114224,
-                "zone": 2
-              },
-              {
-                "heart_rate": 0.42141235,
-                "power": 0.50631523,
-                "zone": 2
-              },
-              {
-                "heart_rate": 0.42141235,
-                "power": 0.5041186,
-                "zone": 2
-              }
-            ]
-          }
+          "trace": null,
+          "trace_is_coming": true
         },
         "layout": "today",
         "line_text": "Week 1 of 6 · 40 days to Club hill climb",
@@ -10059,6 +10042,7 @@
                 "label": "21",
                 "takes_drop": false
               },
+              "entries": [],
               "facts_text": null,
               "heading_text": "Monday 21 December",
               "is_today": false,
@@ -10288,6 +10272,16 @@
                 "label": "22",
                 "takes_drop": true
               },
+              "entries": [
+                {
+                  "facts_text": "1 h 05 · estimated load 64",
+                  "plan_name": "Ronde van Vlaanderen 160 km"
+                },
+                {
+                  "facts_text": "11 min 41 s · load 14 · Done",
+                  "plan_name": "Club hill climb"
+                }
+              ],
               "facts_text": "1 h 16 · est. 79",
               "heading_text": "Tuesday 22 December",
               "is_today": true,
@@ -10423,6 +10417,12 @@
                 "label": "23",
                 "takes_drop": true
               },
+              "entries": [
+                {
+                  "facts_text": "1 h 15 · estimated load 52",
+                  "plan_name": "Ronde van Vlaanderen 160 km"
+                }
+              ],
               "facts_text": "1 h 15 · est. 52",
               "heading_text": "Wednesday 23 December",
               "is_today": false,
@@ -10577,7 +10577,8 @@
                 "zone": 1
               }
             ]
-          }
+          },
+          "trace_is_coming": false
         },
         "layout": "today",
         "line_text": "Week 1 of 6 · 40 days to Club hill climb",
@@ -11169,6 +11170,7 @@
                 "label": "21",
                 "takes_drop": false
               },
+              "entries": [],
               "facts_text": null,
               "heading_text": "Monday 21 December",
               "is_today": false,
@@ -11390,6 +11392,16 @@
                 "label": "22",
                 "takes_drop": true
               },
+              "entries": [
+                {
+                  "facts_text": "1 h 05 · estimated load 64",
+                  "plan_name": "Ronde van Vlaanderen 160 km"
+                },
+                {
+                  "facts_text": "30 min",
+                  "plan_name": "Club hill climb"
+                }
+              ],
               "facts_text": "1 h 35 · est. 64",
               "heading_text": "Tuesday 22 December",
               "is_today": true,
@@ -11525,6 +11537,12 @@
                 "label": "23",
                 "takes_drop": true
               },
+              "entries": [
+                {
+                  "facts_text": "1 h 15 · estimated load 52",
+                  "plan_name": "Ronde van Vlaanderen 160 km"
+                }
+              ],
               "facts_text": "1 h 15 · est. 52",
               "heading_text": "Wednesday 23 December",
               "is_today": false,
@@ -11706,7 +11724,8 @@
                 "zone": 1
               }
             ]
-          }
+          },
+          "trace_is_coming": false
         },
         "layout": "today",
         "line_text": "Week 1 of 6 · 40 days to Club hill climb",
@@ -12298,6 +12317,7 @@
                 "label": "21",
                 "takes_drop": false
               },
+              "entries": [],
               "facts_text": null,
               "heading_text": "Monday 21 December",
               "is_today": false,
@@ -12517,6 +12537,16 @@
                 "label": "22",
                 "takes_drop": true
               },
+              "entries": [
+                {
+                  "facts_text": "1 h 05 · estimated load 64",
+                  "plan_name": "Ronde van Vlaanderen 160 km"
+                },
+                {
+                  "facts_text": "30 min",
+                  "plan_name": "Club hill climb"
+                }
+              ],
               "facts_text": "1 h 35 · est. 64",
               "heading_text": "Tuesday 22 December",
               "is_today": true,
@@ -12652,6 +12682,12 @@
                 "label": "23",
                 "takes_drop": true
               },
+              "entries": [
+                {
+                  "facts_text": "1 h 15 · estimated load 52",
+                  "plan_name": "Ronde van Vlaanderen 160 km"
+                }
+              ],
               "facts_text": "1 h 15 · est. 52",
               "heading_text": "Wednesday 23 December",
               "is_today": false,
@@ -13036,8 +13072,8 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
-            "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "id": "01a29e96-9b40-7000-8000-000000000009",
             "name": "Endurance",
             "offers": [
               {
@@ -13046,7 +13082,7 @@
                 "command": {
                   "choose": {
                     "ride": {
-                      "workout": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                      "workout": "01a29e96-9b40-7000-8000-000000000009"
                     }
                   }
                 },
@@ -13062,7 +13098,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "edit": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                      "edit": "01a29e96-9b40-7000-8000-000000000009"
                     }
                   }
                 },
@@ -13078,7 +13114,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                      "duplicate": "01a29e96-9b40-7000-8000-000000000009"
                     }
                   }
                 },
@@ -13090,8 +13126,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "id": "01a29e96-9b40-7000-8000-000000000008",
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -13209,7 +13245,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance"
             ]
@@ -13218,7 +13254,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -13272,8 +13308,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "id": "01a29e96-9b40-7000-8000-000000000008",
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -13391,7 +13427,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance",
               "tempo"
@@ -13401,7 +13437,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -13455,8 +13491,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "id": "01a29e96-9b40-7000-8000-000000000008",
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -13574,7 +13610,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "sweet spot"
             ]
@@ -13654,8 +13690,8 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
-            "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "id": "01a29e96-9b40-7000-8000-000000000009",
             "name": "Endurance",
             "offers": [
               {
@@ -13664,7 +13700,7 @@
                 "command": {
                   "choose": {
                     "ride": {
-                      "workout": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                      "workout": "01a29e96-9b40-7000-8000-000000000009"
                     }
                   }
                 },
@@ -13680,7 +13716,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "edit": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                      "edit": "01a29e96-9b40-7000-8000-000000000009"
                     }
                   }
                 },
@@ -13696,7 +13732,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                      "duplicate": "01a29e96-9b40-7000-8000-000000000009"
                     }
                   }
                 },
@@ -13708,8 +13744,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "id": "01a29e96-9b40-7000-8000-000000000008",
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -13827,7 +13863,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance"
             ]
@@ -13836,7 +13872,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -13890,8 +13926,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "id": "01a29e96-9b40-7000-8000-000000000008",
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -14009,7 +14045,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance",
               "tempo"
@@ -14019,7 +14055,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -14073,8 +14109,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "id": "01a29e96-9b40-7000-8000-000000000008",
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -14192,7 +14228,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "sweet spot"
             ]
@@ -14283,8 +14319,8 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
-            "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "id": "01a29e96-9b40-7000-8000-000000000009",
             "name": "Endurance",
             "offers": [
               {
@@ -14293,7 +14329,7 @@
                 "command": {
                   "choose": {
                     "ride": {
-                      "workout": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                      "workout": "01a29e96-9b40-7000-8000-000000000009"
                     }
                   }
                 },
@@ -14309,7 +14345,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "edit": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                      "edit": "01a29e96-9b40-7000-8000-000000000009"
                     }
                   }
                 },
@@ -14325,7 +14361,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                      "duplicate": "01a29e96-9b40-7000-8000-000000000009"
                     }
                   }
                 },
@@ -14337,8 +14373,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "id": "01a29e96-9b40-7000-8000-000000000008",
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -14456,7 +14492,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance"
             ]
@@ -14465,7 +14501,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -14519,8 +14555,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "id": "01a29e96-9b40-7000-8000-000000000008",
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -14638,7 +14674,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance",
               "tempo"
@@ -14648,7 +14684,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -14702,8 +14738,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "id": "01a29e96-9b40-7000-8000-000000000008",
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -14821,7 +14857,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "sweet spot"
             ]

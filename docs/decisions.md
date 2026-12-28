@@ -839,6 +839,8 @@ Append here: date, author, decision, why.
   - The core has a layout of its own for such a day (`rest`).
   - The chart's points are made from the ride's recording, at most 120, and kept in memory for
     the latest ride only, so the recording is read once a run; nothing new is stored.
+    It is read on a thread of its own, the card keeping the chart's room, since a long ride
+    takes a few tenths of a second to read in a debug build.
   - "Ride it again" is the `choose` of the quick starts. It is not offered for a ride recorded
     elsewhere, an FTP test, a workout that the library no longer holds as it was ridden, or a
     road or world that is gone. A race is the race as it is saved now.

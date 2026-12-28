@@ -1056,6 +1056,27 @@ def home_session(card, title, facts, about, plan_name, advised):
             "status_text": "Done" if done else "Planned", "offer": command}
 
 
+def end_to_end(blocks):
+    """The blocks side by side over the whole width, each as wide as it was to the others."""
+    whole = sum(block["right"] - block["left"] for block in blocks)
+    made, at = [], 0.0
+    for block in blocks:
+        wide = (block["right"] - block["left"]) / whole
+        made.append(dict(block, left=at, right=at + wide))
+        at += wide
+    return made
+
+
+# The plan of each session of a day of several plans.
+PLAN_NAMES = {}
+
+
+def totals_plans(cards_by_date):
+    """The plans that the sessions of the week are of."""
+    return {PLAN_NAMES[card["session"]] for cards in cards_by_date.values() for card in cards
+            if card.get("session") in PLAN_NAMES}
+
+
 def week_strip(data, today, layout, cards_by_date, totals):
     days = []
     monday = dt.date(2026, 12, 21)
@@ -1082,7 +1103,14 @@ def week_strip(data, today, layout, cards_by_date, totals):
         status = None
         if len(cards) == 1 and cards[0]["status"] in ("skipped", "missed"):
             status = cards[0]["status_text"]
-        days.append({"label": label, "heading_text": f"{day:%A} {day.day} {day:%B}", "is_today": is_today,
+        several = len(totals_plans(cards_by_date)) > 1
+        entries = [{"facts_text": " · ".join(filter(None, [
+            one["numbers"]["duration"]["text"],
+            one["numbers"]["load_text"] and f"{'load' if one['ride'] else 'estimated load'} "
+            f"{one['numbers']['load_text']}",
+            None if one["status"] == "planned" else one["status_text"]])),
+            "plan_name": PLAN_NAMES.get(one.get("session")) if several else None} for one in cards]
+        days.append({"entries": entries, "label": label, "heading_text": f"{day:%A} {day.day} {day:%B}", "is_today": is_today,
                      "title_text": title, "facts_text": facts, "status_text": status,
                      "calendar_day": {"date": day.isoformat(), "label": str(day.day), "cards": cards,
                                       "empty_text": empty, "date_text": str(day.day), "is_in_month": True,
@@ -1114,7 +1142,7 @@ def last_ride(card, title, world=None):
     return {"id": card["ride"], "title": title, "date": "2026-12-23", "date_text": "Wed 23 Dec",
             "numbers": numbers,
             "load_label": numbers["load_text"] and f"Load {numbers['load_text']}",
-            "trace": ride_trace(), "open": offer("open", "Open", {"open_ride": {"id": card["ride"]}}),
+            "trace": ride_trace(), "trace_is_coming": False, "open": offer("open", "Open", {"open_ride": {"id": card["ride"]}}),
             "again": again}
 
 
@@ -1181,7 +1209,16 @@ def home(data):
                                               "Ronde van Vlaanderen", False)]
 
     two = copy.deepcopy(base)
-    second = dict(today, session=ident(), title="Tempo 2 × 16")
+    # Another session in every figure: shorter, lighter, two efforts instead of three.
+    second = copy.deepcopy(today)
+    second.update({"session": ident(), "title": "Tempo 2 × 16",
+                   "blocks": end_to_end(today["blocks"][:4] + today["blocks"][-1:]),
+                   "facts_text": "Fri 25 Dec 2026 · 1 h 00 · estimated load 60",
+                   "load_label": "Est. load 60"})
+    second["numbers"].update({"load": 60.0, "load_text": "60",
+                              "duration": span(3600, "1 h 00")})
+    PLAN_NAMES[today["session"]] = "Ronde van Vlaanderen"
+    PLAN_NAMES[second["session"]] = "Spring Hills Gran Fondo"
     two["today"] = {"sessions": [ride_it, home_session(second, "Tempo 2 × 16", "1 h 00 · estimated load 60",
                                                        None, "Spring Hills Gran Fondo", False)],
                     "sessions_text": "2 sessions · 2 h 10", "head_text": None, "empty_text": None}

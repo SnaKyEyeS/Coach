@@ -602,6 +602,7 @@ func _home_day(stage: Stage, then: String) -> void:
 		var day: Dictionary = home.week.days[4]
 		day.calendar_day.cards[1].merge({"status": "skipped", "status_text": "Skipped", "drag": null}, true)
 		day.status_text = "1 skipped"
+		day.entries[1].facts_text = "1 h 00 · estimated load 60 · Skipped"
 		day.facts_text = "1 h 10 · est. 72"
 		stage.fixture.set_area("home", home)
 	elif then == "no-trace":
@@ -632,6 +633,13 @@ func _home_day(stage: Stage, then: String) -> void:
 			friday.calendar_day.empty_text = "Rest"
 			friday.title_text = null
 			friday.facts_text = null
+			saturday.entries = friday.entries
+			friday.entries = []
+			# With nothing left today the day is a rest day.
+			home.layout = "rest"
+			home.today = {"sessions": [], "sessions_text": null,
+				"head_text": "Nothing planned today", "empty_text": "Rest day"}
+			home.tomorrow = null
 			stage.fixture.set_area("home", home)
 
 
