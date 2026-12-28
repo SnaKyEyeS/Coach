@@ -22,10 +22,17 @@ var _shots := {
 	"recover-discard": ["mockup", "ready", _recover.bind(true)],
 	"ride-saved-question": ["mockup", "ready", _ride.bind(false, "saved")],
 	"rider-applied": ["mockup", "ready", _rider_applied],
-	"plan": ["mockup", "ready", _plan.bind("", "")],
-	"plan-later": ["mockup", "ready", _plan.bind("2027-02-01", "")],
-	"plan-card": ["mockup", "ready", _plan.bind("2027-02-01", "card")],
-	"plan-delete": ["mockup", "ready", _plan.bind("", "delete")],
+	"plans": ["mockup", "ready", _plans.bind("", "")],
+	"plans-menu": ["mockup", "ready", _plans.bind("Base, 8 weeks", "")],
+	"plans-empty": ["mockup", "ready", _no_plans],
+	"plans-follow-no-goal": ["mockup", "ready", _plans.bind("Base, 8 weeks", "Follow…")],
+	"plans-follow-with-goal": ["mockup", "ready", _plans.bind("Spring build", "Follow…")],
+	"plans-follow-stopped": ["mockup", "ready", _follow_stopped],
+	"plan-not-followed": ["mockup", "ready", _plan.bind("Base, 8 weeks", "")],
+	"plan": ["mockup", "ready", _plan.bind("Ronde van Vlaanderen 160 km", "")],
+	"plan-menu": ["mockup", "ready", _plan.bind("Ronde van Vlaanderen 160 km", "menu")],
+	"plan-card": ["mockup", "ready", _plan.bind("Base, 8 weeks", "card")],
+	"home-goals": ["mockup", "ready", _goals],
 	"ride-summary": ["mockup", "ready", _saved.bind(false)],
 	"ride-summary-test": ["mockup", "ready", _saved.bind(true)],
 	"start-ftp-test": ["mockup", "ready", _ftp_tests],
@@ -417,23 +424,60 @@ func _on_road(stage: Stage, at_m: float, state: String) -> void:
 	replay.set_area("live_ride", live)
 
 
-## The plan page, the week of `monday` open.
-func _plan(stage: Stage, monday: String, then: String) -> void:
-	stage.shell.go("plan")
+func _plan_named(stage: Stage, name_of: String) -> Dictionary:
+	for plan: Dictionary in stage.fixture.object_of("plan").plans:
+		if plan.name == name_of:
+			return plan
+	return {}
+
+
+## The list; with a plan's name its menu is open, or with `entry` what that
+## entry of the menu shows.
+func _plans(stage: Stage, name_of: String, entry: String) -> void:
+	stage.shell.go("plans")
 	await stage.frames(8)
-	if monday:
-		await stage.fixture.send({"open_plan_week": {"date": monday}})
-		await stage.frames(6)
-	if then == "card":
+	if name_of.is_empty():
+		return
+	var row := stage.shell.screen.find_child("Plan " + str(_plan_named(stage, name_of).id), true, false)
+	(row.find_child("More", true, false) as Button).pressed.emit()
+	await stage.frames(4)
+	if entry:
+		stage.press(entry)
+		await stage.frames(8)
+
+
+func _follow_stopped(stage: Stage) -> void:
+	const SEASON := "Ronde van Vlaanderen 160 km"
+	await stage.fixture.send({"stop_plan": {"id": _plan_named(stage, SEASON).id}})
+	await _plans(stage, SEASON, "Follow…")
+
+
+func _no_plans(stage: Stage) -> void:
+	stage.fixture.set_area("plan", {"plans": [], "goals": [], "goals_title_text": "Goals"})
+	stage.shell.go("plans")
+	await stage.frames(8)
+
+
+## The page of one plan, with its menu open or a card of it pressed.
+func _plan(stage: Stage, name_of: String, then: String) -> void:
+	stage.shell.go("plan", {"open": {"open_plan": {"id": _plan_named(stage, name_of).id}}})
+	await stage.frames(10)
+	if then == "menu":
+		(stage.shell.screen.find_child("More", true, false) as Button).pressed.emit()
+	elif then == "card":
 		for card: Node in stage.shell.screen.find_children("*", "BaseButton", true, false):
-			if card is SessionCard and (card as SessionCard).card.get("ride") == null:
+			if card is SessionCard:
 				(card as SessionCard).pressed.emit()
 				break
-	elif then == "delete":
-		stage.press("Delete")
-		await stage.frames(4)
-		for page: ScrollContainer in stage.shell.screen.find_children("*", "ScrollContainer", true, false):
-			page.scroll_vertical = 4000
+	await stage.frames(6)
+
+
+## The calendar page scrolled to the goals.
+func _goals(stage: Stage) -> void:
+	await stage.frames(8)
+	for page: ScrollContainer in stage.shell.screen.find_children("*", "ScrollContainer", true, false):
+		page.scroll_vertical = 4000
+	await stage.frames(4)
 
 
 ## The page after a saved ride, as a core said it: a sweet-spot ride, or with

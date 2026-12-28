@@ -111,6 +111,7 @@ func _connect_side(side: SideColumn) -> void:
 		toggle_coach(true))
 	side.ride_wanted.connect(shell.prepare_ride)
 	side.screen_wanted.connect(func(to: String) -> void: shell.go(to))
+	side.plan_wanted.connect(func(command: Variant) -> void: shell.go("plan", {"open": command}))
 	side.workouts_wanted.connect(func() -> void: shell.go("workouts"))
 
 

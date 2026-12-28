@@ -7,11 +7,6 @@ extends Screen
 const WIDTH := 900
 ## Below this width the profile gives its room to the name.
 const NARROW := 700
-## What the core reads as a workout or a plan; it goes by what is in the file.
-const FILTERS: Array[String] = [
-	"*.json, *.zwo, *.erg, *.mrc, *.fit, *.JSON, *.ZWO, *.ERG, *.MRC, *.FIT ; Workouts, plans and rides",
-	"* ; All files",
-]
 
 var file_dialog: FileDialog
 
@@ -48,7 +43,7 @@ func compose() -> Control:
 	var workouts: Array[CoreTypes.WorkoutCard] = []
 	if library:
 		workouts = library.workouts
-	var report := _report(shell.imports)
+	var report := shell.imports.report()
 	if report:
 		column.add_child(report)
 	if not library:
@@ -81,7 +76,7 @@ func compose() -> Control:
 ## The computer's own file dialog, for a workout or a plan.
 func ask_for_file() -> void:
 	if file_dialog == null:
-		file_dialog = UI.files_dialog("Import files", PackedStringArray(FILTERS), import_files)
+		file_dialog = UI.files_dialog("Import files", PackedStringArray(ImportRun.FILTERS), import_files)
 		# Internal, so that a rebuild of the screen leaves it open.
 		add_child(file_dialog, false, Node.INTERNAL_MODE_BACK)
 	file_dialog.popup_centered(Vector2i(800, 560))
@@ -89,64 +84,6 @@ func ask_for_file() -> void:
 
 func import_files(paths: PackedStringArray) -> void:
 	shell.imports.start(core, paths)
-
-
-## What is under the heading of an import, or null: how far it is, then what it
-## brought. One file is said in its own words; several are counted, and what
-## was refused is listed with the core's reasons.
-func _report(run: ImportRun) -> Control:
-	if run.total == 0:
-		return null
-	if run.is_running():
-		return UI.paragraph("Importing file %d of %d…" % [run.done + 1, run.total], "SmallMuted")
-	if run.total == 1:
-		# A file that was refused alone is in the notices.
-		return null if run.came.is_empty() else UI.paragraph(str(run.came[0].imported.values()[0].text), "SmallMuted")
-	var lines := UI.vbox(4)
-	lines.name = "Report"
-	for line in said_all(run):
-		lines.add_child(UI.paragraph(line, "SmallMuted", 1.35))
-	for why in run.refused:
-		var one := UI.paragraph(why, "SmallMuted", 1.35)
-		one.add_theme_color_override("font_color", Tokens.c("warning"))
-		lines.add_child(one)
-	return lines
-
-
-## What several files brought, a line for each thing there is to say; the
-## refused come after, one by one.
-static func said_all(run: ImportRun) -> PackedStringArray:
-	var counts := {"ride": 0, "workout": 0, "plan": 0, "course": 0}
-	var besides := PackedStringArray()
-	for one in run.came:
-		var kind: String = one.imported.keys()[0]
-		var what: Dictionary = one.imported[kind]
-		if not (kind == "ride" and what.is_known):
-			counts[kind] += 1
-		if kind == "course" and not what.has_altitude:
-			besides.append("%s has no altitude, so its route is flat." % one.file)
-		# A workout and a route say what of the file they cannot hold.
-		var left_out: Array = what.left_out if kind in ["workout", "course"] else []
-		if not left_out.is_empty():
-			besides.append("%s, left out: %s." % [one.file, "; ".join(PackedStringArray(left_out))])
-	var kinds := PackedStringArray()
-	for kind: String in counts:
-		if counts[kind] > 0:
-			kinds.append(_count(counts[kind], "route" if kind == "course" else kind))
-	var new_ones: int = run.came.size() - run.known
-	var lines := PackedStringArray(["Nothing new came in from the %d files." % run.total if new_ones == 0
-		else "Imported %d of %d files: %s." % [new_ones, run.total, ", ".join(kinds)]])
-	if run.known > 0:
-		lines.append("%s there already." % ("1 ride was" if run.known == 1 else "%d rides were" % run.known))
-	lines.append_array(besides)
-	if not run.refused.is_empty():
-		lines.append("%s refused:" % ("1 file was" if run.refused.size() == 1
-			else "%d files were" % run.refused.size()))
-	return lines
-
-
-static func _count(number: int, thing: String) -> String:
-	return "%d %s%s" % [number, thing, "" if number == 1 else "s"]
 
 
 ## So that the arrows work at once, unless something has the keyboard already.

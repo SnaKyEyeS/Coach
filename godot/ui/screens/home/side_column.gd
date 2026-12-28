@@ -1,10 +1,12 @@
 extends BoxContainer
-## The next (or today's) session, the coach and the goal. A column beside the
+## The next (or today's) session, the coach and the goals. A column beside the
 ## calendar, a row above it when the window is narrow.
 
 signal ride_wanted(choice: Variant)
 signal workouts_wanted
 signal screen_wanted(screen: String)
+## A plan is to be opened; the command is the core's.
+signal plan_wanted(command: Variant)
 ## Opens the coach panel; `text` is put in its input.
 signal coach_wanted(text: String)
 
@@ -14,7 +16,7 @@ const PROMPTS := ["I can't ride on Friday", "How was last week?", "Plan a new go
 func _init(core: CoreProxy, chat: CoachChat, in_a_row: bool) -> void:
 	vertical = not in_a_row
 	add_theme_constant_override("separation", 16)
-	var cards := [_first_steps(core), _next(core.object("calendar")), _coach(core, chat, core.object("calendar").get("coach_line")), _goal(core.object("plan"))]
+	var cards := [_first_steps(core), _next(core.object("calendar")), _coach(core, chat, core.object("calendar").get("coach_line")), _goals(core.object("plan"))]
 	for card in cards:
 		if card:
 			if in_a_row:
@@ -109,15 +111,30 @@ func _coach(core: CoreProxy, chat: CoachChat, line: Variant) -> Control:
 	return UI.card("Coach", parts)
 
 
-func _goal(plan: Dictionary) -> Control:
-	var active: Variant = plan.get("active")
-	if not active or not active.get("goal"):
+## The goal of every plan that is followed, the nearest first; each opens its
+## plan.
+func _goals(plan: Dictionary) -> Control:
+	var goals: Array = plan.get("goals", [])
+	if goals.is_empty():
 		return null
-	var open := UI.button("Open the plan", "Link", func() -> void: screen_wanted.emit("plan"), 24)
-	var head := UI.caps("Goal")
+	var all := UI.button("All plans", "Link", func() -> void: screen_wanted.emit("plans"), 24)
+	all.set_meta("focus_key", "all plans")
+	var head := UI.caps(str(plan.goals_title_text))
 	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var parts: Array = [UI.hbox(10, [UI.expand(head), open]), UI.paragraph(active.goal.name, "Subtitle", 1.3)]
-	for words in [Format.text(active, "goal_text"), Format.text(active, "week_text")]:
-		if words:
-			parts.append(UI.paragraph(words, "Muted"))
+	var parts: Array = [UI.hbox(10, [UI.expand(head), all])]
+	for goal: Dictionary in goals:
+		var words := UI.vbox(2, [UI.paragraph(str(goal.name), "Subtitle", 1.3)])
+		var dates := PackedStringArray()
+		for key: String in ["goal_date_text", "days_to_goal_text"]:
+			if Format.text(goal, key):
+				dates.append(Format.text(goal, key))
+		for line: String in [" · ".join(dates), Format.text(goal, "plan_text")]:
+			if line:
+				words.add_child(UI.paragraph(line, "Muted"))
+		var row := Pressable.new(words, 0, 2)
+		row.name = "Goal " + str(goal.plan)
+		row.set_meta("focus_key", "goal " + str(goal.plan))
+		var command: Variant = goal.open.command
+		row.pressed.connect(func() -> void: plan_wanted.emit(command))
+		parts.append(row)
 	return UI.card("", parts, 8)

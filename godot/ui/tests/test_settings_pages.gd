@@ -39,16 +39,16 @@ func _is_on(stage: Stage, id: String, way: String) -> void:
 	equal(current, [NAMES[IDS.find(id)]], way + ": the title")
 
 
-func test_the_top_bar_has_three_entries() -> void:
+func test_the_top_bar_has_four_entries() -> void:
 	var stage := await open()
 	equal(_bar(stage).map(func(b: Button) -> String: return b.text),
-		["Calendar", "Workouts", "Settings"], "the entries")
+		["Calendar", "Plans", "Workouts", "Settings"], "the entries")
 	equal(_marked(stage), ["Calendar"], "at the start")
 
 
 func test_each_title_is_clicked_to_its_page() -> void:
 	var stage := await open()
-	stage.click(_bar(stage)[2].get_global_rect().get_center())
+	stage.click(_bar(stage)[3].get_global_rect().get_center())
 	await stage.frames(6)
 	_is_on(stage, "settings", "the bar's entry")
 	equal(_titles(stage).map(func(b: Button) -> String: return b.text), NAMES, "the names, in order")
@@ -75,12 +75,12 @@ func test_the_titles_are_reached_and_pressed_by_the_keyboard() -> void:
 	var stage := await open()
 	await _go(stage, "settings")
 	var order: Array = []
-	for i in 7:
+	for i in 8:
 		stage.key(KEY_TAB)
 		await stage.frames(1)
 		var focus := stage.gui_get_focus_owner()
 		order.append(str(focus.get_meta("focus_key", "")))
-	equal(order, ["Calendar", "Workouts", "Settings", "ride menu",
+	equal(order, ["Calendar", "Plans", "Workouts", "Settings", "ride menu",
 		"title settings", "title rider", "title devices"], "the bar, then the names")
 	for id: String in ["devices", "rider", "settings"]:
 		_title(stage, id).grab_focus()

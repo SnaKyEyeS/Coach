@@ -21,7 +21,7 @@ func test_the_side_column() -> void:
 	var stage := await open()
 	var texts := stage.texts()
 	for wanted in ["NEXT SESSION · FRI 25 DEC", "Today's session is done", "Sweet spot 3 × 12 min",
-			"Sat 3 Apr 2027 · in 101 days", "Week 3 of 17", "Ask your coach…"]:
+			"Sat 3 Apr 2027 · in 101 days", "Ask your coach…"]:
 		check(texts.contains(wanted), wanted)
 
 

@@ -1,0 +1,689 @@
+{
+  "ending on the goal": {
+    "can_end_on_goal": true,
+    "end_on_goal_text": "So that it ends on the goal, Sat 3 Apr 2027",
+    "ends_on_goal": true,
+    "from_week": 3,
+    "left_out_text": "Weeks 1 to 2 are left out.",
+    "mirror_text": null,
+    "mondays": [
+      {
+        "is_chosen": true,
+        "label": "This week · 21 Dec",
+        "starts_date": "2026-12-21"
+      },
+      {
+        "is_chosen": false,
+        "label": "Next week · 28 Dec",
+        "starts_date": "2026-12-28"
+      },
+      {
+        "is_chosen": false,
+        "label": "4 Jan 2027",
+        "starts_date": "2027-01-04"
+      },
+      {
+        "is_chosen": false,
+        "label": "11 Jan 2027",
+        "starts_date": "2027-01-11"
+      },
+      {
+        "is_chosen": false,
+        "label": "18 Jan 2027",
+        "starts_date": "2027-01-18"
+      },
+      {
+        "is_chosen": false,
+        "label": "25 Jan 2027",
+        "starts_date": "2027-01-25"
+      },
+      {
+        "is_chosen": false,
+        "label": "1 Feb 2027",
+        "starts_date": "2027-02-01"
+      },
+      {
+        "is_chosen": false,
+        "label": "8 Feb 2027",
+        "starts_date": "2027-02-08"
+      },
+      {
+        "is_chosen": false,
+        "label": "15 Feb 2027",
+        "starts_date": "2027-02-15"
+      },
+      {
+        "is_chosen": false,
+        "label": "22 Feb 2027",
+        "starts_date": "2027-02-22"
+      },
+      {
+        "is_chosen": false,
+        "label": "1 Mar 2027",
+        "starts_date": "2027-03-01"
+      },
+      {
+        "is_chosen": false,
+        "label": "8 Mar 2027",
+        "starts_date": "2027-03-08"
+      },
+      {
+        "is_chosen": false,
+        "label": "15 Mar 2027",
+        "starts_date": "2027-03-15"
+      }
+    ],
+    "offer": {
+      "about_text": null,
+      "action": "follow",
+      "command": {
+        "follow_plan": {
+          "from_week": 3,
+          "id": "01a29e96-9b40-7000-8000-000000000044",
+          "starts": "2026-12-21"
+        }
+      },
+      "confirm_text": null,
+      "is_advised": false,
+      "is_chosen": false,
+      "label": "Follow from Mon 21 Dec",
+      "refused_text": null
+    },
+    "places_text": "71 sessions go on the calendar, from Wed 23 Dec to Thu 1 Apr.",
+    "plan": "01a29e96-9b40-7000-8000-000000000044",
+    "shared_days_text": "Another followed plan has a session on Wed 23 Dec, Thu 24 Dec, Sat 26 Dec and 68 more days too.",
+    "starts_date": "2026-12-21",
+    "title_text": "Follow \"Spring build\"",
+    "weeks": [
+      {
+        "is_chosen": false,
+        "label": "1",
+        "week": 1
+      },
+      {
+        "is_chosen": false,
+        "label": "2",
+        "week": 2
+      },
+      {
+        "is_chosen": true,
+        "label": "3",
+        "week": 3
+      },
+      {
+        "is_chosen": false,
+        "label": "4",
+        "week": 4
+      },
+      {
+        "is_chosen": false,
+        "label": "5",
+        "week": 5
+      },
+      {
+        "is_chosen": false,
+        "label": "6",
+        "week": 6
+      },
+      {
+        "is_chosen": false,
+        "label": "7",
+        "week": 7
+      },
+      {
+        "is_chosen": false,
+        "label": "8",
+        "week": 8
+      },
+      {
+        "is_chosen": false,
+        "label": "9",
+        "week": 9
+      },
+      {
+        "is_chosen": false,
+        "label": "10",
+        "week": 10
+      },
+      {
+        "is_chosen": false,
+        "label": "11",
+        "week": 11
+      },
+      {
+        "is_chosen": false,
+        "label": "12",
+        "week": 12
+      },
+      {
+        "is_chosen": false,
+        "label": "13",
+        "week": 13
+      },
+      {
+        "is_chosen": false,
+        "label": "14",
+        "week": 14
+      },
+      {
+        "is_chosen": false,
+        "label": "15",
+        "week": 15
+      },
+      {
+        "is_chosen": false,
+        "label": "16",
+        "week": 16
+      },
+      {
+        "is_chosen": false,
+        "label": "17",
+        "week": 17
+      }
+    ]
+  },
+  "no goal": {
+    "can_end_on_goal": false,
+    "end_on_goal_text": null,
+    "ends_on_goal": false,
+    "from_week": 1,
+    "left_out_text": null,
+    "mirror_text": null,
+    "mondays": [
+      {
+        "is_chosen": false,
+        "label": "This week · 21 Dec",
+        "starts_date": "2026-12-21"
+      },
+      {
+        "is_chosen": true,
+        "label": "Next week · 28 Dec",
+        "starts_date": "2026-12-28"
+      },
+      {
+        "is_chosen": false,
+        "label": "4 Jan 2027",
+        "starts_date": "2027-01-04"
+      },
+      {
+        "is_chosen": false,
+        "label": "11 Jan 2027",
+        "starts_date": "2027-01-11"
+      },
+      {
+        "is_chosen": false,
+        "label": "18 Jan 2027",
+        "starts_date": "2027-01-18"
+      },
+      {
+        "is_chosen": false,
+        "label": "25 Jan 2027",
+        "starts_date": "2027-01-25"
+      },
+      {
+        "is_chosen": false,
+        "label": "1 Feb 2027",
+        "starts_date": "2027-02-01"
+      },
+      {
+        "is_chosen": false,
+        "label": "8 Feb 2027",
+        "starts_date": "2027-02-08"
+      },
+      {
+        "is_chosen": false,
+        "label": "15 Feb 2027",
+        "starts_date": "2027-02-15"
+      },
+      {
+        "is_chosen": false,
+        "label": "22 Feb 2027",
+        "starts_date": "2027-02-22"
+      },
+      {
+        "is_chosen": false,
+        "label": "1 Mar 2027",
+        "starts_date": "2027-03-01"
+      },
+      {
+        "is_chosen": false,
+        "label": "8 Mar 2027",
+        "starts_date": "2027-03-08"
+      },
+      {
+        "is_chosen": false,
+        "label": "15 Mar 2027",
+        "starts_date": "2027-03-15"
+      }
+    ],
+    "offer": {
+      "about_text": null,
+      "action": "follow",
+      "command": {
+        "follow_plan": {
+          "from_week": 1,
+          "id": "01a29e96-9b40-7000-8000-000000000002",
+          "starts": "2026-12-28"
+        }
+      },
+      "confirm_text": null,
+      "is_advised": false,
+      "is_chosen": false,
+      "label": "Follow from Mon 28 Dec",
+      "refused_text": null
+    },
+    "places_text": "24 sessions go on the calendar, from Tue 29 Dec to Sat 20 Feb.",
+    "plan": "01a29e96-9b40-7000-8000-000000000002",
+    "shared_days_text": "Another followed plan has a session on Tue 29 Dec, Thu 31 Dec, Sat 2 Jan and 21 more days too.",
+    "starts_date": "2026-12-28",
+    "title_text": "Follow \"Base, 8 weeks\"",
+    "weeks": [
+      {
+        "is_chosen": true,
+        "label": "1",
+        "week": 1
+      },
+      {
+        "is_chosen": false,
+        "label": "2",
+        "week": 2
+      },
+      {
+        "is_chosen": false,
+        "label": "3",
+        "week": 3
+      },
+      {
+        "is_chosen": false,
+        "label": "4",
+        "week": 4
+      },
+      {
+        "is_chosen": false,
+        "label": "5",
+        "week": 5
+      },
+      {
+        "is_chosen": false,
+        "label": "6",
+        "week": 6
+      },
+      {
+        "is_chosen": false,
+        "label": "7",
+        "week": 7
+      },
+      {
+        "is_chosen": false,
+        "label": "8",
+        "week": 8
+      }
+    ]
+  },
+  "stopped before": {
+    "can_end_on_goal": true,
+    "end_on_goal_text": "So that it ends on the goal, Sat 3 Apr 2027",
+    "ends_on_goal": false,
+    "from_week": 4,
+    "left_out_text": "Weeks 1 to 3 are left out.",
+    "mirror_text": null,
+    "mondays": [
+      {
+        "is_chosen": false,
+        "label": "This week · 21 Dec",
+        "starts_date": "2026-12-21"
+      },
+      {
+        "is_chosen": true,
+        "label": "Next week · 28 Dec",
+        "starts_date": "2026-12-28"
+      },
+      {
+        "is_chosen": false,
+        "label": "4 Jan 2027",
+        "starts_date": "2027-01-04"
+      },
+      {
+        "is_chosen": false,
+        "label": "11 Jan 2027",
+        "starts_date": "2027-01-11"
+      },
+      {
+        "is_chosen": false,
+        "label": "18 Jan 2027",
+        "starts_date": "2027-01-18"
+      },
+      {
+        "is_chosen": false,
+        "label": "25 Jan 2027",
+        "starts_date": "2027-01-25"
+      },
+      {
+        "is_chosen": false,
+        "label": "1 Feb 2027",
+        "starts_date": "2027-02-01"
+      },
+      {
+        "is_chosen": false,
+        "label": "8 Feb 2027",
+        "starts_date": "2027-02-08"
+      },
+      {
+        "is_chosen": false,
+        "label": "15 Feb 2027",
+        "starts_date": "2027-02-15"
+      },
+      {
+        "is_chosen": false,
+        "label": "22 Feb 2027",
+        "starts_date": "2027-02-22"
+      },
+      {
+        "is_chosen": false,
+        "label": "1 Mar 2027",
+        "starts_date": "2027-03-01"
+      },
+      {
+        "is_chosen": false,
+        "label": "8 Mar 2027",
+        "starts_date": "2027-03-08"
+      },
+      {
+        "is_chosen": false,
+        "label": "15 Mar 2027",
+        "starts_date": "2027-03-15"
+      }
+    ],
+    "offer": {
+      "about_text": null,
+      "action": "follow",
+      "command": {
+        "follow_plan": {
+          "from_week": 4,
+          "id": "01a29e96-9b40-7000-8000-000000000049",
+          "starts": "2026-12-28"
+        }
+      },
+      "confirm_text": null,
+      "is_advised": false,
+      "is_chosen": false,
+      "label": "Follow from Mon 28 Dec",
+      "refused_text": null
+    },
+    "places_text": "67 sessions go on the calendar, from Tue 29 Dec to Thu 1 Apr.",
+    "plan": "01a29e96-9b40-7000-8000-000000000049",
+    "shared_days_text": "Another followed plan has a session on Wed 30 Dec, Wed 6 Jan, Wed 13 Jan and 2 more days too.",
+    "starts_date": "2026-12-28",
+    "title_text": "Follow \"Ronde van Vlaanderen 160 km\"",
+    "weeks": [
+      {
+        "is_chosen": false,
+        "label": "1",
+        "week": 1
+      },
+      {
+        "is_chosen": false,
+        "label": "2",
+        "week": 2
+      },
+      {
+        "is_chosen": false,
+        "label": "3",
+        "week": 3
+      },
+      {
+        "is_chosen": true,
+        "label": "4, after where you stopped",
+        "week": 4
+      },
+      {
+        "is_chosen": false,
+        "label": "5",
+        "week": 5
+      },
+      {
+        "is_chosen": false,
+        "label": "6",
+        "week": 6
+      },
+      {
+        "is_chosen": false,
+        "label": "7",
+        "week": 7
+      },
+      {
+        "is_chosen": false,
+        "label": "8",
+        "week": 8
+      },
+      {
+        "is_chosen": false,
+        "label": "9",
+        "week": 9
+      },
+      {
+        "is_chosen": false,
+        "label": "10",
+        "week": 10
+      },
+      {
+        "is_chosen": false,
+        "label": "11",
+        "week": 11
+      },
+      {
+        "is_chosen": false,
+        "label": "12",
+        "week": 12
+      },
+      {
+        "is_chosen": false,
+        "label": "13",
+        "week": 13
+      },
+      {
+        "is_chosen": false,
+        "label": "14",
+        "week": 14
+      },
+      {
+        "is_chosen": false,
+        "label": "15",
+        "week": 15
+      },
+      {
+        "is_chosen": false,
+        "label": "16",
+        "week": 16
+      },
+      {
+        "is_chosen": false,
+        "label": "17",
+        "week": 17
+      }
+    ]
+  },
+  "with goal": {
+    "can_end_on_goal": true,
+    "end_on_goal_text": "So that it ends on the goal, Sat 3 Apr 2027",
+    "ends_on_goal": false,
+    "from_week": 1,
+    "left_out_text": null,
+    "mirror_text": null,
+    "mondays": [
+      {
+        "is_chosen": false,
+        "label": "This week · 21 Dec",
+        "starts_date": "2026-12-21"
+      },
+      {
+        "is_chosen": true,
+        "label": "Next week · 28 Dec",
+        "starts_date": "2026-12-28"
+      },
+      {
+        "is_chosen": false,
+        "label": "4 Jan 2027",
+        "starts_date": "2027-01-04"
+      },
+      {
+        "is_chosen": false,
+        "label": "11 Jan 2027",
+        "starts_date": "2027-01-11"
+      },
+      {
+        "is_chosen": false,
+        "label": "18 Jan 2027",
+        "starts_date": "2027-01-18"
+      },
+      {
+        "is_chosen": false,
+        "label": "25 Jan 2027",
+        "starts_date": "2027-01-25"
+      },
+      {
+        "is_chosen": false,
+        "label": "1 Feb 2027",
+        "starts_date": "2027-02-01"
+      },
+      {
+        "is_chosen": false,
+        "label": "8 Feb 2027",
+        "starts_date": "2027-02-08"
+      },
+      {
+        "is_chosen": false,
+        "label": "15 Feb 2027",
+        "starts_date": "2027-02-15"
+      },
+      {
+        "is_chosen": false,
+        "label": "22 Feb 2027",
+        "starts_date": "2027-02-22"
+      },
+      {
+        "is_chosen": false,
+        "label": "1 Mar 2027",
+        "starts_date": "2027-03-01"
+      },
+      {
+        "is_chosen": false,
+        "label": "8 Mar 2027",
+        "starts_date": "2027-03-08"
+      },
+      {
+        "is_chosen": false,
+        "label": "15 Mar 2027",
+        "starts_date": "2027-03-15"
+      }
+    ],
+    "offer": {
+      "about_text": null,
+      "action": "follow",
+      "command": {
+        "follow_plan": {
+          "from_week": 1,
+          "id": "01a29e96-9b40-7000-8000-000000000044",
+          "starts": "2026-12-28"
+        }
+      },
+      "confirm_text": null,
+      "is_advised": false,
+      "is_chosen": false,
+      "label": "Follow from Mon 28 Dec",
+      "refused_text": null
+    },
+    "places_text": "81 sessions go on the calendar, from Tue 29 Dec to Thu 22 Apr.",
+    "plan": "01a29e96-9b40-7000-8000-000000000044",
+    "shared_days_text": "Another followed plan has a session on Tue 29 Dec, Wed 30 Dec, Thu 31 Dec and 63 more days too.",
+    "starts_date": "2026-12-28",
+    "title_text": "Follow \"Spring build\"",
+    "weeks": [
+      {
+        "is_chosen": true,
+        "label": "1",
+        "week": 1
+      },
+      {
+        "is_chosen": false,
+        "label": "2",
+        "week": 2
+      },
+      {
+        "is_chosen": false,
+        "label": "3",
+        "week": 3
+      },
+      {
+        "is_chosen": false,
+        "label": "4",
+        "week": 4
+      },
+      {
+        "is_chosen": false,
+        "label": "5",
+        "week": 5
+      },
+      {
+        "is_chosen": false,
+        "label": "6",
+        "week": 6
+      },
+      {
+        "is_chosen": false,
+        "label": "7",
+        "week": 7
+      },
+      {
+        "is_chosen": false,
+        "label": "8",
+        "week": 8
+      },
+      {
+        "is_chosen": false,
+        "label": "9",
+        "week": 9
+      },
+      {
+        "is_chosen": false,
+        "label": "10",
+        "week": 10
+      },
+      {
+        "is_chosen": false,
+        "label": "11",
+        "week": 11
+      },
+      {
+        "is_chosen": false,
+        "label": "12",
+        "week": 12
+      },
+      {
+        "is_chosen": false,
+        "label": "13",
+        "week": 13
+      },
+      {
+        "is_chosen": false,
+        "label": "14",
+        "week": 14
+      },
+      {
+        "is_chosen": false,
+        "label": "15",
+        "week": 15
+      },
+      {
+        "is_chosen": false,
+        "label": "16",
+        "week": 16
+      },
+      {
+        "is_chosen": false,
+        "label": "17",
+        "week": 17
+      }
+    ]
+  }
+}

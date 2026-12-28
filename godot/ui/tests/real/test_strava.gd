@@ -88,7 +88,7 @@ func test_after_a_ride_and_from_the_calendar() -> void:
 	if not await until(func() -> bool: return not stage.shell.imports.is_running(), "all three done", 20.0):
 		return
 	await stage.frames(5)
-	for line: String in stage.shell.screen.call("said_all", stage.shell.imports):
+	for line: String in stage.shell.imports.said_all():
 		print("      " + line)
 	print("      " + "\n      ".join(stage.shell.imports.refused))
 	check(says("Imported 1 of 3 files: 1 workout."), "the new one is counted")

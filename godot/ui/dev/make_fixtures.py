@@ -230,25 +230,34 @@ def proposals():
 def core_pages():
     """Whole states as a real core said them, of the same day (`tests/pages.rs` of coach-app-core)."""
     pages = json.loads((HERE / "fixtures" / "golden" / "pages.json").read_text())
-    return {name: one["state"][name.split(",")[0]] for name, one in pages.items()}
+    return same_ids({name: one["state"][name.split(",")[0]] for name, one in pages.items()})
 
 
-def plan_weeks(pages, plan_, calendar_state):
-    """Every week of the plan with its days, by its Monday. Where the calendar of the mock-ups shows
-    a week, its days and what was ridden in them are the calendar's: one page is not to say
-    something else than another."""
-    weeks = {name.split(", ")[1]: one["week"] for name, one in pages.items() if name.startswith("plan_week, ")}
-    for week in plan_["active"]["weeks"]:
-        shown = next((one for one in calendar_state["weeks"] if one["monday"] == week["monday_date"]), None)
-        if shown is None:
+def same_ids(pages):
+    """The season was recorded on one core and the list of several plans on another: a plan that
+    is in both has the list's identifier everywhere."""
+    listed = {plan_["name"]: plan_["id"] for plan_ in pages["plan, several"]["plans"]}
+    for name, state in pages.items():
+        if name.startswith("open_plan, ") and state["plan"]["name"] in listed:
+            said = json.dumps(state).replace(state["plan"]["id"], listed[state["plan"]["name"]])
+            pages[name] = json.loads(said)
+    return pages
+
+
+def open_plans(pages):
+    """What the core showed of its plans: each as it opens, any week of it that was recorded, the
+    season as it is once stopped, and the answers of the dialog of following."""
+    plans, weeks = {}, {}
+    for name, state in pages.items():
+        if not name.startswith("open_plan, ") or name == "open_plan, stopped":
             continue
-        done = {key: value for key, value in shown["totals"].items() if key.startswith("done_")}
-        head, below = week_lines({**week["totals"], **done}, any(day["is_today"] for day in shown["days"]))
-        week["totals"].update({**done, "headline_text": head, "detail_texts": below})
-        told = f" · {done['done_load_text']} done" if done["done_time"]["s"] else ""
-        week["facts_text"] = f"{week['monday_text']} · load {week['totals']['planned_load_text']} planned{told}"
-        weeks[week["monday_date"]].update({"days": shown["days"], "totals": week["totals"]})
-    return weeks
+        plan_ = state["plan"]
+        if name == "open_plan, a season" or " week " not in name:
+            plans[plan_["id"]] = plan_
+        weeks.setdefault(plan_["id"], {})[str(plan_["week"]["week"])] = plan_["week"]
+    return {"plans": plans, "weeks": weeks,
+            "stopped": {"plan": pages["plan, stopped"], "open": pages["open_plan, stopped"]["plan"]},
+            "follow": json.loads((HERE / "fixtures" / "golden" / "follow.json").read_text())}
 
 
 def settings():
@@ -470,7 +479,7 @@ def core_words(data):
         one["status_text"] = "Waits for your answer."
         one.update({"power_zones_after": [], "power_zones_after_text": None})
         one["topics"] = ["rider"] if one["source"] == "app" else ["calendar"]
-        one["is_about_plan"] = one["source"] != "app"
+        one["plans"] = [] if one["source"] == "app" else [data["season"]]
 
     for snapshot in data["replay"]:
         snapshot["live"].update({"place_line": None, "road": None, "graph": None})
@@ -1000,7 +1009,7 @@ def main():
                     reviews[c["ride"]] = review(c, title, f"{date:%a} {date.day} {date:%b %Y}, 17:30 to 18:35")
     data = {
         "states": {
-            "calendar": cal, "devices": devices(), "plan": pages["plan, a season"], "review": {"open": None},
+            "calendar": cal, "devices": devices(), "plan": pages["plan, several"], "review": {"open": None},
             "sync": {"account": "connected", "is_busy": False, "last_sync": None, "last_sync_unix_ms": None,
                      "problem": None, "refused": 0, "status": "in sync", "waiting": 0},
             "rider": rider(), "proposals": proposals(), "settings": settings(),
@@ -1037,6 +1046,7 @@ def main():
                   block(29, 41, 0.9, 3), block(41, 46, 0.5, 1), block(46, 58, 0.9, 3),
                   block(58, 70, 0.5, 1)],
     }
+    data["season"] = pages["open_plan, a season"]["plan"]["id"]
     core_words(data)
     unfinished = data["unfinished"]
     on = unfinished["carrying_on"]
@@ -1052,9 +1062,9 @@ def main():
               confirm_text=unfinished["discard_question"]),
     ]
     step6(data)
-    data["states"].update({"strava_post": {"post": None}, "plan_week": {"week": None},
+    data["states"].update({"strava_post": {"post": None}, "open_plan": {"plan": None},
                            "ride_review": {"stage": "closed", "ride": None, "problem_text": None}})
-    data["plan_weeks"] = plan_weeks(pages, data["states"]["plan"], data["states"]["calendar"])
+    data["open_plans"] = open_plans(pages)
     # The page of the FTP tests, and what follows one: the end, the ride, the proposals.
     data["test_page"] = pages["preparation, a test"]["test_page"]
     planned = next(card for week in cal["weeks"] for day in week["days"] for card in day["cards"]

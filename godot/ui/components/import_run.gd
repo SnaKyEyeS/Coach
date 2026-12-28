@@ -5,6 +5,12 @@ extends RefCounted
 ## it. A file that is refused gives no notice of its own when there are others:
 ## it is listed with the rest.
 
+## What the core reads as a workout or a plan; it goes by what is in the file.
+const FILTERS: Array[String] = [
+	"*.json, *.zwo, *.erg, *.mrc, *.fit, *.JSON, *.ZWO, *.ERG, *.MRC, *.FIT ; Workouts, plans and rides",
+	"* ; All files",
+]
+
 ## A file is done with.
 signal changed
 
@@ -72,3 +78,61 @@ func _keep(file_name: String, answer: Variant) -> void:
 	if imported.has("ride") and imported.ride.is_known:
 		known += 1
 	came.append({"file": file_name, "imported": imported})
+
+
+## What is under the heading of an import, or null: how far it is, then what it
+## brought. One file is said in its own words; several are counted, and what
+## was refused is listed with the core's reasons.
+func report() -> Control:
+	if total == 0:
+		return null
+	if is_running():
+		return UI.paragraph("Importing file %d of %d…" % [done + 1, total], "SmallMuted")
+	if total == 1:
+		# A file that was refused alone is in the notices.
+		return null if came.is_empty() else UI.paragraph(str(came[0].imported.values()[0].text), "SmallMuted")
+	var lines := UI.vbox(4)
+	lines.name = "Report"
+	for line in said_all():
+		lines.add_child(UI.paragraph(line, "SmallMuted", 1.35))
+	for why in refused:
+		var one := UI.paragraph(why, "SmallMuted", 1.35)
+		one.add_theme_color_override("font_color", Tokens.c("warning"))
+		lines.add_child(one)
+	return lines
+
+
+## What several files brought, a line for each thing there is to say; the
+## refused come after, one by one.
+func said_all() -> PackedStringArray:
+	var counts := {"ride": 0, "workout": 0, "plan": 0, "course": 0}
+	var besides := PackedStringArray()
+	for one in came:
+		var kind: String = one.imported.keys()[0]
+		var what: Dictionary = one.imported[kind]
+		if not (kind == "ride" and what.is_known):
+			counts[kind] += 1
+		if kind == "course" and not what.has_altitude:
+			besides.append("%s has no altitude, so its route is flat." % one.file)
+		# A workout and a route say what of the file they cannot hold.
+		var left_out: Array = what.left_out if kind in ["workout", "course"] else []
+		if not left_out.is_empty():
+			besides.append("%s, left out: %s." % [one.file, "; ".join(PackedStringArray(left_out))])
+	var kinds := PackedStringArray()
+	for kind: String in counts:
+		if counts[kind] > 0:
+			kinds.append(_count(counts[kind], "route" if kind == "course" else kind))
+	var new_ones: int = came.size() - known
+	var lines := PackedStringArray(["Nothing new came in from the %d files." % total if new_ones == 0
+		else "Imported %d of %d files: %s." % [new_ones, total, ", ".join(kinds)]])
+	if known > 0:
+		lines.append("%s there already." % ("1 ride was" if known == 1 else "%d rides were" % known))
+	lines.append_array(besides)
+	if not refused.is_empty():
+		lines.append("%s refused:" % ("1 file was" if refused.size() == 1
+			else "%d files were" % refused.size()))
+	return lines
+
+
+static func _count(number: int, thing: String) -> String:
+	return "%d %s%s" % [number, thing, "" if number == 1 else "s"]

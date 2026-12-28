@@ -10,6 +10,7 @@ var ride_button: Button
 
 const PAGES := [
 	["home", "Calendar"],
+	["plans", "Plans"],
 	["workouts", "Workouts"],
 	["settings", "Settings"],
 ]
@@ -48,7 +49,9 @@ func _init(current: String, extra: Control = null, can_ride := true) -> void:
 static func _under(id: String) -> Array:
 	match id:
 		"home":
-			return ["start", "recover", "plan", "ride"]
+			return ["start", "recover", "ride"]
+		"plans":
+			return ["plan"]
 		"settings":
 			return SettingsPage.ids()
 	return []

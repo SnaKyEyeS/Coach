@@ -16,6 +16,7 @@ const SCREENS := {
 	"ride": "res://ui/screens/ride/ride_screen.gd",
 	"recover": "res://ui/screens/recover/recover_screen.gd",
 	"workouts": "res://ui/screens/workouts/workouts_screen.gd",
+	"plans": "res://ui/screens/plans/plans_screen.gd",
 	"plan": "res://ui/screens/plan/plan_screen.gd",
 }
 ## The pages under the top bar's "Settings" are listed in `SettingsPage.PAGES`.
@@ -281,6 +282,14 @@ func _drop_close_question() -> void:
 		closing_box = null
 		_layers.remove_child(was)
 		was.queue_free()
+
+
+## Hangs `content` as a menu under the right end of `under`, `width` wide.
+func drop_menu(content: Control, under: Control, width: float) -> Popover:
+	var layer := Popover.new(content, width)
+	layer.drop_from(under.get_global_rect().end - _layers.global_position + Vector2(0, 2))
+	open_popover(layer)
+	return layer
 
 
 ## Who has the keyboard now has it again when the pop-up has gone, or those

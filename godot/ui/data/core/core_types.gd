@@ -5418,6 +5418,11 @@ class PlanSessionItem:
 			var value: Variant = raw["card"]
 			return CalendarCard.new(value) if value is Dictionary else null
 
+	## The day that entry stands on; None without one. A day, "2026-12-25", or null.
+	var calendar_date: Variant:
+		get:
+			return raw["calendar_date"]
+
 	## Why it has no entry, or where else it is: "Not on the calendar", "In the calendar on Thu 24
 	## Dec". None if it is where the plan says, or the plan is not followed. A text, or null.
 	var calendar_text: Variant:
