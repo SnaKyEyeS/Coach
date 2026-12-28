@@ -88,8 +88,10 @@ pub enum FormKind {
     Number,
     /// One of `options`.
     Choice,
-    /// A line of text, such as a path.
+    /// A line of text, such as an address.
     Text,
+    /// A folder: its whole path, or empty. It is chosen with a dialog, not typed.
+    Folder,
 }
 
 /// What values a setting takes.
@@ -118,8 +120,10 @@ pub enum SettingForm {
     },
     /// One of these.
     Choice(Vec<ChoiceItem>),
-    /// A line of text, such as a path.
+    /// A line of text, such as an address.
     Text,
+    /// A folder, chosen with a dialog.
+    Folder,
 }
 
 /// One value of a choice.
@@ -146,6 +150,7 @@ impl From<SettingKind> for SettingForm {
                 unit: unit.to_owned(),
             },
             SettingKind::Text { .. } => Self::Text,
+            SettingKind::Folder => Self::Folder,
             SettingKind::Choice { options, .. } => Self::Choice(
                 options
                     .iter()
@@ -175,6 +180,7 @@ fn value_text(kind: SettingKind, value: &SettingValue) -> String {
             let option = options.iter().find(|option| option.value == text);
             option.map_or_else(|| text.clone(), |option| option.label.to_owned())
         }
+        (SettingKind::Folder, SettingValue::Text(path)) if path.is_empty() => "None".to_owned(),
         (_, SettingValue::Text(text)) => text.clone(),
         (_, SettingValue::Integer(number)) => number.to_string(),
         (_, SettingValue::Number(number)) => number.to_string(),
@@ -230,6 +236,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 }
                 SettingKind::Choice { .. } => (FormKind::Choice, None, None, ""),
                 SettingKind::Text { .. } => (FormKind::Text, None, None, ""),
+                SettingKind::Folder => (FormKind::Folder, None, None, ""),
             };
             let confirm = confirm.clone().filter(|_| key == MIRROR_CALENDAR.spec.key);
             let in_use = in_use.clone().filter(|_| key == WORLDS_DIRECTORY.spec.key);

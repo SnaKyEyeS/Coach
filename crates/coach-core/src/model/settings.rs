@@ -8,14 +8,15 @@
 
 use core::fmt;
 use core::marker::PhantomData;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 /// Longest value of a text, in characters: more than any path has.
 const LONGEST_TEXT: usize = 4096;
 
-/// A setting whose value is a `T`: `bool`, `i64`, `f64` or, for a choice or a
-/// text, `String`.
+/// A setting whose value is a `T`: `bool`, `i64`, `f64` or, for a choice, a text
+/// or a folder, `String`.
 #[derive(Debug)]
 pub struct Setting<T> {
     /// Its description.
@@ -67,11 +68,14 @@ pub enum SettingKind {
         /// Its unit; empty if it has none.
         unit: &'static str,
     },
-    /// A line of text, such as a path.
+    /// A line of text, such as an address.
     Text {
         /// The value until it is set.
         default: &'static str,
     },
+    /// A folder on this computer, or none: its whole path, or empty. It is chosen with
+    /// the computer's own dialog, never typed.
+    Folder,
     /// One of several.
     Choice {
         /// The value until it is set.
@@ -100,7 +104,7 @@ pub enum SettingValue {
     Integer(i64),
     /// Of a number.
     Number(f64),
-    /// Of a choice or a text.
+    /// Of a choice, a text or a folder.
     Text(String),
 }
 
@@ -187,6 +191,7 @@ impl SettingSpec {
             SettingKind::Choice { default, .. } | SettingKind::Text { default } => {
                 SettingValue::Text(default.to_owned())
             }
+            SettingKind::Folder => SettingValue::Text(String::new()),
         }
     }
 
@@ -229,9 +234,13 @@ impl SettingSpec {
                 format!("a number from {min} to {max}"),
             ),
             (SettingKind::Text { .. }, value) => (
-                matches!(value, SettingValue::Text(text)
-                    if text.chars().count() <= LONGEST_TEXT && !text.contains(['\n', '\0'])),
+                matches!(value, SettingValue::Text(text) if is_a_line(text)),
                 format!("a line of at most {LONGEST_TEXT} characters"),
+            ),
+            (SettingKind::Folder, value) => (
+                matches!(value, SettingValue::Text(path)
+                    if path.is_empty() || (is_a_line(path) && Path::new(path).is_absolute())),
+                "the whole path of a folder, or empty".to_owned(),
             ),
             (SettingKind::Choice { options, .. }, value) => {
                 let values: Vec<&str> = options.iter().map(|option| option.value).collect();
@@ -251,6 +260,11 @@ impl SettingSpec {
             })
         }
     }
+}
+
+/// Whether a text is one line, no longer than any.
+fn is_a_line(text: &str) -> bool {
+    text.chars().count() <= LONGEST_TEXT && !text.contains(['\n', '\0'])
 }
 
 /// The setting stored under `key`.
@@ -319,6 +333,12 @@ impl Setting<String> {
         default: &'static str,
     ) -> Self {
         Self::new(key, label, help, SettingKind::Text { default })
+    }
+}
+
+impl Setting<String> {
+    const fn folder(key: &'static str, label: &'static str, help: &'static str) -> Self {
+        Self::new(key, label, help, SettingKind::Folder)
     }
 }
 
@@ -476,13 +496,12 @@ pub static GRADIENT_FELT: Setting<i64> = Setting::integer(
 );
 
 /// The folder that is watched for routes (the owner, 2026-12-24): what comes there is offered.
-pub static ROUTES_FOLDER: Setting<String> = Setting::text(
+pub static ROUTES_FOLDER: Setting<String> = Setting::folder(
     "routes.folder",
     "Folder watched for routes",
     "New GPX files there, such as the ones you download from Komoot, are offered to you while \
      the app runs. Nothing is taken in without your word, and nothing else in the folder is \
      looked at. Empty: no folder is watched.",
-    "",
 );
 
 /// Whether the app makes the gears (decision 53). The gears themselves are those of the
@@ -732,6 +751,23 @@ mod tests {
         assert!(check(&text("")).is_ok() && check(&text("/usr/share/worlds")).is_ok());
         assert!(check(&text("a\nb")).is_err() && check(&SettingValue::Integer(1)).is_err());
         assert!(check(&text(&"x".repeat(5000))).is_err());
+    }
+
+    #[test]
+    fn a_folder_is_a_whole_path_or_none() {
+        let is_taken = |path: &str| {
+            let value = SettingValue::Text(path.to_owned());
+            ROUTES_FOLDER.spec.check(&value).is_ok()
+        };
+        assert!(is_taken("") && is_taken("/home/rider/Downloads"));
+        assert!(!is_taken("Downloads") && !is_taken("~/Downloads") && !is_taken("  "));
+        assert!(!is_taken("/a\nb") && !is_taken(&format!("/{}", "x".repeat(5000))));
+        assert!(
+            ROUTES_FOLDER
+                .spec
+                .check(&SettingValue::Bool(true))
+                .is_err()
+        );
     }
 
     #[test]

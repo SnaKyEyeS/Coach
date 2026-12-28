@@ -80,6 +80,38 @@ func test_what_is_wrong_with_a_setting_is_said_under_it() -> void:
 	check(stage.texts().contains(said), "the core's line")
 
 
+func test_a_folder_is_chosen_with_a_dialog_and_never_typed() -> void:
+	var stage := await _on("settings")
+	var row := _button(stage, "routes.folder choose").get_parent()
+	equal(row.find_children("*", "Button", true, false).size(), 1, "nothing to clear")
+	check(row.find_children("*", "LineEdit", true, false).is_empty(), "no field to type in")
+	equal((row as FolderField).shown.text, "None", "said quietly")
+	var long := "/home/rider/" + "a very long name of a folder/".repeat(6) + "Downloads"
+	var settings := stage.fixture.object_of("settings").duplicate(true)
+	for item: Dictionary in settings.items:
+		if item.key == "routes.folder":
+			item.value = long
+			item.value_text = long
+	stage.fixture.set_area("settings", settings)
+	await stage.frames(6)
+	row = _button(stage, "routes.folder choose").get_parent()
+	var shown := (row as FolderField).shown
+	check(shown.text.begins_with("/home") and shown.text.ends_with("Downloads") and "…" in shown.text,
+		"cut in the middle: " + shown.text)
+	equal(shown.tooltip_text, long, "the whole in the tooltip")
+	stage.fixture.sent.clear()
+	await _click(stage, _button(stage, "routes.folder clear"))
+	equal(_commands(stage, "set_setting"), [{"key": "routes.folder", "value": ""}], "cleared")
+	await _click(stage, _button(stage, "routes.folder choose"))
+	var dialog: FileDialog = stage.shell.screen.get("folder_dialog")
+	equal([dialog.file_mode, dialog.use_native_dialog], [FileDialog.FILE_MODE_OPEN_DIR, true], "the computer's own")
+	stage.fixture.sent.clear()
+	dialog.dir_selected.emit("/home/rider/GPX")
+	await stage.frames(3)
+	equal(_commands(stage, "set_setting"), [{"key": "routes.folder", "value": "/home/rider/GPX"}], "what was chosen")
+	dialog.hide()
+
+
 func test_a_long_choice_is_a_list_that_sends_the_core_s_command() -> void:
 	var stage := await _on("settings")
 	var lists := {}

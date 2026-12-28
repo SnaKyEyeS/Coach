@@ -276,6 +276,8 @@ def settings():
          "power_meter", options(("power_meter", "Pedals"), ("trainer", "Trainer"))),
         ("route.smoothing", "Smoothing of routes", "Over how many metres the altitudes are evened out.", 75,
          number(0, 300, "m")),
+        ("routes.folder", "Folder watched for routes",
+         "New GPX files there are offered to you while the app runs.", "", "folder"),
         ("sync.rides", "Send rides to intervals.icu", "What happens when a ride has been saved.", "ask",
          options(("ask", "Ask after each ride"), ("always", "Always"), ("never", "Never"))),
         ("interface.theme", "Theme", "The colours of the app.", "system",
@@ -904,7 +906,8 @@ def step6(data):
             "options": [offer("choose", o["label"], {"set_setting": {"key": item["key"], "value": o["value"]}},
                               is_chosen=o["value"] == item["value"]) for o in options],
             "value_text": next((o["label"] for o in options if o["value"] == item["value"]), None)
-            or (("On" if item["value"] else "Off") if kind == "toggle"
+            or ((item["value"] or "None") if kind == "folder"
+                else ("On" if item["value"] else "Off") if kind == "toggle"
                 else f"{item['value']} {bounds.get('unit', '')}".strip()),
             "unavailable_text": None, "in_use_text": None, "problem_text": None, "confirm_text": None})
 

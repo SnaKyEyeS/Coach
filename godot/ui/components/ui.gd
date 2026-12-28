@@ -72,6 +72,17 @@ static func files_dialog(title: String, filters: PackedStringArray, chosen: Call
 	return node
 
 
+## As `file_dialog`, for a folder, opening at `current` if that is one: `chosen` gets
+## its path.
+static func folder_dialog(title: String, current: String, chosen: Callable) -> FileDialog:
+	var node := file_dialog(title, PackedStringArray(), func(_path: String) -> void: pass)
+	node.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	node.dir_selected.connect(chosen)
+	if not current.is_empty() and DirAccess.dir_exists_absolute(current):
+		node.current_dir = current
+	return node
+
+
 static func vbox(gap: int, children: Array = []) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", gap)

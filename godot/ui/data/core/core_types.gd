@@ -627,8 +627,10 @@ class FormKind:
 	const NUMBER := "number"
 	## One of `options`.
 	const CHOICE := "choice"
-	## A line of text, such as a path.
+	## A line of text, such as an address.
 	const TEXT := "text"
+	## A folder: its whole path, or empty. It is chosen with a dialog, not typed.
+	const FOLDER := "folder"
 
 
 class FtpProtocol:
@@ -8366,7 +8368,7 @@ class SettingItem:
 			return raw["help"]
 
 	## What values it takes. One of "toggle", {"integer": ...}, {"number": ...}, {"choice": ...},
-	## "text". Old: read `SettingItem.form_kind, SettingItem.options, SettingItem.min,
+	## "text", "folder". Old: read `SettingItem.form_kind, SettingItem.options, SettingItem.min,
 	## SettingItem.max, SettingItem.unit`.
 	var form: Variant:
 		get:

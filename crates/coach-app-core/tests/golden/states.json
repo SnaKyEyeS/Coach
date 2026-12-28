@@ -13249,7 +13249,7 @@
                             "id": "01a29e96-9b40-7000-8000-000000000006"
                           }
                         },
-                        "confirm_text": "Remove the session \"Endurance\" from the plan?",
+                        "confirm_text": "Remove the session \"Endurance\" from the plan? Those still to come are taken off intervals.icu too.",
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
@@ -13381,7 +13381,7 @@
               }
             ],
             "heading_text": "Week 3 · 21 Dec to 27 Dec",
-            "totals_text": "20 min 26 s of 7 h 20 · load 11",
+            "totals_text": "20 min 27 s of 7 h 20 · load 11",
             "week": 3
           },
           "weeks": [
