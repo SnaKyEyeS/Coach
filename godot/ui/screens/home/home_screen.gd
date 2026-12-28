@@ -60,7 +60,7 @@ func _on_word() -> void:
 func compose() -> Control:
 	var home := CoreTypes.home(core)
 	if home == null or home.layout == null:
-		return UI.margin(UI.label("Waiting for the core…", "Muted"), 24, 24)
+		return UI.margin(UI.label("Loading…", "Muted"), 24, 24)
 	var panel: CoachPanel = null
 	if coach_open:
 		panel = CoachPanel.new(core, shell.chat)

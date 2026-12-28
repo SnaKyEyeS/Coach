@@ -341,11 +341,11 @@ fn stop_question(core: &Core, reader: &Reader<'_>, record: &Record<Plan>) -> Res
     let going = going(reader, record.id)?;
     let what = match going {
         0 => "Nothing of it is left to take off the calendar.".to_owned(),
-        1 => "The session of it that was not ridden leaves the calendar.".to_owned(),
-        going => format!("Its {going} sessions that were not ridden leave the calendar."),
+        1 => "Its unridden session leaves the calendar.".to_owned(),
+        going => format!("Its {going} unridden sessions leave the calendar."),
     };
     let question = format!(
-        "Stop following \"{}\"? {what} What was ridden stays.",
+        "Stop following \"{}\"? {what} Ridden ones stay.",
         record.data.name
     );
     Ok(asked(core, going, question))
@@ -383,10 +383,7 @@ pub(crate) fn offers(
         Offer::new(Action::Delete, "Delete", Command::DeletePlan { id }).asking(asked(
             core,
             going(reader, id)?,
-            format!(
-                "Delete the plan \"{name}\"? Its workouts and the sessions that were not \
-                 ridden go with it. What was ridden stays in the calendar."
-            ),
+            format!("Delete the plan \"{name}\"? Its workouts and unridden sessions go too."),
         )),
     ])
 }

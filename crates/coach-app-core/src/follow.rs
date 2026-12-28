@@ -212,7 +212,7 @@ fn shared_days_text(shared: &[Date]) -> Option<String> {
     } else if let Some((head, last)) = days.rsplit_once(", ") {
         days = format!("{head} and {last}");
     }
-    (!shared.is_empty()).then(|| format!("Another followed plan has a session on {days} too."))
+    (!shared.is_empty()).then(|| format!("Another plan also has sessions on {days}."))
 }
 
 fn places_text(days: &[Date]) -> String {
@@ -255,7 +255,7 @@ fn dialog(core: &Core, writer: &mut Writer<'_>, id: Id<Plan>, wish: Wish) -> Res
     let goal = dated.filter(|goal| *goal >= today);
     let goal_passed_text = dated.filter(|goal| *goal < today).map(|goal| {
         format!(
-            "The goal's day, {}, has passed: the plan is followed without it.",
+            "The goal ({}) has passed and is ignored.",
             day_of_year(goal)
         )
     });

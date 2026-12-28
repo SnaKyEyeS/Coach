@@ -56,8 +56,7 @@ func compose() -> Control:
 	if not state:
 		column.add_child(UI.label("Reading the plans…", "Muted"))
 	elif state.plans.is_empty():
-		var about := UI.paragraph("A plan is weeks of sessions that lead to a goal. "
-			+ "Follow one and its sessions are on your calendar. Your coach makes them with you.", "Muted", 1.45)
+		var about := UI.paragraph("Follow a plan to fill your calendar. Your coach makes them.", "Muted", 1.45)
 		about.name = "NoPlan"
 		column.add_child(about)
 	else:

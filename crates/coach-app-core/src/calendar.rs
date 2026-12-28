@@ -411,7 +411,7 @@ pub(crate) fn session_numbers(core: &Core, session: &PlannedSession, rider: &Rid
             .or_else(planned)
             .map(Span::length),
         no_ftp_text: (workout.is_some() && judge.ftp.is_none())
-            .then(|| "Your FTP is not set: the load of this session is not known.".to_owned()),
+            .then(|| "FTP not set: load unknown.".to_owned()),
         load,
         load_text: load.map(whole),
         ..CardNumbers::default()
