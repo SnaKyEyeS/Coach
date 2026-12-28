@@ -440,7 +440,7 @@ impl Legs {
 /// nothing is known.
 pub const USUAL_SPEED: f64 = 10.0;
 /// Faster than this no wheel is taken to turn, in m/s.
-const FASTEST: f64 = 25.0;
+pub(crate) const FASTEST: f64 = 25.0;
 /// In such steps it is reckoned on, in seconds.
 const STEP: f64 = 0.1;
 /// A reading is of now as long as the next one is not overdue. After that a wheel is reckoned on

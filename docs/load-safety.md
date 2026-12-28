@@ -84,9 +84,21 @@ much more of every order, until the power meter has found it out.
   while it went from `v` to `w` turns no more than `2 E / (w² − v²)` kg. That is a bound and needs
   neither the brake nor the real gear nor the road that was told. The least of them counts.
   - **It is used for one thing: how fast the wheel can be until the next order.** The more that may
-    be, the less an order asks for at the speed of the wheel and above it. So **an order is not larger there than it would have been without the weight, in the very same state**, whatever the wheel weighs and whatever the legs do next, **with one exception: after a shift to an easier gear, or wherever the road has less wind than he has already while its slope grows.** There an order was more than 5 W larger in 107 of 320,000 random rides, 69 W at most, and never more than some 60 W over what he had (`an_easier_gear_asks_for_no_more_than_with_nothing_known_of_the_wheel`, ignored) (`no_weight_makes_an_order_larger`,
+    be, the less an order asks for at the speed of the wheel and above it. So **an
+    order is not larger there than it would have been without the weight, in the very same
+    state**, whatever the wheel weighs and whatever the legs do next. Where the road has less
+    wind than he has already (an easier gear, a shelter) that did not follow by itself: the more
+    wind goes, the more slope there is room for where the wheel is taken to be fastest, and that
+    slope is there at the speed of now as well. So since 28.12 the order is also worked out with
+    nothing known of the weight, and held to that one at the speed of the wheel and at 25 m/s;
+    what is no more at two speeds is no more in between, for both are straight lines over the
+    square of the speed. This only takes slope from an order. In 320,000 random rides an order
+    was more than 5 W larger, beyond the steps, in 107 before (69 W at most) and is in none now
+    (4 W at most). Not yet looked at independently. (`no_weight_makes_an_order_larger`,
+    `an_easier_gear_asks_for_no_more_than_with_nothing_known_of_the_wheel`,
+    `whatever_he_has_and_is_to_have_a_faster_wheel_never_makes_an_order_larger`,
     `no_order_of_a_stop_asks_for_more_than_it_did`; to within the steps in which slope and wind are
-    told). As long as the usual 62 kg can be true every order is the one of before: before anything is
+    told, together 9 W at 10 m/s and 19 at 14). As long as the usual 62 kg can be true every order is the one of before: before anything is
     learned, on a trainer that tells no speed, and on one that says the same speed whatever it does.
     Two limits of that. A wheel that is *slower* than was thought can be left more than it would have
     been, for the order has more slope and less wind: up to 164 W more seen, mostly where both take load off, and never more than the 60 W over what he had that may come at once. And a whole ride goes another way, so that it can meet a larger order

@@ -3,6 +3,7 @@
 use super::*;
 use crate::flywheel::Flywheel;
 
+mod easier;
 mod review;
 mod stops;
 

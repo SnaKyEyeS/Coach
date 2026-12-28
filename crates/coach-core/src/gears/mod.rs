@@ -44,7 +44,7 @@ use crate::codec::ftms::SimulationParameters;
 use crate::flywheel::Flywheel;
 use crate::model::Gearing;
 use crate::physics::{RidingParameters, VirtualBike};
-use crate::rise::{A_SECOND, AT_ONCE, Legs, Rise, SLOW, Wheel, as_force};
+use crate::rise::{A_SECOND, AT_ONCE, FASTEST, Legs, Rise, SLOW, Wheel, as_force};
 use crate::road_load::RoadLoad;
 use crate::trainer::TrainerFigures;
 use crate::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
@@ -543,30 +543,52 @@ impl VirtualGears {
             most(span.slowest, grows.by_force)
         });
         self.trim.is_frozen |= slowest < wanted.max(0.0) * 0.98;
-        let bounds = Bounds {
-            slowest,
-            fastest: most(span.fastest, grows.by_wind),
-            // No less wind than there was: made of slope, what he has would be more than he had as soon as
-            // the wheel is slower. And a light load is told without any more of it, for it is to be light
-            // also if the wheel turns out to be faster than was thought.
-            least_wind: self.asked.wind_resistance.min(whole.wind_resistance),
-            has_more_wind: !grows.is_light,
-            steepest: self.config.max_grade.0.into(),
-        };
-        let mut road = span.shape(whole, bounds, mass);
-        // The wind that he has already may be too much; in between it is a little more; and with less wind
-        // than before, in a shelter or an easier gear, the most is where what he had began.
+        // With less wind than before, in a shelter or an easier gear, the most is where what he had began.
         let (slope, wind) = parts(&had.asked, mass);
         let begins = (-slope.min(0.0) / wind.max(1e-3)).sqrt();
-        let begins = begins.min(span.fastest).max(span.slowest);
-        for speed in [span.fastest, span.runs, begins] {
-            let most = most(speed, grows.by_wind);
-            // The same road can come out a step apart.
-            if force(&road, speed, mass) > most + a_step(mass) {
-                road = told(&road, speed, most, bounds.steepest, mass);
+        let begins = |span: Span| begins.min(span.fastest).max(span.slowest);
+        let steepest = self.config.max_grade.0.into();
+        let within = |span: Span| {
+            let bounds = Bounds {
+                slowest,
+                fastest: most(span.fastest, grows.by_wind),
+                // No less wind than there was: made of slope, what he has would be more than he had as soon as
+                // the wheel is slower. And a light load is told without any more of it, for it is to be light
+                // also if the wheel turns out to be faster than was thought.
+                least_wind: self.asked.wind_resistance.min(whole.wind_resistance),
+                has_more_wind: !grows.is_light,
+                steepest,
+            };
+            let mut road = span.shape(whole, bounds, mass);
+            // The wind that he has already may be too much; and in between it is a little more.
+            for speed in [span.fastest, span.runs, begins(span)] {
+                let most = most(speed, grows.by_wind);
+                // The same road can come out a step apart.
+                if force(&road, speed, mass) > most + a_step(mass) {
+                    road = told(&road, speed, most, steepest, mass);
+                }
+            }
+            road
+        };
+        let mut road = within(span);
+        if span.fastest > span.arrives {
+            // A wheel that may be faster gets less wind, but where he has more than enough of it already there is
+            // room for more slope, and that he would have at the speed of now. So what is known of its weight only
+            // takes from the order that there would be without: what is no more at two speeds is no more in between.
+            let unknown = within(Span {
+                fastest: span.arrives,
+                ..span
+            });
+            for speed in [span.runs, FASTEST] {
+                let most = balance(&unknown, speed, mass);
+                // Nor for a step of the wind, which is told in hundredths.
+                let steps = a_step(mass) + 0.005 * speed.powi(2);
+                if balance(&road, speed, mass) > most + steps {
+                    road = told(&road, speed, most, steepest, mass);
+                }
             }
         }
-        let risen = [span.slowest, begins, span.runs, span.fastest]
+        let risen = [span.slowest, begins(span), span.runs, span.fastest]
             .map(|speed| (force(&road, speed, mass) - had.force(speed)) * speed.max(SLOW));
         self.rise.spend(risen.into_iter().fold(0.0, f64::max));
         self.asked = road;
@@ -607,15 +629,17 @@ impl VirtualGears {
             let turns = self.legs.may_turn(Rpm(START_CADENCE as f32), now);
             by_energy.max(self.wheel_speed(turns) - runs)
         });
-        let gains = gains.max(changes);
         let by_legs = self.development.unsure();
-        let soon = (runs + gains).max(self.wheel_speed(usual));
-        let fastest = if by_wheel.is_some() {
-            runs * SURELY + gains
-        } else if self.wheel.knows().is_some() {
-            soon * by_legs
-        } else {
-            soon * by_legs.max(HARDLY)
+        let after = |gains: f64| {
+            let soon = (runs + gains).max(self.wheel_speed(usual));
+            let fastest = if by_wheel.is_some() {
+                runs * SURELY + gains
+            } else if self.wheel.knows().is_some() {
+                soon * by_legs
+            } else {
+                soon * by_legs.max(HARDLY)
+            };
+            fastest.max(self.wheel.knows().unwrap_or(0.0))
         };
         // Beside a cadence also one that is not believed: it may be that of an easier gear than is thought.
         // But no legs turn a wheel that stands.
@@ -626,7 +650,8 @@ impl VirtualGears {
             slowest,
             slower: (slowest / SURELY + changes.min(0.0)).max(0.0),
             runs,
-            fastest: fastest.max(self.wheel.knows().unwrap_or(0.0)),
+            arrives: after(changes.max(0.0)),
+            fastest: after(gains.max(changes)),
         }
     }
 
