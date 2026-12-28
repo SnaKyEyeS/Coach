@@ -9,7 +9,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use coach_core::model::{
-    Id, Plan, PlanSession, PlannedSession, Proposal, Record, SessionStatus, Standing, date_of,
+    Change, Draft, Id, Plan, PlanSession, PlannedSession, Proposal, Record, SessionStatus, Source,
+    Standing, date_of,
 };
 use coach_store::{DataDir, Store};
 use jiff::Timestamp;
@@ -396,22 +397,35 @@ fn phases_that_share_the_last_week_do_not_make_the_plan_longer() {
 }
 
 /// The coach's proposal to remove a plan, as version 9 kept it: with the revision the plan
-/// had. Nothing has changed since, so his yes counts after the migration too.
+/// had. A removal is now made for the plan with all it holds, so this one is refused, says
+/// why, and can be proposed anew: the app is in beta, and no effort goes into upgrade paths.
 #[test]
-fn a_removal_that_waited_through_the_migration_can_be_accepted() {
+fn a_removal_that_waited_through_the_migration_is_refused_and_proposed_anew() {
     let root = version_9();
     let waiting = json!({"status": "pending", "draft": {"reason": "r", "changes": [
         {"remove_plan": {"id": uuid("beside"), "revision": 4}}
     ]}});
     put(&raw(root.path()), "proposal", "removal", None, &waiting);
     let store = open(root.path()).unwrap();
-    store.write(|w| w.accept(id("removal"), "")).unwrap();
-    assert!(
-        store
-            .read(|r| r.find(id::<Plan>("beside")))
-            .unwrap()
-            .is_none()
+    let plan = id::<Plan>("beside");
+    let refused = store.write(|w| w.accept(id("removal"), "")).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "the plan or its calendar has changed since this was proposed: it has to be proposed anew"
     );
+    let anew = Draft {
+        changes: vec![Change::RemovePlan {
+            id: plan,
+            revision: None,
+        }],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = store.write(|w| w.propose(Source::Coach, anew)).unwrap();
+    store.write(|w| w.accept(made.id, "")).unwrap();
+    assert!(store.read(|r| r.find(plan)).unwrap().is_none());
 }
 
 /// Four hundred plans whose phases follow one another by days, as version 9 let them, of any

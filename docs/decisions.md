@@ -680,8 +680,8 @@ Append here: date, author, decision, why.
     coach's change that would be applied without asking. Each change is tried out and taken back to
     see what it does to the entry, so none is judged by its kind.
   - A ride makes a pending stop or rewrite stale: it is proposed anew.
-  - A proposal to remove a plan that was waiting before migration 10 is refused, and is to be
-    proposed anew.
+  - A proposal to remove a plan that was waiting before migration 10 is refused as stale, with a
+    plain sentence, and is to be proposed anew (beta: no effort goes into upgrade paths).
   - A removal or rewriting is also stale once one of the plan's workouts, which it would delete,
     was changed, added or deleted. A stop leaves the workouts and does not look at them.
   - Phases are ranges that do not overlap, so a phase wholly inside another loses the outer one its
