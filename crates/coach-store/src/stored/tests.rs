@@ -7,9 +7,10 @@ use std::sync::{Arc, Mutex};
 use coach_core::model::settings::{self, SettingValue};
 use coach_core::model::{
     Bike, Conversation, CourseInfo, Device, LastRace, LibraryWorkout, LogEntry, Message, Plan,
-    PlannedSession, PlannedTest, ProfileEntry, Proposal, Ride, SyncState,
+    PlanSession, PlannedSession, PlannedTest, ProfileEntry, Proposal, Ride, SyncState,
 };
 use coach_core::problem::Validate as _;
+use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan as _};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -21,6 +22,7 @@ use crate::{DataDir, Entity, Error, Reader, Store};
 const NEXT: Migration = Migration {
     name: "next",
     sql: "UPDATE plan SET data = json_set(data, '$.name', 'Migrated')",
+    step: None,
 };
 
 /// What this version knows, and one more.
@@ -43,7 +45,7 @@ fn directory_of(version: usize) -> tempfile::TempDir {
 }
 
 fn open_at(root: &Path, now: Timestamp) -> Store {
-    Store::open_with_clock(DataDir::at(root), Arc::new(move || now)).unwrap()
+    Store::open_in(DataDir::at(root), Arc::new(move || now), TimeZone::UTC).unwrap()
 }
 
 fn open(root: &Path) -> Store {
@@ -85,6 +87,15 @@ fn rows(database: &Path) -> BTreeMap<String, String> {
     rows
 }
 
+/// The rows of the tables that no migration since the fixtures has rewritten: version 10
+/// rewrites plans and what stands for them, which the tests in `plans_migration` see to.
+fn kept(mut rows: BTreeMap<String, String>) -> BTreeMap<String, String> {
+    const REWRITTEN: [&str; 4] = ["plan ", "planned_session ", "plan_session ", "proposal "];
+    rows.retain(|row, _| !REWRITTEN.iter().any(|table| row.starts_with(table)));
+    assert!(rows.len() > 20);
+    rows
+}
+
 /// How many rows of each table can be read, by table.
 fn readable(store: &Store) -> BTreeMap<&'static str, u32> {
     fn count<T: Entity>(reader: &Reader<'_>, counts: &mut BTreeMap<&'static str, u32>) {
@@ -97,6 +108,7 @@ fn readable(store: &Store) -> BTreeMap<&'static str, u32> {
         count::<Device>(reader, &mut counts);
         count::<LibraryWorkout>(reader, &mut counts);
         count::<Plan>(reader, &mut counts);
+        count::<PlanSession>(reader, &mut counts);
         count::<PlannedSession>(reader, &mut counts);
         count::<Ride>(reader, &mut counts);
         count::<CourseInfo>(reader, &mut counts);
@@ -205,7 +217,7 @@ fn from_version_2_a_waiting_proposal_can_give_way_in_part() {
     });
     let before = rows(&database);
     let store = open(root.path());
-    assert_eq!(rows(&database), before);
+    assert_eq!(kept(rows(&database)), kept(before.clone()));
 
     let copies = fs::read_dir(store.data_dir().backups()).unwrap();
     let mut copies = copies.map(|entry| entry.unwrap().path());
@@ -238,7 +250,7 @@ fn from_version_3_everything_is_there_and_a_race_can_be_kept() {
     let database = root.path().join("coach.db");
     let before = rows(&database);
     let store = open(root.path());
-    assert_eq!(rows(&database), before);
+    assert_eq!(kept(rows(&database)), kept(before.clone()));
     let name = copies(root.path())
         .into_iter()
         .find(|name| name.contains("-before-version-"));
@@ -265,7 +277,7 @@ fn from_version_3_everything_is_there_and_a_race_can_be_kept() {
     assert_eq!(last(&open(root.path())), Some(other));
     let mut after = rows(&database);
     after.retain(|row, _| !row.starts_with("last_race"));
-    assert_eq!(after, before);
+    assert_eq!(kept(after), kept(before));
 }
 
 /// What the owner has now: a data directory of version 4. Its rides were no races, and are as
@@ -276,7 +288,7 @@ fn from_version_4_the_rides_are_what_they_were() {
     let database = root.path().join("coach.db");
     let before = rows(&database);
     let store = open(root.path());
-    assert_eq!(rows(&database), before);
+    assert_eq!(kept(rows(&database)), kept(before));
     let copy = copies(root.path());
     assert!(copy.iter().any(|name| name.contains("-before-version-")));
     let (rides, race) = store
@@ -346,7 +358,8 @@ fn released_migrations_are_what_they_were() {
     };
     for version in 1..=MIGRATIONS.len() {
         let mut connection = Connection::open_in_memory().unwrap();
-        migrate(&mut connection, &MIGRATIONS[..version], samples::now()).unwrap();
+        let now = samples::now().to_zoned(TimeZone::UTC);
+        migrate(&mut connection, &MIGRATIONS[..version], &now).unwrap();
         let then = Connection::open(fixture(version)).unwrap();
         assert_eq!(schema(&connection), schema(&then), "version {version}");
     }
@@ -624,7 +637,7 @@ fn a_copy_that_cannot_be_made_is_told_and_no_migration_goes_without() {
     let known = and_next();
     let next = || {
         let clock = Arc::new(samples::now);
-        Store::open_with_migrations(DataDir::at(path), clock, &known)
+        Store::open_with_migrations(DataDir::at(path), clock, TimeZone::UTC, &known)
     };
     assert!(matches!(next(), Err(Error::Io { .. })));
     assert_eq!(rows(&path.join("coach.db")), before);
@@ -652,7 +665,8 @@ fn the_data_of_a_newer_app_is_left_alone() {
     let path = root.path();
     let clock = Arc::new(samples::now);
     let next = and_next();
-    drop(Store::open_with_migrations(DataDir::at(path), clock, &next).unwrap());
+    let opened = Store::open_with_migrations(DataDir::at(path), clock, TimeZone::UTC, &next);
+    drop(opened.unwrap());
     let files = || (copies(path), rows(&path.join("coach.db")));
     let before = files();
     let refused = Store::open(DataDir::at(path)).unwrap_err();

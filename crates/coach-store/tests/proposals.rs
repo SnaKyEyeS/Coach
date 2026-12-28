@@ -9,7 +9,7 @@ use std::time::Duration;
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{
     Change, Draft, EntityLink, LibraryWorkout, Plan, PlannedSession, PlannedWorkout, ProfileEntry,
-    ProfileValue, Proposal, ProposalStatus, Record, SessionStatus, SettingChange, Source,
+    ProfileValue, Proposal, ProposalStatus, Record, SessionStatus, SettingChange, Source, Standing,
 };
 use coach_core::units::Watts;
 use coach_store::{Error, Store};
@@ -279,24 +279,31 @@ fn a_whole_plan_can_be_proposed_and_removed() {
             })
             .unwrap()
     };
-    let created = accept(Change::CreatePlan(example_plan()))
-        .data
-        .decision
-        .unwrap()
-        .created;
+    let created = accept(Change::CreatePlan {
+        plan: example_plan(),
+        follow: None,
+    })
+    .data
+    .decision
+    .unwrap()
+    .created;
     let [EntityLink::Plan(id)] = created[..] else {
         panic!("{created:?}");
     };
-    let sessions = store.read(|r| r.sessions_of(id)).unwrap();
+    let sessions = store.read(|r| r.plan_sessions_of(id)).unwrap();
     assert_eq!(sessions.len(), example_plan().sessions.len());
+    // It was not to be followed.
+    assert!(store.read(|r| r.sessions_of(id)).unwrap().is_empty());
     assert!(
         sessions
             .iter()
             .all(|session| session.source == Source::Coach)
     );
 
+    // A replacement does not say whether the plan is followed, whatever it holds.
     let plan = Plan {
         name: "Renamed".to_owned(),
+        standing: Standing::Stopped { after_week: 2 },
         ..store.read(|r| r.get(id)).unwrap().data
     };
     accept(Change::ReplacePlan {
@@ -304,7 +311,11 @@ fn a_whole_plan_can_be_proposed_and_removed() {
         revision: None,
         plan,
     });
-    assert_eq!(store.read(|r| r.get(id)).unwrap().data.name, "Renamed");
+    let renamed = store.read(|r| r.get(id)).unwrap().data;
+    assert_eq!(
+        (renamed.name.as_str(), renamed.standing),
+        ("Renamed", Standing::NotFollowed)
+    );
     accept(Change::RemovePlan { id, revision: None });
     assert!(
         store

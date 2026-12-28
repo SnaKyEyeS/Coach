@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use rusqlite::{Connection, ErrorCode, TransactionBehavior};
 
 use crate::backup::Backups;
@@ -36,6 +37,8 @@ pub struct Store {
 struct Shared {
     dir: DataDir,
     clock: Clock,
+    /// Where the rider is: which day a moment is.
+    zone: TimeZone,
     database: Mutex<Database>,
     listeners: Mutex<Vec<Listener>>,
     set_aside: Mutex<AllSetAside>,
@@ -86,12 +89,22 @@ impl Store {
     /// # Errors
     /// As [`open`](Self::open).
     pub fn open_with_clock(dir: DataDir, clock: Clock) -> Result<Self, Error> {
-        Self::open_with_migrations(dir, clock, MIGRATIONS)
+        Self::open_in(dir, clock, TimeZone::system())
+    }
+
+    /// As [`open_with_clock`](Self::open_with_clock), for a rider in this time zone: it
+    /// says which day "today" is.
+    ///
+    /// # Errors
+    /// As [`open`](Self::open).
+    pub fn open_in(dir: DataDir, clock: Clock, zone: TimeZone) -> Result<Self, Error> {
+        Self::open_with_migrations(dir, clock, zone, MIGRATIONS)
     }
 
     pub(crate) fn open_with_migrations(
         dir: DataDir,
         clock: Clock,
+        zone: TimeZone,
         migrations: &[Migration],
     ) -> Result<Self, Error> {
         fs::create_dir_all(dir.root()).map_err(Error::io(dir.root()))?;
@@ -110,7 +123,7 @@ impl Store {
         if (1..known).contains(&found) {
             backups.before_migration(&connection, clock(), known)?;
         }
-        migrate(&mut connection, migrations, clock())?;
+        migrate(&mut connection, migrations, &clock().to_zoned(zone.clone()))?;
         // A database that was only just made has nothing in it.
         let copied = if found > 0 {
             backups.of_the_day(&connection, clock())
@@ -126,6 +139,7 @@ impl Store {
             shared: Arc::new(Shared {
                 dir,
                 clock,
+                zone,
                 database: Mutex::new(database),
                 listeners: Mutex::default(),
                 set_aside: Mutex::default(),
@@ -224,7 +238,8 @@ impl Store {
         let transaction = database
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let mut writer = Writer::new(&transaction, now);
+        let today = now.to_zoned(self.shared.zone.clone()).date();
+        let mut writer = Writer::new(&transaction, now, today);
         let result = change(&mut writer);
         let set_aside = writer.take_set_aside();
         let result = match result {

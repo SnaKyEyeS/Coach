@@ -5,8 +5,8 @@
 mod common;
 
 use coach_core::model::{
-    Document, LibraryWorkout, Plan, PlanFile, PlanSession, PlanWorkout, PlannedSession,
-    PlannedTest, SessionStatus, Source, WorkoutRef,
+    Document, FileSession, Plan, PlanDay, PlanFile, PlanWorkout, PlannedSession, PlannedTest,
+    Source, WorkoutRef,
 };
 use coach_core::workout::{CadenceTarget, Step, Target, Workout};
 use coach_store::{Error, files};
@@ -26,6 +26,17 @@ fn the_example_plan_goes_in_and_comes_out_the_same() {
         .unwrap();
     assert_eq!(imported.workouts, file.workouts.len());
     assert_eq!(imported.sessions, file.sessions.len());
+    // Importing follows nothing.
+    assert!(
+        store
+            .read(|r| r.all::<PlannedSession>())
+            .unwrap()
+            .is_empty()
+    );
+    let first = date(2026, 12, 7);
+    store
+        .write(|w| w.follow_from(imported.plan, first, 1, first))
+        .unwrap();
 
     let christmas = store
         .read(|r| r.sessions_between(date(2026, 12, 21), date(2026, 12, 27)))
@@ -80,7 +91,7 @@ fn a_session_that_differs_from_the_library_is_exported_in_full() {
     let session = exported
         .sessions
         .iter()
-        .find(|s| s.date == date(2026, 12, 22))
+        .find(|s| (s.week, s.day) == (3, PlanDay::Tuesday))
         .unwrap();
     assert!(
         matches!(&session.workout, Some(WorkoutRef::Inline(w)) if w.name == "Sweet spot 3 × 10")
@@ -101,40 +112,6 @@ fn a_plan_that_is_wrong_leaves_nothing_behind() {
         "plan is not valid: sessions[40].workout: \"NOPE\" is not the code of a workout of this plan"
     );
     assert!(bench.store.read(|r| r.all::<Plan>()).unwrap().is_empty());
-}
-
-#[test]
-fn deleting_a_plan_leaves_what_was_done() {
-    let bench = Bench::new();
-    let store = &bench.store;
-    let (other, plan) = store
-        .write(|w| {
-            let other = w.import_plan(Source::Import, &example_plan())?.plan;
-            Ok((other, w.import_plan(Source::Import, &example_plan())?.plan))
-        })
-        .unwrap();
-    let first = store.read(|r| r.sessions_of(plan)).unwrap().remove(0);
-    store
-        .write(|w| {
-            w.edit(first.id, |session| session.status = SessionStatus::Done)?;
-            w.delete(plan)
-        })
-        .unwrap();
-    let done = store.read(|r| r.get(first.id)).unwrap();
-    assert_eq!(
-        (done.data.plan, done.data.status),
-        (None, SessionStatus::Done)
-    );
-    let count = example_plan().sessions.len();
-    let (sessions, workouts) = store
-        .read(|r| Ok((r.all::<PlannedSession>()?, r.all::<LibraryWorkout>()?)))
-        .unwrap();
-    assert_eq!(sessions.len(), count + 1);
-    assert!(
-        workouts
-            .iter()
-            .all(|workout| workout.data.plan == Some(other))
-    );
 }
 
 #[test]
@@ -186,18 +163,19 @@ proptest! {
     #[test]
     fn any_plan_goes_in_and_comes_out_the_same(
         workouts in proptest::collection::vec(some_workout(), 1..4),
-        sessions in proptest::collection::vec((0_i32..60, 0_usize..5, ".{0,20}"), 0..15),
+        sessions in proptest::collection::vec(
+            (1_u16..9, 0_usize..7, 0_usize..5, ".{0,20}"), 0..15),
     ) {
         // The same workout under two codes comes back under the first.
         prop_assume!((1..workouts.len()).all(|i| !workouts[..i].contains(&workouts[i])));
-        let first = date(2027, 1, 4);
-        let mut sessions: Vec<PlanSession> = sessions
+        let mut sessions: Vec<FileSession> = sessions
             .into_iter()
-            .map(|(day, which, notes)| {
+            .map(|(week, day, which, notes)| {
                 let workout = workouts.get(which).map(|_| WorkoutRef::Code(format!("W{which}")));
                 let test = (which == 4 && workout.is_none()).then_some(PlannedTest::Ftp);
-                PlanSession {
-                    date: first.saturating_add(jiff::Span::new().days(day)),
+                FileSession {
+                    week,
+                    day: PlanDay::ALL[day],
                     title: (workout.is_none() && test.is_none()).then(|| "Ride".to_owned()),
                     duration_s: None,
                     workout,
@@ -206,10 +184,11 @@ proptest! {
                 }
             })
             .collect();
-        // The calendar is by day.
-        sessions.sort_by_key(|session| session.date);
+        // A plan is by week and day.
+        sessions.sort_by_key(|session| (session.week, session.day));
         let file = PlanFile {
             name: "Plan".to_owned(),
+            weeks: 8,
             workouts: workouts
                 .into_iter()
                 .enumerate()

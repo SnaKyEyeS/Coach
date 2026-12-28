@@ -7,10 +7,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
-use coach_core::model::{LibraryWorkout, PlanFile};
+use coach_core::model::{FileSession, LibraryWorkout, PlanDay, PlanFile};
 use coach_core::workout::{Step, Target, Workout};
 use coach_store::{DataDir, Store};
 use jiff::Timestamp;
+use jiff::tz::TimeZone;
 
 /// The plan kept as an example, a whole one with everything in it.
 pub const EXAMPLE_PLAN: &str = concat!(
@@ -60,7 +61,7 @@ fn open(dir: &DataDir, clock: &Arc<AtomicI64>) -> Store {
     let clock = Arc::clone(clock);
     let clock =
         Arc::new(move || Timestamp::from_millisecond(clock.load(Ordering::Relaxed)).unwrap());
-    Store::open_with_clock(dir.clone(), clock).unwrap()
+    Store::open_in(dir.clone(), clock, TimeZone::UTC).unwrap()
 }
 
 pub fn workout(name: &str) -> Workout {
@@ -72,6 +73,27 @@ pub fn library(code: &str, name: &str) -> LibraryWorkout {
         code: Some(code.to_owned()),
         plan: None,
         workout: workout(name),
+    }
+}
+
+/// A plan of these sessions: week, day and title, an hour each.
+pub fn plan_file(name: &str, sessions: &[(u16, PlanDay, &str)]) -> PlanFile {
+    PlanFile {
+        name: name.to_owned(),
+        weeks: sessions.iter().map(|(week, ..)| *week).max().unwrap_or(1),
+        sessions: sessions
+            .iter()
+            .map(|(week, day, title)| FileSession {
+                week: *week,
+                day: *day,
+                title: Some((*title).to_owned()),
+                workout: None,
+                test: None,
+                duration_s: Some(3600),
+                notes: String::new(),
+            })
+            .collect(),
+        ..PlanFile::default()
     }
 }
 

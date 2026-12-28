@@ -1,0 +1,560 @@
+//! What following, stopping and changing a plan do to the calendar.
+//!
+//! The clock stands on Thursday 24 December 2026, so the week began on the 21st.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use std::time::Duration;
+
+use coach_core::model::{
+    Change, Draft, Follow, Id, LibraryWorkout, Plan, PlanDay, PlanSession, PlannedSession,
+    PlannedWorkout, Record, SessionStatus, Source, Standing, WorkoutOrigin,
+};
+use coach_store::{Error, Store};
+use common::{Bench, library, plan_file, workout};
+use jiff::civil::{Date, date};
+
+use PlanDay::{Friday, Monday, Saturday, Sunday, Thursday, Tuesday, Wednesday};
+
+/// The Monday of this week.
+const THIS_WEEK: Date = date(2026, 12, 21);
+
+/// A plan of three weeks: Tuesday and Saturday of each, named after week and day.
+fn three_weeks(store: &Store, name: &str) -> Id<Plan> {
+    let mut sessions = Vec::new();
+    for week in 1..=3 {
+        sessions.push((
+            week,
+            Tuesday,
+            ["tue 1", "tue 2", "tue 3"][usize::from(week) - 1],
+        ));
+        sessions.push((
+            week,
+            Saturday,
+            ["sat 1", "sat 2", "sat 3"][usize::from(week) - 1],
+        ));
+    }
+    import(store, name, &sessions)
+}
+
+fn import(store: &Store, name: &str, sessions: &[(u16, PlanDay, &str)]) -> Id<Plan> {
+    let file = plan_file(name, sessions);
+    let imported = store.write(|w| w.import_plan(Source::Import, &file));
+    imported.unwrap().plan
+}
+
+/// The entries of the calendar, by day: day of December or January, title and status.
+fn calendar(store: &Store) -> Vec<(i8, String, SessionStatus)> {
+    let mut rows = store.read(|r| r.all::<PlannedSession>()).unwrap();
+    rows.sort_by_key(|row| (row.data.date, row.data.title.clone()));
+    rows.into_iter()
+        .map(|row| (row.data.date.day(), row.data.title, row.data.status))
+        .collect()
+}
+
+fn titles(store: &Store) -> Vec<(i8, String)> {
+    let rows = calendar(store);
+    rows.into_iter()
+        .map(|(day, title, _)| (day, title))
+        .collect()
+}
+
+fn expected(entries: &[(i8, &str)]) -> Vec<(i8, String)> {
+    let owned = entries
+        .iter()
+        .map(|(day, title)| (*day, (*title).to_owned()));
+    owned.collect()
+}
+
+fn row(store: &Store, title: &str) -> Record<PlannedSession> {
+    let rows = store.read(|r| r.all::<PlannedSession>()).unwrap();
+    let mut found = rows.into_iter().filter(|row| row.data.title == title);
+    let first = found.next().unwrap_or_else(|| panic!("no {title}"));
+    assert!(found.next().is_none(), "two {title}");
+    first
+}
+
+fn slot(store: &Store, plan: Id<Plan>, title: &str) -> Record<PlanSession> {
+    let slots = store.read(|r| r.plan_sessions_of(plan)).unwrap();
+    slots.into_iter().find(|s| s.data.title == title).unwrap()
+}
+
+fn standing(store: &Store, plan: Id<Plan>) -> Standing {
+    store.read(|r| r.get(plan)).unwrap().data.standing
+}
+
+fn follow(store: &Store, plan: Id<Plan>, starts: Date, from_week: u16) {
+    store.write(|w| w.follow(plan, starts, from_week)).unwrap();
+}
+
+fn stop(store: &Store, plan: Id<Plan>) -> Standing {
+    store.write(|w| w.stop(plan)).unwrap().data.standing
+}
+
+/// Marks an entry done, as a ride would.
+fn done(store: &Store, title: &str) {
+    let id = row(store, title).id;
+    store
+        .write(|w| w.edit(id, |session| session.status = SessionStatus::Done))
+        .unwrap();
+}
+
+/// Changes a session of a plan.
+fn change(store: &Store, plan: Id<Plan>, title: &str, change: impl FnOnce(&mut PlanSession)) {
+    let record = slot(store, plan, title);
+    let mut session = record.data;
+    change(&mut session);
+    store
+        .write(|w| w.change_plan_session(record.id, session, Some(record.revision)))
+        .unwrap();
+}
+
+#[test]
+fn an_imported_plan_is_not_on_the_calendar_until_it_is_followed() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = three_weeks(store, "P");
+    assert_eq!(standing(store, plan), Standing::NotFollowed);
+    assert!(calendar(store).is_empty());
+
+    follow(store, plan, date(2026, 12, 28), 1);
+    assert_eq!(
+        standing(store, plan),
+        Standing::Followed {
+            starts: date(2026, 12, 28),
+            from_week: 1
+        }
+    );
+    assert_eq!(
+        titles(store),
+        expected(&[
+            (29, "tue 1"),
+            (2, "sat 1"),
+            (5, "tue 2"),
+            (9, "sat 2"),
+            (12, "tue 3"),
+            (16, "sat 3")
+        ])
+        .into_iter()
+        .collect::<Vec<_>>()
+    );
+    // Each entry names its plan and its slot, and says what the slot does.
+    let entry = row(store, "tue 1");
+    assert_eq!(entry.data.plan, Some(plan));
+    assert_eq!(entry.data.slot, Some(slot(store, plan, "tue 1").id));
+    assert_eq!(entry.data.duration_s, Some(3600));
+    assert_eq!(entry.source, Source::Import);
+}
+
+#[test]
+fn days_before_today_get_no_entry() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = import(
+        store,
+        "P",
+        &[
+            (1, Tuesday, "tue"),
+            (1, Thursday, "thu"),
+            (1, Friday, "fri"),
+        ],
+    );
+    follow(store, plan, THIS_WEEK, 1);
+    assert_eq!(titles(store), expected(&[(24, "thu"), (25, "fri")]));
+}
+
+#[test]
+fn what_cannot_be_followed_or_stopped_is_told() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = three_weeks(store, "P");
+    let refused = |result: Result<Record<Plan>, Error>| result.unwrap_err().to_string();
+    let try_follow = |starts, week| store.write(|w| w.follow(plan, starts, week));
+    assert_eq!(
+        refused(try_follow(date(2026, 12, 22), 1)),
+        "plan is not valid: standing.starts: must be a Monday"
+    );
+    assert_eq!(
+        refused(try_follow(THIS_WEEK, 4)),
+        "plan is not valid: from_week: there is no week 4: the plan has 3"
+    );
+    assert_eq!(
+        refused(store.write(|w| w.stop(plan))),
+        "plan is not valid: standing: is not followed"
+    );
+    assert!(calendar(store).is_empty());
+    follow(store, plan, THIS_WEEK, 1);
+    assert_eq!(
+        refused(try_follow(THIS_WEEK, 1)),
+        "plan is not valid: standing: is followed already"
+    );
+}
+
+#[test]
+fn following_again_goes_on_from_where_it_stopped() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = three_weeks(store, "P");
+    let first = date(2026, 12, 7);
+    store
+        .write(|w| w.follow_from(plan, first, 1, first))
+        .unwrap();
+    done(store, "tue 1");
+    done(store, "sat 1");
+    done(store, "tue 2");
+    // Weeks 1 and 2 had sessions ridden; the missed "sat 2" goes, and week 3.
+    assert_eq!(stop(store, plan), Standing::Stopped { after_week: 2 });
+    assert_eq!(
+        titles(store),
+        expected(&[(8, "tue 1"), (12, "sat 1"), (15, "tue 2")])
+    );
+
+    // From week 3 in two weeks' time; stopped before anything of it is ridden, what
+    // was ridden last says where it stopped.
+    follow(store, plan, date(2027, 1, 4), 3);
+    assert_eq!(titles(store)[3..], expected(&[(5, "tue 3"), (9, "sat 3")]));
+    assert_eq!(stop(store, plan), Standing::Stopped { after_week: 2 });
+    assert_eq!(calendar(store).len(), 3);
+}
+
+#[test]
+fn stopped_without_a_ride_it_is_not_followed() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = three_weeks(store, "P");
+    follow(store, plan, date(2026, 12, 28), 1);
+    let id = row(store, "tue 1").id;
+    store
+        .write(|w| w.edit(id, |session| session.status = SessionStatus::Skipped))
+        .unwrap();
+    assert_eq!(stop(store, plan), Standing::NotFollowed);
+    // The skipped one goes too.
+    assert!(calendar(store).is_empty());
+}
+
+#[test]
+fn a_session_ridden_already_gets_no_second_entry() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = import(store, "P", &[(1, Friday, "fri"), (1, Sunday, "sun")]);
+    follow(store, plan, THIS_WEEK, 1);
+    done(store, "fri");
+    stop(store, plan);
+    follow(store, plan, THIS_WEEK, 1);
+    assert_eq!(titles(store), expected(&[(25, "fri"), (27, "sun")]));
+    assert_eq!(row(store, "fri").data.status, SessionStatus::Done);
+    // Ridden in a week before the new start: that was another time.
+    stop(store, plan);
+    follow(store, plan, date(2026, 12, 28), 1);
+    assert_eq!(
+        titles(store),
+        expected(&[(25, "fri"), (1, "fri"), (3, "sun")])
+    );
+}
+
+#[test]
+fn several_plans_are_followed_and_stopping_one_leaves_the_others() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let legs = import(store, "Legs", &[(1, Friday, "legs"), (2, Friday, "legs 2")]);
+    let back = import(store, "Back", &[(1, Friday, "back")]);
+    follow(store, legs, THIS_WEEK, 1);
+    follow(store, back, THIS_WEEK, 1);
+    // Both on Friday, and nothing taken off.
+    assert_eq!(
+        titles(store),
+        expected(&[(25, "back"), (25, "legs"), (1, "legs 2")])
+    );
+    assert!(matches!(standing(store, legs), Standing::Followed { .. }));
+    stop(store, legs);
+    assert_eq!(titles(store), expected(&[(25, "back")]));
+    assert!(matches!(standing(store, back), Standing::Followed { .. }));
+}
+
+#[test]
+fn a_changed_session_of_a_followed_plan_changes_its_entry_unless_it_is_done() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = import(store, "P", &[(1, Friday, "fri"), (1, Saturday, "sat")]);
+    follow(store, plan, THIS_WEEK, 1);
+    done(store, "sat");
+    change(store, plan, "fri", |s| s.title = "fri, better".to_owned());
+    change(store, plan, "sat", |s| {
+        s.title = "sat, better".to_owned();
+        s.day = Sunday;
+    });
+    assert_eq!(titles(store), expected(&[(25, "fri, better"), (26, "sat")]));
+}
+
+#[test]
+fn a_move_on_the_calendar_outlasts_a_change_of_workout() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = import(store, "P", &[(2, Monday, "mon")]);
+    follow(store, plan, THIS_WEEK, 1);
+    let id = row(store, "mon").id;
+    store
+        .write(|w| w.move_session(id, date(2026, 12, 30)))
+        .unwrap();
+    let hard = PlannedWorkout::from(workout("Hard"));
+    change(store, plan, "mon", |s| {
+        s.workout = Some(hard.clone());
+        s.duration_s = None;
+    });
+    let entry = row(store, "mon").data;
+    assert_eq!(
+        (entry.date, entry.moved_from, entry.workout),
+        (date(2026, 12, 30), Some(date(2026, 12, 28)), Some(hard))
+    );
+    // Another day in the plan: the entry goes where the plan says.
+    change(store, plan, "mon", |s| s.day = Tuesday);
+    let entry = row(store, "mon").data;
+    assert_eq!((entry.date, entry.moved_from), (date(2026, 12, 29), None));
+    assert_eq!(row(store, "mon").id, id);
+}
+
+#[test]
+fn an_entry_removed_from_the_calendar_comes_back_only_when_its_day_changes() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = import(store, "P", &[(1, Friday, "fri")]);
+    follow(store, plan, THIS_WEEK, 1);
+    let id = row(store, "fri").id;
+    store.write(|w| w.delete(id)).unwrap();
+    change(store, plan, "fri", |s| s.title = "fri, better".to_owned());
+    assert!(calendar(store).is_empty());
+    change(store, plan, "fri, better", |s| s.day = Saturday);
+    assert_eq!(titles(store), expected(&[(26, "fri, better")]));
+}
+
+#[test]
+fn a_session_moved_into_the_weeks_left_out_leaves_the_calendar() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = import(store, "P", &[(2, Friday, "fri"), (2, Saturday, "sat")]);
+    follow(store, plan, THIS_WEEK, 2);
+    change(store, plan, "fri", |s| s.week = 1);
+    assert_eq!(titles(store), expected(&[(26, "sat")]));
+    change(store, plan, "fri", |s| s.week = 2);
+    assert_eq!(titles(store), expected(&[(25, "fri"), (26, "sat")]));
+}
+
+#[test]
+fn a_session_added_or_removed_shows_on_the_calendar_of_a_followed_plan() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = import(store, "P", &[(1, Friday, "fri"), (2, Friday, "fri 2")]);
+    let add = |title: &str, day| {
+        let session = PlanSession {
+            day,
+            title: title.to_owned(),
+            ..slot(store, plan, "fri").data
+        };
+        store
+            .write(|w| w.add_plan_session(Source::User, session))
+            .unwrap();
+    };
+    // Not followed: the plan only.
+    add("sat", Saturday);
+    assert!(calendar(store).is_empty());
+    follow(store, plan, THIS_WEEK, 1);
+    add("sun", Sunday);
+    // A day that is past gets no entry.
+    add("tue", Tuesday);
+    assert_eq!(
+        titles(store),
+        expected(&[(25, "fri"), (26, "sat"), (27, "sun"), (1, "fri 2")])
+    );
+    done(store, "sat");
+    let remove = |title: &str| {
+        let id = slot(store, plan, title).id;
+        store.write(|w| w.remove_plan_session(id)).unwrap();
+    };
+    remove("fri");
+    remove("sat");
+    assert_eq!(
+        titles(store),
+        expected(&[(26, "sat"), (27, "sun"), (1, "fri 2")])
+    );
+    // What was done stays, of the plan and of no slot.
+    let sat = row(store, "sat").data;
+    assert_eq!((sat.plan, sat.slot), (Some(plan), None));
+}
+
+#[test]
+fn a_plan_is_renamed_without_touching_the_calendar_and_its_standing_is_not_written() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = three_weeks(store, "P");
+    follow(store, plan, THIS_WEEK, 1);
+    let before = store.read(|r| r.all::<PlannedSession>()).unwrap();
+    bench.wait(Duration::from_secs(1));
+    store
+        .write(|w| {
+            w.edit(plan, |p| {
+                p.name = "Renamed".to_owned();
+                p.notes = "Notes.".to_owned();
+            })
+        })
+        .unwrap();
+    assert_eq!(store.read(|r| r.all::<PlannedSession>()).unwrap(), before);
+
+    let written = store.write(|w| w.edit(plan, |p| p.standing = Standing::NotFollowed));
+    assert_eq!(
+        written.unwrap_err().to_string(),
+        "plan is not valid: standing: is changed by following and stopping"
+    );
+    let new = Plan {
+        name: "New".to_owned(),
+        standing: Standing::Stopped { after_week: 1 },
+        ..Plan::default()
+    };
+    assert!(store.write(|w| w.insert(Source::User, new)).is_err());
+    // Nor is a slot written by hand.
+    let taken = row(store, "tue 2").data.slot;
+    let own = PlannedSession {
+        plan: Some(plan),
+        slot: taken,
+        ..PlannedSession::new(date(2026, 12, 30), "Own")
+    };
+    assert!(store.write(|w| w.insert(Source::User, own)).is_err());
+}
+
+#[test]
+fn a_plan_is_not_made_shorter_than_its_sessions() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = three_weeks(store, "P");
+    let shorter = store.write(|w| w.edit(plan, |p| p.weeks = 2));
+    assert_eq!(
+        shorter.unwrap_err().to_string(),
+        "plan is not valid: weeks: must reach week 3, which has a session"
+    );
+    let later = PlanSession {
+        week: 4,
+        ..slot(store, plan, "tue 1").data
+    };
+    let added = store.write(|w| w.add_plan_session(Source::User, later));
+    assert_eq!(
+        added.unwrap_err().to_string(),
+        "plan session is not valid: week: is after the plan's 3 weeks"
+    );
+    store.write(|w| w.edit(plan, |p| p.weeks = 4)).unwrap();
+}
+
+#[test]
+fn deleting_a_plan_leaves_what_was_done() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let other = three_weeks(store, "Other");
+    let plan = three_weeks(store, "P");
+    follow(store, other, date(2026, 12, 28), 1);
+    follow(store, plan, date(2027, 2, 1), 1);
+    let ridden = store.read(|r| r.sessions_of(plan)).unwrap().remove(0);
+    store
+        .write(|w| {
+            w.edit(ridden.id, |session| session.status = SessionStatus::Done)?;
+            w.delete(plan)
+        })
+        .unwrap();
+    let kept = store.read(|r| r.get(ridden.id)).unwrap().data;
+    assert_eq!(
+        (kept.plan, kept.slot, kept.status),
+        (None, None, SessionStatus::Done)
+    );
+    assert_eq!(calendar(store).len(), 7);
+    let slots = store.read(|r| r.all::<PlanSession>()).unwrap();
+    assert!(slots.iter().all(|slot| slot.data.plan == other));
+    assert_eq!(slots.len(), 6);
+}
+
+#[test]
+fn a_copy_of_a_plan_has_its_workouts_and_sessions_and_is_not_followed() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = three_weeks(store, "P");
+    let copy = store
+        .write(|w| {
+            let known = LibraryWorkout {
+                plan: Some(plan),
+                ..library("SS1", "Sweet spot")
+            };
+            let known = w.insert(Source::User, known)?;
+            let id = w.plan_sessions_of(plan)?[0].id;
+            let mut session = w.get(id)?.data;
+            session.duration_s = None;
+            session.workout = Some(PlannedWorkout::from(&known));
+            w.change_plan_session(id, session, None)?;
+            w.follow(plan, THIS_WEEK, 1)?;
+            w.duplicate_plan(Source::Coach, plan, None)
+        })
+        .unwrap();
+    assert_eq!(store.read(|r| r.get(copy)).unwrap().data.name, "P (copy)");
+    assert_eq!(standing(store, copy), Standing::NotFollowed);
+    assert!(store.read(|r| r.sessions_of(copy)).unwrap().is_empty());
+
+    let (mine, theirs, workouts) = store
+        .read(|r| {
+            Ok((
+                r.plan_sessions_of(plan)?,
+                r.plan_sessions_of(copy)?,
+                r.workouts_of(copy)?,
+            ))
+        })
+        .unwrap();
+    let shape = |slots: &[Record<PlanSession>]| {
+        slots
+            .iter()
+            .map(|s| (s.data.week, s.data.day, s.data.title.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shape(&mine), shape(&theirs));
+    let [workout] = &workouts[..] else {
+        panic!("{workouts:?}");
+    };
+    let origin = theirs[0].data.workout.as_ref().unwrap().origin;
+    assert_eq!(
+        origin,
+        Some(WorkoutOrigin {
+            id: workout.id,
+            revision: 1
+        })
+    );
+}
+
+/// As the coach proposes it: the plan and its following in one.
+#[test]
+fn a_proposed_plan_is_followed_as_it_says() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let mut file = plan_file("P", &[(1, Saturday, "one"), (2, Wednesday, "two")]);
+    file.goal = Some(coach_core::model::GoalEvent {
+        name: "Ride".to_owned(),
+        date: Some(date(2027, 1, 16)),
+        notes: String::new(),
+    });
+    let draft = |follow| Draft {
+        changes: vec![Change::CreatePlan {
+            plan: file.clone(),
+            follow: Some(follow),
+        }],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let on_goal = Follow {
+        ends_on_goal: true,
+        ..Follow::default()
+    };
+    store
+        .write(|w| {
+            let proposal = w.propose(Source::Coach, draft(on_goal))?;
+            assert!(w.all::<Plan>()?.is_empty(), "rehearsed only");
+            w.accept(proposal.id, "")
+        })
+        .unwrap();
+    assert_eq!(titles(store), expected(&[(9, "one"), (13, "two")]));
+}

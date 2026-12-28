@@ -10,6 +10,7 @@ use coach_core::model::{
 };
 use coach_core::problem::Report;
 use jiff::Timestamp;
+use jiff::civil::Date;
 use rusqlite::Connection;
 use uuid::Uuid;
 
@@ -24,6 +25,7 @@ use crate::{Area, Error, Reader};
 pub struct Writer<'a> {
     reader: Reader<'a>,
     now: Timestamp,
+    today: Date,
     touched: BTreeSet<Area>,
     /// How to take back what is written, while somebody wants to know.
     pub(crate) reversal: Option<Vec<Reversal>>,
@@ -38,10 +40,11 @@ impl<'a> Deref for Writer<'a> {
 }
 
 impl<'a> Writer<'a> {
-    pub(crate) fn new(connection: &'a Connection, now: Timestamp) -> Self {
+    pub(crate) fn new(connection: &'a Connection, now: Timestamp, today: Date) -> Self {
         Self {
             reader: Reader::for_writing(connection),
             now,
+            today,
             touched: BTreeSet::new(),
             reversal: None,
         }
@@ -53,6 +56,12 @@ impl<'a> Writer<'a> {
         self.now
     }
 
+    /// The day where the rider is, at the time of this transaction.
+    #[must_use]
+    pub fn today(&self) -> Date {
+        self.today
+    }
+
     pub(crate) fn touched(&self) -> &BTreeSet<Area> {
         &self.touched
     }
@@ -62,6 +71,7 @@ impl<'a> Writer<'a> {
     /// # Errors
     /// [`Error::Invalid`], [`Error::Duplicate`], or another [`Error`].
     pub fn insert<T: Editable>(&mut self, source: Source, data: T) -> Result<Record<T>, Error> {
+        allow(None, &data)?;
         self.create(source, data)
     }
 
@@ -77,6 +87,7 @@ impl<'a> Writer<'a> {
         data: T,
         seen: Option<u32>,
     ) -> Result<Record<T>, Error> {
+        allow(Some(&self.get(id)?.data), &data)?;
         self.replace(id, data, seen)
     }
 
@@ -91,11 +102,11 @@ impl<'a> Writer<'a> {
     ) -> Result<Record<T>, Error> {
         let mut data = self.get(id)?.data;
         change(&mut data);
-        self.replace(id, data, None)
+        self.update(id, data, None)
     }
 
     /// Deletes a record. What that means for others is told where each kind is
-    /// written about: [`Writer::import_plan`] for plans.
+    /// written about: `following.rs` for plans.
     ///
     /// # Errors
     /// [`Error::NotFound`], or another [`Error`].
@@ -239,6 +250,7 @@ impl<'a> Writer<'a> {
     fn check<T: Entity>(&self, id: Id<T>, data: &T, old: Option<&T>) -> Result<(), Error> {
         let mut report = Report::default();
         data.check(&mut report);
+        data.check_against(id, self, &mut report)?;
         // What was already named may have gone since: that is no fault of this
         // change.
         let known = old.map(T::links).unwrap_or_default();
@@ -370,6 +382,16 @@ impl<'a> Writer<'a> {
         }
         Ok(())
     }
+}
+
+/// Whether whoever uses the store may write `data` in place of `old`.
+fn allow<T: Editable>(old: Option<&T>, data: &T) -> Result<(), Error> {
+    let mut report = Report::default();
+    T::allows(old, data, &mut report);
+    report.finish().map_err(|problems| Error::Invalid {
+        what: T::NAME,
+        problems,
+    })
 }
 
 /// Whether a change that was made for revision `seen` still applies.

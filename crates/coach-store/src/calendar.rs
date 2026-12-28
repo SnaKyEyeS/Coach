@@ -1,8 +1,9 @@
-//! Plans and planned sessions.
+//! Plans in and out as files, and what happens to entries of the calendar. What a plan
+//! does to the calendar is in `following.rs`.
 
 use coach_core::model::{
-    Id, LibraryWorkout, Plan, PlanFile, PlanSession, PlanWorkout, PlannedSession, PlannedTest,
-    PlannedWorkout, Record, Ride, SessionStatus, Source, WorkoutRef,
+    FileSession, Id, LibraryWorkout, Plan, PlanFile, PlanSession, PlanWorkout, PlannedSession,
+    PlannedTest, PlannedWorkout, Record, Ride, SessionStatus, Source, WorkoutRef,
 };
 use coach_core::problem::Validate as _;
 use jiff::civil::Date;
@@ -37,13 +38,14 @@ impl Reader<'_> {
             })
             .collect();
         let sessions = self
-            .sessions_of(id)?
+            .plan_sessions_of(id)?
             .into_iter()
             .map(|record| export_session(record.data, &workouts))
             .collect();
         Ok(PlanFile {
             name: plan.name,
             goal: plan.goal,
+            weeks: plan.weeks,
             phases: plan.phases,
             notes: plan.notes,
             workouts,
@@ -53,10 +55,11 @@ impl Reader<'_> {
     }
 }
 
-fn export_session(session: PlannedSession, library: &[PlanWorkout]) -> PlanSession {
+fn export_session(session: PlanSession, library: &[PlanWorkout]) -> FileSession {
     let workout = session.workout.map(|planned| planned.workout);
-    PlanSession {
-        date: session.date,
+    FileSession {
+        week: session.week,
+        day: session.day,
         // Left out where it is what the reader would call it anyway.
         title: Some(session.title).filter(|title| {
             let name = workout.as_ref().map(|workout| &*workout.name);
@@ -78,11 +81,8 @@ fn export_session(session: PlannedSession, library: &[PlanWorkout]) -> PlanSessi
 }
 
 impl Writer<'_> {
-    /// Adds a plan with its workouts and sessions. Importing a file twice gives
-    /// two plans.
-    ///
-    /// Deleting a plan takes its workouts along and the sessions still to do.
-    /// Those done or skipped stay in the calendar, on their own.
+    /// Adds a plan with its workouts and sessions, not followed: nothing of it is on the
+    /// calendar. Importing a file twice gives two plans.
     ///
     /// # Errors
     /// [`Error::Invalid`], or another [`Error`].
@@ -118,15 +118,18 @@ impl Writer<'_> {
                 .clone()
                 .or_else(|| Some(workout.as_ref()?.workout.name.clone()))
                 .or_else(|| Some(session.test?.name().to_owned()));
-            let session = PlannedSession {
-                plan: Some(plan),
+            let session = PlanSession {
+                plan,
+                week: session.week,
+                day: session.day,
+                title: title.unwrap_or_default(),
                 workout,
                 test: session.test,
                 duration_s: session.duration_s,
                 notes: session.notes.clone(),
-                ..PlannedSession::new(session.date, title.unwrap_or_default())
             };
-            self.insert(source, session)?;
+            // The plan is new and not followed: nothing goes on the calendar.
+            self.add_plan_session(source, session)?;
         }
         Ok(ImportedPlan {
             plan,
@@ -161,20 +164,5 @@ impl Writer<'_> {
             session.status = SessionStatus::Done;
             session.ride = Some(ride);
         })
-    }
-
-    /// See [`import_plan`](Self::import_plan).
-    pub(crate) fn release_plan(&mut self, id: Id<Plan>) -> Result<(), Error> {
-        for session in self.sessions_of(id)? {
-            if session.data.status == SessionStatus::Planned {
-                self.delete(session.id)?;
-            } else {
-                self.edit(session.id, |session| session.plan = None)?;
-            }
-        }
-        for workout in self.workouts_of(id)? {
-            self.delete(workout.id)?;
-        }
-        Ok(())
     }
 }

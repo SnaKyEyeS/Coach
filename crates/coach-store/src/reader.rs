@@ -4,8 +4,9 @@ use std::cell::RefCell;
 
 use coach_core::model::settings::{self, Setting, SettingSpec, SettingType, SettingValue};
 use coach_core::model::{
-    Conversation, EntityLink, Id, LibraryWorkout, LogEntry, Message, Plan, PlannedSession, Profile,
-    ProfileEntry, Proposal, ProposalStatus, Record, Ride, Source, SyncState,
+    Conversation, EntityLink, Id, LibraryWorkout, LogEntry, Message, Plan, PlanSession,
+    PlannedSession, Profile, ProfileEntry, Proposal, ProposalStatus, Record, Ride, Source,
+    SyncState,
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -261,7 +262,27 @@ impl<'a> Reader<'a> {
         self.select("WHERE plan = ?1 ORDER BY seq", [plan.to_string()])
     }
 
-    /// The sessions of a plan, by day.
+    /// The sessions of a plan as it is written, by week and day; those of one day in the
+    /// order they were made.
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn plan_sessions_of(&self, plan: Id<Plan>) -> Result<Vec<Record<PlanSession>>, Error> {
+        let mut sessions: Vec<Record<PlanSession>> =
+            self.select("WHERE plan = ?1 ORDER BY seq", [plan.to_string()])?;
+        sessions.sort_by_key(|session| (session.data.week, session.data.day));
+        Ok(sessions)
+    }
+
+    /// The entries of the calendar that a session of a plan was put there as.
+    pub(crate) fn rows_of_slot(
+        &self,
+        slot: Id<PlanSession>,
+    ) -> Result<Vec<Record<PlannedSession>>, Error> {
+        self.select("WHERE slot = ?1 ORDER BY date, seq", [slot.to_string()])
+    }
+
+    /// The entries of the calendar that are of a plan, by day.
     ///
     /// # Errors
     /// [`Error`].

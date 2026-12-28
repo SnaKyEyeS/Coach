@@ -2,13 +2,13 @@
 
 use coach_core::model::{
     Bike, Conversation, CourseInfo, Device, EntityLink, Id, LibraryWorkout, LogEntry, Message,
-    Plan, PlannedSession, ProfileEntry, Proposal, Record, Ride, SyncState,
+    Plan, PlanSession, PlannedSession, ProfileEntry, Proposal, Record, Ride, Standing, SyncState,
 };
-use coach_core::problem::Validate;
+use coach_core::problem::{Report, Validate};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::{Area, Error, Writer, stored};
+use crate::{Area, Error, Reader, Writer, stored};
 
 /// A type that is stored, each value in a [`Record`].
 pub trait Entity: Validate + Serialize + DeserializeOwned + Clone + PartialEq {
@@ -36,6 +36,19 @@ pub trait Entity: Validate + Serialize + DeserializeOwned + Clone + PartialEq {
         Vec::new()
     }
 
+    /// What has to hold of it together with other things that are stored.
+    ///
+    /// # Errors
+    /// [`Error`].
+    fn check_against(
+        &self,
+        _id: Id<Self>,
+        _reader: &Reader<'_>,
+        _report: &mut Report,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+
     /// Puts right what saving `record` means for others of its kind.
     ///
     /// # Errors
@@ -57,14 +70,35 @@ pub trait Entity: Validate + Serialize + DeserializeOwned + Clone + PartialEq {
 /// [`Writer::insert`], [`Writer::update`] and [`Writer::delete`]. Rides and
 /// proposals may not: a ride's numbers come from its journal, and a proposal is
 /// decided on, not edited.
-pub trait Editable: Entity {}
+pub trait Editable: Entity {
+    /// What of it is not to be written by hand: it is another part of the store's to say.
+    /// `old` is what is there; none for something new.
+    fn allows(_old: Option<&Self>, _new: &Self, _report: &mut Report) {}
+}
 
 impl Editable for ProfileEntry {}
 impl Editable for Bike {}
 impl Editable for Device {}
 impl Editable for LibraryWorkout {}
-impl Editable for Plan {}
-impl Editable for PlannedSession {}
+impl Editable for Plan {
+    fn allows(old: Option<&Self>, new: &Self, report: &mut Report) {
+        let standing = old.map_or(Standing::NotFollowed, |old| old.standing);
+        report.ensure(
+            new.standing == standing,
+            "standing",
+            "is changed by following and stopping",
+        );
+    }
+}
+impl Editable for PlannedSession {
+    fn allows(old: Option<&Self>, new: &Self, report: &mut Report) {
+        report.ensure(
+            new.slot == old.and_then(|old| old.slot),
+            "slot",
+            "is given by following",
+        );
+    }
+}
 impl Editable for CourseInfo {}
 impl Editable for LogEntry {}
 impl Editable for Conversation {}
@@ -155,8 +189,68 @@ impl Entity for Plan {
     const NAME: &'static str = "plan";
     const AREA: Area = Area::Calendar;
 
+    /// It is not made shorter than its sessions reach.
+    fn check_against(
+        &self,
+        id: Id<Self>,
+        reader: &Reader<'_>,
+        report: &mut Report,
+    ) -> Result<(), Error> {
+        let last = reader.plan_sessions_of(id)?;
+        let last = last.iter().map(|session| session.data.week).max();
+        report.ensure(
+            last.is_none_or(|week| week <= self.weeks),
+            "weeks",
+            format!(
+                "must reach week {}, which has a session",
+                last.unwrap_or_default()
+            ),
+        );
+        Ok(())
+    }
+
     fn release(id: Id<Self>, writer: &mut Writer<'_>) -> Result<(), Error> {
         writer.release_plan(id)
+    }
+}
+
+/// Written by `following.rs` alone, which keeps the calendar with it: so it is not
+/// [`Editable`].
+impl Entity for PlanSession {
+    const TABLE: &'static str = "plan_session";
+    const NAME: &'static str = "plan session";
+    const AREA: Area = Area::Calendar;
+
+    fn links(&self) -> Vec<(&'static str, EntityLink)> {
+        let origin = self.workout.as_ref().and_then(|workout| workout.origin);
+        [
+            Some(("plan", EntityLink::Plan(self.plan))),
+            origin.map(|origin| ("workout.origin", EntityLink::Workout(origin.id))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    fn check_against(
+        &self,
+        _id: Id<Self>,
+        reader: &Reader<'_>,
+        report: &mut Report,
+    ) -> Result<(), Error> {
+        // A plan that is not there is told by the link.
+        if let Some(plan) = reader.find(self.plan)? {
+            report.ensure(
+                self.week <= plan.data.weeks,
+                "week",
+                format!("is after the plan's {} weeks", plan.data.weeks),
+            );
+        }
+        Ok(())
+    }
+
+    fn release(id: Id<Self>, writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.release_plan_session(id)
     }
 }
 
@@ -174,12 +268,32 @@ impl Entity for PlannedSession {
         let origin = self.workout.as_ref().and_then(|workout| workout.origin);
         [
             self.plan.map(|plan| ("plan", EntityLink::Plan(plan))),
+            self.slot
+                .map(|slot| ("slot", EntityLink::PlanSession(slot))),
             self.ride.map(|ride| ("ride", EntityLink::Ride(ride))),
             origin.map(|origin| ("workout.origin", EntityLink::Workout(origin.id))),
         ]
         .into_iter()
         .flatten()
         .collect()
+    }
+
+    fn check_against(
+        &self,
+        _id: Id<Self>,
+        reader: &Reader<'_>,
+        report: &mut Report,
+    ) -> Result<(), Error> {
+        if let Some(slot) = self.slot
+            && let Some(slot) = reader.find(slot)?
+        {
+            report.ensure(
+                self.plan == Some(slot.data.plan),
+                "slot",
+                "is of another plan",
+            );
+        }
+        Ok(())
     }
 }
 
@@ -271,6 +385,7 @@ pub(crate) fn target(link: &EntityLink) -> (&'static str, String) {
         EntityLink::Workout(id) => (LibraryWorkout::TABLE, id.to_string()),
         EntityLink::Plan(id) => (Plan::TABLE, id.to_string()),
         EntityLink::Session(id) => (PlannedSession::TABLE, id.to_string()),
+        EntityLink::PlanSession(id) => (PlanSession::TABLE, id.to_string()),
         EntityLink::Ride(id) => (Ride::TABLE, id.to_string()),
         EntityLink::Course(id) => (CourseInfo::TABLE, id.to_string()),
         EntityLink::Proposal(id) => (Proposal::TABLE, id.to_string()),

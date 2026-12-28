@@ -1,0 +1,348 @@
+//! Plans and the calendar: the one place that says what following, stopping and changing
+//! a plan do to it.
+//!
+//! The plan's sessions ([`PlanSession`]) are the truth about the plan. A followed plan has
+//! entries in the calendar besides, each naming the session it stands for (its slot), and
+//! every function here keeps the two together within the transaction of its writer. What is
+//! done on the calendar (a session moved, skipped, removed, ridden) changes the calendar
+//! only.
+//!
+//! - An entry *belongs to the present following* if it was first put on a day from the
+//!   Monday of the following on. What was ridden before is history and is left alone.
+//! - An entry that is done is never changed or taken off.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use coach_core::model::{
+    Follow, Id, LibraryWorkout, Plan, PlanSession, PlannedSession, Record, SessionStatus, Source,
+    Standing, date_of, place,
+};
+use coach_core::problem::Problems;
+use jiff::civil::Date;
+
+use crate::{Error, Writer};
+
+/// The day an entry of the calendar was first put on.
+pub(crate) fn planned_for(session: &PlannedSession) -> Date {
+    session.moved_from.unwrap_or(session.date)
+}
+
+fn is_done(row: &Record<PlannedSession>) -> bool {
+    row.data.status == SessionStatus::Done
+}
+
+fn refused(what: &'static str, place: &str, why: impl Into<String>) -> Error {
+    Error::Invalid {
+        what,
+        problems: Problems::one(place, why.into()),
+    }
+}
+
+/// A name with "(copy)", which fits where the name did.
+fn copy_of(name: &str) -> String {
+    const SUFFIX: &str = " (copy)";
+    let kept: String = name.chars().take(200 - SUFFIX.len()).collect();
+    format!("{kept}{SUFFIX}")
+}
+
+impl Writer<'_> {
+    /// Follows a plan: its sessions are put on the calendar from week `from_week` on,
+    /// which is that of the Monday `starts`. Days before today get none, and neither does a
+    /// session that has an entry from `starts` on already, ridden above all. Other plans
+    /// stay as they are.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`]; [`Error::Invalid`] if it is followed already, has no week
+    /// `from_week` or `starts` is no Monday; or another [`Error`].
+    pub fn follow(
+        &mut self,
+        id: Id<Plan>,
+        starts: Date,
+        from_week: u16,
+    ) -> Result<Record<Plan>, Error> {
+        self.follow_from(id, starts, from_week, self.today())
+    }
+
+    /// As [`follow`](Self::follow), placing the days from `not_before` on: for the data
+    /// of a demonstration, which has followed its plan for a while.
+    ///
+    /// # Errors
+    /// As [`follow`](Self::follow).
+    pub fn follow_from(
+        &mut self,
+        id: Id<Plan>,
+        starts: Date,
+        from_week: u16,
+        not_before: Date,
+    ) -> Result<Record<Plan>, Error> {
+        let plan = self.get(id)?.data;
+        if matches!(plan.standing, Standing::Followed { .. }) {
+            return Err(refused("plan", "standing", "is followed already"));
+        }
+        if !(1..=plan.weeks).contains(&from_week) {
+            let why = format!("there is no week {from_week}: the plan has {}", plan.weeks);
+            return Err(refused("plan", "from_week", why));
+        }
+        // The plan first: its checks say whether `starts` will do.
+        let standing = Standing::Followed { starts, from_week };
+        let plan = self.replace(id, Plan { standing, ..plan }, None)?;
+        let there: BTreeSet<Id<PlanSession>> = self
+            .sessions_of(id)?
+            .into_iter()
+            .filter(|row| planned_for(&row.data) >= starts)
+            .filter_map(|row| row.data.slot)
+            .collect();
+        let sessions = self.plan_sessions_of(id)?;
+        for (date, slot) in place(&sessions, starts, from_week, not_before) {
+            if !there.contains(&slot.id) {
+                self.create(slot.source, slot.data.planned_on(date, Some(slot.id)))?;
+            }
+        }
+        Ok(plan)
+    }
+
+    /// Follows a plan as it was proposed to be, seen today.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] if the wish cannot be met; else as [`follow`](Self::follow).
+    pub(crate) fn follow_as(&mut self, id: Id<Plan>, wish: &Follow) -> Result<Record<Plan>, Error> {
+        let plan = self.get(id)?.data;
+        let goal = plan.goal.and_then(|goal| goal.date);
+        let start = wish
+            .start(plan.weeks, goal, self.today())
+            .map_err(|why| refused("plan", "follow", why))?;
+        self.follow(id, start.starts, start.from_week)
+    }
+
+    /// Stops following a plan: every entry of it that is not done leaves the calendar, the
+    /// missed and skipped ones too. The plan says after which week it stopped, the last in
+    /// which a session of it was ridden; if none was, it is not followed.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`]; [`Error::Invalid`] if it is not followed; or another
+    /// [`Error`].
+    pub fn stop(&mut self, id: Id<Plan>) -> Result<Record<Plan>, Error> {
+        let plan = self.get(id)?.data;
+        let Standing::Followed { starts, .. } = plan.standing else {
+            return Err(refused("plan", "standing", "is not followed"));
+        };
+        let rows = self.sessions_of(id)?;
+        let after_week = self.last_ridden_week(&rows, starts)?;
+        for row in rows.iter().filter(|row| !is_done(row)) {
+            self.remove(row.id)?;
+        }
+        let standing = after_week.map_or(Standing::NotFollowed, |after_week| Standing::Stopped {
+            after_week,
+        });
+        self.replace(id, Plan { standing, ..plan }, None)
+    }
+
+    /// The furthest week of the present following in which a session was ridden; if none
+    /// was, the week of the session ridden last before it.
+    fn last_ridden_week(
+        &self,
+        rows: &[Record<PlannedSession>],
+        starts: Date,
+    ) -> Result<Option<u16>, Error> {
+        let mut ridden = Vec::new();
+        for row in rows.iter().filter(|row| is_done(row)) {
+            if let Some(slot) = row.data.slot {
+                let week = self.get(slot)?.data.week;
+                ridden.push((planned_for(&row.data) >= starts, row.data.date, week));
+            }
+        }
+        let present = ridden.iter().filter(|(is_present, ..)| *is_present);
+        let furthest = present.map(|(.., week)| *week).max();
+        Ok(furthest.or_else(|| {
+            let latest = ridden.iter().max_by_key(|(_, date, week)| (date, week));
+            latest.map(|(.., week)| *week)
+        }))
+    }
+
+    /// Adds a session to a plan. If the plan is followed and the day is not past, it goes
+    /// on the calendar too.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`], or another [`Error`].
+    pub fn add_plan_session(
+        &mut self,
+        source: Source,
+        session: PlanSession,
+    ) -> Result<Record<PlanSession>, Error> {
+        let record = self.create(source, session)?;
+        self.sync_rows(None, &record)?;
+        Ok(record)
+    }
+
+    /// Puts a session of a plan's content in place of what it is, also on another week or
+    /// day. `seen` is the revision the change was made for, if it matters.
+    ///
+    /// The entry of the calendar that stands for it follows, unless it is done. It gets the
+    /// new content; only if the week or the day changed does it get the new date, so that a
+    /// move on the calendar outlasts a change of workout. One that was removed from the
+    /// calendar stays removed unless the week or day changes.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`], [`Error::Stale`], [`Error::Invalid`], or another [`Error`].
+    pub fn change_plan_session(
+        &mut self,
+        id: Id<PlanSession>,
+        session: PlanSession,
+        seen: Option<u32>,
+    ) -> Result<Record<PlanSession>, Error> {
+        let old = self.get(id)?;
+        if session.plan != old.data.plan {
+            return Err(refused("plan session", "plan", "cannot be another"));
+        }
+        let record = self.replace(id, session, seen)?;
+        if record.data != old.data {
+            self.sync_rows(Some(&old.data), &record)?;
+        }
+        Ok(record)
+    }
+
+    /// Takes a session out of a plan, and off the calendar what of it is not done.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`], or another [`Error`].
+    pub fn remove_plan_session(&mut self, id: Id<PlanSession>) -> Result<(), Error> {
+        self.remove(id)
+    }
+
+    /// Makes the calendar say of a session of a followed plan what the plan says. `old`
+    /// is what it was; none for a new one.
+    pub(crate) fn sync_rows(
+        &mut self,
+        old: Option<&PlanSession>,
+        record: &Record<PlanSession>,
+    ) -> Result<(), Error> {
+        let session = &record.data;
+        let Standing::Followed { starts, from_week } = self.get(session.plan)?.data.standing else {
+            return Ok(());
+        };
+        let is_moved = old.is_none_or(|old| (old.week, old.day) != (session.week, session.day));
+        let mut rows = self.rows_of_slot(record.id)?;
+        rows.retain(|row| planned_for(&row.data) >= starts);
+        if rows.iter().any(is_done) {
+            return Ok(());
+        }
+        let date = date_of(starts, from_week, session.week, session.day);
+        if rows.is_empty() {
+            if is_moved && let Some(date) = date.filter(|date| *date >= self.today()) {
+                self.create(record.source, session.planned_on(date, Some(record.id)))?;
+            }
+            return Ok(());
+        }
+        for row in rows {
+            // Now in a week that is left out.
+            let Some(date) = date else {
+                self.remove(row.id)?;
+                continue;
+            };
+            let mut new = session.planned_on(row.data.date, Some(record.id));
+            if is_moved {
+                new.date = date;
+            } else {
+                new.status = row.data.status;
+                new.moved_from = row.data.moved_from;
+            }
+            self.replace(row.id, new, None)?;
+        }
+        Ok(())
+    }
+
+    /// Before a session of a plan is deleted: what of the present following is not done
+    /// leaves the calendar, the rest stays without naming it.
+    pub(crate) fn release_plan_session(&mut self, id: Id<PlanSession>) -> Result<(), Error> {
+        let plan = self.get(id)?.data.plan;
+        let starts = match self.get(plan)?.data.standing {
+            Standing::Followed { starts, .. } => Some(starts),
+            Standing::NotFollowed | Standing::Stopped { .. } => None,
+        };
+        for row in self.rows_of_slot(id)? {
+            let is_present = starts.is_some_and(|starts| planned_for(&row.data) >= starts);
+            if is_present && !is_done(&row) {
+                self.remove(row.id)?;
+            } else {
+                let data = PlannedSession {
+                    slot: None,
+                    ..row.data
+                };
+                self.replace(row.id, data, None)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Before a plan is deleted: what is done stays in the calendar, on its own; all else
+    /// of it goes.
+    pub(crate) fn release_plan(&mut self, id: Id<Plan>) -> Result<(), Error> {
+        for row in self.sessions_of(id)? {
+            if is_done(&row) {
+                let data = PlannedSession {
+                    plan: None,
+                    slot: None,
+                    ..row.data
+                };
+                self.replace(row.id, data, None)?;
+            } else {
+                self.remove(row.id)?;
+            }
+        }
+        for session in self.plan_sessions_of(id)? {
+            self.remove(session.id)?;
+        }
+        for workout in self.workouts_of(id)? {
+            self.remove(workout.id)?;
+        }
+        Ok(())
+    }
+
+    /// Makes a copy of a plan with its workouts and sessions. It is not followed. `name`
+    /// is what to call it; by default its name with "(copy)".
+    ///
+    /// # Errors
+    /// [`Error::NotFound`], [`Error::Invalid`], or another [`Error`].
+    pub fn duplicate_plan(
+        &mut self,
+        source: Source,
+        id: Id<Plan>,
+        name: Option<String>,
+    ) -> Result<Id<Plan>, Error> {
+        let plan = self.get(id)?.data;
+        let name = name.unwrap_or_else(|| copy_of(&plan.name));
+        let standing = Standing::NotFollowed;
+        let copy = self.create(
+            source,
+            Plan {
+                name,
+                standing,
+                ..plan
+            },
+        )?;
+        // By the old one: the revision it had, and the new one.
+        let mut workouts = BTreeMap::new();
+        for old in self.workouts_of(id)? {
+            let workout = LibraryWorkout {
+                plan: Some(copy.id),
+                ..old.data
+            };
+            let new = self.create(source, workout)?;
+            workouts.insert(old.id, (old.revision, new.id));
+        }
+        for old in self.plan_sessions_of(id)? {
+            let mut session = old.data;
+            session.plan = copy.id;
+            if let Some(planned) = &mut session.workout
+                && let Some(origin) = &mut planned.origin
+                && let Some((revision, new)) = workouts.get(&origin.id)
+            {
+                // Taken from an older one still: from before the copy was made.
+                origin.revision = u32::from(origin.revision == *revision);
+                origin.id = *new;
+            }
+            self.create(source, session)?;
+        }
+        Ok(copy.id)
+    }
+}
