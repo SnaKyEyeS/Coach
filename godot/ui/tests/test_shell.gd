@@ -3,7 +3,8 @@ extends TestCase
 
 func test_navigation_between_the_pages() -> void:
 	var stage := await open()
-	for page in [["Rider", "rider"], ["Workouts", "workouts"], ["Devices", "devices"], ["Calendar", "home"]]:
+	for page in [["Settings", "settings"], ["Rider", "rider"], ["Devices", "devices"], ["Workouts", "workouts"],
+			["Calendar", "home"]]:
 		check(stage.press(page[0]), page[0])
 		await stage.frames()
 		equal(stage.shell.screen_name, page[1], "screen")

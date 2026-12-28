@@ -610,3 +610,9 @@ Append here: date, author, decision, why.
     Holding the one order to the other needs no such cases.
   - It can only take slope from an order. It holds order by order, from the speed that the wheel is taken to have up to 25 m/s; a later order of the ride can still be larger. Where nothing is known of the weight, on a wheel of 62 kg
     and with real gears, nothing changes.
+- 28.12, owner: the top bar's Rider, Devices and Settings are one entry, "Settings"; its page
+  switches between the three by its title, the names side by side, Settings first. More may
+  stand there later. Engineering, the same day: the three share one column, the window's
+  width, so the names keep their place (the devices' card, until then at most 1090 wide, is
+  as wide as the others, and its heading is above it); which was open is not remembered, the
+  entry always opens Settings.

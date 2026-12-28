@@ -13,14 +13,12 @@ signal close_wanted
 const SCREENS := {
 	"home": "res://ui/screens/home/home_screen.gd",
 	"start": "res://ui/screens/start/start_screen.gd",
-	"rider": "res://ui/screens/rider/rider_screen.gd",
 	"ride": "res://ui/screens/ride/ride_screen.gd",
 	"recover": "res://ui/screens/recover/recover_screen.gd",
 	"workouts": "res://ui/screens/workouts/workouts_screen.gd",
 	"plan": "res://ui/screens/plan/plan_screen.gd",
-	"devices": "res://ui/screens/devices/devices_screen.gd",
-	"settings": "res://ui/screens/settings/settings_screen.gd",
 }
+## The pages under the top bar's "Settings" are listed in `SettingsPage.PAGES`.
 ## Screens without the top bar and the device bar.
 const FULL := ["ride"]
 ## In a window lower than this (design pixels) the device bar gives its room to
@@ -137,7 +135,7 @@ func go(to: String, args := {}) -> void:
 	if screen:
 		screen.get_parent().remove_child(screen)
 		screen.queue_free()
-	screen = (load(SCREENS[to]) as GDScript).new()
+	screen = (load(SCREENS.get(to, SettingsPage.script_of(to))) as GDScript).new()
 	screen.setup(core, self, args)
 	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_child(screen)

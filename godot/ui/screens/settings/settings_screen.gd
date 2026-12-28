@@ -1,4 +1,4 @@
-extends Screen
+extends SettingsPage
 ## The settings, made from the core's schema: a setting it adds appears here by
 ## itself, in the card of its group. Beside them the intervals.icu account, the
 ## coach and where the data is. Reads `settings`, `sync` and `system`.
@@ -22,10 +22,6 @@ func watched() -> Array[String]:
 
 func layout_key() -> String:
 	return "narrow" if size.x < Tokens.NARROW else "wide"
-
-
-func escape() -> void:
-	shell.go("home")
 
 
 func _ready() -> void:
@@ -53,7 +49,7 @@ func refresh() -> void:
 func compose() -> Control:
 	var items: Array = core.object("settings").get("items", [])
 	if items.is_empty():
-		return UI.margin(UI.label("Waiting for the settings…", "Muted"), 24, 24)
+		return page(UI.label("Waiting for the settings…", "Muted"))
 	var cards := {}
 	for item in items:
 		var card := str(item.section)
@@ -77,9 +73,7 @@ func compose() -> Control:
 		var column := UI.vbox(16, side)
 		column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		columns.add_child(UI.expand(column))
-	var scroll := UI.scroll(UI.margin(UI.vbox(16, [UI.label("Settings", "H2"), columns]), 24, 24))
-	scroll.set_meta("scroll_key", "page")
-	return scroll
+	return page(columns)
 
 
 func _card(heading: String, items: Array, before: Array = [], after: Array = []) -> Control:

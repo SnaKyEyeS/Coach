@@ -8,8 +8,11 @@ signal ride_wanted
 
 var ride_button: Button
 
-const PAGES := [["home", "Calendar"], ["workouts", "Workouts"], ["rider", "Rider"],
-	["devices", "Devices"], ["settings", "Settings"]]
+const PAGES := [
+	["home", "Calendar"],
+	["workouts", "Workouts"],
+	["settings", "Settings"],
+]
 
 
 func _init(current: String, extra: Control = null, can_ride := true) -> void:
@@ -18,7 +21,7 @@ func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	var pages := UI.hbox(4)
 	for page in PAGES:
 		var id: String = page[0]
-		var here := id == current or (id == "home" and current in ["start", "recover", "plan", "ride"])
+		var here := id == current or current in _under(id)
 		var button := UI.button(page[1], "NavCurrent" if here else "Nav",
 			func() -> void: chosen.emit(id), Tokens.BAR_BUTTON)
 		button.set_meta("page", id)
@@ -39,3 +42,13 @@ func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	var margin := UI.margin(row, 24, 6)
 	margin.custom_minimum_size.y = Tokens.TOP_BAR - 1
 	add_child(UI.vbox(0, [margin, UI.rule()]))
+
+
+## The screens without an entry of their own that stand under this one.
+static func _under(id: String) -> Array:
+	match id:
+		"home":
+			return ["start", "recover", "plan", "ride"]
+		"settings":
+			return SettingsPage.ids()
+	return []
