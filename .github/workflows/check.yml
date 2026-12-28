@@ -26,8 +26,25 @@ env:
 jobs:
   # The gate in the flake's dev shell, as everywhere: the lock gives the Rust, with its
   # clippy and rustfmt, the linker, the libraries and the Godot (godot/engine.sh), all from
-  # the public binary cache.
-  linux:
+  # the public binary cache. In parts side by side, which together are the whole of
+  # `./check` (it fails if a step of its own is in no `parts` here).
+  linux-part:
+    name: linux-part (${{ matrix.name }})
+    strategy:
+      # Every part says what fails in it.
+      fail-fast: false
+      matrix:
+        include:
+          - name: tests-session
+            parts: tests-session
+          - name: tests-rest
+            parts: tests-rest
+          - name: lint
+            parts: clippy format
+          - name: interface
+            parts: build interface real-host
+          - name: worlds
+            parts: worlds
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -35,18 +52,36 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      # A cache for each part, as each builds something else. The worlds build nothing.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.name != 'worlds'
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
-          restore-keys: cargo-nix-${{ runner.os }}-
+          key: cargo-nix-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+          restore-keys: cargo-nix-${{ runner.os }}-${{ matrix.name }}-
       # Godot runs headless: a runner has no graphics card.
-      - run: nix develop -c ./check
+      - run: nix develop -c ./check ${{ matrix.parts }}
         env:
           COACH_JOBS: "4"
+
+  # The one check that the rule on develop asks for, by this name. It runs whatever became
+  # of the parts, and passes only if every one of them succeeded: GitHub would take a
+  # skipped job for a green one.
+  linux:
+    needs: linux-part
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # The result of a matrix is success only if each of its jobs succeeded.
+      - run: |
+          echo "linux-part: $RESULT"
+          test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.linux-part.result }}
 
   # The package that the flake offers to install (docs/install.md), built as a user's
   # computer builds it. Apart from the gate, which the rule on develop asks for.

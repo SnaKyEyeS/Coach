@@ -633,6 +633,11 @@ Append here: date, author, decision, why.
     The core now says each workout's heading. The demo gets its starters when the app first
     starts on the example data, after the plan: four of the six have the name of one of the
     plan's workouts, so two are added.
+- 28.12, owner: pull requests wait less. Engineering, the same day: on GitHub the Linux gate
+  runs in parts side by side (`./check PART...`), and a last job, still named `linux`, passes
+  only if every part did. The two shares of the tests are made of one package's name, so a
+  new package cannot fall out. `./check` alone stays the whole gate, as a person, an agent and
+  the Mac's job run it.
 - 28.12, owner: **the app remembers for each trainer what it has learned of its flywheel**, so that the
   next ride on it begins with it. Nothing is asked of the rider, and no table of models is kept.
 - 28.12, engineering, simulated only, reviewed independently the same day under the load rule, to land with conditions

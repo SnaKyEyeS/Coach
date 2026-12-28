@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # The gate: what a person, an agent and CI run before anything lands on develop.
-#   ./check
+#   ./check             the whole gate
+#   ./check PART...     those steps only: tests, build, clippy, format, interface, worlds,
+#                       real-host (which builds first). tests-session and tests-rest are the
+#                       two shares of tests. GitHub runs the parts side by side
+#                       (.github/workflows/check.yml).
 # COACH_JOBS is the number of cargo jobs (default 2). Godot is found by godot/engine.sh
 # (GODOT names one). cargo on the PATH is used as it is, else the flake's dev shell.
 # Every step is run, also after one has failed, and the end
@@ -17,6 +21,39 @@ if ! command -v cargo >/dev/null; then
 	echo "check: no cargo, and no nix to get it with" >&2
 	exit 2
 fi
+
+# The tests of this package, much the longest, are one share; the workspace without it is the
+# other. Made of one name, so that no package, also one added later, is in neither.
+own_share=coach-session
+# The parts that make the whole gate.
+whole=(tests build clippy format interface worlds real-host)
+
+for part in "$@"; do
+	case " ${whole[*]} tests-session tests-rest " in
+	*" $part "*) ;;
+	*)
+		echo "check: no part '$part'; there are: ${whole[*]} tests-session tests-rest" >&2
+		exit 2
+		;;
+	esac
+done
+if [ "$#" = 0 ]; then
+	asked=" ${whole[*]} "
+else
+	asked=" $* "
+fi
+# asked PART: is it to be run?
+asked() { [[ "$asked" == *" $1 "* ]]; }
+
+# A step that no job on GitHub runs would drop out of the gate there without a word.
+on_github=" $(sed -n 's/^ *parts: //p' .github/workflows/check.yml | tr '\n' ' ')"
+for part in "${whole[@]}" tests-session tests-rest; do
+	[ "$part" = tests ] && continue
+	if [[ "$on_github" != *" $part "* ]]; then
+		echo "check: no job in .github/workflows/check.yml runs the part '$part'" >&2
+		exit 2
+	fi
+done
 
 jobs="${COACH_JOBS:-2}"
 # Nothing of the caller's may point a test at real data or have it rewrite golden files.
@@ -40,22 +77,29 @@ step() {
 		result=FAILED
 		failed=1
 	}
-	summary+=("$(printf '%-10s %-7s %5ds' "$name" "$result" "$((SECONDS - start))")")
+	summary+=("$(printf '%-13s %-7s %5ds' "$name" "$result" "$((SECONDS - start))")")
 	[ "$result" = ok ]
 }
 
-step tests cargo test --workspace -j "$jobs" --no-fail-fast
-is_built=1
-step build cargo build -p coach-host -p coach-cli -j "$jobs" || is_built=
-step clippy cargo clippy --workspace --all-targets -j "$jobs" -- -D warnings
-step format cargo fmt --all -- --check
-step interface ./godot/run-tests.sh
-step worlds ./godot/world/tools/check.sh
-if [ -n "$is_built" ]; then
-	step real-host ./godot/real-tests.sh
-else
-	# An old program would pass for the new one.
-	summary+=("$(printf '%-10s %-7s' real-host 'NOT RUN: the build failed')")
+run_tests=(cargo test -j "$jobs" --no-fail-fast)
+asked tests && step tests "${run_tests[@]}" --workspace
+asked tests-session && step tests-session "${run_tests[@]}" -p "$own_share"
+asked tests-rest && step tests-rest "${run_tests[@]}" --workspace --exclude "$own_share"
+is_built=
+if asked build || asked real-host; then
+	step build cargo build -p coach-host -p coach-cli -j "$jobs" && is_built=1
+fi
+asked clippy && step clippy cargo clippy --workspace --all-targets -j "$jobs" -- -D warnings
+asked format && step format cargo fmt --all -- --check
+asked interface && step interface ./godot/run-tests.sh
+asked worlds && step worlds ./godot/world/tools/check.sh
+if asked real-host; then
+	if [ -n "$is_built" ]; then
+		step real-host ./godot/real-tests.sh
+	else
+		# An old program would pass for the new one.
+		summary+=("$(printf '%-13s %-7s' real-host 'NOT RUN: the build failed')")
+	fi
 fi
 
 echo
