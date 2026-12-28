@@ -632,6 +632,7 @@ mod tests {
     /// Whatever goes wrong while the last rides are read, a ride in virtual gears starts, a new one and one that is carried on.
     /// It is one with nothing remembered, and its journal says why.
     #[tokio::test(start_paused = true)]
+    #[expect(clippy::panic, reason = "a reader that fails is what is tested")]
     async fn a_reader_that_fails_keeps_no_ride_from_starting()
     -> Result<(), Box<dyn std::error::Error>> {
         const SAYS: &str = "nothing is remembered of the trainer's flywheel";
