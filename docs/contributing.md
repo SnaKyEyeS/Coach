@@ -209,6 +209,7 @@ or an order more or less). These paths decide it:
 |---|---|
 | `crates/coach-core/src/rise.rs`, `road_load.rs`, `trainer.rs`, `physics.rs` | The bound, the road's load and its shelter, what is assumed of a trainer |
 | `crates/coach-core/src/gears/` | Virtual gears, and the simulated road trainer |
+| `crates/coach-core/src/flywheel.rs`, `crates/coach-record/src/flywheel.rs` | What the trainer's flywheel weighs at most, by this ride and by earlier ones |
 | `crates/coach-core/src/control/` | Power matching (ERG), easing and starting, the simulated ERG trainer |
 | `crates/coach-core/src/engine.rs`, `workout/resolve.rs` | Which target in watts a workout asks for, and when |
 | `crates/coach-core/src/codec/ftms/` | How an order is written to the trainer |

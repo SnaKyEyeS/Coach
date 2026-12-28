@@ -2,7 +2,7 @@
 
 For whoever reviews the physics next, and for whoever rides a new build. The state after the
 two rounds of 2026-12-26 (the matrix; then a second round after its review) and the learned
-flywheel of 2026-12-27 and 28. **That one was reviewed independently three times. The first two found a new blow on light wheels after a stop each time; the third form gives up what brought them, and the third review found none. In single rides an order can still be larger than it was.** **All figures are from simulation** unless it says otherwise.
+flywheel of 2026-12-27 and 28. **That one was reviewed independently three times. The first two found a new blow on light wheels after a stop each time; the third form gives up what brought them, and the third review found none. In single rides an order can still be larger than it was.** Since 2026-12-28 it is also remembered from ride to ride, **which has not been reviewed yet**. **All figures are from simulation** unless it says otherwise.
 
 ## The property
 
@@ -31,6 +31,7 @@ Around it:
 |---|---|
 | `coach-core/src/gears/mod.rs` | The bound applied to a road in a virtual gear; between which speeds the wheel may be |
 | `coach-core/src/flywheel.rs` | What the flywheel weighs at most, learned from how the wheel answers the legs |
+| `coach-record/src/flywheel.rs` | The same by the last rides on this trainer, read from their journals when a ride begins |
 | `coach-core/src/gears/shape.rs` | What a load is made of while it grows: slope first, wind as fast as is safe |
 | `coach-core/src/gears/measured.rs` | What is learned of the trainer: its real gear, and how much its brake is off |
 | `coach-session/src/machine/resistance/direct.rs` | Real gears and levels: slope rises 2 % a second, a brake level 10 % a second, the wind under the watt bound |
@@ -90,8 +91,8 @@ much more of every order, until the power meter has found it out.
     wind than he has already (an easier gear, a shelter) that did not follow by itself: the more
     wind goes, the more slope there is room for where the wheel is taken to be fastest, and that
     slope is there at the speed of now as well. So since 28.12 the order is also worked out with
-    nothing known of the weight, and held to that one at the speed of the wheel and at 25 m/s;
-    what is no more at two speeds is no more in between, for both forces are straight lines over the square of the speed. Nothing is held above 25 m/s, nor below the speed that the wheel is taken to have. This only takes slope from an order. In 320,000 random rides an order was more than 5 W larger, beyond the steps, in 107 before (69 W at most) and is in none now. Reviewed independently the same day: in 217,600 other rides 77 before and none now, and none of their 50 million orders raised. (`no_weight_makes_an_order_larger`,
+    nothing known of the weight, and held to that one at the speed of the wheel and at 25 m/s, or where the wheel is taken to be fastest if that is beyond;
+    what is no more at two speeds is no more in between, for both forces are straight lines over the square of the speed. Nothing is held above that, nor below the speed that the wheel is taken to have. This only takes slope from an order. In 320,000 random rides an order was more than 5 W larger, beyond the steps, in 107 before (69 W at most) and is in none now. Reviewed independently the same day: in 217,600 other rides 77 before and none now, and none of their 50 million orders raised. (`no_weight_makes_an_order_larger`,
     `an_easier_gear_asks_for_no_more_than_with_nothing_known_of_the_wheel`,
     `whatever_he_has_and_is_to_have_a_faster_wheel_never_makes_an_order_larger`,
     `no_order_of_a_stop_asks_for_more_than_it_did`; to within the steps in which slope and wind are
@@ -112,8 +113,8 @@ much more of every order, until the power meter has found it out.
     up to 718 W after the first cure, for legs that went off faster than lately or on a bicycle whose
     own gear was not known yet. So issue 34 stays open on purpose.
   - Two sensors may be apart (the speed by two seconds, the power by one), a single wrong reading
-    does not count, and what is not believed teaches nothing. Nothing is kept beyond the ride, **and
-    within it nothing is forgotten** (under "Open").
+    does not count, and what is not believed teaches nothing. **Within a ride nothing is forgotten** (under
+    "Open"); what is kept beyond it is the next rule.
   - **A wheel of 62 kg seems light** where the trainer tells the power of its brake and nobody has a
     power meter, where a motor drives the wheel down a hill, where a speed is told 1.3 times, jumps by
     1 m/s or comes only every two or four seconds, and where a meter shows half. It costs up to 4 W of
@@ -121,6 +122,37 @@ much more of every order, until the power meter has found it out.
     rides. No order above 75 W was larger for it in the review's 960 such rides, nor in 570 with the
     form of now.
   - Who stops before it is known (some seconds after the start) is met as before, and **it may stay unknown for the whole ride, also with a true speed**: after a minute of riding in any gear in 41 % of simulated rides on 4 kg, 25 on 5, 18 on 7, 9 on 10 and 3 on 14. Then everything is as it was before.
+- **What the last rides have shown of a trainer's flywheel counts from the first second of the next**
+  (28.12, virtual gears only; **not reviewed yet**). On the lightest wheels one ride often shows nothing, and then
+  its short stops were as unsafe as before anything was learned.
+  - *What is remembered*: the least of what the last five rides that have shown a bound have shown, on this very
+    trainer (its address, not its name) and with this very power meter. It is in the journals of the rides and
+    nowhere else.
+  - *A wrong one makes no order larger*, too high or too low: **in the same state no order asks for more at the speed
+    of the wheel and above it than it would with nothing remembered**, to within the steps in which it is told. By the
+    form of the code: what is remembered has the one way in that the learned weight has, how fast the wheel can
+    be until the next order; and the order made with it is held to the one of this ride's own knowledge, as that
+    is held to the one with nothing known (`no_memory_makes_an_order_larger`,
+    `no_memory_makes_an_order_of_a_ride_at_random_larger`,
+    `whatever_is_remembered_an_order_is_no_larger_than_with_this_ride_alone`).
+  - *The two limits are those of the learned weight.* A wheel slower than was thought can be left more than it would
+    have been: up to 102 W more seen (129 where a trainer tells 1.6 times its speed), and then never more than 77 W over what he had. And a whole ride goes
+    another way, so that a later order can be larger by chance. **So "never worse" holds
+    order by order and not for a whole ride**: of 180,000 rides at random an order above 85 W was more than 5 W larger
+    than in the same ride without a memory in 10 with a true bound, in 10 with one that was too high and in none with one
+    of half the weight (1 with 3 kg), by up to 236 W (199 to 435). All of them but that one with a speed told
+    one or two seconds late, nearly all of them starts and clipping in again before the bicycle's own gear is known. In
+    some the wind had only come before one order earlier without a memory, and what he met within a second was
+    the same (379 and 385 W, for orders of 9 and 219), in others it was more (492 and 628 W).
+  - *Too high* (a lighter wheel than remembered) is put right by the ride itself as soon as it shows less. *Too low* (a
+    heavier one) cannot be: what a ride shows is only how heavy the wheel is at most. It costs a later load for that
+    ride, and is forgotten after five rides that show the wheel as it is
+    (`a_wrong_memory_is_put_right_by_the_rides_that_follow`). That it rises again opens no blow: it only
+    comes nearer to nothing remembered.
+  - *A usual wheel of 62 kg is told what it was told*, to the bit, with nothing remembered and with what it has shown
+    of itself, which is never under 62 kg (`what_a_usual_flywheel_has_shown_changes_no_order`,
+    `the_measured_trainer_is_told_what_it_was_told_before`).
+  - The figures are under "Open", "After a short stop on the lightest wheels".
 - **A trainer is caught lying only after more than two seconds** of the same impossible speed:
   a wheel that has stood says 0 a little longer than it stands.
 - **The road's pace, both ways.** A slope that begins or ends while the rider pedals
@@ -336,6 +368,37 @@ Each with its figure in the table `WIDER` of the matrix.
   change it during a ride, and never on a descent.
   (`who_goes_off_faster_than_he_has_turned_gets_no_blow` and
   `a_first_stop_before_the_real_gear_is_known_is_no_blow` hold what brought up to 706 W in the second form.)
+- **After a short stop on the lightest wheels: no blow left in these figures once a ride has shown the weight, and as
+  before on the first rides.** Through the whole chain, 5,058 rides on 3, 4, 5, 7, 20 and 62 kg, a speed that is true, one or two seconds late; the
+  most that an order comes to until the next one, and in how many rides it is above 85 W (28.12):
+
+  | | Nothing remembered | A true bound (1.25 times) | Too high (three times, 40 kg at least) | Too low (a half) |
+  |---|---|---|---|---|
+  | Stops of 3, 6 and 8 s, 3 kg, of 360 | 224 W (7) | 65 (0) | 198 (6) | 66 (0) |
+  | 4 kg | 399 W (5) | 65 (0) | 233 (3) | 64 (0) |
+  | 5 kg | 439 W (7) | 80 (0) | 193 (6) | 63 (0) |
+  | 7 kg | 85 W (0) | 75 (0) | 85 (0) | 63 (0) |
+  | 20 kg | 331 W (3) | 65 (0) | 164 (2) | 63 (0) |
+  | 62 kg | 96 W (4) | the same | the same | 61 (0) |
+  | A stop of a minute, all wheels, of 720 | 79 W (0) | 79 (0) | 79 (0) | 61 (0) |
+  | A first stop after some seconds, of 720 | 256 W (8) | 156 (6) | 156 (6) | 65 (0) |
+  | Clipping in again, of 648 | 176 W (7) | 176 (5) | 176 (6) | 133 (4) |
+  | Hills, an easier gear, of 810 | 64 W (0) | 64 (0) | 64 (0) | 62 (0) |
+  | Nine tenths of the load are there after, on average | 10.4 s | 10.5 | 10.5 | 10.9 |
+  | The same in one ride, later by at most | | 10.5 s | 8.6 | 10.5 |
+  | Longest time against next to nothing, on average | 1.78 s | 1.84 | 1.80 | 2.01 |
+
+  In one of these rides an order above 85 W is larger with a memory (20 kg remembered as 60, a stop of three
+  seconds, a speed a second late: up by no more than 37 W). In 180,000 rides at random in
+  `coach-core` (starts, clipping in again, stops of 2 s to a minute, hills, easier gears; 3 to 62 kg; a speed that is
+  true, late or not told) one is above 85 W in 513 with nothing remembered, 150 with a true bound, 216 with one that is
+  too high and 23 with half of the weight (`what_a_memory_changes_in_rides_at_random`, ignored). What is left with a true bound are legs that do more than
+  in the last five minutes, and a speed told two seconds late. **How often the weight is known from the first second**: a ride
+  of a minute with one stop shows it, with a true speed, in 22 % on 3 kg, 37 on 4, 54 on 5, 70 on 7, 85 on 10 and 92 on 20; with
+  what five such rides have left it is known in every one, at 1.2 to 1.5 times the true weight on average and 2.6 times at
+  most. Before the first ride that shows it everything is as it was.
+  **The price of a wrong one**: a wheel of 62 kg that is taken for one of 3 has nine tenths of its load some 3 s later after a
+  stop, 11 at worst, and 3 % less load in all, for five rides; taken for half of what it is, 1 s and 1 %.
 - **Much better, not cured: soft turns and then a stamp.** Who goes off with 50 to 60 W for three to eight seconds after a
   stop down a hill, and then stamps with 300 to 700 W, was one who pushes, and no order reckoned with what
   came: above 85 W in 572 of 1,500 on 4 to 20 kg before the weight was learned (926 W at worst), now in 79
@@ -612,7 +675,9 @@ sprocket, where every ride is in virtual gears. From simulation, with flywheels 
 
 - A level free ride, begun from a standstill, and no stop in its first half minute, so that the
   bicycle's gear and the wheel are learned. An easy gear on the bicycle itself.
-- Afterwards see in the journal that a true speed was told, one that rises and falls with yours.
+- Afterwards see in the journal that a true speed was told, one that rises and falls with yours; and whether it
+  has a line `flywheel`: then the next ride begins with what this one has shown. Until there is one every ride is as
+  the first.
 - Soft first turns after every stop, for ten seconds, and then harder little by little: no stamp out of
   soft turns.
 - No stop on a descent, no sprint and no race until it has been ridden on the level and felt right.

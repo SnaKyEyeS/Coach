@@ -610,3 +610,26 @@ Append here: date, author, decision, why.
     Holding the one order to the other needs no such cases.
   - It can only take slope from an order. It holds order by order, from the speed that the wheel is taken to have up to 25 m/s; a later order of the ride can still be larger. Where nothing is known of the weight, on a wheel of 62 kg
     and with real gears, nothing changes.
+- 28.12, owner: **the app remembers for each trainer what it has learned of its flywheel**, so that the
+  next ride on it begins with it. Nothing is asked of the rider, and no table of models is kept.
+- 28.12, engineering, simulated only, **not yet reviewed under the load rule** (how the trainer's flywheel is
+  remembered):
+  - What is remembered is the bound of the last rides, the least of the last five that have shown one. It is
+    of one trainer, by its Bluetooth address and not its name (two of one name are two), and by one power
+    meter, for what a meter shows wrong makes the wheel lighter or heavier for that meter only. A ride in which
+    the trainer told the power itself so leaves nothing to one with pedals.
+  - It is kept apart from what the ride itself shows, and an order that is made with it is held to the one
+    that this ride's own knowledge alone would give. So in the same state no order is larger for it, right
+    or wrong. A bound that was simply put in place of "nothing known" would have been held only to the order
+    with nothing known at all, and could have been above the one of today after a shift to an easier gear.
+  - A bound that is too high is put right by the ride, as if nothing were remembered. One that is too low is
+    not, and costs a later load for that ride: what a ride shows is only how heavy the wheel is at most, and
+    a lower limit would need to know what the brake takes. It is gone after five rides that show the wheel as
+    it is, which is why a ride also notes a wheel that is not light. Five and not three: on the lightest wheels
+    three rides still had bounds of up to four times the weight, five of up to two and a half.
+  - Weighed and not taken: the second least of the last rides, so that one bad ride never counts. It throws
+    the best start away, and a light wheel would be known one ride later; a wrong one costs only time. An age
+    after which it is forgotten: a wheel does not change with the calendar.
+  - It lives in the journals of the rides (a new kind of line, `flywheel`) and nowhere else. A ride begins by
+    reading the last ones. So there is no migration and no second copy that could disagree; it is there after
+    a crash as far as the ride is; and a ride that is discarded or deleted takes it along.
