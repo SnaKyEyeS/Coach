@@ -240,8 +240,13 @@ fn the_measured_trainer_is_told_what_it_was_told_before() {
         let hills = (700..710).map(|seed| over_hills(seed, Kind::Virtual, 62.0));
         let stops = [8.0, 60.0].map(|long| stops_down_a_hill(62.0, long));
         let mut trips: Vec<Trip> = hills.chain(stops.concat().into_iter().step_by(7)).collect();
-        for trip in &mut trips {
+        for (trip, remembers) in trips
+            .iter_mut()
+            .zip([None, Some(62.0), Some(75.0)].iter().cycle())
+        {
             trip.meter = meter;
+            // What such a wheel has shown in earlier rides is never less, and changes nothing.
+            trip.remembers = *remembers;
         }
         let mut print = 0xcbf2_9ce4_8422_2325_u64;
         for (seen, _) in play_all(&trips) {

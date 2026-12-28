@@ -12,6 +12,7 @@ use std::time::Duration;
 use coach_core::codec::ftms::{ControlPointCommand, ResultCode};
 use coach_core::course::Course;
 use coach_core::gears::GearsConfig;
+use coach_core::gears::sim::RoadPlantConfig;
 use coach_core::race::laps::Laps;
 use coach_core::race::presets::{FieldLevel, Preset, Temper};
 use coach_core::units::{GradePercent, Metres, Watts};
@@ -2214,4 +2215,93 @@ async fn a_trainer_taken_while_nothing_was_held_comes_back_lightly() {
             }
         }
     }
+}
+
+// ---- What earlier rides have shown of the trainer's flywheel ---------------------------
+
+/// Two minutes in virtual gears from a standstill, with a stop, on a trainer with a flywheel of so many kg, recorded there. What
+/// the trainer was told, and when; and the ride, which is broken off as by a crash.
+async fn on_a_wheel(
+    flywheel: f64,
+    store: &RideStore,
+    has_shown: Option<f64>,
+) -> (Vec<(Duration, Option<Load>)>, RideDir) {
+    let mut bench = Bench::new();
+    bench.sim = SimTransport::new(3).with_one_gear();
+    bench.sim.set_plant(RoadPlantConfig {
+        flywheel,
+        ..RoadPlantConfig::default()
+    });
+    (bench.hub, bench.store) = (hub(&bench.sim), store.clone());
+    bench.connect().await;
+    bench.sim.set_cadence(0.0);
+    seconds(120).await;
+    let mut setup = bench.setup(RideMode::slope(GradePercent(-1.0)));
+    setup.config.gears = Some(GearsConfig::default());
+    setup.config.resistance.trainer.shown_flywheel = has_shown;
+    let session = Session::start(&bench.hub, setup).await.unwrap();
+    let begun = tokio::time::Instant::now();
+    session.send(RideCommand::Start);
+    for (rides, rests) in [(50, 5), (65, 0)] {
+        bench.sim.set_cadence(85.0);
+        seconds(rides).await;
+        bench.sim.set_cadence(0.0);
+        seconds(rests).await;
+    }
+    let dir = session.dir().clone();
+    session.abort();
+    let _ = session.outcome().await;
+    let told = bench.sim.loads().into_iter();
+    let told = told.map(|held| (held.at.duration_since(begun), held.load));
+    (told.collect(), dir)
+}
+
+/// What the journal of a ride has of the flywheel.
+fn shown(dir: &RideDir) -> Vec<f64> {
+    let of = |entry: Entry| match entry.body {
+        Body::Flywheel(shown) => Some(shown.at_most_kg),
+        _ => None,
+    };
+    journal(dir).into_iter().filter_map(of).collect()
+}
+
+/// A ride begins with what the last ones on this trainer have shown, also one that was never finished: every order is the
+/// one of a ride that is told so. The journal of a ride has what it has shown itself, and not what it began with.
+#[tokio::test(start_paused = true)]
+async fn a_ride_begins_with_what_the_last_ones_have_shown_of_the_flywheel() {
+    let store = |root: &tempfile::TempDir| RideStore::new(root.path().join("rides"));
+    let (ours, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (without, first) = on_a_wheel(8.0, &store(&ours), None).await;
+    let first = shown(&first);
+    let least = *first.last().unwrap();
+    assert!(
+        first.is_sorted_by(|before, after| after < before),
+        "{first:?}"
+    );
+    assert!((8.0..20.0).contains(&least), "{first:?}");
+
+    let (with, _) = on_a_wheel(8.0, &store(&ours), None).await;
+    let (told_so, _) = on_a_wheel(8.0, &store(&other), Some(least)).await;
+    assert_eq!(with, told_so);
+    assert_ne!(with, without);
+    // It learns as if it had begun with nothing: the memory of a lighter wheel is not in its journal.
+    let (_, lighter) = on_a_wheel(8.0, &store(&other), Some(6.0)).await;
+    let lighter = shown(&lighter);
+    assert!(
+        lighter.last().is_some_and(|most| *most >= 8.0),
+        "{lighter:?}"
+    );
+}
+
+/// A usual wheel is noted as well, for else a wrong memory of it would never be put right; and the next ride is told, order
+/// for order and at the same moments, what the first was told that knew nothing.
+#[tokio::test(start_paused = true)]
+async fn a_ride_on_a_usual_wheel_is_the_same_after_others_have_shown_it() {
+    let root = tempfile::tempdir().unwrap();
+    let store = RideStore::new(root.path().join("rides"));
+    let (first, dir) = on_a_wheel(62.0, &store, None).await;
+    let most = shown(&dir).pop();
+    assert!(most.is_some_and(|most| most >= 62.0), "{most:?}");
+    let (second, _) = on_a_wheel(62.0, &store, None).await;
+    assert_eq!(first, second);
 }

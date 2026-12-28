@@ -1,6 +1,7 @@
 //! Every rule of a ride, on a scripted rider and devices.
 
 mod gears;
+mod memory_reviewed;
 mod race;
 mod shelter;
 

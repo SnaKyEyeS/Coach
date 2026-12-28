@@ -10,7 +10,7 @@
 //!
 //! Everything is derived from the journal alone, so a summary or a FIT file made
 //! after a crash is the one that would have been made at the end of the ride.
-//! Only [`store`] and [`recover`] touch the file system; the rest works on
+//! Only [`store`], [`recover`] and [`flywheel`] touch the file system; the rest works on
 //! [`std::io::Read`] and [`std::io::Write`].
 //!
 //! # The journal format
@@ -56,6 +56,7 @@
 //! | `marker` | `text` | A note |
 //! | `gear` | `front`, `rear`, `mode` (`manual`, `synchro`), `reason` (`start`, `rider`, `mode`) | The virtual gear from this moment |
 //! | `gear_trim` | `expected_w`, `measured_w`, `trim`, `applied`, `development_m` | The trainer against the road of the gear, every 5 s of steady riding |
+//! | `flywheel` | `src`, `meter`, `at_most_kg` | The most that the trainer's flywheel can weigh, by how its wheel answered the power of `meter`, with virtual gears. Written when it is less than before. The next rides begin with it ([`flywheel`]) |
 //! | `race_power` | `from_ms`, `w` | The race is ridden at this power from this riding time on, until the next one |
 //! | `race_event` | `time_s`, `place_m`, `rider`, `event` (`attack`, `away`, `caught`, `dropped`, `back`, `finished`), `rank` | Something happened in the race |
 //! | `race_place` | `is_neutral` (only while the field rolls out before the race), `rank`, `shelter`, `stance` (`free`, `holding`, `passing`, `falling_back`), `wheel`, `gap_m`, `pushed_j`, `braked_j` | The rider among the others, once a second, and the help he has had to hold a wheel since the start |
@@ -94,6 +95,7 @@
 //! - Values are never `null` or non-finite where a number is expected.
 
 pub mod fit;
+pub mod flywheel;
 pub mod journal;
 pub mod recover;
 mod replay;

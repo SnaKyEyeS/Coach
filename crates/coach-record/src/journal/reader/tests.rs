@@ -6,10 +6,10 @@ use coach_core::units::Instant;
 use super::*;
 use crate::journal::{
     AnswerRecord, AnswerResult, Athlete, Capability, ControlState, ControllerRecord, DeviceRecord,
-    FinishCause, GearReason, GearRecord, GearTrimRecord, JournalWriter, LapEndCause, Leg,
-    LinkStatus, PauseCause, PositionRecord, RaceEventKind, RaceEventRecord, RacePlaceRecord,
-    RaceRankRecord, RaceRecord, RaceStance, ReferenceReason, Role, Setpoint, ShiftMode,
-    TrainerCommand, TravelRecord,
+    FinishCause, FlywheelRecord, GearReason, GearRecord, GearTrimRecord, JournalWriter,
+    LapEndCause, Leg, LinkStatus, PauseCause, PositionRecord, RaceEventKind, RaceEventRecord,
+    RacePlaceRecord, RaceRankRecord, RaceRecord, RaceStance, ReferenceReason, Role, Setpoint,
+    ShiftMode, TrainerCommand, TravelRecord,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -77,6 +77,11 @@ fn every_body() -> Vec<Body> {
             trim: 1.02,
             applied: 1.01,
             development_m: 7.45,
+        }),
+        Body::Flywheel(FlywheelRecord {
+            src: 1,
+            meter: 2,
+            at_most_kg: 9.3,
         }),
         Body::Target(Setpoint::Erg { watts: 180 }),
         Body::Target(Setpoint::FreeRide),

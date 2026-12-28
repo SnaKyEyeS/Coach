@@ -5,10 +5,12 @@ use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
+use coach_core::flywheel::remembered;
 use coach_core::units::Instant;
 use coach_devices::control::{ControlError, Released};
 use coach_devices::hub::{ControlLease, DeviceHub, HubError, Listener};
-use coach_record::journal::{Athlete, Header, WriteError};
+use coach_record::flywheel;
+use coach_record::journal::{Athlete, Body, Entry, Header, WriteError};
 use coach_record::recover::{self, FinaliseError, Finalised, close, export};
 use coach_record::store::{ReopenError, Reopened, RideDir, RideStore};
 use jiff::Timestamp;
@@ -203,6 +205,15 @@ impl Session {
     /// # Errors
     /// [`StartError`].
     pub async fn start(hub: &DeviceHub, setup: Setup) -> Result<Self, StartError> {
+        Self::start_remembering(hub, setup, shown_by_the_last_rides).await
+    }
+
+    /// The same with another reader of the last rides.
+    async fn start_remembering(
+        hub: &DeviceHub,
+        setup: Setup,
+        read: LastRides,
+    ) -> Result<Self, StartError> {
         // Before the devices are looked at, so that nothing falls in between.
         let events = hub.listen();
         let devices: Vec<DeviceInfo> = hub
@@ -212,13 +223,14 @@ impl Session {
             .filter(|device| device.is_wanted && !device.known.capabilities.is_empty())
             .map(DeviceInfo::of)
             .collect();
+        let (config, forgotten) =
+            remembering(setup.config, &devices, &setup.roles, &setup.store, read).await;
         let clock = hub.clock().clone();
         let (frame, machine, first, files) = match setup.beginning {
             Beginning::New => {
                 let frame = Frame::new(clock, &devices);
                 let now = frame.now();
-                let machine =
-                    RideMachine::new(setup.mode, devices, setup.roles, setup.config, now)?;
+                let machine = RideMachine::new(setup.mode, devices, setup.roles, config, now)?;
                 (frame, machine, Vec::new(), None)
             }
             Beginning::CarryOn { ride, how } => {
@@ -229,7 +241,7 @@ impl Session {
                 } = ride.reopen()?;
                 let wall = setup.wall_clock.now;
                 let frame = Frame::resuming(clock, &devices, &header, &entries, wall);
-                let (mode, config) = (setup.mode, setup.config);
+                let mode = setup.mode;
                 let (devices, roles) = (frame.devices(devices), frame.roles(setup.roles));
                 let now = frame.now();
                 // A long race takes some seconds to be ridden again. Whatever the devices say
@@ -254,7 +266,11 @@ impl Session {
                 setup.store.create(&header)?
             }
         };
-        let recorder = Recorder::start(writer).map_err(WriteError::Io)?;
+        let mut recorder = Recorder::start(writer).map_err(WriteError::Io)?;
+        if let Some(message) = forgotten {
+            let entry = Entry::new(frame.now(), Body::Diagnostic { message });
+            recorder.0.record(entry);
+        }
         Ok(Self::launch(
             (machine, first),
             lease,
@@ -365,6 +381,55 @@ impl Session {
         let trainer = self.freed.await.unwrap_or(Err(ControlError::NotConnected));
         Outcome { ride, trainer }
     }
+}
+
+/// Reads what the last rides have shown of the flywheel of a trainer, with a power meter: both by their identifiers.
+type LastRides = fn(&RideStore, &str, &str) -> Option<f64>;
+
+fn shown_by_the_last_rides(store: &RideStore, trainer: &str, meter: &str) -> Option<f64> {
+    remembered(flywheel::shown(store, trainer, meter))
+}
+
+/// The configuration with what the last rides on this trainer have shown of its flywheel, if it is ridden with virtual
+/// gears. Of a ride that is carried on that is its own first part, too. A ride does without if they cannot be read: then with
+/// a word on it for the journal.
+async fn remembering(
+    mut config: RideConfig,
+    devices: &[DeviceInfo],
+    roles: &Roles,
+    store: &RideStore,
+    read: LastRides,
+) -> (RideConfig, Option<String>) {
+    let trainer = &mut config.resistance.trainer;
+    if config.gears.is_none() || trainer.shown_flywheel.is_some() {
+        return (config, None);
+    }
+    // If they cannot be assigned the machine says so.
+    let Ok(assigned) = roles.assign(devices) else {
+        return (config, None);
+    };
+    let id = |source| {
+        let device = devices.iter().find(|device| device.source == source);
+        device.map(|device| device.id.clone())
+    };
+    let known = assigned
+        .trainer
+        .and_then(id)
+        .zip(id(assigned.power_reference));
+    if let Some((by, meter)) = known {
+        let store = store.clone();
+        let shown = spawn_blocking(move || read(&store, &by, &meter));
+        match shown.await {
+            Ok(shown) => trainer.shown_flywheel = shown,
+            Err(error) => {
+                let message = format!(
+                    "nothing is remembered of the trainer's flywheel: the last rides could not be read: {error}"
+                );
+                return (config, Some(message));
+            }
+        }
+    }
+    (config, None)
 }
 
 /// The session task's own state.
@@ -563,6 +628,66 @@ mod tests {
     use super::*;
     use crate::recorder::tests::Disk;
     use crate::sleep::SystemSleep;
+
+    /// Whatever goes wrong while the last rides are read, a ride in virtual gears starts, a new one and one that is carried on.
+    /// It is one with nothing remembered, and its journal says why.
+    #[tokio::test(start_paused = true)]
+    #[expect(clippy::panic, reason = "a reader that fails is what is tested")]
+    async fn a_reader_that_fails_keeps_no_ride_from_starting()
+    -> Result<(), Box<dyn std::error::Error>> {
+        const SAYS: &str = "nothing is remembered of the trainer's flywheel";
+        let root = tempfile::tempdir()?;
+        let store = RideStore::new(root.path());
+        let mut told = Vec::new();
+        for (carries_on, read) in [
+            (false, (|_, _, _| None) as LastRides),
+            (false, |_, _, _| panic!("asked for by a test")),
+            (true, |_, _, _| panic!("asked for by a test")),
+        ] {
+            let sim = SimTransport::new(1).with_one_gear();
+            let hub = DeviceHub::new(Arc::new(sim.clone()), HubOptions::default());
+            let mut scan = hub.scan().await?;
+            for _ in 0..3 {
+                hub.remember(found(&scan.recv().await.ok_or("nothing found")?));
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let beginning = if carries_on {
+                let ride = store.unfinished()?.pop().ok_or("no ride to carry on")?;
+                let how = Resumption::default();
+                Beginning::CarryOn { ride, how }
+            } else {
+                Beginning::New
+            };
+            let setup = Setup {
+                beginning,
+                mode: RideMode::slope(coach_core::units::GradePercent(2.0)),
+                roles: Roles::of(&hub.states().borrow()),
+                config: RideConfig {
+                    gears: Some(coach_core::gears::GearsConfig::default()),
+                    ..RideConfig::default()
+                },
+                wall_clock: WallClock::read(),
+                sleep: Arc::new(SystemSleep),
+                store: store.clone(),
+            };
+            let begun = tokio::time::Instant::now();
+            let session = Session::start_remembering(&hub, setup, read).await?;
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            let loads = sim.loads().into_iter();
+            let loads = loads.map(|held| (held.at.duration_since(begun), held.load));
+            told.push(loads.collect::<Vec<_>>());
+            let dir = session.dir().clone();
+            session.abort();
+            let _ = session.outcome().await;
+            let entries = dir.read_journal()?.collect::<io::Result<Vec<_>>>()?;
+            let says = |entry: &Entry| matches!(&entry.body, Body::Diagnostic { message } if message.contains(SAYS));
+            let said = entries.iter().filter(|entry| says(entry)).count();
+            assert_eq!(said, told.len() - 1, "{entries:?}");
+        }
+        assert!(told.iter().all(|loads| loads.len() > 5), "{told:?}");
+        assert_eq!(told[0], told[1]);
+        Ok(())
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_disk_that_hangs_does_not_delay_the_release() -> Result<(), Box<dyn std::error::Error>>

@@ -83,6 +83,8 @@ pub struct Trip {
     pub by_the_turn: bool,
     /// From then on he keeps this cadence, with so many watts at most, in place of what he `holds`.
     pub then: Vec<(f64, (f64, f64))>,
+    /// What earlier rides have shown the trainer's flywheel to weigh at most, in kg, right or wrong.
+    pub remembers: Option<f64>,
 }
 pub fn plant(flywheel: f64) -> RoadPlantConfig {
     RoadPlantConfig {
@@ -115,6 +117,7 @@ impl Trip {
             tells: vec![],
             by_the_turn: false,
             then: vec![],
+            remembers: None,
         }
     }
     pub fn act(mut self, at: f64, what: Do) -> Self {
@@ -340,7 +343,7 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
             RideMode::race(plan.resolve(ftp, 70.0, &c)?, Arc::new(c))
         }
     };
-    let config = RideConfig {
+    let mut config = RideConfig {
         weight_kg: Some(70.0),
         ftp: Some(ftp),
         gears: ride.kind.gears().then(GearsConfig::default),
@@ -350,6 +353,7 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
             .map_or_else(PlayedShelter::default, PlayedShelter::new),
         ..RideConfig::default()
     };
+    config.resistance.trainer.shown_flywheel = ride.remembers;
     let setup = Setup {
         beginning: Beginning::New,
         mode,

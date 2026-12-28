@@ -32,7 +32,9 @@ pub(super) struct Span {
     pub(super) runs: f64,
     /// By the time that an order is there, with nothing known of the flywheel's weight.
     pub(super) arrives: f64,
-    /// The same, or by the next order if the wheel has shown to be a light one: never slower.
+    /// The same, or by the next order if the wheel has shown in this ride to be a light one: never slower.
+    pub(super) shown: f64,
+    /// The same again if earlier rides have shown it to be lighter still: never slower.
     pub(super) fastest: f64,
 }
 
@@ -114,6 +116,7 @@ mod tests {
             slower: slowest / faster,
             runs: slowest,
             arrives: slowest * faster,
+            shown: slowest * faster,
             fastest: slowest * faster,
         }
     }

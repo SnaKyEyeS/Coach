@@ -44,6 +44,8 @@ pub(in crate::machine) struct Geared {
     held_back_since: Option<Instant>,
     /// The gear as the journal has it.
     recorded: Option<(Gear, ShiftMode)>,
+    /// The least that the flywheel has shown to weigh at most, as the journal has it.
+    recorded_flywheel: Option<f64>,
     /// For the journal.
     records: Vec<Body>,
 }
@@ -66,6 +68,7 @@ impl Geared {
             decided_for: 0.0,
             held_back_since: None,
             recorded: None,
+            recorded_flywheel: None,
             records: Vec::new(),
         }
     }
@@ -236,6 +239,15 @@ impl Geared {
     /// What there is for the journal since the last call.
     pub(super) fn take_records(&mut self) -> Vec<Body> {
         core::mem::take(&mut self.records)
+    }
+
+    /// The most that the trainer's flywheel can weigh by what this ride has shown, once each time that it is less. Not
+    /// what earlier rides have shown: they have it in their own journals.
+    pub(super) fn take_flywheel(&mut self) -> Option<f64> {
+        // To a tenth of a kilogram, and upwards: it is a bound.
+        let shown = (self.gears.flywheel_at_most()? * 10.0).ceil() / 10.0;
+        let is_new = self.recorded_flywheel.is_none_or(|known| shown < known);
+        is_new.then(|| *self.recorded_flywheel.insert(shown))
     }
 
     pub(super) fn alerts(&self, now: Instant, alerts: &mut Vec<Alert>) {

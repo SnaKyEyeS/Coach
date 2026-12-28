@@ -570,23 +570,30 @@ impl VirtualGears {
             }
             road
         };
-        let mut road = within(span);
-        if span.fastest > span.arrives {
-            // A wheel that may be faster gets less wind, but where he has more than enough of it already there is
-            // room for more slope, and that he would have at the speed of now. So what is known of its weight only
-            // takes from the order that there would be without: what is no more at two speeds is no more in between.
-            let unknown = within(Span {
-                fastest: span.arrives,
-                ..span
-            });
-            for speed in [span.runs, FASTEST] {
-                let most = balance(&unknown, speed, mass);
+        // A wheel that may be faster gets less wind, but where he has more than enough of it already there is
+        // room for more slope, and that he would have at the speed of now. So what is known of its weight only
+        // takes from the order that there would be without: first what this ride has shown takes from the one with
+        // nothing known, then what is remembered of others from that one, for it may be of another wheel. What is no
+        // more at two speeds is no more in between, and the second is as fast as the wheel is taken to be at most.
+        let mut reckoned = span.arrives;
+        let mut road = within(Span {
+            fastest: reckoned,
+            ..span
+        });
+        for fastest in [span.shown, span.fastest] {
+            if fastest <= reckoned {
+                continue;
+            }
+            let without = core::mem::replace(&mut road, within(Span { fastest, ..span }));
+            for speed in [span.runs, FASTEST.max(fastest)] {
+                let most = balance(&without, speed, mass);
                 // Nor for a step of the wind, which is told in hundredths.
                 let steps = a_step(mass) + 0.005 * speed.powi(2);
                 if balance(&road, speed, mass) > most + steps {
                     road = told(&road, speed, most, steepest, mass);
                 }
             }
+            reckoned = fastest;
         }
         let risen = [span.slowest, begins(span), span.runs, span.fastest]
             .map(|speed| (force(&road, speed, mass) - had.force(speed)) * speed.max(SLOW));
@@ -621,14 +628,18 @@ impl VirtualGears {
         // more by then. So one that has shown to be light is reckoned on until the next order, and not only until
         // this one is there: by what he may give, and to how fast he may turn, for it may be lighter than it has shown.
         // Neither is sure. But this is all that is made of the weight: the more it may gain, the less is asked for at
-        // its speed and above, so no order is ever larger for it than without.
-        let gains = self.flywheel.lighter().map_or(0.0, |flywheel| {
+        // its speed and above, so no order is ever larger for it than without. What earlier rides have shown of the
+        // wheel is reckoned apart from what this one has: it may be of another.
+        let gains = |flywheel: Option<f64>| {
+            let Some(flywheel) = flywheel else {
+                return 0.0;
+            };
             let watts = self.legs.may_give(now);
             let force = |speed: f64| had.force(speed);
             let by_energy = self.wheel.can_gain(runs, watts, force, flywheel, now);
             let turns = self.legs.may_turn(Rpm(START_CADENCE as f32), now);
             by_energy.max(self.wheel_speed(turns) - runs)
-        });
+        };
         let by_legs = self.development.unsure();
         let after = |gains: f64| {
             let soon = (runs + gains).max(self.wheel_speed(usual));
@@ -646,12 +657,15 @@ impl VirtualGears {
         let slower = self.wheel.told_now(now).filter(|told| *told > 0.0);
         let slower = slower.filter(|_| cadence.is_some());
         let slowest = legs.min(slower.unwrap_or(legs));
+        let by_ride = gains(self.flywheel.lighter()).max(changes);
+        let as_remembered = gains(self.flywheel.lighter_as_remembered());
         Span {
             slowest,
             slower: (slowest / SURELY + changes.min(0.0)).max(0.0),
             runs,
             arrives: after(changes.max(0.0)),
-            fastest: after(gains.max(changes)),
+            shown: after(by_ride),
+            fastest: after(as_remembered.max(by_ride)),
         }
     }
 
@@ -709,6 +723,13 @@ impl VirtualGears {
     #[must_use]
     pub fn development(&self) -> f64 {
         self.development.metres()
+    }
+
+    /// The most that the trainer's flywheel can weigh, in kg, by what this ride has shown; none if it has shown
+    /// nothing.
+    #[must_use]
+    pub fn flywheel_at_most(&self) -> Option<f64> {
+        self.flywheel.at_most()
     }
 
     /// What the forces of the road are multiplied by for this trainer.
