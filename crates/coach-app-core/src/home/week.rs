@@ -28,12 +28,18 @@ pub struct WeekStrip {
 pub struct StripDay {
     /// What stands over it: "Mon 21", today's "Fri 25 · Today" where a plan leads.
     pub label: String,
+    /// What stands over its pop-up: "Friday 25 December".
+    pub heading_text: String,
     /// Whether it is today.
     pub is_today: bool,
     /// The name of what is on it; none for an empty day.
     pub title_text: Option<String>,
-    /// Its length and load: "1 h 05 · load 66", "1 h 10 · est. 72".
+    /// Its length and load: "1 h 05 · load 66", "1 h 10 · est. 72"; of a session that was
+    /// skipped or missed its length alone, beside [`Self::status_text`].
     pub facts_text: Option<String>,
+    /// What the calendar says of a session that was not ridden when it should: "Skipped",
+    /// "Missed", "1 skipped".
+    pub status_text: Option<String>,
     /// The day as the calendar has it: what a click on it opens.
     pub calendar_day: Day,
 }
@@ -82,10 +88,11 @@ pub(super) fn load(
         .map(|mut day| {
             let title_text = title(core, seen, &day.cards);
             let facts_text = facts(&day.cards);
+            let status_text = status(&day.cards);
             let is_today = day.date == seen.rider.today;
             let mut label = day.date.strftime("%a %-d").to_string();
             // Without a plan an empty day is no rest day; today's says which it is.
-            if layout != HomeLayout::Today {
+            if !layout.has_plan() {
                 let is_empty = day.cards.is_empty();
                 day.empty_text = (is_today && is_empty).then(|| "Today".to_owned());
             } else if is_today {
@@ -93,9 +100,11 @@ pub(super) fn load(
             }
             StripDay {
                 label,
+                heading_text: day.date.strftime("%A %-d %B").to_string(),
                 is_today,
                 title_text,
                 facts_text,
+                status_text,
                 calendar_day: day,
             }
         })
@@ -136,19 +145,47 @@ fn title(core: &Core, seen: &Seen, cards: &[CalendarCard]) -> Option<String> {
     }
 }
 
+/// What the calendar says of what was not ridden when it should: of one session its word,
+/// of several how many of each.
+fn status(cards: &[CalendarCard]) -> Option<String> {
+    let said: Vec<String> = [CardStatus::Skipped, CardStatus::Missed]
+        .into_iter()
+        .filter_map(|status| {
+            let many = cards.iter().filter(|card| card.status == status).count();
+            match many {
+                0 => None,
+                _ if many == cards.len() => Some(status.label().to_owned()),
+                _ => Some(format!("{many} {}", status.label().to_lowercase())),
+            }
+        })
+        .collect();
+    (!said.is_empty()).then(|| said.join(" · "))
+}
+
 /// The length and load of what is on a day, added up; an estimate as long as some of it is
-/// not ridden.
+/// not ridden. What was skipped is not added to the rest, and of what was skipped or missed
+/// alone the length is said, without a load.
 fn facts(cards: &[CalendarCard]) -> Option<String> {
-    if cards.is_empty() {
-        return None;
+    let is_left = |card: &&CalendarCard| card.status != CardStatus::Skipped;
+    let mut counted: Vec<&CalendarCard> = cards.iter().filter(is_left).collect();
+    if counted.is_empty() {
+        counted = cards.iter().collect();
     }
-    let time: Duration = cards
+    let time: Duration = counted
         .iter()
         .filter_map(|card| card.numbers.duration.as_ref())
         .map(Span::time)
         .sum();
-    let loads: Vec<f64> = cards.iter().filter_map(|card| card.numbers.load).collect();
-    let is_ridden = cards.iter().all(|card| card.ride.is_some());
+    let is_off =
+        |card: &&CalendarCard| matches!(card.status, CardStatus::Skipped | CardStatus::Missed);
+    let loads: Vec<f64> = match counted.iter().all(is_off) {
+        true => Vec::new(),
+        false => counted
+            .iter()
+            .filter_map(|card| card.numbers.load)
+            .collect(),
+    };
+    let is_ridden = counted.iter().all(|card| card.ride.is_some());
     let load = (!loads.is_empty()).then(|| {
         let load = whole(loads.iter().sum());
         match is_ridden {
@@ -166,7 +203,7 @@ fn totals(totals: &WeekTotals, rides: usize, layout: HomeLayout) -> Option<Strin
     let done = (totals.done_time.s > 0.0).then(|| totals.done_time.text.clone());
     let planned = (totals.planned_time.s > 0.0).then(|| totals.planned_time.text.clone());
     let load = (totals.done_load > 0.0).then(|| format!("load {}", whole(totals.done_load)));
-    let parts: Vec<Option<String>> = if layout == HomeLayout::Today {
+    let parts: Vec<Option<String>> = if layout.has_plan() {
         let time = match (done, planned) {
             (Some(done), Some(planned)) => Some(format!("{done} of {planned} planned")),
             (done, planned) => done.or_else(|| planned.map(|time| format!("{time} planned"))),

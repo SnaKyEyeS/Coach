@@ -169,6 +169,8 @@ pub(crate) struct Core {
     /// What was done to plans by hand, to take it back.
     pub(crate) hand_edits: Mutex<Vec<plan_grid::Kept>>,
     pub(crate) replays: Mutex<review::ReplayCache>,
+    /// The trace of the last ride on the home page, read once.
+    pub(crate) traces: Mutex<home::Traces>,
     pub(crate) worlds: Mutex<worlds::Catalogue>,
     pub(crate) maps: Mutex<maps::Maps>,
     pub(crate) found: Mutex<found::Found>,
@@ -537,6 +539,7 @@ impl App {
             hand_edits: Mutex::default(),
             editor: Mutex::default(),
             replays: Mutex::default(),
+            traces: Mutex::default(),
             worlds: Mutex::default(),
             maps: Mutex::default(),
             found: Mutex::default(),

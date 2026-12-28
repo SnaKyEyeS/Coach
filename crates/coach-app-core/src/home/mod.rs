@@ -4,6 +4,7 @@
 //! The page is made again when the data it shows has changed, when the launch is over, when
 //! the worlds were read again and when the trainer it speaks of comes or goes.
 
+mod last;
 mod quick;
 mod week;
 
@@ -19,11 +20,13 @@ use jiff::ToSpan as _;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
+pub(crate) use last::Traces;
+pub use last::{LastRide, RideTrace, TracePoint};
 pub use quick::{QuickKind, QuickStart};
 pub use week::{StripDay, WeekStrip};
 
 use crate::app::{App, Core, Rider, lock};
-use crate::calendar::{CalendarCard, CardNumbers, CardStatus, describe, monday, session_card};
+use crate::calendar::{CalendarCard, CardStatus, describe, monday, session_card};
 use crate::coach::{self, CoachLine};
 use crate::command::Command;
 use crate::devices::SearchState;
@@ -43,10 +46,19 @@ use crate::wire::Span;
 pub enum HomeLayout {
     /// Nothing ridden and nothing planned, and there are steps to get going.
     FirstStart,
-    /// A plan or a session says what today holds.
+    /// A plan or a session says what today holds, and it holds something.
     Today,
+    /// The same with nothing on today: today is a line, and the ways into a ride lead.
+    Rest,
     /// The ways into a ride.
     Ride,
+}
+
+impl HomeLayout {
+    /// Whether a plan or a session leads the page, whatever today holds.
+    fn has_plan(self) -> bool {
+        matches!(self, Self::Today | Self::Rest)
+    }
 }
 
 /// The home page. It is empty, with no layout, until the launch is over.
@@ -58,10 +70,14 @@ pub struct HomeState {
     pub heading_text: String,
     /// The line beside or under it.
     pub line_text: Option<String>,
-    /// What today holds, in the layout `today`.
+    /// What today holds, in the layouts `today` and `rest`.
     pub today: Option<HomeToday>,
-    /// What is planned for tomorrow, only if nothing is planned today.
-    pub tomorrow: Vec<HomeTomorrow>,
+    /// What is planned for tomorrow, in the layout `rest`.
+    pub tomorrow: Option<HomeTomorrow>,
+    /// The heading line with every goal in it, where a plan leads and there are more goals
+    /// than one: "Week 3 of 17 · Club hill climb in 39 days · Ronde in 101 days". For a window
+    /// with no room for the goals themselves.
+    pub goals_line_text: Option<String>,
     /// That no plan is followed, or that the followed one is finished, in the layout `ride`.
     pub no_plan_text: Option<String>,
     /// A free ride, a race and a workout, always in this order.
@@ -91,7 +107,7 @@ pub struct HomeToday {
     pub sessions_text: Option<String>,
     /// What stands in place of a session when there is none: "Nothing planned today".
     pub head_text: Option<String>,
-    /// More of it: "A rest day in your plan."
+    /// More of it: "Rest day", "Session skipped", "Your plan begins Mon 4 Jan."
     pub empty_text: Option<String>,
 }
 
@@ -118,14 +134,12 @@ pub struct HomeSession {
     pub offer: Option<Offer>,
 }
 
-/// A session of tomorrow.
+/// What tomorrow holds, in a line.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HomeTomorrow {
-    /// Its name.
-    pub title: String,
-    /// Its length and load.
-    pub facts_text: String,
-    /// The small picture of it.
+    /// "Tomorrow: Sweet spot 3 × 12 · 1 h 10", "Tomorrow: 2 sessions · 2 h 10".
+    pub line_text: String,
+    /// The small picture of it; empty with more sessions than one.
     pub blocks: Arc<[Block]>,
 }
 
@@ -136,27 +150,6 @@ pub struct FtpLine {
     pub text: String,
     /// Chooses a test.
     pub offer: Offer,
-}
-
-/// The latest ride.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LastRide {
-    /// Which.
-    pub id: Id<Ride>,
-    /// Its name.
-    pub title: String,
-    /// Its day.
-    pub date: Date,
-    /// That in words: "Wed 23 Dec".
-    pub date_text: String,
-    /// Its figures.
-    pub numbers: CardNumbers,
-    /// Its load as it is shown: "Load 57".
-    pub load_label: Option<String>,
-    /// The small picture of it.
-    pub blocks: Arc<[Block]>,
-    /// Looks at it.
-    pub open: Offer,
 }
 
 /// What the coach says on the home page.
@@ -311,8 +304,10 @@ fn layout(seen: &Seen, has_trainer: bool) -> HomeLayout {
     if is_new && !(has_trainer && has_weight && has_ftp) {
         return HomeLayout::FirstStart;
     }
-    if seen.has_plan_under_way() || seen.has_open_session() || seen.today().next().is_some() {
+    if seen.today().next().is_some() {
         HomeLayout::Today
+    } else if seen.has_plan_under_way() || seen.has_open_session() {
+        HomeLayout::Rest
     } else {
         HomeLayout::Ride
     }
@@ -330,6 +325,7 @@ fn load(core: &Core) -> Result<HomeState> {
     // Outside that read: a route is looked up with reads of its own.
     let layout = state.layout.unwrap_or(HomeLayout::Ride);
     state.quick_starts = quick::load(core, &seen.rider, &seen.rides, layout)?;
+    state.last_ride = last::load(core, &seen.rider, &seen.rides)?;
     Ok(state)
 }
 
@@ -347,19 +343,20 @@ fn page(core: &Core, reader: &Reader<'_>, trainer: TrainerSeen) -> Result<(HomeS
         layout: Some(layout),
         heading_text,
         line_text,
-        today: (layout == HomeLayout::Today)
+        today: layout
+            .has_plan()
             .then(|| today_card(core, reader, &seen))
             .transpose()?,
-        tomorrow: match layout {
-            HomeLayout::Today if seen.today().next().is_none() => tomorrow(core, &seen),
-            _ => Vec::new(),
-        },
+        tomorrow: (layout == HomeLayout::Rest)
+            .then(|| tomorrow(core, &seen))
+            .flatten(),
+        goals_line_text: layout.has_plan().then(|| goals_line(&goals)).flatten(),
         no_plan_text: (layout == HomeLayout::Ride).then(|| no_plan_text(&seen)),
         quick_starts: Vec::new(),
         ftp: (layout == HomeLayout::Ride).then(|| ftp_line(&seen, protocol)),
         goals_title_text: if goals.len() > 1 { "Goals" } else { "Goal" }.to_owned(),
         goals,
-        last_ride: last_ride(core, &seen),
+        last_ride: None,
         week: (layout != HomeLayout::FirstStart)
             .then(|| week::load(core, reader, &seen, layout))
             .transpose()?,
@@ -390,7 +387,7 @@ fn heading(
             ("Welcome to Coach".to_owned(), Some(line.to_owned()))
         }
         HomeLayout::Ride => ("Ride".to_owned(), Some(today)),
-        HomeLayout::Today => (today, plan_line(seen, goals)),
+        HomeLayout::Today | HomeLayout::Rest => (today, plan_line(seen, goals)),
     }
 }
 
@@ -502,7 +499,13 @@ fn today_card(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<HomeToday
         .plans
         .iter()
         .any(|plan| matches!(seen.stands(&plan.data), Stands::Running(_)));
-    let rest = is_running.then(|| "A rest day in your plan.".to_owned());
+    let skipped = seen.ahead.iter().any(|record| {
+        record.data.date == seen.rider.today && record.data.status == SessionStatus::Skipped
+    });
+    let rest = match skipped {
+        true => Some("Session skipped".to_owned()),
+        false => is_running.then(|| "Rest day".to_owned()),
+    };
     Ok(HomeToday {
         sessions_text: (sessions.len() > 1).then(|| {
             let sessions = count(sessions.len(), "session", "sessions");
@@ -521,24 +524,45 @@ fn workout_sentence(core: &Core, seen: &Seen, record: &Record<PlannedSession>) -
     Some(core.preview(&workout, &judge).sentence.clone())
 }
 
-fn tomorrow(core: &Core, seen: &Seen) -> Vec<HomeTomorrow> {
-    let Some(tomorrow) = seen.rider.today.checked_add(1.day()).ok() else {
-        return Vec::new();
-    };
-    seen.ahead
+fn tomorrow(core: &Core, seen: &Seen) -> Option<HomeTomorrow> {
+    let tomorrow = seen.rider.today.checked_add(1.day()).ok()?;
+    let cards: Vec<CalendarCard> = seen
+        .ahead
         .iter()
         .filter(|record| {
             record.data.date == tomorrow && record.data.status == SessionStatus::Planned
         })
-        .map(|record| {
-            let card = session_card(core, record, None, &seen.rider);
-            HomeTomorrow {
-                facts_text: length_and_load(&card),
-                title: card.title,
-                blocks: card.blocks,
-            }
-        })
-        .collect()
+        .map(|record| session_card(core, record, None, &seen.rider))
+        .collect();
+    let time: Duration = cards
+        .iter()
+        .filter_map(|card| card.numbers.duration.as_ref())
+        .map(Span::time)
+        .sum();
+    let (what, blocks) = match &cards[..] {
+        [] => return None,
+        [card] => (card.title.clone(), Arc::clone(&card.blocks)),
+        cards => (count(cards.len(), "session", "sessions"), Arc::default()),
+    };
+    let time = (!time.is_zero()).then(|| length(time));
+    let words: Vec<String> = [Some(format!("Tomorrow: {what}")), time]
+        .into_iter()
+        .flatten()
+        .collect();
+    Some(HomeTomorrow {
+        line_text: words.join(" · "),
+        blocks,
+    })
+}
+
+/// The heading line with every goal in it; none where the line says the only one.
+fn goals_line(goals: &[GoalLine]) -> Option<String> {
+    let first = goals.first().filter(|_| goals.len() > 1)?;
+    let each = goals
+        .iter()
+        .map(|goal| format!("{} {}", goal.name, goal.days_to_goal_text));
+    let parts: Vec<String> = first.week_text.clone().into_iter().chain(each).collect();
+    Some(parts.join(" · "))
 }
 
 fn no_plan_text(seen: &Seen) -> String {
@@ -574,29 +598,6 @@ fn ftp_line(seen: &Seen, protocol: FtpProtocol) -> FtpLine {
         text,
         offer: ftp::way(protocol),
     }
-}
-
-fn last_ride(core: &Core, seen: &Seen) -> Option<LastRide> {
-    let record = seen.rides.first()?;
-    let facts = &record.data.facts;
-    let numbers = crate::calendar::ride_numbers(facts);
-    let mut title = week::ride_title(core, &record.data);
-    if title.is_place {
-        title.text = format!("Free ride, {}", title.text);
-    }
-    Some(LastRide {
-        id: record.id,
-        title: title.text,
-        date: facts.date,
-        date_text: day(facts.date),
-        load_label: numbers
-            .load_text
-            .as_ref()
-            .map(|load| format!("Load {load}")),
-        numbers,
-        blocks: crate::calendar::ride_blocks(facts, &seen.rider),
-        open: Offer::new(Action::Open, "Open", Command::OpenRide { id: record.id }),
-    })
 }
 
 fn coach_slot(core: &Core, reader: &Reader<'_>, layout: HomeLayout) -> Result<CoachSlot> {
