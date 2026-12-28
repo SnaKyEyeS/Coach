@@ -1016,6 +1016,16 @@ class TransferWord:
 	const REFUSED := "refused"
 
 
+## The groups of the library, in the order they are listed.
+class WorkoutGroup:
+	## Of no plan: the rider's own, however they came.
+	const OWN := "own"
+	## Of no plan: those that came with the app.
+	const STARTER := "starter"
+	## A plan's, each plan by itself.
+	const PLAN := "plan"
+
+
 ## What says where the worlds are.
 class WorldsFrom:
 	## The rider has chosen the folder in the settings.
@@ -3134,7 +3144,7 @@ class LaunchState:
 class LibraryState:
 	extends Read
 
-	## The workouts: those of the rider first, then each plan's.
+	## The workouts: those of the rider first, then those that came with the app, then each plan's.
 	var workouts: Array[WorkoutCard]:
 		get:
 			var all: Array[WorkoutCard] = []
@@ -9246,6 +9256,16 @@ class WorkoutCard:
 		get:
 			var value: Variant = raw["plan"]
 			return PlanName.new(value) if value is Dictionary else null
+
+	## The group it is listed in. A word of `WorkoutGroup`.
+	var group: String:
+		get:
+			return raw["group"]
+
+	## The heading of that group: "Your own", "Starter workouts" or the plan's name.
+	var group_text: String:
+		get:
+			return raw["group_text"]
 
 	## What it amounts to at the rider's FTP of today.
 	var preview: WorkoutPreview:

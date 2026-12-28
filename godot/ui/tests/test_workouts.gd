@@ -32,9 +32,22 @@ func test_each_workout_has_its_figures_and_its_button() -> void:
 	for workout: Dictionary in library.workouts:
 		check(stage.texts().contains(str(workout.name)), str(workout.name))
 		check(stage.texts().contains(str(workout.preview.duration.text)), "its duration")
-		if workout.plan:
-			check(stage.texts().contains(str(workout.plan.name).to_upper()), "under its plan")
+		check(stage.texts().contains(str(workout.group_text).to_upper()), "under its group")
 	check(stage.texts().contains("estimated load"), "the load")
+
+
+## The headings are the core's: the screen says each once, above its first workout.
+func test_the_groups_are_the_cores() -> void:
+	var library := _library()
+	var first: Dictionary = library.workouts[0].duplicate(true)
+	var second: Dictionary = library.workouts[0].duplicate(true)
+	first.merge({"id": "a", "name": "First starter", "plan": null, "group": "starter", "group_text": "Starter workouts"}, true)
+	second.merge({"id": "b", "name": "Second starter", "plan": null, "group": "starter", "group_text": "Starter workouts"}, true)
+	library.workouts = [first, second] + library.workouts
+	var stage := await _at_the_workouts(library)
+	var texts := stage.texts()
+	equal(texts.count("STARTER WORKOUTS"), 1, "one heading for both")
+	check(texts.find("STARTER WORKOUTS") < texts.find("First starter"), "above the first")
 
 
 func test_ride_chooses_the_workout_and_goes_on() -> void:

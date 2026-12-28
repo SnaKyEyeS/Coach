@@ -45,8 +45,8 @@ use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
     calendar, coach, devices, fitness, found, ftp_test, gearing, launch, library, maps, plan,
-    plan_week, prepare, proposals, race_setup, review, ride, rider, settings, strava_post, sync,
-    worlds,
+    plan_week, prepare, proposals, race_setup, review, ride, rider, settings, starters,
+    strava_post, sync, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -99,6 +99,9 @@ pub struct Options {
     pub worlds: Option<PathBuf>,
     /// What says that they are there, for the rider. Default: whoever started the app.
     pub worlds_from: WorldsFrom,
+    /// Where the workouts that come with the app are, to put into an empty library the
+    /// first time. None: no such folder came with it.
+    pub starters: Option<PathBuf>,
     /// Where files for the rider go: his folder for downloads. Default: a folder of its own
     /// in the data directory, so that nothing but the app itself writes to his.
     pub downloads: Option<PathBuf>,
@@ -125,6 +128,7 @@ impl Options {
             index_rides: true,
             worlds: None,
             worlds_from: WorldsFrom::Launch,
+            starters: None,
             downloads: None,
             intervals_server: None,
             sleep: Arc::new(SystemSleep),
@@ -499,6 +503,10 @@ impl App {
         });
         if let Some(problem) = core.store.backup_problem() {
             core.notice(format!("Your data could not be copied today: {problem}"));
+        }
+        // Without them the app works as well.
+        if let Err(error) = starters::offer(&core) {
+            core.notice(error.to_string());
         }
         sync::open(&core);
         core.refresh();
