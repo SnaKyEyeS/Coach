@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coach_core::model::{
     Change, Decision, Draft, EntityLink, Fallen, Former, Id, LibraryWorkout, Plan, PlanSession,
-    PlannedSession, ProfileEntry, Proposal, ProposalStatus, Record, Reversal, Source, Standing,
+    PlannedSession, ProfileEntry, Proposal, ProposalStatus, Record, Reversal, SessionStatus,
+    Source, Standing,
 };
 use coach_core::problem::Validate as _;
 
@@ -33,6 +34,30 @@ impl Writer<'_> {
         }
         self.rehearse(|writer| writer.carry_out(source, &draft))?;
         self.create(source, draft.into())
+    }
+
+    /// Whether accepting a proposal would take an entry that is not done off the calendar,
+    /// or move one to a day gone by. It is rehearsed to find out, so that no kind of change
+    /// is judged by what it is called.
+    ///
+    /// # Errors
+    /// As [`accept`](Self::accept).
+    pub fn takes_from_the_calendar(&mut self, id: Id<Proposal>) -> Result<bool, Error> {
+        let before = self.all::<PlannedSession>()?;
+        let after = self.rehearse(|writer| {
+            writer.accept(id, "")?;
+            writer.all::<PlannedSession>()
+        })?;
+        let after: BTreeMap<_, _> = after.into_iter().map(|row| (row.id, row.data)).collect();
+        let today = self.today();
+        let open = before
+            .iter()
+            .filter(|row| row.data.status != SessionStatus::Done);
+        Ok(open.into_iter().any(|row| {
+            after.get(&row.id).is_none_or(|new| {
+                new.date != row.data.date && new.date < today
+            })
+        }))
     }
 
     /// Carries a proposal out and marks it accepted: the rider has said yes. What it

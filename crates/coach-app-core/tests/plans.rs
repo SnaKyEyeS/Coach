@@ -726,6 +726,48 @@ async fn the_coach_changes_a_plan_within_its_freedom() {
     app.close().await;
 }
 
+/// However free the coach is, he asks before an entry leaves the calendar or is moved to a
+/// day gone by, whichever change of a proposal does it. What moves nothing there stays free.
+#[tokio::test(start_paused = true)]
+async fn what_costs_the_calendar_an_entry_is_asked_and_the_rest_is_free() {
+    let (bench, plan) = with_short().await;
+    let app = &bench.app;
+    freedom(&bench, "plan").await;
+    let [_, second, third] = sessions(&bench, plan).try_into().unwrap();
+    let change = |session: &Record<PlanSession>, week: u16, day: PlanDay| {
+        let mut new = session.data.clone();
+        (new.week, new.day) = (week, day);
+        Change::ChangePlanSession {
+            id: session.id,
+            revision: None,
+            session: new,
+        }
+    };
+    // Not followed: nothing of it is on the calendar.
+    let (not_followed, asks) = propose(&bench, change(&second, 1, PlanDay::Monday)).await;
+    assert!(!asks);
+    app.undo(not_followed).await.unwrap();
+
+    follow(&bench, plan, THIS_MONDAY).await;
+    let before = days(&bench);
+    let second = sessions(&bench, plan)[1].clone();
+    let third_now = sessions(&bench, plan)[2].clone();
+    assert_eq!(third_now.id, third.id);
+    // A week the plan does not have is no week to move to.
+    let past_the_end = draft(vec![change(&second, 4, PlanDay::Tuesday)]);
+    let error = app.propose_as_coach(past_the_end).await.unwrap_err();
+    assert!(error.to_string().contains("3 weeks"), "{error}");
+    // Today is Tuesday: the Monday of week 1 is gone by.
+    let two = vec![
+        change(&second, 2, PlanDay::Friday),
+        change(&third_now, 1, PlanDay::Monday),
+    ];
+    let made = app.propose_as_coach(draft(two)).await.unwrap();
+    assert_eq!(made.status, ProposalStatus::Pending);
+    assert_eq!(days(&bench), before);
+    app.close().await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_coach_does_not_move_what_was_ridden() {
     let (bench, plan) = with_short().await;

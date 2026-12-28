@@ -659,7 +659,8 @@ fn made_before(reader: &Reader<'_>, draft: &Draft) -> Result<Option<String>> {
 
 /// Whether the coach may make a change without asking, with this much freedom. Figures and
 /// settings are always asked about, and so is whatever deletes something, follows a plan
-/// or stops one.
+/// or stops one. Whatever else a proposal would cost the calendar is asked about too:
+/// see [`Writer::takes_from_the_calendar`].
 fn is_free(
     reader: &Reader<'_>,
     change: &Change,
@@ -957,7 +958,8 @@ impl App {
                     asks |= !is_free(writer, change, &freedom)?;
                 }
                 let proposal = put(writer, Source::Coach, draft)?;
-                if asks {
+                // Freedom to change is none to take off the calendar.
+                if asks || writer.takes_from_the_calendar(proposal.id)? {
                     Ok(proposal)
                 } else {
                     writer.accept_without_asking(proposal.id)
