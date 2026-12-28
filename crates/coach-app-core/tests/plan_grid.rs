@@ -391,3 +391,100 @@ async fn a_ridden_session_stays_as_it_is() {
     refused(&bench, json!({"undo_plan_edit": {"id": plan}}), "ridden").await;
     assert_eq!((stored(&bench, plan), entries(&bench)), before);
 }
+
+/// A session dragged in the plan's week view; gives what takes it back.
+async fn drag(bench: &Bench, session: &Value, week: u16, weekday: &str) -> Value {
+    let command = json!({"move_plan_session": {"id": session, "week": week, "weekday": weekday}});
+    let Ok(Answer::Moved(moved)) = send(bench, &command).await else {
+        panic!("no answer of the move");
+    };
+    serde_json::to_value(&moved.undo).unwrap()["command"].clone()
+}
+
+/// An undo of the grid and one of a drag each take back the change they name, in either
+/// order, and leave the other's.
+#[tokio::test(start_paused = true)]
+async fn the_grid_s_undo_and_a_drag_s_do_not_take_each_other_s_change() {
+    let bench = Bench::new();
+    let easy = workout(&bench, "Easy");
+    let other = workout(&bench, "Other");
+    let plan = made(&bench, 2).await;
+    follow(&bench, plan).await;
+    edit(&bench, plan, add(1, "friday", json!({"workout": easy}))).await;
+    let id = session(&bench, 1, 4)["id"].clone();
+    let added = (stored(&bench, plan), days(&bench));
+
+    // Another session: each undo leaves the other change where it is.
+    let drag_undo = drag(&bench, &id, 1, "saturday").await;
+    edit(&bench, plan, add(2, "monday", json!({"workout": other}))).await;
+    undo(&bench, plan).await;
+    assert_eq!(titles(&bench, 1, 5), ["Easy"]);
+    assert!(titles(&bench, 2, 0).is_empty());
+    edit(&bench, plan, add(2, "monday", json!({"workout": other}))).await;
+    done(&bench, drag_undo).await;
+    assert_eq!(titles(&bench, 1, 4), ["Easy"]);
+    assert_eq!(titles(&bench, 2, 0), ["Other"]);
+    undo(&bench, plan).await;
+    assert_eq!((stored(&bench, plan), days(&bench)), added);
+
+    // The same session: once the drag is taken back, so can the hand's adding be.
+    let drag_undo = drag(&bench, &id, 1, "saturday").await;
+    done(&bench, drag_undo).await;
+    assert_eq!(
+        (stored(&bench, plan).1.len(), days(&bench)),
+        (1, added.1.clone())
+    );
+
+    // Changed by hand after the drag, and that taken back: the drag still can be.
+    let drag_undo = drag(&bench, &id, 1, "saturday").await;
+    edit(
+        &bench,
+        plan,
+        json!({"set_workout": {"session": id, "workout": other}}),
+    )
+    .await;
+    let command = drag_undo.clone();
+    refused(&bench, command, "since").await;
+    undo(&bench, plan).await;
+    done(&bench, drag_undo).await;
+    assert_eq!(days(&bench), added.1);
+    undo(&bench, plan).await;
+    assert!(days(&bench).is_empty());
+    assert!(stored(&bench, plan).1.is_empty());
+
+    // With the drag not taken back, the hand's adding is refused and nothing changes.
+    edit(&bench, plan, add(1, "friday", json!({"workout": easy}))).await;
+    let id = session(&bench, 1, 4)["id"].clone();
+    drag(&bench, &id, 2, "tuesday").await;
+    let before = (stored(&bench, plan), days(&bench));
+    refused(&bench, json!({"undo_plan_edit": {"id": plan}}), "since").await;
+    assert_eq!((stored(&bench, plan), days(&bench)), before);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_in_the_grid_and_one_by_drag_are_stored_alike() {
+    for followed in [false, true] {
+        let bench = Bench::new();
+        let easy = workout(&bench, "Easy");
+        let plan = made(&bench, 2).await;
+        if followed {
+            follow(&bench, plan).await;
+        }
+        edit(&bench, plan, add(1, "friday", json!({"workout": easy}))).await;
+        let id = session(&bench, 1, 4)["id"].clone();
+        let what = |bench: &Bench| {
+            let rows = entries(bench).into_iter();
+            (
+                stored(bench, plan),
+                rows.map(|e| (e.id, e.data)).collect::<Vec<_>>(),
+            )
+        };
+
+        let change = json!({"move": {"session": id, "week": 2, "weekday": "monday"}});
+        edit(&bench, plan, change).await;
+        let by_hand = what(&bench);
+        undo(&bench, plan).await;
+        drag(&bench, &id, 2, "monday").await;
+        assert_eq!(what(&bench), by_hand, "followed: {followed}");
+    }
+}

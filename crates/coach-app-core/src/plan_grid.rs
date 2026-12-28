@@ -228,6 +228,19 @@ pub(crate) struct Kept {
     change: HandChange,
 }
 
+/// The changes made by hand that can still be taken back, the oldest first.
+pub(crate) fn held(core: &Core) -> Vec<HandChange> {
+    let kept = lock(&core.hand_edits);
+    kept.iter().map(|kept| kept.change.clone()).collect()
+}
+
+/// Puts back what [`held`] gave, told of what has been put back since.
+pub(crate) fn hold(core: &Core, told: Vec<HandChange>) {
+    for (kept, change) in lock(&core.hand_edits).iter_mut().zip(told) {
+        kept.change = change;
+    }
+}
+
 /// The length that was typed, in seconds.
 fn typed_length(text: &str) -> Option<u32> {
     let text = text.trim().to_lowercase().replace(' ', "");
@@ -811,15 +824,19 @@ impl App {
                 let last = kept.remove(at);
                 (last, kept.clone())
             };
+            let moved = lock(&core.moved).clone();
             let taken = write_sparing(core, |writer| {
                 let mut earlier: Vec<HandChange> =
                     earlier.iter().map(|kept| kept.change.clone()).collect();
-                writer.take_back_by_hand(&last.change, &mut earlier)?;
-                Ok(earlier)
+                let mut moved = moved.clone();
+                let reversal = moved.as_mut().map_or(&mut [][..], |moved| &mut moved.1[..]);
+                writer.take_back_by_hand(&last.change, &mut earlier, reversal)?;
+                Ok((earlier, moved))
             });
             let mut kept = lock(&core.hand_edits);
             match taken {
-                Ok(told) => {
+                Ok((told, moved)) => {
+                    *lock(&core.moved) = moved;
                     for (kept, change) in kept.iter_mut().zip(told) {
                         kept.change = change;
                     }

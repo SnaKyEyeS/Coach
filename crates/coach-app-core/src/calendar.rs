@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::model::{
-    Id, Plan, PlannedSession, Record, Ride, RideFacts, RideOrigin, SessionStatus,
+    Id, Plan, PlannedSession, Record, Ride, RideFacts, RideOrigin, SessionStatus, Source,
 };
 use coach_core::units::Watts;
 use coach_store::{Area, Reader, Writer};
@@ -14,9 +14,9 @@ use jiff::ToSpan as _;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::app::{App, Core, Rider};
+use crate::app::{App, Core, Rider, lock};
 use crate::command::Command;
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::plan::asked;
 use crate::prepare::RideChoice;
@@ -24,7 +24,7 @@ use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
 use crate::review::JUDGED_WITHOUT_FTP;
 use crate::ride::race_text;
-use crate::ride::write_sparing;
+use crate::ride::{in_hand, write_sparing};
 use crate::view::format::{day, day_of_year, distance, heart_rate, power, whole};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::{Span, Stored};
@@ -179,6 +179,10 @@ pub struct Day {
     pub is_today: bool,
     /// It is over.
     pub is_past: bool,
+    /// It takes a session that is dragged: it is not over.
+    pub takes_drop: bool,
+    /// What a session held over it says, "To Sat 26"; none if it takes none.
+    pub drop_text: Option<String>,
     /// It is of the month that is shown, and not of one beside it.
     pub is_in_month: bool,
     /// What to say where there is nothing planned nor ridden: "Rest". None if there is.
@@ -287,6 +291,33 @@ pub struct CalendarCard {
     pub moved_from_text: Option<String>,
     /// Whether the ride was recorded elsewhere and taken in.
     pub is_imported: bool,
+    /// Present if it can be dragged to another day: it can be moved, and is not being
+    /// ridden.
+    pub drag: Option<CardDrag>,
+}
+
+/// What goes with a card that is dragged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardDrag {
+    /// What else to say over a day, of a session of a plan: "moves the day only, not the
+    /// plan".
+    pub note_text: Option<String>,
+}
+
+/// What a move did, and how to take it back.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Moved {
+    /// The session that was moved: of the calendar or of the plan, as was asked.
+    pub id: String,
+    /// "Moved to Sat 26 Dec", "Moved to Thursday, week 5".
+    pub text: String,
+    /// Takes it back, while nothing of it has changed since.
+    pub undo: Offer,
+}
+
+/// "Sat 26".
+fn short_day(date: Date) -> String {
+    date.strftime("%a %-d").to_string()
 }
 
 /// The numbers of a card; each only if it is known.
@@ -491,6 +522,13 @@ pub(crate) fn session_card(
         moved_from_date: session.moved_from,
         moved_from_text: session.moved_from.map(day),
         is_imported: ride.is_some_and(|ride| ride.data.origin == RideOrigin::Import),
+        drag: (status.actions(ride.is_some()).contains(&CardAction::Move)
+            && !in_hand(core).contains(&record.id))
+        .then(|| CardDrag {
+            note_text: session
+                .plan
+                .map(|_| "moves the day only, not the plan".to_owned()),
+        }),
     }
 }
 
@@ -562,6 +600,7 @@ fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
         moved_from_date: None,
         moved_from_text: None,
         is_imported: ride.origin == RideOrigin::Import,
+        drag: None,
     }
 }
 
@@ -661,6 +700,8 @@ fn weeks_of(
                 label,
                 is_today: date == rider.today,
                 is_past: date < rider.today,
+                takes_drop: date >= rider.today,
+                drop_text: (date >= rider.today).then(|| format!("To {}", short_day(date))),
                 is_in_month: is_in_month(date),
                 empty_text: None,
                 cards: Vec::new(),
@@ -808,6 +849,25 @@ pub(crate) fn fulfil(
     Ok(())
 }
 
+/// Makes a move and keeps how to take it back, in place of the one before it. None if it
+/// changed nothing.
+pub(crate) fn make_move(
+    core: &Core,
+    id: String,
+    text: String,
+    change: impl Fn(&mut Writer<'_>) -> std::result::Result<(), coach_store::Error>,
+) -> Result<Option<Moved>> {
+    let ((), reversal) = write_sparing(core, |writer| writer.reversibly(&change))?;
+    if reversal.is_empty() {
+        return Ok(None);
+    }
+    let mut moved = lock(&core.moved);
+    let number = moved.as_ref().map_or(1, |last| last.0.wrapping_add(1));
+    *moved = Some((number, reversal));
+    let undo = Offer::new(Action::Undo, "Undo", Command::UndoMove { id: number });
+    Ok(Some(Moved { id, text, undo }))
+}
+
 impl App {
     /// The calendar.
     #[must_use]
@@ -854,10 +914,32 @@ impl App {
         self.submit(move |core| Ok(core.store.read(|reader| reader.get(id))?.into()))
     }
 
-    /// Puts a session on another day.
-    pub fn move_session(&self, id: Id<PlannedSession>, to: Date) -> Reply<()> {
+    /// Puts a session on another day. Nothing comes of it if it is on that day.
+    pub fn move_session(&self, id: Id<PlannedSession>, to: Date) -> Reply<Option<Moved>> {
         self.submit(move |core| {
-            write_sparing(core, |writer| writer.move_session(id, to))?;
+            let text = format!("Moved to {}", day(to));
+            make_move(core, id.to_string(), text, |writer| {
+                writer.move_session(id, to)?;
+                Ok(())
+            })
+        })
+    }
+
+    /// Takes back the last move, if `id` is that of its undo.
+    pub fn undo_move(&self, id: u32) -> Reply<()> {
+        self.submit(move |core| {
+            let last = lock(&core.moved).clone().filter(|last| last.0 == id);
+            let Some((_, reversal)) = last else {
+                return Err(AppError::NotNow("That move can no longer be undone."));
+            };
+            let by_hand = crate::plan_grid::held(core);
+            let told = write_sparing(core, |writer| {
+                let mut by_hand = by_hand.clone();
+                writer.take_back_change(Source::User, &reversal, &mut by_hand)?;
+                Ok(by_hand)
+            })?;
+            crate::plan_grid::hold(core, told);
+            *lock(&core.moved) = None;
             Ok(())
         })
     }

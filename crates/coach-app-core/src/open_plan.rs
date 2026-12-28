@@ -17,7 +17,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, Rider};
-use crate::calendar::{CalendarCard, monday, session_card};
+use crate::calendar::{CalendarCard, Moved, make_move, monday, session_card};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
@@ -26,7 +26,7 @@ use crate::plan::{
 };
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
-use crate::ride::write_sparing;
+use crate::ride::{in_hand, write_sparing};
 use crate::view::format::{day, days as days_text, length, whole};
 use crate::wire::Span;
 
@@ -125,6 +125,11 @@ pub struct PlanWeek {
     pub is_current: bool,
     /// Shows its days.
     pub open: Offer,
+    /// The days of it that take a session that is dragged: all of a plan that is not
+    /// followed; of a followed one those from today on.
+    pub drop_days: Vec<PlanDay>,
+    /// What its bar says to a session held over it: "Hold to open week 6".
+    pub hold_text: String,
 }
 
 /// A week to move a session to.
@@ -143,6 +148,9 @@ pub struct MoveDay {
     pub weekday: PlanDay,
     /// "Tuesday".
     pub label: String,
+    /// What the bar of a week that takes this day adds for a session of it held there:
+    /// "drop to move to its Tuesday".
+    pub bar_text: String,
 }
 
 /// The week that is shown, with its days.
@@ -178,6 +186,9 @@ pub struct PlanWeekDay {
     pub is_past: bool,
     /// "Rest" for a day without sessions.
     pub empty_text: Option<String>,
+    /// What a session of another day held over it says, if it has sessions already:
+    /// "Sunday will hold both".
+    pub holds_text: Option<String>,
     /// The plan's sessions of this day.
     pub sessions: Vec<PlanSessionItem>,
 }
@@ -216,6 +227,9 @@ pub struct PlanSessionItem {
     pub calendar_text: Option<String>,
     /// What can be done with it in the plan.
     pub offers: Vec<Offer>,
+    /// It can be dragged to another day or week: it was not ridden and is not being
+    /// ridden.
+    pub is_draggable: bool,
 }
 
 pub(crate) fn day_name(day: PlanDay) -> &'static str {
@@ -378,6 +392,8 @@ pub(crate) fn item(
         load_text: numbers.load_text,
         workout,
         facts_text: facts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
+        is_draggable: !reader.is_ridden(id)?
+            && entry.is_none_or(|row| !in_hand(core).contains(&row.id)),
         card,
         calendar_date: entry.map(|row| row.data.date),
         calendar_text,
@@ -425,7 +441,11 @@ pub(crate) fn opened(
             let monday = monday_in(plan, week);
             let monday_text = monday.map(|monday| monday.strftime("%-d %b").to_string());
             let done_load = monday.and_then(|monday| done.get(&monday).map(|done| done.load));
-            plan_week(week, sum, monday, monday_text, done_load, current)
+            let drop_days = drop_days(plan, week, today, stands.is_followed());
+            PlanWeek {
+                drop_days,
+                ..plan_week(week, sum, monday, monday_text, done_load, current)
+            }
         })
         .collect();
     let highest_load = weeks
@@ -492,6 +512,7 @@ pub(crate) fn opened(
             .map(|day| MoveDay {
                 weekday: day,
                 label: day_name(day).to_owned(),
+                bar_text: format!("drop to move to its {}", day_name(day)),
             })
             .collect(),
         weeks,
@@ -533,7 +554,22 @@ fn plan_week(
         facts_text,
         is_current: current == Some(week),
         open: Offer::new(Action::Open, "Open", Command::OpenPlanWeek { week }),
+        drop_days: Vec::new(),
+        hold_text: format!("Hold to open week {week}"),
     }
+}
+
+fn drop_days(plan: &Plan, week: u16, today: Date, is_followed: bool) -> Vec<PlanDay> {
+    let monday = monday_in(plan, week);
+    PlanDay::ALL
+        .into_iter()
+        .filter(|day| {
+            // A week of a followed plan that has no dates was left out of it.
+            !is_followed
+                || monday
+                    .is_some_and(|monday| monday.saturating_add(day.after_monday().days()) >= today)
+        })
+        .collect()
 }
 
 /// "2 h 20 of 7 h 20 · load 123", or what is planned alone before anything was ridden.
@@ -581,6 +617,11 @@ fn shown_week(
                 is_today: date == Some(today),
                 is_past: date.is_some_and(|date| date < today),
                 empty_text: sessions.is_empty().then(|| "Rest".to_owned()),
+                holds_text: match sessions.len() {
+                    0 => None,
+                    1 => Some(format!("{} will hold both", day_name(day_of_week))),
+                    _ => Some(format!("{} will hold them all", day_name(day_of_week))),
+                },
                 sessions,
             }
         })
@@ -723,9 +764,16 @@ impl App {
     }
 
     /// Puts a session of a plan on another week or day. One that was ridden stays.
-    pub fn move_plan_session(&self, id: Id<PlanSession>, week: u16, day: PlanDay) -> Reply<()> {
+    /// Nothing comes of it if it is on that day.
+    pub fn move_plan_session(
+        &self,
+        id: Id<PlanSession>,
+        week: u16,
+        day: PlanDay,
+    ) -> Reply<Option<Moved>> {
         self.submit(move |core| {
-            write_sparing(core, |writer| {
+            let text = format!("Moved to {}, week {week}", day_name(day));
+            make_move(core, id.to_string(), text, |writer| {
                 edit_session(writer, id, |session| PlanSession {
                     week,
                     day,

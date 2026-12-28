@@ -799,3 +799,15 @@ Append here: date, author, decision, why.
   - A session is removed by its menu, not by dragging it away. A goal's date is typed.
   - Of a week's menu there are "Name a phase", "Add a week" and, on the last, "Remove";
     weeks are not copied, cleared or inserted.
+
+- 2026-12-28, the agent: sessions are dragged, in a plan's week and on the calendar.
+  - The drag sends the command of "Move to"; the core only says beforehand what can be picked
+    up and which days take it. No day that is past takes a drop; "Move to" and the coach are
+    not limited by that.
+  - A move answers with its sentence and an undo. A rider's own move is no proposal, so the
+    core keeps how to take the last one back, in memory, and `undo_move` does so with the
+    same checks as taking a proposal back. It is gone after a restart.
+  - In a plan's week the pop-up's "Move to" moves the session in the plan (a week and a day),
+    as dragging does there; on the calendar and the home page it moves the day only.
+  - The Undo of the grid and the one after a drag each take back only the change they name;
+    taking one back tells the other the new revisions, so that it still can be.

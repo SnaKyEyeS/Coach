@@ -1501,6 +1501,13 @@ class CalendarCard:
 		get:
 			return raw["is_imported"]
 
+	## Present if it can be dragged to another day: it can be moved, and is not being ridden. May be
+	## null.
+	var drag: CardDrag:
+		get:
+			var value: Variant = raw["drag"]
+			return CardDrag.new(value) if value is Dictionary else null
+
 
 ## The calendar.
 class CalendarState:
@@ -1571,6 +1578,17 @@ class CalendarState:
 		get:
 			var value: Variant = raw["next"]
 			return NextSession.new(value) if value is Dictionary else null
+
+
+## What goes with a card that is dragged.
+class CardDrag:
+	extends Read
+
+	## What else to say over a day, of a session of a plan: "moves the day only, not the plan". A
+	## text, or null.
+	var note_text: Variant:
+		get:
+			return raw["note_text"]
 
 
 ## The numbers of a card; each only if it is known.
@@ -2233,6 +2251,16 @@ class Day:
 	var is_past: bool:
 		get:
 			return raw["is_past"]
+
+	## It takes a session that is dragged: it is not over.
+	var takes_drop: bool:
+		get:
+			return raw["takes_drop"]
+
+	## What a session held over it says, "To Sat 26"; none if it takes none. A text, or null.
+	var drop_text: Variant:
+		get:
+			return raw["drop_text"]
 
 	## It is of the month that is shown, and not of one beside it.
 	var is_in_month: bool:
@@ -5538,6 +5566,12 @@ class MoveDay:
 		get:
 			return raw["label"]
 
+	## What the bar of a week that takes this day adds for a session of it held there: "drop to move
+	## to its Tuesday".
+	var bar_text: String:
+		get:
+			return raw["bar_text"]
+
 
 ## A week to move a session to.
 class MoveWeek:
@@ -6398,6 +6432,11 @@ class PlanSessionItem:
 				all.append(Offer.new(one))
 			return all
 
+	## It can be dragged to another day or week: it was not ridden and is not being ridden.
+	var is_draggable: bool:
+		get:
+			return raw["is_draggable"]
+
 
 ## The plans.
 class PlanState:
@@ -6489,6 +6528,17 @@ class PlanWeek:
 		get:
 			return Offer.new(raw["open"])
 
+	## The days of it that take a session that is dragged: all of a plan that is not followed; of a
+	## followed one those from today on.
+	var drop_days: Array:
+		get:
+			return raw["drop_days"]
+
+	## What its bar says to a session held over it: "Hold to open week 6".
+	var hold_text: String:
+		get:
+			return raw["hold_text"]
+
 
 ## A day of the shown week.
 class PlanWeekDay:
@@ -6528,6 +6578,12 @@ class PlanWeekDay:
 	var empty_text: Variant:
 		get:
 			return raw["empty_text"]
+
+	## What a session of another day held over it says, if it has sessions already: "Sunday will
+	## hold both". A text, or null.
+	var holds_text: Variant:
+		get:
+			return raw["holds_text"]
 
 	## The plan's sessions of this day.
 	var sessions: Array[PlanSessionItem]:

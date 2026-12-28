@@ -15,6 +15,8 @@ const LOW := 660.0
 var _actions: PlanActions
 ## A plan has been shown: if there is none any more, it is gone.
 var _had := false
+## What takes the drags of the page that is being made.
+var _drag: DragMove
 
 
 func watched() -> Array[String]:
@@ -65,8 +67,9 @@ func compose() -> Control:
 		return UI.margin(UI.vbox(12, [back, UI.label("Reading the plan…", "Muted")]), 24, 16)
 	_had = true
 	var narrow := layout_key().begins_with("narrow")
+	_drag = DragMove.new(shell)
 	var left := UI.vbox(10 if layout_key().ends_with("low") else 14, [back, _head(plan), _season(plan),
-		_week(plan.week)])
+		_week(plan)])
 	var side := _side(plan)
 	var columns := BoxContainer.new()
 	columns.vertical = narrow
@@ -76,7 +79,7 @@ func compose() -> Control:
 		side.custom_minimum_size.x = SIDE_WIDTH
 	side.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	columns.add_child(side)
-	var page := UI.scroll(UI.margin(columns, 24, 16))
+	var page := UI.scroll(_drag.over(UI.margin(columns, 24, 16)))
 	page.set_meta("scroll_key", "plan")
 	return page
 
@@ -102,11 +105,62 @@ func _season(plan: Dictionary) -> Control:
 	var bars := SeasonBars.new(plan, int(plan.week.week), 135.0 if layout_key().ends_with("low") else 260.0)
 	bars.name = "Season"
 	bars.week_wanted.connect(shell.carry_out)
+	for bar in bars.bars:
+		_bar_takes(plan, bar)
 	return UI.card("Weekly load, planned and done" if plan.is_followed else "Weekly load, planned", [bars], 8)
 
 
+## A week's bar takes a session of another week on the same weekday, and opens
+## the week while one is held over it.
+func _bar_takes(plan: Dictionary, bar: SeasonBars.WeekBar) -> void:
+	var week: Dictionary = bar.week
+	var number := int(week.week)
+	var open := number == int(plan.week.week)
+	var days: Array = week.drop_days
+	var place := DragMove.Target.new(bar)
+	place.is_bar = true
+	place.is_origin = func(data: Dictionary) -> bool: return data.week == number
+	# No function of a place may name the place: the two would hold each other.
+	var takes := func(data: Dictionary) -> bool: return data.week != number and data.weekday in days
+	place.takes = takes
+	if not open and not days.is_empty():
+		var bar_texts := {}
+		for day: Dictionary in plan.move_days:
+			bar_texts[day.weekday] = str(day.bar_text)
+		place.above = func(_data: Dictionary) -> String: return str(week.label)
+		place.below = func(data: Dictionary) -> String:
+			return str(week.hold_text) + (" · " + bar_texts[data.weekday] if takes.call(data) else "")
+		place.hold = func(_data: Dictionary) -> void: shell.carry_out(week.open.command)
+	place.drop = func(data: Dictionary) -> Dictionary:
+		return {"move_plan_session": {"id": data.id, "week": number, "weekday": data.weekday}}
+	_drag.target(place)
+
+
+## A day of the open week takes the sessions the core says.
+func _day_takes(plan: Dictionary, day: Dictionary, column: Control) -> void:
+	var number := int(plan.week.week)
+	var days: Array = plan.weeks[number - 1].drop_days
+	var weekday := str(day.weekday)
+	var place := DragMove.Target.new(column)
+	place.is_free = day.sessions.is_empty()
+	# Under the date and "Rest".
+	place.head = 38.0 if place.is_free else 0.0
+	var is_origin := func(data: Dictionary) -> bool:
+		return data.week == number and data.weekday == weekday
+	var takes := func(data: Dictionary) -> bool:
+		return weekday in days and not is_origin.call(data)
+	place.is_origin = is_origin
+	place.takes = takes
+	var holds := Format.text(day, "holds_text")
+	place.above = func(data: Dictionary) -> String: return holds if takes.call(data) else ""
+	place.drop = func(data: Dictionary) -> Dictionary:
+		return {"move_plan_session": {"id": data.id, "week": number, "weekday": weekday}}
+	_drag.target(place)
+
+
 ## The open week: its name and totals, what it is for, then its days.
-func _week(week: Dictionary) -> Control:
+func _week(plan: Dictionary) -> Control:
+	var week: Dictionary = plan.week
 	var heading := UI.label(str(week.heading_text), "Subtitle")
 	heading.name = "Heading"
 	var head := UI.hbox(12, [heading])
@@ -115,6 +169,8 @@ func _week(week: Dictionary) -> Control:
 		var said := UI.label(totals, "SmallMuted")
 		said.size_flags_vertical = Control.SIZE_SHRINK_END
 		head.add_child(said)
+	head.add_child(UI.spacer())
+	head.add_child(UndoLine.new(shell))
 	var box := UI.vbox(6, [head])
 	var about := Format.text(week, "about_text")
 	if about:
@@ -123,11 +179,16 @@ func _week(week: Dictionary) -> Control:
 		box.add_child(words)
 	var row := UI.hbox(8)
 	row.name = "Days"
+	# Room to drop on in a week of rest.
+	row.custom_minimum_size.y = 150
 	for day: Dictionary in week.days:
 		var date := Format.text(day, "date_text")
 		var column := UI.vbox(6, [UI.label(date if date else str(day.weekday_text), "TinyMuted")])
 		for session: Dictionary in day.sessions:
-			column.add_child(_session(session))
+			var card := _session(plan, session)
+			column.add_child(card)
+			_drag.lift(card, str(session.id), {"move": "plan", "week": int(session.week),
+				"weekday": str(session.weekday)} if session.is_draggable else {})
 			var where := Format.text(session, "calendar_text")
 			if where:
 				column.add_child(UI.paragraph(where, "TinyMuted", 1.3))
@@ -136,32 +197,34 @@ func _week(week: Dictionary) -> Control:
 			column.add_child(UI.label(empty, "TinyMuted"))
 		column.custom_minimum_size.x = 60
 		row.add_child(UI.expand(column))
+		_day_takes(plan, day, column)
 	box.add_child(UI.margin(row, 0, 4, 0, 0))
 	return box
 
 
 ## A session that is on the calendar is its card there, and does what that does;
 ## one that is not is a card of what the plan says.
-func _session(session: Dictionary) -> SessionCard:
+func _session(plan: Dictionary, session: Dictionary) -> SessionCard:
 	var card: Variant = session.card
 	if card == null:
 		var made := SessionCard.new({"title": session.title, "status": "planned",
 			"numbers": {"duration": session.duration}, "load_label": session.load_label,
 			"blocks": [] if session.workout == null else session.workout.blocks,
 			"ride": null, "session": session.id})
-		made.pressed.connect(_about.bind(session))
+		made.pressed.connect(_about.bind(plan, session))
 		return made
 	var made := SessionCard.new(card)
 	if card.get("ride") != null:
 		made.pressed.connect(func() -> void: RidePopup.open(shell, core, str(card.ride)))
 	else:
 		var date := Format.text(session, "calendar_date")
-		made.pressed.connect(func() -> void: PlannedPopup.open(shell, core, card, date))
+		made.pressed.connect(func() -> void:
+			PlannedPopup.open(shell, core, card, date, {"plan": plan, "session": session}))
 	return made
 
 
 ## What the plan says of a session, to be read.
-func _about(session: Dictionary) -> void:
+func _about(plan: Dictionary, session: Dictionary) -> void:
 	var close := UI.icon_button("×", "Close", func() -> void: shell.close_popover(), 22)
 	var title := UI.paragraph(str(session.title), "Title", 1.2)
 	var box := UI.vbox(12, [UI.hbox(16, [UI.expand(title), close]), UI.label(str(session.facts_text), "Muted")])
@@ -172,6 +235,16 @@ func _about(session: Dictionary) -> void:
 	if workout != null:
 		box.add_child(ProfileView.new(workout.blocks, 110, 1.0, 1.0, str(workout.sentence)))
 		box.add_child(UI.paragraph(str(workout.sentence), "SmallMuted", 1.4))
+	if session.is_draggable:
+		var places := PlanMove.new(plan, session)
+		places.visible = false
+		places.chosen.connect(func(command: Dictionary) -> void:
+			shell.close_popover()
+			shell.carry_out(command))
+		var move := UI.button("Move to", "", func() -> void: places.visible = not places.visible)
+		move.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		box.add_child(move)
+		box.add_child(places)
 	shell.open_popover(Popover.new(box, 620.0))
 
 

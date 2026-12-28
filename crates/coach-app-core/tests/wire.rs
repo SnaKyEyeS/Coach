@@ -211,6 +211,7 @@ fn commands() -> Vec<Command> {
         C::RemovePlanSession {
             id: id("plan session"),
         },
+        C::UndoMove { id: 1 },
         C::ReplacePlanSessionWorkout {
             id: id("plan session"),
             workout: id("workout"),
@@ -566,6 +567,12 @@ async fn every_state_answer_and_failure_can_be_sent() {
         .await
         .unwrap();
     ask(Command::CoachCalls { limit: 20 }).await;
+    let Answer::Moved(moved) = ask(Command::MoveSession { id: next, to: last }).await else {
+        panic!("no move");
+    };
+    // Back, so that the states that follow are those of the demo.
+    let back = Value::Object(moved.undo.command.clone().unwrap());
+    ask(serde_json::from_value(back).unwrap()).await;
     ask(Command::FitnessBetween { first, last }).await;
     ask(Command::CheckWorkout {
         json: FtpProtocol::Ramp.workout().to_json(),

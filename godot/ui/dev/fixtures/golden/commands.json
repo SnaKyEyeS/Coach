@@ -619,6 +619,11 @@
       "id": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
     }
   },
+  "undo_move": {
+    "undo_move": {
+      "id": 1
+    }
+  },
   "undo_plan_edit": {
     "undo_plan_edit": {
       "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"

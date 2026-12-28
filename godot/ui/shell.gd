@@ -9,6 +9,8 @@ signal zoom_wanted(factor: float)
 signal going(to: String)
 ## The window may close now: see `request_close`.
 signal close_wanted
+## Another session is outlined as the one that was moved, or none any more.
+signal moved_changed
 
 const SCREENS := {
 	"home": "res://ui/screens/home/home_screen.gd",
@@ -28,6 +30,8 @@ const FULL := ["ride"]
 ## In a window lower than this (design pixels) the device bar gives its room to
 ## the screen; the devices are still shown before a ride.
 const SHORT := 560.0
+## How long the line of a move stays.
+const MOVE_SAID_S := 8.0
 const DIED := "The core stopped during your ride. Recording stopped then, and the trainer may have held its last load: check that it is free. The core is running again."
 
 var core: CoreProxy
@@ -35,6 +39,9 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
+## What the core said of the last move, while its undo line is up; else empty.
+var moved := {}
+var _moved_timer := Timer.new()
 ## Who had the keyboard before the pop-ups that are up, and on which screen.
 var _opener: KeptFocus.Held
 var _opener_screen := ""
@@ -105,6 +112,11 @@ func _ready() -> void:
 	core.connection_changed.connect(_on_connection)
 	core.trouble_changed.connect(_refresh_banner)
 	core.failed.connect(_on_failure)
+	core.sent.connect(forget_move)
+	_moved_timer.wait_time = MOVE_SAID_S
+	_moved_timer.one_shot = true
+	_moved_timer.timeout.connect(forget_move)
+	add_child(_moved_timer)
 	notices.dismissed.connect(_dismiss)
 	DisplayServer.set_system_theme_change_callback(_apply_theme)
 	resized.connect(_on_resized)
@@ -131,6 +143,7 @@ func go(to: String, args := {}) -> void:
 	elif to == "recover":
 		to = "home"
 	close_popover()
+	forget_move()
 	# A ride takes the screen whatever is on it; what is not saved waits in the core.
 	if screen and to != screen_name and to != "ride" and screen.holds_back(go.bind(to, args)):
 		return
@@ -250,7 +263,12 @@ func refresh_chrome() -> void:
 	_top_bar = null
 	_preparing_box.visible = not _preparing.text.is_empty() and not full
 	if not full:
-		_top_bar = TopBar.new(screen_name, screen.top_bar_extra(), is_ready_for_commands())
+		# A plan's week has its own place for the line of a move.
+		var line: UndoLine = null if screen_name == "plan" else UndoLine.new(self)
+		var extra := screen.top_bar_extra()
+		if line and extra:
+			extra = UI.hbox(16, [line, extra])
+		_top_bar = TopBar.new(screen_name, extra if extra else line, is_ready_for_commands())
 		_top_bar.chosen.connect(func(to: String) -> void: go(to))
 		_top_bar.ride_wanted.connect(open_ride_menu)
 		_top.add_child(_top_bar)
@@ -354,6 +372,30 @@ func carry_out(command: Variant) -> void:
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
 		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+		return
+	var answer: Variant = result.get("answer")
+	if answer is Dictionary and (answer as Dictionary).has("moved"):
+		_say_moved(answer.moved)
+
+
+## Says what was moved, until a while has passed or anything else is done.
+func _say_moved(said: Dictionary) -> void:
+	moved = said
+	_moved_timer.start()
+	moved_changed.emit()
+
+
+func forget_move() -> void:
+	if moved.is_empty():
+		return
+	moved = {}
+	_moved_timer.stop()
+	moved_changed.emit()
+
+
+## The session that was moved, while that is said; "" for none.
+func moved_id() -> String:
+	return str(moved.get("id", ""))
 
 
 ## The ride the core has made ready for Strava is shown while there is one.

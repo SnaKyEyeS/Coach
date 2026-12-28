@@ -324,3 +324,20 @@ func test_seventeen_weeks_scroll_under_their_bars() -> void:
 	equal(bars.global_position.y, top, "the bars stay")
 	_mouse(stage, low, false)
 	await stage.frames(2)
+
+
+## "Edit plan" keeps out of the place where a move of the week is said.
+func test_edit_plan_leaves_the_undo_line_its_place() -> void:
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(960, 720)]:
+		var stage := await open(window, "mockup", "ready", "light")
+		stage.shell.go("plan", {"open": {"open_plan": {"id": _plan_id(stage, BASE)}}})
+		await stage.frames(8)
+		var id := str(stage.fixture.object_of("open_plan").plan.week.days.filter(
+			func(day: Dictionary) -> bool: return not day.sessions.is_empty())[0].sessions[0].id)
+		stage.shell.carry_out({"move_plan_session": {"id": id, "week": 1, "weekday": "friday"}})
+		await stage.frames(8)
+		var line := _node(stage, "UndoLine")
+		check(line.find_child("Undo", true, false) != null, "the move is said")
+		var edit := stage.find_text("Edit plan")
+		check(edit != null and not edit.get_global_rect().intersects(line.get_global_rect()),
+			"beside it at %d" % window.x)

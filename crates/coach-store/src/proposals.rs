@@ -247,7 +247,7 @@ impl Writer<'_> {
         let mut decision = decision
             .ok_or_else(|| cannot("it was carried out before the app kept what that takes"))?;
         let restored = self.revert(record.source, &decision.reversal, decision.at)?;
-        self.tell_earlier(record.id, &restored)?;
+        self.tell_earlier(Some(record.id), &restored)?;
         decision.undone_at = Some(self.now());
         let proposal = Proposal {
             draft,
@@ -271,6 +271,52 @@ impl Writer<'_> {
             return Err(Error::CannotUndo(why.to_owned()));
         }
         let calendar = self.calendar_before(reversal)?;
+        let restored = self.restore_all(source, reversal)?;
+        self.mend_calendar(&calendar)?;
+        Ok(restored)
+    }
+
+    /// Makes a change and tells how to take it back with
+    /// [`take_back_change`](Self::take_back_change): nothing to take back if it changed
+    /// nothing.
+    ///
+    /// # Errors
+    /// Whatever `change` gives.
+    pub fn reversibly<R>(
+        &mut self,
+        change: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<(R, Vec<Reversal>), Error> {
+        let outer = self.reversal.replace(Vec::new());
+        let done = change(self);
+        let reversal = std::mem::replace(&mut self.reversal, outer).unwrap_or_default();
+        if let Some(outer) = &mut self.reversal {
+            outer.extend(reversal.iter().cloned());
+        }
+        Ok((done?, reversal))
+    }
+
+    /// Takes back a change that [`reversibly`](Self::reversibly) made, all of it or
+    /// nothing. `by_hand` are the changes made by hand that are still to be taken back:
+    /// they are told the revisions of what this has put back, as proposals are.
+    ///
+    /// # Errors
+    /// [`Error::CannotUndo`] if something it made or changed has been changed or deleted
+    /// since, or another [`Error`].
+    pub fn take_back_change(
+        &mut self,
+        source: Source,
+        reversal: &[Reversal],
+        by_hand: &mut [HandChange],
+    ) -> Result<(), Error> {
+        let restored = self.restore_all(source, reversal)?;
+        for one in by_hand {
+            retell(&mut one.reversal, &restored);
+        }
+        self.tell_earlier(None, &restored)
+    }
+
+    /// Makes everything as it was before the steps, the last first.
+    fn restore_all(&mut self, source: Source, reversal: &[Reversal]) -> Result<Restored, Error> {
         // What was changed several times is only compared with how it was left.
         let mut seen = BTreeSet::new();
         // What is as it was before under another revision, with the one it had.
@@ -311,7 +357,6 @@ impl Writer<'_> {
                 }
             }
         }
-        self.mend_calendar(&calendar)?;
         Ok(restored)
     }
 
@@ -336,7 +381,8 @@ impl Writer<'_> {
     }
 
     /// Takes back a change made by hand. `earlier` are those still to be taken back,
-    /// which are told the revisions of what this has put back, as proposals are.
+    /// and `moved` another change that is (see [`reversibly`](Self::reversibly)): they
+    /// are told the revisions of what this has put back, as proposals are.
     ///
     /// # Errors
     /// [`Error::CannotUndo`] if something it made or changed has been changed or
@@ -345,14 +391,14 @@ impl Writer<'_> {
         &mut self,
         change: &HandChange,
         earlier: &mut [HandChange],
+        moved: &mut [Reversal],
     ) -> Result<(), Error> {
         let restored = self.revert(Source::User, &change.reversal, change.at)?;
         for one in earlier {
             retell(&mut one.reversal, &restored);
         }
-        // No proposal has this identifier: all of them are told.
-        let none = Id::from_parts(change.at, [0; 10]);
-        self.tell_earlier(none, &restored)
+        retell(moved, &restored);
+        self.tell_earlier(None, &restored)
     }
 
     /// What taking `reversal` back has to know of how things are now.
@@ -442,13 +488,17 @@ impl Writer<'_> {
     /// Has the proposals that were carried out before this one know what they have changed
     /// under its new revision: it is as they left it, and they can be taken back in their
     /// turn.
-    fn tell_earlier(&mut self, undone: Id<Proposal>, restored: &Restored) -> Result<(), Error> {
+    fn tell_earlier(
+        &mut self,
+        undone: Option<Id<Proposal>>,
+        restored: &Restored,
+    ) -> Result<(), Error> {
         for record in self.proposals(ProposalStatus::Accepted)? {
             let mut proposal = record.data;
             let Some(decision) = proposal.decision.as_mut() else {
                 continue;
             };
-            if record.id == undone || decision.undone_at.is_some() {
+            if Some(record.id) == undone || decision.undone_at.is_some() {
                 continue;
             }
             let is_told = retell(&mut decision.reversal, restored);

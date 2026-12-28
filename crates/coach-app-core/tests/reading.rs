@@ -190,6 +190,11 @@ const ONLY_INFORM: &[&str] = &[
     "totals_text",
     "week_text",
     "written_text",
+    // Said to a session that is dragged over a place; `takes_drop` and `drop_days` decide.
+    "bar_text",
+    "drop_text",
+    "hold_text",
+    "holds_text",
 ];
 
 /// The endings of texts that go with another one: a word or a number whose unit stands apart, and
