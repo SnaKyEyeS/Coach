@@ -108,7 +108,7 @@ impl Found {
         let written = fs::write(&unfinished, bytes).and_then(|()| fs::rename(unfinished, path));
         if let Err(error) = written {
             core.notice(format!(
-                "It could not be noted which routes you have seen: {error}. They are offered again."
+                "Seen routes could not be saved: {error}. They will be offered again."
             ));
         }
     }
@@ -255,7 +255,7 @@ fn look(core: &Core) {
                 std::io::ErrorKind::PermissionDenied => "may not be read".to_owned(),
                 _ => format!("cannot be read ({error})"),
             };
-            found.problem = Some(format!("The folder {path} {why}. It is tried again."));
+            found.problem = Some(format!("The folder {path} {why}. Trying again."));
         }
     }
     show(core, &mut found);

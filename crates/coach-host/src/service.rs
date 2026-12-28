@@ -202,7 +202,7 @@ impl Supervised {
         let next = if is_tried_again {
             "It is being started again"
         } else {
-            "Start it again, or close Coach and open it again"
+            "Start it again, or restart Coach"
         };
         app.set_service_failure(self.name, self.called, Some(&format!("{why}. {next}")));
         if let Some(refusal) = self.refusal {
@@ -515,7 +515,7 @@ mod tests {
         .await;
         assert_eq!(
             given_up,
-            "The coach is unavailable: it broke. Start it again, or close Coach and open it again."
+            "The coach is unavailable: it broke. Start it again, or restart Coach."
         );
         assert_eq!(starts.load(Ordering::SeqCst), 4);
         let waited = began.elapsed();

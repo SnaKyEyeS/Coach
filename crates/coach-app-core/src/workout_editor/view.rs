@@ -958,7 +958,7 @@ pub(super) fn view(session: &Session, judge: &Judge) -> EditorView {
     let is_changed = session.is_changed();
     let mut cancel = Offer::new(Action::Discard, "Cancel", Command::CloseWorkoutEditor);
     if is_changed {
-        cancel = cancel.asking("Leave without saving your changes?");
+        cancel = cancel.asking("Discard your changes?");
     }
     let save = match session.overtaken {
         Some(_) => Offer::new(

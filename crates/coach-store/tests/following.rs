@@ -939,7 +939,10 @@ fn a_stop_or_a_removal_of_an_older_plan_is_not_carried_out() {
             let before = calendar(store);
             let refused = store.write(|w| w.accept(proposal, "")).unwrap_err();
             assert!(matches!(refused, Error::Stale { .. }), "{refused}");
-            assert!(refused.to_string().contains("proposed anew"), "{refused}");
+            assert!(
+                refused.to_string().contains("ask for it again"),
+                "{refused}"
+            );
             assert_eq!(calendar(store), before);
         }
         // Made for how it is now, it is carried out; another plan's changes are no matter.

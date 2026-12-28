@@ -4,7 +4,7 @@ extends TestCase
 ## What the review of the night's code found said only where nobody looks: the
 ## core's words (`launch.rs`, `ride/mod.rs`, `sync/mod.rs`, `app.rs`).
 const UNPLUG := "The trainer may still hold the power of the interrupted ride, it could not be released: timed out. Unplug it for a moment."
-const NOT_SAVED := "The ride could not be saved now: it is found when the app starts again."
+const NOT_SAVED := "Not saved yet: offered again at the next start."
 const AWAKE := "The computer cannot be kept awake (no logind): leave the lid open, and see that it does not go to sleep."
 const NOT_SENT := "Nothing could be sent to intervals.icu: unauthorised"
 const UNREAD := "the store could not be read"

@@ -333,8 +333,7 @@ fn rolls_out(ride: &RideSnapshot) -> Option<AlertText> {
     let car = ride.race.as_ref()?.roll_out.as_ref()?;
     (ride.state == RideState::Ready).then(|| {
         let words = format!(
-            "The field rolls out behind the lead car with your first strokes, and the race starts \
-             after {}.",
+            "Pedal to roll out behind the lead car; racing starts after {}.",
             road_length(car.left_m)
         );
         AlertText::new("Start pedalling", &words)
@@ -408,8 +407,8 @@ mod tests {
         let causes = [
             (PauseCause::Rider, "until you carry on"),
             (PauseCause::NotPedalling, "Pedal to carry on"),
-            (PauseCause::TrainerLost, "The trainer is lost"),
-            (PauseCause::PowerLost, "Nothing tells your power"),
+            (PauseCause::TrainerLost, "Trainer lost"),
+            (PauseCause::PowerLost, "No power."),
             (
                 PauseCause::Slept(Missing::default()),
                 "The computer slept. ",
@@ -435,13 +434,19 @@ mod tests {
             let told = |stage| standstill(state, stage).map(|said| said.text);
             let raced = told(Some(RaceStage::Racing)).unwrap_or_default();
             assert_eq!(raced.contains("Pedal to carry on"), !trainer && !power);
-            assert_eq!(raced.contains("the trainer is not back"), trainer && !power);
-            assert_eq!(raced.contains("when both are back"), trainer && power);
-            assert_eq!(raced.contains("wake the power meter"), power);
+            assert_eq!(
+                raced.contains("Waiting for the trainer."),
+                trainer && !power
+            );
+            assert_eq!(
+                raced.contains("the trainer and the power meter"),
+                trainer && power
+            );
+            assert_eq!(raced.contains("urn the cranks"), power);
             // Nobody else waits for his power.
             let alone = told(None).unwrap_or_default();
             assert_eq!(alone.contains("Pedal to carry on"), !trainer);
-            assert_eq!(alone.contains("the trainer is not back"), trainer);
+            assert_eq!(alone.contains("Waiting for the trainer"), trainer);
             assert_eq!(told(Some(RaceStage::Over)).as_deref(), Some(&*alone));
         }
         // The rider has ended it.

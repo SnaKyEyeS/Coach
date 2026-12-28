@@ -293,7 +293,7 @@ func _after_sign_in() -> void:
 	if readiness() == "ready":
 		turns.append({"who": "note", "text": "You are signed in."})
 	else:
-		sign_in_said = "The sign-in ended and you are still not signed in."
+		sign_in_said = "You are still not signed in."
 
 
 func _is_ours(body: Dictionary) -> bool:

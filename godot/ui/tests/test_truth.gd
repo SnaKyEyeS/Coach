@@ -2,7 +2,7 @@ extends TestCase
 ## What is said when the core is not there, and that nothing old passes for live.
 
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
-const GOES_ON := "Your ride goes on and is recorded."
+const GOES_ON := "Your ride is still recording."
 const STOPPED := "Recording has stopped and the trainer may hold its last load: ease off."
 
 
@@ -23,7 +23,7 @@ func test_a_lost_socket_says_the_ride_goes_on() -> void:
 	var stage := await _riding()
 	stage.fixture.set_status("lost")
 	await stage.frames(5)
-	check(stage.texts().contains("Connection lost. " + GOES_ON + " Trying again…"), "said in words")
+	check(stage.texts().contains("Connection lost. " + GOES_ON + " Retrying…"), "said in words")
 	check(_faded(stage), "old numbers are faded")
 	stage.fixture.set_status("ready")
 	await stage.frames(5)
@@ -45,8 +45,8 @@ func test_a_silent_core_says_the_numbers_are_old() -> void:
 	var stage := await _riding()
 	stage.fixture.set_status("silent")
 	await stage.frames(5)
-	check(stage.texts().contains("does not answer"), "said")
-	check(not stage.texts().contains("is recorded"), "and nothing is promised")
+	check(stage.texts().contains("is not responding"), "said")
+	check(not stage.texts().contains("recording"), "and nothing is promised")
 	check(_faded(stage), "faded")
 
 
@@ -54,8 +54,8 @@ func test_another_version_is_its_own_case() -> void:
 	var stage := await _riding()
 	stage.fixture.set_status("version_mismatch")
 	await stage.frames(5)
-	check(stage.texts().contains("different versions"), "said")
-	check(not stage.texts().contains("goes on and is recorded"), "not the lost socket's words")
+	check(stage.texts().contains("close Coach and open it again"), "said")
+	check(not stage.texts().contains("still recording"), "not the lost socket's words")
 
 
 func test_after_the_core_died_the_interrupted_ride_is_offered_and_the_danger_stays_said() -> void:

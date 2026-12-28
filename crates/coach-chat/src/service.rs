@@ -32,18 +32,12 @@ const CALLS_IN_A_TURN: u32 = 50;
 const CALLS_IN_A_CONVERSATION: u32 = 300;
 
 fn too_much_in_the_turn() -> Failure {
-    let message = format!(
-        "The coach used its tools {CALLS_IN_A_TURN} times for one answer, so the app stopped \
-         it. Ask again, for less at once."
-    );
+    let message = "The coach did too much for one answer and was stopped. Ask for less.".to_owned();
     Failure::new(FailureKind::TooMuch, message)
 }
 
 fn too_much_in_the_conversation() -> Failure {
-    let message = format!(
-        "The coach has used its tools {CALLS_IN_A_CONVERSATION} times in this conversation, \
-         the most for one. Start a new conversation to go on."
-    );
+    let message = "This conversation is at its limit. Start a new one.".to_owned();
     let mut failure = Failure::new(FailureKind::TooMuch, message);
     failure.remedy = Remedy::NewConversation;
     failure

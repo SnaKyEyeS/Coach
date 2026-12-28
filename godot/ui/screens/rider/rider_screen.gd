@@ -84,7 +84,7 @@ func _set_figure(text: String, field: String) -> void:
 		if not text.is_empty():
 			core.failed.emit("“%s” is not a number." % text)
 		else:
-			core.failed.emit("An emptied field changes nothing: the value set before stays.")
+			core.failed.emit("Left empty: the old value stays.")
 		refresh()
 		return
 	var value: Variant = number.to_float()
@@ -119,7 +119,7 @@ func _body(rider: Dictionary) -> Control:
 				core.failed.emit("“%s” is not a number." % text)
 			refresh()
 		elif not bike:
-			core.failed.emit("The bike’s weight cannot be set yet: the core has no bike to change.")
+			core.failed.emit("There is no bike to set the weight on.")
 			refresh()
 		else:
 			var changed: Dictionary = bike.duplicate()
@@ -134,7 +134,7 @@ func _body(rider: Dictionary) -> Control:
 		mass,
 	])]
 	if rider.get("bike_is_assumed", false):
-		parts.append(UI.paragraph("A usual road bike is assumed until you give its weight.", "SmallMuted"))
+		parts.append(UI.paragraph("A road bike's weight is assumed until you give one.", "SmallMuted"))
 	return UI.card("Body", parts, 14, "CardRoomy")
 
 
@@ -205,4 +205,4 @@ func _history(rider: Dictionary) -> Control:
 		grid.columns = 1
 		grid.add_child(UI.paragraph("Nothing set yet.", "Muted"))
 	return UI.card("History", [grid,
-		UI.paragraph("Each ride is analysed with the values that applied on its day.", "SmallMuted")], 14, "CardRoomy")
+		UI.paragraph("Each ride uses the values of its day.", "SmallMuted")], 14, "CardRoomy")

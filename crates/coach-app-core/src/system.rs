@@ -207,17 +207,12 @@ impl Core {
             last.strftime("%a %-d %b %Y, %H:%M").to_string()
         });
         match (self.store.backup_problem(), when) {
-            (None, Some(when)) => format!("Your data was last copied on {when}."),
-            (None, None) => {
-                "There is no copy of your data yet: the first is made when Coach starts again."
-                    .to_owned()
-            }
+            (None, Some(when)) => format!("Last copy: {when}."),
+            (None, None) => "First copy at the next start.".to_owned(),
             (Some(problem), Some(when)) => {
-                format!(
-                    "Your data could not be copied today: {problem}. The last copy is of {when}."
-                )
+                format!("Today's copy failed: {problem}. Last: {when}.")
             }
-            (Some(problem), None) => format!("Your data could not be copied: {problem}."),
+            (Some(problem), None) => format!("Copy failed: {problem}."),
         }
     }
 

@@ -118,7 +118,7 @@ func test_a_long_choice_is_a_list_that_sends_the_core_s_command() -> void:
 		return
 	var effort: OptionButton = lists["coach.effort"]
 	equal([effort.item_count, effort.get_item_text(effort.selected)], [5, "Medium"], "the core's words")
-	check(stage.texts().contains("A change counts from your next message"), "the core's sentence")
+	check(not stage.texts().contains("A change counts from your next message"), "no help, no line")
 	stage.fixture.sent.clear()
 	effort.show_popup()
 	await stage.frames(2)

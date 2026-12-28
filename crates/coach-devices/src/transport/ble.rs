@@ -39,7 +39,7 @@ const NOT_ALLOWED: &str = if cfg!(target_os = "macos") {
 } else {
     "the system does not allow Coach to use it"
 };
-const NO_ADAPTER: &str = "this computer has no Bluetooth adapter, or it is unplugged";
+const NO_ADAPTER: &str = "no Bluetooth adapter found";
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -105,10 +105,9 @@ impl BleTransport {
     pub async fn new() -> Result<Self, TransportError> {
         let unavailable = |e: btleplug::Error| match e {
             btleplug::Error::PermissionDenied => translate(e),
-            e => TransportError::AdapterUnavailable(format!(
-                "the computer's Bluetooth service does not answer ({e}); if this \
-                 lasts, restart the computer"
-            )),
+            _ => TransportError::AdapterUnavailable(
+                "it is not answering; if this lasts, restart the computer".into(),
+            ),
         };
         let manager = Manager::new().await.map_err(unavailable)?;
         let adapter = manager

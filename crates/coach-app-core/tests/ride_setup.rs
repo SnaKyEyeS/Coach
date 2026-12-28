@@ -258,10 +258,7 @@ async fn what_can_be_done_follows_the_ride() {
     let waiting = setup(&bench);
     for refused in [Skip, Back, Extend, Save] {
         let why = offer(&waiting, refused).unwrap().refused_text.clone();
-        assert!(
-            why.unwrap().contains("begins when you pedal"),
-            "{refused:?}"
-        );
+        assert!(why.unwrap().contains("Pedal to start"), "{refused:?}");
     }
     assert_eq!(offer(&waiting, Discard).unwrap().confirm_text, None);
 

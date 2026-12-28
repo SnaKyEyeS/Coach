@@ -73,7 +73,7 @@ pub(crate) fn readiness(
             device: device.map(display_name),
             connection: device.map(connection),
             text: match device {
-                None => "None is remembered: search for it among the devices.".to_owned(),
+                None => "Not set up: search in Devices.".to_owned(),
                 Some(device) => match silence(device) {
                     Some(why) => why,
                     None if is_there(device) => does.to_owned(),
@@ -92,7 +92,7 @@ pub(crate) fn readiness(
             DeviceRole::Trainer,
             trainer,
             "Sets the resistance",
-            "Plug it in, and close other apps that use it.",
+            "Plug it in; close other apps using it.",
             needs_trainer,
         ),
         row(
@@ -114,10 +114,9 @@ pub(crate) fn readiness(
     let mut missing = Vec::new();
     if needs_trainer {
         match trainer {
-            None => missing
-                .push("No trainer is remembered: search for it among the devices.".to_owned()),
+            None => missing.push("No trainer set up: search in Devices.".to_owned()),
             Some(trainer) if !is_there(trainer) => missing.push(format!(
-                "{} is not connected yet: plug it in, and close other apps that use it.",
+                "{} not connected: plug it in; close other apps using it.",
                 display_name(trainer)
             )),
             Some(_) => {}
@@ -129,11 +128,10 @@ pub(crate) fn readiness(
     if !has_power && missing.is_empty() {
         missing.push(match power {
             Some(power) => format!(
-                "Nothing measures your power yet: turn the cranks to wake {}.",
+                "No power yet: turn the cranks to wake {}.",
                 display_name(power)
             ),
-            None => "Nothing that measures power is remembered: search for it among the devices."
-                .to_owned(),
+            None => "No power meter set up: search in Devices.".to_owned(),
         });
     }
     (rows, missing)
@@ -150,12 +148,8 @@ pub(super) fn remark(device: &DeviceReadiness) -> Option<String> {
         return None;
     }
     match device.role {
-        DeviceRole::HeartRate => Some(format!(
-            "You can start without {name}; it joins the ride when it appears."
-        )),
-        DeviceRole::PowerReference => Some(format!(
-            "{name} is not there yet: until it is, the trainer's power stands in."
-        )),
+        DeviceRole::HeartRate => Some(format!("{name} can join after you start.")),
+        DeviceRole::PowerReference => Some(format!("Using trainer power until {name} appears.")),
         DeviceRole::Trainer | DeviceRole::Cadence => None,
     }
 }

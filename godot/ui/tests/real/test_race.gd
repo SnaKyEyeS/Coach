@@ -79,7 +79,7 @@ func test_a_race_is_prepared() -> void:
 	stage.shell.close_popover()
 	await stage.frames(10)
 	press("Harder")
-	await until(func() -> bool: return says("Make the riders"), "asked first")
+	await until(func() -> bool: return says("Remake riders"), "asked first")
 	press("yes")
 	await until(func() -> bool: return not _race().is_customized, "made anew")
 	await stage.core.act("set_race_laps", {"laps": 8})

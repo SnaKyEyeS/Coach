@@ -287,8 +287,7 @@ fn offers(id: Id<LibraryWorkout>, name: &str) -> Vec<Offer> {
 /// Takes an imported route out of the app. Deleting always asks (the owner).
 pub(crate) fn remove_route(id: Id<CourseInfo>, name: &str) -> Offer {
     Offer::new(Action::Remove, "Remove", Command::DeleteCourse { id }).asking(format!(
-        "Remove \"{name}\"? Rides along it keep their own recording, and the file you imported \
-         stays where it is."
+        "Remove \"{name}\"? Past rides and your imported file stay."
     ))
 }
 
@@ -372,7 +371,7 @@ pub(crate) fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<File
         let left_out = texts(route.left_out);
         let mut sentence = format!("Imported the route “{}”.", record.data.name);
         if !route.has_altitude {
-            sentence.push_str(" The file has no altitude, so it is flat.");
+            sentence.push_str(" No altitude: the route is flat.");
         }
         return Ok(FileImport::Course {
             course: record.id,
@@ -391,7 +390,7 @@ pub(crate) fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<File
                     .write(|writer| writer.import_plan(Source::Import, &plan))?;
                 Ok(FileImport::Plan {
                     text: format!(
-                        "Imported a plan: {}, {}. It is not followed yet.",
+                        "Imported a plan: {}, {}. Not followed yet.",
                         count(made.workouts, "workout", "workouts"),
                         count(made.sessions, "session", "sessions")
                     ),
@@ -433,7 +432,7 @@ pub(crate) fn take_in_ride(
         Imported::Known { ride, .. } => FileImport::Ride {
             ride,
             is_known: true,
-            text: "That file is a ride you have already.".to_owned(),
+            text: "You already have that ride.".to_owned(),
         },
     })
 }

@@ -338,6 +338,12 @@ func test_a_new_plan_is_not_offered_until_what_it_needs_is_filled() -> void:
 		check(problem.visible and problem.text == "The plan's name is too long.", "the refusal is said")
 		change.call()
 		check(not problem.visible, "and goes when a field changes")
+	# The answer comes after the rider has typed on.
+	stage.fixture.fail_with = "The plan's name is too long."
+	create.pressed.emit()
+	_type(stage, "PlanName", "Test 3")
+	await stage.frames(4)
+	check(not problem.visible, "a refusal of what is no longer there is not said")
 
 
 func test_the_last_change_is_undone() -> void:

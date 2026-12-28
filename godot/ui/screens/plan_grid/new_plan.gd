@@ -12,6 +12,9 @@ const MOST_WEEKS := 104
 
 var _core: CoreProxy
 var _weeks := 8
+## How often the fields have changed: a refusal of what no longer stands in them
+## is not said.
+var _changes := 0
 var _problem := UI.paragraph("", "Small", 1.35)
 
 
@@ -26,6 +29,7 @@ func _init(core: CoreProxy) -> void:
 	var shown := length.find_child("Value", true, false) as Label
 	length.stepped.connect(func(direction: int) -> void:
 		_problem.visible = false
+		_changes += 1
 		_weeks = clampi(_weeks + direction, 1, MOST_WEEKS)
 		shown.text = str(_weeks))
 	length.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -49,6 +53,7 @@ func _init(core: CoreProxy) -> void:
 	# A refusal was of what stood in the fields: it goes as soon as one changes.
 	var changed := func(_text := "") -> void:
 		_problem.visible = false
+		_changes += 1
 		create.disabled = not _is_filled(name_field.text, goal.text, day.text)
 	for field: LineEdit in [name_field, goal, day]:
 		field.text_changed.connect(changed)
@@ -77,6 +82,7 @@ func _labelled(label: String, control: Control) -> void:
 
 
 func _create(plan_name: String, goal: String, day: String) -> void:
+	var asked := _changes
 	var result: Dictionary = await _core.send({"create_plan": {"name": plan_name, "weeks": _weeks,
 		"goal": goal, "goal_date": day}})
 	if not is_inside_tree():
@@ -84,6 +90,8 @@ func _create(plan_name: String, goal: String, day: String) -> void:
 	var answer: Variant = result.get("answer")
 	if result.get("ok", false) and answer is Dictionary and answer.has("made_plan"):
 		made.emit(str(answer.made_plan))
+		return
+	if asked != _changes:
 		return
 	var failure: Dictionary = result.get("failure", {})
 	_problem.text = str(failure.get("message", "The plan could not be made."))

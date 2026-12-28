@@ -411,7 +411,7 @@ fn a_removal_that_waited_through_the_migration_is_refused_and_proposed_anew() {
     let refused = store.write(|w| w.accept(id("removal"), "")).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "the plan or its calendar has changed since this was proposed: it has to be proposed anew"
+        "the plan has changed since: ask for it again"
     );
     let anew = Draft {
         changes: vec![Change::RemovePlan {

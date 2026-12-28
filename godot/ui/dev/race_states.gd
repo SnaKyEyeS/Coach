@@ -33,7 +33,7 @@ static func can_start(replay: ReplayCore) -> void:
 ## What the core says beside Start to a rider who has not given his weight.
 static func weight_unknown(replay: ReplayCore) -> void:
 	var preparation := _of(replay, "preparation")
-	preparation.remarks = ["Your weight is not set: speed and distance are those of a rider of 70 kg."]
+	preparation.remarks = ["Weight not set: speed and distance assume 70 kg."]
 	replay.set_area("preparation", preparation)
 
 
@@ -265,8 +265,8 @@ static func lined_up(replay: ReplayCore) -> void:
 		live.merge({"progress": "ready", "power_3s_w": 0, "power_zone": null, "needle": null,
 			"cadence_rpm": 0, "speed_number_text": "0.0", "speed_mps": 0.0,
 			"elapsed": {"s": 0.0, "text": "0:00"}, "standstill": {"title": "Start pedalling",
-				"explanation": "The race starts with your first strokes.",
-				"text": "Start pedalling. The race starts with your first strokes."}}, true)
+				"explanation": "The race starts when you pedal.",
+				"text": "Start pedalling. The race starts when you pedal."}}, true)
 		live.road.merge({"lap_distance_m": 9.0}, true)
 		var mine: Array = live.race.groups.filter(func(g: Dictionary) -> bool: return g.has_me)
 		live.race.merge({"wheel": null, "name_tags": [], "change": null, "news": null,

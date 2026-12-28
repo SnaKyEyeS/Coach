@@ -36,9 +36,9 @@ pub(crate) fn release_offer(core: &Core, state: &DeviceState) -> Option<ReleaseO
         && lock(&core.ride).is_none();
     let is_advised = core.hub.debts().has(&state.known.address);
     let text = if is_advised {
-        "It may still hold the load of an earlier ride. This takes it off."
+        "It may still hold an earlier load. This releases it."
     } else {
-        "If it is hard to pedal without a ride, this takes the load off."
+        "Pedals heavy with no ride? This releases the load."
     };
     is_free.then(|| ReleaseOffer {
         label: "Release the trainer".to_owned(),
@@ -122,7 +122,7 @@ impl App {
             let state = state_of(&core, &address)?;
             release(core.hub.lease(state.source).await?).await?;
             Ok(format!(
-                "{} is released. If the pedals are still heavy, unplug it for a moment.",
+                "{} released. Pedals still heavy? Unplug it briefly.",
                 display_name(&state)
             ))
         })

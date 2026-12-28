@@ -502,7 +502,7 @@ async fn the_cards_of_proposals_about_plans_say_what_happens() {
         stop.summary[0],
         "The plan Club hill climb is no longer followed."
     );
-    let replaced = format!("The plan {} is replaced. It stays followed:", main.1);
+    let replaced = format!("The plan {} is replaced. It keeps being followed:", main.1);
     assert!(
         rewrite.summary[0].starts_with(&replaced),
         "{:?}",
@@ -518,7 +518,7 @@ async fn the_cards_of_proposals_about_plans_say_what_happens() {
         "{}",
         line(0)
     );
-    assert!(line(1).contains("is no longer followed"), "{}", line(1));
+    assert!(line(1).contains("no longer followed"), "{}", line(1));
     let replaced = format!("The plan {} is replaced: 1 session and 0 workouts", main.1);
     assert_eq!(line(2), replaced);
     bench.chat.shutdown().await;
@@ -852,7 +852,7 @@ async fn a_coach_that_keeps_calling_tools_is_stopped() {
     assert_eq!(ended, TurnOutcome::Failed);
     let said = said.unwrap();
     assert!(
-        said.contains("50 times") && said.contains("stopped"),
+        said.contains("did too much") && said.contains("stopped"),
         "{said}"
     );
     let calls = events
@@ -872,7 +872,7 @@ async fn a_coach_that_keeps_calling_tools_is_stopped() {
         assert!(answered < 8, "there is no end");
     };
     assert_eq!(answered, 4);
-    assert!(said.contains("new conversation"), "{said}");
+    assert!(said.contains("Start a new one"), "{said}");
 }
 
 #[tokio::test(start_paused = true)]

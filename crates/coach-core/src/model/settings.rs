@@ -371,20 +371,12 @@ const fn option(value: &'static str, label: &'static str) -> ChoiceOption {
 pub static COACH_FREEDOM: Setting<String> = Setting::choice(
     "coach.freedom",
     "What the coach may change without asking",
-    "Deleting always asks you: a session, a workout, a plan or its goal. So do the rider \
-     profile and the settings. Whatever is not covered here comes as a proposal that you \
-     accept or decline.",
+    "Deleting, your profile and your settings always ask.",
     "nothing",
     &[
         option("nothing", "Nothing: always ask"),
-        option(
-            "sessions",
-            "Sessions still to do, in the whole calendar: add, change and move them",
-        ),
-        option(
-            "plan",
-            "Also workouts, plans and the goal: add and change them",
-        ),
+        option("sessions", "Add, change and move sessions still to do"),
+        option("plan", "Also workouts, plans and the goal"),
     ],
 );
 
@@ -392,7 +384,7 @@ pub static COACH_FREEDOM: Setting<String> = Setting::choice(
 pub static COACH_SEES_LIVE_RIDE: Setting<bool> = Setting::toggle(
     "coach.sees_live_ride",
     "Let the coach follow the ride",
-    "The coach can read power, heart rate and the step of the workout while you ride.",
+    "It sees your power, heart rate and step.",
     false,
 );
 
@@ -401,8 +393,7 @@ pub static COACH_SEES_LIVE_RIDE: Setting<bool> = Setting::toggle(
 pub static COACH_ANSWER_WAIT: Setting<i64> = Setting::integer(
     "coach.answer_wait",
     "How long the coach waits for your answer",
-    "After this time the coach goes on and finds your answer later. The proposal \
-     stays open either way.",
+    "The proposal stays open either way.",
     5,
     (1, 55),
     "min",
@@ -414,8 +405,7 @@ pub static COACH_ANSWER_WAIT: Setting<i64> = Setting::integer(
 pub static COACH_MODEL: Setting<String> = Setting::choice(
     "coach.model",
     "The coach's model",
-    "A larger model thinks more about your training and uses more of your Claude \
-     subscription.",
+    "",
     "sonnet",
     &[
         option("haiku", "Haiku: quickest, uses the least"),
@@ -430,8 +420,7 @@ pub static COACH_MODEL: Setting<String> = Setting::choice(
 pub static COACH_EFFORT: Setting<String> = Setting::choice(
     "coach.effort",
     "The coach's effort",
-    "Higher effort: slower answers and more of your subscription's usage, for more careful \
-     planning. A change counts from your next message, and the conversation goes on.",
+    "",
     "medium",
     &[
         option("low", "Low: quickest, uses the least"),
@@ -447,8 +436,7 @@ pub static COACH_EFFORT: Setting<String> = Setting::choice(
 pub static STRAVA_PUBLISH: Setting<String> = Setting::choice(
     "strava.publish",
     "Publish rides to Strava",
-    "What happens when a ride has been saved. The app prepares the file and the words; you \
-     upload it yourself.",
+    "You upload the file yourself.",
     "ask",
     &[
         option("ask", "Ask after each ride"),
@@ -457,18 +445,14 @@ pub static STRAVA_PUBLISH: Setting<String> = Setting::choice(
 );
 
 /// Whether the timer follows the legs.
-pub static AUTO_PAUSE: Setting<bool> = Setting::toggle(
-    "ride.auto_pause",
-    "Pause when you stop pedalling",
-    "The timer stops when the legs do and goes on with them.",
-    true,
-);
+pub static AUTO_PAUSE: Setting<bool> =
+    Setting::toggle("ride.auto_pause", "Pause when you stop pedalling", "", true);
 
 /// Whether the trainer is corrected to the power reference.
 pub static POWER_MATCHING: Setting<bool> = Setting::toggle(
     "ride.power_matching",
     "Match the trainer to the power meter",
-    "In ERG mode the trainer is corrected until the power meter reads the target.",
+    "In ERG mode, makes your power meter read the target.",
     true,
 );
 
@@ -476,7 +460,7 @@ pub static POWER_MATCHING: Setting<bool> = Setting::toggle(
 pub static POWER_SOURCE: Setting<String> = Setting::choice(
     "ride.power_source",
     "Power measured by",
-    "Whose power is shown, recorded and held to the target. It can be changed before each ride.",
+    "Can also be changed before each ride.",
     "power_meter",
     &[
         option("power_meter", "Pedals"),
@@ -488,8 +472,7 @@ pub static POWER_SOURCE: Setting<String> = Setting::choice(
 pub static GRADIENT_FELT: Setting<i64> = Setting::integer(
     "ride.gradient_felt",
     "Gradient felt",
-    "How much of a course's or a world's gradient the trainer makes you feel in a free ride. \
-     Speed always follows the whole gradient, and a workout keeps its targets.",
+    "Free rides only. Speed is not affected.",
     100,
     (0, 100),
     "%",
@@ -499,9 +482,7 @@ pub static GRADIENT_FELT: Setting<i64> = Setting::integer(
 pub static ROUTES_FOLDER: Setting<String> = Setting::folder(
     "routes.folder",
     "Folder watched for routes",
-    "New GPX files there, such as the ones you download from Komoot, are offered to you while \
-     the app runs. Nothing is taken in without your word, and nothing else in the folder is \
-     looked at. Empty: no folder is watched.",
+    "New GPX files in it are offered to you.",
 );
 
 /// Whether the app makes the gears (decision 53). The gears themselves are those of the
@@ -509,9 +490,7 @@ pub static ROUTES_FOLDER: Setting<String> = Setting::folder(
 pub static VIRTUAL_GEARS: Setting<bool> = Setting::toggle(
     "ride.virtual_gears",
     "Virtual gears",
-    "The trainer makes you feel the gears of your bicycle on a road: for a trainer with a \
-     single sprocket. Turn it off if you shift real gears on the trainer. Workouts keep their \
-     targets either way.",
+    "For a single-sprocket trainer. Off if you shift real gears.",
     true,
 );
 
@@ -519,17 +498,11 @@ pub static VIRTUAL_GEARS: Setting<bool> = Setting::toggle(
 pub static SHIFTING_MODE: Setting<String> = Setting::choice(
     "ride.shifting_mode",
     "Shifting",
-    "How the virtual gears are shifted. It can be changed during the ride.",
+    "",
     "synchro",
     &[
-        option(
-            "synchro",
-            "Synchro: you shift up or down, the chainring follows",
-        ),
-        option(
-            "manual",
-            "Manual: you shift chainrings and sprockets separately",
-        ),
+        option("synchro", "Synchro: the chainring follows"),
+        option("manual", "Manual: you shift both yourself"),
     ],
 );
 
@@ -537,8 +510,7 @@ pub static SHIFTING_MODE: Setting<String> = Setting::choice(
 pub static MAPS_SHOWN: Setting<bool> = Setting::toggle(
     "maps.shown",
     "Show a map under your routes",
-    "The map comes from OpenStreetMap, only when you open a route large. Its server then sees \
-     which area you look at, and nothing else about you.",
+    "OpenStreetMap sees which area you open.",
     true,
 );
 
@@ -547,7 +519,7 @@ pub static MAPS_SHOWN: Setting<bool> = Setting::toggle(
 pub static MAPS_SERVER: Setting<String> = Setting::text(
     "maps.server",
     "Address of the map server",
-    "With {z}, {x} and {y} where the zoom, the column and the row of a tile go.",
+    "Needs {z}, {x} and {y}.",
     "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 );
 
@@ -569,8 +541,7 @@ pub static WORLDS_QUALITY: Setting<String> = Setting::choice(
 pub static UPLOAD_RIDES: Setting<String> = Setting::choice(
     "sync.rides",
     "Send rides to intervals.icu",
-    "What happens when a ride has been saved. It counts for the account that is connected, \
-     and a ride that waits is only sent if it still holds then.",
+    "",
     "always",
     &[
         option("ask", "Ask after each ride"),
@@ -586,10 +557,7 @@ pub static UPLOAD_RIDES: Setting<String> = Setting::choice(
 pub static MIRROR_CALENDAR: Setting<bool> = Setting::toggle(
     "sync.calendar",
     "Mirror the calendar at intervals.icu",
-    "Turned on, every planned session from today on is sent to the calendar there at once, \
-     and again whenever it changes. One that you delete here is deleted there, too, unless \
-     it was changed there. Turned off, nothing more is sent and what is there stays. You \
-     are asked about it for every account you connect.",
+    "Sends your sessions there, and deletes there what you delete here.",
     false,
 );
 
@@ -597,9 +565,7 @@ pub static MIRROR_CALENDAR: Setting<bool> = Setting::toggle(
 pub static ROUTE_SMOOTHING: Setting<i64> = Setting::integer(
     "route.smoothing",
     "Smoothing of routes",
-    "Over how many metres to either side the altitudes of a route are evened out. \
-     Low values keep every ramp and the errors of the recording, high values make \
-     short climbs gentler.",
+    "Higher values soften short climbs.",
     75,
     (0, 300),
     "m",
@@ -609,7 +575,7 @@ pub static ROUTE_SMOOTHING: Setting<i64> = Setting::integer(
 pub static ZONE_BAR: Setting<String> = Setting::choice(
     "ride.zone_bar",
     "Zone bar",
-    "Where your power is among the zones, or how long you have been in each.",
+    "",
     "power",
     &[
         option("power", "Power scale"),
@@ -621,8 +587,7 @@ pub static ZONE_BAR: Setting<String> = Setting::choice(
 pub static FTP_TEST: Setting<String> = Setting::choice(
     "ride.ftp_test",
     "FTP test",
-    "Which test is ridden when your plan asks for one. It also decides how long that session \
-     counts in the calendar.",
+    "The test ridden when your plan asks for one.",
     "ramp",
     &[
         option("ramp", "Ramp test"),
@@ -634,7 +599,7 @@ pub static FTP_TEST: Setting<String> = Setting::choice(
 pub static THEME: Setting<String> = Setting::choice(
     "interface.theme",
     "Theme",
-    "The colours of the app.",
+    "",
     "system",
     &[
         option("system", "As the desktop"),
@@ -644,14 +609,7 @@ pub static THEME: Setting<String> = Setting::choice(
 );
 
 /// The size of the interface (decision 84).
-pub static ZOOM: Setting<i64> = Setting::integer(
-    "interface.zoom",
-    "Zoom",
-    "The size of everything on the screen.",
-    100,
-    (50, 300),
-    "%",
-);
+pub static ZOOM: Setting<i64> = Setting::integer("interface.zoom", "Zoom", "", 100, (50, 300), "%");
 
 /// Every setting, in the order of the settings screen.
 pub static ALL: &[&SettingSpec] = &[

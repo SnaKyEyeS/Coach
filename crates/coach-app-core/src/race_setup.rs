@@ -31,7 +31,7 @@ use crate::app::{App, Core};
 use crate::course::Loaded;
 use crate::error::{AppError, Result};
 use crate::offer::Offer;
-use crate::prepare::{Ground, NO_FTP, ground, refused_road};
+use crate::prepare::{Ground, NO_FTP, ground};
 use crate::reply::Watch;
 use crate::review::FigureLine;
 use crate::view::format::{count, road_length};
@@ -333,11 +333,6 @@ impl Setup {
         self.last.bots.len() + 1
     }
 
-    /// Why it cannot be ridden on this road for now.
-    fn refused_road(&self) -> Option<String> {
-        refused_road(&self.road.as_ref().ok()?.course)
-    }
-
     /// The race as it can be ridden here, in plain numbers: with the laps of this road, and
     /// without the attacks that do not fit it. Or what keeps it from being ridden, in a
     /// sentence each; that there is no road is not among them.
@@ -356,8 +351,7 @@ impl Setup {
 }
 
 /// Said of a race in which the riders have no room to line up.
-const TOO_SHORT: &str = "This race is hardly longer than the rows its riders line up in. Choose \
-                         more laps, fewer riders or a longer road.";
+const TOO_SHORT: &str = "Too short for this field: more laps, fewer riders or a longer road.";
 
 /// Shows the race as it is now, and asks how long it takes. Gives what keeps it from being
 /// ridden, a sentence each, as far as the choice of the road does not say it.
@@ -377,9 +371,8 @@ pub(crate) fn refresh(core: &Arc<Core>) -> Vec<String> {
     let resolved = setup.resolved();
     let question = Question::of(&setup, resolved.as_ref().ok());
     let time = times::ask(core, question);
-    let mut problems = resolved.err().unwrap_or_default();
+    let problems = resolved.err().unwrap_or_default();
     let race = view::of(&setup, &problems, time);
-    problems.extend(setup.refused_road());
     core.states.race_setup.publish(RaceSetupState {
         race: Some(Box::new(race)),
     });
@@ -391,9 +384,6 @@ pub(crate) fn refresh(core: &Arc<Core>) -> Vec<String> {
 pub(crate) fn ready(core: &Core) -> Result<(ResolvedRace, Loaded)> {
     let setup = Setup::now(core)?.ok_or(AppError::NotNow("No race is chosen."))?;
     let race = setup.resolved().map_err(AppError::NotReady)?;
-    if let Some(why) = setup.refused_road() {
-        return Err(AppError::NotReady(vec![why]));
-    }
     let Setup { last, ground, .. } = setup;
     let road = ground.road.map_err(AppError::Conflict)?;
     core.store.write(|writer| writer.set_last_race(last))?;

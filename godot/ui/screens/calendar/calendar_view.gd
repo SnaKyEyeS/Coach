@@ -110,7 +110,7 @@ func _legend() -> Control:
 	var row := UI.flow(18, [
 		UI.hbox(6, [done, UI.label("Done", "TinyMuted")]),
 		UI.hbox(6, [planned, UI.label("Planned", "TinyMuted")]),
-		UI.label("Bars = shape of the session, coloured by training zone", "TinyMuted"),
+		UI.label("Shape and colour: the session's zones", "TinyMuted"),
 	])
 	return UI.margin(row, 8, 6)
 

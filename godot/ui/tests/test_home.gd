@@ -136,10 +136,10 @@ func test_without_a_plan_the_coach_and_the_plans_are_near() -> void:
 func test_a_first_start_welcomes_with_three_steps() -> void:
 	var stage := await _home("first")
 	var texts := stage.texts()
-	for wanted in ["Welcome to Coach", "Connect a trainer and you can ride. Everything else can wait.",
+	for wanted in ["Welcome to Coach", "Connect a trainer to ride. The rest can wait.",
 			"Connect a trainer", "Searching, none found yet", "Say who you are", "Weight and FTP not set",
 			"No FTP yet?", "RIDE", "A flat one to start", "Targets need your FTP",
-			"Tell me what you ride for, and I can make you a plan. Or just ride."]:
+			"Tell me your goal and I'll plan it. Or just ride."]:
 		check(texts.contains(wanted), wanted)
 	check(not texts.contains("THIS WEEK"), "no week yet")
 	equal(_primaries(stage), ["step trainer"], "the next step is filled")

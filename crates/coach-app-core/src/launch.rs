@@ -248,10 +248,7 @@ fn find_unfinished(app: &App) {
             }
             // Not a second was ridden: as a ride that ends so, it leaves nothing.
             Ok(None) => match delete(&dir) {
-                Ok(()) => core.notice(
-                    "The app stopped before a second of a ride was recorded, so nothing of it \
-                     was kept.",
-                ),
+                Ok(()) => core.notice("Nothing was recorded before the app stopped."),
                 Err(error) => core.notice(error.to_string()),
             },
             Err(error) => {
@@ -517,8 +514,7 @@ fn places(ride: &Replayed, steps: &[StepRecord]) -> Vec<CarryOnPlace> {
             from: CarryOnFrom::StepStart,
             label: "At the beginning of the step".to_owned(),
             text: format!(
-                "\"{name}\" is ridden again from its beginning, {} in full. The {} already ridden \
-                 of it stay in the ride.",
+                "Restart \"{name}\" ({}). The {} already ridden stay in the ride.",
                 in_words(length(step)),
                 clock(lap.timer)
             ),

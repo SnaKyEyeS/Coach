@@ -165,7 +165,7 @@ async fn a_workout_keeps_its_targets_and_the_hills_change_the_speed() {
     app.choose_place(world("Atlantis")).await.unwrap();
     let preparation = app.preparation().latest();
     assert!(preparation.can_start && preparation.course.is_none());
-    assert!(preparation.remarks[0].contains("its hills do not count"));
+    assert!(preparation.remarks[0].contains("its hills are ignored"));
     app.close().await;
 }
 

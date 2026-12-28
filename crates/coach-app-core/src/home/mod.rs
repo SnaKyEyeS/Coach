@@ -385,7 +385,7 @@ fn heading(
             let line = if has_trainer {
                 "You can ride. Everything else can wait."
             } else {
-                "Connect a trainer and you can ride. Everything else can wait."
+                "Connect a trainer to ride. The rest can wait."
             };
             ("Welcome to Coach".to_owned(), Some(line.to_owned()))
         }
@@ -613,9 +613,8 @@ fn coach_slot(core: &Core, reader: &Reader<'_>, layout: HomeLayout) -> Result<Co
     let is_silent = line.is_none() && layout == HomeLayout::FirstStart;
     Ok(CoachSlot {
         line,
-        about_text: is_silent.then(|| {
-            "Tell me what you ride for, and I can make you a plan. Or just ride.".to_owned()
-        }),
+        about_text: is_silent
+            .then(|| "Tell me your goal and I'll plan it. Or just ride.".to_owned()),
         proposals: waiting,
         proposals_text: (waiting > 0)
             .then(|| count(waiting, "proposed change", "proposed changes")),

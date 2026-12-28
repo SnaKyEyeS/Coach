@@ -532,10 +532,7 @@ pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) 
             let name = old.as_ref().map_or("a plan", |old: &Plan| &old.name);
             let old = old.as_ref().map(PlanSide::from);
             plan(old.as_ref(), None, &|_| {
-                format!(
-                    "The plan {name} is removed, with its workouts and the sessions that were \
-                     not ridden"
-                )
+                format!("Plan {name} removed, with its workouts and unridden sessions")
             })
         }
         Change::FollowPlan { id, follow, .. } => {
@@ -544,9 +541,8 @@ pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) 
         }
         Change::StopPlan { id, .. } => {
             let name = named(things, *id);
-            let text = format!(
-                "The plan {name} is no longer followed: its sessions not ridden leave the calendar"
-            );
+            let text =
+                format!("Plan {name} no longer followed: unridden sessions leave the calendar");
             ChangeLine::new(None, text)
         }
         Change::DuplicatePlan { id, name: copy, .. } => {

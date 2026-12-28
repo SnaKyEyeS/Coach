@@ -23,8 +23,7 @@ use crate::view::format::day;
 use crate::{ftp_test, measure, proposals, review};
 
 /// Said of a ride that is shorter than [`coach_record::SHORTEST_RIDE`].
-const NOTHING_KEPT: &str =
-    "The ride ended before a second of it was recorded, so nothing was kept.";
+const NOTHING_KEPT: &str = "Nothing was ridden, so nothing was saved.";
 
 /// What to do about a trainer that was not released.
 const TRAINER_LOADED: &str = "The trainer may still hold a load. Unplug it before you pedal again.";
@@ -89,8 +88,7 @@ pub(super) fn bring_home(
                         }
                         Err(why) => {
                             end.problems.push(format!(
-                                "Ride saved; its FIT file could not be made: {why}. That is \
-                                 tried again when the app starts."
+                                "Ride saved, FIT file failed: {why}. Retried at next start."
                             ));
                             let make = Command::MakeFitFile { id: ride };
                             end.offers.push(Offer::new(
@@ -109,8 +107,7 @@ pub(super) fn bring_home(
                 }
                 Err(error) => {
                     end.problems.push(format!(
-                        "The ride is recorded, but it could not be put into the calendar: \
-                         {error}. That is tried again when the app starts."
+                        "Ride recorded, not in the calendar: {error}. Retried at next start."
                     ));
                     let title = "Ride recorded, not in the calendar yet";
                     (RideResult::NotInCalendar, title)
@@ -132,8 +129,7 @@ pub(super) fn bring_home(
         }
         Err(SessionError::Delete(error)) => {
             end.problems.push(format!(
-                "The files of the ride could not be deleted: {error}. It is offered again when \
-                 the app starts."
+                "Could not delete the ride's files: {error}. It will be offered again."
             ));
             (RideResult::NotDeleted, "Ride not deleted")
         }
@@ -142,8 +138,7 @@ pub(super) fn bring_home(
             // for it.
             crate::launch::offer(core, dir);
             end.problems.push(format!(
-                "The ride could not be saved: {error}. Its recording is safe, and it is offered \
-                 as an interrupted ride."
+                "Not saved: {error}. The recording is safe; see the interrupted ride."
             ));
             (RideResult::NotSaved, "Ride not saved yet")
         }
@@ -236,8 +231,7 @@ fn make_file(core: &Core, id: Id<Ride>, dir: &RideDir) {
             let date = core.store.read(|reader| reader.get(id));
             let date = date.map_or_else(|_| String::new(), |ride| day(ride.data.facts.date));
             core.notice(format!(
-                "The FIT file of the ride of {date} could not be made: {error}. The ride itself \
-                 is saved; the file is tried again when the app starts."
+                "FIT file for {date} failed: {error}. The ride is saved; retried at next start."
             ));
         }
     }

@@ -132,7 +132,7 @@ func test_stopping_asks_once() -> void:
 	var plan := _named(stage, "Ronde van Vlaanderen 160 km")
 	var before := stage.fixture.sent.size()
 	await _choose(stage, plan, "Stop following")
-	check(stage.texts().contains("not ridden leave the calendar. What was ridden stays."), "the core's words")
+	check(stage.texts().contains("unridden sessions leave the calendar. Ridden ones stay."), "the core's words")
 	equal(_since(stage, before), [], "nothing sent yet")
 	check(stage.press("Cancel"), "not after all")
 	await stage.frames(3)

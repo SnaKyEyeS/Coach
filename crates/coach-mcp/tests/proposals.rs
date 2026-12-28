@@ -489,7 +489,10 @@ async fn a_new_plan_is_shown_whole_enough_to_be_judged_and_can_replace_the_old()
     assert_eq!(outline.phases[0].dates_text, "Weeks 1 to 4");
     assert!(preview.sessions.is_empty() && preview.weeks.is_empty());
     let summary = preview.summary.join(" ");
-    assert!(summary.contains("not put on the calendar"), "{summary}");
+    assert!(
+        summary.contains("Following the new plan puts it on the calendar"),
+        "{summary}"
+    );
 
     // In its place.
     let told = bench
@@ -502,7 +505,7 @@ async fn a_new_plan_is_shown_whole_enough_to_be_judged_and_can_replace_the_old()
     let preview = bench.app.proposal_preview(id).await.unwrap().unwrap();
     let summary = preview.summary.join(" ");
     assert!(
-        summary.contains("is replaced. It stays followed"),
+        summary.contains("is replaced. It keeps being followed"),
         "{summary}"
     );
     assert_eq!(preview.plan.as_ref().unwrap().name, "New");

@@ -4,8 +4,8 @@ extends TestCase
 
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const SessionPopover := preload("res://ui/components/session_popover.gd")
-const WHY := "Your FTP is not set: this ride has no power zones and no load. Set it on the Rider page to have them from the next ride on."
-const JUDGED := "Your FTP was not set when you rode this: it has no zones, no intensity and no load. Setting it now does not change that."
+const WHY := "FTP not set: no zones or load. Set it on the Rider page."
+const JUDGED := "FTP was not set for this ride: no zones or load."
 
 
 func _free_ride(window: Vector2i, world: bool) -> Stage:

@@ -77,12 +77,12 @@ func test_a_conversation_that_is_too_long_offers_a_new_one() -> void:
 
 func test_an_expired_proposal_does_not_read_as_waiting() -> void:
 	var stage := await open()
-	var card := ProposalPanel.new({"id": "p", "status": "expired", "status_text": "Expired. Nothing changed.",
+	var card := ProposalPanel.new({"id": "p", "status": "expired", "status_text": "Expired.",
 		"lines": [{"text": "Easy spin"}], "changes": []}, "coach")
 	stage.shell.add_child(card)
 	await stage.frames(2)
 	var texts := card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
-	check("Expired. Nothing changed." in texts, "the core's words")
+	check("Expired." in texts, "the core's words")
 	check(not "PROPOSED CHANGES" in texts and not "Proposed changes" in texts, "not as waiting")
 	equal(card.find_children("*", "Button", true, false).size(), 0, "nothing to answer")
 	card.queue_free()

@@ -88,7 +88,7 @@ func test_discard_is_asked_about_in_the_core_s_words() -> void:
 	await stage.frames(3)
 	press("discard")
 	await stage.frames(3)
-	check(says("this cannot be undone"), "asked once more")
+	check(says("This cannot be undone"), "asked once more")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(3)
 	check(says("End the ride?") and button_of("yes discard") == null, "Escape takes the question back")
@@ -108,7 +108,7 @@ func test_a_workout_of_the_library_is_ridden_from_the_workouts() -> void:
 	var count: int = stage.core.object("library").workouts.size()
 	print("      library of a new data directory: %d workouts" % count)
 	if count == 0:
-		check(says("There are no workouts yet"), "said")
+		check(says("No workouts yet."), "said")
 		return
 	var ride := stage.shell.screen.find_child("Ride", true, false) as Button
 	ride.pressed.emit()

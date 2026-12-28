@@ -56,7 +56,7 @@ func compose() -> Control:
 		column.add_child(UI.label("Reading the library…", "Muted"))
 	if library and workouts.is_empty():
 		# Not a dead end: the coach is who makes them.
-		column.add_child(UI.paragraph("There are no workouts yet. Your coach can make them with you.", "Muted"))
+		column.add_child(UI.paragraph("No workouts yet. Your coach can make them with you.", "Muted"))
 		column.add_child(UI.hbox(0, [UI.button("Ask your coach", "Primary",
 			func() -> void: shell.go("home", {"coach": true}), Tokens.BAR_BUTTON)]))
 	# The core puts them in order and says what each group is called.
@@ -100,7 +100,7 @@ func _open(command: Variant) -> void:
 		from.go("workout_editor")
 	else:
 		var failure: Dictionary = result.get("failure", {})
-		from.core.failed.emit(str(failure.get("message", "The core refused the command.")))
+		from.core.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 
 
 ## What else can be done with a workout; "Ride" is on its row.

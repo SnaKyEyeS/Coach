@@ -94,9 +94,9 @@ func _gearing() -> Control:
 		return null
 	var gearing := CoreTypes.GearingState.new(said)
 	var words := UI.vbox(2, [UI.paragraph("Your bicycle's gears", "", 1.3),
-		UI.paragraph("Chainrings and cassette, as on the bike you ride outside.", "SmallMuted", 1.4)])
+		UI.paragraph("As on your outdoor bike.", "SmallMuted", 1.4)])
 	if gearing.is_assumed:
-		words.add_child(UI.paragraph("Assumed until you say what yours are.", "SmallMuted", 1.4))
+		words.add_child(UI.paragraph("Assumed until you set yours.", "SmallMuted", 1.4))
 	words.custom_minimum_size.x = 220
 	var open := UI.button(gearing.text + "   ›", "Dropdown", open_gearing)
 	open.set_meta("focus_key", "gearing")
@@ -219,7 +219,7 @@ func _send(command: Variant) -> void:
 	var result: Dictionary = await proxy.send(command)
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
-		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+		proxy.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 
 
 func _segments(key: String, options: Array, current: String, choose: Callable) -> Control:
@@ -334,7 +334,7 @@ func _intervals(items: Array) -> Control:
 		var leave := UI.button("Disconnect", "", func() -> void: core.act("disconnect_intervals"))
 		before.append(UI.flow(10, [now, leave]))
 	else:
-		var athlete := TextField.new("Athlete id (in intervals.icu under Settings, at the bottom)", _athlete, "athlete id")
+		var athlete := TextField.new("Athlete id (intervals.icu > Settings, at the bottom)", _athlete, "athlete id")
 		athlete.edit.text_changed.connect(func(text: String) -> void: _athlete = text)
 		if _key.get_parent():
 			_key.get_parent().remove_child(_key)
@@ -345,9 +345,9 @@ func _intervals(items: Array) -> Control:
 		show.set_meta("focus_key", "show api key")
 		show.toggled.connect(func(on: bool) -> void: _key.secret = not on)
 		var connect_button := UI.button("Connect", "Primary", _connect_account)
-		before.append_array([athlete, UI.vbox(6, [UI.label("API key (in intervals.icu under Settings, in Developer Settings)", "SmallMuted"),
+		before.append_array([athlete, UI.vbox(6, [UI.label("API key (intervals.icu > Settings > Developer Settings)", "SmallMuted"),
 			UI.hbox(10, [UI.expand(_key), show])]), connect_button])
-	var after: Array = [UI.paragraph("The app works without it. It is where rides, plan and profile are mirrored.", "SmallMuted", 1.45)]
+	var after: Array = [UI.paragraph("Optional: mirrors rides, plan and profile.", "SmallMuted", 1.45)]
 	return _card(INTERVALS, items, asked + before, after)
 
 
@@ -370,7 +370,7 @@ func _coach(items: Array) -> Control:
 		said = broken
 	var dot := DeviceStatus.Dot.new(Tokens.c("good" if ready and not broken else "muted"), not ready)
 	var before: Array = [UI.hbox(10, [dot, UI.expand(UI.paragraph(said, "", 1.4))]),
-		UI.paragraph("The coach uses whatever login Claude Code has on this computer. This app stores no account.", "SmallMuted", 1.45)]
+		UI.paragraph("Uses your Claude Code sign-in. No account is stored here.", "SmallMuted", 1.45)]
 	var buttons: Array = [UI.button("Check again", "", func() -> void: shell.chat.check()),
 		UI.button("Open the coach", "", func() -> void: shell.go("home", {"coach": true}))]
 	if broken:
@@ -387,7 +387,7 @@ func _data() -> Control:
 	path.editable = false
 	path.custom_minimum_size.y = Tokens.TARGET
 	path.set_meta("focus_key", "data folder")
-	var about := "Rides, plans, workouts, profile and coach conversations"
+	var about := "Rides, plans, workouts, profile and chats"
 	var taken := Format.text(system, "data_size_text")
 	if taken:
 		about += " · " + taken

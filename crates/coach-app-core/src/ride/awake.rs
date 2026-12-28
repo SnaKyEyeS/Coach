@@ -37,14 +37,12 @@ async fn take(core: Weak<Core>, is_told: Arc<AtomicBool>, what: Wakefulness) -> 
     let (awake, trouble) = match KeepAwake::start(what).await {
         Ok(awake) => {
             let is_lid_free = awake.as_ref().is_some_and(|awake| !awake.covers_lid());
-            let trouble =
-                "The computer stays awake during the ride, but not with the lid closed.".to_owned();
+            let trouble = "Keep the lid open: closing it puts the computer to sleep.".to_owned();
             (awake, is_lid_free.then_some(trouble))
         }
         Err(error) => {
             let trouble = format!(
-                "The computer cannot be kept awake ({error}): leave the lid open, and see that it \
-                 does not go to sleep."
+                "Cannot keep the computer awake ({error}). Leave the lid open and stop it sleeping."
             );
             (None, Some(trouble))
         }

@@ -101,7 +101,7 @@ func test_without_an_update_or_a_stretch_neither_is_shown() -> void:
 	var stage := await open()
 	var ride: Dictionary = _after_test()[0]
 	ride.test_stretch = null
-	ride.test_text = "Not ridden far enough to say anything."
+	ride.test_text = "Too short to give a result."
 	var page := await _result(stage, ride, [])
 	check(stage.texts().contains(ride.test_text), "what the core says")
 	check(page.find_child("Stretch", true, false) == null, "nothing marked")
@@ -201,7 +201,7 @@ func test_the_column_on_the_right_does_not_move_with_the_test_chosen() -> void:
 			# The core's two sentences.
 			var ramp := await _column_with(stage, "ramp", "FTP test: the trainer holds the target")
 			var twenty := await _column_with(stage, "twenty_minutes",
-				"FTP test: the trainer holds the targets, but for your 20 minutes")
+				"FTP test: the 20 minutes are yours to pace")
 			var at := "at %s and %s" % [window, zoom]
 			equal(twenty[0].position, ramp[0].position, "the column's place " + at)
 			equal(twenty[0].size.x, ramp[0].size.x, "its width " + at)

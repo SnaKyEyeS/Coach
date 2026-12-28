@@ -132,7 +132,7 @@ func _keep() -> void:
 	var result: Dictionary = await from.send(_view().save.command)
 	var failure: Dictionary = result.get("failure", {})
 	if not result.get("ok", false) and not str(failure.get("kind", "")) in ["conflict", "not_found"]:
-		from.failed.emit(str(failure.get("message", "The core refused the command.")))
+		from.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 
 
 func compose() -> Control:

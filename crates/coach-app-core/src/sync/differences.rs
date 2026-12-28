@@ -304,8 +304,7 @@ fn session_key(id: Id<PlannedSession>) -> String {
 }
 
 /// The steps are in the text, and what is written there cannot be read back into ours.
-const TEXT_AS_WELL: &str = "Its steps or text were changed there, too: they cannot be taken \
-                            over, and you are asked about them next.";
+const TEXT_AS_WELL: &str = "Steps or text also changed there; you are asked about them next.";
 const LEAVE_TEXT: &str = "Leave the steps there as they are";
 
 fn keep_label(is_text_changed: bool) -> &'static str {
@@ -368,7 +367,7 @@ fn session(
             (
                 DifferenceKind::SessionChangedBoth,
                 text,
-                Some(change.map_or(LEAVE_TEXT, |_| "Take theirs over")),
+                Some(change.map_or(LEAVE_TEXT, |_| "Take theirs")),
                 keep_label(*is_text_changed),
             )
         }
@@ -427,8 +426,7 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
         && deleted.len() > MOST_DELETED
     {
         let text = format!(
-            "{} sessions that were deleted here are still there, from {} to {}: they were \
-             changed there, or could not be deleted.",
+            "{} sessions deleted here are still there ({} to {}).",
             deleted.len(),
             named(first),
             named(last)
@@ -564,18 +562,19 @@ fn rides(
         }
     }
     if withheld > 0 {
-        let rides = if withheld == 1 {
-            "1 ride"
+        let text = if withheld == 1 {
+            "1 recent ride cannot be read from there (e.g. from Strava). Import its file."
+                .to_owned()
         } else {
-            &format!("{withheld} rides")
+            format!(
+                "{withheld} recent rides cannot be read from there (e.g. from Strava). Import their \
+                 files."
+            )
         };
         differences.push(SyncDifference {
             id: "withheld".to_owned(),
             kind: DifferenceKind::RidesWithheld,
-            text: format!(
-                "{rides} of the last {RIDES_DAYS} days came there from a service that does not \
-                 let other apps read them, such as Strava. To have them here, import their files."
-            ),
+            text,
             offers: Vec::new(),
             choices: Vec::new(),
             proposal: None,

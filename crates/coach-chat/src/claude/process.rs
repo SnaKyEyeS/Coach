@@ -500,11 +500,7 @@ impl<'a> Turn<'a> {
 }
 
 fn outdated() -> Failure {
-    Failure::new(
-        FailureKind::Outdated,
-        "This version of Claude Code is too old for the coach: it does not know something the \
-         app asks of it, such as the coach's effort. Update Claude Code, then try again.",
-    )
+    Failure::new(FailureKind::Outdated, "Update Claude Code, then try again.")
 }
 
 fn stopped(status: Option<std::process::ExitStatus>) -> Failure {

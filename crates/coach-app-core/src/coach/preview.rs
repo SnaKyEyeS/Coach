@@ -441,18 +441,16 @@ fn notes(rehearsal: &Rehearsal, changes: &[Change]) -> Vec<String> {
     let mut notes: Vec<String> = Vec::new();
     for change in changes {
         let note = match change {
-            Change::CreatePlan { follow: None, .. } => "The new plan is not put on the calendar: \
-                 following it does that."
-                .to_owned(),
-            Change::DuplicatePlan { id, .. } => format!(
-                "A copy of the plan {} is made. It is not put on the calendar.",
-                name(id)
-            ),
+            Change::CreatePlan { follow: None, .. } => {
+                "Following the new plan puts it on the calendar.".to_owned()
+            }
+            Change::DuplicatePlan { id, .. } => {
+                format!("A copy of {} is made, not put on the calendar.", name(id))
+            }
             Change::RewritePlan { id, follow, .. } => {
                 let stands = rehearsal.plans.get(id).map(|plan| plan.standing);
                 let what = if matches!(stands, Some(Standing::Followed { .. })) {
-                    "stays followed: what was ridden stays, and its other sessions on the \
-                     calendar give way to the new ones"
+                    "keeps being followed: ridden sessions stay, others are replaced"
                 } else if follow.is_some() {
                     "is followed"
                 } else {
@@ -461,34 +459,28 @@ fn notes(rehearsal: &Rehearsal, changes: &[Change]) -> Vec<String> {
                 format!("The plan {} is replaced. It {what}.", name(id))
             }
             Change::RemovePlan { id, .. } => format!(
-                "The plan {} is removed with its workouts and the sessions that were not \
-                 ridden.",
+                "The plan {} and its workouts and unridden sessions are removed.",
                 name(id)
             ),
             Change::StopPlan { id, .. } => {
                 format!("The plan {} is no longer followed.", name(id))
             }
             Change::FollowPlan { id, .. } => format!("The plan {} is followed.", name(id)),
-            Change::ReplacePlan { .. } => {
-                "The plan itself changes, as the proposal says. That moves no session.".to_owned()
-            }
+            Change::ReplacePlan { .. } => "The plan changes. No session moves.".to_owned(),
             Change::CreateWorkout(_)
             | Change::ReplaceWorkout { .. }
             | Change::RemoveWorkout { .. } => {
-                "The library changes, as the proposal says. Sessions that are planned keep the \
-                 steps they have."
-                    .to_owned()
+                "The library changes; planned sessions keep their steps.".to_owned()
             }
             Change::SetProfile(_) | Change::SetSetting(_) => {
-                "Figures or settings change, as the proposal says. That moves no session."
-                    .to_owned()
+                "Figures or settings change. No session moves.".to_owned()
             }
             Change::AddPlanSession(_)
             | Change::ChangePlanSession { .. }
             | Change::RemovePlanSession { .. }
                 if rehearsal.now == rehearsal.after =>
             {
-                "The plan changes and the calendar stays as it is.".to_owned()
+                "The calendar stays as it is.".to_owned()
             }
             _ => continue,
         };
@@ -509,7 +501,7 @@ fn summary(
     today: Date,
 ) -> Vec<String> {
     if let Some(why) = &rehearsal.refused {
-        return vec![format!("It cannot be applied as things are now: {why}.")];
+        return vec![format!("Cannot be applied now: {why}.")];
     }
     let mut summary = notes(rehearsal, changes);
     let parts: Vec<String> = [
@@ -543,7 +535,7 @@ fn summary(
         if beside > 0 {
             let beside = count(beside, "session stays", "sessions stay");
             summary.push(format!(
-                "{beside} already planned in that time: the new ones come on top."
+                "{beside} already planned then: the new ones are added."
             ));
         }
     }
@@ -557,9 +549,7 @@ fn summary(
         .count();
     if done > 0 {
         let done = count(done, "session is", "sessions are");
-        summary.push(format!(
-            "{done} done in that time: nothing that was ridden changes."
-        ));
+        summary.push(format!("{done} done then: ridden sessions do not change."));
     }
     summary
 }

@@ -16,7 +16,7 @@ use crate::error::{AppError, Result};
 use crate::reply::Reply;
 
 /// Said to whoever takes the last rider out.
-pub(super) const LAST_ONE: &str = "Somebody has to be there to race against.";
+pub(super) const LAST_ONE: &str = "Add at least one rider.";
 /// Said to whoever plans more attacks for a rider than [`MOST_ATTACKS`].
 pub(super) const ENOUGH: &str = "A rider can have five attacks at most.";
 /// Said to whoever adds a rider to as many as there can be.
@@ -161,10 +161,7 @@ impl Setup {
         let at_m = at_m.unwrap_or_else(|| self.free_place(laps));
         let start = self.room(bot)?.nearest(at_m, attack, others, self.riders());
         start.ok_or_else(|| {
-            AppError::Conflict(format!(
-                "There is no room for it beside the other attacks of {}.",
-                bot.name
-            ))
+            AppError::Conflict(format!("No room beside {}'s other attacks.", bot.name))
         })
     }
 
@@ -294,8 +291,7 @@ impl App {
             let road = road.map_err(|why| AppError::Conflict(why.clone()))?;
             if !road.is_loop() {
                 return Err(AppError::Conflict(
-                    "This road is no loop: it is ridden once, from its start to its finish."
-                        .to_owned(),
+                    "Not a loop: ridden once, start to finish.".to_owned(),
                 ));
             }
             within(laps, (1.0, MOST_LAPS.into()), "A race has", "laps")?;

@@ -26,7 +26,7 @@ pub(super) fn offers(ride: &RideSnapshot, kind: RideKind) -> Vec<Offer> {
     let mut offers = Vec::new();
     match ride.state {
         RideState::Ready => offers.push(Offer {
-            about_text: Some("Your first pedal strokes do it as well.".to_owned()),
+            about_text: Some("Or just start pedalling.".to_owned()),
             ..offer(Action::Start, "Start now", RideAction::Start)
         }),
         RideState::Riding => offers.push(offer(Action::Pause, "Pause", RideAction::Pause)),
@@ -57,9 +57,9 @@ pub(super) fn offers(ride: &RideSnapshot, kind: RideKind) -> Vec<Offer> {
         ..offer(Action::Save, end, RideAction::Save)
     });
     let question = if ride.race.is_some() {
-        "Discard this race? Nothing of the ride is kept, and this cannot be undone."
+        "Discard this race? Nothing is kept. This cannot be undone."
     } else {
-        "Discard this ride? Nothing of it is kept, and this cannot be undone."
+        "Discard this ride? Nothing is kept. This cannot be undone."
     };
     offers.push(Offer {
         confirm_text: is_ridden.then(|| question.to_owned()),
@@ -81,7 +81,7 @@ pub(super) fn end_question(ride: &RideSnapshot) -> EndQuestion {
     let (title, explanation) = if is_racing(ride) && ride.state != RideState::Ready {
         (
             "End the race here?",
-            "You are not at the finish: the ride is saved, and the race as not finished.",
+            "Not finished: saved as an unfinished race.",
         )
     } else {
         ("End the ride?", "Saving keeps what you have ridden.")
@@ -104,10 +104,7 @@ fn of_steps(ride: &RideSnapshot) -> Vec<Offer> {
     let steps = [
         offer(Action::Skip, skip, RideAction::SkipStep),
         Offer {
-            about_text: Some(
-                "To the beginning of this step, or of the one before if it has just begun."
-                    .to_owned(),
-            ),
+            about_text: Some("Restart this step, or go back one if it just began.".to_owned()),
             ..offer(Action::Back, "Back", RideAction::Back)
         },
         offer(

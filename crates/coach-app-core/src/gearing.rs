@@ -360,8 +360,7 @@ fn of(bike: &Bike) -> GearingState {
             })
             .collect(),
         gears_text: gears_text(gears.all()),
-        applies_text: "A ride takes the gears when it starts: a change counts from the next one."
-            .to_owned(),
+        applies_text: "Changes apply from your next ride.".to_owned(),
     }
 }
 

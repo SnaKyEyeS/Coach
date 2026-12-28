@@ -185,7 +185,7 @@ func prepare(command: Variant, args := {}) -> void:
 	var result: Dictionary = await proxy.send(command)
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
-		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+		proxy.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 	elif screen == from:
 		go("start", args)
 
@@ -368,7 +368,7 @@ func carry_out(command: Variant) -> void:
 	var result: Dictionary = await proxy.send(command)
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
-		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+		proxy.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 		return
 	var answer: Variant = result.get("answer")
 	if answer is Dictionary and (answer as Dictionary).has("moved"):
@@ -448,25 +448,25 @@ func _connection_words() -> String:
 	var text := ""
 	match core.status():
 		"connecting":
-			text = "Connecting to the core…"
+			text = "Connecting…"
 		"lost":
-			text = "Connection to the core lost. Trying again…  What is shown may be out of date."
+			text = "Connection lost. Retrying… The screen may be out of date."
 		"silent":
-			text = "The core does not answer. What is shown is old. Trying again…"
+			text = "Coach is not responding. What you see is old. Retrying…"
 		"ended":
-			text = "The core has stopped. Starting it again…"
+			text = "Coach stopped. Restarting…"
 		"gave_up":
-			text = "The core keeps stopping, so it is not started again by itself."
+			text = "Coach keeps stopping and is not restarted."
 		"version_mismatch":
-			text = "This interface and the core are of different versions. Restart Coach."
+			text = "Two versions of Coach are running. Restart it."
 	# The ride screen says itself how the core is away; only the button is added.
 	if screen_name == "ride" and screen != null and screen.get(&"overlay") and core.status() != "gave_up":
 		text = ""
 	match core.build_trouble():
 		"older_ride":
-			text = "An older core is still running your ride. It is replaced after the ride."
+			text = "An older Coach is running your ride. It is replaced afterwards."
 		"old_window":
-			text = "This window is of another build than the core. Close Coach and open it again."
+			text = "Close Coach and open it again."
 	return text
 
 
@@ -474,8 +474,8 @@ func _connection_words() -> String:
 ## the page; the rest passes through the bar at the foot, the first of it shown:
 ## what has just failed, then how the core is away, the question, the core's
 ## notices and what is being got ready. What a move did comes after a failure,
-## with its undo; a plan's week has its own place for that (`UndoLine`). Without the bar all of it lies over the
-## page.
+## with its undo; a plan's week has its own place for that (`UndoLine`). Without
+## the bar all of it lies over the page.
 func _refresh_notices() -> void:
 	var urgent: Array = []
 	var passing: Array = []
