@@ -55,6 +55,14 @@ that has a type is typed (an untyped `var x := ...` is a parse error).
 - Text on a background needs 4.5:1; `test_shell` checks the token pairs.
 - Containers are built with the factory `UI`; things that need a shared baseline
   or exact geometry are drawn in `_draw` with `Draw`.
+- A page's content stands in one centred column (`components/page_column.gd`): a screen
+  names how wide it gets with `page_width()`, one of `Tokens.PAGE` (`narrow` 720, one
+  card; `regular` 900, a list; `wide` 1280, pages of columns; `broad` 1684, with a panel
+  beside them) or `"fill"` (the ride, the editor). `Screen` puts the column in, inside the
+  page's scroll, and it centres in the room its parent gives it. No screen sets a widest
+  width of its own. `page_height()` keeps a page of pictures from growing tall
+  (`Tokens.PAGE_TALL`). The contents of the two bars, and what is said above and below a
+  page, stand in the `wide` column.
 - Widths: below 1100 design px (`Tokens.NARROW`) the home page's parts go under
   each other and the coach takes the page; below 960 (`ONE_COLUMN`) its quick
   starts stack; the calendar keeps 760 and scrolls sideways; below 560 high the
@@ -97,13 +105,14 @@ question is asked.
    from their content. It is rebuilt whenever one of them changes, so it keeps no
    state a rebuild may not lose. Give controls that may hold focus a `focus_key`
    meta and scrolls a `scroll_key` meta so that both survive.
-3. Register it in `Shell.SCREENS` (and in `TopBar.PAGES` if it has an entry
+3. Name its width in `page_width()` (see "Design rules"); a test fails without it.
+4. Register it in `Shell.SCREENS` (and in `TopBar.PAGES` if it has an entry
    in the top bar; in `Shell.FULL` if it has no bars). A page under "Settings"
    instead extends `SettingsPage`, hands its content to `page`, and gets one
    line in `SettingsPage.PAGES`: `TitleSwitch` then names it with the others.
-4. Handle: nothing there yet (connecting), the connection lost, empty content, a
+5. Handle: nothing there yet (connecting), the connection lost, empty content, a
    null where the core may leave a value out (`Format.text`, not `str()`).
-5. Add its shots to `ui/dev/capture.gd` and a test to `ui/tests/`.
+6. Add its shots to `ui/dev/capture.gd` and a test to `ui/tests/`.
 
 ## The workout editor
 
