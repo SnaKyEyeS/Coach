@@ -21,7 +21,7 @@ use crate::wire::Span;
 /// Stands in for an FTP that is not known, for the shape of a workout.
 pub(super) const NOMINAL_FTP: Watts = Watts(200);
 /// What a change of unit needs.
-pub(super) const NO_FTP: &str = "Set your FTP in your profile to switch between % FTP and W.";
+pub(super) const NO_FTP: &str = "Set your FTP to switch between % and W.";
 /// The time axis runs this much past the end.
 const PAST_END: f64 = 1.15;
 /// The least the axis shows of a workout with something in it, and of an empty one.
@@ -797,7 +797,7 @@ fn step_fields(id: NodeId, step: &Step, judge: &Judge, problems: &[DraftProblem]
             PowerUnit::Watts => (PowerUnit::PercentFtp, "of"),
         };
         let other = target_words(draft::converted(step.target, to, ftp));
-        format!("{other} {aside} your FTP of {} W", ftp.0)
+        format!("{other} {aside} FTP {} W", ftp.0)
     });
     let cadence = step.cadence.map_or_else(Vec::new, |cadence| {
         [cadence.low.0, cadence.high.0]
@@ -808,13 +808,13 @@ fn step_fields(id: NodeId, step: &Step, judge: &Judge, problems: &[DraftProblem]
     let cadence_offer = if step.cadence.is_some() {
         Offer::new(
             Action::Remove,
-            "Remove the cadence",
+            "Remove cadence",
             step_command(id, StepChange::RemoveCadence),
         )
     } else {
         Offer::new(
             Action::Add,
-            "+ Add a cadence",
+            "+ Cadence",
             step_command(id, StepChange::AddCadence),
         )
     };
@@ -857,8 +857,8 @@ fn steps_held(places: &[Place<'_>], repeat: NodeId) -> Option<String> {
     let (first, last) = (held.first()?, held.last()?);
     Some(match held.len() {
         1 => format!("step {first}"),
-        2 => format!("steps {first} and {last}, ridden in turn"),
-        _ => format!("steps {first} to {last}, ridden in turn"),
+        2 => format!("steps {first} and {last}"),
+        _ => format!("steps {first} to {last}"),
     })
 }
 
@@ -900,7 +900,7 @@ fn chosen(session: &Session, judge: &Judge, problems: &[DraftProblem]) -> Option
             offers: vec![
                 Offer::new(
                     Action::Add,
-                    "+ Step in the repeat",
+                    "+ Step",
                     command(DraftChange::AddInto {
                         repeat: id,
                         preset: Preset::Steady,

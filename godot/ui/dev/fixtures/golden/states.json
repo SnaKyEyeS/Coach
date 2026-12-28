@@ -27268,7 +27268,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "+ Add a cadence",
+                "label": "+ Cadence",
                 "refused_text": null
               },
               "cadence_problem_text": null,
@@ -27349,7 +27349,7 @@
                 "value": 12.0,
                 "value_text": "12"
               },
-              "other_text": "183–193 W at your FTP of 210 W",
+              "other_text": "183–193 W at FTP 210 W",
               "seconds": {
                 "by": 5.0,
                 "max": 59.0,

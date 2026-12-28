@@ -5008,7 +5008,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "+ Add a cadence",
+                "label": "+ Cadence",
                 "refused_text": null
               },
               "cadence_problem_text": null,
@@ -5882,7 +5882,7 @@
             "refused_text": null
           },
           "chosen": {
-            "about_text": "steps 2 and 3, ridden in turn",
+            "about_text": "steps 2 and 3",
             "id": 2,
             "kind": "repeat",
             "offers": [
@@ -5902,7 +5902,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "+ Step in the repeat",
+                "label": "+ Step",
                 "refused_text": null
               },
               {
@@ -6673,7 +6673,7 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Remove the cadence",
+                "label": "Remove cadence",
                 "refused_text": null
               },
               "cadence_problem_text": null,
@@ -6775,7 +6775,7 @@
                 "value": 10.0,
                 "value_text": "10"
               },
-              "other_text": "183–193 W at your FTP of 210 W",
+              "other_text": "183–193 W at FTP 210 W",
               "seconds": {
                 "by": 5.0,
                 "max": 59.0,

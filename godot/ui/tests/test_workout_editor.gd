@@ -73,7 +73,7 @@ func test_the_draft_is_drawn_in_the_cores_words() -> void:
 	var stage := await _at_the_editor(editor)
 	var texts := stage.texts()
 	for words: String in [editor.name, editor.facts_text, editor.sentence_text, "repeat · 45 min in all",
-			"12 min", "87–92 %", "Step 2", "in all 3 repeats", "183–193 W at your FTP of 210 W", "85–95 rpm",
+			"12 min", "87–92 %", "Step 2", "in all 3 repeats", "183–193 W at FTP 210 W", "85–95 rpm",
 			"Warm-up", "Intervals"]:
 		check(texts.contains(words), "says " + words)
 	equal(_list(stage).get_child_count(), editor.rows.size(), "a row each")
@@ -303,15 +303,14 @@ func test_save_sends_and_the_page_goes_with_the_draft() -> void:
 func test_a_new_draft_is_empty_and_ready_for_its_name() -> void:
 	var stage := await _at_the_editor(_draft({}, "empty"))
 	equal(stage.gui_get_focus_owner(), _named(stage, "Name"), "the name has the keyboard")
-	for words: String in ["It needs a name and a step", "The workout has no steps.", "Add the first one below.",
-			"A step's fields show here.", "Name: must not be empty."]:
+	for words: String in ["It needs a name and a step", "The workout has no steps.", "Name: must not be empty."]:
 		check(stage.texts().contains(words), "says " + words)
 
 
 func test_a_chosen_repeat_says_how_often() -> void:
 	var stage := await _at_the_editor(_draft({}, "repeat chosen"))
 	var texts := stage.texts()
-	for words: String in ["Repeat", "steps 2 and 3, ridden in turn", "Times", "Ungroup", "+ Step in the repeat"]:
+	for words: String in ["Repeat", "steps 2 and 3", "Times", "Ungroup", "+ Step"]:
 		check(texts.contains(words), "says " + words)
 	var from := stage.fixture.sent.size()
 	(_named(stage, "Fields").find_child("Times", true, false) as Stepper).more.pressed.emit()

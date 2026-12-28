@@ -38,7 +38,6 @@ func show_chosen(chosen: CoreTypes.Chosen, enabled: bool) -> void:
 
 func _compose(chosen: CoreTypes.Chosen) -> void:
 	if not chosen:
-		add_child(UI.label("A step's fields show here.", "SmallMuted"))
 		return
 	var title := UI.hbox(10, [UI.label(chosen.title_text, "Subtitle")])
 	if chosen.about_text != null:
@@ -113,7 +112,7 @@ func _step(id: int, step: CoreTypes.StepFields) -> void:
 	_problem(step.cadence_problem_text)
 	var cue := TextField.new("", step.cue, "cue %d" % id)
 	(cue.get_child(0) as CanvasItem).visible = false
-	cue.edit.placeholder_text = "what you read while riding it"
+	cue.edit.placeholder_text = "Shown during the ride"
 	cue.edit.custom_minimum_size.y = 34
 	cue.edit.editable = _enabled
 	cue.name = "Cue"

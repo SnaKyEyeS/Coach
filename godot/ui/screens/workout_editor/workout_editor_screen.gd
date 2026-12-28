@@ -19,7 +19,6 @@ var _sentence: Label
 var _head_problem: Label
 var _shape: ShapeView
 var _list_problem: Label
-var _hint: Label
 var _list: StepList
 var _adds: HFlowContainer
 var _fields: FieldsPanel
@@ -113,7 +112,7 @@ func _ask(question: String, then: Callable) -> void:
 func compose() -> Control:
 	_built = layout_key()
 	var wide := _built == "wide"
-	_name = _line("Name of the workout", "name", 44, Tokens.size("title"))
+	_name = _line("Name", "name", 44, Tokens.size("title"))
 	_name.name = "Name"
 	_name.custom_minimum_size.x = 380
 	_name.add_theme_font_override("font", Fonts.face("semibold"))
@@ -129,7 +128,7 @@ func compose() -> Control:
 	for button: Button in [_cancel, _save]:
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var head := UI.hbox(8, [_name, UI.spacer(), _refused, _cancel, _save])
-	_description = _line("What it is for and how to ride it", "description", 34, Tokens.size("body"))
+	_description = _line("Description", "description", 34, Tokens.size("body"))
 	_description.name = "Description"
 	_description.custom_minimum_size.x = 560 if wide else 360
 	_description.text_changed.connect(func(text: String) -> void: _change({"description": text}))
@@ -147,7 +146,6 @@ func compose() -> Control:
 	var shape := UI.panel("EditorShape", _shape)
 
 	_list_problem = _warning()
-	_hint = UI.label("Add the first one below.", "Muted")
 	_list = StepList.new()
 	_list.name = "Steps"
 	_list.changed.connect(_change)
@@ -155,7 +153,7 @@ func compose() -> Control:
 	_adds = UI.flow(8)
 	_adds.name = "Adds"
 	var list := UI.panel("EditorCard", UI.vbox(6,
-		[_list_problem, _hint, _list, UI.expand_down(UI.spacer()), UI.rule(), _adds]))
+		[_list_problem, _list, UI.expand_down(UI.spacer()), UI.rule(), _adds]))
 	_fields = FieldsPanel.new(core)
 	_fields.name = "Fields"
 	_fields.wanted.connect(shell.carry_out)
@@ -222,7 +220,6 @@ func _update() -> void:
 	_show_tags(view.tags, ready)
 	_shape.show_view(view, ready)
 	_say(_list_problem, view.list_problem_text)
-	_hint.visible = view.rows.is_empty()
 	var held_list := KeptFocus.mark(_list)
 	_list.show_rows(view.rows, ready)
 	# A row that went takes the keyboard to the chosen one.
@@ -271,7 +268,7 @@ func _show_tags(tags: Array, ready: bool) -> void:
 		chip.disabled = not ready
 		_tags.add_child(chip)
 	if _adding_tag:
-		var field := _line("a word to find it by", "new tag", 30, Tokens.size("small"))
+		var field := _line("Tag", "new tag", 30, Tokens.size("small"))
 		field.name = "NewTag"
 		field.custom_minimum_size.x = 160
 		field.text_submitted.connect(func(_text: String) -> void: _add_tag(field))
