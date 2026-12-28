@@ -800,3 +800,12 @@ Append here: date, author, decision, why.
     was: a change to those texts is looked at with the load rule in mind.
   - Engineering, the same day: the sentence that refused a race on a steep road could no
     longer show (races are ridden on hills) and is gone, with the limit that only served it.
+- 2026-12-28, the agent: sessions are dragged, in a plan's week and on the calendar.
+  - The drag sends the command of "Move to"; the core only says beforehand what can be picked
+    up and which days take it. No day that is past takes a drop; "Move to" and the coach are
+    not limited by that.
+  - A move answers with its sentence and an undo. A rider's own move is no proposal, so the
+    core keeps how to take the last one back, in memory, and `undo_move` does so with the
+    same checks as taking a proposal back. It is gone after a restart.
+  - In a plan's week the pop-up's "Move to" moves the session in the plan (a week and a day),
+    as dragging does there; on the calendar and the home page it moves the day only.

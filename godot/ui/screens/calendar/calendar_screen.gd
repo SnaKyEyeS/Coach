@@ -28,17 +28,18 @@ func compose() -> Control:
 	var calendar := core.object("calendar")
 	if calendar.is_empty():
 		return UI.margin(UI.label("Waiting for the calendar…", "Muted"), 24, 24)
-	var grid := CalendarView.new(calendar, _compact())
+	var drag := DragMove.new(shell)
+	var grid := CalendarView.new(calendar, _compact(), drag)
 	grid.opened.connect(func(id: String) -> void: RidePopup.open(shell, core, id))
 	grid.planned_opened.connect(func(card: Dictionary, date: String) -> void:
 		PlannedPopup.open(shell, core, card, date))
-	var page := UI.scroll(UI.margin(_sideways(grid), 24, 20, 24, 16))
+	var page := UI.scroll(UI.margin(_sideways(grid, drag.over(grid)), 24, 20, 24, 16))
 	page.set_meta("scroll_key", "calendar")
 	return page
 
 
 ## The calendar keeps its least width and scrolls sideways below it.
-func _sideways(grid: Control) -> ScrollContainer:
+func _sideways(grid: Control, content: Control) -> ScrollContainer:
 	grid.custom_minimum_size.x = Tokens.CALENDAR_MIN
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
@@ -46,7 +47,8 @@ func _sideways(grid: Control) -> ScrollContainer:
 	scroll.follow_focus = true
 	scroll.set_meta("scroll_key", "sideways")
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(grid)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
 	return scroll
 
 

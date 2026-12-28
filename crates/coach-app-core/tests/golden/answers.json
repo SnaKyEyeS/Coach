@@ -334,6 +334,26 @@
   "made_session": {
     "made_session": "01a29e96-9b40-7357-9803-4069104228e5"
   },
+  "moved": {
+    "moved": {
+      "id": "01a29e96-9b40-73ec-a085-c212cf214431",
+      "text": "Moved to Thu 31 Dec",
+      "undo": {
+        "about_text": null,
+        "action": "undo",
+        "command": {
+          "undo_move": {
+            "id": 1
+          }
+        },
+        "confirm_text": null,
+        "is_advised": false,
+        "is_chosen": false,
+        "label": "Undo",
+        "refused_text": null
+      }
+    }
+  },
   "path": {
     "path": "/home/rider/coach/data/rides/2026-12-08T16-30-00Z/ride.fit"
   },
@@ -928,31 +948,37 @@
             "cards": [],
             "date": "2026-11-30",
             "date_text": "30",
+            "drop_text": null,
             "empty_text": "Rest",
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
-            "label": "30"
+            "label": "30",
+            "takes_drop": false
           },
           {
             "cards": [],
             "date": "2026-12-01",
             "date_text": "1 Dec",
+            "drop_text": null,
             "empty_text": "Rest",
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
-            "label": "1 Dec"
+            "label": "1 Dec",
+            "takes_drop": false
           },
           {
             "cards": [],
             "date": "2026-12-02",
             "date_text": "2",
+            "drop_text": null,
             "empty_text": "Rest",
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
-            "label": "2"
+            "label": "2",
+            "takes_drop": false
           }
         ],
         "monday": "2026-11-30",
@@ -982,11 +1008,13 @@
             "cards": [],
             "date": "2026-12-07",
             "date_text": "7",
+            "drop_text": null,
             "empty_text": "Rest",
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
-            "label": "7"
+            "label": "7",
+            "takes_drop": false
           },
           {
             "cards": [
@@ -1024,6 +1052,7 @@
                   }
                 ],
                 "description": "2 × 10 min at 183–193 W with 5 min easy between",
+                "drag": null,
                 "facts_text": "Tue 8 Dec 2026 · 50 min · load 47 · Done",
                 "is_imported": false,
                 "load_label": "Load 47",
@@ -1086,11 +1115,13 @@
             ],
             "date": "2026-12-08",
             "date_text": "8",
+            "drop_text": null,
             "empty_text": null,
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
-            "label": "8"
+            "label": "8",
+            "takes_drop": false
           },
           {
             "cards": [
@@ -1128,6 +1159,7 @@
                   }
                 ],
                 "description": "1 h 00 at 128–149 W",
+                "drag": null,
                 "facts_text": "Wed 9 Dec 2026 · 1 h 15 · load 53 · Done",
                 "is_imported": false,
                 "load_label": "Load 53",
@@ -1190,11 +1222,13 @@
             ],
             "date": "2026-12-09",
             "date_text": "9",
+            "drop_text": null,
             "empty_text": null,
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
-            "label": "9"
+            "label": "9",
+            "takes_drop": false
           }
         ],
         "monday": "2026-12-07",
@@ -1227,11 +1261,13 @@
             "cards": [],
             "date": "2026-12-14",
             "date_text": "14",
+            "drop_text": null,
             "empty_text": "Rest",
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
-            "label": "14"
+            "label": "14",
+            "takes_drop": false
           },
           {
             "cards": [
@@ -1269,6 +1305,7 @@
                   }
                 ],
                 "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                "drag": null,
                 "facts_text": "Tue 15 Dec 2026 · 1 h 05 · load 64 · Done",
                 "is_imported": false,
                 "load_label": "Load 64",
@@ -1331,11 +1368,13 @@
             ],
             "date": "2026-12-15",
             "date_text": "15",
+            "drop_text": null,
             "empty_text": null,
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
-            "label": "15"
+            "label": "15",
+            "takes_drop": false
           },
           {
             "cards": [
@@ -1375,6 +1414,9 @@
                   }
                 ],
                 "description": "1 h 00 at 128–149 W",
+                "drag": {
+                  "note_text": "moves the day only, not the plan"
+                },
                 "facts_text": "Wed 16 Dec 2026 · 1 h 15 · estimated load 52 · Missed",
                 "is_imported": false,
                 "load_label": "Est. load 52",
@@ -1449,11 +1491,13 @@
             ],
             "date": "2026-12-16",
             "date_text": "16",
+            "drop_text": null,
             "empty_text": null,
             "is_in_month": true,
             "is_past": true,
             "is_today": false,
-            "label": "16"
+            "label": "16",
+            "takes_drop": false
           }
         ],
         "monday": "2026-12-14",

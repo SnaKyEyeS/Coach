@@ -189,6 +189,9 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 		var name_of: String = command.keys()[0]
 		_apply(name_of, command[name_of] if command[name_of] != null else {})
 		# The answers that say something.
+		if name_of in ["move_session", "move_plan_session"]:
+			result.answer = {"moved": {"id": str(command[name_of].id), "text": _moved_text,
+				"undo": {"label": "Undo", "command": {"undo_move": {"id": 1}}}}}
 		if name_of == "preview_follow":
 			result.answer = {"follow": _follow_dialog(command.preview_follow)}
 		if name_of == "export_plan":
@@ -290,7 +293,13 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 				set_setting(str(arguments.key), arguments.value)
 		"measure_data", "sync_now":
 			pass
-		"move_session", "skip_session", "restore_session":
+		"move_session":
+			_move_session(str(arguments.id), str(arguments.to))
+		"move_plan_session":
+			_move_plan_session(str(arguments.id), int(arguments.week), str(arguments.weekday))
+		"undo_move":
+			_undo_move()
+		"skip_session", "restore_session":
 			pass
 		"show_month":
 			_show_month(str(arguments.of))
@@ -318,6 +327,61 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 		"leave_ride":
 			set_process(false)
 			set_area("ride", "idle")
+
+
+## The last move's sentence, and the areas as they were before it.
+var _moved_text := ""
+var _before_move := {}
+
+
+func _move_session(id: String, to: String) -> void:
+	var calendar: Dictionary = _content.calendar.duplicate(true)
+	_before_move = {"calendar": _content.calendar}
+	var card := {}
+	var days: Array = []
+	for week: Dictionary in calendar.weeks:
+		days.append_array(week.days)
+	for day: Dictionary in days:
+		for one: Dictionary in day.cards.duplicate():
+			if str(one.get("session")) == id:
+				card = one
+				day.cards.erase(one)
+	for day: Dictionary in days:
+		if day.date == to and not card.is_empty():
+			day.cards.append(card)
+			_moved_text = "Moved to %s" % str(day.drop_text).trim_prefix("To ")
+	set_area("calendar", calendar)
+
+
+## Within the weeks the fixtures have of the open plan.
+func _move_plan_session(id: String, week: int, weekday: String) -> void:
+	var plan: Dictionary = _content.open_plan.plan
+	var weeks: Dictionary = _data.open_plans.weeks[str(plan.id)]
+	_before_move = {"weeks": weeks.duplicate(true), "open_plan": _content.open_plan}
+	_moved_text = "Moved to %s, week %d" % [weekday.capitalize(), week]
+	var shown := str(int(plan.week.week))
+	weeks[shown] = plan.week.duplicate(true)
+	var session := {}
+	for day: Dictionary in weeks[shown].days:
+		for one: Dictionary in day.sessions.duplicate():
+			if str(one.id) == id:
+				session = one
+				day.sessions.erase(one)
+	if weeks.has(str(week)) and not session.is_empty():
+		session.week = week
+		session.weekday = weekday
+		for day: Dictionary in weeks[str(week)].days:
+			if day.weekday == weekday:
+				day.sessions.append(session)
+	_open_plan_week(int(shown))
+
+
+func _undo_move() -> void:
+	if _before_move.has("weeks"):
+		_data.open_plans.weeks[str(_before_move.open_plan.plan.id)] = _before_move.weeks
+	for area: String in ["calendar", "open_plan"]:
+		if _before_move.has(area):
+			set_area(area, _before_move[area])
 
 
 ## The open ride, as both areas that show it have it.

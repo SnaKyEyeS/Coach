@@ -1,6 +1,6 @@
 {
   "calendar, after the ride": {
-    "revision": 5,
+    "revision": 8,
     "state": {
       "calendar": {
         "days_to_come": [
@@ -191,11 +191,13 @@
                 "cards": [],
                 "date": "2026-12-14",
                 "date_text": "14",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "14"
+                "label": "14",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -233,6 +235,7 @@
                       }
                     ],
                     "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                    "drag": null,
                     "facts_text": "Tue 15 Dec 2026 · 1 h 05 · load 64 · Done",
                     "is_imported": false,
                     "load_label": "Load 64",
@@ -295,11 +298,13 @@
                 ],
                 "date": "2026-12-15",
                 "date_text": "15",
+                "drop_text": null,
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "15"
+                "label": "15",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -339,6 +344,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 16 Dec 2026 · 1 h 15 · estimated load 52 · Missed",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -413,11 +421,13 @@
                 ],
                 "date": "2026-12-16",
                 "date_text": "16",
+                "drop_text": null,
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "16"
+                "label": "16",
+                "takes_drop": false
               }
             ],
             "monday": "2026-12-14",
@@ -450,11 +460,13 @@
                 "cards": [],
                 "date": "2026-12-21",
                 "date_text": "21",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "21"
+                "label": "21",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -494,6 +506,9 @@
                       }
                     ],
                     "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 22 Dec 2026 · 1 h 05 · estimated load 64",
                     "is_imported": false,
                     "load_label": "Est. load 64",
@@ -599,6 +614,7 @@
                       }
                     ],
                     "description": "",
+                    "drag": null,
                     "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 14 · Done",
                     "is_imported": false,
                     "load_label": "Load 14",
@@ -661,11 +677,13 @@
                 ],
                 "date": "2026-12-22",
                 "date_text": "22",
+                "drop_text": "To Tue 22",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": true,
-                "label": "22"
+                "label": "22",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -705,6 +723,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 23 Dec 2026 · 1 h 15 · estimated load 52",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -779,11 +800,13 @@
                 ],
                 "date": "2026-12-23",
                 "date_text": "23",
+                "drop_text": "To Wed 23",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "23"
+                "label": "23",
+                "takes_drop": true
               }
             ],
             "monday": "2026-12-21",
@@ -816,11 +839,13 @@
                 "cards": [],
                 "date": "2026-12-28",
                 "date_text": "28",
+                "drop_text": "To Mon 28",
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "28"
+                "label": "28",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -860,6 +885,9 @@
                       }
                     ],
                     "description": "45 min at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 29 Dec 2026 · 1 h 00 · estimated load 42",
                     "is_imported": false,
                     "load_label": "Est. load 42",
@@ -939,6 +967,9 @@
                     ],
                     "blocks": [],
                     "description": "",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 29 Dec 2026 · 30 min",
                     "is_imported": false,
                     "load_label": null,
@@ -1013,11 +1044,13 @@
                 ],
                 "date": "2026-12-29",
                 "date_text": "29",
+                "drop_text": "To Tue 29",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "29"
+                "label": "29",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -1057,6 +1090,9 @@
                       }
                     ],
                     "description": "Easy: the test is tomorrow.",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 30 Dec 2026 · 1 h 00 · estimated load 42",
                     "is_imported": false,
                     "load_label": "Est. load 42",
@@ -1131,11 +1167,13 @@
                 ],
                 "date": "2026-12-30",
                 "date_text": "30",
+                "drop_text": "To Wed 30",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "30"
+                "label": "30",
+                "takes_drop": true
               }
             ],
             "monday": "2026-12-28",
@@ -1166,7 +1204,7 @@
     }
   },
   "calendar, before the ride": {
-    "revision": 4,
+    "revision": 6,
     "state": {
       "calendar": {
         "days_to_come": [
@@ -1243,11 +1281,13 @@
                 "cards": [],
                 "date": "2026-12-14",
                 "date_text": "14",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "14"
+                "label": "14",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -1285,6 +1325,7 @@
                       }
                     ],
                     "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                    "drag": null,
                     "facts_text": "Tue 15 Dec 2026 · 1 h 05 · load 64 · Done",
                     "is_imported": false,
                     "load_label": "Load 64",
@@ -1347,11 +1388,13 @@
                 ],
                 "date": "2026-12-15",
                 "date_text": "15",
+                "drop_text": null,
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "15"
+                "label": "15",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -1391,6 +1434,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 16 Dec 2026 · 1 h 15 · estimated load 52 · Missed",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -1465,11 +1511,13 @@
                 ],
                 "date": "2026-12-16",
                 "date_text": "16",
+                "drop_text": null,
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "16"
+                "label": "16",
+                "takes_drop": false
               }
             ],
             "monday": "2026-12-14",
@@ -1502,11 +1550,13 @@
                 "cards": [],
                 "date": "2026-12-21",
                 "date_text": "21",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "21"
+                "label": "21",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -1546,6 +1596,9 @@
                       }
                     ],
                     "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 22 Dec 2026 · 1 h 05 · estimated load 64",
                     "is_imported": false,
                     "load_label": "Est. load 64",
@@ -1625,6 +1678,9 @@
                     ],
                     "blocks": [],
                     "description": "",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 22 Dec 2026 · 30 min",
                     "is_imported": false,
                     "load_label": null,
@@ -1699,11 +1755,13 @@
                 ],
                 "date": "2026-12-22",
                 "date_text": "22",
+                "drop_text": "To Tue 22",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": true,
-                "label": "22"
+                "label": "22",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -1743,6 +1801,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 23 Dec 2026 · 1 h 15 · estimated load 52",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -1817,11 +1878,13 @@
                 ],
                 "date": "2026-12-23",
                 "date_text": "23",
+                "drop_text": "To Wed 23",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "23"
+                "label": "23",
+                "takes_drop": true
               }
             ],
             "monday": "2026-12-21",
@@ -1853,11 +1916,13 @@
                 "cards": [],
                 "date": "2026-12-28",
                 "date_text": "28",
+                "drop_text": "To Mon 28",
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "28"
+                "label": "28",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -1897,6 +1962,9 @@
                       }
                     ],
                     "description": "45 min at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 29 Dec 2026 · 1 h 00 · estimated load 42",
                     "is_imported": false,
                     "load_label": "Est. load 42",
@@ -1976,6 +2044,9 @@
                     ],
                     "blocks": [],
                     "description": "",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 29 Dec 2026 · 30 min",
                     "is_imported": false,
                     "load_label": null,
@@ -2050,11 +2121,13 @@
                 ],
                 "date": "2026-12-29",
                 "date_text": "29",
+                "drop_text": "To Tue 29",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "29"
+                "label": "29",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -2094,6 +2167,9 @@
                       }
                     ],
                     "description": "Easy: the test is tomorrow.",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 30 Dec 2026 · 1 h 00 · estimated load 42",
                     "is_imported": false,
                     "load_label": "Est. load 42",
@@ -2168,11 +2244,13 @@
                 ],
                 "date": "2026-12-30",
                 "date_text": "30",
+                "drop_text": "To Wed 30",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "30"
+                "label": "30",
+                "takes_drop": true
               }
             ],
             "monday": "2026-12-28",
@@ -2203,7 +2281,7 @@
     }
   },
   "calendar, changed without asking": {
-    "revision": 10,
+    "revision": 14,
     "state": {
       "calendar": {
         "days_to_come": [
@@ -2346,11 +2424,13 @@
                 "cards": [],
                 "date": "2026-12-14",
                 "date_text": "14",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "14"
+                "label": "14",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -2388,6 +2468,7 @@
                       }
                     ],
                     "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                    "drag": null,
                     "facts_text": "Tue 15 Dec 2026 · 1 h 05 · load 64 · Done",
                     "is_imported": false,
                     "load_label": "Load 64",
@@ -2450,11 +2531,13 @@
                 ],
                 "date": "2026-12-15",
                 "date_text": "15",
+                "drop_text": null,
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "15"
+                "label": "15",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -2494,6 +2577,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 16 Dec 2026 · 1 h 15 · estimated load 52 · Missed",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -2568,11 +2654,13 @@
                 ],
                 "date": "2026-12-16",
                 "date_text": "16",
+                "drop_text": null,
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "16"
+                "label": "16",
+                "takes_drop": false
               }
             ],
             "monday": "2026-12-14",
@@ -2605,11 +2693,13 @@
                 "cards": [],
                 "date": "2026-12-21",
                 "date_text": "21",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "21"
+                "label": "21",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -2647,6 +2737,7 @@
                       }
                     ],
                     "description": "",
+                    "drag": null,
                     "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 14 · Done",
                     "is_imported": false,
                     "load_label": "Load 14",
@@ -2740,6 +2831,7 @@
                       }
                     ],
                     "description": "",
+                    "drag": null,
                     "facts_text": "Tue 22 Dec 2026 · 8 min 45 s · load 4 · Not planned",
                     "is_imported": false,
                     "load_label": "Load 4",
@@ -2788,11 +2880,13 @@
                 ],
                 "date": "2026-12-22",
                 "date_text": "22",
+                "drop_text": "To Tue 22",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": true,
-                "label": "22"
+                "label": "22",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -2814,6 +2908,9 @@
                       }
                     ],
                     "description": "Easier than planned.",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 23 Dec 2026 · 20 min · estimated load 21",
                     "is_imported": false,
                     "load_label": "Est. load 21",
@@ -2921,6 +3018,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 23 Dec 2026 · 1 h 15 · estimated load 52",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -2995,11 +3095,13 @@
                 ],
                 "date": "2026-12-23",
                 "date_text": "23",
+                "drop_text": "To Wed 23",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "23"
+                "label": "23",
+                "takes_drop": true
               }
             ],
             "monday": "2026-12-21",
@@ -3032,11 +3134,13 @@
                 "cards": [],
                 "date": "2026-12-28",
                 "date_text": "28",
+                "drop_text": "To Mon 28",
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "28"
+                "label": "28",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -3076,6 +3180,9 @@
                       }
                     ],
                     "description": "45 min at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 29 Dec 2026 · 1 h 00 · estimated load 42",
                     "is_imported": false,
                     "load_label": "Est. load 42",
@@ -3155,6 +3262,9 @@
                     ],
                     "blocks": [],
                     "description": "",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 29 Dec 2026 · 30 min",
                     "is_imported": false,
                     "load_label": null,
@@ -3229,11 +3339,13 @@
                 ],
                 "date": "2026-12-29",
                 "date_text": "29",
+                "drop_text": "To Tue 29",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "29"
+                "label": "29",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -3273,6 +3385,9 @@
                       }
                     ],
                     "description": "Easy: the test is tomorrow.",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 30 Dec 2026 · 1 h 00 · estimated load 42",
                     "is_imported": false,
                     "load_label": "Est. load 42",
@@ -3347,11 +3462,13 @@
                 ],
                 "date": "2026-12-30",
                 "date_text": "30",
+                "drop_text": "To Wed 30",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "30"
+                "label": "30",
+                "takes_drop": true
               }
             ],
             "monday": "2026-12-28",
@@ -3444,31 +3561,37 @@
                 "cards": [],
                 "date": "2026-12-14",
                 "date_text": "14",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "14"
+                "label": "14",
+                "takes_drop": false
               },
               {
                 "cards": [],
                 "date": "2026-12-15",
                 "date_text": "15",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "15"
+                "label": "15",
+                "takes_drop": false
               },
               {
                 "cards": [],
                 "date": "2026-12-16",
                 "date_text": "16",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "16"
+                "label": "16",
+                "takes_drop": false
               }
             ],
             "monday": "2026-12-14",
@@ -3498,31 +3621,37 @@
                 "cards": [],
                 "date": "2026-12-21",
                 "date_text": "21",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "21"
+                "label": "21",
+                "takes_drop": false
               },
               {
                 "cards": [],
                 "date": "2026-12-22",
                 "date_text": "22",
+                "drop_text": "To Tue 22",
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": true,
-                "label": "22"
+                "label": "22",
+                "takes_drop": true
               },
               {
                 "cards": [],
                 "date": "2026-12-23",
                 "date_text": "23",
+                "drop_text": "To Wed 23",
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "23"
+                "label": "23",
+                "takes_drop": true
               }
             ],
             "monday": "2026-12-21",
@@ -3552,31 +3681,37 @@
                 "cards": [],
                 "date": "2026-12-28",
                 "date_text": "28",
+                "drop_text": "To Mon 28",
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "28"
+                "label": "28",
+                "takes_drop": true
               },
               {
                 "cards": [],
                 "date": "2026-12-29",
                 "date_text": "29",
+                "drop_text": "To Tue 29",
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "29"
+                "label": "29",
+                "takes_drop": true
               },
               {
                 "cards": [],
                 "date": "2026-12-30",
                 "date_text": "30",
+                "drop_text": "To Wed 30",
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "30"
+                "label": "30",
+                "takes_drop": true
               }
             ],
             "monday": "2026-12-28",
@@ -3605,7 +3740,7 @@
     }
   },
   "calendar, in the ride": {
-    "revision": 4,
+    "revision": 7,
     "state": {
       "calendar": {
         "days_to_come": [
@@ -3682,11 +3817,13 @@
                 "cards": [],
                 "date": "2026-12-14",
                 "date_text": "14",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "14"
+                "label": "14",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -3724,6 +3861,7 @@
                       }
                     ],
                     "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                    "drag": null,
                     "facts_text": "Tue 15 Dec 2026 · 1 h 05 · load 64 · Done",
                     "is_imported": false,
                     "load_label": "Load 64",
@@ -3786,11 +3924,13 @@
                 ],
                 "date": "2026-12-15",
                 "date_text": "15",
+                "drop_text": null,
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "15"
+                "label": "15",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -3830,6 +3970,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 16 Dec 2026 · 1 h 15 · estimated load 52 · Missed",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -3904,11 +4047,13 @@
                 ],
                 "date": "2026-12-16",
                 "date_text": "16",
+                "drop_text": null,
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "16"
+                "label": "16",
+                "takes_drop": false
               }
             ],
             "monday": "2026-12-14",
@@ -3941,11 +4086,13 @@
                 "cards": [],
                 "date": "2026-12-21",
                 "date_text": "21",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "21"
+                "label": "21",
+                "takes_drop": false
               },
               {
                 "cards": [
@@ -3985,6 +4132,9 @@
                       }
                     ],
                     "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 22 Dec 2026 · 1 h 05 · estimated load 64",
                     "is_imported": false,
                     "load_label": "Est. load 64",
@@ -4064,6 +4214,7 @@
                     ],
                     "blocks": [],
                     "description": "",
+                    "drag": null,
                     "facts_text": "Tue 22 Dec 2026 · 30 min",
                     "is_imported": false,
                     "load_label": null,
@@ -4138,11 +4289,13 @@
                 ],
                 "date": "2026-12-22",
                 "date_text": "22",
+                "drop_text": "To Tue 22",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": true,
-                "label": "22"
+                "label": "22",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -4182,6 +4335,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 23 Dec 2026 · 1 h 15 · estimated load 52",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -4256,11 +4412,13 @@
                 ],
                 "date": "2026-12-23",
                 "date_text": "23",
+                "drop_text": "To Wed 23",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "23"
+                "label": "23",
+                "takes_drop": true
               }
             ],
             "monday": "2026-12-21",
@@ -4292,11 +4450,13 @@
                 "cards": [],
                 "date": "2026-12-28",
                 "date_text": "28",
+                "drop_text": "To Mon 28",
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "28"
+                "label": "28",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -4336,6 +4496,9 @@
                       }
                     ],
                     "description": "45 min at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 29 Dec 2026 · 1 h 00 · estimated load 42",
                     "is_imported": false,
                     "load_label": "Est. load 42",
@@ -4415,6 +4578,9 @@
                     ],
                     "blocks": [],
                     "description": "",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 29 Dec 2026 · 30 min",
                     "is_imported": false,
                     "load_label": null,
@@ -4489,11 +4655,13 @@
                 ],
                 "date": "2026-12-29",
                 "date_text": "29",
+                "drop_text": "To Tue 29",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "29"
+                "label": "29",
+                "takes_drop": true
               },
               {
                 "cards": [
@@ -4533,6 +4701,9 @@
                       }
                     ],
                     "description": "Easy: the test is tomorrow.",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 30 Dec 2026 · 1 h 00 · estimated load 42",
                     "is_imported": false,
                     "load_label": "Est. load 42",
@@ -4607,11 +4778,13 @@
                 ],
                 "date": "2026-12-30",
                 "date_text": "30",
+                "drop_text": "To Wed 30",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "30"
+                "label": "30",
+                "takes_drop": true
               }
             ],
             "monday": "2026-12-28",
@@ -9036,7 +9209,7 @@
     }
   },
   "home, after the ride": {
-    "revision": 4,
+    "revision": 7,
     "state": {
       "home": {
         "coach": {
@@ -9849,11 +10022,13 @@
                 "cards": [],
                 "date": "2026-12-21",
                 "date_text": "21",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "21"
+                "label": "21",
+                "takes_drop": false
               },
               "facts_text": null,
               "is_today": false,
@@ -9899,6 +10074,9 @@
                       }
                     ],
                     "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 22 Dec 2026 · 1 h 05 · estimated load 64",
                     "is_imported": false,
                     "load_label": "Est. load 64",
@@ -10004,6 +10182,7 @@
                       }
                     ],
                     "description": "",
+                    "drag": null,
                     "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 14 · Done",
                     "is_imported": false,
                     "load_label": "Load 14",
@@ -10066,11 +10245,13 @@
                 ],
                 "date": "2026-12-22",
                 "date_text": "22",
+                "drop_text": "To Tue 22",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": true,
-                "label": "22"
+                "label": "22",
+                "takes_drop": true
               },
               "facts_text": "1 h 16 · est. 79",
               "is_today": true,
@@ -10116,6 +10297,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 23 Dec 2026 · 1 h 15 · estimated load 52",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -10190,11 +10374,13 @@
                 ],
                 "date": "2026-12-23",
                 "date_text": "23",
+                "drop_text": "To Wed 23",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "23"
+                "label": "23",
+                "takes_drop": true
               },
               "facts_text": "1 h 15 · est. 52",
               "is_today": false,
@@ -10208,7 +10394,7 @@
     }
   },
   "home, before the ride": {
-    "revision": 3,
+    "revision": 5,
     "state": {
       "home": {
         "coach": {
@@ -10924,11 +11110,13 @@
                 "cards": [],
                 "date": "2026-12-21",
                 "date_text": "21",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "21"
+                "label": "21",
+                "takes_drop": false
               },
               "facts_text": null,
               "is_today": false,
@@ -10974,6 +11162,9 @@
                       }
                     ],
                     "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 22 Dec 2026 · 1 h 05 · estimated load 64",
                     "is_imported": false,
                     "load_label": "Est. load 64",
@@ -11053,6 +11244,9 @@
                     ],
                     "blocks": [],
                     "description": "",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 22 Dec 2026 · 30 min",
                     "is_imported": false,
                     "load_label": null,
@@ -11127,11 +11321,13 @@
                 ],
                 "date": "2026-12-22",
                 "date_text": "22",
+                "drop_text": "To Tue 22",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": true,
-                "label": "22"
+                "label": "22",
+                "takes_drop": true
               },
               "facts_text": "1 h 35 · est. 64",
               "is_today": true,
@@ -11177,6 +11373,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 23 Dec 2026 · 1 h 15 · estimated load 52",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -11251,11 +11450,13 @@
                 ],
                 "date": "2026-12-23",
                 "date_text": "23",
+                "drop_text": "To Wed 23",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "23"
+                "label": "23",
+                "takes_drop": true
               },
               "facts_text": "1 h 15 · est. 52",
               "is_today": false,
@@ -11295,7 +11496,7 @@
     }
   },
   "home, in the ride": {
-    "revision": 3,
+    "revision": 6,
     "state": {
       "home": {
         "coach": {
@@ -12011,11 +12212,13 @@
                 "cards": [],
                 "date": "2026-12-21",
                 "date_text": "21",
+                "drop_text": null,
                 "empty_text": "Rest",
                 "is_in_month": true,
                 "is_past": true,
                 "is_today": false,
-                "label": "21"
+                "label": "21",
+                "takes_drop": false
               },
               "facts_text": null,
               "is_today": false,
@@ -12061,6 +12264,9 @@
                       }
                     ],
                     "description": "3 × 10 min at 183–193 W with 5 min easy between",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Tue 22 Dec 2026 · 1 h 05 · estimated load 64",
                     "is_imported": false,
                     "load_label": "Est. load 64",
@@ -12140,6 +12346,7 @@
                     ],
                     "blocks": [],
                     "description": "",
+                    "drag": null,
                     "facts_text": "Tue 22 Dec 2026 · 30 min",
                     "is_imported": false,
                     "load_label": null,
@@ -12214,11 +12421,13 @@
                 ],
                 "date": "2026-12-22",
                 "date_text": "22",
+                "drop_text": "To Tue 22",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": true,
-                "label": "22"
+                "label": "22",
+                "takes_drop": true
               },
               "facts_text": "1 h 35 · est. 64",
               "is_today": true,
@@ -12264,6 +12473,9 @@
                       }
                     ],
                     "description": "1 h 00 at 128–149 W",
+                    "drag": {
+                      "note_text": "moves the day only, not the plan"
+                    },
                     "facts_text": "Wed 23 Dec 2026 · 1 h 15 · estimated load 52",
                     "is_imported": false,
                     "load_label": "Est. load 52",
@@ -12338,11 +12550,13 @@
                 ],
                 "date": "2026-12-23",
                 "date_text": "23",
+                "drop_text": "To Wed 23",
                 "empty_text": null,
                 "is_in_month": true,
                 "is_past": false,
                 "is_today": false,
-                "label": "23"
+                "label": "23",
+                "takes_drop": true
               },
               "facts_text": "1 h 15 · est. 52",
               "is_today": false,
@@ -15933,14 +16147,17 @@
           "is_followed": true,
           "move_days": [
             {
+              "bar_text": "drop to move to its Monday",
               "label": "Monday",
               "weekday": "monday"
             },
             {
+              "bar_text": "drop to move to its Tuesday",
               "label": "Tuesday",
               "weekday": "tuesday"
             },
             {
+              "bar_text": "drop to move to its Wednesday",
               "label": "Wednesday",
               "weekday": "wednesday"
             }
@@ -16040,6 +16257,7 @@
                 "date": "2026-12-21",
                 "date_text": "Mon 21 Dec",
                 "empty_text": "Rest",
+                "holds_text": null,
                 "is_past": true,
                 "is_today": false,
                 "sessions": [],
@@ -16050,6 +16268,7 @@
                 "date": "2026-12-22",
                 "date_text": "Tue 22 Dec",
                 "empty_text": null,
+                "holds_text": "Tuesday will hold both",
                 "is_past": false,
                 "is_today": true,
                 "sessions": [
@@ -16074,6 +16293,9 @@
                         }
                       ],
                       "description": "Easier than planned.",
+                      "drag": {
+                        "note_text": "moves the day only, not the plan"
+                      },
                       "facts_text": "Wed 23 Dec 2026 · 20 min · estimated load 21",
                       "is_imported": false,
                       "load_label": "Est. load 21",
@@ -16151,6 +16373,7 @@
                     },
                     "facts_text": "1 h 05 · estimated load 64",
                     "id": "01a29e96-9b40-7000-8000-000000000005",
+                    "is_draggable": true,
                     "load": 64.33225153560105,
                     "load_label": "Est. load 64",
                     "load_text": "64",
@@ -16318,6 +16541,7 @@
                 "date": "2026-12-23",
                 "date_text": "Wed 23 Dec",
                 "empty_text": null,
+                "holds_text": "Wednesday will hold both",
                 "is_past": false,
                 "is_today": false,
                 "sessions": [
@@ -16360,6 +16584,9 @@
                         }
                       ],
                       "description": "1 h 00 at 128–149 W",
+                      "drag": {
+                        "note_text": "moves the day only, not the plan"
+                      },
                       "facts_text": "Wed 23 Dec 2026 · 1 h 15 · estimated load 52",
                       "is_imported": false,
                       "load_label": "Est. load 52",
@@ -16437,6 +16664,7 @@
                     },
                     "facts_text": "1 h 15 · estimated load 52",
                     "id": "01a29e96-9b40-7000-8000-000000000006",
+                    "is_draggable": true,
                     "load": 52.39283191262981,
                     "load_label": "Est. load 52",
                     "load_text": "52",
@@ -16602,14 +16830,16 @@
               }
             ],
             "heading_text": "Week 3 · 21 Dec to 27 Dec",
-            "totals_text": "20 min 27 s of 7 h 20 · load 18",
+            "totals_text": "20 min 26 s of 7 h 20 · load 18",
             "week": 3
           },
           "weeks": [
             {
               "done_load": 182.0,
               "done_load_text": "182",
+              "drop_days": [],
               "facts_text": "Week 1 · 7 Dec · load 182 planned · 182 done",
+              "hold_text": "Hold to open week 1",
               "is_current": false,
               "label": "Week 1",
               "monday_date": "2026-12-07",
@@ -16639,7 +16869,9 @@
             {
               "done_load": 290.0,
               "done_load_text": "290",
+              "drop_days": [],
               "facts_text": "Week 2 · 14 Dec · load 324 planned · 290 done",
+              "hold_text": "Hold to open week 2",
               "is_current": false,
               "label": "Week 2",
               "monday_date": "2026-12-14",
@@ -16669,7 +16901,13 @@
             {
               "done_load": 18.0,
               "done_load_text": "18",
+              "drop_days": [
+                "tuesday",
+                "wednesday",
+                "thursday"
+              ],
               "facts_text": "Week 3 · 21 Dec · load 335 planned · 18 done",
+              "hold_text": "Hold to open week 3",
               "is_current": true,
               "label": "Week 3",
               "monday_date": "2026-12-21",

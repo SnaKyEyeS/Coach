@@ -15,7 +15,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::App;
-use crate::calendar::Week;
+use crate::calendar::{Moved, Week};
 use crate::coach::CoachCall;
 use crate::devices::DeviceUse;
 use crate::error::AppError;
@@ -109,6 +109,7 @@ pub enum Command {
     PlannedSession {
         id: Id<PlannedSession>,
     },
+    /// Answers with `moved`.
     MoveSession {
         id: Id<PlannedSession>,
         to: Date,
@@ -241,6 +242,10 @@ pub enum Command {
     },
     RemovePlanSession {
         id: Id<PlanSession>,
+    },
+    /// Takes back the last move: the `undo` of its answer.
+    UndoMove {
+        id: u32,
     },
     ReplacePlanSessionWorkout {
         id: Id<PlanSession>,
@@ -431,6 +436,8 @@ pub enum Command {
 pub enum Answer {
     /// It is done; the states show it.
     Done,
+    /// What was moved, and how to take it back.
+    Moved(Box<Moved>),
     /// The session that was made.
     MadeSession(Id<PlannedSession>),
     /// The note that was made.
@@ -609,7 +616,8 @@ impl App {
             C::PlannedSession { id } => {
                 self.answer(self.planned_session(id), |s| Answer::Session(Box::new(s)))
             }
-            C::MoveSession { id, to } => self.answer(self.move_session(id, to), done),
+            C::MoveSession { id, to } => self.answer(self.move_session(id, to), moved),
+            C::UndoMove { id } => self.answer(self.undo_move(id), done),
             C::SkipSession { id } => self.answer(self.skip_session(id), done),
             C::RestoreSession { id } => self.answer(self.restore_session(id), done),
             C::DeleteSession { id } => self.answer(self.delete_session(id), done),
@@ -688,7 +696,7 @@ impl App {
             C::ExportPlan { id } => self.answer(self.export_plan(id), Answer::Text),
             C::DeletePlan { id } => self.answer(self.delete_plan(id), done),
             C::MovePlanSession { id, week, weekday } => {
-                self.answer(self.move_plan_session(id, week, weekday), done)
+                self.answer(self.move_plan_session(id, week, weekday), moved)
             }
             C::RemovePlanSession { id } => self.answer(self.remove_plan_session(id), done),
             C::ReplacePlanSessionWorkout { id, workout } => {
@@ -803,6 +811,11 @@ impl App {
         act();
         self.spawn(async { Ok(Answer::Done) })
     }
+}
+
+/// A move that changed nothing is only done.
+fn moved(moved: Option<Moved>) -> Answer {
+    moved.map_or(Answer::Done, |moved| Answer::Moved(Box::new(moved)))
 }
 
 fn done((): ()) -> Answer {

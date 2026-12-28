@@ -224,11 +224,56 @@ impl Writer<'_> {
             return Err(cannot(why));
         }
         let calendar = self.calendar_before(&decision.reversal)?;
+        let restored = self.restore_all(record.source, &decision.reversal)?;
+        self.mend_calendar(&calendar)?;
+        self.tell_earlier(Some(record.id), &restored)?;
+        decision.undone_at = Some(self.now());
+        let proposal = Proposal {
+            draft,
+            fallen,
+            status,
+            decision: Some(decision),
+        };
+        self.replace(record.id, proposal, Some(record.revision))
+    }
+
+    /// Makes a change and tells how to take it back with
+    /// [`take_back_change`](Self::take_back_change): nothing to take back if it changed
+    /// nothing.
+    ///
+    /// # Errors
+    /// Whatever `change` gives.
+    pub fn reversibly<R>(
+        &mut self,
+        change: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<(R, Vec<Reversal>), Error> {
+        let outer = self.reversal.replace(Vec::new());
+        let done = change(self);
+        let reversal = std::mem::replace(&mut self.reversal, outer).unwrap_or_default();
+        if let Some(outer) = &mut self.reversal {
+            outer.extend(reversal.iter().cloned());
+        }
+        Ok((done?, reversal))
+    }
+
+    /// Takes back a change that [`reversibly`](Self::reversibly) made, all of it or
+    /// nothing.
+    ///
+    /// # Errors
+    /// [`Error::CannotUndo`] if something it made or changed has been changed or deleted
+    /// since, or another [`Error`].
+    pub fn take_back_change(&mut self, source: Source, reversal: &[Reversal]) -> Result<(), Error> {
+        let restored = self.restore_all(source, reversal)?;
+        self.tell_earlier(None, &restored)
+    }
+
+    /// Makes everything as it was before the steps, the last first.
+    fn restore_all(&mut self, source: Source, reversal: &[Reversal]) -> Result<Restored, Error> {
         // What was changed several times is only compared with how it was left.
         let mut seen = BTreeSet::new();
         // What is as it was before under another revision, with the one it had.
         let mut restored: Restored = BTreeMap::new();
-        for step in decision.reversal.iter().rev() {
+        for step in reversal.iter().rev() {
             match step {
                 Reversal::Thing {
                     kind,
@@ -258,22 +303,13 @@ impl Writer<'_> {
                         return Err(Error::CannotUndo(why));
                     }
                     match before {
-                        Some(value) => self.set_setting(record.source, key, value)?,
+                        Some(value) => self.set_setting(source, key, value)?,
                         None => self.reset_setting(key)?,
                     }
                 }
             }
         }
-        self.mend_calendar(&calendar)?;
-        self.tell_earlier(record.id, &restored)?;
-        decision.undone_at = Some(self.now());
-        let proposal = Proposal {
-            draft,
-            fallen,
-            status,
-            decision: Some(decision),
-        };
-        self.replace(record.id, proposal, Some(record.revision))
+        Ok(restored)
     }
 
     /// What taking `reversal` back has to know of how things are now.
@@ -363,13 +399,17 @@ impl Writer<'_> {
     /// Has the proposals that were carried out before this one know what they have changed
     /// under its new revision: it is as they left it, and they can be taken back in their
     /// turn.
-    fn tell_earlier(&mut self, undone: Id<Proposal>, restored: &Restored) -> Result<(), Error> {
+    fn tell_earlier(
+        &mut self,
+        undone: Option<Id<Proposal>>,
+        restored: &Restored,
+    ) -> Result<(), Error> {
         for record in self.proposals(ProposalStatus::Accepted)? {
             let mut proposal = record.data;
             let Some(decision) = proposal.decision.as_mut() else {
                 continue;
             };
-            if record.id == undone || decision.undone_at.is_some() {
+            if Some(record.id) == undone || decision.undone_at.is_some() {
                 continue;
             }
             let mut is_told = false;
