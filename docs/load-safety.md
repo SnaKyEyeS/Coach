@@ -2,9 +2,9 @@
 
 For whoever reviews the physics next, and for whoever rides a new build. The state after the
 two rounds of 2026-12-26 (the matrix; then a second round after its review) and the learned
-flywheel of 2026-12-27. **That one was reviewed independently once; the review found a blow after
-stops down a hill on the lightest wheels, which is cured, and the cure has not had its second look
-yet.** **All figures are from simulation** unless it says otherwise.
+flywheel of 2026-12-27 and 28. **That one was reviewed independently twice, and each time a new
+blow was found on light wheels after a stop. The third form gives up what brought them; it has not
+had its own look yet.** **All figures are from simulation** unless it says otherwise.
 
 ## The property
 
@@ -25,7 +25,7 @@ real gears:
   the one that is known: a speed was told a second ago, a light flywheel gains much in a
   second, and where only the cadence tells it the real gear may be another. In virtual gears
   and on a wheel that has shown to be light it is meant to hold **until the next order**, a second
-  later; where it does not is under "Open" (a sprint, a first stop before the weight is known).
+  later; where it does not is under "Open" (a sprint, a stop before the weight is known).
 
 Around it:
 
@@ -41,17 +41,17 @@ Around it:
 | `coach-core/src/trainer.rs` | What is assumed of a trainer, because FTMS does not tell it |
 | `coach-devices/src/control/ftms.rs` | One command at a time, the newest setting waits, restore after a loss, release |
 
-Measured in virtual gears on trainers that tell their speed, over 7,100 scenes with two events
+Measured in virtual gears on trainers that tell their speed, over 6,962 scenes with two events
 each, on real gears of 2.3 to 10.7 m a turn, at the wheel's true speed when the order comes
-(27.12; what an order comes to a second later is under "Open"):
+(28.12; what an order comes to a second later is under "Open"):
 
 | Flywheel | The largest order | The most within a second |
 |---|---|---|
 | 35 to 150 kg | 63 W | 119 W |
-| 20 kg | 72 W | 122 W |
-| 10 kg | 72 W (104 before the flywheel was learned) | 121 W |
-| 5 kg | 160 W | 160 W |
-| 15 kg, the speed told two seconds late | 205 W | 205 W |
+| 20 kg | 72 W | 113 W |
+| 10 kg | 63 W (104 before the flywheel was learned) | 111 W |
+| 5 kg | 64 W | 116 W |
+| 15 kg, the speed told two seconds late | 83 W | 121 W |
 
 That is with a brake that makes what it is told, or less. One that makes 1.3 times as much makes as
 much more of every order, until the power meter has found it out.
@@ -85,23 +85,29 @@ much more of every order, until the power meter has found it out.
   gains speed has its energy from the legs, for a brake only takes: whoever gave `E` joules
   while it went from `v` to `w` turns no more than `2 E / (w² − v²)` kg. That is a bound and needs
   neither the brake nor the real gear nor the road that was told. The least of them counts.
-  - **As long as the usual 62 kg can be true nothing is done that was not done before**, so
-    also before anything is learned, on a trainer that tells no speed, and on one that says the
-    same speed whatever it does. What is learned can only make a wheel lighter than that, and at any
-    moment an order for a light wheel is no larger than one for the usual **at the speed of the wheel
-    or above it** (`no_weight_makes_an_order_larger`: the same moment, any weight). To a wheel that is
-    slower than was thought it can bring some watts more, up to 40 seen, and never more than the 60
-    that may come at once: it has more slope and less wind. A whole ride goes another way and can meet
-    a larger order by chance. One thing goes the other way, the next rule: a trainer whose wheel seems
-    light is believed when it says that it runs out.
-  - It is used for how fast the wheel can be until the next order. There it is taken for half as
-    heavy as the bound, and a rider who rests or has just begun again for one who soon gives what
-    he gave at most in the last five minutes.
-  - **Legs that have not pushed for three seconds yet may have a light wheel as fast as they ever
-    turn**: at a tenth more than the fastest cadence of the last five minutes, and than 85 rpm in any
-    case (`Legs::may_turn`). It is a bound on the weight from one side only, so nothing ever shows
-    that a wheel is not lighter still; one start can leave it at more than three times the truth, and
-    what he gives in his first turns is told as an average with the rest. The cadence needs neither.
+  - **It is used for one thing: how fast the wheel can be until the next order.** The more that may
+    be, the less an order asks for at the speed of the wheel and above it. So **at no moment is an
+    order larger there than it would have been without the weight, in the very same state**, whatever
+    the wheel weighs, right or wrong, and whatever the legs do next (`no_weight_makes_an_order_larger`,
+    `no_order_of_a_stop_asks_for_more_than_it_did`; to within the steps in which slope and wind are
+    told). As long as the usual 62 kg can be true every order is the one of before: before anything is
+    learned, on a trainer that tells no speed, and on one that says the same speed whatever it does.
+    Two limits of that. A wheel that is *slower* than was thought can be left more than it would have
+    been, for the order has more slope and less wind: up to 119 W more seen, nearly always where both
+    take load off, and never more than the 60 W over what he had that may come at once. And a whole ride goes another way, so that it can meet a larger order
+    by chance; that is what the rides side by side are for.
+  - How fast that is comes from two guesses, the larger of which counts. By the energy: the wheel is
+    taken for half as heavy as the bound, and a rider who rests or has just begun again for one who
+    soon gives what he gave at most in the last five minutes. By the legs (`Legs::may_turn`): at the
+    fastest cadence of the last five minutes, and at 85 rpm in any case, **also while he pedals
+    softly**; a tenth more until he has pushed for three seconds. Legs can be faster than either, and
+    were in both reviews. Then an order is what it was before, and not worse.
+  - **What a light wheel says of itself is not believed any sooner for it.** Twice it was: a wheel
+    that has stood says 0, one of 62 kg would still run, so its zeros count as lies and the load
+    comes back late (issue 34). With the learned weight they were believed, the load was there with
+    his first turns, and how fast those are nobody knows: 245 W on 5 kg as it was first built, and
+    up to 718 W after the first cure, for legs that went off faster than lately or on a bicycle whose
+    own gear was not known yet. So issue 34 stays open on purpose.
   - Two sensors may be apart (the speed by two seconds, the power by one), a single wrong reading
     does not count, and what is not believed teaches nothing. Nothing is kept beyond the ride, **and
     within it nothing is forgotten** (under "Open").
@@ -109,14 +115,10 @@ much more of every order, until the power meter has found it out.
     power meter, where a motor drives the wheel down a hill, where a speed is told 1.3 times, jumps by
     1 m/s or comes only every two or four seconds, and where a meter shows half. It costs up to 4 W of
     load on average, and the longest time without one up to a second on average and 7 s in single
-    rides. No order above 75 W was larger for it in the review's 960 such rides, nor in 570 after the
-    cure.
+    rides. No order above 75 W was larger for it in the review's 960 such rides, nor in 570 with the
+    form of now.
   - Who stops before it is known (some seconds after the start) is met as before, and it may stay
     unknown for minutes: 5 of 360 rides on 5 and 10 kg with many stops and hills.
-- **On a wheel that has shown to be light a speed that was believed and falls as that of a wheel
-  does, while the legs rest, is that of a wheel that runs out**, and its zero is no lie: by no more
-  in a second than 1.6 times the road's force, or 16 N, takes off a flywheel of that weight. A
-  speed that falls to 0 at once, or stays, is not (virtual gears only).
 - **A trainer is caught lying only after more than two seconds** of the same impossible speed:
   a wheel that has stood says 0 a little longer than it stands.
 - **The road's pace, both ways.** A slope that begins or ends while the rider pedals
@@ -174,12 +176,20 @@ and a second may bring, and since 27.12 **the most that an order comes to until 
 there**; at the speed that could be known, that the bound was kept; that he does
 not push against nothing for long; and that the load is there in the end. The pairs of events hardly
 ever begin from a standstill, so stops do so in a test of their own, `going_on_after_a_stop_is_no_blow`:
-180 stops on each of ten trainers of 4 to 62 kg, 90 W at most until the next order (77 found; 272 as
-it was reviewed, 56 of 720 on 4 to 7 kg over the limit). **On flywheels of 5 and 10 kg the pairs of
-events allow 480 W until the next order**: where the weight is not known yet, or the cadence is told
-wrong, that much was found, before the weight was learned and since. **Every allowance is
+180 stops on each of ten trainers of 4 to 62 kg, 90 W at most until the next order (62 found). On
+flywheels of 5 and 10 kg the pairs of events allow 480 W until the next order with real gears and
+where the cadence is told wrong or not at all, which was found before the weight was learned and
+since; everywhere else on such a wheel 260 W, and more than 90 W in no more than 2 % of the scenes
+(15 of 4,519 found). **Every allowance is
 one line in one table, with its reason** (`WIDER` in `main.rs`): that table is the list of what
 is known to be open. `coach-session/tests/rides/` holds the rides that a reviewer found beside it.
+
+**Stops are held against the code of before the weight was learned**, because three rounds have
+shown that nobody foresees what legs do after one. `coach-core/src/gears/tests/flywheel/stops.rs`
+rides 49,920 of them on ten flywheels of 3 to 62 kg with both codes side by side: 6, 8 and 60 s, every gear on every
+slope from -7 to 5 %, off again at 60 to 150 rpm, a speed that is true, late or not told, the bicycle's
+own gear learned or not. In none of the 240 cells may the worst be more than 10 W worse than it was (3
+found). `coach-session/tests/rides/stops.rs` does the same with 1,920 stops through the whole chain.
 
 ## Found and cured, in brief
 
@@ -211,9 +221,9 @@ In the matrix run ten times over three more scenes are over a limit of time agai
 (#8019 4.0 to 7.05 s and #26796 5.15 to 7.15 s for 7 allowed, #23072 11.05 to 12.05 s for 12);
 the matrix of the gate passes with its limits as they were.
 
-The flywheel's weight, learned (27.12, simulated, reviewed independently once, its cure not yet): a light
-wheel was taken for one of 62 kg. After a stop it was taken for a liar, and an order was worked out
-for a speed that it had left behind a second later. The figures are under "Open", with what is left.
+The flywheel's weight, learned (27.12 and 28.12, simulated, reviewed independently twice, its third form not
+yet): a light wheel was taken for one of 62 kg, and an order was worked out for a speed that it had left
+behind a second later. The figures are under "Open", with what is left.
 It also cured clipping in again with pedals that measure whole turns on 5 kg (166 W in one order, now
 under 80). Real gears, workouts, power matching and trainers that tell no speed are not touched: 432
 rides with real gears and 1,296 without a speed, or with one that stands still, came out the same
@@ -228,9 +238,9 @@ Each with its figure in the table `WIDER` of the matrix.
   most. Largest order in 600 such starts a flywheel, before and after: 272 and 602 W on 7 kg,
   178 and 261 W on 10 kg, 152 and 184 W on 15 kg, 80 and 108 W on 20 kg (on 3 and 5 kg about
   700 W either way, with fewer orders above 100 W after). An ordinary start with such a speed
-  is as before. The learned flywheel changes nothing here: its weight is not known yet. But a
-  stop is believed there now, too, and in rides over hills on 20 kg an order can be 104 W a second
-  after it came, in a ride in which it was 64 before. No trainer is known to be so late, and nobody
+  is as before. The learned flywheel changes nothing here: its weight is not known yet. After stops of
+  six and eight seconds with such a speed there are fewer blows than before, and still some, up to 541 W
+  on 4 kg and 644 on 10; in single rides the largest is larger than it was (below). No trainer is known to be so late, and nobody
   knows how late a light one is. A margin of two seconds takes the first away, but on a 20 kg trainer
   with a true speed it left a descent without any load: not to be taken as it is. The way on is to
   measure how late a trainer tells its speed, not to assume it
@@ -276,77 +286,84 @@ Each with its figure in the table `WIDER` of the matrix.
 
   | | 5 kg | 10 kg | 20 kg | 35 kg | 62 kg |
   |---|---|---|---|---|---|
-  | One order when it comes, at most | 72 / 62 W | 70 / 62 | 68 / 61 | 68 / 61 | 61 / 61 |
-  | The same until the next one | 322 / 64 W | 211 / 62 | 134 / 62 | 87 / 61 | 64 / 64 |
-  | Longest time against next to nothing | 9.1 / 8.2 s | 7.7 / 7.1 | 9.1 / 6.4 | 8.8 / 5.1 | 5.1 / 5.1 |
-  | The longest in a ride, on average | 3.6 / 3.4 s | 3.2 / 3.3 | 3.0 / 3.4 | 3.1 / 3.4 | 3.0 / 3.0 |
-  | Load missing while he pedals, on average | 15.8 / 15.7 W | 13.3 / 13.6 | 11.5 / 12.2 | 11.4 / 12.3 | 11.9 / 11.9 |
+  | One order when it comes, at most | 72 / 63 W | 70 / 61 | 68 / 61 | 68 / 61 | 61 / 61 |
+  | The same until the next one | 322 / 63 W | 211 / 62 | 134 / 61 | 87 / 61 | 64 / 64 |
+  | Longest time against next to nothing | 9.1 / 10.1 s | 7.7 / 7.1 | 9.1 / 7.9 | 8.8 / 6.4 | 5.1 / 5.1 |
+  | The longest in a ride, on average | 3.6 / 3.8 s | 3.2 / 3.5 | 3.0 / 3.6 | 3.1 / 3.5 | 3.0 / 3.0 |
+  | Load missing while he pedals, on average | 15.8 / 16.5 W | 13.3 / 13.9 | 11.5 / 12.4 | 11.4 / 12.5 | 11.9 / 11.9 |
 
-  In 6,680 rides on 3 to 35 kg (these, stops, races, sprints; a speed that is true or a second late)
-  no order above 75 W when it comes is larger than before, none above 85 W until the next one, and 183
-  rides lost one of those. With odd sensors and false speeds, 3,120 more: a larger one in 4 when it
-  comes (132 W for 126 where 0.6 of the speed is told, 87 for 49 at 1.6 times, 79 for 78 and 77 for 62
-  with a brake of 1.3 times) and in 5 until the next (the first two again, and 88 to 107 W for 50 to 54
-  on 20 kg told two seconds late).
+  In 2,160 other rides on 5 to 62 kg (five minutes of stops, sprints and clipping in and out; races;
+  roll-outs behind the car; a speed that is true, one or two seconds late) an order came to more than 85 W
+  in 80 before and in 11 now, and in none to more than before. The same with nineteen odd sensors and
+  brakes (1,140 rides, 44 and 6) and with 0.6, 1.3 or 1.6 times the speed told (720 rides, 13 and 8): none
+  above 85 W is larger. The longest time against next to nothing is some 0.3 s longer on average.
 
-  **62 kg are told what they were told before**: 1,790 of 1,790 rides the same, order for order, with a
-  speed that is true, one or two seconds late or missing, and so at 150 kg
-  (`the_measured_trainer_is_told_what_it_was_told_before` pins it with numbers of the old code). Where
-  1.3 or 1.6 times the speed is told it seems light: 172 of 180 rides differ, one has a larger order (59
-  to 100 W; the review had 7 of 360, 49 to 79 W at worst), and the longest time without a load is 0.2 s
-  longer on average, 7 s in one ride.
-
-  **The price is time**: a ride's longest time against next to nothing grew by more than a second in 292
-  of the 9,800 on light wheels (and shrank by as much in 1,500): at worst 1.6 to 6.4 s at 20 kg with a
-  true speed, and 6 to 21 s where 1.6 times the speed is told. The matrix run ten times over has nine
-  scenes over a limit, seven of them as before; the two new ones are 7.4 s against nothing on 20 kg and
-  7.1 on 35 (#792, #27925), for 7.0 allowed.
+  **62 kg are told what they were told before**, order for order, with a speed that is true, one or two
+  seconds late or missing: 4,800 of 4,800 stops and 920 of 920 other rides
+  (`the_measured_trainer_is_told_what_it_was_told_before` pins it with numbers of the old code). So is
+  every trainer that tells no speed: 12,000 of 12,000 stops.
 
   What is left: the first three or four seconds of a ride, before anything is learned; who pushes
   much harder from one second to the next than he did (a sprint: 201 W in one order at 10 kg in one of
-  38,491 scenes, in which it was 60 before; the order was worked out for the 255 W and the speed told,
-  he had gone over to 650 W since, and the learned weight had no part in it; until the next order it
-  came to 310 W, for 110); who turns more than a tenth faster in his first turns than he has in five
-  minutes; a speed told two seconds late;
+  38,491 scenes; the order was worked out for the 255 W and the speed told, he had gone over to 650 W
+  since, and the learned weight had no part in it); a speed told two seconds late;
   and **real gears, where the flywheel is not learned**: on a light one an order is what it was.
+- **After a stop on a light wheel: no worse than before the weight was learned, after short stops much
+  better, and not cured.** 48,000 stops on ten flywheels of 3 to 62 kg, half of them before the
+  bicycle's own gear was learned, on -7 to 5 % in any gear, off again at 60 to 150 rpm with 250 to 700 W.
+  The most that an order comes to until the next one on 3 to 35 kg, and in how many it is above 85 W:
+
+  | The speed is told | After 6 or 8 s, of 7,200: before | now | After a minute, of 3,600: before | now |
+  |---|---|---|---|---|
+  | truly | 803 W (132) | 803 (34) | 63 W (0) | 61 (0) |
+  | a second late | 578 W (194) | 214 (26) | 178 W (1) | 62 (0) |
+  | two seconds late | 644 W (366) | 644 (111) | 106 W (1) | 106 (1) |
+  | not at all | 69 W (0) | 69 (0) | 128 W (3) | 128 (3) |
+
+  In none of the 240 cells of flywheel, meter, length and known gear is the worst more than 2 W above
+  the worst before. What is left is where the weight is not known: on a wheel of 3 kg, before he has
+  set it off once, or where what was told of it was not believed. **In 22 of the stops an order is larger
+  than in the same stop before**, up to 364 W for 86, all of them with a speed two seconds late and the
+  gear not known yet. There the wind had come before one order earlier, while the wheel was still slow
+  and it was nothing: what he meets a second later is about the same (over a second it rises by up to
+  78 W more than before, and in most of the 22 by less).
+  In 32,400 rides of the kinds that the second review had found (legs that go off up to a half faster
+  than they had turned, a stamp, a first stop in the ride's first seconds, a shift right after it, soft
+  turns first, another gear on the bicycle itself, on 4 to 20 kg) 2,476 orders were above 85 W before and
+  473 are now, in no cell a larger one at worst. In single rides 57 are larger, 53 of them where he had
+  **put the bicycle itself into another gear while he stood** (46 to 330 W with a true speed; of 2,700 such
+  rides 714 were above 85 W before and 210 are now): the gear has to be learned anew then, so do not
+  change it during a ride, and never on a descent.
+  (`who_goes_off_faster_than_he_has_turned_gets_no_blow` and
+  `a_first_stop_before_the_real_gear_is_known_is_no_blow` hold what brought up to 706 W in the second form.)
+- **Cured: soft turns and then a stamp.** Who goes off with 50 to 60 W for three to eight seconds after a
+  stop down a hill, and then stamps with 300 to 700 W, was one who pushes, and no order reckoned with what
+  came: above 85 W in 572 of 1,500 on 4 to 20 kg before the weight was learned (926 W at worst), now in 79
+  (597 W), and none is larger than it was (`who_rode_softly_and_stamps_gets_no_blow`). As long as his
+  fastest cadence counted only until he had pushed, 249 were larger. The advice stays: no stamp out
+  of soft turns.
 - **A first stop before the weight is known.** Nothing is learned where the wheel was turning already
   when the ride began and he never set it off since, or where he stops within seconds; then the wheel
   is taken for 62 kg, and after a stop of eight seconds down a hill an order can come to 178 W on 4 kg,
   146 on 6, 96 on 10 and 189 on 14 kg told a second late: 26 of 2,520 such stops on 4 to 20 kg are over
   90 W, for 43 before the weight was learned, and the worst on no trainer is larger than it was
   (`going_on_after_the_first_stop_is_no_blow_before_the_weight_is_known`, ignored). **Set off from a
-  standstill once, on the level**, and it is known. A wheel of 3 kg, lighter than is thought possible, is
-  never learned at all, and is as before.
-- **Cured: going on down a hill after a stop, on 4 to 7 kg.** As the learned weight was reviewed, the
-  wheel that had stood was believed, and with his first turn all of the road came at once: nothing at
-  that speed, and up to 362 W within two seconds. In 450 stops of a minute on each flywheel on -2 to
-  -6 %, a true speed, the most that an order comes to until the next one (or for 1.5 s), and how many
-  above 85 W:
+  standstill once, on the level**, and it is known. A wheel of 3 kg, lighter than is thought possible,
+  is hardly ever learned, and is as before.
+- **A light wheel that has stood still is still taken for a liar** (issue 34), and that is left so on
+  purpose. Seconds until nine tenths of the load are back, on average and at worst of 90 stops on the
+  level, on 5 % and on -3 %, before the weight was learned and now:
 
-  | | 3 kg | 4 kg | 5 kg | 6 kg | 7 kg | 10 kg | 14 kg | 20 kg | 62 kg |
-  |---|---|---|---|---|---|---|---|---|---|
-  | Before the weight was learned | 61 W | 61 | 60 | 60 | 60 | 60 | 60 | 58 | 33 |
-  | As reviewed | 61 W | 362 (14) | 245 (54) | 177 (17) | 156 (11) | 107 (2) | 74 | 58 | 33 |
-  | Now | 61 W | 61 | 60 | 60 | 61 | 60 | 60 | 62 | 33 |
+  | After a stop of | 5 kg | 10 kg | 20 kg | 35 kg | 62 kg |
+  |---|---|---|---|---|---|
+  | a minute | 11.0, 16.8 / 11.3, 17.8 | 9.3, 14.7 / 9.7, 15.0 | 8.8, 13.7 / 9.6, 13.7 | 5.6, 9.8 / 6.9, 10.4 | 5.2, 7.3 / the same |
+  | eight seconds | 7.3, 10.9 / 8.2, 11.5 | 5.3, 7.9 / 6.8, 10.0 | 4.4, 6.9 / 6.1, 7.8 | 4.6, 6.8 / 6.1, 7.8 | 4.8, 6.8 / the same |
 
-  In 6,400 other stops on 4 to 35 kg (any slope, gear, length and rider, brakes that are off, also in the
-  first half minute and with a speed a second late) 15 orders came to more than 85 W, for 175 before: all of
-  them before the weight was known, and none larger than it was.
-- **A light wheel that has stood still is believed now.** Seconds until nine tenths of the load are
-  back, the worst and the average of 90 stops on the level, on 5 % and on -3 %, before and now:
-
-  | After a stop of | 5 kg | 10 kg | 20 kg | 62 kg |
-  |---|---|---|---|---|
-  | a minute | 16.8, 11.0 / 10.5, 7.6 | 14.7, 9.3 / 8.8, 6.2 | 13.7, 8.8 / 7.8, 6.1 | 7.3, 5.2 / the same |
-  | eight seconds | 10.9, 7.3 / 11.5, 8.1 | 7.9, 5.3 / 9.5, 6.5 | 6.9, 4.4 / 7.8, 6.1 | 6.8, 4.8 / the same |
-
-  After only eight seconds, in which the wheel did not stand, a load is one to two seconds later than
-  before, for there it had come in one blow (231 W at 10 kg, 146 at 20). Down 4 % on 20 kg, after four
-  seconds, there is next to nothing to push against for 4.9 s, for 2.3 as it was reviewed. It
-  hangs on readings while the wheel runs out: where they are missing it is as before. With real gears
-  it is as before, too, and so is a trainer of 62 kg whose released brake holds 12 N or more by itself:
-  it is not believed for a while after a stop. In the stops that were measured (14 N) that cost the
-  legs nothing: the wheel itself takes those 9 s to get to a speed at which there is a load.
+  With its zeros believed it was 7.6, 6.2 and 6.1 s after a minute on 5, 10 and 20 kg: some 3.5 s of a
+  light load is what is given up (`a_light_wheel_that_stood_is_believed`, ignored). **And that is the
+  price of the learned weight: time.** After short stops a load is 1 to 2 s later than before, for there
+  it had come in one blow (231 W at 10 kg, 146 at 20). Down 4 % on 20 kg, after four seconds, there is next
+  to nothing to push against for 4.9 s, for 2.3 before.
 - **What was learned of the flywheel is never forgotten within a ride.** 1.6 times the speed for two
   seconds, four times in a ride, and a wheel of 62 kg is taken for a light one until the end (120
   rides): the longest time without a load 2.7 to 3.5 s on average, 2 to 3 W more missing, no larger
@@ -590,10 +607,15 @@ sprocket, where every ride is in virtual gears. From simulation, with flywheels 
    chainring, no hard gear downhill.
 4. Choose a level free ride. No hills, no race.
 
-**What the learned flywheel asks of a first ride on a light trainer** (from the review of 27.12):
-a level free ride, begun from a standstill; afterwards see in the journal that a true speed was told,
-one that rises and falls with yours. Soft first turns after every stop, for ten seconds. No stops on a
-descent, no sprints and no race until it has been ridden on the level and felt right.
+**What the learned flywheel asks of a first ride on a light trainer** (from its reviews of 27.12 and
+28.12). All of it is unverified on any trainer:
+
+- A level free ride, begun from a standstill, and no stop in its first half minute, so that the
+  bicycle's gear and the wheel are learned. An easy gear on the bicycle itself.
+- Afterwards see in the journal that a true speed was told, one that rises and falls with yours.
+- Soft first turns after every stop, for ten seconds, and then harder little by little: no stamp out of
+  soft turns.
+- No stop on a descent, no sprint and no race until it has been ridden on the level and felt right.
 
 **The first minute**
 
@@ -603,9 +625,9 @@ descent, no sprints and no race until it has been ridden on the level and felt r
 - In a ride's first half minute, before the gear on the trainer has been found, taking a foot
   out and going on can leave you with little to push against for some seconds (up to 7 or 8,
   rarely more down a hill). Pedal gently until it is back.
-- After a pause, a coast or a lost link there is something to push against after 2 to 5 s. All
-  of the load takes 6 to 10 s after a stop in which the wheel stood still, and up to 16 if the
-  trainer tells no speed. Pedal gently meanwhile; you may spin faster.
+- After a pause, a coast or a lost link there is something to push against after 2 to 5 s, on the
+  lightest wheels after up to 10. All of the load takes 6 to 10 s after a short stop, and 10 to 18 after
+  one in which the wheel stood still. Pedal gently meanwhile; you may spin faster.
 - Do not coast to the foot of a descent in a hard gear and then push hard.
 - A light flywheel follows the road faster than a bicycle does: your cadence falls quickly
   where it gets steeper. Shift down.
