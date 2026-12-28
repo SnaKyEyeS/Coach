@@ -431,10 +431,7 @@ async fn a_plan_is_checked_put_to_the_rider_and_imported() {
 
     let arguments = json!({"reason": "Towards April.", "plan": plan});
     let told = answered(&bench, "propose_plan", arguments, async |card| {
-        assert_eq!(
-            card.changes,
-            ["New plan: Spring, 1 sessions and 1 workouts"]
-        );
+        assert_eq!(card.changes, ["New plan: Spring, 1 session and 1 workout"]);
         bench.app.accept(card.id).await.unwrap();
     })
     .await
@@ -505,9 +502,10 @@ async fn a_new_plan_is_shown_whole_enough_to_be_judged_and_can_replace_the_old()
     let preview = bench.app.proposal_preview(id).await.unwrap().unwrap();
     let summary = preview.summary.join(" ");
     assert!(
-        summary.contains("is removed with its workouts"),
+        summary.contains("is replaced. It stays followed"),
         "{summary}"
     );
+    assert_eq!(preview.plan.as_ref().unwrap().name, "New");
     assert!(
         preview
             .weeks
@@ -523,7 +521,8 @@ async fn a_new_plan_is_shown_whole_enough_to_be_judged_and_can_replace_the_old()
         .iter()
         .map(|plan| plan["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["Club hill climb", "New"]);
+    // The same plan, in the place it had.
+    assert_eq!(names, ["New", "Club hill climb"]);
 }
 
 #[tokio::test]
@@ -633,7 +632,10 @@ async fn a_change_to_what_the_same_proposal_removes_is_refused() {
         json!([{"remove_session": {"id": session}}, {"move_session": {"id": session, "to": "2027-02-06"}}]),
         json!([{"remove_plan": {"id": plan}}, {"change_session": {"id": session, "notes": "x"}}]),
         json!([{"remove_plan": {"id": plan}}, {"change_plan": {"id": plan, "name": "x"}}]),
-        json!([{"remove_plan": {"id": plan}}, {"create_session": {"date": "2027-02-06", "title": "x", "plan_id": plan}}]),
+        json!([{"remove_plan": {"id": plan}}, {"add_plan_session": {"plan_id": plan, "week": 1, "day": "monday", "title": "x"}}]),
+        json!([{"remove_plan": {"id": plan}}, {"follow_plan": {"id": plan, "ends_on_goal": true}}]),
+        json!([{"remove_plan": {"id": plan}}, {"stop_plan": {"id": plan}}]),
+        json!([{"remove_plan": {"id": plan}}, {"duplicate_plan": {"id": plan}}]),
     ] {
         let told = bench
             .call("propose", json!({"reason": "r", "changes": changes}))

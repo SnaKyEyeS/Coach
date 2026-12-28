@@ -53,7 +53,7 @@ pub(crate) const PLAN: &str = r#"A plan is a JSON object, for `propose_plan`:
 }
 ```
 
-- `name` and `weeks` are required. A plan has weeks, not dates: the goal's day is the one date it may have. Phases name their first and last week, are in order and do not overlap. A proposed plan is not put on the calendar.
+- `name` and `weeks` are required. A plan has weeks, not dates: the goal's day is the one date it may have. Phases name their first and last week, are in order and do not overlap. Following a plan puts it on the calendar (`follow` of propose_plan, or follow_plan of propose): until then it is only written.
 - A workout of the plan has a `code` of 1 to 16 letters, digits and +-_. and is written as `get_format` with kind `workout` says.
 - A session names its workout by code, or carries a whole workout instead. An FTP test is `"test": "ftp"` in place of a workout: the rider chooses the protocol, and it decides the length. A session with neither needs a `title`, and may have a `duration_s`.
 - Any other field is an error.

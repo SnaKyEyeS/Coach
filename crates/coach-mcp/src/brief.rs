@@ -28,6 +28,8 @@ pub fn brief() -> &'static str {
      - Look before you advise: the rider's figures, calendar, rides and coaching log are a \
      tool call away. Do not invent numbers.\n\
      - Units are metric: watts, bpm, kg, metres, km/h, seconds. Days are written 2026-12-31.\n\
+     - A plan has weeks and days, not dates, and is on the calendar only while followed; \
+     several may be. Following, stopping, replacing or removing a plan always asks him.\n\
      - Before writing a workout or a plan, read `get_format`; check a workout with \
      `check_workout` before proposing it. Give targets in percent of FTP.\n\
      - One proposal for one decision: reshuffling a week is one proposal with several changes, \
@@ -49,7 +51,7 @@ pub(crate) fn resources() -> Vec<Resource> {
         (FORMAT_WORKOUT, "Workout format", "text/markdown"),
         (FORMAT_PLAN, "Plan format", "text/markdown"),
         (RIDER, "The rider's figures", "application/json"),
-        (ACTIVE_PLAN, "The active plan", "application/json"),
+        (ACTIVE_PLAN, "The plans followed", "application/json"),
     ]
     .into_iter()
     .map(|(uri, name, mime)| Resource::new(uri, name).with_mime_type(mime))

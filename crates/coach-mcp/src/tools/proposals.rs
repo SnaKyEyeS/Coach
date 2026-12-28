@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Call, Done, ToolError, object, plan_names, without_nulls};
-use crate::changes::{self, ChangeInput};
+use crate::changes::{self, ChangeInput, FollowInput};
 
 /// Most pending proposals in one answer.
 const MOST_PENDING: usize = 30;
@@ -46,9 +46,24 @@ pub(super) fn propose_plan_schema() -> Value {
             "plan": {"type": "object", "description": "See get_format with kind plan."},
             "replaces_plan_id": {
                 "type": "string",
-                "description": "A plan this one takes the place of: it is removed with its \
-                                workouts and its sessions still to do; what was ridden or \
-                                skipped stays.",
+                "description": "A plan whose content this one replaces: its workouts and \
+                                sessions give way, what was ridden stays. It stays the same \
+                                plan, followed or not.",
+            },
+            "follow": {
+                "type": "object",
+                "description": "Put the plan on the calendar as well; the rider is always asked. \
+                                Give `starts` or `ends_on_goal`. Leave out if the plan it \
+                                replaces is followed: it stays so.",
+                "properties": {
+                    "starts": {"type": "string", "format": "date",
+                               "description": "The Monday of the first week placed."},
+                    "ends_on_goal": {"type": "boolean",
+                                     "description": "The last week is the goal's."},
+                    "from_week": {"type": "integer", "minimum": 1,
+                                  "description": "First week of the plan that is ridden."},
+                },
+                "additionalProperties": false,
             },
             "evidence": {"type": "array", "items": {"type": "string"}},
         }),
@@ -216,6 +231,7 @@ pub(super) async fn propose_plan(call: Call) -> Result<Done, ToolError> {
         reason: String,
         plan: Value,
         replaces_plan_id: Option<Id<Plan>>,
+        follow: Option<FollowInput>,
         #[serde(default)]
         evidence: Vec<String>,
     }
@@ -231,19 +247,28 @@ pub(super) async fn propose_plan(call: Call) -> Result<Done, ToolError> {
     })?;
     plan.validate()
         .map_err(|problems| ToolError::new(format!("plan: {problems}")))?;
-    let mut changes = Vec::new();
-    if let Some(id) = arguments.replaces_plan_id {
-        if !plan_names(&call.app).contains_key(&id) {
-            return Err(ToolError::new(format!(
-                "replaces_plan_id: there is no plan {id}"
-            )));
+    let follow = arguments
+        .follow
+        .map(|wish| wish.follow(plan.goal.as_ref()))
+        .transpose()?;
+    let change = match arguments.replaces_plan_id {
+        Some(id) => {
+            if !plan_names(&call.app).contains_key(&id) {
+                return Err(ToolError::new(format!(
+                    "replaces_plan_id: there is no plan {id}"
+                )));
+            }
+            Change::RewritePlan {
+                id,
+                revision: None,
+                plan,
+                follow,
+            }
         }
-        // First, so that the codes of its workouts are free again.
-        changes.push(Change::RemovePlan { id, revision: None });
-    }
-    changes.push(Change::CreatePlan { plan, follow: None });
+        None => Change::CreatePlan { plan, follow },
+    };
     let draft = Draft {
-        changes,
+        changes: vec![change],
         reason: arguments.reason,
         evidence: arguments.evidence,
         about: None,
@@ -307,7 +332,11 @@ fn expiry(today: Date, changes: &[Change]) -> Result<Timestamp, ToolError> {
 fn is_creation(change: &Change) -> bool {
     matches!(
         change,
-        Change::CreateSession(_) | Change::CreateWorkout(_) | Change::CreatePlan { .. }
+        Change::CreateSession(_)
+            | Change::CreateWorkout(_)
+            | Change::CreatePlan { .. }
+            | Change::DuplicatePlan { .. }
+            | Change::AddPlanSession(_)
     )
 }
 
