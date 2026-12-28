@@ -371,13 +371,12 @@ fn grid(core: &Core, reader: &Reader<'_>, id: Id<Plan>) -> Result<Option<PlanGri
                         .filter(|item| item.week == number && item.weekday == day);
                     let sessions = of_day
                         .map(|item| {
-                            let is_ridden = item.offers.iter().any(|offer| {
-                                offer.action == Action::Move && offer.refused_text.is_some()
-                            });
                             let refused_text = item
                                 .offers
                                 .iter()
                                 .find_map(|offer| offer.refused_text.clone());
+                            // A plan's session is refused for one reason: it was ridden.
+                            let is_ridden = refused_text.is_some();
                             let going = entries
                                 .get(&item.id)
                                 .is_some_and(|row| row.data.status != SessionStatus::Done);

@@ -73,12 +73,7 @@ func test_a_planned_card_opens_its_session() -> void:
 	check(stage.shell.popover == null, "and closed")
 	planned.call().pressed.emit()
 	await stage.frames()
-	stage.press("Move")
-	await stage.frames()
-	var days := stage.shell.popover.find_child("Days", true, false)
-	(days.get_child(2) as Button).pressed.emit()
-	await stage.frames()
-	equal(stage.fixture.sent[-1].move_session.to, Dates.add_days(stage.core.object("calendar").today, 2), "to that day")
+	check(stage.find_text("Move", stage.shell.popover) == null, "a session is moved by dragging it")
 
 
 func test_month_navigation_asks_the_core() -> void:

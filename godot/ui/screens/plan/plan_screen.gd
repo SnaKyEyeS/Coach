@@ -211,20 +211,18 @@ func _session(plan: Dictionary, session: Dictionary) -> SessionCard:
 			"numbers": {"duration": session.duration}, "load_label": session.load_label,
 			"blocks": [] if session.workout == null else session.workout.blocks,
 			"ride": null, "session": session.id})
-		made.pressed.connect(_about.bind(plan, session))
+		made.pressed.connect(_about.bind(session))
 		return made
 	var made := SessionCard.new(card)
 	if card.get("ride") != null:
 		made.pressed.connect(func() -> void: RidePopup.open(shell, core, str(card.ride)))
 	else:
-		var date := Format.text(session, "calendar_date")
-		made.pressed.connect(func() -> void:
-			PlannedPopup.open(shell, core, card, date, {"plan": plan, "session": session}))
+		made.pressed.connect(func() -> void: PlannedPopup.open(shell, card))
 	return made
 
 
 ## What the plan says of a session, to be read.
-func _about(plan: Dictionary, session: Dictionary) -> void:
+func _about(session: Dictionary) -> void:
 	var close := UI.icon_button("×", "Close", func() -> void: shell.close_popover(), 22)
 	var title := UI.paragraph(str(session.title), "Title", 1.2)
 	var box := UI.vbox(12, [UI.hbox(16, [UI.expand(title), close]), UI.label(str(session.facts_text), "Muted")])
@@ -235,16 +233,6 @@ func _about(plan: Dictionary, session: Dictionary) -> void:
 	if workout != null:
 		box.add_child(ProfileView.new(workout.blocks, 110, 1.0, 1.0, str(workout.sentence)))
 		box.add_child(UI.paragraph(str(workout.sentence), "SmallMuted", 1.4))
-	if session.is_draggable:
-		var places := PlanMove.new(plan, session)
-		places.visible = false
-		places.chosen.connect(func(command: Dictionary) -> void:
-			shell.close_popover()
-			shell.carry_out(command))
-		var move := UI.button("Move to", "", func() -> void: places.visible = not places.visible)
-		move.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		box.add_child(move)
-		box.add_child(places)
 	shell.open_popover(Popover.new(box, 620.0))
 
 

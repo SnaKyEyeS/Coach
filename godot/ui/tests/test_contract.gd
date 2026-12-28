@@ -112,7 +112,7 @@ func test_every_screen_is_made_over_every_golden_phase() -> void:
 				for day: Dictionary in week.days:
 					for card: Dictionary in day.cards:
 						if card.get("session") != null and card.status != "done":
-							PlannedPopup.open(stage.shell, stage.core, card, str(day.date))
+							PlannedPopup.open(stage.shell, card)
 							await stage.frames(2)
 							stage.shell.close_popover()
 		check(stage.shell.screen != null, phase)

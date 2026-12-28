@@ -127,32 +127,6 @@ class Change extends Base:
 		search.ready.connect(search.grab_focus)
 
 
-## Another day for a session: the keyboard's way of dragging it.
-class Move extends Base:
-	func _init(in_shell: Shell, of_plan: String, session: Dictionary, weeks: Array, week: int,
-			weekday: String) -> void:
-		super(in_shell, of_plan)
-		title("Move %s" % session.title)
-		var week_list := OptionButton.new()
-		week_list.name = "Week"
-		for one: Dictionary in weeks:
-			week_list.add_item(str(one.label))
-		week_list.selected = week - 1
-		var day_list := OptionButton.new()
-		day_list.name = "Weekday"
-		for one: Dictionary in weeks[0].days:
-			day_list.add_item(str(one.weekday_text))
-			if one.weekday == weekday:
-				day_list.selected = day_list.item_count - 1
-		add_child(UI.hbox(8, [UI.expand(week_list), UI.expand(day_list)]))
-		var move := UI.button("Move", "Primary", func() -> void:
-			send({"move": {"session": str(session.id), "week": week_list.selected + 1,
-				"weekday": weeks[0].days[day_list.selected].weekday}}), Tokens.BAR_BUTTON)
-		move.name = "MoveIt"
-		add_child(UI.hbox(0, [UI.spacer(), move]))
-		week_list.ready.connect(week_list.grab_focus)
-
-
 ## The name of the phase of some weeks.
 class Phase extends Base:
 	## The last week that is to be named has been chosen.

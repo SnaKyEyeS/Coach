@@ -441,7 +441,6 @@ async fn a_session_is_moved_replaced_and_removed_by_hand() {
         opened["facts_text"],
         "Following · week 1 of 3 · Short day · Sun 17 Jan 2027 · in 26 days"
     );
-    assert_eq!(opened["move_weeks"][1]["label"], "Week 2 · 28 Dec");
     refused(&bench, json!({"open_plan_week": {"week": 9}}), "not a week").await;
     done(&bench, json!({"open_plan_week": {"week": 2}})).await;
     let week = area(&bench, "open_plan")["plan"]["week"].clone();
@@ -482,11 +481,11 @@ async fn a_session_is_moved_replaced_and_removed_by_hand() {
     refused(&bench, to(first.id, 2, "friday"), ridden).await;
     let opened = open(&bench, plan).await;
     let offers = opened["week"]["days"][1]["sessions"][0]["offers"].clone();
-    // Move, replace and remove.
+    // Replace and remove.
     for offer in offers.as_array().unwrap() {
         assert_eq!(offer["refused_text"], ridden, "{offers}");
     }
-    assert_eq!(offers.as_array().unwrap().len(), 3);
+    assert_eq!(offers.as_array().unwrap().len(), 2);
 
     done(&bench, json!({"remove_plan_session": {"id": second.id}})).await;
     assert_eq!(sessions(&bench, plan).len(), 2);

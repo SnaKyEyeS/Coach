@@ -191,19 +191,10 @@ func test_a_session_s_menu_by_the_keyboard() -> void:
 	tile.grab_focus()
 	stage.key(KEY_ENTER)
 	await stage.frames(5)
-	for words: String in ["Change workout", "Move to…", "Add another here", "Remove"]:
+	for words: String in ["Change workout", "Add another here", "Remove"]:
 		check(stage.find_text(words) != null, "offers " + words)
-	check(stage.press("Move to…"), "move")
-	await stage.frames(5)
-	(stage.shell.popover.find_child("Week", true, false) as OptionButton).selected = 2
+	check(stage.find_text("Move to…") == null, "a session is moved by dragging it")
 	var from := stage.fixture.sent.size()
-	check(stage.press("Move"), "go")
-	await stage.frames(5)
-	equal(_changes(stage, from)[0].move.week, 3, "to week 3")
-	tile = _cell(stage, cell.week, cell.day.weekday).find_children("Session *", "Button", true, false)[0]
-	tile.pressed.emit()
-	await stage.frames(5)
-	from = stage.fixture.sent.size()
 	check(stage.press("Remove"), "remove")
 	await stage.frames(5)
 	equal(_changes(stage, from), [{"remove": id}], "no question for a plan that is not followed")

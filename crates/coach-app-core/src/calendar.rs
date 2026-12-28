@@ -33,8 +33,6 @@ use crate::wire::{Span, Stored};
 const WEEKS: u8 = 5;
 /// Weeks shown of a month: from the one of its first day on.
 const MONTH_WEEKS: u8 = 6;
-/// Days a session can be put on, from today on, as offered.
-const MOVE_DAYS: i64 = 14;
 /// Most weeks shown at once.
 const MOST_WEEKS: u8 = 60;
 /// How far ahead the next session is looked for.
@@ -96,23 +94,10 @@ pub struct CalendarState {
     pub month_before: Date,
     /// A day of the month after it.
     pub month_after: Date,
-    /// The days a session can be moved to, from today on.
-    pub days_to_come: Vec<DayItem>,
     /// The weeks shown, oldest first.
     pub weeks: Arc<[Week]>,
     /// The next session to ride.
     pub next: Option<NextSession>,
-}
-
-/// A day to choose.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DayItem {
-    /// Which.
-    pub date: Date,
-    /// It in words: "Fri 25 Dec".
-    pub label: String,
-    /// The same.
-    pub date_text: String,
 }
 
 impl CalendarState {
@@ -216,8 +201,6 @@ pub enum CardAction {
     OpenRide,
     /// Ride it: [`App::choose`].
     Ride,
-    /// Put it on another day: [`App::move_session`].
-    Move,
     /// Leave it out: [`App::skip_session`].
     Skip,
     /// Take it up again: [`App::restore_session`].
@@ -228,9 +211,9 @@ pub enum CardAction {
 
 impl CardStatus {
     fn actions(self, has_ride: bool) -> Vec<CardAction> {
-        use CardAction::{Delete, Move, OpenRide, Restore, Ride, Skip};
+        use CardAction::{Delete, OpenRide, Restore, Ride, Skip};
         match self {
-            Self::Planned | Self::Missed => vec![Ride, Move, Skip, Delete],
+            Self::Planned | Self::Missed => vec![Ride, Skip, Delete],
             Self::Skipped => vec![Ride, Restore, Delete],
             Self::Done | Self::Unplanned if has_ride => vec![OpenRide],
             Self::Done | Self::Unplanned => Vec::new(),
@@ -522,7 +505,8 @@ pub(crate) fn session_card(
         moved_from_date: session.moved_from,
         moved_from_text: session.moved_from.map(day),
         is_imported: ride.is_some_and(|ride| ride.data.origin == RideOrigin::Import),
-        drag: (status.actions(ride.is_some()).contains(&CardAction::Move)
+        // What is still to ride can be put on another day.
+        drag: (matches!(status, CardStatus::Planned | CardStatus::Missed)
             && !in_hand(core).contains(&record.id))
         .then(|| CardDrag {
             note_text: session
@@ -548,7 +532,6 @@ fn offers(
                 Command::Choose { ride, place: None },
             )
         }
-        CardAction::Move => Offer::to_ask(Action::Move, "Move"),
         CardAction::Skip => Offer::new(Action::LeaveOut, "Skip", Command::SkipSession { id }),
         CardAction::Restore => Offer::new(
             Action::TakeUpAgain,
@@ -821,14 +804,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
         month: month.strftime("%B %Y").to_string(),
         month_before: before,
         month_after: after,
-        days_to_come: (0..MOVE_DAYS)
-            .map(|days| today.saturating_add(days.days()))
-            .map(|date| DayItem {
-                date,
-                label: day(date),
-                date_text: day(date),
-            })
-            .collect(),
         weeks: weeks_of(core, reader, range.monday, range.weeks, range.month)?.into(),
         next,
     })

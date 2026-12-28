@@ -31,8 +31,8 @@ func compose() -> Control:
 	var drag := DragMove.new(shell)
 	var grid := CalendarView.new(calendar, _compact(), drag)
 	grid.opened.connect(func(id: String) -> void: RidePopup.open(shell, core, id))
-	grid.planned_opened.connect(func(card: Dictionary, date: String) -> void:
-		PlannedPopup.open(shell, core, card, date))
+	grid.planned_opened.connect(func(card: Dictionary, _date: String) -> void:
+		PlannedPopup.open(shell, card))
 	var page := UI.scroll(UI.margin(_sideways(grid, drag.over(grid)), 24, 20, 24, 16))
 	page.set_meta("scroll_key", "calendar")
 	return page

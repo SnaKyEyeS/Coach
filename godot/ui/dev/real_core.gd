@@ -218,12 +218,9 @@ func _popovers() -> void:
 	await _stage.frames(5)
 	_press("Restore")
 	await _until("restored", func() -> bool: return card_of.call()[0].card.status != "skipped")
+	# Moved as a drag moves it: by the core's command.
 	var date: String = card_of.call()[0].get_parent().get_parent().get_meta("date")
-	card_of.call()[0].pressed.emit()
-	await _stage.frames(5)
-	_press("Move")
-	await _stage.frames(5)
-	(_stage.shell.popover.find_child("Days", true, false).get_child(1) as Button).pressed.emit()
+	_stage.shell.carry_out({"move_session": {"id": session, "to": Dates.add_days(date, 1)}})
 	await _until("moved", func() -> bool:
 		return not card_of.call().is_empty() and card_of.call()[0].get_parent().get_parent().get_meta("date") != date)
 

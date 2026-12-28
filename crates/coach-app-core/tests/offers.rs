@@ -87,13 +87,8 @@ async fn the_calendar_words_its_days_and_offers_what_a_card_can_do() {
         card.unwrap_or_else(|| panic!("no card is {status}"))
             .clone()
     };
-    assert_eq!(
-        actions(&of("planned")),
-        ["ride", "move", "leave_out", "delete"]
-    );
+    assert_eq!(actions(&of("planned")), ["ride", "leave_out", "delete"]);
     assert_eq!(actions(&of("done")), ["open"]);
-    // The day is to be asked for.
-    assert_eq!(offer(&of("planned"), "move")["command"], Value::Null);
     let numbers = &of("done")["numbers"];
     assert!(numbers["distance_text"].as_str().unwrap().ends_with(" km"));
     assert_eq!(
