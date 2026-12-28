@@ -318,3 +318,24 @@ func test_opening_closing_and_changing_page_fifty_times_grows_nothing() -> void:
 	await stage.frames(6)
 	equal(stage.shell.find_children("*", "Node", true, false).size(), nodes, "nodes after the pages")
 	equal(_connections(stage), listening, "who listens after the pages")
+
+
+func test_it_opens_over_the_page_before_a_ride_and_the_editor_which_stay() -> void:
+	for name_of: String in ["start", "workout_editor"]:
+		var stage := await open(Vector2i(1280, 720))
+		stage.fixture.chat().delay = 0.0
+		if name_of == "workout_editor":
+			var pages: Dictionary = JSON.parse_string(
+				FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
+			stage.fixture.set_area("workout_editor", pages["sweet spot"].state.workout_editor)
+		await _go(stage, name_of)
+		var page: Screen = stage.shell.screen
+		var rect := _page(stage).get_global_rect()
+		_coach_button(stage).pressed.emit()
+		await stage.frames(6)
+		check(_shown(stage), name_of + ": open")
+		check(stage.shell.screen == page, name_of + ": the page is not made anew")
+		equal(_page(stage).get_global_rect(), rect, name_of + ": in its place")
+		stage.shell.chat.ask("About this?")
+		await stage.frames(3)
+		equal(_sends(stage)[-1].at, {"page": name_of}, name_of + ": told where")
