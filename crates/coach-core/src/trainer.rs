@@ -30,7 +30,8 @@ pub struct TrainerFigures {
     /// The most that its flywheel can weigh by what earlier rides on this very trainer have shown, in
     /// kg; none, the default, if there were none or they showed nothing. It is what makes this figure one
     /// of a single trainer. Only virtual gears look at it, and it only ever makes an order of theirs
-    /// smaller: one that is wrong, in either direction, asks for no more than none would.
+    /// smaller: in the same state one that is wrong, in either direction, asks for no more than none would. The
+    /// ride goes another way for it, and a later order can be larger (`docs/load-safety.md`).
     pub shown_flywheel: Option<f64>,
     /// The lightest that this flywheel may be in truth, and the heaviest, in kg: how slow a wheel
     /// can be at all is reckoned with these ([`crate::rise::Reckoned::slowest`]), and how fast it can

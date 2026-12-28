@@ -612,12 +612,16 @@ Append here: date, author, decision, why.
     and with real gears, nothing changes.
 - 28.12, owner: **the app remembers for each trainer what it has learned of its flywheel**, so that the
   next ride on it begins with it. Nothing is asked of the rider, and no table of models is kept.
-- 28.12, engineering, simulated only, **not yet reviewed under the load rule** (how the trainer's flywheel is
-  remembered):
+- 28.12, engineering, simulated only, reviewed independently the same day under the load rule, to land with conditions
+  that were text (how the trainer's flywheel is remembered):
   - What is remembered is the bound of the last rides, the least of the last five that have shown one. It is
     of one trainer, by its Bluetooth address and not its name (two of one name are two), and by one power
     meter, for what a meter shows wrong makes the wheel lighter or heavier for that meter only. A ride in which
-    the trainer told the power itself so leaves nothing to one with pedals.
+    the trainer told the power itself so leaves nothing to one with pedals, as long as the pedals stay away.
+    **If the pedals are back within some 8 s of his setting off, what the trainer's power has shown is noted under
+    the pedals** (46.8 kg for 62 in the ride machine, 11 kg at worst in the core, both the reviewer's). It costs a later
+    load for five rides. Open; `a_meter_that_stood_in_leaves_nothing_under_the_pedals`, ignored. To forget the
+    stretch when the meter changes would cure it: a change to the load, with a look of its own.
   - It is kept apart from what the ride itself shows, and an order that is made with it is held to the one
     that this ride's own knowledge alone would give. So in the same state no order is larger for it, right
     or wrong. A bound that was simply put in place of "nothing known" would have been held only to the order

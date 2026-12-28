@@ -61,8 +61,8 @@ fn orders(mass: f64, odd: Odd, memory: f64) -> [Vec<SimulationParameters>; 2] {
     })
 }
 
-/// A wheel of the usual weight, or a heavier one, and what it has shown of itself, which is never less than the usual
-/// 62 kg: every order is, to the bit, the one with nothing remembered. Nor does something change that no wheel can be.
+/// A wheel of the usual weight, or a heavier one, and what it has shown of itself, which by these sensors is never less than the
+/// usual 62 kg (by pedals that measure whole turns it can be): every order is, to the bit, the one with nothing remembered. Nor does something change that no wheel can be.
 #[test]
 fn what_a_usual_flywheel_has_shown_changes_no_order() {
     for mass in [62.0, 100.0] {
