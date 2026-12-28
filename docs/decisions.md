@@ -822,9 +822,10 @@ Append here: date, author, decision, why.
     as before. It closes by its cross, that button, or Escape from inside it.
   - 380 design pixels wide (it follows the zoom) over the page at every window size; no
     layout knows of it. A line and a short, faint shadow at its edge.
-  - The "Coach" button is outlined, held down while the drawer is open, with three dots
-    beside its word that move as a wave while an answer is made, and a dot at its corner
-    for what is unread. The app has no setting for reduced motion, so none is asked.
+  - The "Coach" button is outlined, held down while the drawer is open, and holds its word
+    only. At its top right corner, on the outline: three dots that move as a wave while an
+    answer is made, else one dot for what is unread. The button never changes size. The app
+    has no setting for reduced motion, so none is asked.
   - "Unread" is what has not been on the screen, so the interface keeps it, not the core.
   - The page and the id of a ride travel with the message; the interface words nothing. One
     line, at most 150 characters, not kept with the conversation. A ride asked about from

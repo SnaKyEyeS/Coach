@@ -158,6 +158,9 @@ func test_the_dots_move_only_while_a_turn_runs_and_nothing_else_does() -> void:
 		await stage.frames(1)
 		seen[_button(stage).get_global_rect()] = true
 	equal(seen.keys(), [rect], "the button stays as it is through a whole wave")
+	equal(_button(stage).alignment, HORIZONTAL_ALIGNMENT_CENTER, "its word in the middle")
+	var at := bar.badge()
+	check(at.y < 6.0 and at.x > rect.size.x - 10.0, "the mark is at the top right corner, on the outline: %s in %s" % [at, rect.size])
 	coach._say({"turn_ended": {"conversation": coach.ID, "outcome": "answered", "usage": null}})
 	await stage.frames(3)
 	check(not (stage.shell.get(&"_top_bar") as TopBar).is_processing(), "still after")

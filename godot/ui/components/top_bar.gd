@@ -9,12 +9,19 @@ signal coach_wanted
 
 ## The width of the button around the mark.
 const MARK_BUTTON := 44.0
-## The width of the coach's button: its word and, beside it, the place of the
-## three dots, kept also when there are none.
-const COACH_BUTTON := 90.0
-## Between its word and the dots, and between one dot and the next.
-const DOTS_GAP := 7.0
-const DOT_STEP := 5.0
+## The width of the coach's button: its word fits it in both of its letters.
+const COACH_BUTTON := 74.0
+## The mark on the outline of the coach's button, at its top right corner: how
+## far in from the right and down from the top the one dot's middle is, and its
+## size; then the three dots, the last of them in the same place but a little
+## higher, on the outline, the step between them and their size.
+const BADGE_IN := Vector2(4.0, 3.0)
+const UNREAD_RADIUS := 4.5
+const DOT_STEP := 7.0
+const DOT_RADIUS := 2.5
+const DOTS_DOWN := 2.0
+## The bar's ground around a mark, so that it stands clear of the outline.
+const RING := 1.5
 
 ## Where in its wave a picture or a test holds the dots, from 0 to 1; below 0
 ## they move with the time.
@@ -52,7 +59,6 @@ func _init(current: String, extra: Control = null, can_ride := true) -> void:
 		extra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(extra)
 	coach_button = UI.button("Coach", "", func() -> void: coach_wanted.emit(), Tokens.BAR_BUTTON)
-	coach_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	coach_button.set_meta("focus_key", "coach")
 	# As wide in each of its states.
 	coach_button.custom_minimum_size.x = COACH_BUTTON
@@ -75,9 +81,9 @@ func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	add_child(UI.vbox(0, [margin, UI.rule()]))
 
 
-## The coach's button: pressed while his drawer is open, three small dots beside
-## its word while an answer is being made, a dot at its corner when something
-## waits unread. None of them changes its width.
+## The coach's button: pressed while his drawer is open. On its outline, three
+## small dots in a wave while an answer is being made, else one dot when something
+## waits unread. Nothing of it takes room.
 func show_coach(open: bool, is_working: bool, is_unread: bool) -> void:
 	coach_button.theme_type_variation = "CoachOpen" if open else ""
 	coach_button.tooltip_text = "Ask your coach (C)"
@@ -101,6 +107,11 @@ func _process(_delta: float) -> void:
 	_mark.queue_redraw()
 
 
+## Where the one dot's middle is, in the coach's button.
+func badge() -> Vector2:
+	return Vector2(coach_button.size.x - BADGE_IN.x, BADGE_IN.y)
+
+
 ## How high dot `index` is in the wave, from 0 to 1: each in turn rises, then
 ## settles.
 static func lift(index: int, phase: float) -> float:
@@ -109,23 +120,24 @@ static func lift(index: int, phase: float) -> float:
 
 
 func _draw_mark() -> void:
+	var at := badge()
 	var ink := Tokens.c("accent")
 	if _mark.get_meta("working", false):
-		# On the line the word stands on.
-		var font := coach_button.get_theme_font("font")
-		var letters := coach_button.get_theme_font_size("font_size")
-		var word := font.get_string_size(coach_button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x
-		var left := coach_button.get_theme_stylebox("normal").content_margin_left + word + DOTS_GAP
-		var line := (_mark.size.y - font.get_height(letters)) / 2.0 + font.get_ascent(letters)
+		var last := Vector2(at.x, DOTS_DOWN)
+		var first := last - Vector2(2.0 * DOT_STEP, 0.0)
+		_patch(Rect2(first, last - first).grow(DOT_RADIUS + RING))
 		var phase := held_phase if held_phase >= 0.0 \
 			else fposmod(Time.get_ticks_msec() / 1000.0 / Tokens.WAVE_S, 1.0)
-		var ink_of := coach_button.get_theme_color("font_color")
 		for i in 3:
 			var up := lift(i, phase)
-			Draw.dot(_mark, Vector2(left + i * DOT_STEP, line - 1.5 - 3.0 * up), 1.5,
-				Color(ink_of, 0.45 + 0.55 * up))
-	if _mark.get_meta("unread", false):
-		Draw.dot(_mark, Vector2(_mark.size.x - 6.0, 7.0), 3.5, ink)
+			Draw.dot(_mark, first + Vector2(i * DOT_STEP, -2.5 * up), DOT_RADIUS, Color(ink, 0.45 + 0.55 * up))
+	elif _mark.get_meta("unread", false):
+		_patch(Rect2(at, Vector2.ZERO).grow(UNREAD_RADIUS + RING))
+		Draw.dot(_mark, at, UNREAD_RADIUS, ink)
+
+
+func _patch(rect: Rect2) -> void:
+	_mark.draw_style_box(ThemeBuilder.box(Tokens.c("bg"), Color.TRANSPARENT, floori(rect.size.y / 2.0)), rect)
 
 
 ## The mark, which is the way home: first in the bar and first under Tab, and lit

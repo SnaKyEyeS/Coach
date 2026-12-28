@@ -73,7 +73,7 @@ var _shots := {
 	"drawer-home": ["mockup", "ready", _drawer.bind(_home.bind("plan"))],
 	"drawer-button-working": ["mockup", "ready", _drawer_closed.bind("quiet")],
 	"drawer-button-unread": ["mockup", "ready", _drawer_closed.bind("answer")],
-	"drawer-wave": ["mockup", "ready", _wave],
+	"drawer-button-states": ["mockup", "ready", _button_states],
 	"devices-none": ["mockup", "ready", _devices.bind("none")],
 	"devices-found": ["mockup", "ready", _devices.bind("found")],
 	"devices-off": ["mockup", "ready", _devices.bind("off")],
@@ -877,29 +877,36 @@ func _drawer_closed(stage: Stage, script: String) -> void:
 	await stage.frames(4)
 
 
-## The coach's button while it works, at three moments of its wave, side by side
-## and enlarged: saved as `wave-<theme's background>.png`.
-func _wave(stage: Stage) -> void:
+## The coach's button in each of its states, three of them moments of its wave,
+## one under the other and enlarged three times: saved as
+## `button-states-<light or dark>-<zoom>.png`.
+func _button_states(stage: Stage) -> void:
 	await _drawer_closed(stage, "quiet")
-	var scale_of := stage.zoom
+	var bar := stage.shell.get(&"_top_bar") as TopBar
 	var pictures: Array[Image] = []
-	for phase: float in [0.2, 0.35, 0.5]:
-		TopBar.held_phase = phase
-		var bar := stage.shell.get(&"_top_bar") as TopBar
+	# Closed, open, working at three phases, waiting.
+	var states := [[false, false, false, 0.0], [true, false, false, 0.0], [false, true, false, 0.2],
+		[false, true, false, 0.35], [false, true, false, 0.5], [false, false, true, 0.0]]
+	for state: Array in states:
+		TopBar.held_phase = state[3]
+		bar.show_coach(state[0], state[1], state[2])
 		bar.coach_button.get_node("Mark").queue_redraw()
 		await stage.frames(3)
 		RenderingServer.force_draw(false)
-		var at := bar.coach_button.get_global_rect()
+		# With what stands over its outline.
+		var at := bar.coach_button.get_global_rect().grow_individual(4, 7, 5, 3)
 		var cut := stage.get_texture().get_image().get_region(
-			Rect2i((at.position * scale_of).round(), (at.size * scale_of).round()))
-		cut.resize(cut.get_width() * 4, cut.get_height() * 4, Image.INTERPOLATE_NEAREST)
+			Rect2i((at.position * stage.zoom).round(), (at.size * stage.zoom).round()))
+		cut.resize(cut.get_width() * 3, cut.get_height() * 3, Image.INTERPOLATE_LANCZOS)
 		pictures.append(cut)
-	var wide := pictures[0].get_width()
-	var whole := Image.create_empty(wide * 3 + 32, pictures[0].get_height(), false, pictures[0].get_format())
-	whole.fill(Tokens.c("bg"))
+	var tall := pictures[0].get_height()
+	var whole := Image.create_empty(pictures[0].get_width(), (tall + 6) * pictures.size(), false,
+		pictures[0].get_format())
+	whole.fill(Tokens.c("line"))
 	for i in pictures.size():
-		whole.blit_rect(pictures[i], Rect2i(Vector2i.ZERO, pictures[i].get_size()), Vector2i(i * (wide + 16), 0))
-	whole.save_png("%s/wave-three-phases-%s.png" % [_out, "dark" if Tokens.dark else "light"])
+		whole.blit_rect(pictures[i], Rect2i(Vector2i.ZERO, pictures[i].get_size()), Vector2i(0, i * (tall + 6)))
+	whole.save_png("%s/button-states-%s-%d.png" % [_out, "dark" if Tokens.dark else "light",
+		roundi(stage.zoom * 100)])
 
 
 ## The menu of "Ride" over the coach's panel.
