@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use coach_core::model::{Ride, RideOrigin};
+use coach_core::model::{Plan, PlannedSession, Record, Ride, RideOrigin};
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +42,18 @@ pub struct StripDay {
     pub status_text: Option<String>,
     /// The day as the calendar has it: what a click on it opens.
     pub calendar_day: Day,
+    /// What the pop-up of a day of several says of each of [`Day::cards`], in their order.
+    pub entries: Vec<StripEntry>,
+}
+
+/// One of a day of several, in its pop-up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StripEntry {
+    /// Its length and load, and where it stands unless it is planned and to come; without
+    /// the day, which stands over the pop-up: "1 h 00 · estimated load 60".
+    pub facts_text: String,
+    /// The plan it is of, if more than one plan is followed.
+    pub plan_name: Option<String>,
 }
 
 /// What a ride is called here.
@@ -85,7 +97,12 @@ pub(super) fn load(
     let days = week
         .days
         .into_iter()
-        .map(|mut day| {
+        .map(|mut day| -> Result<StripDay> {
+            let entries = day
+                .cards
+                .iter()
+                .map(|card| entry(reader, seen, card))
+                .collect::<Result<_>>()?;
             let title_text = title(core, seen, &day.cards);
             let facts_text = facts(&day.cards);
             let status_text = status(&day.cards);
@@ -98,7 +115,8 @@ pub(super) fn load(
             } else if is_today {
                 label.push_str(" · Today");
             }
-            StripDay {
+            Ok(StripDay {
+                entries,
                 label,
                 heading_text: day.date.strftime("%A %-d %B").to_string(),
                 is_today,
@@ -106,9 +124,9 @@ pub(super) fn load(
                 facts_text,
                 status_text,
                 calendar_day: day,
-            }
+            })
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>>>()?;
     let rides = days
         .iter()
         .flat_map(|day| &day.calendar_day.cards)
@@ -117,6 +135,26 @@ pub(super) fn load(
     Ok(WeekStrip {
         totals_text: totals(&week.totals, rides, layout),
         days,
+    })
+}
+
+fn entry(reader: &Reader<'_>, seen: &Seen, card: &CalendarCard) -> Result<StripEntry> {
+    let is_followed = |plan: &&Record<Plan>| seen.stands(&plan.data).is_followed();
+    let several = seen.plans.iter().filter(is_followed).count() > 1;
+    let session = match card.session.filter(|_| several) {
+        Some(id) => reader.find::<PlannedSession>(id)?,
+        None => None,
+    };
+    let of = session.and_then(|session| session.data.plan);
+    let plan = of.and_then(|id| seen.plans.iter().find(|plan| plan.id == id));
+    let mut facts = vec![super::length_and_load(card)];
+    if card.status != CardStatus::Planned {
+        facts.push(card.status_text.clone());
+    }
+    facts.retain(|fact| !fact.is_empty());
+    Ok(StripEntry {
+        facts_text: facts.join(" · "),
+        plan_name: plan.map(|plan| plan.data.name.clone()),
     })
 }
 

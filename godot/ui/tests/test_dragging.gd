@@ -6,7 +6,6 @@ const RONDE := "Ronde van Vlaanderen 160 km"
 const BASE := "Base, 8 weeks"
 const WINDOW := Vector2i(1280, 720)
 
-var _pointer := Vector2.ZERO
 
 
 func _plan_page(name_of: String) -> Stage:
@@ -44,45 +43,6 @@ func _date(stage: Stage, date: String) -> Control:
 		if panel.get_meta("date", "") == date:
 			return panel
 	return null
-
-
-func _middle(control: Control) -> Vector2:
-	return control.get_global_rect().get_center()
-
-
-func _mouse(stage: Stage, at: Vector2, pressed: Variant = null) -> void:
-	var event: InputEventMouse
-	if pressed == null:
-		event = InputEventMouseMotion.new()
-	else:
-		var button := InputEventMouseButton.new()
-		button.button_index = MOUSE_BUTTON_LEFT
-		button.pressed = pressed
-		event = button
-	event.button_mask = 0 if pressed == false else MOUSE_BUTTON_MASK_LEFT
-	event.position = at
-	event.global_position = at
-	# A drag begins once the pointer has gone some way.
-	if event is InputEventMouseMotion:
-		(event as InputEventMouseMotion).relative = at - _pointer
-	_pointer = at
-	stage.push_input(event, true)
-
-
-## Takes a control and carries it, without letting go.
-func _carry(stage: Stage, what: Control, to: Vector2) -> void:
-	stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
-	var from := _middle(what)
-	_mouse(stage, from, true)
-	_mouse(stage, from + Vector2(20, 4))
-	await stage.frames(2)
-	_mouse(stage, to)
-	await stage.frames(2)
-
-
-func _drop(stage: Stage, at: Vector2) -> void:
-	_mouse(stage, at, false)
-	await stage.frames(8)
 
 
 func _sent(stage: Stage, from: int) -> Array:
@@ -124,10 +84,10 @@ func test_a_session_is_dragged_to_another_day_of_its_week_and_back_by_undo() -> 
 	var wanted := {"move_plan_session": {"id": str(session.id), "week": week,
 		"weekday": str(stage.fixture.object_of("open_plan").plan.week.days[to].weekday)}}
 	var from := stage.fixture.sent.size()
-	await _carry(stage, card, _middle(_days(stage)[to]))
+	await carry(stage, card, middle_of(_days(stage)[to]))
 	check(stage.gui_is_dragging(), "it is carried")
 	equal(card.modulate.a, 0.0, "its place stays as an outline")
-	await _drop(stage, _middle(_days(stage)[to]))
+	await let_go(stage, middle_of(_days(stage)[to]))
 	equal(_sent(stage, from), [wanted], "the move, and nothing else: the card was not pressed")
 	check(stage.shell.popover == null, "no pop-up")
 	equal(stage.shell.moved_id(), str(session.id), "the card that landed is outlined")
@@ -142,9 +102,9 @@ func test_a_session_is_dragged_to_another_day_of_its_week_and_back_by_undo() -> 
 func test_the_line_goes_at_the_next_thing_done() -> void:
 	var stage := await _plan_page(BASE)
 	var found := _liftable(stage)
-	var to := _middle(_days(stage)[_other_day(stage, found[2])])
-	await _carry(stage, found[0], to)
-	await _drop(stage, to)
+	var to := middle_of(_days(stage)[_other_day(stage, found[2])])
+	await carry(stage, found[0], to)
+	await let_go(stage, to)
 	check(stage.find_text("Undo") != null, "there")
 	(_nodes(stage, "Week 3", "Button")[0] as Button).pressed.emit()
 	await stage.frames(6)
@@ -156,9 +116,9 @@ func test_held_over_a_weeks_bar_the_week_opens_and_takes_it() -> void:
 	var found := _liftable(stage)
 	var session: Dictionary = found[1]
 	var bar: Control = _nodes(stage, "Week 5", "Button")[0]
-	var at := _middle(bar)
+	var at := middle_of(bar)
 	var from := stage.fixture.sent.size()
-	await _carry(stage, found[0], at)
+	await carry(stage, found[0], at)
 	await get_tree().create_timer(DragMove.HOLD_S + 0.2).timeout
 	await stage.frames(8)
 	equal(_sent(stage, from), [{"open_plan_week": {"week": 5.0}}], "held: it opens")
@@ -166,10 +126,10 @@ func test_held_over_a_weeks_bar_the_week_opens_and_takes_it() -> void:
 	var plan: Dictionary = stage.fixture.object_of("open_plan").plan
 	equal(int(plan.week.week), 5, "week 5")
 	var to := _other_day(stage, found[2])
-	var day := _middle(_days(stage)[to])
-	_mouse(stage, day)
+	var day := middle_of(_days(stage)[to])
+	pointer(stage, day)
 	await stage.frames(2)
-	await _drop(stage, day)
+	await let_go(stage, day)
 	equal(_sent(stage, from + 1), [{"move_plan_session": {"id": str(session.id), "week": 5,
 		"weekday": str(plan.week.days[to].weekday)}}], "onto a day of that week")
 
@@ -178,10 +138,10 @@ func test_dropped_on_a_weeks_bar_it_keeps_its_weekday() -> void:
 	var stage := await _plan_page(BASE)
 	var found := _liftable(stage)
 	var session: Dictionary = found[1]
-	var at := _middle(_nodes(stage, "Week 3", "Button")[0])
+	var at := middle_of(_nodes(stage, "Week 3", "Button")[0])
 	var from := stage.fixture.sent.size()
-	await _carry(stage, found[0], at)
-	await _drop(stage, at)
+	await carry(stage, found[0], at)
+	await let_go(stage, at)
 	equal(_sent(stage, from), [{"move_plan_session": {"id": str(session.id), "week": 3,
 		"weekday": str(session.weekday)}}], "the same weekday")
 
@@ -193,18 +153,18 @@ func test_a_day_that_is_past_takes_nothing_and_a_ridden_session_stays() -> void:
 	check(takes.size() < 7 and not plan.week.days[0].weekday in takes, "Monday is over")
 	var found := _liftable(stage)
 	var from := stage.fixture.sent.size()
-	var monday := _middle(_days(stage)[0])
-	await _carry(stage, found[0], monday)
-	await _drop(stage, monday)
+	var monday := middle_of(_days(stage)[0])
+	await carry(stage, found[0], monday)
+	await let_go(stage, monday)
 	equal(_sent(stage, from), [], "nothing is done")
 	check(stage.find_text("Undo") == null, "and nothing said")
 	var ridden := 0
 	for card: SessionCard in _cards(stage):
 		if card.card.get("status") == "done":
 			ridden += 1
-			await _carry(stage, card, _middle(_days(stage)[6]))
+			await carry(stage, card, middle_of(_days(stage)[6]))
 			check(not stage.gui_is_dragging(), "a ridden session is not picked up")
-			_mouse(stage, _middle(_days(stage)[6]), false)
+			pointer(stage, middle_of(_days(stage)[6]), false)
 	check(ridden > 0, "there is one to try")
 
 
@@ -218,13 +178,13 @@ func test_a_day_of_the_calendar_takes_a_card_and_a_past_one_does_not() -> void:
 			break
 	var id := str(card.card.session)
 	var from := stage.fixture.sent.size()
-	var past := _middle(_date(stage, "2026-12-22"))
-	await _carry(stage, card, past)
-	await _drop(stage, past)
+	var past := middle_of(_date(stage, "2026-12-22"))
+	await carry(stage, card, past)
+	await let_go(stage, past)
 	equal(_sent(stage, from), [], "a past day does nothing")
-	var saturday := _middle(_date(stage, "2026-12-26"))
-	await _carry(stage, card, saturday)
-	await _drop(stage, saturday)
+	var saturday := middle_of(_date(stage, "2026-12-26"))
+	await carry(stage, card, saturday)
+	await let_go(stage, saturday)
 	equal(_sent(stage, from), [{"move_session": {"id": id, "to": "2026-12-26"}}], "the move")
 	check(stage.texts().contains("Moved to Sat 26"), "the line: " + stage.texts())
 	check(stage.press("Undo"), "Undo")
@@ -272,9 +232,9 @@ func test_the_line_of_a_move_lies_over_no_card_in_a_tall_week_and_scrolled() -> 
 	for i in 7:
 		if i != found[2] and plan.week.days[i].weekday in takes and not plan.week.days[i].sessions.is_empty():
 			to = i
-	var at := _middle(_days(stage)[to])
-	await _carry(stage, found[0], at)
-	await _drop(stage, at)
+	var at := middle_of(_days(stage)[to])
+	await carry(stage, found[0], at)
+	await let_go(stage, at)
 	equal(stage.fixture.object_of("open_plan").plan.week.days[to].sessions.size(), 2, "two on a day")
 	_check_the_line_is_clear(stage, "in the week")
 	await _scroll_down(stage, 60)
@@ -288,9 +248,9 @@ func test_the_line_of_a_move_lies_over_no_card_of_the_calendar() -> void:
 		if one.card.get("drag") != null:
 			card = one
 			break
-	var saturday := _middle(_date(stage, "2026-12-27"))
-	await _carry(stage, card, saturday)
-	await _drop(stage, saturday)
+	var saturday := middle_of(_date(stage, "2026-12-27"))
+	await carry(stage, card, saturday)
+	await let_go(stage, saturday)
 	_check_the_line_is_clear(stage, "on the calendar")
 	await _scroll_down(stage, 200)
 	_check_the_line_is_clear(stage, "on the calendar, scrolled")
@@ -319,10 +279,10 @@ func test_a_session_of_the_strip_is_dragged_to_a_day_and_back_by_undo() -> void:
 	var place := row.global_position
 	var from := stage.fixture.sent.size()
 	# A day with nothing on it, which is no button.
-	var saturday := _middle(row.get_child(5))
-	await _carry(stage, _day_of(stage, "2026-12-25"), saturday)
+	var saturday := middle_of(row.get_child(5))
+	await carry(stage, _day_of(stage, "2026-12-25"), saturday)
 	check(stage.gui_is_dragging(), "it is carried")
-	await _drop(stage, saturday)
+	await let_go(stage, saturday)
 	equal(_sent(stage, from), [{"move_session": {"id": session, "to": "2026-12-26"}}], "the move")
 	check(stage.shell.popover == null, "no pop-up")
 	check(stage.texts().contains("Moved to Sat 26"), "the line: " + stage.texts())
@@ -337,9 +297,9 @@ func test_a_session_of_the_strip_is_dragged_to_a_day_and_back_by_undo() -> void:
 func test_a_past_day_of_the_strip_takes_nothing() -> void:
 	var stage := await _home_page()
 	var from := stage.fixture.sent.size()
-	var tuesday := _middle(_nodes(stage, "WeekHead", "HBoxContainer")[0].get_parent().get_child(1).get_child(1))
-	await _carry(stage, _day_of(stage, "2026-12-25"), tuesday)
-	await _drop(stage, tuesday)
+	var tuesday := middle_of(_nodes(stage, "WeekHead", "HBoxContainer")[0].get_parent().get_child(1).get_child(1))
+	await carry(stage, _day_of(stage, "2026-12-25"), tuesday)
+	await let_go(stage, tuesday)
 	equal(_sent(stage, from), [], "nothing is done")
 
 
@@ -350,8 +310,20 @@ func test_each_of_two_sessions_of_a_day_of_the_strip_is_carried_by_its_picture()
 		func(node: Node) -> bool: return node is ProfileView)
 	equal(pictures.size(), 2, "one each")
 	var from := stage.fixture.sent.size()
-	var saturday := _middle(_nodes(stage, "WeekHead", "HBoxContainer")[0].get_parent().get_child(1).get_child(5))
-	await _carry(stage, pictures[1], saturday)
-	await _drop(stage, saturday)
+	var saturday := middle_of(_nodes(stage, "WeekHead", "HBoxContainer")[0].get_parent().get_child(1).get_child(5))
+	await carry(stage, pictures[1], saturday)
+	await let_go(stage, saturday)
 	equal(_sent(stage, from), [{"move_session": {"id": str(cards[1].session), "to": "2026-12-26"}}],
 		"that of the picture")
+
+
+func test_after_a_drop_in_the_strip_the_whole_day_is_outlined() -> void:
+	var stage := await _home_page()
+	var to := middle_of(_nodes(stage, "WeekHead", "HBoxContainer")[0].get_parent().get_child(1).get_child(5))
+	await carry(stage, _day_of(stage, "2026-12-25"), to)
+	await let_go(stage, to)
+	var cell := _day_of(stage, "2026-12-25").get_child(0) as Control
+	var drag := _nodes(stage, "DragMove", "Control")[0] as DragMove
+	var outlined := drag.moved_rect()
+	outlined.position += drag.global_position
+	equal(outlined, cell.get_global_rect(), "the cell's own rectangle")

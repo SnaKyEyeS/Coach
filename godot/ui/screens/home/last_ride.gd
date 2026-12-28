@@ -22,7 +22,7 @@ func _init(last: CoreTypes.LastRide, headed: bool, head_high := 0.0) -> void:
 	head.custom_minimum_size.y = head_high
 	var box := UI.vbox(5, [null if headed else head, Parts.line(last.title, "Subtitle"),
 		_figures(last)])
-	if last.trace != null:
+	if last.trace != null or last.trace_is_coming:
 		var chart := RideTrace.new(last.trace, CHART)
 		box.add_child(UI.expand_down(chart))
 	else:

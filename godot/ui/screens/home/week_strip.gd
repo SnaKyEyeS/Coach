@@ -5,7 +5,7 @@ extends VBoxContainer
 
 signal ride_wanted(id: String)
 signal planned_wanted(card: Dictionary)
-signal day_wanted(heading: String, cards: Array)
+signal day_wanted(heading: String, cards: Array, entries: Array)
 
 const Parts := preload("res://ui/screens/home/home_parts.gd")
 
@@ -63,7 +63,7 @@ func _day(day: CoreTypes.StripDay, high: float) -> Control:
 		("planned" if planned else "empty"))
 	var cell := DayBox.new(box, state)
 	cell.custom_minimum_size = Vector2(60, high)
-	_drag.day_target(cell, day.calendar_day.raw)
+	_drag.calendar_day_target(cell, day.calendar_day.raw)
 	if cards.is_empty():
 		cell.set_meta("date", day.calendar_day.date)
 		return cell
@@ -74,11 +74,12 @@ func _day(day: CoreTypes.StripDay, high: float) -> Control:
 	if cards.size() > 1:
 		var heading := day.heading_text
 		var all: Array = day.calendar_day.raw.cards
-		press.pressed.connect(func() -> void: day_wanted.emit(heading, all))
+		var entries: Array = day.raw.entries
+		press.pressed.connect(func() -> void: day_wanted.emit(heading, all, entries))
 		# Each is picked up by its own picture; a click on it is the day's.
 		for i in cards.size():
 			pictures[i].mouse_filter = Control.MOUSE_FILTER_PASS
-			_lift(pictures[i], pictures[i], cards[i], day.calendar_day.date)
+			_lift(pictures[i], pictures[i], cards[i], day.calendar_day.date, cell)
 		return press
 	if cards[0].ride != null:
 		var ride: String = cards[0].ride
@@ -86,7 +87,7 @@ func _day(day: CoreTypes.StripDay, high: float) -> Control:
 	else:
 		var card := cards[0].raw
 		press.pressed.connect(func() -> void: planned_wanted.emit(card))
-	_lift(content, press, cards[0], day.calendar_day.date)
+	_lift(content, press, cards[0], day.calendar_day.date, cell)
 	return press
 
 
@@ -104,7 +105,8 @@ func _facts(content: Control, day: CoreTypes.StripDay) -> void:
 
 
 ## As in the calendar: a session is carried by its card, and the core says which.
-func _lift(shown: Control, handle: Control, card: CoreTypes.CalendarCard, date: String) -> void:
+func _lift(shown: Control, handle: Control, card: CoreTypes.CalendarCard, date: String,
+		cell: Control) -> void:
 	if card.session == null:
 		return
 	var carry: Variant = card.raw.get("drag")
@@ -112,7 +114,7 @@ func _lift(shown: Control, handle: Control, card: CoreTypes.CalendarCard, date: 
 		"note": Format.text(carry, "note_text")}
 	var raw := card.raw
 	_drag.lift(shown, str(card.session), data, handle,
-		func() -> SessionCard: return SessionCard.new(raw))
+		func() -> SessionCard: return SessionCard.new(raw), cell)
 
 
 ## A day: what was done on the card's fill, what is planned in a dashed line,

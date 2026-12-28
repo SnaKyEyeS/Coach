@@ -1,13 +1,15 @@
 extends Control
 ## A small chart of a ride: its power as a filled area in the colours of the
 ## zones, its heart rate as a line over it. No axes and no numbers: the core has
-## already made both into shares of the height.
+## already made both into shares of the height. Without a trace it is the room the
+## chart will take.
 
 var _points: Array[CoreTypes.TracePoint] = []
 
 
 func _init(trace: CoreTypes.RideTrace, high: float) -> void:
-	_points = trace.points
+	if trace:
+		_points = trace.points
 	name = "RideTrace"
 	custom_minimum_size = Vector2(40, high)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

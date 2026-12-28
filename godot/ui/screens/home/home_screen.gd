@@ -306,8 +306,8 @@ func _week_strip(home: CoreTypes.HomeState, high: float) -> Control:
 	var strip := WeekStripView.new(shell, home.week, high, _drag)
 	strip.ride_wanted.connect(open_ride)
 	strip.planned_wanted.connect(func(card: Dictionary) -> void: PlannedPopup.open(shell, card))
-	strip.day_wanted.connect(func(heading: String, cards: Array) -> void:
-		DayPopup.open(shell, core, heading, cards))
+	strip.day_wanted.connect(func(heading: String, cards: Array, entries: Array) -> void:
+		DayPopup.open(shell, core, heading, cards, entries))
 	return strip
 
 
@@ -377,7 +377,9 @@ func _is_low() -> bool:
 
 
 func _has_chart(home: CoreTypes.HomeState) -> bool:
-	return home.last_ride != null and home.last_ride.trace != null
+	if home.last_ride == null:
+		return false
+	return home.last_ride.trace != null or home.last_ride.trace_is_coming
 
 
 ## Does what an offer of the page says: a ride is chosen and its page shown, a

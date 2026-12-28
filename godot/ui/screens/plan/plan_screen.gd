@@ -141,21 +141,18 @@ func _day_takes(plan: Dictionary, day: Dictionary, column: Control) -> void:
 	var number := int(plan.week.week)
 	var days: Array = plan.weeks[number - 1].drop_days
 	var weekday := str(day.weekday)
-	var place := DragMove.Target.new(column)
+	var takes_it := weekday in days
+	# No function of a place may name the place: the two would hold each other.
+	var is_origin := func(data: Dictionary) -> bool:
+		return data.week == number and data.weekday == weekday
+	var place := _drag.day_target(column, takes_it, is_origin, func(data: Dictionary) -> Dictionary:
+		return {"move_plan_session": {"id": data.id, "week": number, "weekday": weekday}})
 	place.is_free = day.sessions.is_empty()
 	# Under the date and "Rest".
 	place.head = 38.0 if place.is_free else 0.0
-	var is_origin := func(data: Dictionary) -> bool:
-		return data.week == number and data.weekday == weekday
-	var takes := func(data: Dictionary) -> bool:
-		return weekday in days and not is_origin.call(data)
-	place.is_origin = is_origin
-	place.takes = takes
 	var holds := Format.text(day, "holds_text")
-	place.above = func(data: Dictionary) -> String: return holds if takes.call(data) else ""
-	place.drop = func(data: Dictionary) -> Dictionary:
-		return {"move_plan_session": {"id": data.id, "week": number, "weekday": weekday}}
-	_drag.target(place)
+	place.above = func(data: Dictionary) -> String:
+		return holds if takes_it and not is_origin.call(data) else ""
 
 
 ## The open week: its name and totals, what it is for, then its days.

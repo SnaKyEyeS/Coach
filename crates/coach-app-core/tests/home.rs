@@ -5,7 +5,9 @@
 
 mod common;
 
-use std::time::Duration;
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, Instant};
 
 use coach_app_core::command::Command;
 use coach_app_core::home::{HomeLayout, HomeState, QuickKind, QuickStart, StepKind};
@@ -14,8 +16,10 @@ use coach_app_core::prepare::{Place, RideChoice};
 use coach_app_core::ride::RideAction;
 use coach_app_core::{App, Options};
 use coach_core::model::{Id, Plan, PlannedSession, Ride, Source};
+use coach_core::units::Instant as Moment;
 use coach_core::workout::{Node, Step, Target, Workout};
 use coach_devices::transport::sim::{SimTransport, TRAINER};
+use coach_record::journal::{Body, Entry, FinishCause, JournalReader, JournalWriter};
 use common::{Bench, TODAY, clock, home, make_worlds, options};
 use jiff::civil::{Date, date};
 use serde_json::{Value, json};
@@ -659,7 +663,13 @@ async fn prepared(commands: &[Value]) -> Vec<String> {
     let started = std::fs::read_to_string(dir.join("started-as.json")).unwrap();
     seen.push(started);
     let journal = std::fs::read_to_string(dir.join("journal.jsonl")).unwrap();
-    seen.push(journal.lines().next().unwrap().to_owned());
+    // Without when it started: that is the paused clock's, which may have moved a second
+    // further in one of the two runs while the store was at work on another thread.
+    let mut header: Value = serde_json::from_str(journal.lines().next().unwrap()).unwrap();
+    for when in ["started_at", "origin_ms"] {
+        assert!(header.as_object_mut().unwrap().remove(when).is_some());
+    }
+    seen.push(header.to_string());
     app.act(RideAction::Discard);
     bench.end().await;
     // Each run has its own directory, and says so in the paths of the pictures.
@@ -840,4 +850,98 @@ async fn what_cannot_be_ridden_again_offers_nothing() {
     let elsewhere = Bench::with(with_worlds(TODAY));
     elsewhere.app.import("elsewhere.fit", bytes).await.unwrap();
     assert_eq!(again(&elsewhere.app).await, None);
+}
+
+/// Writes the recording of a ride anew as six hours of what its first second of each kind
+/// said: power, heart rate, cadence and speed, once a second each.
+fn make_long(directory: &Path) {
+    let path = directory.join("journal.jsonl");
+    let text = fs::read(&path).unwrap();
+    let mut journal = JournalReader::new(text.as_slice()).unwrap();
+    let header = journal.header().clone();
+    let mut samples: Vec<Body> = Vec::new();
+    for entry in &mut journal {
+        let body = entry.unwrap().body;
+        let is_sample = matches!(
+            body,
+            Body::Power { .. } | Body::HeartRate { .. } | Body::Cadence { .. } | Body::Speed { .. }
+        );
+        let kind = std::mem::discriminant(&body);
+        if is_sample
+            && !samples
+                .iter()
+                .any(|one| std::mem::discriminant(one) == kind)
+        {
+            samples.push(body);
+        }
+    }
+    let mut long = JournalWriter::create(Vec::new(), &header).unwrap();
+    long.append(&Entry::new(Moment(0), Body::Start)).unwrap();
+    for second in 0..6 * 3600 {
+        for body in &samples {
+            long.append(&Entry::new(Moment(second * 1000 + 500), body.clone()))
+                .unwrap();
+        }
+    }
+    let end = Body::Finished {
+        reason: FinishCause::Stopped,
+    };
+    long.append(&Entry::new(Moment(6 * 3600 * 1000), end))
+        .unwrap();
+    fs::write(path, long.into_sink()).unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_page_does_not_wait_for_a_long_recording_to_be_read() {
+    let bench = bench().await;
+    ride(&bench, RideChoice::Free, Place::Numbers).await;
+    let directory = fs::read_dir(bench.root.path().join("data").join("rides"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    bench.app.close().await;
+    make_long(&directory);
+
+    let app = common::open(&bench.root, &bench.sim, clock(TODAY));
+    let mut shown = app.home();
+    let started = Instant::now();
+    let first = shown
+        .until(|state| state.last_ride.is_some())
+        .await
+        .unwrap();
+    let first_after = started.elapsed();
+    let last = first.last_ride.as_ref().unwrap();
+    assert!(last.trace_is_coming && last.trace.is_none());
+
+    let whole = shown
+        .until(|state| state.last_ride.as_ref().is_some_and(|r| !r.trace_is_coming))
+        .await
+        .unwrap();
+    println!(
+        "six hours: the page after {first_after:?}, its chart {:?} later",
+        started.elapsed() - first_after
+    );
+    let trace = whole.last_ride.as_ref().unwrap().trace.as_ref().unwrap();
+    assert!((100..=120).contains(&trace.points.len()));
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_of_a_day_of_several_has_its_own_line_without_the_day() {
+    let bench = bench().await;
+    common::follow_example(&bench.app).await;
+    let state = home(&bench.app).await;
+    let strip = &state.week.as_ref().unwrap().days;
+    for day in strip {
+        assert_eq!(day.entries.len(), day.calendar_day.cards.len());
+        for (entry, card) in day.entries.iter().zip(&day.calendar_day.cards) {
+            let duration = &card.numbers.duration.as_ref().unwrap().text;
+            assert!(entry.facts_text.starts_with(duration.as_str()), "{entry:?}");
+            // One plan is followed: it needs no naming.
+            assert_eq!(entry.plan_name, None);
+        }
+    }
+    assert!(strip.iter().any(|day| !day.entries.is_empty()));
 }

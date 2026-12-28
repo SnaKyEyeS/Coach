@@ -22,6 +22,10 @@ func _init(card: Dictionary, compact := false) -> void:
 	var title := UI.vbox(2 if compact else 6, [
 		UI.paragraph(str(card.title), "Subtitle" if compact else "Title", 1.2),
 		UI.paragraph(str(card.facts_text), "Muted")])
+	# Said of one of a day of several, where the plans are more than one.
+	var plan := Format.text(card, "plan_name")
+	if plan:
+		title.add_child(UI.label(plan, "TinyMuted"))
 	var head := UI.hbox(16, [UI.expand(title)])
 	if not compact:
 		var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)

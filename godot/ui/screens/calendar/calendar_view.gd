@@ -73,25 +73,8 @@ func _day(day: Dictionary, is_today: bool) -> PanelContainer:
 			_drag.lift(view, str(card.session), {} if carry == null else
 				{"move": "calendar", "date": str(day.date), "note": Format.text(carry, "note_text")})
 	panel.add_child(box)
-	_takes(panel, day)
+	_drag.calendar_day_target(panel, day)
 	return _cell(panel) as PanelContainer
-
-
-## A day takes a card of another day if the core has words for it.
-func _takes(panel: Control, day: Dictionary) -> void:
-	var said := Format.text(day, "drop_text")
-	var takes: bool = day.get("takes_drop", false)
-	var date := str(day.date)
-	var place := DragMove.Target.new(panel)
-	place.is_origin = func(data: Dictionary) -> bool: return data.date == date
-	place.takes = func(data: Dictionary) -> bool: return takes and data.date != date
-	place.below = func(data: Dictionary) -> String:
-		if said.is_empty():
-			return ""
-		return said + (" · " + str(data.note) if data.note else "")
-	place.drop = func(data: Dictionary) -> Dictionary:
-		return {"move_session": {"id": data.id, "to": date}}
-	_drag.target(place)
 
 
 func _totals(totals: Dictionary) -> Control:

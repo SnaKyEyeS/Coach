@@ -558,3 +558,19 @@ func test_the_mark_leads_home_from_every_page() -> void:
 func test_the_app_opens_on_the_home_page() -> void:
 	var stage := await open(Vector2i(1280, 720))
 	equal(stage.shell.screen_name, "home", "what is shown first")
+
+
+func test_each_of_two_in_the_pop_up_has_its_own_figures_and_profile() -> void:
+	var stage := await _home("two")
+	var day: Dictionary = stage.core.object("home").week.days[4]
+	await _press(stage, "day 2026-12-25")
+	var popup := stage.shell.popover
+	var shown := popup.find_children("*", "ProfileView", true, false)
+	equal(shown.size(), 2, "a profile each")
+	for i in 2:
+		check(stage.find_text(str(day.entries[i].facts_text), popup) != null, "says " + day.entries[i].facts_text)
+		check(stage.find_text(str(day.entries[i].plan_name), popup) != null, "of " + day.entries[i].plan_name)
+		equal((shown[i] as ProfileView).blocks.size(), day.calendar_day.cards[i].blocks.size(), "its own profile")
+		check(stage.find_text(str(day.calendar_day.cards[i].facts_text), popup) == null, "without the date")
+	check(day.entries[0].facts_text != day.entries[1].facts_text, "two different sessions")
+	check(day.calendar_day.cards[0].blocks.size() != day.calendar_day.cards[1].blocks.size(), "and shapes")
