@@ -87,8 +87,7 @@ const FREE_CHANGE: &str = "Changed without asking";
 /// What the rider can do about such a change.
 const CAN_UNDO: &str = "You can undo it.";
 /// Claude Code is not on this computer.
-pub const NOT_INSTALLED: &str =
-    "Claude Code is not installed on this computer. Install it, sign in, and try again.";
+pub const NOT_INSTALLED: &str = "Claude Code is not installed. Install it, sign in and try again.";
 /// Claude Code is there, and nobody is signed in.
 pub const NOT_SIGNED_IN: &str =
     "You are not signed in to Claude. Sign in to Claude with the button below.";
@@ -256,7 +255,7 @@ pub(crate) fn notes(core: &Core, reader: &Reader<'_>) -> Result<CoachNotes> {
                         "Delete",
                         Command::DeleteLogEntry { id: note.id },
                     )
-                    .asking("Delete this note? Your coach will not know of it any more."),
+                    .asking("Delete this note? Your coach will forget it."),
                 ],
                 source: note.source,
                 source_text: match note.source {

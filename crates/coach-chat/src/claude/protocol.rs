@@ -96,9 +96,7 @@ fn check_start(line: &Value) -> Result<(), Failure> {
 fn not_isolated() -> Failure {
     Failure::new(
         FailureKind::NotIsolated,
-        "Claude Code did not show that it can use the app's tools and nothing else, so the app \
-         stopped it. This may follow from an update of Claude Code or from rules of the \
-         account's organisation.",
+        "Claude Code failed a safety check, so it was stopped.",
     )
 }
 
@@ -127,8 +125,7 @@ fn failure(category: &str, status: Option<u64>, message: &str) -> Failure {
     {
         Failure::new(
             FailureKind::NoPlan,
-            "Your Claude account does not allow this. The coach needs a plan that includes \
-             Claude Code.",
+            "The coach needs a Claude plan that includes Claude Code.",
         )
     } else if category == "authentication_failed"
         || status == Some(401)
@@ -157,12 +154,12 @@ fn failure(category: &str, status: Option<u64>, message: &str) -> Failure {
     } else if matches!(category, "overloaded" | "server_error") {
         Failure::new(
             FailureKind::Service,
-            "Claude is too busy to answer just now. Try again in a moment.",
+            "Claude is busy. Try again in a moment.",
         )
     } else {
         Failure::new(
             FailureKind::Service,
-            "The coach cannot be reached. Check the connection to the internet and try again.",
+            "Cannot reach the coach. Check your connection.",
         )
     }
 }

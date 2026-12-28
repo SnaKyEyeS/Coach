@@ -461,11 +461,11 @@ fn status_text(status: ProposalStatus, decision: Option<&Decision>) -> String {
     let because = decision.map_or("", |decision| &*decision.closed_because);
     match status {
         ProposalStatus::Pending => "Waits for your answer.".to_owned(),
-        ProposalStatus::Accepted if is_undone => "Undone: it is as it was before.".to_owned(),
+        ProposalStatus::Accepted if is_undone => "Undone.".to_owned(),
         ProposalStatus::Accepted if was_free => "Done by your coach.".to_owned(),
         ProposalStatus::Accepted => "Applied.".to_owned(),
-        ProposalStatus::Declined => "Declined. Nothing changed.".to_owned(),
-        ProposalStatus::Expired if because.is_empty() => "Expired. Nothing changed.".to_owned(),
+        ProposalStatus::Declined => "Declined.".to_owned(),
+        ProposalStatus::Expired if because.is_empty() => "Expired.".to_owned(),
         ProposalStatus::Expired => format!("Closed: {because}. Nothing changed."),
     }
 }
@@ -570,7 +570,7 @@ fn obstacle(decision: &Decision, changes: &[Change], reader: &Reader<'_>) -> Opt
     None
 }
 
-const SINCE: &str = "What it changed has been changed again since.";
+const SINCE: &str = "Changed again since.";
 
 /// Whether a plan that a proposal made has sessions or workouts by now that it did not
 /// make.
@@ -611,13 +611,12 @@ fn has_grown(reversal: &[Reversal], reader: &Reader<'_>) -> bool {
 /// with a proposal that has waited for long.
 fn warnings(changes: &[Change], today: Date) -> Vec<String> {
     let past = |title: &str, date: Date| {
-        (date < today).then(|| format!("{title} would be put on {}, which is past.", day(date)))
+        (date < today).then(|| format!("{title} would fall on {}, which is past.", day(date)))
     };
     let from_before = |starts: Option<Date>| {
         let starts = starts.filter(|starts| *starts < monday_of(today))?;
         Some(format!(
-            "The plan would be followed from {}, which is past: nothing is put on the days \
-             gone by.",
+            "The plan would start on {}: past days are skipped.",
             day(starts)
         ))
     };
@@ -1019,8 +1018,7 @@ impl App {
         self.submit(move |core: &Arc<Core>| {
             if draft.changes.iter().any(is_for_the_rider_alone) {
                 return Err(AppError::Conflict(
-                    "What is sent to intervals.icu is a setting that only the rider changes."
-                        .to_owned(),
+                    "Only you can change what is sent to intervals.icu.".to_owned(),
                 ));
             }
             if let Some(about) = &draft.about

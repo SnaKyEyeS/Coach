@@ -13,8 +13,8 @@ const PASSES := ["usage_limit", "busy"]
 ## Kinds that are faults of the app: nothing the rider can do.
 const FAULTS := ["not_isolated", "storage"]
 ## What the rider can do where the app has no action for it.
-const ACCOUNT_BY_HAND := "Look at the plan and billing of your Claude account, in a web browser."
-const FAULT_SAID := "There is nothing to press for this: it is a fault of the app."
+const ACCOUNT_BY_HAND := "Check your Claude plan and billing in a web browser."
+const FAULT_SAID := "A fault in the app: nothing to do here."
 
 var _core: CoreProxy
 var _chat: CoachChat
@@ -222,7 +222,7 @@ func _blocker(failure: Dictionary) -> Control:
 		"not_installed":
 			parts = [UI.paragraph("Claude Code is not installed", "Subtitle", 1.3),
 				UI.paragraph(words, "Muted", 1.45),
-				UI.paragraph("Anthropic's guide to installing it uses a terminal.", "SmallMuted", 1.45), _check_again(),
+				UI.paragraph("Installing it takes a terminal.", "SmallMuted", 1.45), _check_again(),
 				UI.button("How to install it", "", func() -> void: OS.shell_open(HELP))]
 		"not_signed_in":
 			# The core's words point to the button under them.
@@ -258,7 +258,7 @@ func _sign_in() -> Array:
 	if url.is_empty():
 		parts.append(UI.paragraph("Asking for the sign-in page…", "Muted"))
 	else:
-		parts.append(UI.paragraph("Sign in on this page, then put the code it shows here.", "Muted", 1.45))
+		parts.append(UI.paragraph("Sign in there, then paste the code here.", "Muted", 1.45))
 		# Only a web address is handed to the desktop.
 		if url.begins_with("https://"):
 			var open := LinkButton.new()
