@@ -73,6 +73,15 @@ too. The core chooses the home page's layout (`home.layout`): `first_start`,
 `today` (a plan is followed) or `ride` (none is). The page draws what `home`
 says and sends its offers; it works nothing out.
 
+## Dragging sessions
+
+A planned session is dragged to another day in a plan's week, to another week over its
+bar, and on the calendar. A page names what can be picked up and what takes it to a
+`DragMove` (`components/drag_move.gd`), all from the core's state (`is_draggable`,
+`drop_days`, `drag`, `drop_text`): it works out no rule. The drop sends the same command as
+"Move to", which stays for the keyboard. The core answers `moved`, and the shell shows
+`UndoLine` at the foot of the page until 8 s have passed or anything else is done.
+
 ## Keys of the ride
 
 Space pause, up/right and down/left intensity, N next step, B back (begin the
