@@ -253,3 +253,40 @@ fn whatever_is_remembered_an_order_is_no_larger_than_with_this_ride_alone() {
     // Held only to the one with nothing known it would be larger now and then.
     assert!(larger > 50, "{larger}");
 }
+
+/// The same as far as the wheel is reckoned to go, where that is beyond 25 m/s: a trainer that tells too high a speed, or
+/// legs at a cadence that nobody has, make it one that is taken to be so fast.
+#[test]
+fn a_wheel_that_is_taken_to_be_very_fast_is_no_reason_for_a_larger_order_either() {
+    let gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
+    let mut chance = Chance(4);
+    let (mut lowered, mut worst) = (0, 0.0_f64);
+    for _ in 0..200_000 {
+        let mut state = State::any(&mut chance);
+        let times = chance.between(1.5, 3.0);
+        for speed in [
+            &mut state.span.slowest,
+            &mut state.span.slower,
+            &mut state.span.runs,
+            &mut state.span.arrives,
+        ] {
+            *speed *= times;
+        }
+        let Span { runs, arrives, .. } = state.span;
+        let fastest = arrives * chance.between(1.0, 1.6);
+        if fastest <= FASTEST {
+            continue;
+        }
+        let unknown = state.order(&gears, arrives, arrives);
+        let known = state.order(&gears, arrives, fastest);
+        for part in 0..=20 {
+            let speed = runs + (fastest - runs) * f64::from(part) / 20.0;
+            let more = force(&known, speed, 80.0) - force(&unknown, speed, 80.0);
+            let steps = a_step(80.0) + 0.0051 * speed.powi(2);
+            worst = worst.max((more - steps) * speed);
+        }
+        lowered += u32::from(known != state.order(&gears, fastest, fastest));
+    }
+    // Held at 25 m/s only it was up to 269 W more.
+    assert!(worst < 1.0 && lowered > 20, "{worst:.0} W, {lowered}");
+}

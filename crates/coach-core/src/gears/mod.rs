@@ -574,7 +574,7 @@ impl VirtualGears {
         // room for more slope, and that he would have at the speed of now. So what is known of its weight only
         // takes from the order that there would be without: first what this ride has shown takes from the one with
         // nothing known, then what is remembered of others from that one, for it may be of another wheel. What is no
-        // more at two speeds is no more in between.
+        // more at two speeds is no more in between, and the second is as fast as the wheel is taken to be at most.
         let mut reckoned = span.arrives;
         let mut road = within(Span {
             fastest: reckoned,
@@ -585,7 +585,7 @@ impl VirtualGears {
                 continue;
             }
             let without = core::mem::replace(&mut road, within(Span { fastest, ..span }));
-            for speed in [span.runs, FASTEST] {
+            for speed in [span.runs, FASTEST.max(fastest)] {
                 let most = balance(&without, speed, mass);
                 // Nor for a step of the wind, which is told in hundredths.
                 let steps = a_step(mass) + 0.005 * speed.powi(2);
