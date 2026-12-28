@@ -5,9 +5,11 @@ use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
+use coach_core::flywheel::remembered;
 use coach_core::units::Instant;
 use coach_devices::control::{ControlError, Released};
 use coach_devices::hub::{ControlLease, DeviceHub, HubError, Listener};
+use coach_record::flywheel;
 use coach_record::journal::{Athlete, Header, WriteError};
 use coach_record::recover::{self, FinaliseError, Finalised, close, export};
 use coach_record::store::{ReopenError, Reopened, RideDir, RideStore};
@@ -212,13 +214,13 @@ impl Session {
             .filter(|device| device.is_wanted && !device.known.capabilities.is_empty())
             .map(DeviceInfo::of)
             .collect();
+        let config = remembering(setup.config, &devices, &setup.roles, &setup.store).await?;
         let clock = hub.clock().clone();
         let (frame, machine, first, files) = match setup.beginning {
             Beginning::New => {
                 let frame = Frame::new(clock, &devices);
                 let now = frame.now();
-                let machine =
-                    RideMachine::new(setup.mode, devices, setup.roles, setup.config, now)?;
+                let machine = RideMachine::new(setup.mode, devices, setup.roles, config, now)?;
                 (frame, machine, Vec::new(), None)
             }
             Beginning::CarryOn { ride, how } => {
@@ -229,7 +231,7 @@ impl Session {
                 } = ride.reopen()?;
                 let wall = setup.wall_clock.now;
                 let frame = Frame::resuming(clock, &devices, &header, &entries, wall);
-                let (mode, config) = (setup.mode, setup.config);
+                let mode = setup.mode;
                 let (devices, roles) = (frame.devices(devices), frame.roles(setup.roles));
                 let now = frame.now();
                 // A long race takes some seconds to be ridden again. Whatever the devices say
@@ -365,6 +367,35 @@ impl Session {
         let trainer = self.freed.await.unwrap_or(Err(ControlError::NotConnected));
         Outcome { ride, trainer }
     }
+}
+
+/// The configuration with what the last rides on this trainer have shown of its flywheel, if it is ridden with virtual
+/// gears. Of a ride that is carried on that is its own first part, too.
+async fn remembering(
+    mut config: RideConfig,
+    devices: &[DeviceInfo],
+    roles: &Roles,
+    store: &RideStore,
+) -> Result<RideConfig, StartError> {
+    let trainer = &mut config.resistance.trainer;
+    if config.gears.is_none() || trainer.shown_flywheel.is_some() {
+        return Ok(config);
+    }
+    let assigned = roles.assign(devices).map_err(SetupError::from)?;
+    let id = |source| {
+        let device = devices.iter().find(|device| device.source == source);
+        device.map(|device| device.id.clone())
+    };
+    let known = assigned
+        .trainer
+        .and_then(id)
+        .zip(id(assigned.power_reference));
+    if let Some((by, meter)) = known {
+        let store = store.clone();
+        let shown = spawn_blocking(move || remembered(flywheel::shown(&store, &by, &meter)));
+        trainer.shown_flywheel = shown.await?;
+    }
+    Ok(config)
 }
 
 /// The session task's own state.

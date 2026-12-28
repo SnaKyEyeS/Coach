@@ -3,6 +3,7 @@
 
 use super::stops::{FLYWHEELS, Known, LATE, most, stops};
 use super::*;
+use crate::flywheel::{REMEMBERED_RIDES, remembered};
 
 /// From a third of a kilogram to more than anybody has. What is under [`TrainerFigures::lightest_flywheel`] by half is
 /// no memory.
@@ -76,26 +77,68 @@ fn what_a_usual_flywheel_has_shown_changes_no_order() {
     }
 }
 
-/// A light wheel is known from the first second on, and once the ride itself has shown as much the memory has no part
-/// any more: it counts the same whichever of the two it is from.
+/// What is remembered says how fast the wheel may be from the first second on; once the ride has shown as much itself it has
+/// no part any more.
 #[test]
 fn a_memory_counts_until_the_ride_has_shown_as_much() {
-    let mut flywheel = Flywheel::new(&remembering(9.0));
-    assert_eq!((flywheel.lighter(), flywheel.at_most()), (None, None));
-    assert_eq!(flywheel.lighter_as_remembered(), Some(4.5));
-    flywheel = Flywheel::shown(&remembering(9.0), 20.0);
-    assert_eq!(flywheel.lighter(), Some(10.0));
-    assert_eq!(flywheel.lighter_as_remembered(), Some(4.5));
-    for shown in [9.0, 6.0] {
-        flywheel = Flywheel::shown(&remembering(9.0), shown);
-        assert_eq!(flywheel.lighter(), Some(shown / 2.0));
-        assert_eq!(flywheel.lighter_as_remembered(), None, "{shown} kg");
-    }
+    let (mut before, mut after) = (0, 0);
+    ride_on(remembering(9.0), 5.0, NOTHING, 120, |gears, _, at| {
+        let span = gears.span(gears.legs.cadence(at), &gears.had(false), at);
+        if gears.flywheel.at_most().is_none_or(|most| most > 9.0) {
+            assert!(span.fastest >= span.shown, "{at:?}: {span:?}");
+            before += u32::from(span.fastest > span.shown);
+        } else {
+            assert_eq!(span.fastest.to_bits(), span.shown.to_bits(), "{at:?}");
+            after += 1;
+        }
+    });
+    assert!(before > 3 && after > 60, "{before} and {after}");
     // No wheel is lighter than half of what is thought possible, and 62 kg are the usual ones.
+    let lighter = |most| Flywheel::new(&remembering(most)).lighter_as_remembered();
+    assert_eq!((lighter(9.0), lighter(2.5)), (Some(4.5), Some(1.25)));
     for nothing in [2.4, 0.0, -3.0, 62.0, 80.0, f64::NAN, f64::INFINITY] {
-        let flywheel = Flywheel::new(&remembering(nothing));
-        assert_eq!(flywheel.lighter_as_remembered(), None, "{nothing} kg");
+        assert_eq!(lighter(nothing), None, "{nothing} kg");
     }
+}
+
+/// Ride after ride on one trainer, each beginning with what those before have shown. What is wrong, too low or too high, is
+/// not for ever: a wheel of 62 kg that a bad sensor once made one of 8 is the usual one again after five rides, and on a
+/// light wheel under a trainer that was a heavy one the first ride that shows it is enough.
+#[test]
+fn a_wrong_memory_is_put_right_by_the_rides_that_follow() {
+    let next = |shown: &[f64], mass: f64| {
+        let before = remembered(shown.iter().rev().copied());
+        let trainer = TrainerFigures {
+            shown_flywheel: before,
+            ..trainer()
+        };
+        let mut found = None;
+        ride_on(trainer, mass, NOTHING, 120, |gears, _, _| {
+            found = gears.flywheel_at_most();
+        });
+        (before, found.unwrap_or(f64::NAN))
+    };
+    let mut shown = vec![8.0];
+    for _ in 0..REMEMBERED_RIDES {
+        let (before, found) = next(&shown, 62.0);
+        assert!(
+            before == Some(8.0) && found > 62.0,
+            "{shown:?}, then {found}"
+        );
+        shown.push(found);
+    }
+    assert!(
+        next(&shown, 62.0).0.is_some_and(|most| most > 62.0),
+        "{shown:?}"
+    );
+
+    let mut shown = vec![80.0; REMEMBERED_RIDES];
+    let (before, found) = next(&shown, 5.0);
+    shown.push(found);
+    assert!(
+        before == Some(80.0) && next(&shown, 5.0).0 == Some(found) && found < 12.0,
+        "{shown:?}"
+    );
 }
 
 /// Memories of a wheel of so many kg: a true one, one that is too high, as of a heavier wheel, and one that is too low.
@@ -186,7 +229,6 @@ fn shown_by_rides(flywheel: f64, late: usize) -> Vec<Option<f64>> {
 #[test]
 #[ignore = "figures only: how often a ride shows the wheel, and what several remember"]
 fn how_often_the_wheel_is_known_from_the_first_second() {
-    use crate::flywheel::remembered;
     for late in [0, 1, 2] {
         for flywheel in FLYWHEELS {
             let shown = shown_by_rides(flywheel, late);

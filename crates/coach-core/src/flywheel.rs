@@ -39,14 +39,14 @@
 //! shown counts from the first second on ([`TrainerFigures::shown_flywheel`]). It is kept apart from what this ride
 //! shows, for it may be of another wheel: a trainer whose setting was changed, a sensor that was off that day.
 //!
-//! - *The wheel is lighter than remembered*: this ride shows less, sooner or later, and the lesser counts, as if nothing
-//!   were remembered. Until then an order asks for less than with nothing remembered, only not as much less as it could.
+//! - *The wheel is lighter than remembered*: until this ride shows less an order asks for less than with nothing
+//!   remembered, only not for as much less as it could. From then on it is as if nothing were.
 //! - *It is heavier than remembered*: then every load comes later than it need, for the whole ride. The ride cannot find
 //!   out: what it shows is at most so much, and a heavy wheel and a start against a strong brake look alike. Only what the
 //!   brake really takes would tell them apart, and that is what must not be relied on here.
 //!
-//! In both cases an order is held to the one that there would be with this ride's own knowledge alone
-//! (`gears/mod.rs`), so a wrong memory is no worse than none. What is remembered is the least of what the last
+//! In both cases an order is held to the one that there would be in that moment with this ride's own knowledge alone
+//! (`gears/mod.rs`): a wrong memory makes none larger. What is remembered is the least of what the last
 //! [`REMEMBERED_RIDES`] rides that showed anything have shown: a wrong one is forgotten after as many rides. That
 //! is why a ride also tells of a wheel that is *not* light.
 
@@ -153,13 +153,11 @@ impl Flywheel {
         self.lighter_by(self.most)
     }
 
-    /// The same by earlier rides; none if this one has shown as much itself. **Whoever makes something of it holds it to
-    /// what he would make of [`Flywheel::lighter`]**: it may be of another wheel.
+    /// The same by earlier rides, whatever this one has shown. **Whoever makes something of it holds it to what he would
+    /// make of [`Flywheel::lighter`]**: it may be of another wheel.
     #[must_use]
     pub fn lighter_as_remembered(&self) -> Option<f64> {
-        let known = self.lighter();
         self.lighter_by(self.remembered.filter(|most| *most >= self.impossible))
-            .filter(|remembered| known.is_none_or(|known| *remembered < known))
     }
 
     fn lighter_by(&self, most: Option<f64>) -> Option<f64> {
@@ -463,6 +461,17 @@ mod tests {
             "{lighter:?}"
         );
         assert_eq!(shows(2.0).lighter(), None);
+    }
+
+    /// What the last rides have shown counts, the least of them: one that was wrong is forgotten after as many that were
+    /// not, whichever way it was wrong.
+    #[test]
+    fn the_least_of_the_last_rides_is_remembered() {
+        assert_eq!(remembered([]), None);
+        assert_eq!(remembered([12.0, 9.0, 30.0]), Some(9.0));
+        assert_eq!(remembered([80.0, 75.0, 90.0, 77.0, 9.0]), Some(9.0));
+        assert_eq!(remembered([88.0, 80.0, 75.0, 90.0, 77.0, 9.0]), Some(75.0));
+        assert_eq!(remembered([f64::NAN, 12.0]), Some(12.0));
     }
 
     /// What was learned stays when nothing new is.

@@ -12,7 +12,7 @@ const LARGE: f64 = 7.5;
 const HARD: f64 = 9.545;
 
 /// A minute of a person from a standstill, in his own gear, a middle one and the hardest.
-fn starts(slope: f32, flywheel: f64, real: f64) -> Vec<Trip> {
+pub fn starts(slope: f32, flywheel: f64, real: f64) -> Vec<Trip> {
     let start = |seed: u64, stays| {
         let mut trip = Trip::new(Kind::Virtual, slope, 200.0, flywheel);
         trip.plant.development = real;
@@ -46,7 +46,7 @@ fn a_late_speed_is_no_blow_at_a_start() {
 
 /// A turn or two, his foot out of the pedal for a second or three, and off again: what clipping in looks like. The
 /// trainer tells its true speed.
-fn clipping_in(slope: f32, flywheel: f64, real: f64) -> Vec<Trip> {
+pub fn clipping_in(slope: f32, flywheel: f64, real: f64) -> Vec<Trip> {
     let mut trips = Vec::new();
     for rests in [1.3, 2.0, 3.1, 4.5] {
         for long in [1.0, 2.0, 3.5] {

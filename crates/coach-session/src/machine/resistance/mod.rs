@@ -246,6 +246,11 @@ impl Resistance {
             .unwrap_or_default()
     }
 
+    /// What the ride has newly shown of the trainer's flywheel ([`Geared::take_flywheel`]).
+    pub(super) fn take_flywheel(&mut self) -> Option<f64> {
+        self.all_gears().and_then(Geared::take_flywheel)
+    }
+
     /// The power that counts for the ride, whichever meter it is from.
     pub(super) fn effort(&mut self, watts: Watts, at: Instant) {
         if let Self::Direct(direct) = self {

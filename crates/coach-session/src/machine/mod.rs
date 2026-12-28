@@ -65,8 +65,8 @@ use coach_devices::button::Shift;
 use coach_devices::control::{Load, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WITHIN};
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
-    self, AnswerRecord, AnswerResult, Body, ControlState, DeviceRecord, Entry, LinkStatus,
-    ModeRecord, RaceRecord, ReferenceReason, Role, TrainerCommand,
+    self, AnswerRecord, AnswerResult, Body, ControlState, DeviceRecord, Entry, FlywheelRecord,
+    LinkStatus, ModeRecord, RaceRecord, ReferenceReason, Role, TrainerCommand,
 };
 
 use crate::alert::Alert;
@@ -1431,6 +1431,14 @@ impl RideMachine {
     fn record_gears(&mut self) {
         for body in self.resistance.gear_records() {
             self.record(body);
+        }
+        let trainer = self.trainer.zip(self.resistance.take_flywheel());
+        if let Some((trainer, at_most_kg)) = trainer {
+            self.record(Body::Flywheel(FlywheelRecord {
+                src: trainer.0,
+                meter: self.reference.0,
+                at_most_kg,
+            }));
         }
     }
 
