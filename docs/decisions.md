@@ -668,12 +668,13 @@ Append here: date, author, decision, why.
   - A rewriting, stopping or removal is made for the plan as it then was, with its sessions and
     entries. After any change of those it is refused and has to be proposed anew.
   - A stored plan or plan session with figures that do not hold is told as one that cannot be read.
-  - While a session of a plan is being ridden, or an interrupted ride of one can be carried on, the
+  - While a session of a plan is being ridden, or an interrupted ride of one waits to be saved, the
     plan is not stopped, rewritten or removed, by the rider or by accepting a proposal, which stays
     pending. The rule is the app core's (`ride/spare.rs`), not the store's: the store does not know
     that a ride is on.
   - A ride is judged by what it was started as, so what the ridden session asks for (workout,
-    test, length) is not changed either.
+    test, length) is not changed either; a ride that was interrupted and can only be saved holds
+    its session until it is saved or discarded.
   - The same holds for every other door to that session, of a plan or not: removing or moving it in
     the calendar or in its plan, giving it to another ride, undoing a change that brought it, and a
     coach's change that would be applied without asking. Each change is tried out and taken back to

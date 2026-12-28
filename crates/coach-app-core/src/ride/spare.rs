@@ -16,8 +16,9 @@ use crate::error::{AppError, Result};
 pub(crate) const SESSION_RIDDEN: &str = "That would take away, move or change the session that is \
                                          being ridden: finish or discard the ride first.";
 
-/// The sessions of the calendar that are being ridden: by the ride that is on, or by one
-/// that was interrupted and can be carried on.
+/// The sessions of the calendar that are in hand: that of the ride that is on, and those of
+/// the rides that were interrupted and are neither saved nor discarded yet, whether or not
+/// they can still be carried on.
 pub(crate) fn in_hand(core: &Core) -> Vec<Id<PlannedSession>> {
     let on = lock(&core.ride).as_ref().and_then(|ride| ride.session);
     let waiting = core.states.launch.latest();
@@ -25,7 +26,6 @@ pub(crate) fn in_hand(core: &Core) -> Vec<Id<PlannedSession>> {
     let waiting = waiting
         .unfinished
         .iter()
-        .filter(|ride| ride.cannot_carry_on.is_none())
         .filter_map(|ride| RideContext::of(&RideDir::open(rides.join(&ride.directory)))?.session);
     on.into_iter().chain(waiting).collect()
 }
