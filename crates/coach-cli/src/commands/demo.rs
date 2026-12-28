@@ -19,10 +19,7 @@ pub(crate) fn run(directory: Option<PathBuf>) -> Result<()> {
             .keep(),
     };
     say("riding the example rides...")?;
-    let mut options = Options::new(
-        DataDir::at(&directory),
-        DeviceSource::Simulated { seed: 0 },
-    );
+    let mut options = Options::new(DataDir::at(&directory), DeviceSource::Simulated { seed: 0 });
     // The demo is an app that starts for the first time: it has its starter workouts.
     options.starters = starters_directory(
         std::env::var_os(STARTERS_VARIABLE),

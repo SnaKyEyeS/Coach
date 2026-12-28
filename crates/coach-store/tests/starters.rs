@@ -37,9 +37,7 @@ fn an_empty_library_is_given_them_once() {
     let given = library(&store);
     assert!(given.iter().all(|record| record.source == Source::App));
     for record in &given {
-        store
-            .write(|writer| writer.delete(record.id))
-            .unwrap();
+        store.write(|writer| writer.delete(record.id)).unwrap();
     }
     drop(store);
     let store = Store::open(DataDir::at(root.path())).unwrap();

@@ -153,7 +153,10 @@ async fn without_the_files_the_app_runs_and_they_come_when_the_files_do() {
         let app = installation.start(folder);
         assert_eq!(names(&app), Vec::<String>::new(), "{why}");
         let said = installation.said();
-        assert!(said.contains("no starter workouts: ") && said.contains(why), "{said}");
+        assert!(
+            said.contains("no starter workouts: ") && said.contains(why),
+            "{said}"
+        );
         app.close().await;
 
         let app = installation.start(shipped());
