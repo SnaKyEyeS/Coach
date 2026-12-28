@@ -88,7 +88,16 @@ impl State {
 
     /// The order, if with nothing known of the wheel it may be so fast, and by what is known so much faster.
     fn order(&self, gears: &VirtualGears, arrives: f64, fastest: f64) -> SimulationParameters {
-        let mut gears = gears.clone();
+        self.worked_out(&mut gears.clone(), arrives, fastest)
+    }
+
+    /// The same, and the gears are as they are after it.
+    fn worked_out(
+        &self,
+        gears: &mut VirtualGears,
+        arrives: f64,
+        fastest: f64,
+    ) -> SimulationParameters {
         (gears.asked, gears.rise) = (self.asked, self.rise);
         let had = Had {
             asked: self.asked,
@@ -146,6 +155,26 @@ fn whatever_he_has_and_is_to_have_a_faster_wheel_never_makes_an_order_larger() {
         larger[usize::from(state.under_way.is_some())] += u32::from(more(&unchecked) > 5.0);
     }
     assert!(larger.iter().all(|times| *times > 50), "{larger:?}");
+}
+
+/// What was taken from an order counts as taken: the next one goes on from the road that the trainer was told, and not from
+/// the larger one that it was worked out as. (Review of 2026-12-28.)
+#[test]
+fn the_next_order_goes_on_from_what_was_told() {
+    let gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
+    let mut chance = Chance(2);
+    let mut lowered = 0;
+    for _ in 0..100_000 {
+        let state = State::any(&mut chance);
+        let Span {
+            arrives, fastest, ..
+        } = state.span;
+        let mut after = gears.clone();
+        let told = state.worked_out(&mut after, arrives, fastest);
+        assert_eq!(after.asked, told, "{state:?}");
+        lowered += u32::from(told != state.order(&gears, fastest, fastest));
+    }
+    assert!(lowered > 50, "{lowered}");
 }
 
 /// The speed with which that is compared is the one of a wheel of which nothing is known, and what is known never makes it
