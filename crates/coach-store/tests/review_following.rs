@@ -623,3 +623,58 @@ fn a_removal_is_not_carried_out_over_a_workout_changed_since() {
         );
     }
 }
+
+/// A rewriting deletes the plan's workouts, so one changed since makes it stale. A stop
+/// leaves them, and a workout of the library that is not the plan's is nothing to either.
+#[test]
+fn only_what_deletes_a_plans_workouts_looks_at_them() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let mut file = plan_file("P", &[(1, Friday, "one")]);
+    file.workouts = vec![coach_core::model::PlanWorkout {
+        code: "W".to_owned(),
+        workout: common::workout("Before"),
+    }];
+    let plan = store.write(|w| w.import_plan(Source::User, &file));
+    let plan = plan.unwrap().plan;
+    store.write(|w| w.follow(plan, THIS_WEEK, 1)).unwrap();
+    let propose = |change| store.write(|w| w.propose(Source::Coach, draft(vec![change])));
+    let rewrite = propose(Change::RewritePlan {
+        id: plan,
+        revision: None,
+        plan: file.clone(),
+        follow: None,
+    });
+    let stop = propose(Change::StopPlan {
+        id: plan,
+        revision: None,
+    });
+    let gone = propose(Change::RemovePlan {
+        id: plan,
+        revision: None,
+    });
+    let other = store.write(|w| {
+        let known = w.workouts_of(plan)?.remove(0);
+        let loose = coach_core::model::LibraryWorkout {
+            plan: None,
+            code: None,
+            ..known.data
+        };
+        w.insert(Source::User, loose)
+    });
+    other.unwrap();
+    let accept = |id| store.write(|w| w.rehearse(|w| w.accept(id, "").map(|_| ())));
+    let (rewrite, stop, gone) = (rewrite.unwrap().id, stop.unwrap().id, gone.unwrap().id);
+    for id in [rewrite, stop, gone] {
+        accept(id).unwrap();
+    }
+    let changed = store.write(|w| {
+        let known = w.workouts_of(plan)?.remove(0);
+        w.edit(known.id, |known| known.workout = common::workout("Mine"))
+    });
+    changed.unwrap();
+    for id in [rewrite, gone] {
+        assert!(matches!(accept(id), Err(Error::Stale { .. })));
+    }
+    accept(stop).unwrap();
+}
