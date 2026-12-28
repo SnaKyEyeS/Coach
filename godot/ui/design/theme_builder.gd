@@ -5,7 +5,8 @@ class_name ThemeBuilder
 ## Label variations: Caps, Muted, Small, SmallMuted, Tiny, TinyMuted, Soft,
 ## Lead, Subtitle, Title, H2, H1.
 ## Button variations: (plain Button is the secondary button), Primary, Quiet, OnMap,
-## Nav, NavCurrent, Pill, Segment, SegmentOn, Field, Back.
+## Nav, NavCurrent, PageTitle, PageTitleCurrent, Pill, Segment, SegmentOn, Field,
+## Back.
 ## Panel variations: Card, CardAccent, Well, Bubble, Panel, Modal, Banner, Float.
 
 
@@ -116,6 +117,7 @@ static func _buttons(theme: Theme) -> void:
 	_button(theme, "Nav", {"radius": 6, "hover": wash, "pressed": press}, muted, text, 14)
 	_button(theme, "NavCurrent", {"radius": 6, "normal": Tokens.c("card_head"),
 		"hover": Tokens.c("card_head")}, text, text, 14, "medium")
+	_page_titles(theme)
 	_button(theme, "Pill", {"radius": 22, "edge": Tokens.c("line"), "hover": wash, "pressed": press},
 		Tokens.c("text_soft"), text, 12)
 	theme.set_font_size("font_size", "Pill", Tokens.size("small"))
@@ -143,6 +145,26 @@ static func _buttons(theme: Theme) -> void:
 		"hover": Tokens.c("today")}, text, text, 0)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		(theme.get_stylebox(state, "ChoiceChosen") as StyleBoxFlat).set_border_width_all(2)
+
+
+## The names that stand as a page's title and switch between pages: no box, only
+## a line under the current one.
+static func _page_titles(theme: Theme) -> void:
+	for is_current: bool in [true, false]:
+		var type := "PageTitleCurrent" if is_current else "PageTitle"
+		var ink := Tokens.c("text" if is_current else "muted")
+		_button(theme, type, {"radius": 4}, ink, Tokens.c("text"), 0, "medium")
+		theme.set_font_size("font_size", type, Tokens.size("h2"))
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var line := box(Color.TRANSPARENT, Color.TRANSPARENT, 0)
+			line.draw_center = false
+			if is_current:
+				line.border_color = Tokens.c("accent")
+				line.border_width_bottom = 2
+			# Nothing above: the words stand where a title's do.
+			pad(line, 0, 0)
+			line.content_margin_bottom = 4
+			theme.set_stylebox(state, type, line)
 
 
 static func _panels(theme: Theme) -> void:

@@ -78,8 +78,10 @@ question is asked.
    from their content. It is rebuilt whenever one of them changes, so it keeps no
    state a rebuild may not lose. Give controls that may hold focus a `focus_key`
    meta and scrolls a `scroll_key` meta so that both survive.
-3. Register it in `Shell.SCREENS` (and in `TopBar` if it has a tab; in
-   `Shell.FULL` if it has no bars).
+3. Register it in `Shell.SCREENS` (and in `TopBar.PAGES` if it has an entry
+   in the top bar; in `Shell.FULL` if it has no bars). A page under "Settings"
+   instead extends `SettingsPage`, hands its content to `page`, and gets one
+   line in `SettingsPage.PAGES`: `TitleSwitch` then names it with the others.
 4. Handle: nothing there yet (connecting), the connection lost, empty content, a
    null where the core may leave a value out (`Format.text`, not `str()`).
 5. Add its shots to `ui/dev/capture.gd` and a test to `ui/tests/`.

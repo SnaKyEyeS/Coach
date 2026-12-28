@@ -1,0 +1,19 @@
+{
+  "format": "coach-workout",
+  "version": 1,
+  "name": "Threshold 2 × 15",
+  "description": "Two quarter hours just under threshold.",
+  "tags": ["threshold"],
+  "steps": [
+    {"duration_s": 600, "target": {"type": "ramp", "from": 50, "to": 75, "unit": "percent_ftp"}, "cue": "Warm-up"},
+    {"repeat": 2, "steps": [
+      {"duration_s": 60, "target": {"type": "steady", "value": 100, "unit": "percent_ftp"}, "cue": "Opener"},
+      {"duration_s": 120, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
+    ]},
+    {"repeat": 2, "steps": [
+      {"duration_s": 900, "target": {"type": "steady", "value": 98, "unit": "percent_ftp"}, "cue": "Threshold"},
+      {"duration_s": 420, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
+    ]},
+    {"duration_s": 300, "target": {"type": "range", "low": 50, "high": 55, "unit": "percent_ftp"}, "cue": "Cool-down"}
+  ]
+}

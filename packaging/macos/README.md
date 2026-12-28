@@ -37,6 +37,7 @@ add it.
 | `MacOS/coach-host` | the background program |
 | `Resources/Coach.pck` | the interface with the worlds, from `godot/` without its tests |
 | `Resources/worlds/` | the descriptions and roads of the worlds, for the background program |
+| `Resources/workouts/` | the starter workouts, which the library is given once |
 | `Info.plist` | says why Coach needs Bluetooth: without that macOS ends a program that asks |
 
 ## What is different on macOS

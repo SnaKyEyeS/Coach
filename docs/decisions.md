@@ -610,6 +610,29 @@ Append here: date, author, decision, why.
     Holding the one order to the other needs no such cases.
   - It can only take slope from an order. It holds order by order, from the speed that the wheel is taken to have up to 25 m/s; a later order of the ride can still be larger. Where nothing is known of the weight, on a wheel of 62 kg
     and with real gears, nothing changes.
+- 28.12, owner: the top bar's Rider, Devices and Settings are one entry, "Settings"; its page
+  switches between the three by its title, the names side by side, Settings first. More may
+  stand there later. Engineering, the same day: the three share one column, the window's
+  width, so the names keep their place (the devices' card, until then at most 1090 wide, is
+  as wide as the others, and its heading is above it); which was open is not remembered, the
+  entry always opens Settings.
+- 28.12, owner: a few starter workouts come with the app, so that a fresh install has
+  something to ride. Engineering, the same day:
+  - Six files in the workout format (`examples/workouts/`), targets in per cent of FTP, read
+    at run time from the folder the launcher names or the installed one, as the worlds are.
+    Both packages carry them.
+  - They are put into the library once for each data directory, whether it is empty or
+    not, except those whose name a workout there already has (owner, the same day; at first
+    only an empty library was to get them). From then on they are ordinary workouts and a
+    deleted one does not come back. That it happened is
+    a row of the database's `setting` table that is no setting and on no screen: it lives and
+    is backed up with the library it speaks of, and needs no migration.
+  - With no folder, or one file that cannot be read, none is put in and nothing is marked:
+    they come at a later start.
+  - They are listed under "Starter workouts": those of no plan that the app itself made.
+    The core now says each workout's heading. The demo gets its starters when the app first
+    starts on the example data, after the plan: four of the six have the name of one of the
+    plan's workouts, so two are added.
 - 28.12, owner: **the app remembers for each trainer what it has learned of its flywheel**, so that the
   next ride on it begins with it. Nothing is asked of the rider, and no table of models is kept.
 - 28.12, engineering, simulated only, reviewed independently the same day under the load rule, to land with conditions

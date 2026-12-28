@@ -1,0 +1,20 @@
+{
+  "format": "coach-workout",
+  "version": 1,
+  "name": "VO2 max 5 × 3",
+  "description": "Five times three minutes well above threshold.",
+  "tags": ["vo2 max"],
+  "steps": [
+    {"duration_s": 600, "target": {"type": "ramp", "from": 50, "to": 75, "unit": "percent_ftp"}, "cue": "Warm-up"},
+    {"repeat": 2, "steps": [
+      {"duration_s": 60, "target": {"type": "steady", "value": 105, "unit": "percent_ftp"}, "cue": "Opener"},
+      {"duration_s": 120, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
+    ]},
+    {"duration_s": 180, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"},
+    {"repeat": 5, "steps": [
+      {"duration_s": 180, "target": {"type": "steady", "value": 115, "unit": "percent_ftp"}, "cue": "Hard"},
+      {"duration_s": 180, "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}, "cue": "Easy"}
+    ]},
+    {"duration_s": 360, "target": {"type": "range", "low": 50, "high": 55, "unit": "percent_ftp"}, "cue": "Cool-down"}
+  ]
+}

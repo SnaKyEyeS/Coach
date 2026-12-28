@@ -27,6 +27,9 @@ pub struct Reader<'a> {
     is_writing: bool,
 }
 
+/// The row of the table `setting` that says the starter workouts have been dealt with.
+pub(crate) const STARTERS_MARK: &str = "app.starter_workouts";
+
 /// A setting with the value it has.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingState {
@@ -366,6 +369,20 @@ impl<'a> Reader<'a> {
         )?;
         waiting.sort_by_key(|state| state.data.pending.as_ref().map(|pending| pending.since));
         Ok(waiting)
+    }
+
+    /// Whether the library has had its turn for the workouts that come with the app; see
+    /// [`Writer::settle_starters`](crate::Writer::settle_starters).
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn are_starters_settled(&self) -> Result<bool, Error> {
+        let mark = self
+            .connection
+            .prepare_cached("SELECT 1 FROM setting WHERE key = ?1")?
+            .query_row([STARTERS_MARK], |_| Ok(()))
+            .optional()?;
+        Ok(mark.is_some())
     }
 
     /// The value of a setting.

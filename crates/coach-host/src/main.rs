@@ -19,7 +19,9 @@ use coach_app_core::{DataDir, DeviceSource, Options};
 use coach_host::BUILD;
 use coach_host::coach;
 use coach_host::host::{GRACE, Host, HostError, HostOptions};
-use coach_host::place::{HostAddress, RuntimeDir, plain, worlds_directory};
+use coach_host::place::{
+    HostAddress, RuntimeDir, STARTERS_VARIABLE, plain, starters_directory, worlds_directory,
+};
 use coach_host::protocol::Farewell;
 use coach_host::service::StartService;
 use coach_host::start::{ALREADY_RUNNING, Starter, ensure, find};
@@ -159,6 +161,14 @@ async fn run(settled: Settled) -> Result<Farewell, Error> {
         DeviceSource::Bluetooth
     };
     let mut app = Options::new(settled.data.clone(), devices);
+    // A host that was started by another has inherited the variable, if it was set.
+    app.starters = starters_directory(
+        std::env::var_os(STARTERS_VARIABLE),
+        std::env::current_exe().ok().as_deref(),
+    )
+    // A host in the background stands at the root.
+    .map(std::path::absolute)
+    .transpose()?;
     if let Some((worlds, from)) = settled.worlds {
         app.worlds = Some(worlds);
         app.worlds_from = from;

@@ -726,7 +726,9 @@ async fn a_road_that_cannot_be_raced_says_why() {
     assert!(lively.bots.iter().all(|bot| bot.attacks.is_empty()));
     // However often it is looked at, the log has the cause once for the road, and once for its
     // preview.
-    let lines = logged.lock().unwrap().clone();
+    let mut lines = logged.lock().unwrap().clone();
+    // This app was started without any.
+    lines.retain(|line| !line.starts_with("no starter workouts"));
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert!(lines.iter().all(|line| line.contains("os error 2")));
     // By hand nothing is changed: it would keep attacks that nobody sees, or none at all.
