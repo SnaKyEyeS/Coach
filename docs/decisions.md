@@ -529,3 +529,20 @@ Append here: date, author, decision, why.
   - Gone, as nothing used them: `godot/world/CORE-CHANGES.md` (git has the history),
     `godot/world/results/` (three old measurements), `godot/world/tools/bench.py` (it waited
     for a spike's processes; `bench_all` measures every world).
+- 27.12, engineering (the spikes go):
+  - `spikes/` is removed: the first trial of the chat (`coach-chat`), the comparison of
+    interface frameworks that led to Godot (`framework-3d`) and the first Godot interface
+    (`front-godot`). Their answers are in this log, nothing used them any more, and git keeps
+    them. The worlds, the fourth, had moved to `godot/world/` the same day.
+  - The rule from now on: a spike is a stand-alone project in `spikes/` and is removed once
+    its answer is recorded.
+- 27.12, engineering (the development shell's libraries):
+  - On Linux the shell now holds one library, D-Bus, for Bluetooth: `libdbus-sys` finds it
+    at build time and the programs carry its path, so the shell sets no `LD_LIBRARY_PATH`
+    any more.
+  - Gone: Wayland, the Vulkan loader, xkbcommon, libxcb, libX11, fontconfig, FreeType and
+    libglvnd (no crate links or opens them; the Godot of the lock carries the paths of its
+    own), and OpenSSL (no crate uses it: TLS is rustls). The packages name their own.
+  - Seen: the engine draws with no library path under Wayland and X11, with Vulkan and with
+    OpenGL. With OpenGL under Wayland, which the app does not use by itself, Mesa then
+    prints warnings about the second graphics card and draws all the same.
