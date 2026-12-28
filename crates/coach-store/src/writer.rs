@@ -277,8 +277,12 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    /// Carries `attempt` out and undoes it again: tells whether it would work.
-    pub(crate) fn rehearse<R>(
+    /// Carries `attempt` out and undoes it again: tells whether it would work, or what
+    /// would be of it.
+    ///
+    /// # Errors
+    /// Those of `attempt`, and of the database.
+    pub fn rehearse<R>(
         &mut self,
         attempt: impl FnOnce(&mut Self) -> Result<R, Error>,
     ) -> Result<R, Error> {

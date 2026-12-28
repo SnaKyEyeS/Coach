@@ -11,16 +11,16 @@ mod lead_car;
 mod offers;
 mod race;
 mod road;
+mod spare;
 mod trainer;
 mod workout;
 
-use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::gears::ShiftMode;
-use coach_core::model::{Id, Plan, PlannedSession, Ride};
+use coach_core::model::{Id, PlannedSession, Ride};
 use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_devices::control::Load;
@@ -29,9 +29,10 @@ use coach_session::{
     Beginning, Missing, PauseCause, Refusal, ResumeError, Resumption, RideCommand, RideSnapshot,
     RideState, Session, Setup, StartError,
 };
-use coach_store::Reader;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{OwnedMutexGuard, mpsc, oneshot, watch};
+
+pub(crate) use spare::{in_hand, would_touch, write_sparing};
 
 use crate::app::{App, Core, lock};
 use crate::context::RideContext;
@@ -731,30 +732,6 @@ pub enum RideAction {
     Save,
     /// End the ride and delete it.
     Discard,
-}
-
-/// Why a plan cannot be stopped, rewritten or removed now.
-pub(crate) const PLAN_RIDDEN: &str =
-    "A session of this plan is being ridden: finish or discard the ride first.";
-
-/// The plans of which a session is being ridden: by the ride that is on, or by one that was
-/// interrupted and can be carried on. Its session would leave the calendar with the plan,
-/// and the ride would have nothing to be noted on. This is the app's to keep, not the
-/// store's: the store does not know that a ride is on.
-pub(crate) fn plans_ridden(core: &Core, reader: &Reader<'_>) -> Result<BTreeSet<Id<Plan>>> {
-    let on = lock(&core.ride).as_ref().and_then(|ride| ride.session);
-    let waiting = core.states.launch.latest();
-    let rides = core.store.data_dir().rides();
-    let waiting = waiting
-        .unfinished
-        .iter()
-        .filter(|ride| ride.cannot_carry_on.is_none())
-        .filter_map(|ride| RideContext::of(&RideDir::open(rides.join(&ride.directory)))?.session);
-    let mut plans = BTreeSet::new();
-    for session in on.into_iter().chain(waiting) {
-        plans.extend(reader.find(session)?.and_then(|session| session.data.plan));
-    }
-    Ok(plans)
 }
 
 /// The ride that occupies the devices.

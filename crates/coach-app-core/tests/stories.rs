@@ -699,7 +699,8 @@ async fn a_test_that_is_planned_is_ridden_by_the_protocol_he_chooses() {
     app.close().await;
 }
 
-const RIDDEN: &str = "A session of this plan is being ridden: finish or discard the ride first.";
+const RIDDEN: &str = "That would take away or move the session that is being ridden: finish or \
+                      discard the ride first.";
 
 fn one_change(change: Change) -> Draft {
     Draft {

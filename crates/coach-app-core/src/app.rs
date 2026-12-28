@@ -308,7 +308,12 @@ impl Core {
             self.show(&states.gearing, gearing::load);
         }
         if is_any(&[Proposals, Profile, Calendar, Library]) {
-            self.show(&states.proposals, |reader| proposals::load(self, reader));
+            match proposals::held_back(self) {
+                Ok(held) => self.show(&states.proposals, |reader| {
+                    proposals::load(self, reader, &held)
+                }),
+                Err(error) => self.notice(error.to_string()),
+            }
         }
         if is_any(&[Library, Courses, Profile, Calendar]) {
             self.show(&states.library, |reader| library::load(self, reader));

@@ -22,6 +22,7 @@ use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
 use crate::review::JUDGED_WITHOUT_FTP;
 use crate::ride::race_text;
+use crate::ride::write_sparing;
 use crate::view::format::{day, day_of_year, distance, heart_rate, power, whole};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::{Span, Stored};
@@ -833,7 +834,7 @@ impl App {
     /// Puts a session on another day.
     pub fn move_session(&self, id: Id<PlannedSession>, to: Date) -> Reply<()> {
         self.submit(move |core| {
-            core.store.write(|writer| writer.move_session(id, to))?;
+            write_sparing(core, |writer| writer.move_session(id, to))?;
             Ok(())
         })
     }
@@ -863,12 +864,12 @@ impl App {
 
     /// Takes a session out of the calendar.
     pub fn delete_session(&self, id: Id<PlannedSession>) -> Reply<()> {
-        self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+        self.submit(move |core| write_sparing(core, |writer| writer.delete(id)))
     }
 
     /// Says that a ride fulfilled a session: for one that was ridden without it, or
     /// taken in from another recorder.
     pub fn fulfil_session(&self, id: Id<PlannedSession>, ride: Id<Ride>) -> Reply<()> {
-        self.submit(move |core| Ok(core.store.write(|writer| fulfil(writer, id, ride))?))
+        self.submit(move |core| write_sparing(core, |writer| fulfil(writer, id, ride)))
     }
 }

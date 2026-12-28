@@ -26,6 +26,7 @@ use crate::plan::{
 };
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
+use crate::ride::write_sparing;
 use crate::view::format::{day, days as days_text, length, whole};
 use crate::wire::Span;
 
@@ -724,23 +725,19 @@ impl App {
     /// Puts a session of a plan on another week or day. One that was ridden stays.
     pub fn move_plan_session(&self, id: Id<PlanSession>, week: u16, day: PlanDay) -> Reply<()> {
         self.submit(move |core| {
-            core.store.write(|writer| {
+            write_sparing(core, |writer| {
                 edit_session(writer, id, |session| PlanSession {
                     week,
                     day,
                     ..session
                 })
-            })?;
-            Ok(())
+            })
         })
     }
 
     /// Takes a session out of a plan, and off the calendar what of it was not ridden.
     pub fn remove_plan_session(&self, id: Id<PlanSession>) -> Reply<()> {
-        self.submit(move |core| {
-            core.store.write(|writer| writer.remove_plan_session(id))?;
-            Ok(())
-        })
+        self.submit(move |core| write_sparing(core, |writer| writer.remove_plan_session(id)))
     }
 
     /// Puts a workout of the library in the place of a session's.
