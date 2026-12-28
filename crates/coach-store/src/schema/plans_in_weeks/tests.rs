@@ -1,7 +1,7 @@
 //! A database of version 9 with everything that version 10 has to think about, and what
 //! it is afterwards. It is now 2026-12-24, a Thursday.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -221,7 +221,9 @@ fn every_entry_of_the_calendar_is_where_it_was_and_the_plans_have_their_sessions
         let (history_after, data_after) = after[&row].clone();
         assert_eq!(history_after, history, "{data}");
         if data.get("plan").is_some() {
-            data["slot"] = json!(row);
+            // The entry keeps its identifier and names one that nothing else has.
+            data["slot"] = data_after["slot"].clone();
+            assert!(data["slot"].is_string(), "{data_after}");
         }
         assert_eq!(data_after, data);
     }
@@ -280,7 +282,8 @@ fn every_entry_of_the_calendar_is_where_it_was_and_the_plans_have_their_sessions
             ("later", 6, PlanDay::Tuesday),
         ]
     );
-    let slot = store.read(|r| r.get(id::<PlanSession>("moved"))).unwrap();
+    let moved = slot_of(&store, "moved");
+    let slot = store.read(|r| r.get(moved)).unwrap();
     assert_eq!(slot.source, coach_core::model::Source::Coach);
     assert_eq!(store.read(|r| r.all::<PlanSession>()).unwrap().len(), 8);
     store.read(|r| r.all::<Plan>()).unwrap();
@@ -346,61 +349,40 @@ fn the_proposals_are_read_and_the_waiting_one_can_be_accepted() {
         .read(|r| r.get(id::<PlannedSession>("later")))
         .unwrap();
     assert_eq!(entry.data.date, date(2027, 1, 11));
-    assert_eq!(entry.data.slot, Some(id("later")));
+    assert_eq!(entry.data.slot, Some(slot_of(&store, "later")));
 }
 
 fn plan_of(store: &Store, name: &str) -> Plan {
     plan(store, name).data
 }
 
-/// A session of a plan made by the migration has the identifier of its entry: a change of
-/// both at once must not take the one for the other.
+/// The session of a plan that the entry of this name stands for.
+fn slot_of(store: &Store, name: &str) -> Id<PlanSession> {
+    let entry = store.read(|r| r.get(id::<PlannedSession>(name))).unwrap();
+    entry.data.slot.unwrap()
+}
+
+/// The entry keeps its identifier, which the mirror and the proposals know; the session of
+/// the plan has one of its own, the same from every run of the migration.
 #[test]
-fn a_session_of_a_plan_and_its_entry_share_an_identifier_and_nothing_else() {
+fn no_session_of_a_plan_has_the_identifier_of_an_entry() {
     let root = tempfile::tempdir().unwrap();
     write_version_9(root.path());
     let (store, _) = open(root.path());
-    let slot: Id<PlanSession> = id("later");
-    let mut session = store.read(|r| r.get(slot)).unwrap().data;
-    session.title = "Changed".to_owned();
-    let changes = vec![
-        Change::MoveSession {
-            id: id("later"),
-            revision: None,
-            to: date(2027, 1, 13),
-        },
-        Change::ChangePlanSession {
-            id: slot,
-            revision: None,
-            session,
-        },
-    ];
-    let draft = coach_core::model::Draft {
-        changes,
-        reason: "r".to_owned(),
-        evidence: Vec::new(),
-        about: None,
-        expires_at: None,
-    };
-    let made = store
-        .write(|w| {
-            let proposal = w.propose(coach_core::model::Source::Coach, draft)?;
-            w.accept(proposal.id, "")
-        })
-        .unwrap();
-    let entry = || {
-        store
-            .read(|r| r.get(id::<PlannedSession>("later")))
-            .unwrap()
-    };
-    assert_eq!(
-        (entry().data.title, entry().data.date),
-        ("Changed".to_owned(), date(2027, 1, 13))
-    );
-    store.write(|w| w.undo(made.id)).unwrap();
-    assert_eq!(
-        (entry().data.title, entry().data.date),
-        ("later".to_owned(), date(2027, 1, 12))
-    );
-    assert_eq!(store.read(|r| r.get(slot)).unwrap().data.title, "later");
+    let entries = rows(root.path(), "planned_session");
+    let slots = rows(root.path(), "plan_session");
+    assert_eq!(slots.len(), 8);
+    for slot in slots.keys() {
+        assert!(!entries.contains_key(slot), "{slot}");
+    }
+    let named: BTreeSet<String> = entries
+        .values()
+        .filter_map(|(_, data)| data["slot"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(named, slots.keys().cloned().collect());
+
+    let again = tempfile::tempdir().unwrap();
+    write_version_9(again.path());
+    let (other, _) = open(again.path());
+    assert_eq!(slot_of(&other, "later"), slot_of(&store, "later"));
 }

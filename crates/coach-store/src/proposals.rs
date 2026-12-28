@@ -185,8 +185,7 @@ impl Writer<'_> {
         let mut decision = decision
             .ok_or_else(|| cannot("it was carried out before the app kept what that takes"))?;
         let calendar = self.calendar_before(&decision.reversal)?;
-        // What was changed several times is only compared with how it was left. By kind
-        // and identifier, as above.
+        // What was changed several times is only compared with how it was left.
         let mut seen = BTreeSet::new();
         // What is as it was before under another revision, with the one it had.
         let mut restored: Restored = BTreeMap::new();
@@ -514,8 +513,7 @@ impl Writer<'_> {
 
     /// Makes the changes of a draft, in order, and returns what they created.
     fn carry_out(&mut self, source: Source, draft: &Draft) -> Result<Vec<EntityLink>, Error> {
-        // All before any: a draft may change the same thing twice. By kind and identifier:
-        // a session of a plan and its entry of the calendar may have the same.
+        // All before any: a draft may change the same thing twice.
         let mut current = BTreeMap::new();
         for change in &mut draft.changes.clone() {
             if let Some((link, seen)) = change.target_mut() {

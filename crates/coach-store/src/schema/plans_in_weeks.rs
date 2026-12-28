@@ -7,9 +7,9 @@
 //!
 //! - A plan's week 1 is the Monday of its earliest session or phase (of its goal if it has
 //!   neither), and it has as many weeks as reach its last session, phase or goal.
-//! - Every entry of the calendar that is of a plan becomes a session of the plan under the
-//!   same identifier, at the week and day it was first planned for. The entry stays where
-//!   it is and names it.
+//! - Every entry of the calendar that is of a plan becomes a session of the plan, at the week
+//!   and day it was first planned for, with an identifier of its own. The entry stays where
+//!   it is, under the identifier it had, and names it.
 //! - A plan with a session still to do from today on is followed from week 1, put aside or
 //!   not, so that nothing moves on the calendar. The others are not followed.
 //! - A proposal that adds or changes a plan is put into the new shape. One that was
@@ -17,8 +17,9 @@
 
 use std::collections::BTreeMap;
 
+use coach_core::model::{Id, PlanSession};
 use jiff::civil::Date;
-use jiff::{Span, ToSpan as _};
+use jiff::{Span, Timestamp, ToSpan as _};
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
@@ -189,6 +190,13 @@ pub(super) fn run(connection: &Connection, today: Date, now_ms: i64) -> Result<(
     proposals(connection, today, &layouts)
 }
 
+/// The identifier of the session of a plan that an entry of the calendar stands for: one
+/// of its own, the same whenever the migration is run on the same data.
+fn slot_of(entry: &str, created_ms: i64) -> Id<PlanSession> {
+    let created = Timestamp::from_millisecond(created_ms).unwrap_or(Timestamp::UNIX_EPOCH);
+    Id::derived(created, &format!("the session of the plan of {entry}"))
+}
+
 /// Makes the session of the plan that an entry of the calendar stands for, and has the
 /// entry name it.
 fn split(
@@ -210,11 +218,12 @@ fn split(
             session.insert(field.to_owned(), value.clone());
         }
     }
+    let slot = slot_of(&row.id, row.created_ms).to_string();
     connection.execute(
         "INSERT INTO plan_session (id, source, revision, created_ms, updated_ms, data)
          VALUES (?1, ?2, 1, ?3, ?4, ?5)",
         (
-            &row.id,
+            &slot,
             &row.source,
             row.created_ms,
             now_ms,
@@ -222,7 +231,7 @@ fn split(
         ),
     )?;
     let mut data = row.data;
-    data["slot"] = json!(row.id);
+    data["slot"] = json!(slot);
     write(connection, "planned_session", &row.id, &data)
 }
 
@@ -238,9 +247,12 @@ fn proposals(
     today: Date,
     layouts: &BTreeMap<String, Layout>,
 ) -> Result<(), Error> {
+    // By the entry of the calendar: the plan it is of and the session it names.
     let mut slots = BTreeMap::new();
-    for row in rows(connection, "plan_session")? {
-        slots.insert(row.id, row.data.get("plan").cloned().unwrap_or_default());
+    for row in rows(connection, "planned_session")? {
+        if let (Some(plan), Some(slot)) = (row.data.get("plan"), row.data.get("slot")) {
+            slots.insert(row.id, (plan.clone(), slot.clone()));
+        }
     }
     for row in rows(connection, "proposal")? {
         let mut data = row.data;
@@ -285,7 +297,7 @@ fn proposals(
     Ok(())
 }
 
-fn give_slot(step: &mut Value, slots: &BTreeMap<String, Value>) {
+fn give_slot(step: &mut Value, slots: &BTreeMap<String, (Value, Value)>) {
     let Some(thing) = step.get_mut("thing") else {
         return;
     };
@@ -296,10 +308,10 @@ fn give_slot(step: &mut Value, slots: &BTreeMap<String, Value>) {
         return;
     };
     if let Some(former) = thing.pointer_mut("/before/data")
-        && slots.get(&id).is_some()
-        && slots.get(&id) == former.get("plan")
+        && let Some((plan, slot)) = slots.get(&id)
+        && former.get("plan") == Some(plan)
     {
-        former["slot"] = json!(id);
+        former["slot"] = slot.clone();
     }
 }
 
