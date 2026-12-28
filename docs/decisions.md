@@ -824,3 +824,10 @@ Append here: date, author, decision, why.
     page, so that nothing moves from page to page.
   - The home page and the page before a ride grow no taller than 1000, so that their
     pictures keep their shape in a high window.
+
+- 2026-12-28, owner and agent: the workout editor is a dialog, not a page (the owner).
+  - It opens over the page it was asked from and closes to it, with that page as it was.
+  - Its size is fixed, 1200 by 640 design pixels; in a smaller window it takes all the room.
+    The device bar stays in sight, and a notice above the page stays clear of the box.
+  - Cancel, Save, the cross, Escape and a click beside it: the ways that drop changes ask
+    first. It names no page width, and the ride alone fills the window now.

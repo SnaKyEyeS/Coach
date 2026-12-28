@@ -58,7 +58,7 @@ that has a type is typed (an untyped `var x := ...` is a parse error).
 - A page's content stands in one centred column (`components/page_column.gd`): a screen
   names how wide it gets with `page_width()`, one of `Tokens.PAGE` (`narrow` 720, one
   card; `regular` 900, a list; `wide` 1280, pages of columns; `broad` 1684, with a panel
-  beside them) or `"fill"` (the ride, the editor). `Screen` puts the column in, inside the
+  beside them) or `"fill"` (the ride). `Screen` puts the column in, inside the
   page's scroll, and it centres in the room its parent gives it. No screen sets a widest
   width of its own. `page_height()` keeps a page of pictures from growing tall
   (`Tokens.PAGE_TALL`). The contents of the two bars, and what is said above and below a
@@ -115,6 +115,14 @@ question is asked.
 6. Add its shots to `ui/dev/capture.gd` and a test to `ui/tests/`.
 
 ## The workout editor
+
+The editor is a dialog over the page it was opened from, not a page: `Shell.open_editor`
+(a command that makes a draft) and `Shell.show_editor` (the draft there is) put
+`editor_dialog.gd` up, a `Popover` of its own that is 1200 by 640 design pixels in the
+middle, or all the room above the device bar in a smaller window. Questions and menus of
+the app go on top of it. Cancel, the cross, Escape, a click beside it and leaving for
+another page are one way out, which asks when there are changes. A ride takes the screen
+and leaves the draft waiting.
 
 `ui/screens/workout_editor/` draws the core's `workout_editor` area and sends what the
 hand did; it works out no figure. It is updated in place, not rebuilt, so that an edge
