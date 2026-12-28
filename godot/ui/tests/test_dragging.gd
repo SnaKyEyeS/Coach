@@ -257,7 +257,7 @@ func _check_the_line_is_clear(stage: Stage, when: String) -> void:
 	if undo == null:
 		return
 	var line: Node = undo
-	while not line is UndoLine:
+	while not (line is UndoLine or line is MessageLine):
 		line = line.get_parent()
 	var rect := (line as Control).get_global_rect()
 	check(Rect2(Vector2.ZERO, Vector2(WINDOW)).encloses(rect), "the line is in the window %s: %s" % [when, rect])

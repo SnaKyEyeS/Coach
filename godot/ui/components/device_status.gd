@@ -1,7 +1,9 @@
 class_name DeviceStatus
 extends PanelContainer
 ## The bar at the foot of every page: each device by its role with a dot that is
-## full while it is connected, and where the sync stands.
+## full while it is connected, and where the sync stands. Between the two is the
+## room of the passing messages (`message`), which takes no room of its own: the
+## bar is as tall, and the page above it as large, with a message as without.
 
 class Dot extends Control:
 	var colour: Color
@@ -29,26 +31,74 @@ static func dot_of(connection: Variant, size_px := 8.0) -> Dot:
 	return Dot.new(Tokens.c("muted"), true, size_px)
 
 
-## Without the core (`is_live` false) no device is shown as connected.
-func _init(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := true) -> void:
+## The least a message is given; where the devices leave less, it lies over their
+## end while it lasts.
+const MESSAGE_MIN := 240.0
+const GAP := 22
+
+var message := MessageLine.new()
+var _content := MarginContainer.new()
+var _room := Control.new()
+var _row: HFlowContainer
+var _sync: Label
+
+
+func _init() -> void:
+	name = "DeviceStatus"
 	theme_type_variation = "Bare"
-	var row := UI.flow(22)
+	_content.add_theme_constant_override("margin_left", 24)
+	_content.add_theme_constant_override("margin_right", 24)
+	_content.add_theme_constant_override("margin_top", 6)
+	_content.add_theme_constant_override("margin_bottom", 6)
+	_content.custom_minimum_size.y = Tokens.STATUS_BAR - 1
+	add_child(UI.vbox(0, [UI.rule(), _content]))
+	_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_room.add_child(message)
+	add_child(_room)
+	resized.connect(_place_later)
+	message.visibility_changed.connect(_place_later)
+	message.minimum_size_changed.connect(_place_later)
+
+
+## Without the core (`is_live` false) no device is shown as connected.
+func show_state(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := true) -> void:
+	UI.clear(_content)
+	_row = UI.flow(GAP)
 	# Nothing is said of the devices before the core has.
 	var bar: Array[CoreTypes.StatusItem] = []
 	if devices != null:
 		bar = devices.bar
 	for entry in bar:
-		row.add_child(UI.hbox(8, [dot_of(entry.connection if is_live else null),
+		_row.add_child(UI.hbox(8, [dot_of(entry.connection if is_live else null),
 			UI.label(entry.text, "SmallMuted")]))
-	UI.expand(row)
+	UI.expand(_row)
 	var words := Format.text(sync_state, "state_text") if is_live else ""
-	var sync := UI.label("intervals.icu · " + words if words else "", "SmallMuted")
-	sync.tooltip_text = Format.text(sync_state, "problem_text")
-	sync.mouse_filter = Control.MOUSE_FILTER_PASS
-	if sync.tooltip_text:
-		sync.add_theme_color_override("font_color", Tokens.c("warning"))
-	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sync.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var margin := UI.margin(UI.hbox(22, [row, sync]), 24, 6)
-	margin.custom_minimum_size.y = Tokens.STATUS_BAR - 1
-	add_child(UI.vbox(0, [UI.rule(), margin]))
+	_sync = UI.label("intervals.icu · " + words if words else "", "SmallMuted")
+	_sync.tooltip_text = Format.text(sync_state, "problem_text")
+	_sync.mouse_filter = Control.MOUSE_FILTER_PASS
+	if _sync.tooltip_text:
+		_sync.add_theme_color_override("font_color", Tokens.c("warning"))
+	_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sync.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_content.add_child(UI.hbox(GAP, [_row, _sync]))
+	_row.sort_children.connect(_place_later)
+	_place_later()
+
+
+func _place_later() -> void:
+	_place.call_deferred()
+
+
+## From the last device to the sync's words.
+func _place() -> void:
+	if not message.visible or not is_instance_valid(_row) or not is_inside_tree():
+		return
+	var origin := _room.get_global_rect().position
+	var left := 24.0
+	for child: Control in _row.get_children():
+		if not child.is_queued_for_deletion():
+			left = maxf(left, child.get_global_rect().end.x - origin.x + GAP)
+	var right := _sync.get_global_rect().position.x - origin.x - GAP
+	left = maxf(24.0, minf(left, right - MESSAGE_MIN))
+	message.position = Vector2(left, 1.0)
+	message.size = Vector2(maxf(0.0, right - left), _room.size.y - 1.0)

@@ -1,8 +1,9 @@
 class_name UndoLine
 extends HBoxContainer
-## The one place where what a move did is said, with the way to take it back:
-## empty until there is something to say. It holds its height, so that nothing
-## moves when the line comes or goes, and it lies over nothing.
+## Where a plan's week says what a move did, with the way to take it back: empty
+## until there is something to say. It holds its height, so that nothing moves
+## when the line comes or goes, and it lies over nothing. Other screens have it
+## said in the bar at the foot (`Shell`).
 
 const HEIGHT := 26.0
 

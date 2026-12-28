@@ -66,13 +66,15 @@ var _slot: WorldSlot
 var _args := {}
 var _back := ColorRect.new()
 var _top := VBoxContainer.new()
+## The bar at the foot, where passing messages are said.
+var status := DeviceStatus.new()
+## What must be read whole, and everything where there is no bar at the foot.
+## It lies over the page: no message moves anything.
 var notices := NoticeStrip.new()
-var _banner := VBoxContainer.new()
+var _over := Control.new()
 var _body := MarginContainer.new()
-## What is being got ready behind the screens, in a line above the device bar.
-var _preparing := Label.new()
-var _preparing_box := MarginContainer.new()
-var _foot := VBoxContainer.new()
+## What is being got ready behind the screens.
+var _preparing := ""
 var _layers := Control.new()
 var _failure := ""
 ## The core's process ended while a ride was on, and whether that is still to say.
@@ -92,16 +94,17 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_back)
-	_preparing.theme_type_variation = "SmallMuted"
-	_preparing.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_preparing_box.add_theme_constant_override("margin_left", 24)
-	_preparing_box.add_theme_constant_override("margin_bottom", 6)
-	_preparing_box.add_child(_preparing)
-	_preparing_box.visible = false
-	var column := UI.vbox(0, [_top, notices, _banner, _body, _preparing_box, _foot])
+	var column := UI.vbox(0, [_top, _body, status])
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(column)
+	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_over.add_child(notices)
+	add_child(_over)
+	_body.item_rect_changed.connect(_place_notices)
+	notices.minimum_size_changed.connect(_place_notices)
+	resized.connect(_place_notices)
 	_layers.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layers.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_layers)
@@ -110,14 +113,16 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 func _ready() -> void:
 	core.changed.connect(_on_changed)
 	core.connection_changed.connect(_on_connection)
-	core.trouble_changed.connect(_refresh_banner)
+	core.trouble_changed.connect(_refresh_notices)
 	core.failed.connect(_on_failure)
 	core.sent.connect(forget_move)
+	moved_changed.connect(_refresh_notices)
 	_moved_timer.wait_time = MOVE_SAID_S
 	_moved_timer.one_shot = true
 	_moved_timer.timeout.connect(forget_move)
 	add_child(_moved_timer)
 	notices.dismissed.connect(_dismiss)
+	status.message.dismissed.connect(_dismiss)
 	DisplayServer.set_system_theme_change_callback(_apply_theme)
 	resized.connect(_on_resized)
 	get_viewport().gui_focus_changed.connect(KeptFocus.took_keyboard)
@@ -259,29 +264,21 @@ func refresh_chrome() -> void:
 		return
 	var full := _is_full()
 	UI.clear(_top)
-	UI.clear(_foot)
 	_top_bar = null
-	_preparing_box.visible = not _preparing.text.is_empty() and not full
 	if not full:
-		# A plan's week has its own place for the line of a move.
-		var line: UndoLine = null if screen_name == "plan" else UndoLine.new(self)
-		var extra := screen.top_bar_extra()
-		if line and extra:
-			extra = UI.hbox(16, [line, extra])
-		_top_bar = TopBar.new(screen_name, extra if extra else line, is_ready_for_commands())
+		_top_bar = TopBar.new(screen_name, screen.top_bar_extra(), is_ready_for_commands())
 		_top_bar.chosen.connect(func(to: String) -> void: go(to))
 		_top_bar.ride_wanted.connect(open_ride_menu)
 		_top.add_child(_top_bar)
-		_add_status()
-	_refresh_banner()
+	_show_status()
 	_refresh_notices()
 
 
-func _add_status() -> void:
+func _show_status() -> void:
 	_short = size.y < SHORT
-	if not _short:
-		_foot.add_child(DeviceStatus.new(CoreTypes.devices(core), core.object("sync"),
-			is_ready_for_commands()))
+	status.visible = not _short and not _is_full()
+	if status.visible:
+		status.show_state(CoreTypes.devices(core), core.object("sync"), is_ready_for_commands())
 
 
 func _on_resized() -> void:
@@ -434,10 +431,10 @@ func _post_content(post: Dictionary, when: String) -> StravaPostView:
 	return view
 
 
-## `text` empty takes the line away. Not over a ride.
+## What is being got ready; "" takes it away. Not said over a ride.
 func say_preparing(text: String) -> void:
-	_preparing.text = text
-	_preparing_box.visible = not text.is_empty() and not _is_full()
+	_preparing = text
+	_refresh_notices()
 
 
 ## Whether the core can be asked for anything now.
@@ -445,10 +442,9 @@ func is_ready_for_commands() -> bool:
 	return core.status() == "ready"
 
 
-## How the core is away, above the screen; the ride screen says it itself while
-## a ride is on it.
-func _refresh_banner() -> void:
-	UI.clear(_banner)
+## How the core is away, or ""; the ride screen says it itself while a ride is
+## on it.
+func _connection_words() -> String:
 	var text := ""
 	match core.status():
 		"connecting":
@@ -464,39 +460,62 @@ func _refresh_banner() -> void:
 		"version_mismatch":
 			text = "This interface and the core are of different versions. Restart Coach."
 	# The ride screen says itself how the core is away; only the button is added.
-	if screen_name == "ride" and screen.get(&"overlay") and core.status() != "gave_up":
+	if screen_name == "ride" and screen != null and screen.get(&"overlay") and core.status() != "gave_up":
 		text = ""
 	match core.build_trouble():
 		"older_ride":
 			text = "An older core is still running your ride. It is replaced after the ride."
 		"old_window":
 			text = "This window is of another build than the core. Close Coach and open it again."
-	if text.is_empty():
-		return
-	var label := UI.paragraph(text, "", 1.3)
-	var banner := UI.panel("Banner", label)
-	_banner.add_child(UI.margin(banner, 24, 10, 24, 0))
+	return text
 
 
-## The notice strip: the interface's own, then the core's, and a command that
-## has just failed.
+## Every message there is. What must be read whole, the urgent notices, lies over
+## the page; the rest passes through the bar at the foot, the first of it shown:
+## what has just failed, then how the core is away, the question, the core's
+## notices and what is being got ready. What a move did comes after a failure,
+## with its undo; a plan's week has its own place for that (`UndoLine`). Without the bar all of it lies over the
+## page.
 func _refresh_notices() -> void:
-	var entries: Array = []
+	var urgent: Array = []
+	var passing: Array = []
+	if _failure:
+		passing.append({"key": "failure", "urgent": false, "text": _failure})
+	if not moved.is_empty() and screen_name != "plan":
+		var command: Variant = moved.undo.command
+		passing.append({"key": null, "urgent": false, "text": str(moved.text),
+			"actions": [[str(moved.undo.label), "Link", carry_out.bind(command)]]})
+	var away := _connection_words()
+	if away:
+		passing.append({"key": null, "urgent": false, "text": away})
 	if _died_note:
-		entries.append({"key": "died", "urgent": true, "text": DIED})
+		urgent.append({"key": "died", "urgent": true, "text": DIED})
 	var question := _question()
 	if not question.is_empty():
-		entries.append({"key": null, "urgent": true, "text": "%s %s" % [question.text, question.rides],
+		passing.append({"key": null, "urgent": true, "text": "%s %s" % [question.text, question.rides],
 			"actions": _answers(question).map(func(offer: Dictionary) -> Array:
 				return [str(offer.label), "Primary" if offer.is_advised else "",
 					_answer_question.bind(offer.command)])})
 	var listed: Array = core.object("notices").get("notices", []).duplicate()
 	listed.reverse()
 	for notice in listed:
-		entries.append({"key": int(notice.id), "urgent": bool(notice.is_urgent), "text": str(notice.text)})
-	if _failure:
-		entries.push_front({"key": "failure", "urgent": false, "text": _failure})
-	notices.show_entries(entries)
+		var entry := {"key": int(notice.id), "urgent": bool(notice.is_urgent), "text": str(notice.text)}
+		(urgent if entry.urgent else passing).append(entry)
+	if _preparing and not _is_full():
+		passing.append({"key": null, "urgent": false, "text": _preparing})
+	if status.visible:
+		notices.show_entries(urgent)
+		status.message.show_entries(passing)
+	else:
+		notices.show_entries(urgent + passing)
+		status.message.show_entries([])
+	_place_notices()
+
+
+## Under the top bar, as wide as the window, as tall as its words ask.
+func _place_notices() -> void:
+	notices.position = Vector2(0, _body.position.y)
+	notices.size = Vector2(_over.size.x, 0)
 
 
 ## What the core asks after an account is connected, or {}. Nothing is sent there
@@ -606,9 +625,7 @@ func _on_changed(area: String) -> void:
 		"devices", "sync":
 			if area == "sync":
 				_follow_question()
-			if not _is_full():
-				UI.clear(_foot)
-				_add_status()
+			_show_status()
 		"ride":
 			if closing_box:
 				_follow_close()
