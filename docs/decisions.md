@@ -509,21 +509,18 @@ Append here: date, author, decision, why.
 - 27.12 and 28.12, engineering, simulated only: **with virtual gears the weight of the trainer's
   flywheel is learned, and never asked for; what is learned can only make an order smaller** (issue
   35; issue 34 stays open). Reviewed independently twice under the load rule. Each review found that
-  the form before it brought a new blow on light wheels after a stop. This is the third form; its own
-  independent look is pending.
+  the form before it brought a new blow on light wheels after a stop. This is the third form; the third found no new kind of blow.
   - What is learned is a bound: a wheel that gained speed got its energy from the legs, so it
     weighs no more than that energy allows (`coach-core/src/flywheel.rs`). It needs the power and
     the told speed, and neither the brake nor the real gear. On simulated trainers of 5 to 20 kg
-    it is there within five seconds of the first start, at 1.2 to 2.5 times the true weight; one of
+    it is mostly there within five seconds of a brisk start, and on the lightest wheels often never, at 1.2 to 2.5 times the true weight; one of
     50 kg or more is not told from 62.
   - Before that, and wherever it does not say that the wheel is lighter, the usual 62 kg stand and
     every order is the one of before. To begin with a light wheel instead was measured: no order
     of a start is smaller for it where a true speed is told, and the load comes a little later on
     every trainer.
   - It is used for one thing: how fast the wheel may be until the next order. The faster that is,
-    the less an order asks for at the speed of the wheel and above it. So in any state, for any
-    weight, right or wrong, and whatever the legs do next, no order is larger there than it would have
-    been without. A statement of the rider's was removed because a wrong one was worse than none, and
+    the less an order asks for at the speed of the wheel and above it. So in any state, for any weight, right or wrong, and whatever the legs do next, no order is larger there than it would have been without. But for one case, an easier gear, by some watts and within the bound. A statement of the rider's was removed because a wrong one was worse than none, and
     this must not be.
   - **What was given up: a light wheel that has stood is not believed any sooner for its weight.** It
     was, in the first two forms, for the load to be back sooner after a stop. Then all depended on how
