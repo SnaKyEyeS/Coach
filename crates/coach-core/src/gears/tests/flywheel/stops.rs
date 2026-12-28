@@ -10,7 +10,7 @@ use super::*;
 
 /// One stop of one person on one trainer.
 #[derive(Debug, Clone, Copy)]
-struct Stop {
+pub(super) struct Stop {
     flywheel: f64,
     slope: f32,
     /// Gears above the easiest.
@@ -28,6 +28,17 @@ struct Stop {
     moment: u32,
 }
 
+/// What is known of the wheel in it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Known {
+    /// Nothing at any moment, as before a weight was learned.
+    Nothing,
+    /// What this ride shows, and nothing before that.
+    ByThisRide,
+    /// That, and so many kg at most by earlier rides, right or wrong.
+    Remembered(f64),
+}
+
 /// Between two steps of the simulation, in seconds.
 const TICK: f64 = 0.05;
 const TICKS: u32 = 20;
@@ -35,8 +46,16 @@ const TICKS: u32 = 20;
 /// Rides it, and shows the gears before every order. What an order brings at most until the next one from the moment on
 /// in which he goes on, in watts at the wheel's true speed. (The first start is not looked at: nothing can be known of
 /// the wheel by then, and on the lightest it would hide everything else.)
-fn most(stop: Stop, learns: bool, mut see: impl FnMut(&VirtualGears, Riding, Instant)) -> f64 {
-    let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), Instant(0));
+pub(super) fn most(
+    stop: Stop,
+    known: Known,
+    mut see: impl FnMut(&VirtualGears, Riding, Instant),
+) -> f64 {
+    let mut trainer = trainer();
+    if let Known::Remembered(most) = known {
+        trainer.shown_flywheel = Some(most);
+    }
+    let mut gears = VirtualGears::new(GearsConfig::default(), trainer, riding(), Instant(0));
     let config = RoadPlantConfig {
         flywheel: stop.flywheel,
         development: stop.development,
@@ -98,8 +117,8 @@ fn most(stop: Stop, learns: bool, mut see: impl FnMut(&VirtualGears, Riding, Ins
         if tick % TICKS != 2 {
             continue;
         }
-        if !learns {
-            gears.flywheel = Flywheel::new(&trainer());
+        if known == Known::Nothing {
+            gears.flywheel = Flywheel::new(&trainer);
         }
         let was_paused =
             core::mem::replace(&mut paused, stop.pauses && (from..until).contains(&tick));
@@ -128,7 +147,7 @@ fn most(stop: Stop, learns: bool, mut see: impl FnMut(&VirtualGears, Riding, Ins
 }
 
 /// Every gear on every slope from -7 to 5 %, and what else can differ as it comes, always the same.
-fn stops(
+pub(super) fn stops(
     flywheel: f64,
     late: Option<usize>,
     long: u32,
@@ -154,8 +173,8 @@ fn stops(
     })
 }
 
-const FLYWHEELS: [f64; 10] = [3.0, 4.0, 5.0, 6.0, 7.0, 10.0, 14.0, 20.0, 35.0, 62.0];
-const LATE: [Option<usize>; 4] = [Some(0), Some(1), Some(2), None];
+pub(super) const FLYWHEELS: [f64; 10] = [3.0, 4.0, 5.0, 6.0, 7.0, 10.0, 14.0, 20.0, 35.0, 62.0];
+pub(super) const LATE: [Option<usize>; 4] = [Some(0), Some(1), Some(2), None];
 
 /// **After no stop is an order worse than before the weight was learned.** In each of 240 cells (ten flywheels; a stop of
 /// 6, 8 or 60 seconds; a speed that is true, one or two seconds late or not told; the bicycle's own gear learned or
@@ -170,14 +189,14 @@ fn after_no_stop_is_an_order_worse_than_it_was() {
                 .into_iter()
                 .flat_map(move |long| [true, false].map(|known| (late, long, known)))
         }) {
-            let worst = |learns| {
+            let worst = |known| {
                 let all = stops(flywheel, late, long, is_known);
-                all.map(|stop| most(stop, learns, |_, _, _| {}))
+                all.map(|stop| most(stop, known, |_, _, _| {}))
                     .fold(0.0, f64::max)
             };
-            let known = if is_known { "known" } else { "not known" };
-            let of = format!("{flywheel} kg, {late:?} s late, {long} s, gear {known}");
-            found.push((of, worst(false), worst(true)));
+            let gear = if is_known { "known" } else { "not known" };
+            let of = format!("{flywheel} kg, {late:?} s late, {long} s, gear {gear}");
+            found.push((of, worst(Known::Nothing), worst(Known::ByThisRide)));
         }
         found
     };
@@ -214,7 +233,7 @@ fn no_order_of_a_stop_asks_for_more_than_it_did() {
         }) {
             for stop in stops(flywheel, late, long, is_known).step_by(5) {
                 let from = u64::from((stop.rides + stop.long).saturating_sub(4)) * 1000;
-                most(stop, true, |gears, on, at| {
+                most(stop, Known::ByThisRide, |gears, on, at| {
                     if at.0 < from {
                         return;
                     }

@@ -204,6 +204,9 @@ pub enum Body {
     Gear(GearRecord),
     /// A comparison of the power meter with what the road of a virtual gear should take.
     GearTrim(GearTrimRecord),
+    /// How the wheel of the trainer answered the legs, with virtual gears: the most that its flywheel can
+    /// weigh. Written when a ride has shown less than it had before; one that has shown nothing has none.
+    Flywheel(FlywheelRecord),
     /// The race is ridden at this power from a time on, until the next entry of this kind:
     /// exactly what was put into it. Before the first it is none.
     RacePower {
@@ -269,6 +272,7 @@ impl Body {
                 Some(t.applied),
                 Some(t.development_m),
             ]),
+            Self::Flywheel(shown) => shown.at_most_kg.is_finite(),
             Self::Travel(t) => t.distance_m.is_finite() && t.speed_mps.is_finite(),
             Self::RaceEvent(event) => event.is_finite(),
             Self::RacePlace(place) => place.is_finite(),
@@ -332,6 +336,17 @@ pub struct GearTrimRecord {
     pub applied: f64,
     /// Metres the trainer's wheel goes in a turn of the cranks, as measured.
     pub development_m: f64,
+}
+
+/// What a ride has shown of a trainer's flywheel.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct FlywheelRecord {
+    /// The trainer.
+    pub src: u32,
+    /// Whose power said so. What a meter shows wrong makes the wheel lighter or heavier for this meter only.
+    pub meter: u32,
+    /// The most that it can weigh, in kg, felt as a mass at the speed of the wheel.
+    pub at_most_kg: f64,
 }
 
 /// Which leg a balance refers to.

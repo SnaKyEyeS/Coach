@@ -131,7 +131,7 @@ fn a_person_over_hills_gets_no_blow() {
 
 /// Seconds from then until he has nine tenths of what the road takes, or of what he can give, where that is
 /// something.
-fn whole_after(trip: &Trip, seen: &Seen, from: f64) -> f64 {
+pub fn whole_after(trip: &Trip, seen: &Seen, from: f64) -> f64 {
     let most = trip.holds.map_or(trip.watts, |(_, most)| most);
     let has_all = |look: &&Look| {
         let load = seen.loads.iter().rev().find(|(at, ..)| *at <= look.at);

@@ -10,8 +10,8 @@ mod writer;
 
 pub use entry::{
     AnswerRecord, AnswerResult, Body, ControlState, ControllerRecord, Entry, FinishCause,
-    GearReason, GearRecord, GearTrimRecord, LapEndCause, Leg, LinkStatus, PauseCause,
-    PositionRecord, ReferenceReason, Setpoint, ShiftMode, TrainerCommand, TravelRecord,
+    FlywheelRecord, GearReason, GearRecord, GearTrimRecord, LapEndCause, Leg, LinkStatus,
+    PauseCause, PositionRecord, ReferenceReason, Setpoint, ShiftMode, TrainerCommand, TravelRecord,
 };
 pub use header::{
     Athlete, Capability, DeviceRecord, FORMAT, Header, ModeRecord, ResistanceKind, Role,

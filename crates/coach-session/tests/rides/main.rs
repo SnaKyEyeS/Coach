@@ -17,6 +17,7 @@ mod lead_car;
 mod lead_car_reviewed;
 mod neutral;
 mod play;
+mod remembered;
 mod second;
 mod starts;
 mod stops;

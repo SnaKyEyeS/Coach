@@ -150,7 +150,9 @@ come from our physics and the reference power, never from the trainer's wheel.
 ## Recording and the store
 
 - The **journal** (`coach-record`), one JSON line per entry, is the master record of a
-  ride. The summary and the FIT file are made from it, also after a crash.
+  ride. The summary and the FIT file are made from it, also after a crash. So is what a new
+  ride in virtual gears begins with of its trainer's flywheel: each journal has what its ride
+  has shown (`coach-record/src/flywheel.rs`), and nothing of it is stored anywhere else.
 - The **store** (`coach-store`): `coach.db` (SQLite) for everything but the rides, `rides/`
   for the journals, `backups/`. The database's index of rides can be made again from the
   journals. The data directory is `$COACH_DATA_DIR`, else `$XDG_DATA_HOME/coach` (macOS:
