@@ -6,6 +6,7 @@ use crate::flywheel::Flywheel;
 mod easier;
 mod remembered;
 mod review;
+mod reviewed;
 mod stops;
 mod wild;
 
