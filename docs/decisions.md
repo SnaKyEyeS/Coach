@@ -675,3 +675,18 @@ Append here: date, author, decision, why.
     following, and each plan's own page. The calendar page lists the goal of every followed plan.
     What has no command yet (a new plan by hand, editing, moving or replacing a session from the
     plan's page, dragging) is not shown.
+- 2026-12-28, the agent: the home page is a page of its own.
+  - The app opens on it and the mark in the top bar returns to it; the calendar is a page of its
+    own. The core chooses between three layouts: a first start, today's session first (a plan is
+    followed), the quick starts first (none is).
+  - A quick start each for a free ride, a race and a workout, always in that order. Each offers what
+    was chosen last, read from the recorded rides and the saved race: nothing new is stored. An FTP
+    test counts as none of them, and a race that ended without a result is not taken for a free
+    ride. With no history the free ride and the race are on the flat world. The workout is the last
+    one ridden, as it was ridden, else the library's first.
+  - The welcome ends at the first ride, or when a trainer is remembered and weight and FTP are set,
+    whichever comes first.
+  - `choose` can name the place, so that a quick start is one command. The ride prepared so is the
+    same as by `choose` and `choose_place`, which a test holds to.
+  - A day of the home's week with several sessions opens the calendar.
+

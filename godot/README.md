@@ -55,14 +55,23 @@ that has a type is typed (an untyped `var x := ...` is a parse error).
 - Text on a background needs 4.5:1; `test_shell` checks the token pairs.
 - Containers are built with the factory `UI`; things that need a shared baseline
   or exact geometry are drawn in `_draw` with `Draw`.
-- Widths: below 1100 design px (`Tokens.NARROW`) the side column goes above the
-  content and the coach takes the page; below 960 (`ONE_COLUMN`) columns stack;
-  the calendar keeps 760 and scrolls sideways; below 560 high the device bar goes.
+- Widths: below 1100 design px (`Tokens.NARROW`) the home page's parts go under
+  each other and the coach takes the page; below 960 (`ONE_COLUMN`) its quick
+  starts stack; the calendar keeps 760 and scrolls sideways; below 560 high the
+  device bar goes.
   Zoom is kept in 80–175 %.
 - The ride screen scales as a whole with the window; zoom below 100 % shrinks it,
   above 100 % changes nothing. It has no control that is not needed.
 - Idle screens must not redraw: no `_process` or looping tween on them
   (`test_shell` checks).
+
+## Home and calendar
+
+The app opens on the home page (`screens/home/`); the mark in the top bar is the
+button back to it, and Escape on the calendar (`screens/calendar/`) goes there
+too. The core chooses the home page's layout (`home.layout`): `first_start`,
+`today` (a plan is followed) or `ride` (none is). The page draws what `home`
+says and sends its offers; it works nothing out.
 
 ## Keys of the ride
 

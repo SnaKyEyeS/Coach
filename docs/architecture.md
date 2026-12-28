@@ -54,7 +54,7 @@ its last client unless a ride is on.
 `areas!` list). Each area has a revision that counts its changes.
 
 Areas: `calendar`, `coach_notes`, `devices`, `readings`, `fitness`, `launch`, `library`,
-`notices`, `plan`, `open_plan`, `preparation`, `race_setup`, `proposals`, `review`,
+`notices`, `home`, `plan`, `open_plan`, `preparation`, `race_setup`, `proposals`, `review`,
 `ride`, `ride_setup`, `ride_stage`, `ride_review`, `chosen_route`, `route_picker`,
 `found_routes`, `route_map`, `ride_road`, `ride_curve`, `live_ride`, `ride_race`,
 `race_field`, `strava_post`, `rider`, `gearing`, `settings`, `sync`, `system`, `worlds`.
@@ -76,7 +76,7 @@ Godot 4.7, GDScript. `godot/README.md` has its layout and rules.
 | `godot/core/core_client.gd` | The connection to the host |
 | `godot/ui/data/` | The `Core` autoload, the `Screen` base, formatting, the chat |
 | `godot/ui/shell.gd` | Navigation; `SCREENS` lists the screens |
-| `godot/ui/screens/` | `home` (calendar, coach panel), `start` (before a ride, races), `ride`, `recover`, `workouts`, `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
+| `godot/ui/screens/` | `home` (the page the app opens on, and the coach panel), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
 | `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles) |
 | `godot/ui/dev/` | Fixtures, recordings, capture, the stand-in `claude` |
 | `godot/ui/tests/` | Headless tests; `tests/real/` against the real host |
