@@ -170,7 +170,7 @@ pkgs.stdenvNoCC.mkDerivation {
     for world in godot/world/worlds/*/; do
       install -Dm644 -t "$contents/Resources/worlds/$(basename "$world")" "$world"/*.json
     done
-    # And the workouts an empty library is given.
+    # And the workouts the library is given once.
     install -Dm644 -t "$contents/Resources/workouts" examples/workouts/*.json
 
     # Ad hoc: macOS runs no unsigned program on Apple Silicon.

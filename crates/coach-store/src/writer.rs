@@ -304,28 +304,25 @@ impl<'a> Writer<'a> {
     }
 
     /// Puts the workouts that come with the app into the library, once in the life of the
-    /// data and only into an empty one. A library that holds a workout has had its turn:
-    /// it is never given them. With none to give, an empty one still waits for its turn.
-    /// How many were put in.
+    /// data, each unless a workout of the library has its name already. With none to give
+    /// the turn is still to come. How many were put in.
     ///
     /// # Errors
     /// [`Error::Invalid`], or another [`Error`].
     pub fn settle_starters(&mut self, starters: &[Workout]) -> Result<usize, Error> {
-        if self.are_starters_settled()? {
+        if starters.is_empty() || self.are_starters_settled()? {
             return Ok(0);
         }
-        // The rows themselves: one that cannot be read is a workout of the rider all the
-        // same.
-        let is_empty: bool = self.connection().query_row(
-            "SELECT NOT EXISTS (SELECT 1 FROM workout)",
-            [],
-            |row| row.get(0),
-        )?;
-        let given = if is_empty { starters } else { &[] };
-        if is_empty && given.is_empty() {
-            return Ok(0);
-        }
-        for workout in given {
+        let taken: BTreeSet<String> = self
+            .all::<LibraryWorkout>()?
+            .into_iter()
+            .map(|record| record.data.workout.name)
+            .collect();
+        let given: Vec<&Workout> = starters
+            .iter()
+            .filter(|starter| !taken.contains(&starter.name))
+            .collect();
+        for &workout in &given {
             self.insert(
                 Source::App,
                 LibraryWorkout {

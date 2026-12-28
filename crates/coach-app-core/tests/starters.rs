@@ -1,5 +1,5 @@
-//! The workouts that come with the app: an empty library is given them, once in the life
-//! of the data.
+//! The workouts that come with the app: the library is given them once in the life of the
+//! data, but for those whose name it has already.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -110,20 +110,52 @@ async fn a_deleted_one_does_not_come_back() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_library_with_a_workout_gets_none_and_is_not_asked_again() {
+async fn a_library_with_workouts_gets_the_six_beside_them_once() {
     let installation = Installation::new();
     // Filled by an app that had none to give.
     let app = installation.start(None);
     app.import("own.json", OWN.into()).await.unwrap();
     app.close().await;
 
+    for _ in 0..2 {
+        let app = installation.start(shipped());
+        assert_eq!(names(&app)[0], "My own");
+        assert_eq!(names(&app)[1..], NAMES);
+        app.close().await;
+    }
     let app = installation.start(shipped());
-    assert_eq!(names(&app), ["My own"]);
-    delete(&app, "My own").await;
+    delete(&app, "Recovery spin").await;
     app.close().await;
 
     let app = installation.start(shipped());
-    assert_eq!(names(&app), Vec::<String>::new());
+    assert_eq!(names(&app)[1..], NAMES[1..]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_starter_whose_name_is_taken_is_left_out() {
+    let installation = Installation::new();
+    let app = installation.start(None);
+    let own = OWN.replace("My own", NAMES[2]);
+    app.import("own.json", own.into()).await.unwrap();
+    let before = app.library().latest().workouts[0].clone();
+    app.close().await;
+
+    let app = installation.start(shipped());
+    let library = app.library().latest();
+    let added: Vec<_> = [NAMES[0], NAMES[1], NAMES[3], NAMES[4], NAMES[5]].into();
+    assert_eq!(names(&app)[1..], added);
+    let after = &library.workouts[0];
+    assert_eq!(
+        (after.id, after.revision, after.source, &after.preview),
+        (before.id, before.revision, before.source, &before.preview)
+    );
+    assert_eq!((&*after.name, &*after.group_text), (NAMES[2], "Your own"));
+    delete(&app, NAMES[2]).await;
+    app.close().await;
+
+    // The one that was left out does not come later.
+    let app = installation.start(shipped());
+    assert_eq!(names(&app), added);
 }
 
 #[tokio::test(start_paused = true)]
@@ -166,18 +198,23 @@ async fn without_the_files_the_app_runs_and_they_come_when_the_files_do() {
     }
 }
 
-/// The demo starts from nothing: it has the starters beside what its plan brings.
+/// The demo is filled, and then the app first starts on it (`./coach --demo`): four of
+/// the starters have the name of one of the plan's workouts.
 #[tokio::test(start_paused = true)]
-async fn the_demo_has_them_beside_the_plans_workouts() {
+async fn the_demo_has_only_those_that_its_plan_does_not_bring() {
     let installation = Installation::new();
-    let app = installation.start(shipped());
+    let app = installation.start(None);
     app.fill_with_demo().await.unwrap();
+    app.close().await;
+
+    let app = installation.start(shipped());
     let library = app.library().latest();
-    let of = |group: &str| {
-        let cards = library.workouts.iter();
-        cards.filter(|card| card.group_text == group).count()
-    };
-    assert_eq!(of("Starter workouts"), 6);
-    assert_eq!(of("Ronde van Vlaanderen 160 km"), 13);
-    assert_eq!(library.workouts.len(), 19);
+    let starters: Vec<_> = library
+        .workouts
+        .iter()
+        .filter(|card| card.group_text == "Starter workouts")
+        .map(|card| card.name.as_str())
+        .collect();
+    assert_eq!(starters, [NAMES[1], NAMES[5]]);
+    assert_eq!(library.workouts.len(), 13 + 2);
 }

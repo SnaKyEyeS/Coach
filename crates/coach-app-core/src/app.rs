@@ -99,8 +99,8 @@ pub struct Options {
     pub worlds: Option<PathBuf>,
     /// What says that they are there, for the rider. Default: whoever started the app.
     pub worlds_from: WorldsFrom,
-    /// Where the workouts that come with the app are, to put into an empty library the
-    /// first time. None: no such folder came with it.
+    /// Where the workouts that come with the app are, to put into the library the first
+    /// time. None: no such folder came with it.
     pub starters: Option<PathBuf>,
     /// Where files for the rider go: his folder for downloads. Default: a folder of its own
     /// in the data directory, so that nothing but the app itself writes to his.

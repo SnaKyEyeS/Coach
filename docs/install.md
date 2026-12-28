@@ -88,7 +88,7 @@ start the installed app from the menu.
 | `bin/coach` | the launcher; `--demo` as `./coach` |
 | `bin/coach-host`, `bin/coach-cli` | the background program; the command line, a development tool |
 | `share/coach/worlds/` | the descriptions and roads of the worlds, for the background program |
-| `share/coach/workouts/` | the starter workouts, which an empty library is given once |
+| `share/coach/workouts/` | the starter workouts, which the library is given once |
 | `share/applications/`, `share/icons/` | the menu entry and its icon |
 | `share/doc/coach/licenses/` | Coach, the fonts, Godot, the Rust crates |
 

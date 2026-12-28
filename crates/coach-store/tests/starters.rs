@@ -28,7 +28,7 @@ fn is_settled(store: &Store) -> bool {
 }
 
 #[test]
-fn an_empty_library_is_given_them_once() {
+fn a_library_is_given_them_once() {
     let root = tempfile::tempdir().unwrap();
     let store = Store::open(DataDir::at(root.path())).unwrap();
     // With nothing to give its turn is still to come.
@@ -51,20 +51,38 @@ fn an_empty_library_is_given_them_once() {
 }
 
 #[test]
-fn a_library_that_holds_one_has_had_its_turn() {
-    for starters in [vec![workout("a")], Vec::new()] {
-        let root = tempfile::tempdir().unwrap();
-        let store = Store::open(DataDir::at(root.path())).unwrap();
-        let own = LibraryWorkout {
-            code: None,
-            plan: None,
-            workout: workout("own"),
-        };
-        store
-            .write(|writer| writer.insert(Source::User, own))
-            .unwrap();
-        assert_eq!(settle(&store, &starters), 0);
-        assert!(is_settled(&store));
-        assert_eq!(library(&store).len(), 1);
-    }
+fn those_whose_name_is_taken_are_left_out() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(DataDir::at(root.path())).unwrap();
+    let own = LibraryWorkout {
+        code: None,
+        plan: None,
+        workout: workout("a"),
+    };
+    let own = store
+        .write(|writer| writer.insert(Source::User, own))
+        .unwrap();
+    assert_eq!(settle(&store, &[workout("a"), workout("b")]), 1);
+    assert!(is_settled(&store));
+    let held = library(&store);
+    assert_eq!(held[0], own);
+    assert_eq!(held[1].data.workout.name, "b");
+    assert_eq!(held.len(), 2);
+}
+
+/// With every name taken the turn has been had all the same.
+#[test]
+fn a_library_that_has_them_all_by_name_has_had_its_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(DataDir::at(root.path())).unwrap();
+    let own = LibraryWorkout {
+        code: None,
+        plan: None,
+        workout: workout("a"),
+    };
+    store
+        .write(|writer| writer.insert(Source::User, own))
+        .unwrap();
+    assert_eq!(settle(&store, &[workout("a")]), 0);
+    assert!(is_settled(&store));
 }

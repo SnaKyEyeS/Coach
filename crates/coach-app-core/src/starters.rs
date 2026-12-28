@@ -1,7 +1,7 @@
 //! The workouts that come with the app. They are files in our workout format, in a folder
-//! that whoever starts the app names, and are put into an empty library once in the life
-//! of the data. From then on they are workouts like any other: nothing brings a deleted
-//! one back.
+//! that whoever starts the app names, and are put into the library once in the life of
+//! the data, each unless a workout there has its name already. From then on they are
+//! workouts like any other: nothing brings a deleted one back.
 
 use std::fs;
 use std::path::Path;

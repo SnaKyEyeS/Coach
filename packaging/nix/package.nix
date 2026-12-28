@@ -213,7 +213,7 @@ stdenvNoCC.mkDerivation {
     for world in godot/world/worlds/*/; do
       install -Dm644 -t "$out/share/coach/worlds/$(basename "$world")" "$world"/*.json
     done
-    # And the workouts an empty library is given.
+    # And the workouts the library is given once.
     install -Dm644 -t $out/share/coach/workouts examples/workouts/*.json
 
     for png in packaging/icons/coach-*.png; do

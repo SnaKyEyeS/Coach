@@ -34,7 +34,7 @@ fi
 
 # Where the host looks for the worlds.
 export COACH_WORLDS_DIR="$here/godot/world/worlds"
-# And for the workouts that an empty library is given the first time.
+# And for the workouts that the library is given once.
 export COACH_STARTERS_DIR="$here/examples/workouts"
 interface=("$here/godot/run.sh" --core=client ${interface_options[@]+"${interface_options[@]}"})
 coach_start

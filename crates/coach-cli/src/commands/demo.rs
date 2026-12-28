@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 
 use coach_app_core::{App, DataDir, DeviceSource, Options};
-use coach_host::place::{STARTERS_VARIABLE, starters_directory};
 
 use super::say;
 use crate::Result;
@@ -19,13 +18,10 @@ pub(crate) fn run(directory: Option<PathBuf>) -> Result<()> {
             .keep(),
     };
     say("riding the example rides...")?;
-    let mut options = Options::new(DataDir::at(&directory), DeviceSource::Simulated { seed: 0 });
-    // The demo is an app that starts for the first time: it has its starter workouts.
-    options.starters = starters_directory(
-        std::env::var_os(STARTERS_VARIABLE),
-        std::env::current_exe().ok().as_deref(),
-    );
-    let app = App::launch(options)?;
+    let app = App::launch(Options::new(
+        DataDir::at(&directory),
+        DeviceSource::Simulated { seed: 0 },
+    ))?;
     let made = app.fill_with_demo().wait()?;
     drop(app);
     let directory = directory.display();

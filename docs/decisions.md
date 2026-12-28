@@ -589,11 +589,15 @@ Append here: date, author, decision, why.
   - Six files in the workout format (`examples/workouts/`), targets in per cent of FTP, read
     at run time from the folder the launcher names or the installed one, as the worlds are.
     Both packages carry them.
-  - They are put into the library once, and only into an empty one; a library that holds a
-    workout is never given them. From then on they are ordinary workouts. That it happened is
+  - They are put into the library once for each data directory, whether it is empty or
+    not, except those whose name a workout there already has (owner, the same day; at first
+    only an empty library was to get them). From then on they are ordinary workouts and a
+    deleted one does not come back. That it happened is
     a row of the database's `setting` table that is no setting and on no screen: it lives and
     is backed up with the library it speaks of, and needs no migration.
   - With no folder, or one file that cannot be read, none is put in and nothing is marked:
     they come at a later start.
   - They are listed under "Starter workouts": those of no plan that the app itself made.
-    The core now says each workout's heading. The demo has them beside its plan's.
+    The core now says each workout's heading. The demo gets its starters when the app first
+    starts on the example data, after the plan: four of the six have the name of one of the
+    plan's workouts, so two are added.
