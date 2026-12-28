@@ -27145,7 +27145,7 @@
     }
   },
   "workout_editor, open": {
-    "revision": 5,
+    "revision": 4,
     "state": {
       "workout_editor": {
         "editor": {
@@ -27212,8 +27212,8 @@
             "refused_text": null
           },
           "chosen": {
-            "about_text": "in all 4 repeats",
-            "id": 5,
+            "about_text": "in all 3 repeats",
+            "id": 3,
             "kind": "step",
             "offers": [
               {
@@ -27222,7 +27222,7 @@
                 "command": {
                   "change_workout_draft": {
                     "change": {
-                      "duplicate": 5
+                      "duplicate": 3
                     }
                   }
                 },
@@ -27238,7 +27238,7 @@
                 "command": {
                   "change_workout_draft": {
                     "change": {
-                      "remove": 5
+                      "remove": 3
                     }
                   }
                 },
@@ -27260,7 +27260,7 @@
                     "change": {
                       "step": {
                         "change": "add_cadence",
-                        "id": 5
+                        "id": 3
                       }
                     }
                   }
@@ -27272,9 +27272,9 @@
                 "refused_text": null
               },
               "cadence_problem_text": null,
-              "cue": "Work",
+              "cue": "Sweet spot",
               "cue_problem_text": null,
-              "kind": "steady",
+              "kind": "range",
               "kinds": [
                 {
                   "about_text": null,
@@ -27286,14 +27286,14 @@
                           "change": {
                             "kind": "steady"
                           },
-                          "id": 5
+                          "id": 3
                         }
                       }
                     }
                   },
                   "confirm_text": null,
                   "is_advised": false,
-                  "is_chosen": true,
+                  "is_chosen": false,
                   "label": "Steady",
                   "refused_text": null
                 },
@@ -27307,14 +27307,14 @@
                           "change": {
                             "kind": "range"
                           },
-                          "id": 5
+                          "id": 3
                         }
                       }
                     }
                   },
                   "confirm_text": null,
                   "is_advised": false,
-                  "is_chosen": false,
+                  "is_chosen": true,
                   "label": "Range",
                   "refused_text": null
                 },
@@ -27328,7 +27328,7 @@
                           "change": {
                             "kind": "ramp"
                           },
-                          "id": 5
+                          "id": 3
                         }
                       }
                     }
@@ -27346,10 +27346,10 @@
                 "max": 360.0,
                 "min": 0.0,
                 "unit": "min",
-                "value": 50.0,
-                "value_text": "50"
+                "value": 12.0,
+                "value_text": "12"
               },
-              "other_text": "221 W at your FTP of 210 W",
+              "other_text": "183–193 W at your FTP of 210 W",
               "seconds": {
                 "by": 5.0,
                 "max": 59.0,
@@ -27370,7 +27370,7 @@
                           "change": {
                             "unit": "percent_ftp"
                           },
-                          "id": 5
+                          "id": 3
                         }
                       }
                     }
@@ -27391,7 +27391,7 @@
                           "change": {
                             "unit": "watts"
                           },
-                          "id": 5
+                          "id": 3
                         }
                       }
                     }
@@ -27409,29 +27409,37 @@
                   "max": 200.0,
                   "min": 0.0,
                   "unit": "%",
-                  "value": 105.0,
-                  "value_text": "105"
+                  "value": 87.0,
+                  "value_text": "87"
+                },
+                {
+                  "by": 1.0,
+                  "max": 200.0,
+                  "min": 0.0,
+                  "unit": "%",
+                  "value": 92.0,
+                  "value_text": "92"
                 }
               ]
             },
             "title_text": "Step 2"
           },
-          "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
+          "description": "Hard but steady.",
           "drag": {
             "edge": "length",
-            "id": 5,
-            "text": "50 min  (+46 min, in all 4)"
+            "id": 3,
+            "text": "12 min  (+2 min, in all 3)"
           },
           "duration": {
-            "s": 17220.0,
-            "text": "4 h 47"
+            "s": 4260.0,
+            "text": "1 h 11"
           },
-          "facts_text": "4 h 47 · estimated load 455",
+          "facts_text": "1 h 11 · estimated load 73",
           "head_problem_text": null,
           "is_changed": true,
           "is_name_wrong": false,
           "list_problem_text": null,
-          "name": "Endurance",
+          "name": "Sweet spot 3 × 10",
           "rows": [
             {
               "cadence_text": null,
@@ -27445,7 +27453,7 @@
               "is_target_wrong": false,
               "is_wrong": false,
               "kind": "step",
-              "length_text": "10 min",
+              "length_text": "12 min",
               "name_text": "“Warm-up”",
               "offers": [
                 {
@@ -27506,15 +27514,15 @@
               "closes": 0,
               "cue": "",
               "depth": 0,
-              "id": 4,
+              "id": 2,
               "is_chosen": false,
               "is_free": false,
               "is_length_wrong": false,
               "is_target_wrong": false,
               "is_wrong": false,
               "kind": "repeat",
-              "length_text": "4 ×",
-              "name_text": "the 4 × repeat",
+              "length_text": "3 ×",
+              "name_text": "the 3 × repeat",
               "offers": [
                 {
                   "about_text": null,
@@ -27522,7 +27530,7 @@
                   "command": {
                     "change_workout_draft": {
                       "change": {
-                        "duplicate": 4
+                        "duplicate": 2
                       }
                     }
                   },
@@ -27538,7 +27546,7 @@
                   "command": {
                     "change_workout_draft": {
                       "change": {
-                        "ungroup": 4
+                        "ungroup": 2
                       }
                     }
                   },
@@ -27554,7 +27562,7 @@
                   "command": {
                     "change_workout_draft": {
                       "change": {
-                        "remove": 4
+                        "remove": 2
                       }
                     }
                   },
@@ -27566,23 +27574,23 @@
                 }
               ],
               "parent_id": null,
-              "target_text": "repeat · 3 h 32 in all",
+              "target_text": "repeat · 51 min in all",
               "zone": null
             },
             {
               "cadence_text": null,
               "closes": 0,
-              "cue": "Work",
+              "cue": "Sweet spot",
               "depth": 1,
-              "id": 5,
+              "id": 3,
               "is_chosen": true,
               "is_free": false,
               "is_length_wrong": false,
               "is_target_wrong": false,
               "is_wrong": false,
               "kind": "step",
-              "length_text": "50 min",
-              "name_text": "“Work”",
+              "length_text": "12 min",
+              "name_text": "“Sweet spot”",
               "offers": [
                 {
                   "about_text": null,
@@ -27590,7 +27598,7 @@
                   "command": {
                     "change_workout_draft": {
                       "change": {
-                        "duplicate": 5
+                        "duplicate": 3
                       }
                     }
                   },
@@ -27606,7 +27614,7 @@
                   "command": {
                     "change_workout_draft": {
                       "change": {
-                        "remove": 5
+                        "remove": 3
                       }
                     }
                   },
@@ -27617,9 +27625,9 @@
                   "refused_text": null
                 }
               ],
-              "parent_id": 4,
-              "target_text": "105 %",
-              "zone": 4
+              "parent_id": 2,
+              "target_text": "87–92 %",
+              "zone": 3
             }
           ],
           "save": {
@@ -27634,7 +27642,7 @@
             "label": "Save",
             "refused_text": null
           },
-          "sentence_text": "4 × 50 min at 221 W with 3 min easy between",
+          "sentence_text": "3 × 12 min at 183–193 W with 5 min easy between",
           "shape": {
             "blocks": [
               {
@@ -27642,55 +27650,58 @@
                   "has_height": true,
                   "is_free": false,
                   "left": 0.0,
-                  "left_height": 0.45787546,
-                  "right": 0.083333336,
-                  "right_height": 0.64102566,
+                  "left_height": 0.48076922,
+                  "right": 0.15,
+                  "right_height": 0.6730769,
                   "zone": 2
                 },
                 "id": 1,
                 "is_chosen": false,
-                "is_first": true
+                "is_first": true,
+                "is_ramp": true
               },
               {
                 "block": {
                   "has_height": true,
                   "is_free": false,
-                  "left": 0.083333336,
-                  "left_height": 0.96153843,
-                  "right": 0.5,
-                  "right_height": 0.96153843,
-                  "zone": 4
+                  "left": 0.15,
+                  "left_height": 0.8605769,
+                  "right": 0.3,
+                  "right_height": 0.8605769,
+                  "zone": 3
                 },
-                "id": 5,
+                "id": 3,
                 "is_chosen": true,
-                "is_first": true
+                "is_first": true,
+                "is_ramp": false
               },
               {
                 "block": {
                   "has_height": true,
                   "is_free": false,
-                  "left": 0.5,
-                  "left_height": 0.503663,
-                  "right": 0.525,
-                  "right_height": 0.503663,
+                  "left": 0.3,
+                  "left_height": 0.52884614,
+                  "right": 0.3625,
+                  "right_height": 0.52884614,
                   "zone": 1
                 },
-                "id": 6,
+                "id": 4,
                 "is_chosen": false,
-                "is_first": true
+                "is_first": true,
+                "is_ramp": false
               }
             ],
             "brackets": [
               {
                 "depth": 0,
-                "id": 4,
+                "id": 2,
                 "is_chosen": false,
-                "left": 0.083333336,
-                "right": 1.0,
-                "text": "4 ×"
+                "left": 0.15,
+                "right": 0.7875,
+                "text": "3 ×"
               }
             ],
-            "ftp_height": 0.9157509,
+            "ftp_height": 0.96153843,
             "marks": [],
             "ticks": [
               {
@@ -27699,16 +27710,16 @@
               },
               {
                 "place": 0.125,
-                "text": "15"
+                "text": "10"
               },
               {
                 "place": 0.25,
-                "text": "30"
+                "text": "20"
               }
             ]
           },
           "tags": [
-            "endurance"
+            "sweet spot"
           ]
         }
       }

@@ -112,6 +112,8 @@ pub struct ShapeBlock {
     pub is_chosen: bool,
     /// Its step is ridden for the first time.
     pub is_first: bool,
+    /// It rises or falls: the two ends of its top are pulled apart.
+    pub is_ramp: bool,
 }
 
 /// A repeat over the shape.
@@ -426,6 +428,7 @@ fn shape(session: &Session, judge: &Judge) -> Shape {
             },
             is_chosen: chosen.contains(&laid.id),
             is_first,
+            is_ramp: TargetKind::of(laid.step.target) == TargetKind::Ramp,
         });
     }
     let mut brackets = Vec::new();

@@ -8699,6 +8699,11 @@ class ShapeBlock:
 		get:
 			return raw["is_first"]
 
+	## It rises or falls: the two ends of its top are pulled apart.
+	var is_ramp: bool:
+		get:
+			return raw["is_ramp"]
+
 
 ## The route that is chosen, with the world it goes through.
 class ShownRoute:

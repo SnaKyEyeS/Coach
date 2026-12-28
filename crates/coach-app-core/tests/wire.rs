@@ -34,7 +34,6 @@ use coach_core::model::{
 };
 use coach_core::race::plan::Style;
 use coach_core::race::presets::{FieldLevel, Temper};
-use coach_core::workout::draft::Preset;
 use coach_core::workout::{Step, Target, Workout};
 use coach_sync::platform::PlatformError;
 use common::{Bench, TODAY};
@@ -711,15 +710,16 @@ async fn every_state_answer_and_failure_can_be_sent() {
     shorten(&mut plan_week);
     ask(Command::ClosePlanWeek).await;
     // A workout of the library in the editor, a step of a repeat pulled by its edge.
-    let of = EditorOpen::Edit(app.library().latest().workouts[0].id);
+    let workouts = app.library().latest().workouts.clone();
+    let sweet = workouts.iter().find(|card| card.name == "Sweet spot 3 × 10");
+    let of = EditorOpen::Edit(sweet.unwrap().id);
     ask(Command::OpenWorkoutEditor { of }).await;
     for change in [
-        DraftChange::Add(Preset::Intervals),
         DraftChange::DragStart {
             block: 1,
             edge: Edge::Length,
         },
-        DraftChange::Drag(0.5),
+        DraftChange::Drag(0.3),
     ] {
         ask(Command::ChangeWorkoutDraft { change }).await;
     }
