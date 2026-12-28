@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use coach_core::gears::GearsConfig;
@@ -55,7 +55,9 @@ impl Bench {
         }
         drop(scan);
         sim.set_cadence(0.0);
-        seconds(120.0).await;
+        // The sensors tell something every full second. A ride does not begin at the very same moment: then a thread that reads
+        // files as it starts would decide what comes first, what they tell or the legs.
+        seconds(120.4).await;
         Self { sim, hub }
     }
 
@@ -91,11 +93,28 @@ impl Bench {
     }
 }
 
+/// The ride is broken off as by a crash. Exactly a minute later its trainer is free and its journal is closed.
+///
+/// The journal is written on a thread of its own, in real time, of which the paused clock knows nothing: while a test only waits
+/// for that thread, the clock leaps from one timer to the next, by some milliseconds or by minutes, as the disk is. So the
+/// trainer is given its time first, and then the clock stands still until the journal is closed. What follows on the same bench
+/// finds the sensors at the same point of their second each time, on which its orders depend.
 async fn broken_off(session: Session) -> RideDir {
     let dir = session.dir().clone();
     session.abort();
-    let _ = session.outcome().await;
+    seconds(60.0).await;
+    let _ = while_the_clock_stands(session.outcome()).await;
     dir
+}
+
+/// Waits for what needs none of the test's time. The paused clock does not go on by itself as long as a blocking task runs.
+async fn while_the_clock_stands<T>(what: impl Future<Output = T>) -> T {
+    let (done, is_done) = mpsc::channel::<()>();
+    let stands = tokio::task::spawn_blocking(move || is_done.recv());
+    let came = what.await;
+    drop(done);
+    let _ = stands.await;
+    came
 }
 
 /// Of each line on the flywheel: who told the power, and the bound; and who is the meter of the ride.
@@ -318,6 +337,7 @@ async fn a_ride_carried_on_begins_with_its_own_first_part() {
         let root = tempfile::tempdir().unwrap();
         let store = RideStore::new(root.path());
         let bench = Bench::new(8.0).await;
+        let set_off = tokio::time::Instant::now();
         let session = bench.start(&store, true, None).await.unwrap();
         session.send(RideCommand::Start);
         for (rides, rests) in [(30.0, 5.0), (30.0, 0.0)] {
@@ -328,7 +348,6 @@ async fn a_ride_carried_on_begins_with_its_own_first_part() {
         }
         let (all, _) = lines(&broken_off(session).await);
         shown = shown.or(all.last().map(|(_, most)| *most));
-        seconds(60.0).await;
         let ride = store.unfinished().unwrap().remove(0);
         let set = [None, shown, Some(80.0)][how];
         let mut setup = bench.setup(&store, true, set);
@@ -344,7 +363,9 @@ async fn a_ride_carried_on_begins_with_its_own_first_part() {
         let _ = broken_off(session).await;
         let loads = bench.sim.loads().into_iter();
         let later = loads.filter(|held| held.at >= begun);
-        told.push(later.map(|held| held.load).collect::<Vec<_>>());
+        // Since the first part began: also the moment at which it is carried on has to be the same.
+        let later = later.map(|held| (held.at.duration_since(set_off), held.load));
+        told.push(later.collect::<Vec<_>>());
     }
     assert!(shown.is_some_and(|most| most < 20.0), "{shown:?}");
     assert!(told[0].len() > 5, "{told:?}");
