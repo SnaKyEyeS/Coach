@@ -29,6 +29,13 @@ const CORD := 0.08
 const FOOT := 0.8
 const DEPTH := 0.16  ## of the beam and the board
 
+## Nothing planted stands this near a post, the beam or what hangs from it.
+const ROOM := 0.3
+const POST_FROM := 0.45  ## m over the road: grass may stand at a post's foot
+const HALF_DEEP := 0.5  ## m before and behind a gantry that are its own
+## Metres before a gantry from which what it carries is seen whole.
+const SEEN_FROM: Array[float] = [10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0]
+
 ## The colours as they are seen (sRGB); a world merges its own over these.
 ## `form`: "timber" (square posts, braces, pointed caps) or "steel" (tubes).
 ## `linear`: whether the material's shader takes the vertex colours as linear.
@@ -54,6 +61,76 @@ const LETTER_GAP := 0.16  ## of the height
 ## The highest point of a gantry of this kind.
 static func top(kind: String) -> float:
 	return UNDER + BEAM + (BOARD if kind == FINISH else 0.0)
+
+
+## [[kind, metres along the route]] of the two gantries of a race on this route's
+## laps: the line, and one kilometre before it.
+static func places(route: Route) -> Array:
+	var line := 0.0 if route.loop else route.length
+	return [[FINISH, line], [FLAMME_ROUGE, fposmod(route.length - 1000.0, route.length)]]
+
+
+## The room that one gantry wants to itself, for what is planted (core/planting.gd):
+## where it stands, and between it and the eye of who rides up to it, so that no
+## leaf stands in it or hangs before what it carries. Boxes and eyes are in the
+## gantry's own space.
+class Space:
+	var into: Transform3D  ## from the world into the gantry's space
+	var faces: Array[AABB] = []  ## the beam and what stands on it or hangs under it
+	var posts: Array[AABB] = []
+	var eyes: Array[Vector3] = []
+	var around: AABB  ## all of the above: what lies outside cannot be in the way
+
+	func _init(route: Route, kind: String, s: float, eye_height: float) -> void:
+		into = Gantry.placed(route, s).affine_inverse()
+		var high := Gantry.top(kind) + ROOM
+		var half := POST_AT + ROOM
+		faces.append(_box(-half, half, UNDER, high))
+		if kind == FLAMME_ROUGE:
+			var wide := PENNANT_WIDE / 2.0 + ROOM / 2.0
+			faces.append(_box(-wide, wide, UNDER - CORD - PENNANT_HIGH, UNDER))
+		for side: float in [-1.0, 1.0]:
+			posts.append(_box(side * POST_AT - ROOM, side * POST_AT + ROOM, POST_FROM, high))
+		around = faces[0]
+		for box in faces + posts:
+			around = around.merge(box)
+		for back: float in SEEN_FROM:
+			if back > s and not route.loop:
+				break
+			var eye := into * (route.point(fposmod(s - back, route.length)) + Vector3(0, eye_height, 0))
+			eyes.append(eye)
+			around = around.expand(eye)
+
+	func _box(left: float, right: float, low: float, high: float) -> AABB:
+		return AABB(Vector3(left, low, -HALF_DEEP), Vector3(right - left, high - low, HALF_DEEP * 2.0))
+
+	## Whether a triangle, given in the gantry's space, is in the way. By its box:
+	## leaves are small beside a gantry.
+	func holds(a: Vector3, b: Vector3, c: Vector3) -> bool:
+		var box := AABB(a, Vector3.ZERO).expand(b).expand(c)
+		if not box.intersects(around):
+			return false
+		for part in faces:
+			if box.intersects(part):
+				return true
+		for part in posts:
+			if box.intersects(part):
+				return true
+		# Before the gantry: as each eye sees it against the gantry's plane.
+		if box.end.z <= HALF_DEEP:
+			return false
+		for eye in eyes:
+			if maxf(a.z, maxf(b.z, c.z)) >= eye.z or minf(a.z, minf(b.z, c.z)) <= 0.0:
+				continue
+			var p := eye + (a - eye) * (eye.z / (eye.z - a.z))
+			var q := eye + (b - eye) * (eye.z / (eye.z - b.z))
+			var r := eye + (c - eye) * (eye.z / (eye.z - c.z))
+			var lo := Vector2(minf(p.x, minf(q.x, r.x)), minf(p.y, minf(q.y, r.y)))
+			var hi := Vector2(maxf(p.x, maxf(q.x, r.x)), maxf(p.y, maxf(q.y, r.y)))
+			for face in faces:
+				if lo.x < face.end.x and hi.x > face.position.x and lo.y < face.end.y and hi.y > face.position.y:
+					return true
+		return false
 
 
 ## Where a gantry stands that is `s` metres along the route: across the road,

@@ -862,7 +862,7 @@ func _birds(root: Node3D) -> void:
 
 func update(s: float, _canopy: float) -> void:
 	if _sails:
-		_sails.rotation.z = -s * 0.04 - Time.get_ticks_msec() * 0.00045
+		_sails.rotation.z = -s * 0.04 - minutes * 60.0 * 0.45
 	# Barges make their slow way; tied to the ride, so they stop with it.
 	for b: Array in _barges:
 		var ahead: float = fposmod(b[1] - s + _route.length * 0.5, _route.length) - _route.length * 0.5

@@ -261,6 +261,47 @@ async fn it_is_said_which_folder_is_used_and_why() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_chosen_folder_without_worlds_is_said_under_it() {
+    let bench = Bench::with(|root, options| {
+        let worlds = root.path().join("worlds");
+        make_worlds(&worlds);
+        options.worlds = Some(worlds);
+    });
+    let app = &bench.app;
+    let said = || {
+        let settings = app.settings().latest();
+        let item = settings
+            .items
+            .iter()
+            .find(|i| i.key == WORLDS_DIRECTORY.spec.key);
+        item.unwrap().problem_text.clone()
+    };
+    let none = Some("No worlds found in this folder.".to_owned());
+    let set = |path: &std::path::Path| {
+        let value = SettingValue::Text(path.display().to_string());
+        app.set_setting(WORLDS_DIRECTORY.spec.key, value)
+    };
+    assert_eq!(said(), None);
+
+    let empty = bench.root.path().join("empty");
+    std::fs::create_dir(&empty).unwrap();
+    set(&empty).await.unwrap();
+    assert_eq!(said(), none);
+    // Looked at again once there are some.
+    make_worlds(&empty);
+    app.reload_worlds().await.unwrap();
+    assert_eq!(said(), None);
+
+    set(&bench.root.path().join("not there")).await.unwrap();
+    assert_eq!(said(), none);
+    app.set_setting(WORLDS_DIRECTORY.spec.key, SettingValue::Text(String::new()))
+        .await
+        .unwrap();
+    assert_eq!(said(), None);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn without_a_place_for_worlds_there_are_none() {
     let bench = Bench::new();
     let state = bench.app.worlds().latest();

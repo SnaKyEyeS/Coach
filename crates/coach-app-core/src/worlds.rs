@@ -146,6 +146,14 @@ pub(crate) fn in_use(core: &Core, reader: &Reader<'_>) -> Result<Option<String>>
 
 const NOWHERE: &str = "No folder of worlds came with the app, and none is chosen.";
 
+/// That the folder the rider has chosen holds no world, in words; none if it holds one,
+/// or if he has chosen none.
+pub(crate) fn none_found(core: &Core, reader: &Reader<'_>) -> Result<Option<&'static str>> {
+    let state = load(core, reader, false)?;
+    let is_chosen = state.directory_from == Some(WorldsFrom::Settings);
+    Ok((is_chosen && state.worlds.is_empty()).then_some("No worlds found in this folder."))
+}
+
 /// A world to choose.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorldCard {
@@ -675,6 +683,12 @@ impl App {
                 .read(|reader| Ok(load(core, reader, true)))
                 .map_err(crate::AppError::from)??;
             core.states.worlds.publish(worlds);
+            // Its line under the folder goes by what was found.
+            let settings = core
+                .store
+                .read(|reader| Ok(crate::settings::load(core, reader)))
+                .map_err(crate::AppError::from)??;
+            core.states.settings.publish(settings);
             crate::prepare::refresh(core);
             Ok(())
         })
