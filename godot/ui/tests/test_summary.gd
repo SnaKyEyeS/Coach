@@ -50,7 +50,7 @@ func test_the_ride_is_shown_with_what_was_planned_and_the_bars() -> void:
 			"Effort, 1 (very easy) to 10 (maximal)", "Publish to Strava?", "Saved on this computer · 18:35"]:
 		check(stage.texts().contains(words), "it shows %s" % words)
 	check(stage.shell.find_child("Summary", true, false) != null, "the page")
-	check(stage.find_text("Devices") != null, "with the top bar")
+	check(stage.find_text("Workouts") != null, "with the top bar")
 
 
 func test_it_says_where_how_it_felt_stands_as_the_core_words_it() -> void:
@@ -95,10 +95,10 @@ func test_a_note_still_in_the_field_goes_with_done() -> void:
 
 func test_another_page_lets_the_ride_go_first() -> void:
 	var stage := await _at()
-	check(stage.press("Rider"), "the top bar")
+	check(stage.press("Settings"), "the top bar")
 	await stage.frames(8)
 	equal(_sent(stage, "leave_ride").size(), 1, "left")
-	equal(stage.shell.screen_name, "rider", "where he wanted to go")
+	equal(stage.shell.screen_name, "settings", "where he wanted to go")
 
 
 func test_the_proposal_and_the_coach() -> void:
