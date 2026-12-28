@@ -811,3 +811,14 @@ Append here: date, author, decision, why.
     as dragging does there; on the calendar and the home page it moves the day only.
   - The Undo of the grid and the one after a drag each take back only the change they name;
     taking one back tells the other the new revisions, so that it still can be.
+
+- 2026-12-28, owner: no passing message may move any other element.
+  Engineering, the same day:
+  - Such messages (a world being prepared, a command that failed, the connection, the core's
+    notices that are not urgent, what a move did) are one line in the bar at the foot, cut
+    where it does not fit and whole as its tooltip. The bar is as tall with it as without.
+  - Urgent notices have to be read whole: they lie over the page, as does everything where
+    there is no bar at the foot (the ride, a low window). A plan's week keeps its own
+    reserved place for the line of a move.
+- 2026-12-28, the agent: a day of a plan's week has one rectangle, the same height for every
+  day of the row, with "Rest" inside; a drop outlines that very rectangle.
