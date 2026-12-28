@@ -87,6 +87,7 @@
 //! | [`home`] | [`App::home`] | The page the app opens on: today, the ways into a ride, the week |
 //! | [`review`] | [`App::review`] | A ride looked at, and the summary after one |
 //! | [`library`] | [`App::library`] | Workouts, courses, files taken in |
+//! | [`plan_grid`] | [`App::plan_grid_state`] | A plan edited by hand |
 //! | [`workout_editor`] | [`App::workout_editor`] | A workout made or changed by hand |
 //! | [`plan`] | [`App::plan`] | The plan that is followed, week by week |
 //! | [`rider`] | [`App::rider`] | The rider's figures, zones and bicycle |
@@ -137,6 +138,7 @@ mod measure;
 pub mod notices;
 pub mod offer;
 pub mod open_plan;
+pub mod plan_grid;
 pub mod plan;
 pub mod prepare;
 pub mod preview;

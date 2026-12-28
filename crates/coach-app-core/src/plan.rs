@@ -373,6 +373,7 @@ pub(crate) fn offers(
     };
     Ok(vec![
         following,
+        Offer::to_ask(Action::Edit, "Edit plan"),
         Offer::new(
             Action::Duplicate,
             "Duplicate",

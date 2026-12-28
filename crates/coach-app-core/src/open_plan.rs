@@ -312,7 +312,7 @@ fn usual_week(plan: &Plan, stands: Stands) -> u16 {
     week.clamp(1, plan.weeks)
 }
 
-fn item(
+pub(crate) fn item(
     core: &Core,
     reader: &Reader<'_>,
     rider: &Rider,
@@ -628,7 +628,7 @@ pub(crate) fn refresh(core: &Core) {
 
 /// Puts a workout of the library in the place of a session's. A title that was the name of
 /// what was there follows.
-fn with_workout(session: PlanSession, known: &Record<LibraryWorkout>) -> PlanSession {
+pub(crate) fn with_workout(session: PlanSession, known: &Record<LibraryWorkout>) -> PlanSession {
     let old = session
         .workout
         .as_ref()

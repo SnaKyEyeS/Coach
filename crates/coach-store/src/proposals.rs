@@ -14,6 +14,32 @@ use crate::error::WHOLE_PLAN;
 use crate::writer::check_revision;
 use crate::{Error, Reader, Writer};
 
+/// A change the rider made by hand, and what it takes to take it back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HandChange {
+    /// What it made.
+    pub created: Vec<EntityLink>,
+    reversal: Vec<Reversal>,
+    at: jiff::Timestamp,
+}
+
+/// Has a reversal know what it changed under its new revision. Whether it was told of any.
+fn retell(reversal: &mut [Reversal], restored: &Restored) -> bool {
+    let mut is_told = false;
+    for step in reversal {
+        if let Reversal::Thing {
+            kind, id, after, ..
+        } = step
+            && let Some((was, now)) = restored.get(&(kind.clone(), id.clone()))
+            && *after == Some(*was)
+        {
+            *after = Some(*now);
+            is_told = true;
+        }
+    }
+    is_told
+}
+
 impl Writer<'_> {
     /// Puts a proposal to the rider. It is rehearsed first, so that whoever makes
     /// it is told at once if it cannot be carried out.
@@ -220,15 +246,36 @@ impl Writer<'_> {
         let decision = decision.filter(|decision| !decision.reversal.is_empty());
         let mut decision = decision
             .ok_or_else(|| cannot("it was carried out before the app kept what that takes"))?;
-        if let Some(why) = self.plan_undo_obstacle(&decision.reversal, decision.at)? {
-            return Err(cannot(why));
+        let restored = self.revert(record.source, &decision.reversal, decision.at)?;
+        self.tell_earlier(record.id, &restored)?;
+        decision.undone_at = Some(self.now());
+        let proposal = Proposal {
+            draft,
+            fallen,
+            status,
+            decision: Some(decision),
+        };
+        self.replace(record.id, proposal, Some(record.revision))
+    }
+
+    /// Takes back the steps of `reversal`, which were carried out at `decided` for
+    /// `source`, all of them or nothing. Gives what is as it was before under another
+    /// revision.
+    fn revert(
+        &mut self,
+        source: Source,
+        reversal: &[Reversal],
+        decided: jiff::Timestamp,
+    ) -> Result<Restored, Error> {
+        if let Some(why) = self.plan_undo_obstacle(reversal, decided)? {
+            return Err(Error::CannotUndo(why.to_owned()));
         }
-        let calendar = self.calendar_before(&decision.reversal)?;
+        let calendar = self.calendar_before(reversal)?;
         // What was changed several times is only compared with how it was left.
         let mut seen = BTreeSet::new();
         // What is as it was before under another revision, with the one it had.
         let mut restored: Restored = BTreeMap::new();
-        for step in decision.reversal.iter().rev() {
+        for step in reversal.iter().rev() {
             match step {
                 Reversal::Thing {
                     kind,
@@ -258,22 +305,53 @@ impl Writer<'_> {
                         return Err(Error::CannotUndo(why));
                     }
                     match before {
-                        Some(value) => self.set_setting(record.source, key, value)?,
+                        Some(value) => self.set_setting(source, key, value)?,
                         None => self.reset_setting(key)?,
                     }
                 }
             }
         }
         self.mend_calendar(&calendar)?;
-        self.tell_earlier(record.id, &restored)?;
-        decision.undone_at = Some(self.now());
-        let proposal = Proposal {
-            draft,
-            fallen,
-            status,
-            decision: Some(decision),
-        };
-        self.replace(record.id, proposal, Some(record.revision))
+        Ok(restored)
+    }
+
+    /// Makes changes the rider asked for by hand: the changes a proposal is made of,
+    /// carried out the same way, with what it takes to take them back.
+    ///
+    /// # Errors
+    /// Whatever carrying one of them out gives; none is then to be kept.
+    pub fn change_by_hand(&mut self, changes: &[Change]) -> Result<HandChange, Error> {
+        let outer = self.reversal.replace(Vec::new());
+        let created: Result<Vec<_>, Error> = changes.iter().try_fold(Vec::new(), |mut all, change| {
+            all.extend(self.apply(Source::User, change)?);
+            Ok(all)
+        });
+        let reversal = std::mem::replace(&mut self.reversal, outer).unwrap_or_default();
+        Ok(HandChange {
+            created: created?,
+            reversal,
+            at: self.now(),
+        })
+    }
+
+    /// Takes back a change made by hand. `earlier` are those still to be taken back,
+    /// which are told the revisions of what this has put back, as proposals are.
+    ///
+    /// # Errors
+    /// [`Error::CannotUndo`] if something it made or changed has been changed or
+    /// deleted since; or another [`Error`].
+    pub fn take_back_by_hand(
+        &mut self,
+        change: &HandChange,
+        earlier: &mut [HandChange],
+    ) -> Result<(), Error> {
+        let restored = self.revert(Source::User, &change.reversal, change.at)?;
+        for one in earlier {
+            retell(&mut one.reversal, &restored);
+        }
+        // No proposal has this identifier: all of them are told.
+        let none = Id::from_parts(change.at, [0; 10]);
+        self.tell_earlier(none, &restored)
     }
 
     /// What taking `reversal` back has to know of how things are now.
@@ -372,18 +450,7 @@ impl Writer<'_> {
             if record.id == undone || decision.undone_at.is_some() {
                 continue;
             }
-            let mut is_told = false;
-            for step in &mut decision.reversal {
-                if let Reversal::Thing {
-                    kind, id, after, ..
-                } = step
-                    && let Some((was, now)) = restored.get(&(kind.clone(), id.clone()))
-                    && *after == Some(*was)
-                {
-                    *after = Some(*now);
-                    is_told = true;
-                }
-            }
+            let is_told = retell(&mut decision.reversal, restored);
             if is_told {
                 self.replace(record.id, proposal, Some(record.revision))?;
             }

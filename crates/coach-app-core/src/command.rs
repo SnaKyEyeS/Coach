@@ -14,6 +14,7 @@ use coach_sync::platform::PlatformError;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
+use crate::plan_grid::PlanEdit;
 use crate::app::App;
 use crate::calendar::Week;
 use crate::coach::CoachCall;
@@ -196,6 +197,29 @@ pub enum Command {
     CloseWorkoutEditor,
     DeleteCourse {
         id: Id<CourseInfo>,
+    },
+    /// A plan made by hand, with no session in it.
+    CreatePlan {
+        name: String,
+        weeks: u16,
+        /// What it works towards; empty for nothing in particular.
+        goal: String,
+        /// That day as typed; empty if it has none.
+        goal_date: String,
+    },
+    /// The grid in which a plan is edited.
+    OpenPlanGrid {
+        id: Id<Plan>,
+    },
+    ClosePlanGrid,
+    /// One thing done to a plan by hand.
+    EditPlan {
+        id: Id<Plan>,
+        change: PlanEdit,
+    },
+    /// Takes back the last of those.
+    UndoPlanEdit {
+        id: Id<Plan>,
     },
     OpenPlan {
         id: Id<Plan>,
@@ -663,6 +687,19 @@ impl App {
             C::SaveWorkoutDraftAsCopy => self.answer(self.save_workout_draft_as_copy(), done),
             C::CloseWorkoutEditor => self.answer(self.close_workout_editor(), done),
             C::DeleteCourse { id } => self.answer(self.delete_course(id), done),
+            C::CreatePlan {
+                name,
+                weeks,
+                goal,
+                goal_date,
+            } => self.answer(
+                self.create_plan(name, weeks, goal, goal_date),
+                Answer::MadePlan,
+            ),
+            C::OpenPlanGrid { id } => self.answer(self.open_plan_grid(id), done),
+            C::ClosePlanGrid => self.answer(self.close_plan_grid(), done),
+            C::EditPlan { id, change } => self.answer(self.edit_plan(id, change), done),
+            C::UndoPlanEdit { id } => self.answer(self.undo_plan_edit(id), done),
             C::OpenPlan { id } => self.answer(self.open_plan(id), done),
             C::ClosePlan => self.answer(self.close_plan(), done),
             C::OpenPlanWeek { week } => self.answer(self.open_plan_week(week), done),

@@ -74,4 +74,5 @@ pub use reader::{Reader, SettingState};
 pub use rides::{IndexReport, Reindex};
 pub use store::{Clock, Store};
 pub use stored::SetAside;
+pub use proposals::HandChange;
 pub use writer::Writer;

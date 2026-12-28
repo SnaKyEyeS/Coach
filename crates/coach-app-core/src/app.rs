@@ -45,7 +45,7 @@ use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
     calendar, coach, devices, fitness, found, ftp_test, gearing, home, launch, library, maps,
-    open_plan, plan, prepare, proposals, race_setup, review, ride, rider, settings, starters,
+    open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, rider, settings, starters,
     strava_post, sync, workout_editor, worlds,
 };
 
@@ -164,6 +164,8 @@ pub(crate) struct Core {
     pub(crate) search: Mutex<Option<tokio::task::AbortHandle>>,
     pub(crate) previews: Mutex<library::PreviewCache>,
     pub(crate) editor: Mutex<Option<workout_editor::Session>>,
+    /// What was done to plans by hand, to take it back.
+    pub(crate) hand_edits: Mutex<Vec<plan_grid::Kept>>,
     pub(crate) replays: Mutex<review::ReplayCache>,
     pub(crate) worlds: Mutex<worlds::Catalogue>,
     pub(crate) maps: Mutex<maps::Maps>,
@@ -345,6 +347,7 @@ impl Core {
         if is_any(&[Calendar, Rides, Profile, Settings, Sync]) {
             self.show(&states.plan, |reader| plan::load(self, reader));
             open_plan::refresh(self);
+            plan_grid::refresh(self);
         }
         if is_any(&[Rides]) {
             self.show(&states.fitness, |reader| fitness::load(self, reader));
@@ -528,6 +531,7 @@ impl App {
             trainer: Arc::default(),
             search: Mutex::default(),
             previews: Mutex::default(),
+            hand_edits: Mutex::default(),
             editor: Mutex::default(),
             replays: Mutex::default(),
             worlds: Mutex::default(),
