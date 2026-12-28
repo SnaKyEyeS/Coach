@@ -83,7 +83,7 @@ func rebuild() -> void:
 		about.append(str(ride.title))
 	_about.text = " · ".join(about)
 	if worlds().is_empty():
-		body.add_child(UI.label("Waiting for the core…", "Muted"))
+		body.add_child(UI.label("Loading…", "Muted"))
 		selected = ""
 	else:
 		compose(place)
@@ -169,7 +169,7 @@ static func _send(to: CoreProxy, command: Variant) -> void:
 	var result: Dictionary = await to.send(command)
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
-		to.failed.emit(str(failure.get("message", "The core refused the command.")))
+		to.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 
 
 ## How many choices an arrow moves; 0 if that arrow does nothing.

@@ -6556,7 +6556,7 @@ class ProposalCard:
 		get:
 			return raw["status"]
 
-	## That in a sentence: "Declined. Nothing changed."
+	## That in a sentence: "Declined."
 	var status_text: String:
 		get:
 			return raw["status_text"]
