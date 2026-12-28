@@ -6,9 +6,6 @@ extends PanelContainer
 signal chosen(screen: String)
 signal ride_wanted
 
-## The width of the button around the mark.
-const MARK_BUTTON := 44.0
-
 var ride_button: Button
 
 const PAGES := [
@@ -49,16 +46,17 @@ func _init(current: String, extra: Control = null, can_ride := true) -> void:
 
 
 ## The mark, which is the way home: first in the bar and first under Tab, and lit
-## like a page's entry while the home page or one under it is shown.
+## while the home page or one under it is shown. The button is the mark's own
+## square, so what lights it has the mark's outline.
 func _brand(here: bool) -> Button:
-	var button := UI.button("", "NavCurrent" if here else "Nav",
+	var button := UI.button("", "MarkCurrent" if here else "Mark",
 		func() -> void: chosen.emit("home"), Tokens.BAR_BUTTON)
-	button.custom_minimum_size.x = MARK_BUTTON
+	button.custom_minimum_size.x = Tokens.BAR_BUTTON
 	button.tooltip_text = "Home"
 	button.accessibility_name = "Home"
 	button.set_meta("focus_key", "home")
 	var mark := CenterContainer.new()
-	mark.add_child(Logo.new(30))
+	mark.add_child(Logo.new(Tokens.BAR_BUTTON))
 	mark.set_anchors_preset(Control.PRESET_FULL_RECT)
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(mark)

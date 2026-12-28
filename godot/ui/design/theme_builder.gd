@@ -121,6 +121,7 @@ static func _buttons(theme: Theme) -> void:
 	_button(theme, "NavCurrent", {"radius": 6, "normal": Tokens.c("card_head"),
 		"hover": Tokens.c("card_head")}, text, text, 14, "medium")
 	_page_titles(theme)
+	_mark_buttons(theme, wash, press)
 	# A step in the editor's list: flat, the chosen one marked.
 	_button(theme, "StepRow", {"radius": 6, "hover": wash, "pressed": press}, text, text, 0)
 	_button(theme, "StepRowChosen", {"radius": 6, "edge": Tokens.c("accent"), "normal": Tokens.c("card_head"),
@@ -156,6 +157,22 @@ static func _buttons(theme: Theme) -> void:
 		"hover": Tokens.c("today")}, text, text, 0)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		(theme.get_stylebox(state, "ChoiceChosen") as StyleBoxFlat).set_border_width_all(2)
+
+
+## The button around the app's mark: its fill and its rings have the outline of
+## the mark, which is the button's size.
+static func _mark_buttons(theme: Theme, wash: Color, press: Color) -> void:
+	var radius := Logo.corner(Tokens.BAR_BUTTON)
+	for type: String in ["Mark", "MarkCurrent"]:
+		var current := type == "MarkCurrent"
+		var looks := {"radius": radius, "hover": wash, "pressed": press}
+		if current:
+			looks = {"radius": radius, "normal": Tokens.c("card_head")}
+		_button(theme, type, looks, Tokens.c("text"), Tokens.c("text"), 0)
+		# No gap: the ring's inner edge is the outline itself.
+		var ring := box(Color.TRANSPARENT, Tokens.c("accent"), radius + 2, 2)
+		ring.set_expand_margin_all(2)
+		theme.set_stylebox("focus", type, ring)
 
 
 ## The names that stand as a page's title and switch between pages: no box, only
