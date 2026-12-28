@@ -1726,3 +1726,36 @@ async fn whoever_is_asked_to_take_a_plan_off_is_told_that_it_leaves_intervals_to
     );
     app.close().await;
 }
+
+/// Without the mirror nothing of the calendar is at intervals.icu, so no question says that
+/// anything leaves it: neither the list's, nor a session's, nor the coach's cards.
+#[tokio::test(start_paused = true)]
+async fn a_calendar_that_is_not_mirrored_is_taken_off_nowhere_else() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    app.open_plan(plan).await.unwrap();
+    let mut said = vec![format!("{:?}", app.plan().latest().plans[0].offers)];
+    said.push(format!("{:?}", app.open_plan_state().latest()));
+    let stop = Change::StopPlan {
+        id: plan,
+        revision: None,
+    };
+    let draft = Draft {
+        changes: vec![stop],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = app.propose_as_coach(draft).await.unwrap();
+    let card = app.proposals().latest().find(made.id).unwrap().clone();
+    let preview = app.proposal_preview(made.id).await.unwrap().unwrap();
+    said.push(format!("{:?} {:?}", card.warnings, preview.summary));
+    assert!(
+        !said.iter().any(|text| text.contains("taken off intervals.icu")),
+        "{said:#?}"
+    );
+    app.close().await;
+}

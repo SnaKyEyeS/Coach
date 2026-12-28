@@ -22,7 +22,7 @@ use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::plan::{
-    self, PlanProgress, Stands, WeekSum, date_in, hours_text, numbers, week_sums, weeks_text,
+    asked,     self, PlanProgress, Stands, WeekSum, date_in, hours_text, numbers, week_sums, weeks_text,
 };
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
@@ -361,6 +361,7 @@ fn item(
     let is_ridden = is_followed && entry.is_some_and(|row| row.data.status == SessionStatus::Done);
     // What was ridden stays as it is: the store refuses all of these then.
     let ridden = is_ridden.then_some(RIDDEN);
+    let going = usize::from(entry.is_some_and(|row| row.data.status != SessionStatus::Done));
     Ok(PlanSessionItem {
         id,
         week: session.week,
@@ -383,9 +384,10 @@ fn item(
             Offer::to_ask(Action::Move, "Move").unless(ridden),
             Offer::to_ask(Action::ChooseWorkout, "Replace workout").unless(ridden),
             Offer::new(Action::Remove, "Remove", Command::RemovePlanSession { id })
-                .asking(format!(
-                    "Remove the session \"{}\" from the plan?",
-                    session.title
+                .asking(asked(
+                    core,
+                    going,
+                    format!("Remove the session \"{}\" from the plan?", session.title),
                 ))
                 .unless(ridden),
         ],

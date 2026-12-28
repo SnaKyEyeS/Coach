@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core, Rider};
 use crate::calendar::{monday, session_numbers};
 use crate::error::Result;
+use crate::plan::leaves_intervals_text;
+use crate::proposals::going_by;
 use crate::reply::Reply;
 use crate::view::format::{count, day, days, whole};
 use crate::wire::Span;
@@ -600,7 +602,13 @@ fn preview(core: &Core, proposal: &Record<Proposal>, rider: Rider) -> Result<Pro
     let period = is_placing
         .then(|| bounds(added.map(|session| session.date)))
         .flatten();
-    let summary = summary(&rehearsal, changes, &sessions, period, today);
+    let mut summary = summary(&rehearsal, changes, &sessions, period, today);
+    if rehearsal.refused.is_none() {
+        let going = core
+            .store
+            .read(|reader| Ok(going_by(reader, changes)))??;
+        summary.extend(leaves_intervals_text(core, going).map(str::to_owned));
+    }
 
     let before = calendar.weeks(rehearsal.now.values());
     let after = calendar.weeks(rehearsal.after.values());

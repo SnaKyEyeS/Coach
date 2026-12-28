@@ -8,7 +8,7 @@ use coach_core::model::settings::COACH_FREEDOM;
 use coach_core::model::{
     Change, Decision, Draft, EntityLink, Id, LibraryWorkout, Plan, PlanDay, PlanSession,
     PlannedSession, Profile, ProfileEntry, ProfileField, ProfileValue, Proposal, ProposalStatus,
-    Record, Reversal, Source, monday_of,
+    Record, Reversal, SessionStatus, Source, Standing, monday_of,
 };
 use coach_core::units::Watts;
 use coach_store::{Entity, Reader, Writer};
@@ -19,6 +19,7 @@ use crate::app::{App, Core, Rider};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plan::{going, leaves_intervals_text};
 use crate::reply::{Reply, Watch};
 use crate::rider::{ZoneRange, power_zone_ranges};
 use crate::sync;
@@ -390,7 +391,12 @@ pub(crate) fn card(
         can_undo: obstacle == Some(None),
         cannot_undo: obstacle.flatten(),
         warnings: if *status == ProposalStatus::Pending {
+            let going = going_by(reader, &draft.changes).unwrap_or(0);
+            let there = leaves_intervals_text(core, going).map(str::to_owned);
             warnings(&draft.changes, rider.today)
+                .into_iter()
+                .chain(there)
+                .collect()
         } else {
             Vec::new()
         },
@@ -594,6 +600,43 @@ fn warnings(changes: &[Change], today: Date) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// How many entries of a plan on the calendar carrying the changes out would take off, as
+/// far as their kinds tell: those of a plan that is stopped, removed or rewritten, and of
+/// a session that is taken out or moved into a week that is left out.
+pub(crate) fn going_by(reader: &Reader<'_>, changes: &[Change]) -> Result<usize> {
+    let is_open = |row: &Record<PlannedSession>| row.data.status != SessionStatus::Done;
+    // The entry that stands for a session of a plan, if it is not done.
+    let of_session = |id: Id<PlanSession>| -> Result<bool> {
+        let Some(session) = reader.find(id)? else {
+            return Ok(false);
+        };
+        let entries = reader.entries_by_session(session.data.plan)?;
+        Ok(entries.get(&id).is_some_and(is_open))
+    };
+    let mut count = 0;
+    for change in changes {
+        count += match change {
+            Change::StopPlan { id, .. }
+            | Change::RemovePlan { id, .. }
+            | Change::RewritePlan { id, .. } => match reader.find(*id)? {
+                Some(_) => going(reader, *id)?,
+                None => 0,
+            },
+            Change::RemovePlanSession { id, .. } => usize::from(of_session(*id)?),
+            Change::ChangePlanSession { id, session, .. } => {
+                let plan = reader.find(session.plan)?;
+                let is_left_out = plan.is_some_and(|plan| {
+                    matches!(plan.data.standing,
+                        Standing::Followed { from_week, .. } if session.week < from_week)
+                });
+                usize::from(is_left_out && of_session(*id)?)
+            }
+            _ => 0,
+        };
+    }
+    Ok(count)
 }
 
 /// Says what a draft would make a second time: an accepted proposal may have waited beside
