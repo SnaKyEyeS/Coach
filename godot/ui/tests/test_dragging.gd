@@ -95,13 +95,17 @@ func _liftable(stage: Stage) -> Array:
 	var plan: Dictionary = stage.fixture.object_of("open_plan").plan
 	var found := []
 	for i in 7:
-		var column: Node = _days(stage)[i]
-		var cards := column.get_children().filter(func(node: Node) -> bool: return node is SessionCard)
+		var cards := _frame(_days(stage)[i]).get_child(0).get_children().filter(func(node: Node) -> bool: return node is SessionCard)
 		for at in plan.week.days[i].sessions.size():
 			var session: Dictionary = plan.week.days[i].sessions[at]
 			if session.is_draggable:
 				found = [cards[at], session, i]
 	return found
+
+
+## The rectangle of a day of the open week.
+func _frame(column: Node) -> Control:
+	return column.get_node("Frame")
 
 
 ## A day that takes it, other than its own.
@@ -248,6 +252,37 @@ func test_move_to_by_keyboard_in_a_plan_that_is_not_followed() -> void:
 		"week": int(session.week), "weekday": str(plan.move_days[to].weekday)}}],
 		"the same command as a drag")
 	check(stage.find_text("Undo") != null, "with its line")
+
+
+## One rectangle for each day, the same for all of a row, with what the day says
+## inside; what a drag outlines is that rectangle and no other.
+func test_a_day_has_one_rectangle_and_a_drop_outlines_it() -> void:
+	for plan_name: String in [RONDE, BASE]:
+		var stage := await _plan_page(plan_name)
+		var frames := _days(stage).map(func(column: Node) -> Control: return _frame(column))
+		var rect := (frames[0] as Control).get_global_rect()
+		var rests := 0
+		for i in 7:
+			var one := (frames[i] as Control).get_global_rect()
+			equal([one.position.y, one.end.y], [rect.position.y, rect.end.y], "%s: day %d is as tall" % [plan_name, i])
+			var words := stage.find_text("Rest", _days(stage)[i])
+			if words:
+				rests += 1
+				check(one.encloses(words.get_global_rect()), "%s: Rest is inside day %d" % [plan_name, i])
+		check(rests > 0, "%s: a day of rest" % plan_name)
+		var found := _liftable(stage)
+		var drag := _nodes(stage, "DragMove", "Control")[0] as DragMove
+		var places: Array = drag.get(&"_targets").filter(func(place: DragMove.Target) -> bool: return not place.is_bar)
+		for i in 7:
+			var shown := drag.rect_of(places[i])
+			shown.position += drag.global_position
+			equal(shown, (frames[i] as Control).get_global_rect(), "%s: what is drawn of day %d" % [plan_name, i])
+		var to := _other_day(stage, found[2])
+		var rest := stage.find_text("Rest", _days(stage)[to])
+		await _carry(stage, found[0], _middle(frames[to]))
+		if rest:
+			equal(rest.modulate.a, 0.0, "the held session takes the rest's place")
+		await _drop(stage, _middle(frames[to]))
 
 
 ## The line of a move meets no card, as far as the page shows the card.

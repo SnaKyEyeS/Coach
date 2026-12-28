@@ -11,6 +11,9 @@ const RidePopup := preload("res://ui/components/ride_popup.gd")
 const SIDE_WIDTH := 340
 ## Under this height (design pixels) the bars are lower.
 const LOW := 660.0
+## Between the days of the open week, and inside a day's rectangle.
+const DAY_GAP := 4
+const DAY_PAD := 4
 
 var _actions: PlanActions
 ## A plan has been shown: if there is none any more, it is gone.
@@ -137,14 +140,14 @@ func _bar_takes(plan: Dictionary, bar: SeasonBars.WeekBar) -> void:
 
 
 ## A day of the open week takes the sessions the core says.
-func _day_takes(plan: Dictionary, day: Dictionary, column: Control) -> void:
+func _day_takes(plan: Dictionary, day: Dictionary, column: Control, frame: Control, rest: Control) -> void:
 	var number := int(plan.week.week)
 	var days: Array = plan.weeks[number - 1].drop_days
 	var weekday := str(day.weekday)
 	var place := DragMove.Target.new(column)
-	place.is_free = day.sessions.is_empty()
-	# Under the date and "Rest".
-	place.head = 38.0 if place.is_free else 0.0
+	place.frame = frame
+	place.rest = rest
+	place.is_sole = day.sessions.size() == 1
 	var is_origin := func(data: Dictionary) -> bool:
 		return data.week == number and data.weekday == weekday
 	var takes := func(data: Dictionary) -> bool:
@@ -177,27 +180,36 @@ func _week(plan: Dictionary) -> Control:
 		var words := UI.paragraph(about, "Muted")
 		words.name = "AboutWeek"
 		box.add_child(words)
-	var row := UI.hbox(8)
+	var row := UI.hbox(DAY_GAP)
 	row.name = "Days"
 	# Room to drop on in a week of rest.
 	row.custom_minimum_size.y = 150
 	for day: Dictionary in week.days:
 		var date := Format.text(day, "date_text")
-		var column := UI.vbox(6, [UI.label(date if date else str(day.weekday_text), "TinyMuted")])
+		var inside := UI.vbox(6)
 		for session: Dictionary in day.sessions:
 			var card := _session(plan, session)
-			column.add_child(card)
+			inside.add_child(card)
 			_drag.lift(card, str(session.id), {"move": "plan", "week": int(session.week),
 				"weekday": str(session.weekday)} if session.is_draggable else {})
 			var where := Format.text(session, "calendar_text")
 			if where:
-				column.add_child(UI.paragraph(where, "TinyMuted", 1.3))
+				inside.add_child(UI.paragraph(where, "TinyMuted", 1.3))
 		var empty := Format.text(day, "empty_text")
+		var rest: Label = null
 		if empty:
-			column.add_child(UI.label(empty, "TinyMuted"))
+			rest = UI.label(empty, "TinyMuted")
+			inside.add_child(rest)
+		# Every day of the row has the same rectangle under its name, which holds
+		# what it has and is what takes a session.
+		var frame := UI.panel("Bare", inside)
+		frame.name = "Frame"
+		frame.add_theme_stylebox_override("panel", ThemeBuilder.pad(StyleBoxEmpty.new(), DAY_PAD, DAY_PAD))
+		frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var column := UI.vbox(6, [UI.label(date if date else str(day.weekday_text), "TinyMuted"), frame])
 		column.custom_minimum_size.x = 60
 		row.add_child(UI.expand(column))
-		_day_takes(plan, day, column)
+		_day_takes(plan, day, column, frame, rest)
 	box.add_child(UI.margin(row, 0, 4, 0, 0))
 	return box
 

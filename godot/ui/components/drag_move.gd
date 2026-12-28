@@ -26,10 +26,14 @@ var _held_s := 0.0
 ## when the card is held over it.
 class Target:
 	var node: Control
-	## A free place is outlined while it takes the card, from `head` below the
-	## node's top: under a day's name.
-	var is_free := false
-	var head := 0.0
+	## The one rectangle of the place where it is not all of the node, as a day
+	## under its name: outlined, dashed, on every place that has it while it
+	## takes the card, and with a stronger line under the pointer.
+	var frame: Control
+	## What it says while nothing is in it: it gives way to the card held over it.
+	var rest: Control
+	## The frame says where the carried card was: the card was all that was in it.
+	var is_sole := false
 	var is_bar := false
 	var takes: Callable
 	var is_origin: Callable
@@ -129,6 +133,9 @@ func _notification(what: int) -> void:
 		_held = null
 		for card: Control in _cards.values():
 			card.modulate.a = 1.0
+		for place in _targets:
+			if place.rest:
+				place.rest.modulate.a = 1.0
 		queue_redraw()
 
 
@@ -193,6 +200,11 @@ func _drop_data(at: Vector2, data: Variant) -> void:
 	_shell.carry_out(_under(at).drop.call(data))
 
 
+## What is outlined of a place.
+func rect_of(place: Target) -> Rect2:
+	return _rect_of(place.frame if place.frame else place.node)
+
+
 func _draw() -> void:
 	var data := _carried()
 	if data.is_empty():
@@ -201,22 +213,27 @@ func _draw() -> void:
 				Tokens.c("accent"), 2)
 		return
 	var hovered := _under(get_local_mouse_position())
+	var is_outlined := false
 	for place in _targets:
-		var rect := _rect_of(place.node)
+		var rect := rect_of(place)
 		var is_hovered: bool = place == hovered and not place.is_origin.call(data)
 		var takes: bool = place.takes.call(data)
+		if place.rest:
+			place.rest.modulate.a = 0.0 if is_hovered and takes else 1.0
 		if not place.is_bar:
-			rect = rect.grow_individual(0, -place.head, 0, 0)
 			if place.is_origin.call(data):
+				if place.frame:
+					Draw.dashed_box(self, rect, Tokens.c("dashed"))
+					is_outlined = place.is_sole
 				continue
 			if not takes:
-				draw_rect(rect, Color(Tokens.c("bg"), 0.65))
+				draw_rect(_rect_of(place.node), Color(Tokens.c("bg"), 0.65))
 				continue
 		if is_hovered and (takes or place.hold.is_valid()):
 			Draw.rounded(self, rect, Color(Tokens.c("accent"), 0.1), 8, Tokens.c("accent"), 2)
-		elif place.is_free:
+		elif place.frame:
 			Draw.dashed_box(self, rect, Color(Tokens.c("dashed"), 0.6))
-	if _cards.has(data.id):
+	if _cards.has(data.id) and not is_outlined:
 		Draw.dashed_box(self, _rect_of(_cards[data.id]), Tokens.c("dashed"))
 	if not hovered or hovered.is_origin.call(data):
 		return
