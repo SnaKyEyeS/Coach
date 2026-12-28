@@ -1027,3 +1027,36 @@ fn a_memory_that_is_none_changes_nothing_by_another_judge() {
         }
     }
 }
+
+/// What a wheel near the usual one gets from a bound that is a little or much too low, as pedals that measure whole turns or a
+/// meter that shows too little can leave: load that comes later, or a blow?
+#[test]
+#[ignore = "figures only"]
+fn what_a_low_bound_does_to_a_wheel_near_the_usual_one() {
+    let each = read("EACH", 8000);
+    let all: Vec<_> = std::thread::scope(|scope| {
+        let wheels = [50.0, 56.0, 62.0, 69.0].map(|kg| {
+            scope.spawn(move || {
+                let lows = [61.9, 54.6, 46.8, 31.0, 11.1];
+                let mut pairs = lows.map(|_| Vec::new());
+                for seed in 0..each {
+                    let trip = Trip::any(seed * 3571 + kg as u64, kg);
+                    let without = ridden(&trip, None, false, None);
+                    for (low, pairs) in lows.into_iter().zip(&mut pairs) {
+                        pairs.push((without, ridden(&trip, Some(low), true, None)));
+                    }
+                }
+                let lines = lows
+                    .into_iter()
+                    .zip(&pairs)
+                    .map(|(low, pairs)| line(&format!("{kg} kg, {low} remembered"), pairs) + "\n");
+                lines.collect::<String>()
+            })
+        });
+        wheels
+            .into_iter()
+            .map(|one| one.join().unwrap_or_default())
+            .collect()
+    });
+    println!("{}", all.concat());
+}

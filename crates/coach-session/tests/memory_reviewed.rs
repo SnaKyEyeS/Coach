@@ -247,6 +247,67 @@ async fn no_journal_keeps_a_ride_from_starting() {
     ride().await;
 }
 
+/// A damaged line changes no order: the next ride is told, order for order, what it is told if the good line stands alone. And a
+/// journal of which nothing but the damaged line is left is as none. (Second look, 2026-12-28.)
+#[tokio::test(start_paused = true)]
+async fn a_damaged_line_changes_no_order() {
+    let mut told = Vec::new();
+    for damaged in [None, Some("0.0"), Some("-3.0"), Some("2.4")] {
+        for keeps_the_good in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let store = RideStore::new(root.path());
+            let mut second = Vec::new();
+            for ride in 0..2 {
+                let bench = Bench::new(8.0).await;
+                let mut setup = bench.setup(&store, true, None);
+                // A soft rider, down a little: there the first orders tell whether the wheel is thought to be a light one.
+                bench.sim.set_plant(RoadPlantConfig {
+                    flywheel: 8.0,
+                    ..RoadPlantConfig::default()
+                });
+                setup.mode = RideMode::slope(GradePercent(-1.0));
+                let session = Session::start(&bench.hub, setup).await.unwrap();
+                let begun = tokio::time::Instant::now();
+                session.send(RideCommand::Start);
+                for (rides, rests) in [(30.0, 5.0), (30.0, 0.0)] {
+                    bench.sim.set_cadence(85.0);
+                    seconds(rides).await;
+                    bench.sim.set_cadence(0.0);
+                    seconds(rests).await;
+                }
+                let dir = broken_off(session).await;
+                if ride == 1 {
+                    let loads = bench.sim.loads().into_iter();
+                    second = loads
+                        .map(|held| (held.at.duration_since(begun), held.load))
+                        .collect();
+                    continue;
+                }
+                let text = fs::read_to_string(dir.journal_path()).unwrap();
+                let is_bound = |line: &&str| line.contains(r#""k":"flywheel""#);
+                let bound = text.lines().rfind(is_bound).unwrap();
+                let at = bound.find("at_most_kg").unwrap();
+                let mut lines: Vec<String> = text
+                    .lines()
+                    .filter(|line| keeps_the_good || !is_bound(line))
+                    .map(str::to_owned)
+                    .collect();
+                lines.extend(damaged.map(|most| format!("{}at_most_kg\":{most}}}", &bound[..at])));
+                fs::write(dir.journal_path(), lines.join("\n") + "\n").unwrap();
+            }
+            told.push((keeps_the_good, damaged, second));
+        }
+    }
+    assert!(
+        told[0].2 != told[1].2,
+        "what is remembered changes nothing here"
+    );
+    for (keeps_the_good, damaged, second) in &told {
+        let as_if = usize::from(!keeps_the_good);
+        assert!(*second == told[as_if].2, "{damaged:?}, {keeps_the_good}");
+    }
+}
+
 /// A ride that is carried on after a crash begins with what its own first part has shown: every order is the one of a ride that is
 /// told so, and not the one of a ride that is told of a usual wheel.
 #[tokio::test(start_paused = true)]
