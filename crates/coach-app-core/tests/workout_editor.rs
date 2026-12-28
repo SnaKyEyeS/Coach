@@ -149,7 +149,7 @@ async fn a_new_workout_is_empty_and_cannot_be_kept() {
     assert_eq!(view["list_problem_text"], "The workout has no steps.");
     assert_eq!(view["head_problem_text"], "Name: must not be empty.");
     assert_eq!(view["cancel"]["confirm_text"], Value::Null);
-    assert_eq!(view["shape"]["ticks"].as_array().unwrap().len(), 7);
+    assert_eq!(view["shape"]["ticks"].as_array().unwrap().len(), 9);
     assert_eq!(
         save(&bench).await.unwrap_err(),
         "It needs a name and a step"

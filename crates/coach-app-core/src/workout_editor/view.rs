@@ -27,15 +27,13 @@ const PAST_END: f64 = 1.15;
 /// The least the axis shows of a workout with something in it, and of an empty one.
 const LEAST_AXIS_S: f64 = 1200.0;
 /// The axis of an empty workout.
-const EMPTY_AXIS_S: f64 = 3600.0;
+const EMPTY_AXIS_S: f64 = 4800.0;
 /// Minutes between two marks of the axis: the first with which there are not too many.
 const TICK_MINUTES: [f64; 9] = [1.0, 2.0, 5.0, 10.0, 15.0, 20.0, 30.0, 60.0, 120.0];
 /// Most stretches between marks.
 const MOST_TICKS: f64 = 8.0;
 /// The plot is so much taller than its tallest block, or FTP.
 const HEADROOM: f64 = 1.04;
-/// Percent of FTP beyond which the plot does not grow: what is drawn is cut there.
-const MOST_DRAWN_PERCENT: f64 = 400.0;
 /// Most repeats that are offered by the buttons; more can be typed.
 const MOST_TIMES: f64 = 99.0;
 
@@ -363,15 +361,18 @@ fn ends(target: Target, ftp: Watts) -> Option<(f64, f64)> {
 
 /// The percent of FTP at the top of the plot.
 pub(super) fn top_percent(draft: &WorkoutDraft, ftp: Watts) -> f64 {
+    // A step that is not drawn, and what is beyond the cap, do not shrink the
+    // rest: what is drawn is cut at the top.
+    let cap = Limits::default().max_percent_ftp;
     let tallest = draft
         .places()
         .iter()
         .filter_map(|place| match &place.node.item {
-            Item::Step(step) => ends(step.target, ftp),
-            Item::Repeat { .. } => None,
+            Item::Step(step) if !step.duration.is_zero() => ends(step.target, ftp),
+            _ => None,
         })
         .fold(100.0_f64, |top, (from, to)| top.max(from).max(to));
-    tallest.min(MOST_DRAWN_PERCENT) * HEADROOM
+    tallest.min(cap) * HEADROOM
 }
 
 fn shape(session: &Session, judge: &Judge) -> Shape {
@@ -787,7 +788,10 @@ fn step_fields(id: NodeId, step: &Step, judge: &Judge, problems: &[DraftProblem]
             })
             .collect()
     });
-    let other_text = judge.ftp.zip(unit).map(|(ftp, unit)| {
+    let is_wrong = problems
+        .iter()
+        .any(|problem| problem.node == Some(id) && problem.field == "target");
+    let other_text = judge.ftp.zip(unit).filter(|_| !is_wrong).map(|(ftp, unit)| {
         let (to, aside) = match unit {
             PowerUnit::PercentFtp => (PowerUnit::Watts, "at"),
             PowerUnit::Watts => (PowerUnit::PercentFtp, "of"),
@@ -939,7 +943,12 @@ pub(super) fn view(session: &Session, judge: &Judge) -> EditorView {
         tags: draft.tags.clone(),
         duration: preview.duration,
         facts_text: preview.facts_text,
-        sentence_text: preview.sentence,
+        // A workout that is not valid yet is not told of.
+        sentence_text: if problems.is_empty() {
+            preview.sentence
+        } else {
+            String::new()
+        },
         head_problem_text: said(&problems, None, &["name", "description", "tags"]),
         is_name_wrong: problems
             .iter()

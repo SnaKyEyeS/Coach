@@ -28,6 +28,7 @@ use coach_app_core::sync::{DifferenceAction, Secret};
 use coach_app_core::system::CoachConnection;
 use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
 use coach_app_core::workout_editor::{DraftChange, Edge, EditorOpen, StepChange};
+use coach_core::workout::draft::Preset;
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{
     Bike, Change, Draft, Id, LogEntry, PlannedSession, ProfileEntry, ProfileValue, Ride, Source,
@@ -725,6 +726,42 @@ async fn every_state_answer_and_failure_can_be_sent() {
     }
     let mut editor = round_trip(&app.snapshot(Area::WorkoutEditor));
     shorten(&mut editor);
+    // The editor's page whole, for what draws it: no list of it is cut.
+    let mut editors: BTreeMap<String, Value> = BTreeMap::new();
+    let mut library = round_trip(&app.snapshot(Area::Library));
+    library["revision"] = 1.into();
+    editors.insert("library".to_owned(), library);
+    let mut whole = |example: &str| {
+        let mut json = round_trip(&app.snapshot(Area::WorkoutEditor));
+        json["revision"] = 1.into();
+        editors.insert(example.to_owned(), json);
+    };
+    let change = async |change: DraftChange| {
+        let command = Command::ChangeWorkoutDraft { change };
+        app.dispatch(command).await.unwrap();
+    };
+    let step = |id, what| DraftChange::Step { id, change: what };
+    change(DraftChange::DragEnd { keep: false }).await;
+    change(step(3, StepChange::AddCadence)).await;
+    whole("sweet spot");
+    change(DraftChange::Choose(Some(2))).await;
+    whole("repeat chosen");
+    change(DraftChange::Add(Preset::Steady)).await;
+    let added = 6;
+    change(DraftChange::Choose(Some(added))).await;
+    change(step(added, StepChange::Minutes(0.0))).await;
+    let value = StepChange::Value {
+        index: 0,
+        value: 250.0,
+    };
+    change(step(added, value)).await;
+    change(step(added, StepChange::Cue("Sprint".to_owned()))).await;
+    whole("problem");
+    let of = EditorOpen::New;
+    ask(Command::OpenWorkoutEditor { of }).await;
+    whole("empty");
+    write_golden(&[("editor.json", &editors)], &[bench.root.path()]);
+    check_golden::<Snapshot>("editor.json", &editors);
     ask(Command::CloseWorkoutEditor).await;
     let mut chosen_route = round_trip(&app.snapshot(Area::ChosenRoute));
     shorten(&mut chosen_route);

@@ -4,5 +4,5 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$here/../../.."
-cp "$repo"/crates/coach-app-core/tests/golden/{states,commands,answers,failures,pages}.json "$here/fixtures/golden/"
+cp "$repo"/crates/coach-app-core/tests/golden/{states,commands,answers,failures,pages,editor}.json "$here/fixtures/golden/"
 python3 -I "$here/make_fixtures.py"
