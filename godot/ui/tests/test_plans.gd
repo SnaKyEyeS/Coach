@@ -222,6 +222,17 @@ func test_ending_on_the_goal_greys_the_lists() -> void:
 		check(list.disabled, "the lists give way")
 
 
+func test_a_goal_that_has_passed_is_said_and_not_offered_to_end_on() -> void:
+	var stage := await _at()
+	await _choose(stage, _named(stage, "Base, 8 weeks"), "Follow…")
+	var said: Dictionary = stage.fixture.get("_data").open_plans.follow["goal passed"]
+	_dialog(stage).call("_show", said.duplicate(true))
+	await stage.frames(3)
+	check(said.goal_passed_text != null and stage.texts().contains(str(said.goal_passed_text)), "the core's line")
+	check(stage.shell.popover.find_child("EndOnGoal", true, false) == null, "no goal to end on")
+	check(stage.press(str(said.offer.label)), "to be followed all the same")
+
+
 func test_a_refusal_is_said_and_cannot_be_confirmed() -> void:
 	var stage := await _at()
 	await _choose(stage, _named(stage, "Base, 8 weeks"), "Follow…")

@@ -272,9 +272,13 @@ fn away_text(today: Date, date: Date) -> Option<String> {
     }
 }
 
-/// A day, and how far off it is: "Sat 3 Apr 2027 · in 101 days".
+/// A day, and how far off it is: "Sat 3 Apr 2027 · in 101 days"; "was Sat 3 Apr 2027"
+/// once it has passed.
 pub(crate) fn goal_day_text(today: Date, date: Date) -> String {
     let day = day_of_year(date);
+    if date < today {
+        return format!("was {day}");
+    }
     match away_text(today, date) {
         Some(away) => format!("{day} · {away}"),
         None => day,

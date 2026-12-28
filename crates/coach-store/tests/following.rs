@@ -856,3 +856,36 @@ fn an_entry_that_is_done_keeps_its_day() {
         .write(|w| w.move_session(entry.id, date(2026, 12, 26)))
         .unwrap();
 }
+
+#[test]
+fn a_goal_that_has_passed_stands_in_nobody_s_way() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let goal_on = |plan, day| {
+        store
+            .write(|w| {
+                w.edit(plan, |plan: &mut Plan| {
+                    plan.goal = Some(GoalEvent {
+                        name: "G".to_owned(),
+                        date: Some(day),
+                        notes: String::new(),
+                    });
+                })
+            })
+            .unwrap();
+    };
+    // Yesterday's goal: followed from any Monday.
+    let plan = three_weeks(store, "P");
+    goal_on(plan, date(2026, 12, 23));
+    follow(store, plan, date(2027, 1, 4), 1);
+    // Today's is still to come.
+    let today = three_weeks(store, "Q");
+    goal_on(today, date(2026, 12, 24));
+    let refused = store
+        .write(|w| w.follow(today, date(2027, 1, 4), 1))
+        .unwrap_err();
+    assert!(
+        matches!(refused, Error::GoalNotAfterStart { .. }),
+        "{refused}"
+    );
+}

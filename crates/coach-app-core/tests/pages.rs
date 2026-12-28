@@ -166,6 +166,19 @@ async fn plan_pages(
     take(Area::OpenPlan, "stopped");
     app.close_plan().await.unwrap();
     ask("stopped before", made.plan, false).await;
+    // Last year's: its goal is behind.
+    let mut old: Value = serde_json::from_str(&base_weeks()).unwrap();
+    old["name"] = json!("Last spring");
+    old["goal"] = json!({"name": "Spring ride", "date": "2026-04-05"});
+    let old = app
+        .import("old.json", old.to_string().into_bytes())
+        .await
+        .unwrap();
+    let FileImport::Plan { plan: old, .. } = old else {
+        panic!("{old:?}");
+    };
+    let dialog = app.preview_follow(old, None, false, None).await;
+    follows.insert("goal passed".to_owned(), round_trip(&dialog.unwrap()));
     bench
 }
 

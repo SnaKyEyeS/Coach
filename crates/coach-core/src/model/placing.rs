@@ -193,6 +193,9 @@ impl Follow {
             (Some(starts), false) => Ok(Start { starts, from_week }),
             (None, true) => {
                 let goal = goal.ok_or("the plan has no goal with a date to end on")?;
+                if goal < today {
+                    return Err("the goal's day has passed".to_owned());
+                }
                 ending_on(weeks, goal, today, from_week)
                     .ok_or_else(|| "the week of the goal is over".to_owned())
             }

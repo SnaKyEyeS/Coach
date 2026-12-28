@@ -331,13 +331,20 @@ async fn what_cannot_be_done_with_a_plan_is_refused_at_once() {
     ] {
         refused(&bench, follow(&other, wish), why).await;
     }
-    // A goal whose week is over is not one to end on.
+    // A goal that has passed is not one to end on, and stands in nobody's way.
     let past = json!({"name": "Old", "date": "2026-12-01"});
     let changes = json!([
         {"change_plan": {"id": other, "goal": past}},
         {"follow_plan": {"id": other, "ends_on_goal": true}},
     ]);
-    refused(&bench, changes, "the week of the goal is over").await;
+    refused(&bench, changes, "the goal's day has passed").await;
+    let changes = json!([
+        {"change_plan": {"id": other, "goal": past}},
+        {"follow_plan": {"id": other, "starts": NEXT_MONDAY}},
+    ]);
+    let told = propose(&bench, changes).await;
+    assert_eq!(told["outcome"], "pending", "{told}");
+    let waiting = waiting + 1;
     for (change, why) in [
         (
             json!({"add_plan_session": {"plan_id": plan, "week": 4, "day": "monday", "title": "x"}}),

@@ -28,6 +28,7 @@ var _shots := {
 	"plans-follow-no-goal": ["mockup", "ready", _plans.bind("Base, 8 weeks", "Follow…")],
 	"plans-follow-with-goal": ["mockup", "ready", _plans.bind("Spring build", "Follow…")],
 	"plans-follow-stopped": ["mockup", "ready", _follow_stopped],
+	"plans-follow-goal-passed": ["mockup", "ready", _follow_passed],
 	"plan-not-followed": ["mockup", "ready", _plan.bind("Base, 8 weeks", "")],
 	"plan": ["mockup", "ready", _plan.bind("Ronde van Vlaanderen 160 km", "")],
 	"plan-menu": ["mockup", "ready", _plan.bind("Ronde van Vlaanderen 160 km", "menu")],
@@ -450,6 +451,15 @@ func _follow_stopped(stage: Stage) -> void:
 	const SEASON := "Ronde van Vlaanderen 160 km"
 	await stage.fixture.send({"stop_plan": {"id": _plan_named(stage, SEASON).id}})
 	await _plans(stage, SEASON, "Follow…")
+
+
+## The dialog for a plan whose goal is behind, as a core answered it.
+func _follow_passed(stage: Stage) -> void:
+	await _plans(stage, "Base, 8 weeks", "Follow…")
+	for dialog: Node in stage.shell.popover.find_children("*", "VBoxContainer", true, false):
+		if dialog is FollowDialog:
+			dialog.call("_show", Stage.Fixture.read("mockup.json").open_plans.follow["goal passed"])
+	await stage.frames(4)
 
 
 func _no_plans(stage: Stage) -> void:

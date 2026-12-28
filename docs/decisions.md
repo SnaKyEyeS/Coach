@@ -666,9 +666,10 @@ Append here: date, author, decision, why.
   - The coach may not propose to follow a plan from a Monday that its goal is not after. The
     rider's own page allows it. (Superseded by the next entry.)
 - 2026-12-28, the agent: the Plans pages of the interface, first part.
-  - Nobody follows a plan from a Monday that its goal is not after: the store refuses it, and the
-    dialog says why before it can be confirmed. A plan whose goal has passed is followed again only
-    once its goal is changed, which only the coach can do so far.
+  - Nobody follows a plan from a Monday that a goal still to come is not after: the store refuses
+    it, and the dialog says why before it can be confirmed. A goal that has passed stands in nobody's
+    way, so that a plan can be ridden again: the dialog says so, ending on it is not offered, it
+    reads "was ..." wherever it is shown, and the calendar page does not list it.
   - A calendar entry that is done keeps its day, refused by the store.
   - The top bar has "Plans": the list (followed first), the menu of each plan, the dialog of
     following, and each plan's own page. The calendar page lists the goal of every followed plan.

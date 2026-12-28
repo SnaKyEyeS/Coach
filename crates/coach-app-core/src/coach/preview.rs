@@ -341,6 +341,7 @@ impl Rehearsal {
 struct NewPlan<'a> {
     file: &'a PlanFile,
     start: Option<Start>,
+    today: Date,
 }
 
 impl<'a> NewPlan<'a> {
@@ -359,7 +360,7 @@ impl<'a> NewPlan<'a> {
                 Some(Standing::Followed { starts, from_week }) => Some(Start { starts, from_week }),
                 _ => follow.and_then(|follow| follow.start(file.weeks, goal, today).ok()),
             };
-            Some(Self { file, start })
+            Some(Self { file, start, today })
         })
     }
 
@@ -407,6 +408,7 @@ impl<'a> NewPlan<'a> {
     fn outline(&self) -> PlanOutline {
         let file = self.file;
         let goal = file.goal.as_ref().map(|goal| match goal.date {
+            Some(date) if date < self.today => format!("{}, was {}", goal.name, day(date)),
             Some(date) => format!("{}, {}", goal.name, day(date)),
             None => goal.name.clone(),
         });

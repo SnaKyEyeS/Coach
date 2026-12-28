@@ -78,8 +78,9 @@ impl Writer<'_> {
     ///
     /// # Errors
     /// [`Error::NotFound`]; [`Error::Invalid`] if it is followed already, has no week
-    /// `from_week` or `starts` is no Monday; [`Error::GoalNotAfterStart`] if its goal's day
-    /// is not after `starts`; or another [`Error`].
+    /// `from_week` or `starts` is no Monday; [`Error::GoalNotAfterStart`] if its goal is
+    /// still to come and its day is not after `starts` (one that has passed stands in
+    /// nobody's way); or another [`Error`].
     pub fn follow(
         &mut self,
         id: Id<Plan>,
@@ -111,6 +112,7 @@ impl Writer<'_> {
         }
         if let Some(goal) = plan.goal.as_ref().and_then(|goal| goal.date)
             && goal <= starts
+            && goal >= self.today()
         {
             return Err(Error::GoalNotAfterStart { goal, starts });
         }

@@ -9560,7 +9560,7 @@
     }
   },
   "library, after the ride": {
-    "revision": 2,
+    "revision": 3,
     "state": {
       "library": {
         "courses": [
@@ -9630,7 +9630,7 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
@@ -9677,7 +9677,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -9795,7 +9795,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance"
             ]
@@ -9804,7 +9804,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -9851,7 +9851,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -9969,7 +9969,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance",
               "tempo"
@@ -9979,7 +9979,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -10026,7 +10026,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -10144,7 +10144,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "sweet spot"
             ]
@@ -10154,7 +10154,7 @@
     }
   },
   "library, before the ride": {
-    "revision": 2,
+    "revision": 3,
     "state": {
       "library": {
         "courses": [
@@ -10224,7 +10224,7 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
@@ -10271,7 +10271,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -10389,7 +10389,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance"
             ]
@@ -10398,7 +10398,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -10445,7 +10445,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -10563,7 +10563,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance",
               "tempo"
@@ -10573,7 +10573,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -10620,7 +10620,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -10738,7 +10738,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "sweet spot"
             ]
@@ -10759,7 +10759,7 @@
     }
   },
   "library, in the ride": {
-    "revision": 2,
+    "revision": 3,
     "state": {
       "library": {
         "courses": [
@@ -10829,7 +10829,7 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
@@ -10876,7 +10876,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -10994,7 +10994,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance"
             ]
@@ -11003,7 +11003,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -11050,7 +11050,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -11168,7 +11168,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance",
               "tempo"
@@ -11178,7 +11178,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -11225,7 +11225,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -11343,7 +11343,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "sweet spot"
             ]
@@ -12704,7 +12704,7 @@
           "file_name": "Ronde van Vlaanderen 160 km.json",
           "highest_load": 482.0,
           "hours_text": "2 h 30 to 10 h 07 a week",
-          "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+          "id": "01a29e96-9b40-7000-8000-000000000009",
           "is_followed": true,
           "move_days": [
             {
@@ -12743,7 +12743,7 @@
               "action": "stop",
               "command": {
                 "stop_plan": {
-                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                  "id": "01a29e96-9b40-7000-8000-000000000009"
                 }
               },
               "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 74 sessions that were not ridden leave the calendar. What was ridden stays. Those still to come are taken off intervals.icu too.",
@@ -12757,7 +12757,7 @@
               "action": "duplicate",
               "command": {
                 "duplicate_plan": {
-                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+                  "id": "01a29e96-9b40-7000-8000-000000000009",
                   "name": null
                 }
               },
@@ -13381,7 +13381,7 @@
               }
             ],
             "heading_text": "Week 3 · 21 Dec to 27 Dec",
-            "totals_text": "20 min 27 s of 7 h 20 · load 11",
+            "totals_text": "20 min 26 s of 7 h 20 · load 11",
             "week": 3
           },
           "weeks": [
@@ -13521,7 +13521,7 @@
               "action": "open",
               "command": {
                 "open_plan": {
-                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                  "id": "01a29e96-9b40-7000-8000-000000000009"
                 }
               },
               "confirm_text": null,
@@ -13530,7 +13530,7 @@
               "label": "Open",
               "refused_text": null
             },
-            "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "plan": "01a29e96-9b40-7000-8000-000000000009",
             "plan_text": "Ronde van Vlaanderen 160 km",
             "week_text": "Week 3 of 17"
           }
@@ -13541,7 +13541,7 @@
             "file_name": "Ronde van Vlaanderen 160 km.json",
             "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
             "hours_text": "2 h 30 to 10 h 07 a week",
-            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "id": "01a29e96-9b40-7000-8000-000000000009",
             "is_followed": true,
             "name": "Ronde van Vlaanderen 160 km",
             "offers": [
@@ -13550,7 +13550,7 @@
                 "action": "open",
                 "command": {
                   "open_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                    "id": "01a29e96-9b40-7000-8000-000000000009"
                   }
                 },
                 "confirm_text": null,
@@ -13564,7 +13564,7 @@
                 "action": "stop",
                 "command": {
                   "stop_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                    "id": "01a29e96-9b40-7000-8000-000000000009"
                   }
                 },
                 "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 74 sessions that were not ridden leave the calendar. What was ridden stays.",
@@ -13578,7 +13578,7 @@
                 "action": "duplicate",
                 "command": {
                   "duplicate_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+                    "id": "01a29e96-9b40-7000-8000-000000000009",
                     "name": null
                   }
                 },
@@ -13675,7 +13675,7 @@
             "file_name": "Ronde van Vlaanderen 160 km (copy).json",
             "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
             "hours_text": "2 h 30 to 10 h 07 a week",
-            "id": "01a29e96-9b40-7000-8000-000000000008",
+            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
             "is_followed": false,
             "name": "Ronde van Vlaanderen 160 km (copy)",
             "offers": [
@@ -13684,7 +13684,7 @@
                 "action": "open",
                 "command": {
                   "open_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000008"
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
                 "confirm_text": null,
@@ -13700,7 +13700,7 @@
                   "preview_follow": {
                     "ends_on_goal": false,
                     "from_week": null,
-                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
                     "starts": null
                   }
                 },
@@ -13715,7 +13715,7 @@
                 "action": "duplicate",
                 "command": {
                   "duplicate_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
                     "name": null
                   }
                 },
@@ -13780,7 +13780,7 @@
               "action": "open",
               "command": {
                 "open_plan": {
-                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                  "id": "01a29e96-9b40-7000-8000-000000000009"
                 }
               },
               "confirm_text": null,
@@ -13789,7 +13789,7 @@
               "label": "Open",
               "refused_text": null
             },
-            "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "plan": "01a29e96-9b40-7000-8000-000000000009",
             "plan_text": "Ronde van Vlaanderen 160 km",
             "week_text": "Week 3 of 17"
           }
@@ -13800,7 +13800,7 @@
             "file_name": "Ronde van Vlaanderen 160 km.json",
             "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
             "hours_text": "2 h 30 to 10 h 07 a week",
-            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "id": "01a29e96-9b40-7000-8000-000000000009",
             "is_followed": true,
             "name": "Ronde van Vlaanderen 160 km",
             "offers": [
@@ -13809,7 +13809,7 @@
                 "action": "open",
                 "command": {
                   "open_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                    "id": "01a29e96-9b40-7000-8000-000000000009"
                   }
                 },
                 "confirm_text": null,
@@ -13823,7 +13823,7 @@
                 "action": "stop",
                 "command": {
                   "stop_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                    "id": "01a29e96-9b40-7000-8000-000000000009"
                   }
                 },
                 "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 sessions that were not ridden leave the calendar. What was ridden stays.",
@@ -13837,7 +13837,7 @@
                 "action": "duplicate",
                 "command": {
                   "duplicate_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+                    "id": "01a29e96-9b40-7000-8000-000000000009",
                     "name": null
                   }
                 },
@@ -13934,7 +13934,7 @@
             "file_name": "Ronde van Vlaanderen 160 km (copy).json",
             "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
             "hours_text": "2 h 30 to 10 h 07 a week",
-            "id": "01a29e96-9b40-7000-8000-000000000008",
+            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
             "is_followed": false,
             "name": "Ronde van Vlaanderen 160 km (copy)",
             "offers": [
@@ -13943,7 +13943,7 @@
                 "action": "open",
                 "command": {
                   "open_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000008"
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
                 "confirm_text": null,
@@ -13959,7 +13959,7 @@
                   "preview_follow": {
                     "ends_on_goal": false,
                     "from_week": null,
-                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
                     "starts": null
                   }
                 },
@@ -13974,7 +13974,7 @@
                 "action": "duplicate",
                 "command": {
                   "duplicate_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
                     "name": null
                   }
                 },
@@ -14049,7 +14049,7 @@
               "action": "open",
               "command": {
                 "open_plan": {
-                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                  "id": "01a29e96-9b40-7000-8000-000000000009"
                 }
               },
               "confirm_text": null,
@@ -14058,7 +14058,7 @@
               "label": "Open",
               "refused_text": null
             },
-            "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "plan": "01a29e96-9b40-7000-8000-000000000009",
             "plan_text": "Ronde van Vlaanderen 160 km",
             "week_text": "Week 3 of 17"
           }
@@ -14069,7 +14069,7 @@
             "file_name": "Ronde van Vlaanderen 160 km.json",
             "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
             "hours_text": "2 h 30 to 10 h 07 a week",
-            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "id": "01a29e96-9b40-7000-8000-000000000009",
             "is_followed": true,
             "name": "Ronde van Vlaanderen 160 km",
             "offers": [
@@ -14078,7 +14078,7 @@
                 "action": "open",
                 "command": {
                   "open_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                    "id": "01a29e96-9b40-7000-8000-000000000009"
                   }
                 },
                 "confirm_text": null,
@@ -14092,7 +14092,7 @@
                 "action": "stop",
                 "command": {
                   "stop_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                    "id": "01a29e96-9b40-7000-8000-000000000009"
                   }
                 },
                 "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 sessions that were not ridden leave the calendar. What was ridden stays.",
@@ -14106,7 +14106,7 @@
                 "action": "duplicate",
                 "command": {
                   "duplicate_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+                    "id": "01a29e96-9b40-7000-8000-000000000009",
                     "name": null
                   }
                 },
@@ -14203,7 +14203,7 @@
             "file_name": "Ronde van Vlaanderen 160 km (copy).json",
             "goal_text": "We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
             "hours_text": "2 h 30 to 10 h 07 a week",
-            "id": "01a29e96-9b40-7000-8000-000000000008",
+            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
             "is_followed": false,
             "name": "Ronde van Vlaanderen 160 km (copy)",
             "offers": [
@@ -14212,7 +14212,7 @@
                 "action": "open",
                 "command": {
                   "open_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000008"
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
                   }
                 },
                 "confirm_text": null,
@@ -14228,7 +14228,7 @@
                   "preview_follow": {
                     "ends_on_goal": false,
                     "from_week": null,
-                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
                     "starts": null
                   }
                 },
@@ -14243,7 +14243,7 @@
                 "action": "duplicate",
                 "command": {
                   "duplicate_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
                     "name": null
                   }
                 },

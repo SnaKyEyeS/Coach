@@ -87,7 +87,7 @@ func _show(said: Dictionary) -> void:
 				_choose({}))
 		add_child(UI.margin(box, LABEL_WIDTH + 2, 0, 0, 0))
 	var words := PackedStringArray()
-	for key: String in ["places_text", "left_out_text", "shared_days_text", "mirror_text"]:
+	for key: String in ["goal_passed_text", "places_text", "left_out_text", "shared_days_text", "mirror_text"]:
 		var one := Format.text(said, key)
 		if one:
 			words.append(one)

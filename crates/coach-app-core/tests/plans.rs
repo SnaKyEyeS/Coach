@@ -265,30 +265,34 @@ async fn what_cannot_be_followed_is_refused() {
     )
     .await;
 
-    let past = import(&bench, &short("Past", Some("2026-12-01"))).await;
-    refused(&bench, preview(past, true, 1), "week of the goal is over").await;
-    let told = dialog(&bench, past, json!({})).await;
+    // A goal still to come is not followed past.
+    let near = import(&bench, &short("Near", Some("2026-12-28"))).await;
+    let told = dialog(&bench, near, json!({})).await;
+    // The store would refuse it, and the dialog says so before anything is confirmed.
+    assert_eq!(
+        told["offer"]["refused_text"],
+        "The goal's day, Mon 28 Dec 2026, is not after Mon 28 Dec 2026: change the goal first, \
+         or begin earlier."
+    );
+    refused(
+        &bench,
+        json!({"follow_plan": {"id": near, "starts": "2026-12-28", "from_week": 1}}),
+        "is not after",
+    )
+    .await;
+    // A goal on the Monday the only week would begin on cannot be ended on.
+    let mut one_week = short("One week", Some("2027-01-04"));
+    one_week["weeks"] = json!(1);
+    one_week["phases"] = json!([]);
+    one_week["sessions"].as_array_mut().unwrap().truncate(1);
+    let one_week = import(&bench, &one_week).await;
+    let told = dialog(&bench, one_week, json!({})).await;
     assert_eq!(told["can_end_on_goal"], false);
     assert_eq!(
         told["end_on_goal_text"],
         "It is too late to end on the goal."
     );
-    // The store would refuse it, and the dialog says so before anything is confirmed.
-    assert_eq!(
-        told["offer"]["refused_text"],
-        "The goal's day, Tue 1 Dec 2026, is not after Mon 28 Dec 2026: change the goal first, \
-         or begin earlier."
-    );
-    refused(
-        &bench,
-        json!({"follow_plan": {"id": past, "starts": "2026-12-28", "from_week": 1}}),
-        "is not after",
-    )
-    .await;
-    // A goal on the Monday the last week would begin on cannot be ended on.
-    let monday = import(&bench, &short("Monday", Some("2026-12-21"))).await;
-    let told = dialog(&bench, monday, json!({})).await;
-    assert_eq!(told["can_end_on_goal"], false);
+    assert_eq!(told["goal_passed_text"], Value::Null);
     let without = import(&bench, &short("Open ended", None)).await;
     refused(&bench, preview(without, true, 1), "no goal with a date").await;
     assert_eq!(
@@ -825,5 +829,48 @@ async fn a_session_moved_in_the_calendar_says_the_day_it_stands_on() {
     let session = first(&area(&bench, "open_plan")["plan"]);
     assert_eq!(session["calendar_date"], "2026-12-31");
     assert_eq!(session["calendar_text"], "In the calendar on Thu 31 Dec");
+    bench.app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_goal_that_has_passed_reads_so_and_stands_in_nobody_s_way() {
+    let bench = Bench::new();
+    let old = import(&bench, &short("Old", Some("2026-12-01"))).await;
+    assert_eq!(
+        row(&bench, old)["goal_text"],
+        "Old day · was Tue 1 Dec 2026"
+    );
+    let facts = open(&bench, old).await["facts_text"].clone();
+    let facts = facts.as_str().unwrap();
+    assert!(facts.ends_with("Old day · was Tue 1 Dec 2026"), "{facts}");
+    let told = dialog(&bench, old, json!({})).await;
+    assert_eq!(
+        told["goal_passed_text"],
+        "The goal's day, Tue 1 Dec 2026, has passed: the plan is followed without it."
+    );
+    assert_eq!(told["end_on_goal_text"], Value::Null);
+    assert_eq!(told["can_end_on_goal"], false);
+    assert_eq!(told["offer"]["refused_text"], Value::Null);
+    refused(
+        &bench,
+        json!({"preview_follow": {"id": old, "starts": null, "ends_on_goal": true,
+                                  "from_week": null}}),
+        "has passed",
+    )
+    .await;
+    follow(&bench, old, NEXT_MONDAY).await;
+    assert_eq!(row(&bench, old)["is_followed"], true);
+    assert_eq!(area(&bench, "plan")["goals"], json!([]));
+    // A proposed plan's goal reads the same way.
+    freedom(&bench, "sessions").await;
+    let file = PlanFile::from_json(&short("New", Some("2026-12-01")).to_string()).unwrap();
+    let change = Change::CreatePlan {
+        plan: file,
+        follow: None,
+    };
+    let (id, _) = propose(&bench, change).await;
+    let preview = bench.app.proposal_preview(id).await.unwrap().unwrap();
+    let goal = preview.plan.unwrap().goal_text.unwrap();
+    assert!(goal.starts_with("New day, was "), "{goal}");
     bench.app.close().await;
 }

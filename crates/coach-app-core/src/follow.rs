@@ -44,8 +44,10 @@ pub struct FollowDialog {
     /// Whether that can be chosen.
     pub can_end_on_goal: bool,
     /// What the choice says, or why it cannot be made: "So that it ends on the goal, Sat 3
-    /// Apr 2027". None without a goal with a date.
+    /// Apr 2027". None without a goal with a date that is still to come.
     pub end_on_goal_text: Option<String>,
+    /// That the goal's day has passed, so that it plays no part.
+    pub goal_passed_text: Option<String>,
     /// The weeks before the first that are not placed: "Weeks 1 to 3 are left out."
     pub left_out_text: Option<String>,
     /// What goes on the calendar: "25 sessions go on the calendar, from Mon 28 Dec to Sun
@@ -240,7 +242,15 @@ fn dialog(core: &Core, reader: &Reader<'_>, id: Id<Plan>, wish: Wish) -> Result<
     }
     let today = core.today();
     let start = chosen(plan, today, wish)?;
-    let goal = plan.goal.as_ref().and_then(|goal| goal.date);
+    let dated = plan.goal.as_ref().and_then(|goal| goal.date);
+    // A goal that has passed plays no part in a following.
+    let goal = dated.filter(|goal| *goal >= today);
+    let goal_passed_text = dated.filter(|goal| *goal < today).map(|goal| {
+        format!(
+            "The goal's day, {}, has passed: the plan is followed without it.",
+            day_of_year(goal)
+        )
+    });
     // Ending on a goal that is the very Monday the last week begins on would start too late.
     let can_end_on_goal = goal.is_some_and(|goal| {
         ending_on(plan.weeks, goal, today, 1).is_some_and(|start| start.starts < goal)
@@ -304,6 +314,7 @@ fn dialog(core: &Core, reader: &Reader<'_>, id: Id<Plan>, wish: Wish) -> Result<
         ends_on_goal: wish.ends_on_goal,
         can_end_on_goal,
         end_on_goal_text,
+        goal_passed_text,
         left_out_text: left_out_text(start.from_week),
         places_text: places_text(&days),
         shared_days_text: shared_days_text(&shared),
