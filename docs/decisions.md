@@ -584,3 +584,18 @@ Append here: date, author, decision, why.
     pass, whatever it assumes.
   - Left as they are: real gears, where nobody rides a light flywheel; the weight in the comparison
     of brake and power meter; and nothing is remembered from ride to ride, for a start teaches it.
+- 28.12, engineering (the drawn worlds):
+  - Nothing planted stands in a race's gantry or hangs between it and the eye up to 50 m before
+    it. One rule for all worlds, where they plant (`Planting`, `Gantry.Space`), not a patch in each
+    kit. The gaps it leaves in a canopy are there in every ride, for a world is built once. The
+    check of it (`tools/check_gantries.gd -- --planted`) is not in the gate: it scatters all nine
+    worlds and takes some five minutes on a fast laptop. `tools/check_ground.sh` stays out too: it
+    needs a renderer and lists several hundred stretches of low leaves and ground that are not
+    about gantries.
+  - A torrent's `at` in High Pasture's route file is where the road as ridden crosses its line
+    (`make_route.py`), and the world lays its bridge there without looking for the water.
+  - What a world moves with time goes by the ride's minutes (`World.minutes`), not the machine's
+    clock: High Pasture's clouds, Balcony Road's birds, Flemish Sky's sails. Shaders still run on
+    the engine's time.
+  - A folder of worlds that the rider has typed and that holds none is said under the setting, by
+    the core (`SettingItem.problem_text`).

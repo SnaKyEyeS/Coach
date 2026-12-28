@@ -108,8 +108,15 @@ already (under a cliff, in a tunnel) and the shadow should not show.
 **Moving parts.** No landmark's moving part comes within 1.5 m of the road's edge in plan, at any
 size it is drawn. A part that turns is a node with the meta `"turns"` (its axis, in its own
 frame), which `tools/check_movers.gd` sweeps over a full turn; what `update()` moves is seen
-without being named. Every world carries its road (`tools/check_support.gd`, which also reads
-what `extras()` builds: a bridge's deck, a wall). Both checks are run by `tools/check_worlds.gd`.
+without being named, and what it moves with time is followed over ten minutes of a ride. Every
+world carries its road (`tools/check_support.gd`, which also reads what `extras()` builds: a
+bridge's deck, a wall), and a torrent of a route file crosses the road at its `at`. All are run by
+`tools/check_worlds.gd`.
+
+**One moment, one picture.** What `update()` moves with time goes by `minutes`, the ride's, which
+the view sets before every call, and never by the machine's clock (`check_movers.gd` asks a moment
+twice). Shaders still run on the engine's `TIME` (painted skies, cloud shadows, water, wind), so two
+stills of one moment are not the same pixel for pixel.
 
 **Transitions.** Banks and canopy change over 70 m. In scatter rules use
 `route.scenery_mixed(s, rng.randf())` instead of `route.scenery(s)`, and `route.weighted(s, table,
@@ -234,9 +241,16 @@ kilometre before it (`core/gantry.gd`, `class_name Gantry`): two posts, a beam, 
 and chequers, or the flamme rouge's plain red pennant under the middle. On a loop each stands at its
 place of the lap all along. One mesh and one draw each, no shadow; a world gives colours and `timber`
 or `steel` in `gantry_style()` and its paint in `gantry_material()` (`core/world.gd`). Posts stand
-2.25 m from the middle and reach 0.8 m under the road's level: check a new world or route with
-`tools/check_gantries.gd` (ground, and the eye under them) and `tools/check_ground.sh` (nothing
-standing through them).
+2.25 m from the middle and reach 0.8 m under the road's level.
+
+**Nothing planted stands where a gantry does, or hangs before it.** `Planting` takes out, in every
+world and every ride, what was put where a post, the beam, the board or the pennant is, or between
+them and the eye up to 50 m before (`Gantry.Space`): a world's scatter rules need say nothing of
+gantries. It goes by the two places of a lap (`Gantry.places`); all that was put at one spot goes
+together. Seen from further off, a bend may still hide a gantry behind the hedge beside the road.
+Check a new world or route with `tools/check_gantries.gd -- --planted` (ground, the eye under
+them, and no plant in or before them; some minutes, so not in the gate) and `tools/check_ground.sh`
+(nothing of `extras()` through them).
 
 They are drawn as one mesh per level of detail (18 m, 60 m) and one per level of shadows, at most
 six draw calls for any number (`core/riders.gd`, `rider_shader.gd`): the world's own
@@ -466,7 +480,7 @@ Create `worlds/<name>/` with:
 | `mesh(kind, variant)` | the meshes of its own plant kit |
 | `plant(planting)` | scatter rules: `planting.put(kind, transform, cell, begin, end, custom)` |
 | `extras(root, planting)` | landmarks, light shafts, particles |
-| `update(s, canopy)` | called each frame with the rider's place |
+| `update(s, canopy)` | called each frame with the rider's place; `minutes` is the ride's |
 | `camera_rig()`, `camera(s, eye, target)` | see above |
 | `rider_shadow()`, `shadow_amount(s)`, `quality_rules(quality)` | see above |
 | `clock_keys()`, `apply_clock(state)` | see above |
