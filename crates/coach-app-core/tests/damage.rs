@@ -122,3 +122,51 @@ async fn the_rider_can_see_when_his_data_was_copied() {
     );
     app.close().await;
 }
+
+/// A plan or a session of one with figures that nothing of the app writes is told as a row
+/// that cannot be read: nothing is worked out from it.
+#[tokio::test(start_paused = true)]
+async fn a_plan_with_damaged_figures_is_refused_as_it_is_read() {
+    let root = tempfile::tempdir().unwrap();
+    let options = Options::new(
+        DataDir::at(root.path().join("data")),
+        DeviceSource::Simulated { seed: 3 },
+    );
+    let app = App::attach(Options {
+        clock: clock(TODAY),
+        ..options
+    })
+    .unwrap();
+    let plan = common::follow_example(&app).await;
+    app.close().await;
+    drop(app);
+
+    for damage in [
+        "UPDATE plan SET data = json_set(data, '$.weeks', 0)",
+        "UPDATE plan SET data = json_set(data, '$.weeks', 65535)",
+        "UPDATE plan SET data = json_set(data, '$.standing.followed.from_week', 0)",
+        "UPDATE plan SET data = json_set(data, '$.standing',
+             json('{\"stopped\": {\"after_week\": 65535}}'))",
+        "UPDATE plan_session SET data = json_set(data, '$.week', 0)",
+    ] {
+        let damaged = tempfile::tempdir().unwrap();
+        common::copy(&root.path().join("data"), &damaged.path().join("data"));
+        let database = Connection::open(damaged.path().join("data/coach.db")).unwrap();
+        assert!(database.execute(damage, []).unwrap() > 0, "{damage}");
+
+        let app = open(&damaged, &SimTransport::new(3), clock(TODAY));
+        let opened = app.open_plan(plan).await;
+        if damage.starts_with("UPDATE plan SET") {
+            let error = opened.unwrap_err().to_string();
+            assert!(error.contains("plan"), "{damage}: {error}");
+            assert!(app.plan().latest().plans.is_empty(), "{damage}");
+            app.preview_follow(plan, None, false, None).await.unwrap_err();
+        } else {
+            opened.unwrap();
+        }
+        let notices = app.notices().latest().notices.clone();
+        let is_told = notices.iter().any(|n| n.text.contains("cannot be read"));
+        assert!(is_told, "{damage}: {notices:#?}");
+        app.close().await;
+    }
+}

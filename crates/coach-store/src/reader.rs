@@ -68,13 +68,17 @@ impl Raw {
 
     fn record<T: Entity>(&self) -> Result<Record<T>, SetAside> {
         let parse = || -> Result<Record<T>, Box<dyn std::error::Error>> {
+            let data: T = stored::read(&self.data)?;
+            if T::IS_CHECKED_AS_READ {
+                data.validate()?;
+            }
             Ok(Record {
                 id: self.id.parse()?,
                 source: source_from_text(&self.source)?,
                 created_at: Timestamp::from_millisecond(self.created_ms)?,
                 updated_at: Timestamp::from_millisecond(self.updated_ms)?,
                 revision: self.revision,
-                data: stored::read(&self.data)?,
+                data,
             })
         };
         parse().map_err(|error| SetAside {
