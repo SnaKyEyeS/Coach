@@ -608,3 +608,11 @@ Append here: date, author, decision, why.
     and days); a file of version 1 is refused with that reason.
   - What a proposal would do is found by carrying it out in the store and taking it back: there is no
     second account of what following or stopping does.
+  - A session of a followed plan that was ridden is refused any move, change or removal by the
+    store itself, so no screen, proposal or undo can do it.
+  - Replacing a plan's content (the coach's `propose_plan` with `replaces_plan_id`) keeps it the
+    same plan, followed or not. What was ridden stays; a new session on the week and day of a
+    ridden one is taken to be it; every other session is placed anew, so a session that had been
+    moved or skipped on the calendar comes back where the new plan has it.
+  - The coach may not propose to follow a plan from a Monday that its goal is not after. The
+    rider's own page allows it.

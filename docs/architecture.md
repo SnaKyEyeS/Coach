@@ -100,6 +100,9 @@ what is seen. Nine worlds. See `godot/world/README.md` for the budgets and check
   **proposals** that the rider accepts or declines, unless a setting gives the coach that
   freedom. Deleting, the profile and settings always ask. Streamable HTTP on 127.0.0.1
   with a secret per run.
+  Plans are read with `list_plans` and `get_plan`, made or replaced with `propose_plan`, and
+  followed, stopped, duplicated, removed or changed session by session with `propose`. Following,
+  stopping, removing and replacing are always asked, whatever the setting.
 - `coach-chat`: one long-lived `claude -p` subprocess with only the app's tools, on the
   login that Claude Code has. The app stores no account. Conversations and the coaching
   log are in the store.
