@@ -125,7 +125,7 @@ fn every_value_that_cannot_be_ridden_is_reported_with_its_place() {
             "steps[2].target: has a range from 90 down to 80",
             "steps[3].repeat: must be at least 1",
             "steps[3].steps: must not be empty",
-            "steps[4].steps[0].duration_s: lasts 0 s, outside 1 to 21600 s",
+            "steps[4].steps[0].duration_s: lasts 0 s, outside 1 s to 6 h",
             "steps[4].steps[0].cadence_rpm: has an invalid cadence",
         ]
     );

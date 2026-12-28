@@ -7,6 +7,7 @@
 //! The engine only accepts a resolved workout, so nothing unchecked can be
 //! ridden.
 
+pub mod draft;
 pub mod intervals_icu;
 pub mod json;
 mod model;
