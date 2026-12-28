@@ -28,6 +28,8 @@ var _rating: RideRating
 var _plot: Control
 var _main: Control
 var _aside: Control
+## The columns with the margin around them.
+var _content: Control
 var _narrow := false
 var _asks_below := false
 
@@ -56,7 +58,8 @@ func _init(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, n
 	right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	columns.add_child(right)
 	_aside = right
-	add_child(UI.expand(UI.margin(columns, 24, 16 if low else 24)))
+	_content = UI.margin(columns, 24, 16 if low else 24)
+	add_child(UI.expand(_content))
 
 	if low and _plot:
 		# What the columns need is known once their words are wrapped, and again
@@ -67,7 +70,7 @@ func _init(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, n
 
 
 func _fit_chart() -> void:
-	var content := get_child(0) as Control
+	var content := _content
 	var margins := content.get_combined_minimum_size().y - (content.get_child(0) as Control).get_combined_minimum_size().y
 	var least := _plot.custom_minimum_size.y
 	# Side by side the chart shares a column's height only; one under the other,

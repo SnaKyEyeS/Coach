@@ -36,7 +36,7 @@ func layout_key() -> String:
 
 ## The width the page itself has: beside the coach panel it is less.
 func _room() -> float:
-	return size.x - (COACH_WIDTH + 24.0 if coach_open and size.x >= Tokens.NARROW else 0.0)
+	return column_width() - (COACH_WIDTH + 24.0 if coach_open and size.x >= Tokens.NARROW else 0.0)
 
 
 func _ready() -> void:
@@ -55,6 +55,14 @@ func _on_changed(area: String) -> void:
 func _on_word() -> void:
 	if not coach_open:
 		queue_refresh()
+
+
+func page_width() -> String:
+	return "broad"
+
+
+func page_height() -> float:
+	return Tokens.PAGE_TALL
 
 
 func compose() -> Control:

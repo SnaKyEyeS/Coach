@@ -16,7 +16,8 @@ const PAGES := [
 ]
 
 
-func _init(current: String, extra: Control = null, can_ride := true) -> void:
+func _init(current: String, extra: Control = null, can_ride := true,
+		column := "wide") -> void:
 	theme_type_variation = "Bare"
 	var brand := _brand(current == "home" or current in _under("home"))
 	var pages := UI.hbox(4)
@@ -42,7 +43,7 @@ func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	row.add_child(ride_button)
 	var margin := UI.margin(row, 24, 6)
 	margin.custom_minimum_size.y = Tokens.TOP_BAR - 1
-	add_child(UI.vbox(0, [margin, UI.rule()]))
+	add_child(UI.vbox(0, [PageColumn.new(margin, column), UI.rule()]))
 
 
 ## The mark, which is the way home: first in the bar and first under Tab, and lit
@@ -70,8 +71,6 @@ static func _under(id: String) -> Array:
 			return ["start", "recover", "ride"]
 		"plans":
 			return ["plan", "plan_grid"]
-		"workouts":
-			return ["workout_editor"]
 		"settings":
 			return SettingsPage.ids()
 	return []

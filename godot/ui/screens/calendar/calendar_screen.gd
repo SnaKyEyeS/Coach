@@ -24,6 +24,10 @@ func escape() -> void:
 	shell.go("home")
 
 
+func page_width() -> String:
+	return "wide"
+
+
 func compose() -> Control:
 	var calendar := core.object("calendar")
 	if calendar.is_empty():

@@ -77,8 +77,8 @@ Godot 4.7, GDScript. `godot/README.md` has its layout and rules.
 | `godot/core/core_client.gd` | The connection to the host |
 | `godot/ui/data/` | The `Core` autoload, the `Screen` base, formatting, the chat |
 | `godot/ui/shell.gd` | Navigation; `SCREENS` lists the screens |
-| `godot/ui/screens/` | `home` (the page the app opens on, and the coach panel), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `workout_editor`, `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
-| `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles) |
+| `godot/ui/screens/` | `home` (the page the app opens on, and the coach panel), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `workout_editor` (a dialog, not a page), `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
+| `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles); `page_column.gd`, the column every page stands in |
 | `godot/ui/dev/` | Fixtures, recordings, capture, the stand-in `claude` |
 | `godot/ui/tests/` | Headless tests; `tests/real/` against the real host |
 
@@ -99,7 +99,8 @@ what is seen. Nine worlds. See `godot/world/README.md` for the budgets and check
 
 The editor's working copy is in the core (`coach-app-core/src/workout_editor/`), not in the
 interface and not in the store: `open_workout_editor` makes it (new, of a workout of the
-library, or a copy of one), `change_workout_draft` carries what the hand did, and nothing of
+library, or a copy of one), the interface shows it in a dialog over the page it was asked from,
+`change_workout_draft` carries what the hand did, and nothing of
 the library changes until `save_workout_draft`. The tree with its numbered nodes, the
 presets behind "Add" and the snapping are in `coach-core/src/workout/draft.rs`; what is
 wrong is the format's own check, told node by node. A session of the calendar holds its own

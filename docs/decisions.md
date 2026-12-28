@@ -836,3 +836,24 @@ Append here: date, author, decision, why.
     reserved place for the line of a move.
 - 2026-12-28, the agent: a day of a plan's week has one rectangle, the same height for every
   day of the row, with "Rest" inside; a drop outlines that very rectangle.
+
+- 2026-12-28, the agent: one system for the width of a page.
+  - Every screen names how wide its content gets: `narrow` 720, `regular` 900, `wide` 1280,
+    `broad` 1684 (design pixels, so they follow the zoom; the page's margins come on top),
+    or `fill`. Below its width a page fills the window as before.
+  - Fill: the ride and the workout editor. Regular: Workouts. Narrow: the unfinished ride.
+    Broad: the home page in every state (the owner: it is the home, its layout may be wider).
+    Wide: every other page, the plan's grid too.
+  - The column is centred in the room its parent leaves, so that a pane beside the pages
+    moves it with no change to a page.
+  - The two bars keep their full width; their contents stand in the wide column, or in the
+    page's where that is wider (the home page), and are never narrower than the page.
+  - The home page and the page before a ride grow no taller than 1000, so that their
+    pictures keep their shape in a high window.
+
+- 2026-12-28, owner and agent: the workout editor is a dialog, not a page (the owner).
+  - It opens over the page it was asked from and closes to it, with that page as it was.
+  - Its size is fixed, 1200 by 640 design pixels; in a smaller window it takes all the room.
+    The device bar stays in sight, and a notice above the page stays clear of the box.
+  - Cancel, Save, the cross, Escape and a click beside it: the ways that drop changes ask
+    first. It names no page width, and the ride alone fills the window now.

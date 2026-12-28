@@ -38,6 +38,7 @@ const GAP := 22
 
 var message := MessageLine.new()
 var _content := MarginContainer.new()
+var _column := PageColumn.new(_content, "wide")
 var _room := Control.new()
 var _row: HFlowContainer
 var _sync: Label
@@ -51,7 +52,7 @@ func _init() -> void:
 	_content.add_theme_constant_override("margin_top", 6)
 	_content.add_theme_constant_override("margin_bottom", 6)
 	_content.custom_minimum_size.y = Tokens.STATUS_BAR - 1
-	add_child(UI.vbox(0, [UI.rule(), _content]))
+	add_child(UI.vbox(0, [UI.rule(), _column]))
 	_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_room.add_child(message)
 	add_child(_room)
@@ -60,8 +61,11 @@ func _init() -> void:
 	message.minimum_size_changed.connect(_place_later)
 
 
-## Without the core (`is_live` false) no device is shown as connected.
-func show_state(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := true) -> void:
+## Without the core (`is_live` false) no device is shown as connected. `column`
+## is the name of the width the contents stand in (`Tokens.PAGE`).
+func show_state(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := true,
+		column := "wide") -> void:
+	_column.set_width(column)
 	UI.clear(_content)
 	_row = UI.flow(GAP)
 	# Nothing is said of the devices before the core has.
@@ -94,11 +98,13 @@ func _place() -> void:
 	if not message.visible or not is_instance_valid(_row) or not is_inside_tree():
 		return
 	var origin := _room.get_global_rect().position
-	var left := 24.0
+	# The column's edge: a message stays with what the bar holds.
+	var start := _content.get_global_rect().position.x - origin.x + 24.0
+	var left := start
 	for child: Control in _row.get_children():
 		if not child.is_queued_for_deletion():
 			left = maxf(left, child.get_global_rect().end.x - origin.x + GAP)
 	var right := _sync.get_global_rect().position.x - origin.x - GAP
-	left = maxf(24.0, minf(left, right - MESSAGE_MIN))
+	left = maxf(start, minf(left, right - MESSAGE_MIN))
 	message.position = Vector2(left, 1.0)
 	message.size = Vector2(maxf(0.0, right - left), _room.size.y - 1.0)

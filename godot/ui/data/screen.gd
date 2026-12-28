@@ -59,6 +59,23 @@ func holds_back(_then: Callable) -> bool:
 	return false
 
 
+## How wide the page's content gets: a name of `Tokens.PAGE`, or "fill" for a
+## page that takes the window. Every screen names one.
+func page_width() -> String:
+	return ""
+
+
+## The tallest the page's content is made; 0 for as high as the window.
+func page_height() -> float:
+	return 0.0
+
+
+## The width the page has for itself, margins included.
+func column_width() -> float:
+	var named := page_width()
+	return size.x if named == "fill" else minf(size.x, Tokens.page_column(named))
+
+
 ## A control for the right end of the top bar.
 func top_bar_extra() -> Control:
 	return null
@@ -100,11 +117,32 @@ func refresh() -> void:
 			var scroll := node as ScrollContainer
 			scrolls[node.get_meta("scroll_key")] = [scroll.scroll_horizontal, scroll.scroll_vertical]
 	UI.clear(self)
-	add_child(compose())
+	add_child(_in_column(compose()))
 	KeptFocus.give_back(self, held)
 	for node in find_children("*", "ScrollContainer", true, false):
 		if scrolls.has(node.get_meta("scroll_key", "")):
 			_restore_scroll.call_deferred(node, scrolls[node.get_meta("scroll_key")])
+
+
+## `content` in the column of the page. A scroll keeps the whole width, so that
+## its bar stays at the window's edge and the wheel works beside the column.
+func _in_column(content: Control) -> Control:
+	var named := page_width()
+	assert(Tokens.PAGE.has(named) or named == "fill", "%s names no page width" % get_script().resource_path)
+	if named == "fill" or named.is_empty():
+		return content
+	if not content is ScrollContainer:
+		return _page_column(content, named)
+	var inside := content.get_child(0) as Control
+	content.remove_child(inside)
+	content.add_child(_page_column(inside, named))
+	return content
+
+
+func _page_column(content: Control, named: String) -> PageColumn:
+	var column := PageColumn.new(content, named)
+	column.tall = page_height()
+	return column
 
 
 func _restore_scroll(node: ScrollContainer, to: Array) -> void:

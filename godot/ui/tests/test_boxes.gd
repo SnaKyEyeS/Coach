@@ -114,6 +114,28 @@ func test_no_ring_is_cut_on_a_page() -> void:
 	var pages: Dictionary = JSON.parse_string(
 		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
 	stage.fixture.set_area("workout_editor", {"editor": pages["sweet spot"].state.workout_editor.editor})
-	stage.shell.go("workout_editor")
+	stage.shell.go("workouts")
+	await stage.frames(3)
+	stage.shell.show_editor()
 	await stage.frames(8)
-	equal(_cut(stage.shell.screen), PackedStringArray(), "the workout editor")
+	equal(_cut(stage.shell.editor_dialog), PackedStringArray(), "the workout editor")
+
+
+func test_no_ring_is_cut_in_the_editor_s_question_on_leaving() -> void:
+	var pages: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
+	var editor: Dictionary = pages["sweet spot"].state.workout_editor.editor
+	editor.is_changed = true
+	editor.cancel.confirm_text = "Discard your changes?"
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(2560, 1440)]:
+		var stage := await open(window)
+		stage.fixture.set_area("workout_editor", {"editor": editor})
+		stage.shell.go("workouts")
+		await stage.frames(3)
+		stage.shell.show_editor()
+		await stage.frames(6)
+		stage.key(KEY_ESCAPE)
+		await stage.frames(8)
+		check(stage.shell.popover != null, "asked")
+		if stage.shell.popover != null:
+			equal(_cut(stage.shell.popover), PackedStringArray(), "at %s" % window)

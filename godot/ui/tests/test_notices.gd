@@ -160,3 +160,16 @@ func test_the_line_of_a_move_moves_nothing() -> void:
 		await stage.frames(6)
 		check(stage.texts().contains("moved to Saturday"), "said at %s, %d %%" % window)
 		equal(_page(stage), page, "the page, with a move said at %s, %d %%" % window)
+
+
+func test_a_message_in_the_bar_stays_in_the_column_of_a_wide_window() -> void:
+	var stage := await open(Vector2i(2560, 1440))
+	stage.shell.go("calendar")
+	await stage.frames(3)
+	stage.core.failed.emit("The ride could not be sent.")
+	await stage.frames(6)
+	var line := stage.shell.status.message.get_global_rect()
+	var room := Tokens.PAGE.wide as float
+	var left := (stage.shell.size.x - room) / 2.0
+	check(line.size.x > 0.0 and line.position.x >= left - 0.5 and line.end.x <= left + room + 0.5,
+		"%s within %s and %s" % [line, left, left + room])

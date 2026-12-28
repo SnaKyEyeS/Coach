@@ -132,8 +132,13 @@ func test_the_names_and_the_column_stay_in_place() -> void:
 		for i in [1, 2]:
 			equal(names[i], names[0], "%s: the names on %s" % [window, IDS[i]])
 			equal(columns[i], columns[0], "%s: the column of %s" % [window, IDS[i]])
-		equal((names[0][0] as Rect2).position.x, 24.0, "at the column's left edge")
-		equal((columns[0][0] as Vector2).x, 24.0, "which the content has too")
+		var left := (names[0][0] as Rect2).position.x
+		equal((columns[0][0] as Vector2).x, left, "%s: the names at the column's left edge" % window)
+		# Past the page's widest the column is centred; below it fills the window.
+		if window.x <= Tokens.page_column("wide"):
+			equal(left, 24.0, "%s: which is the page's margin" % window)
+		else:
+			check(left > 24.0, "%s: away from the window's edge" % window)
 
 
 func test_the_names_stand_before_the_core_has_spoken() -> void:

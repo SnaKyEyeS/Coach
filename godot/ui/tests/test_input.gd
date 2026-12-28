@@ -60,9 +60,9 @@ func test_the_workout_editor_buttons_are_where_they_are_drawn() -> void:
 		for which: String in ["sweet spot", "repeat chosen", "problem"]:
 			var stage := await _open_at(zoom)
 			stage.fixture.set_area("workout_editor", pages[which].state.workout_editor)
-			stage.shell.go("workout_editor")
+			stage.shell.show_editor()
 			await stage.frames(6)
-			await _sweep(stage, stage.shell.screen, "editor, " + which)
+			await _sweep(stage, stage.shell.editor_dialog, "editor, " + which)
 
 
 func test_home_popovers_by_pointer_and_escape() -> void:

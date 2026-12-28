@@ -71,6 +71,11 @@ func _on_changed(area: String) -> void:
 		queue_refresh()
 
 
+## The ride takes the window; the page after it is a page like the others.
+func page_width() -> String:
+	return "wide" if shows_chrome else "fill"
+
+
 func compose() -> Control:
 	var stage: Variant = core.content("ride")
 	var set_up: Variant = core.object("ride_setup").get("ride")
