@@ -126,8 +126,8 @@ much more of every order, until the power meter has found it out.
   (28.12, virtual gears only; **not reviewed yet**). On the lightest wheels one ride often shows nothing, and then
   its short stops were as unsafe as before anything was learned.
   - *What is remembered*: the least of what the last five rides that have shown a bound have shown, on this very
-    trainer (its address, not its name) and with this very power meter. It is in the journals of the rides and
-    nowhere else.
+    trainer (its address, not its name) and with this very power meter, looked for in the last thirty. It is in the
+    journals of the rides and nowhere else: one that is discarded or deleted takes it along.
   - *A wrong one makes no order larger*, too high or too low: **in the same state no order asks for more at the speed
     of the wheel and above it than it would with nothing remembered**, to within the steps in which it is told. By the
     form of the code: what is remembered has the one way in that the learned weight has, how fast the wheel can
@@ -140,8 +140,9 @@ much more of every order, until the power meter has found it out.
     another way, so that a later order can be larger by chance. **So "never worse" holds
     order by order and not for a whole ride**: of 180,000 rides at random an order above 85 W was more than 5 W larger
     than in the same ride without a memory in 10 with a true bound, in 10 with one that was too high and in none with one
-    of half the weight (1 with 3 kg), by up to 236 W (199 to 435). All of them but that one with a speed told
-    one or two seconds late, nearly all of them starts and clipping in again before the bicycle's own gear is known. In
+    of half the weight (1 with 3 kg), by up to 236 W (199 to 435). All of them with a speed told one or two
+    seconds late, nearly all of them starts and clipping in again before the bicycle's own gear is known (in another
+    sample one where no speed is told: 58 and 98 W, 62 kg taken for 3). In
     some the wind had only come before one order earlier without a memory, and what he met within a second was
     the same (379 and 385 W, for orders of 9 and 219), in others it was more (492 and 628 W).
   - *Too high* (a lighter wheel than remembered) is put right by the ride itself as soon as it shows less. *Too low* (a
