@@ -103,10 +103,7 @@ pub(super) fn of(setup: &Setup, problems: &[String], time: Time) -> RaceSetup {
                     .or_else(|| (count >= MOST_BOTS).then(|| FULL.to_owned())),
             ),
             Offer {
-                about_text: Some(
-                    "The same riders, and other events. Without it the race is the same one again."
-                        .to_owned(),
-                ),
+                about_text: Some("New events, same riders.".to_owned()),
                 ..Offer::new(Action::Shuffle, "Shuffle", Command::ShuffleRace)
             },
         ],
@@ -253,9 +250,7 @@ fn heights(course: &Course, laps: &Laps) -> (f64, f64, u32) {
 /// The question before a race that was changed by hand is made anew.
 fn asked(setup: &Setup, offer: Offer) -> Offer {
     if setup.last.is_customized {
-        offer.asking(
-            "Make the riders and their attacks anew? What you have changed about them is lost.",
-        )
+        offer.asking("Remake riders and attacks? Your changes are lost.")
     } else {
         offer
     }
@@ -316,10 +311,8 @@ fn roll_out(setup: &Setup) -> RaceRollOut {
     let is_told = wanted > 0 && road.is_some();
     let about_text = match road {
         Some(road) if length_m > 0.0 => roll_out_text(setup, road, is_first),
-        Some(_) if wanted > 0 => {
-            "This road is too short for one: the race begins from a standstill.".to_owned()
-        }
-        _ => "The race begins from a standstill.".to_owned(),
+        Some(_) if wanted > 0 => "Road too short for a roll-out: standing start.".to_owned(),
+        _ => "Standing start.".to_owned(),
     };
     RaceRollOut {
         lengths: NEUTRAL_M.map(offer).into(),
@@ -355,7 +348,7 @@ fn roll_out_text(setup: &Setup, road: &Road, is_first: bool) -> String {
             format!("The road's first {long}, behind the lead car")
         }
     };
-    let mut text = format!("{before}. The race counts from the flag.");
+    let mut text = format!("{before}. Racing starts at the flag.");
     let end_m = laps.start_m();
     let (down, up) = course.steepest_between(Metres(end_m - length_m), Metres(end_m));
     let (down, up) = (-down.0, up.0);

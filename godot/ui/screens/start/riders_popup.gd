@@ -205,9 +205,9 @@ func _compose() -> void:
 		add_child(problem)
 	else:
 		add_child(_road())
-		var words := "Drag a flag to move an attack, or choose it with Tab and the arrows."
+		var words := "Drag a flag, or use Tab and the arrows."
 		if attack == null:
-			words += " Riders without one attack when their style tells them to."
+			words += " Other riders attack as their style says."
 		add_child(UI.paragraph(words, "SmallMuted", 1.3))
 	if _refusal:
 		var refused := UI.paragraph(_refusal, "", 1.3)
@@ -730,7 +730,7 @@ static func _hear(core: CoreProxy, result: Dictionary, popup: WeakRef) -> void:
 	var words := ""
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
-		words = str(failure.get("message", "The core refused the command."))
+		words = str(failure.get("message", CoreProxy.REFUSED))
 	var up: Variant = popup.get_ref()
 	if up != null and (up as Node).is_inside_tree():
 		up.call(&"_told", words)

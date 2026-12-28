@@ -269,9 +269,7 @@ fn shown(core: &Core) -> Result<Option<ShownRoute>> {
     };
     Ok(Some(match &place {
         Place::Numbers => ShownRoute {
-            about_text: "A flat road, no scenery. Choose a world or one of your routes to see it \
-                         here."
-                .to_owned(),
+            about_text: "Flat road, no scenery. Pick a world or a route.".to_owned(),
             ..base
         },
         Place::World(world) => {
@@ -317,7 +315,7 @@ fn worlds(core: &Core) -> Result<Arc<[WorldChoice]>> {
     let none = WorldChoice {
         id: None,
         name: NO_WORLD.to_owned(),
-        about_text: "The plain screen, with the numbers and the graph.".to_owned(),
+        about_text: "Just numbers and the graph.".to_owned(),
         picture_path: None,
         is_chosen: !matches!(chosen, Place::World(_)),
         routes,

@@ -42,7 +42,7 @@ use crate::view::format::day;
 use crate::{maps, race_setup, worlds};
 
 pub use ftp::{TestCard, TestPage};
-pub(crate) use race::{Ground, flat_lap, ground, refused_road};
+pub(crate) use race::{Ground, flat_lap, ground};
 pub use reach::Reach;
 use reach::{Pace, UNASKED};
 pub use readiness::DeviceReadiness;
@@ -194,7 +194,7 @@ impl RideKind {
             Self::Workout => "ERG: the trainer holds the target",
             Self::FtpTest(FtpProtocol::Ramp) => "FTP test: the trainer holds the target",
             Self::FtpTest(FtpProtocol::TwentyMinutes) => {
-                "FTP test: the trainer holds the targets, but for your 20 minutes"
+                "FTP test: the 20 minutes are yours to pace"
             }
             Self::Slope(_) => "Free ride: you set the slope",
             Self::Level(_) => "Free ride: a fixed brake",
@@ -559,8 +559,7 @@ impl RideContext {
 
 /// What a race is called that has no other name.
 const RACE: &str = "Race";
-pub(crate) const NO_FTP: &str =
-    "Your FTP is not set. Set it on the Rider page, or ride the ramp test to find it.";
+pub(crate) const NO_FTP: &str = "FTP not set: set it on the Rider page, or ride the ramp test.";
 
 /// Looks at the choices again after a change of them or of the data.
 pub(crate) fn refresh(core: &Arc<Core>) {
@@ -590,9 +589,8 @@ pub(crate) fn refresh(core: &Arc<Core>) {
     let preferred = FtpProtocol::from_setting(&preferred.unwrap_or_default());
     made.ride_offers = ride_offers(core, preferred);
     if lock(&core.prepared).was_removed {
-        made.remarks.push(
-            "The route you had chosen was removed. The ride goes along the flat road.".to_owned(),
-        );
+        made.remarks
+            .push("Your route was removed: using the flat road.".to_owned());
     }
     lock(&core.prepared).made = made;
     show(core);
@@ -681,8 +679,7 @@ fn make(core: &Core) -> Result<Made> {
     };
     if let (None, Some(Watts(assumed))) = (known, assumed) {
         made.remarks.push(format!(
-            "Your FTP is not set: the test begins as for an FTP of {assumed} W and finds yours. \
-             Its zones and its load mean little."
+            "FTP not set: the test starts from {assumed} W. Ignore its zones and load."
         ));
     }
     let workout = context.workout.as_ref();
@@ -744,14 +741,12 @@ fn make(core: &Core) -> Result<Made> {
         Err(error) => made.problems.push(error.to_string()),
     }
     if let (Some(world), None) = (&context.world, &made.course) {
-        made.remarks.push(format!(
-            "The world \"{world}\" is not among those the app knows: its hills do not count."
-        ));
+        made.remarks
+            .push(format!("Unknown world \"{world}\": its hills are ignored."));
     }
     if on.profile.on(on.today).weight_kg.is_none() {
-        made.remarks.push(
-            "Your weight is not set: speed and distance are those of a rider of 70 kg.".to_owned(),
-        );
+        made.remarks
+            .push("Weight not set: speed and distance assume 70 kg.".to_owned());
     }
     made.ride = Some(Arc::new(ChosenRide {
         kind: context.kind(),
@@ -877,8 +872,8 @@ pub(crate) fn show(core: &Core) {
 }
 
 /// Said before and during a ride without a workout of a rider without an FTP.
-pub(crate) const RIDDEN_WITHOUT_FTP: &str = "Your FTP is not set: this ride has no power zones and no load. Set it on the Rider page to have \
-     them from the next ride on.";
+pub(crate) const RIDDEN_WITHOUT_FTP: &str =
+    "FTP not set: no zones or load. Set it on the Rider page.";
 
 /// How an interrupted ride is taken up: as it was started, or as what is chosen
 /// now.
