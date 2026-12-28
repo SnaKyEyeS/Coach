@@ -3,10 +3,11 @@
 //! ```json
 //! {
 //!   "format": "coach-plan",
-//!   "version": 1,
+//!   "version": 2,
 //!   "name": "Spring",
 //!   "goal": {"name": "Gran Fondo", "date": "2027-04-03", "notes": "160 km"},
-//!   "phases": [{"name": "Base", "start": "2027-01-04", "end": "2027-01-31"}],
+//!   "weeks": 13,
+//!   "phases": [{"name": "Base", "first_week": 1, "last_week": 4}],
 //!   "notes": "Rest when ill.",
 //!   "workouts": [
 //!     {"code": "SS1", "workout": {"name": "Sweet spot 3 × 10", "steps": [
@@ -14,9 +15,9 @@
 //!     ]}}
 //!   ],
 //!   "sessions": [
-//!     {"date": "2027-01-05", "workout": "SS1"},
-//!     {"date": "2027-01-09", "title": "Long ride", "duration_s": 9900, "notes": "Outdoors."},
-//!     {"date": "2027-01-28", "test": "ftp"}
+//!     {"week": 1, "day": "tuesday", "workout": "SS1"},
+//!     {"week": 1, "day": "saturday", "title": "Long ride", "duration_s": 9900, "notes": "Outdoors."},
+//!     {"week": 4, "day": "thursday", "test": "ftp"}
 //!   ]
 //! }
 //! ```
@@ -26,26 +27,26 @@
 //! stands in place of the code. A session that is an FTP test says so and leaves the
 //! protocol, and with it the length, to the rider. One with neither needs a title.
 //!
-//! The file holds what is planned, not what became of it: neither identifiers
-//! nor what was done, moved or skipped. As with workouts, unknown fields are
+//! The file holds what is planned, in weeks and days, not dates: the goal's day is the
+//! one date it may have. It holds neither identifiers nor what became of the plan:
+//! whether it is followed, what was done, moved or skipped. As with workouts, unknown fields are
 //! errors and a version higher than ours is refused.
 
 use std::collections::BTreeSet;
 
-use jiff::civil::Date;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-use super::plan::check_length;
-use super::{GoalEvent, LINE, NOTE, Phase, Plan, PlannedTest, is_code};
+use super::plan::{MOST_WEEKS, check_duration, check_length};
+use super::{GoalEvent, InWeeks, LINE, NOTE, Phase, Plan, PlanDay, PlannedTest, Standing, is_code};
 use crate::problem::{Problems, Report, Validate};
 use crate::workout::{Workout, json as workout_json};
 
 /// Value of a plan file's `format` field.
 pub const PLAN_FORMAT: &str = "coach-plan";
 /// Newest version of the format this code reads, and the one it writes.
-pub const PLAN_VERSION: u32 = 1;
+pub const PLAN_VERSION: u32 = 2;
 
 /// Most sessions in one plan.
 const MOST_SESSIONS: usize = 2000;
@@ -91,11 +92,18 @@ impl<'de> Deserialize<'de> for Version {
         if version == PLAN_VERSION {
             Ok(Self)
         } else {
-            Err(D::Error::custom(crate::problem::other_version(
-                PLAN_VERSION,
-                version,
-            )))
+            Err(D::Error::custom(refused_version(version)))
         }
+    }
+}
+
+/// Why a plan file of `version` is not read.
+fn refused_version(version: u32) -> String {
+    let refused = crate::problem::other_version(PLAN_VERSION, version);
+    if version < PLAN_VERSION {
+        format!("{refused}: this file is of an earlier version of the app, which wrote dates")
+    } else {
+        refused
     }
 }
 
@@ -114,6 +122,8 @@ pub struct PlanFile {
     /// What it works towards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<GoalEvent>,
+    /// How many weeks it has.
+    pub weeks: u16,
     /// Its phases, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub phases: Vec<Phase>,
@@ -125,7 +135,7 @@ pub struct PlanFile {
     pub workouts: Vec<PlanWorkout>,
     /// Its sessions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub sessions: Vec<PlanSession>,
+    pub sessions: Vec<FileSession>,
 }
 
 /// A workout of a plan file.
@@ -141,9 +151,11 @@ pub struct PlanWorkout {
 /// A session of a plan file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PlanSession {
-    /// The day.
-    pub date: Date,
+pub struct FileSession {
+    /// The week, from 1.
+    pub week: u16,
+    /// The day of that week.
+    pub day: PlanDay,
     /// What the calendar shows. Default: the name of the workout or the test.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -159,6 +171,16 @@ pub struct PlanSession {
     /// Whatever there is to say about it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
+}
+
+impl InWeeks for FileSession {
+    fn week(&self) -> u16 {
+        self.week
+    }
+
+    fn day(&self) -> PlanDay {
+        self.day
+    }
 }
 
 /// The workout of a session: a workout of the file, or one of its own.
@@ -190,9 +212,10 @@ impl PlanFile {
         Plan {
             name: self.name.clone(),
             goal: self.goal.clone(),
+            weeks: self.weeks,
             phases: self.phases.clone(),
             notes: self.notes.clone(),
-            is_archived: false,
+            standing: Standing::NotFollowed,
         }
     }
 
@@ -210,6 +233,16 @@ impl PlanFile {
     /// # Errors
     /// What is wrong with it.
     pub fn from_json(json: &str) -> Result<Self, Problems> {
+        // Before the rest: an earlier version is told as such, not by its first field
+        // that is another's.
+        let version = serde_json::from_str::<Value>(json)
+            .ok()
+            .and_then(|value| value.get("version")?.as_u64())
+            .and_then(|version| u32::try_from(version).ok())
+            .filter(|version| *version != PLAN_VERSION);
+        if let Some(version) = version {
+            return Err(Problems::one("version", refused_version(version)));
+        }
         crate::problem::from_json(json)
     }
 
@@ -261,8 +294,14 @@ impl Validate for PlanFile {
 }
 
 impl PlanFile {
-    fn check_session(&self, session: &PlanSession, report: &mut Report) {
+    fn check_session(&self, session: &FileSession, report: &mut Report) {
         report.text("notes", &session.notes, NOTE);
+        report.within(
+            "week",
+            session.week.into(),
+            1.0,
+            self.weeks.min(MOST_WEEKS).into(),
+        );
         match &session.title {
             Some(title) => report.title("title", title, LINE),
             None => report.ensure(
@@ -288,9 +327,7 @@ impl PlanFile {
             session.test,
             session.duration_s.is_some(),
         );
-        if let Some(seconds) = session.duration_s {
-            report.within("duration_s", seconds.into(), 60.0, 48.0 * 3600.0);
-        }
+        check_duration(report, session.duration_s);
     }
 }
 
@@ -356,6 +393,24 @@ mod tests {
     }
 
     #[test]
+    fn a_file_of_version_1_is_refused_in_so_many_words() {
+        // As version 1 wrote it, with the version after what it cannot read any more.
+        let old = r#"{"format": "coach-plan", "name": "Old",
+            "phases": [{"name": "Base", "start": "2027-01-04", "end": "2027-01-31"}],
+            "sessions": [{"date": "2027-01-05", "title": "Ride"}], "version": 1}"#;
+        let refused = "version: must be 2, not 1: this file is of an earlier version of \
+                       the app, which wrote dates";
+        assert_eq!(
+            PlanFile::from_json(old).map_err(|e| e.to_string()),
+            Err(refused.to_owned())
+        );
+        assert_eq!(
+            Document::from_json(old).map_err(|e| e.to_string()),
+            Err(refused.to_owned())
+        );
+    }
+
+    #[test]
     fn a_file_is_told_by_its_format() {
         let workout = r#"{"format": "coach-workout", "version": 1, "name": "w", "steps": [
             {"duration_s": 60, "target": {"type": "free_ride"}}]}"#;
@@ -408,6 +463,21 @@ mod tests {
             ),
             ("2027-04-03", "2027-04-31", "goal.date: "),
             (
+                r#""week": 4"#,
+                r#""week": 14"#,
+                "sessions[2].week: must be from 1 to 13, not 14",
+            ),
+            (
+                r#""day": "tuesday""#,
+                r#""day": "tue""#,
+                "sessions[0].day: ",
+            ),
+            (
+                r#""last_week": 4"#,
+                r#""last_week": 14"#,
+                "phases[0].last_week: is after the plan's 13 weeks",
+            ),
+            (
                 r#""value": 90"#,
                 r#""valeu": 90"#,
                 "workouts[0].workout: steps[0].target.valeu: is not a known field",
@@ -418,9 +488,9 @@ mod tests {
                 "workouts[0].workout.steps[0].target: asks for 900 % of FTP",
             ),
             (
-                r#""version": 1"#,
                 r#""version": 2"#,
-                "version: must be 1, not 2: a newer app is needed",
+                r#""version": 3"#,
+                "version: must be 2, not 3: a newer app is needed",
             ),
             (
                 r#""notes": "Rest"#,
@@ -447,10 +517,10 @@ mod tests {
             notes in ".{0,40}",
             workouts in proptest::collection::vec(workouts(), 1..4),
             sessions in proptest::collection::vec(
-                (0_i32..200, proptest::option::of(".{1,10}"), 0_usize..8, 60_u32..9999), 0..12),
+                (1_u16..30, 0_usize..7, proptest::option::of(".{1,10}"), 0_usize..8, 60_u32..9999),
+                0..12),
         ) {
-            let first = jiff::civil::date(2027, 1, 4);
-            let sessions = sessions.into_iter().map(|(day, title, which, duration)| {
+            let sessions = sessions.into_iter().map(|(week, day, title, which, duration)| {
                 // Some by code, some in full, some without a workout.
                 let workout = match which {
                     0..4 => workouts.get(which).map(|_| WorkoutRef::Code(format!("w{which}"))),
@@ -458,8 +528,9 @@ mod tests {
                     _ => None,
                 };
                 let test = (which == 7).then_some(PlannedTest::Ftp);
-                PlanSession {
-                    date: first.saturating_add(jiff::Span::new().days(day)),
+                FileSession {
+                    week,
+                    day: PlanDay::ALL[day],
                     title,
                     duration_s: (workout.is_none() && test.is_none()).then_some(duration),
                     workout,
@@ -471,7 +542,9 @@ mod tests {
                 code: format!("W{index}"),
                 workout,
             }).collect();
-            let plan = PlanFile { name, notes, workouts, sessions, ..PlanFile::default() };
+            let plan = PlanFile {
+                name, notes, weeks: 30, workouts, sessions, ..PlanFile::default()
+            };
             let read: Result<PlanFile, _> = serde_json::from_str(&plan.to_json());
             prop_assert_eq!(read.map_err(|e| e.to_string()), Ok(plan));
         }

@@ -44,9 +44,9 @@ use crate::view::format::moment;
 use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
-    calendar, coach, devices, fitness, found, ftp_test, gearing, launch, library, maps, plan,
-    plan_week, prepare, proposals, race_setup, review, ride, rider, settings, starters,
-    strava_post, sync, worlds,
+    calendar, coach, devices, fitness, found, ftp_test, gearing, home, launch, library, maps,
+    open_plan, plan, prepare, proposals, race_setup, review, ride, rider, settings, starters,
+    strava_post, sync, workout_editor, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -163,12 +163,15 @@ pub(crate) struct Core {
     pub(crate) trainer: Arc<tokio::sync::Mutex<()>>,
     pub(crate) search: Mutex<Option<tokio::task::AbortHandle>>,
     pub(crate) previews: Mutex<library::PreviewCache>,
+    pub(crate) editor: Mutex<Option<workout_editor::Session>>,
     pub(crate) replays: Mutex<review::ReplayCache>,
     pub(crate) worlds: Mutex<worlds::Catalogue>,
     pub(crate) maps: Mutex<maps::Maps>,
     pub(crate) found: Mutex<found::Found>,
     pub(crate) race_times: Arc<Mutex<race_setup::Times>>,
     pub(crate) tests: Mutex<ftp_test::KnownTests>,
+    /// What the home page last said of the trainer.
+    pub(crate) home_seen: Mutex<Option<home::TrainerSeen>>,
     pub(crate) sync: sync::Sync,
     touched: Mutex<BTreeSet<Area>>,
     jobs: mpsc::UnboundedSender<Job>,
@@ -272,6 +275,13 @@ impl Core {
         let _ = self.jobs.send(job);
     }
 
+    /// The ride that is on, or waits to be carried on, is another: what may be done to a
+    /// plan is told again, though nothing was stored.
+    pub(crate) fn ride_in_hand_changed(&self) {
+        lock(&self.touched).insert(coach_store::Area::Proposals);
+        self.enqueue(Box::new(|_| Box::new(|| {})));
+    }
+
     /// Makes the states again that depend on what was touched.
     fn refresh(self: &Arc<Self>) {
         use Area::{
@@ -301,7 +311,16 @@ impl Core {
             self.show(&states.gearing, gearing::load);
         }
         if is_any(&[Proposals, Profile, Calendar, Library]) {
-            self.show(&states.proposals, |reader| proposals::load(self, reader));
+            match proposals::held_back(self) {
+                Ok(held) => self.show(&states.proposals, |reader| {
+                    proposals::load(self, reader, &held)
+                }),
+                Err(error) => self.notice(error.to_string()),
+            }
+        }
+        // The watts of the draft are at the rider's FTP.
+        if is_any(&[Profile]) {
+            self.show_editor();
         }
         if is_any(&[Library, Courses, Profile, Calendar]) {
             self.show(&states.library, |reader| library::load(self, reader));
@@ -309,12 +328,23 @@ impl Core {
         if is_any(&[CoachingLog]) {
             self.show(&states.coach_notes, |reader| coach::notes(self, reader));
         }
-        if is_any(&[Calendar, Rides, Profile, CoachingLog, Proposals]) {
+        // What deleting a session asks depends on whether the calendar is mirrored.
+        if is_any(&[
+            Calendar,
+            Rides,
+            Profile,
+            CoachingLog,
+            Proposals,
+            Settings,
+            Sync,
+        ]) {
             self.show(&states.calendar, |reader| calendar::load(self, reader));
         }
-        if is_any(&[Calendar, Rides, Profile]) {
+        // Loads depend on the rider and the protocol of a test; what stopping asks, on
+        // whether the calendar is mirrored.
+        if is_any(&[Calendar, Rides, Profile, Settings, Sync]) {
             self.show(&states.plan, |reader| plan::load(self, reader));
-            plan_week::refresh(self);
+            open_plan::refresh(self);
         }
         if is_any(&[Rides]) {
             self.show(&states.fitness, |reader| fitness::load(self, reader));
@@ -331,6 +361,20 @@ impl Core {
             Calendar, Courses, Library, Profile, Bikes, Settings, Rides, Proposals, Races,
         ]) {
             prepare::refresh(self);
+        }
+        // Last: it quotes the library and the proposals as they are now.
+        if is_any(&[
+            Calendar,
+            Rides,
+            Profile,
+            Proposals,
+            CoachingLog,
+            Library,
+            Courses,
+            Races,
+            Settings,
+        ]) {
+            home::refresh(self);
         }
     }
 
@@ -455,8 +499,13 @@ impl App {
     /// If the data cannot be opened.
     pub fn attach(options: Options) -> Result<Self> {
         let clock = Arc::clone(&options.clock);
-        let store =
-            Store::open_with_clock(options.data.clone(), Arc::new(move || clock().timestamp()))?;
+        // The store's day is the app's: what is past when a plan is followed.
+        let zone = (options.clock)().time_zone().clone();
+        let store = Store::open_in(
+            options.data.clone(),
+            Arc::new(move || clock().timestamp()),
+            zone,
+        )?;
         let transport: Arc<dyn Transport> = match &options.devices {
             DeviceSource::Bluetooth => Arc::new(Bluetooth::default()),
             DeviceSource::Simulated { seed } => Arc::new(SimTransport::new(*seed).with_one_gear()),
@@ -479,12 +528,14 @@ impl App {
             trainer: Arc::default(),
             search: Mutex::default(),
             previews: Mutex::default(),
+            editor: Mutex::default(),
             replays: Mutex::default(),
             worlds: Mutex::default(),
             maps: Mutex::default(),
             found: Mutex::default(),
             race_times: Arc::default(),
             tests: Mutex::default(),
+            home_seen: Mutex::default(),
             sync: sync::Sync::default(),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
             jobs,

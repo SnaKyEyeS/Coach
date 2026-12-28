@@ -7,9 +7,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_app_core::devices::{Connection, Search};
+use coach_app_core::home::HomeState;
+use coach_app_core::library::FileImport;
 use coach_app_core::ride::{LiveRide, RideEnd, RideStage};
 use coach_app_core::{App, Clock, DataDir, DeviceSource, Options};
-use coach_core::model::{ProfileField, ProfileValue};
+use coach_core::model::{Id, Plan, ProfileField, ProfileValue};
 use coach_devices::hub::{LeaseState, Link};
 use coach_devices::transport::sim::{SimTransport, TRAINER};
 use jiff::Zoned;
@@ -24,6 +26,29 @@ pub const EXAMPLE_PLAN: &str = concat!(
 
 /// A day with a sweet-spot session in the example plan.
 pub const TODAY: Date = jiff::civil::date(2026, 12, 22);
+
+/// The Monday from which the example plan is followed: [`TODAY`] is in its third week.
+pub const EXAMPLE_START: Date = jiff::civil::date(2026, 12, 7);
+
+/// Imports the example plan and follows it from [`EXAMPLE_START`], with the days gone by
+/// placed too, as if it had been followed since then.
+pub async fn follow_example(app: &App) -> Id<Plan> {
+    let imported = app.import_file(EXAMPLE_PLAN).await.unwrap();
+    let FileImport::Plan { plan, .. } = imported else {
+        panic!("{imported:?}");
+    };
+    follow_since_start(app, plan);
+    // The areas are refreshed by the time a later command is answered.
+    app.close_plan().await.unwrap();
+    plan
+}
+
+/// Follows a plan as [`follow_example`] does.
+pub fn follow_since_start(app: &App, plan: Id<Plan>) {
+    app.store()
+        .write(|writer| writer.follow_from(plan, EXAMPLE_START, 1, EXAMPLE_START))
+        .unwrap();
+}
 
 pub struct Bench {
     pub app: App,
@@ -150,11 +175,15 @@ impl Bench {
             last.is_some_and(|last| last + 2000 > now)
         };
         let rides = self.app.store().data_dir().rides();
-        let riding = std::fs::read_dir(rides).into_iter().flatten().last();
+        // The directories are named after the time: the last by name is the one that is on.
+        let riding = std::fs::read_dir(rides)
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.unwrap().path())
+            .max();
         if self.app.ride().latest().is_active()
-            && let Some(ride) = riding
+            && let Some(path) = riding
         {
-            let path = ride.unwrap().path();
             let started = std::time::Instant::now();
             while !written(&path) {
                 assert!(started.elapsed() < Duration::from_secs(60), "{path:?}");
@@ -259,4 +288,14 @@ pub fn make_worlds(directory: &std::path::Path) {
         "{}",
     );
     std::fs::create_dir_all(directory.join("no_world")).unwrap();
+}
+
+/// The home page once the launch is over and every command so far is done.
+pub async fn home(app: &App) -> Arc<HomeState> {
+    app.home()
+        .until(|state| state.layout.is_some())
+        .await
+        .unwrap();
+    app.show_this_week().await.unwrap();
+    app.home().latest()
 }

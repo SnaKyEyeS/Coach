@@ -6,6 +6,10 @@ use std::path::PathBuf;
 use coach_core::model::ProposalStatus;
 use coach_core::model::settings::SettingError;
 use coach_core::problem::Problems;
+use jiff::civil::Date;
+
+/// Why a session of a plan that was ridden stays as it is.
+pub const RIDDEN: &str = "It has been ridden: it stays where it is.";
 
 /// Why the store did not do as asked. Nothing was changed then.
 #[derive(Debug, thiserror::Error)]
@@ -34,8 +38,26 @@ pub enum Error {
         /// What they share.
         key: String,
     },
+    /// A session of a followed plan that was ridden is not moved, changed or taken out.
+    #[error("{RIDDEN}")]
+    Ridden,
+    /// A plan with a goal is followed only from before the goal's day.
+    #[error(
+        "The goal's day, {}, is not after {}: change the goal first, or begin earlier.",
+        goal.strftime("%a %-d %b %Y"),
+        starts.strftime("%a %-d %b %Y")
+    )]
+    GoalNotAfterStart {
+        /// The goal's day.
+        goal: Date,
+        /// The Monday that was to be the start.
+        starts: Date,
+    },
+    /// A calendar entry that is done keeps its day.
+    #[error("The session is done: it stays on its day.")]
+    DoneStays,
     /// It has changed since it was looked at.
-    #[error("the {what} has changed: revision {seen} was seen, it is at {current} now")]
+    #[error("{}", stale_text(what, *seen, *current))]
     Stale {
         /// What kind of thing.
         what: &'static str,
@@ -113,4 +135,17 @@ impl Error {
         let path = path.into();
         move |source| Self::Io { path, source }
     }
+}
+
+/// What a proposal that takes a plan's sessions was made for: the plan with all it holds.
+pub(crate) const WHOLE_PLAN: &str = "plan with its sessions and calendar";
+
+fn stale_text(what: &str, seen: u32, current: u32) -> String {
+    if what == WHOLE_PLAN {
+        // Its numbers stand for a state and mean nothing to read.
+        return "the plan or its calendar has changed since this was proposed: it has to be \
+                proposed anew"
+            .to_owned();
+    }
+    format!("the {what} has changed: revision {seen} was seen, it is at {current} now")
 }

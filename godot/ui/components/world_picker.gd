@@ -4,6 +4,8 @@ extends Picker
 ## "No world" comes first. The route through it is chosen in the other picker;
 ## choosing a world keeps the route if it is one of its own, else takes its first.
 
+const PictureFile := preload("res://ui/components/picture_file.gd")
+
 const CARD := 210.0
 const GAP := 12.0
 
@@ -66,7 +68,8 @@ func _card(world: CoreTypes.WorldChoice, wide: float) -> Button:
 ## Its picture if it names one that can be read; else, and for no world, a road
 ## among contour lines.
 func _picture(world: CoreTypes.WorldChoice) -> Control:
-	var image := _read(world.picture_path)
+	var path: Variant = world.picture_path
+	var image := PictureFile.read(str(path)) if path != null else null
 	if image == null:
 		return RouteMap.new(RouteMap.SHAPE, true)
 	var view := TextureRect.new()
@@ -74,24 +77,6 @@ func _picture(world: CoreTypes.WorldChoice) -> Control:
 	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	return view
-
-
-## Read from its bytes: a world's files are not part of the project and are
-## never imported.
-static func _read(path: Variant) -> Image:
-	if path == null or not FileAccess.file_exists(str(path)):
-		return null
-	var bytes := FileAccess.get_file_as_bytes(str(path))
-	var image := Image.new()
-	var read := ERR_FILE_UNRECOGNIZED
-	match str(path).get_extension().to_lower():
-		"webp":
-			read = image.load_webp_from_buffer(bytes)
-		"jpg", "jpeg":
-			read = image.load_jpg_from_buffer(bytes)
-		"png":
-			read = image.load_png_from_buffer(bytes)
-	return image if read == OK else null
 
 
 static func _let_through(node: Node) -> void:

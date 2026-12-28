@@ -33,9 +33,12 @@ pub(crate) const PLAN: &str = r#"A plan is a JSON object, for `propose_plan`:
 
 ```json
 {
+  "format": "coach-plan",
+  "version": 2,
   "name": "Spring",
   "goal": {"name": "Gran Fondo", "date": "2027-04-03", "notes": "160 km"},
-  "phases": [{"name": "Base", "start": "2027-01-04", "end": "2027-01-31"}],
+  "weeks": 13,
+  "phases": [{"name": "Base", "first_week": 1, "last_week": 4}],
   "notes": "Rest when ill.",
   "workouts": [
     {"code": "SS1", "workout": {"name": "Sweet spot 3 x 10", "steps": [
@@ -43,14 +46,14 @@ pub(crate) const PLAN: &str = r#"A plan is a JSON object, for `propose_plan`:
     ]}}
   ],
   "sessions": [
-    {"date": "2027-01-05", "workout": "SS1"},
-    {"date": "2027-01-09", "title": "Long ride", "duration_s": 9900, "notes": "Outdoors."},
-    {"date": "2027-01-28", "test": "ftp"}
+    {"week": 1, "day": "tuesday", "workout": "SS1"},
+    {"week": 1, "day": "saturday", "title": "Long ride", "duration_s": 9900, "notes": "Outdoors."},
+    {"week": 4, "day": "thursday", "test": "ftp"}
   ]
 }
 ```
 
-- `name` is required. Phases are in order and do not overlap.
+- `name` and `weeks` are required. A plan has weeks, not dates: the goal's day is the one date it may have. Phases name their first and last week, are in order and do not overlap. Following a plan puts it on the calendar (`follow` of propose_plan, or follow_plan of propose): until then it is only written.
 - A workout of the plan has a `code` of 1 to 16 letters, digits and +-_. and is written as `get_format` with kind `workout` says.
 - A session names its workout by code, or carries a whole workout instead. An FTP test is `"test": "ftp"` in place of a workout: the rider chooses the protocol, and it decides the length. A session with neither needs a `title`, and may have a `duration_s`.
 - Any other field is an error.

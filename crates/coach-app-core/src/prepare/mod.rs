@@ -42,7 +42,7 @@ use crate::view::format::day;
 use crate::{maps, race_setup, worlds};
 
 pub use ftp::{TestCard, TestPage};
-pub(crate) use race::{Ground, ground, refused_road};
+pub(crate) use race::{Ground, flat_lap, ground, refused_road};
 pub use reach::Reach;
 use reach::{Pace, UNASKED};
 pub use readiness::DeviceReadiness;
@@ -614,13 +614,25 @@ fn ride_offers(core: &Core, test: FtpProtocol) -> Vec<Offer> {
         Offer {
             is_advised: true,
             about_text: Some(next.heading_text.clone()),
-            ..Offer::new(Action::Ride, words.join(" · "), Command::Choose { ride })
+            ..Offer::new(
+                Action::Ride,
+                words.join(" · "),
+                Command::Choose { ride, place: None },
+            )
         }
     });
     let ride = RideChoice::Free;
-    let free = Offer::new(Action::RideFree, "Free ride", Command::Choose { ride });
+    let free = Offer::new(
+        Action::RideFree,
+        "Free ride",
+        Command::Choose { ride, place: None },
+    );
     let ride = RideChoice::Race;
-    let race = Offer::new(Action::RideRace, "Race", Command::Choose { ride });
+    let race = Offer::new(
+        Action::RideRace,
+        "Race",
+        Command::Choose { ride, place: None },
+    );
     let workout = Offer::to_ask(Action::ChooseWorkout, "Workout");
     let test = ftp::way(test);
     next.into_iter()
@@ -1047,8 +1059,18 @@ impl App {
     /// Chooses what to ride, with the usual power source, at 100 %.
     /// Its devices are tried at once.
     pub fn choose(&self, choice: RideChoice) -> Reply<()> {
+        self.choose_at(choice, None)
+    }
+
+    /// The same, and where it goes in the same step, as [`choose_place`](Self::choose_place)
+    /// would; `None` keeps the place.
+    pub fn choose_at(&self, choice: RideChoice, place: Option<Place>) -> Reply<()> {
         self.core().hub.try_now();
         self.prepare(move |prepared| {
+            if let Some(place) = place {
+                prepared.place = place;
+                prepared.was_removed = false;
+            }
             prepared.choice = Some(choice);
             prepared.power_source = None;
             prepared.intensity = None;

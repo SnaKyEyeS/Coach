@@ -2,7 +2,7 @@ extends RefCounted
 ## The pop-up of a planned session, with what the core offers for it: the same
 ## wherever its card is drawn.
 
-const PlannedPopover := preload("res://ui/screens/home/planned_popover.gd")
+const PlannedPopover := preload("res://ui/components/planned_popover.gd")
 
 
 ## `date` is the day the card stands on.

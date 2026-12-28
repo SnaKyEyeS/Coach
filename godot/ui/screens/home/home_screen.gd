@@ -1,117 +1,329 @@
 extends Screen
-## The calendar, the next session and the way to the coach. A past session opens
-## its popover; the coach panel takes the side column's place.
+## The page the app opens on: today's session or the ways into a ride, the week,
+## the goals, the last ride and the coach's word. The core says which of them
+## leads (`layout`); the coach panel opens at the right.
 
-const CalendarView := preload("res://ui/screens/home/calendar_view.gd")
-const SideColumn := preload("res://ui/screens/home/side_column.gd")
+const Parts := preload("res://ui/screens/home/home_parts.gd")
+const TodayCard := preload("res://ui/screens/home/today_card.gd")
+const QuickTile := preload("res://ui/screens/home/quick_tile.gd")
+const WeekStripView := preload("res://ui/screens/home/week_strip.gd")
+const CoachRow := preload("res://ui/screens/home/coach_row.gd")
 const CoachPanel := preload("res://ui/screens/home/coach_panel.gd")
 const PlannedPopup := preload("res://ui/components/planned_popup.gd")
-const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
+const RidePopup := preload("res://ui/components/ride_popup.gd")
 
-const SIDE_WIDTH := 360
 const COACH_WIDTH := 380
+const SIDE_WIDTH := 360
+const LAST_WIDTH := 290
+## What the field of the coach is filled with from "Ask the coach for a plan".
+const PLAN_PROMPT := "Plan a new goal"
+## Below this height of the page the pictures give their room.
+const SHORT := 600.0
 
 var coach_open := false
-var _popover: Popover
 
 
 func watched() -> Array[String]:
-	return ["calendar", "plan", "review", "proposals", "system", "devices", "rider"]
+	return ["home", "proposals", "system"]
 
 
 func layout_key() -> String:
-	return ("narrow" if size.x < Tokens.NARROW else "wide") + (" compact" if _compact_calendar() else "")
+	var room := _room()
+	var width := "wide" if room >= Tokens.NARROW else ("middle" if room >= Tokens.ONE_COLUMN else "narrow")
+	var panel := " over" if size.x < Tokens.NARROW else ""
+	return width + panel + (" short" if size.y < SHORT else "")
+
+
+## The width the page itself has: beside the coach panel it is less.
+func _room() -> float:
+	return size.x - (COACH_WIDTH + 24.0 if coach_open and size.x >= Tokens.NARROW else 0.0)
 
 
 func _ready() -> void:
 	coach_open = args.get("coach", false)
 	super()
 	shell.chat.word_changed.connect(_on_word)
-	_sync_popover()
 
 
 func _on_changed(area: String) -> void:
-	if area == "review":
-		_sync_popover()
-	elif area != "proposals" or not coach_open:
+	# The open panel follows the proposals itself.
+	if area != "proposals" or not coach_open:
 		super(area)
 
 
-## The side column quotes the coach; an open panel says it itself.
+## The row quotes the coach; it is not there beside an open panel.
 func _on_word() -> void:
 	if not coach_open:
 		queue_refresh()
 
 
 func compose() -> Control:
-	var calendar := core.object("calendar")
-	if calendar.is_empty():
-		var waiting := UI.label("Waiting for the calendar…", "Muted")
-		return UI.margin(waiting, 24, 24)
-	var narrow := layout_key().begins_with("narrow")
+	var home := CoreTypes.home(core)
+	if home == null or home.layout == null:
+		return UI.margin(UI.label("Waiting for the core…", "Muted"), 24, 24)
 	var panel: CoachPanel = null
 	if coach_open:
 		panel = CoachPanel.new(core, shell.chat)
 		panel.closed.connect(toggle_coach.bind(false))
-		if narrow:
+		if size.x < Tokens.NARROW:
 			return UI.margin(panel, 24, 20)
-	var grid := CalendarView.new(calendar, _compact_calendar())
-	grid.opened.connect(open_ride)
-	grid.planned_opened.connect(open_planned)
-	if narrow:
-		var side := SideColumn.new(core, shell.chat, true)
-		_connect_side(side)
-		var page := UI.vbox(20, [side, _sideways(grid)])
-		var scroll := UI.scroll(UI.margin(page, 24, 20))
-		scroll.set_meta("scroll_key", "page")
-		return scroll
-	var left := _sideways(grid)
-	if coach_open:
-		# The panel stays put while the calendar scrolls.
-		var column := UI.scroll(left)
-		column.set_meta("scroll_key", "calendar")
-		panel.custom_minimum_size.x = COACH_WIDTH
-		return UI.margin(UI.hbox(24, [UI.expand(column), panel]), 24, 20)
-	# The calendar and the side column scroll as one page.
-	var side := SideColumn.new(core, shell.chat, false)
-	_connect_side(side)
-	side.custom_minimum_size.x = SIDE_WIDTH
-	side.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	UI.expand(left)
-	var page := UI.scroll(UI.margin(UI.hbox(24, [left, side]), 24, 20, 16, 20))
-	page.set_meta("scroll_key", "calendar")
+	# Where there is room, the page's pictures take it.
+	var page := UI.scroll(UI.expand_down(UI.margin(_page(home), 24, 12, 24, 10)))
+	page.set_meta("scroll_key", "home")
+	if panel == null:
+		return page
+	panel.custom_minimum_size.x = COACH_WIDTH
+	return UI.hbox(0, [UI.expand(page), UI.margin(panel, 0, 12, 24, 10)])
+
+
+func _page(home: CoreTypes.HomeState) -> Control:
+	var page := UI.vbox(10)
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	match str(home.layout):
+		CoreTypes.HomeLayout.FIRST_START:
+			page.add_child(_heading(home, true))
+			page.add_child(_steps(home))
+			page.add_child(UI.caps("Ride"))
+			page.add_child(_tiles(home, true))
+		CoreTypes.HomeLayout.TODAY:
+			page.add_child(_heading(home, false))
+			page.add_child(_today(home))
+			page.add_child(_tiles(home, false))
+			page.add_child(_week(home, false))
+		_:
+			page.add_child(_heading(home, false))
+			page.add_child(_tiles(home, true))
+			page.add_child(_lines(home))
+			page.add_child(_week(home, true))
+	# The open panel is the coach: it is not said twice.
+	if not coach_open:
+		page.add_child(_coach(home))
 	return page
 
 
-## The calendar keeps its least width and scrolls sideways below it.
-## Whether the calendar gets little room beside what stands next to it.
-func _compact_calendar() -> bool:
-	var beside := 0.0
-	if size.x >= Tokens.NARROW:
-		beside = 24.0 + (COACH_WIDTH if coach_open else SIDE_WIDTH)
-	return size.x - 48.0 - beside < CalendarView.COMPACT_BELOW
+func _heading(home: CoreTypes.HomeState, below: bool) -> Control:
+	var title := UI.label(home.heading_text, "H2")
+	var line: Label = null
+	if home.line_text != null:
+		line = Parts.line(home.line_text, "Muted")
+		line.tooltip_text = home.line_text
+	if below:
+		return UI.vbox(0, [title, line])
+	if line:
+		Parts.bottom(line)
+	return UI.hbox(14, [title, line])
 
 
-func _sideways(grid: Control) -> ScrollContainer:
-	grid.custom_minimum_size.x = Tokens.CALENDAR_MIN
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var scroll := ScrollContainer.new()
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	scroll.set_meta("scroll_key", "sideways")
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(grid)
-	return scroll
+# Today, with the goals and the last ride beside it or under it.
+
+func _today(home: CoreTypes.HomeState) -> Control:
+	var high := 30.0 if _is_short() else 50.0
+	var card := TodayCard.new(home.today, home.tomorrow, high, not _is_wide())
+	card.wanted.connect(carry)
+	var goals := _goals(home)
+	var last := _last_ride(home.last_ride, false) if home.last_ride != null else null
+	var top: Control
+	if goals == null and last == null:
+		top = card
+	elif _is_wide():
+		if last:
+			UI.expand_down(last)
+		var side := UI.vbox(10, [goals, last])
+		side.custom_minimum_size.x = SIDE_WIDTH
+		top = UI.hbox(12, [UI.expand(card), side])
+	else:
+		var under := UI.hbox(12)
+		for part: Control in [goals, last]:
+			if part:
+				under.add_child(UI.expand(part))
+		top = UI.vbox(10, [card, under])
+	UI.expand_down(top)
+	return top
 
 
-func _connect_side(side: SideColumn) -> void:
-	side.coach_wanted.connect(func(text: String) -> void:
-		if text:
-			shell.chat.draft = text
-		toggle_coach(true))
-	side.ride_wanted.connect(shell.prepare_ride)
-	side.screen_wanted.connect(func(to: String) -> void: shell.go(to))
-	side.workouts_wanted.connect(func() -> void: shell.go("workouts"))
+## The goal of every plan that is followed, the nearest first; each opens its
+## plan.
+func _goals(home: CoreTypes.HomeState) -> Control:
+	var goals := home.goals
+	if goals.is_empty():
+		return null
+	var all := UI.button("All plans", "Link", func() -> void: shell.go("plans"), 24)
+	all.set_meta("focus_key", "all plans")
+	var head := UI.caps(home.goals_title_text)
+	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var parts: Array = [UI.hbox(10, [UI.expand(head), all])]
+	for goal in goals:
+		var words := UI.vbox(0, [UI.paragraph(goal.name, "Subtitle", 1.3),
+			UI.paragraph("%s · %s" % [goal.goal_date_text, goal.days_to_goal_text], "Muted")])
+		var row := Pressable.new(words, 0, 1)
+		if goal.plan_text != null:
+			row.tooltip_text = goal.plan_text
+		row.name = "Goal " + goal.plan
+		row.set_meta("focus_key", "goal " + goal.plan)
+		var command: Variant = goal.open.command
+		row.pressed.connect(func() -> void: shell.go("plan", {"open": command}))
+		parts.append(row)
+	return UI.card("", parts, 6)
+
+
+## The latest ride, which opens its pop-up. `headed` puts its day over the box.
+func _last_ride(last: CoreTypes.LastRide, headed: bool) -> Control:
+	var head := UI.hbox(8, [UI.expand(UI.caps("Last ride")), UI.label(last.date_text, "SmallMuted")])
+	var figures := UI.flow(10)
+	var numbers := last.numbers
+	for one: Array in [[numbers.duration.text if numbers.duration != null else null, ""],
+			[numbers.distance_text, ""], [last.load_label, ""],
+			[numbers.average_heart_rate_text, "heart"], [numbers.normalized_power_text, "power"]]:
+		if one[0] == null:
+			continue
+		var figure := UI.label(str(one[0]), "Small")
+		if one[1]:
+			figure.add_theme_color_override("font_color", Tokens.c(one[1]))
+		figures.add_child(figure)
+	var box := UI.vbox(5, [null if headed else head, Parts.line(last.title, "Subtitle"), figures])
+	var panel := UI.panel("HomeTile", box)
+	var press := Pressable.new(panel)
+	press.name = "Last ride"
+	press.set_meta("focus_key", "last ride")
+	var id := last.id
+	press.pressed.connect(func() -> void: open_ride(id))
+	if not headed:
+		return press
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var column := UI.vbox(6, [head, UI.expand_down(press)])
+	column.custom_minimum_size.x = LAST_WIDTH
+	return column
+
+
+# The ways into a ride.
+
+func _tiles(home: CoreTypes.HomeState, large: bool) -> Control:
+	var row := BoxContainer.new()
+	row.vertical = layout_key().begins_with("narrow")
+	row.add_theme_constant_override("separation", 12)
+	for start in home.quick_starts:
+		var tile := QuickTile.new(start, large, 80.0 if _is_short() else 120.0)
+		tile.wanted.connect(carry)
+		row.add_child(UI.expand(tile))
+	if large:
+		UI.expand_down(row)
+	return row
+
+
+## That no plan is followed, with the ways to one, and the FTP with its test.
+func _lines(home: CoreTypes.HomeState) -> Control:
+	var row := BoxContainer.new()
+	row.vertical = layout_key().begins_with("narrow")
+	row.add_theme_constant_override("separation", 12)
+	if home.no_plan_text != null:
+		var ask := UI.button("Ask the coach for a plan", "", ask_for_plan, Tokens.BAR_BUTTON)
+		var plans := UI.button("Plans", "Quiet", func() -> void: shell.go("plans"), Tokens.BAR_BUTTON)
+		var words := Parts.line(home.no_plan_text, "Muted")
+		words.tooltip_text = home.no_plan_text
+		words.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.add_child(UI.expand(UI.panel("HomeLine", UI.hbox(10, [Parts.middle(words), ask, plans])), 2.0))
+	var ftp := home.ftp
+	if ftp != null:
+		var test := Parts.offer_button(ftp.offer, carry, "ftp test", Tokens.BAR_BUTTON)
+		var words := Parts.line(ftp.text, "Muted")
+		row.add_child(UI.expand(UI.panel("HomeLine", UI.hbox(10, [Parts.middle(words), test]))))
+	return row
+
+
+# The week, and without a plan the last ride beside it.
+
+func _week(home: CoreTypes.HomeState, with_last: bool) -> Control:
+	var high := 76.0 if _is_short() else (92.0 if with_last else 100.0)
+	var strip := WeekStripView.new(home.week, high)
+	strip.ride_wanted.connect(open_ride)
+	strip.planned_wanted.connect(func(card: Dictionary, date: String) -> void:
+		PlannedPopup.open(shell, core, card, date))
+	strip.calendar_wanted.connect(func() -> void: shell.go("calendar"))
+	if not with_last or home.last_ride == null:
+		return strip
+	var last := _last_ride(home.last_ride, true)
+	if _is_wide():
+		return UI.hbox(12, [UI.expand(strip), last])
+	return UI.vbox(10, [strip, last])
+
+
+func _coach(home: CoreTypes.HomeState) -> Control:
+	var row := CoachRow.new(home.coach, shell.chat, not _is_wide())
+	row.opened.connect(toggle_coach.bind(true))
+	row.wanted.connect(carry)
+	return row
+
+
+# A first start.
+
+func _steps(home: CoreTypes.HomeState) -> Control:
+	var row := BoxContainer.new()
+	row.vertical = not _is_wide()
+	row.add_theme_constant_override("separation", 12)
+	for step in home.steps:
+		row.add_child(UI.expand(_step(step)))
+	return row
+
+
+func _step(step: CoreTypes.FirstStep) -> Control:
+	var state := UI.hbox(8, [DeviceStatus.dot_of("connected" if step.is_done else null),
+		Parts.line(step.state_text, "Small")])
+	var words := UI.vbox(2, [Parts.line(step.title, "Subtitle"), state,
+		UI.paragraph(step.about_text, "SmallMuted", 1.3)])
+	var button := UI.button(step.label, "Primary" if step.is_advised else "",
+		func() -> void: _take(step))
+	button.custom_minimum_size.x = 100
+	button.set_meta("focus_key", "step " + step.kind)
+	var panel := UI.panel("HomeTileLead" if step.is_advised else "HomeTile",
+		UI.hbox(12, [UI.expand(words), Parts.middle(button)]))
+	panel.name = "Step " + step.kind
+	return panel
+
+
+## The button of a step: its page, or its offer.
+func _take(step: CoreTypes.FirstStep) -> void:
+	match step.kind:
+		CoreTypes.StepKind.TRAINER:
+			shell.go("devices")
+		CoreTypes.StepKind.RIDER:
+			shell.go("rider")
+		_:
+			carry(step.offer)
+
+
+func _is_wide() -> bool:
+	return layout_key().begins_with("wide")
+
+
+func _is_short() -> bool:
+	return size.y < SHORT
+
+
+## Does what an offer of the page says: a ride is chosen and its page shown, a
+## ride is opened, a page is gone to.
+func carry(offer: CoreTypes.Offer) -> void:
+	var command: Variant = offer.command
+	match offer.action:
+		CoreTypes.Action.CHOOSE_WORKOUT:
+			shell.go("workouts")
+		CoreTypes.Action.CHANGE_PLACE, CoreTypes.Action.NEW_RACE:
+			shell.prepare(command, {"picker": true})
+		CoreTypes.Action.RIDE, CoreTypes.Action.RIDE_FREE, CoreTypes.Action.RIDE_RACE, \
+				CoreTypes.Action.RIDE_TEST:
+			shell.prepare(command)
+		CoreTypes.Action.OPEN:
+			open_ride(str(command.open_ride.id))
+		_:
+			shell.carry_out(command)
+
+
+func open_ride(id: String) -> void:
+	RidePopup.open(shell, core, id)
+
+
+func ask_for_plan() -> void:
+	shell.chat.draft = PLAN_PROMPT
+	toggle_coach(true)
 
 
 func toggle_coach(open: bool) -> void:
@@ -122,57 +334,3 @@ func toggle_coach(open: bool) -> void:
 func escape() -> void:
 	if coach_open:
 		toggle_coach(false)
-
-
-func open_ride(id: String) -> void:
-	core.act("open_ride", {"id": id})
-	_popover = SessionPopover.popover(core.object("review"), id)
-	_popover.closed.connect(func() -> void:
-		_popover = null
-		core.act("close_ride"))
-	shell.open_popover(_popover)
-	_connect_popover()
-
-
-## Fills the popover when the ride it was opened for arrives.
-func _sync_popover() -> void:
-	if not _popover:
-		return
-	SessionPopover.renew(_popover, core.object("review"))
-	_connect_popover()
-
-
-func _connect_popover() -> void:
-	var body := _popover.find_child("Session", true, false) as SessionPopover
-	if not body:
-		return
-	body.close_wanted.connect(shell.close_popover)
-	body.command_wanted.connect(shell.carry_out)
-	body.upload_answered.connect(func(id: String, send: bool) -> void:
-		core.act("answer_upload", {"id": id, "send": send}))
-	body.coach_wanted.connect(func(title: String) -> void:
-		shell.close_popover()
-		shell.chat.draft = "About my ride “%s”: " % title
-		toggle_coach(true))
-
-
-func open_planned(card: Dictionary, date: String) -> void:
-	PlannedPopup.open(shell, core, card, date)
-
-
-func top_bar_extra() -> Control:
-	var calendar := core.object("calendar")
-	if calendar.is_empty():
-		return null
-	var title := UI.label(str(calendar.month), "Subtitle")
-	title.custom_minimum_size.x = 140
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	title.name = "Month"
-	var today := UI.button("Today", "", func() -> void: core.act("show_this_week"), Tokens.BAR_BUTTON)
-	var before := UI.icon_button("‹", "Previous month", func() -> void: core.act("show_month", {"of": calendar.month_before}))
-	var after := UI.icon_button("›", "Next month", func() -> void: core.act("show_month", {"of": calendar.month_after}))
-	for arrow: Button in [before, after]:
-		arrow.custom_minimum_size.y = Tokens.BAR_BUTTON
-	var row := UI.hbox(8, [before, title, after, today])
-	return row

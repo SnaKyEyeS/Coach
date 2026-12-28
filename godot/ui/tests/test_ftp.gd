@@ -128,7 +128,7 @@ func test_the_rider_page_leads_to_the_tests_and_back() -> void:
 	stage.shell.close_popover()
 	await stage.frames(3)
 	equal(stage.fixture.sent.back().keys(), ["close_ride"], "let go")
-	check(stage.press("‹ Calendar"), "back")
+	check(stage.press("‹ Home"), "back")
 	await stage.frames(6)
 	equal(stage.shell.screen_name, "home", "the calendar")
 

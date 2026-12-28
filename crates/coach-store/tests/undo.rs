@@ -6,13 +6,14 @@ mod common;
 
 use coach_core::model::settings::{COACH_SEES_LIVE_RIDE, SettingValue, ZOOM};
 use coach_core::model::{
-    Change, Draft, EntityLink, Id, LibraryWorkout, Plan, PlannedSession, ProfileEntry,
-    ProfileField, ProfileValue, Proposal, ProposalStatus, Record, SessionStatus, SettingChange,
-    Source,
+    Change, Draft, EntityLink, Follow, Id, LibraryWorkout, Plan, PlanDay, PlanSession,
+    PlannedSession, ProfileEntry, ProfileField, ProfileValue, Proposal, ProposalStatus, Record,
+    SessionStatus, SettingChange, Source,
 };
 use coach_store::{Error, Store};
 use common::{Bench, example_plan, library, workout};
 use jiff::civil::date;
+use std::time::Duration;
 
 fn accept(store: &Store, changes: Vec<Change>) -> Id<Proposal> {
     let draft = Draft {
@@ -48,6 +49,10 @@ fn content(store: &Store) -> impl PartialEq + std::fmt::Debug + use<> {
         sessions.sort_by_key(|record| record.id);
         let mut workouts: Vec<_> = r.all::<LibraryWorkout>()?;
         workouts.sort_by_key(|record| record.id);
+        let mut plans: Vec<_> = r.all::<Plan>()?;
+        plans.sort_by_key(|record| record.id);
+        let mut slots: Vec<_> = r.all::<PlanSession>()?;
+        slots.sort_by_key(|record| record.id);
         let values = |state: coach_store::SettingState| (state.spec.key, state.value, state.is_set);
         Ok((
             sessions
@@ -58,7 +63,11 @@ fn content(store: &Store) -> impl PartialEq + std::fmt::Debug + use<> {
                 .into_iter()
                 .map(|w| (w.id, w.source, w.data))
                 .collect::<Vec<_>>(),
-            r.all::<Plan>()?
+            plans
+                .into_iter()
+                .map(|p| (p.id, p.data))
+                .collect::<Vec<_>>(),
+            slots
                 .into_iter()
                 .map(|p| (p.id, p.data))
                 .collect::<Vec<_>>(),
@@ -86,7 +95,8 @@ fn every_kind_of_change_is_taken_back() {
             let other = w.insert(Source::Coach, make("Sprints"))?.id;
             let kept = w.insert(Source::User, library("SS1", "Sweet spot"))?.id;
             let plan = w.import_plan(Source::Coach, &example_plan())?.plan;
-            // One of its sessions is over: it stays when the plan goes.
+            w.follow(plan, date(2026, 12, 21), 3)?;
+            // One of its sessions is left out: it goes when the plan does.
             let first = w.sessions_of(plan)?[0].id;
             w.edit(first, |s| s.status = SessionStatus::Skipped)?;
             Ok((session, other, kept, plan))
@@ -133,7 +143,13 @@ fn every_kind_of_change_is_taken_back() {
                 id: plan,
                 revision: None,
             },
-            Change::CreatePlan(example_plan()),
+            Change::CreatePlan {
+                plan: example_plan(),
+                follow: Some(Follow {
+                    ends_on_goal: true,
+                    ..Follow::default()
+                }),
+            },
         ],
     );
     assert_ne!(content(store), before);
@@ -211,7 +227,11 @@ fn what_has_changed_since_is_not_destroyed() {
     refused(id, "the setting \"Zoom\" has been changed since");
 
     // A plan the rider has gone on with.
-    let id = accept(store, vec![Change::CreatePlan(example_plan())]);
+    let create = Change::CreatePlan {
+        plan: example_plan(),
+        follow: None,
+    };
+    let id = accept(store, vec![create]);
     let plan = store.read(|r| Ok(r.all::<Plan>()?[0].id)).unwrap();
     let own = PlannedSession {
         plan: Some(plan),
@@ -276,4 +296,172 @@ fn of_two_changes_of_one_thing_both_can_be_taken_back() {
         .write(|w| w.edit(id, |session| session.title = "Mine".to_owned()))
         .unwrap();
     assert!(matches!(undo(store, first), Err(Error::CannotUndo(_))));
+}
+
+/// A plan with a session on each of the days that are left of this week, followed or not.
+fn small_plan(store: &Store) -> (Id<Plan>, Vec<Id<PlanSession>>) {
+    store
+        .write(|w| {
+            let file = common::plan_file(
+                "Small",
+                &[
+                    (1, PlanDay::Friday, "Fri"),
+                    (1, PlanDay::Saturday, "Sat"),
+                    (2, PlanDay::Monday, "Mon"),
+                ],
+            );
+            let plan = w.import_plan(Source::User, &file)?.plan;
+            let slots = w.plan_sessions_of(plan)?.iter().map(|s| s.id).collect();
+            Ok((plan, slots))
+        })
+        .unwrap()
+}
+
+fn follow(id: Id<Plan>) -> Change {
+    Change::FollowPlan {
+        id,
+        revision: None,
+        follow: Follow {
+            starts: Some(date(2026, 12, 21)),
+            ..Follow::default()
+        },
+    }
+}
+
+#[test]
+fn following_stopping_and_the_changes_of_a_followed_plan_are_taken_back() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let (plan, slots) = small_plan(store);
+    let unfollowed = content(store);
+    let followed = accept(store, vec![follow(plan)]);
+    let on_calendar = content(store);
+    assert_ne!(on_calendar, unfollowed);
+    bench.wait(Duration::from_secs(60));
+
+    let mut changed = store.read(|r| r.get(slots[0])).unwrap().data;
+    changed.week = 2;
+    let added = PlanSession {
+        week: 2,
+        day: PlanDay::Friday,
+        title: "Added".to_owned(),
+        ..changed.clone()
+    };
+    let changes = accept(
+        store,
+        vec![
+            Change::ChangePlanSession {
+                id: slots[0],
+                revision: None,
+                session: changed,
+            },
+            Change::AddPlanSession(added),
+            Change::RemovePlanSession {
+                id: slots[1],
+                revision: None,
+            },
+            Change::DuplicatePlan {
+                id: plan,
+                revision: None,
+                name: None,
+            },
+        ],
+    );
+    assert_ne!(content(store), on_calendar);
+    undo(store, changes).unwrap();
+    assert_eq!(content(store), on_calendar);
+
+    let stopped = accept(
+        store,
+        vec![Change::StopPlan {
+            id: plan,
+            revision: None,
+        }],
+    );
+    assert!(store.read(|r| r.sessions_of(plan)).unwrap().is_empty());
+    undo(store, stopped).unwrap();
+    assert_eq!(content(store), on_calendar);
+    undo(store, followed).unwrap();
+    assert_eq!(content(store), unfollowed);
+}
+
+/// What was accepted while the plan was not followed, and is taken back once it is, does
+/// not leave the calendar saying other than the plan.
+#[test]
+fn a_change_taken_back_after_the_plan_was_followed_reaches_the_calendar() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let (plan, slots) = small_plan(store);
+    let mut changed = store.read(|r| r.get(slots[0])).unwrap().data;
+    changed.title = "Renamed".to_owned();
+    let change = accept(
+        store,
+        vec![Change::ChangePlanSession {
+            id: slots[0],
+            revision: None,
+            session: changed,
+        }],
+    );
+    let removal = accept(
+        store,
+        vec![Change::RemovePlanSession {
+            id: slots[1],
+            revision: None,
+        }],
+    );
+    store
+        .write(|w| w.follow(plan, date(2026, 12, 21), 1))
+        .unwrap();
+    let titles = || {
+        let rows = store.read(|r| r.sessions_of(plan)).unwrap();
+        rows.into_iter().map(|r| r.data.title).collect::<Vec<_>>()
+    };
+    assert_eq!(titles(), ["Renamed", "Mon"]);
+    undo(store, removal).unwrap();
+    assert_eq!(titles(), ["Renamed", "Sat", "Mon"]);
+    undo(store, change).unwrap();
+    assert_eq!(titles(), ["Fri", "Sat", "Mon"]);
+}
+
+#[test]
+fn following_and_stopping_are_not_taken_back_over_what_the_plan_gained_since() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let (plan, slots) = small_plan(store);
+    let followed = accept(store, vec![follow(plan)]);
+    bench.wait(Duration::from_secs(60));
+    let added = PlanSession {
+        title: "Added".to_owned(),
+        week: 2,
+        ..store.read(|r| r.get(slots[0])).unwrap().data
+    };
+    store
+        .write(|w| w.add_plan_session(Source::User, added.clone()))
+        .unwrap();
+    let before = content(store);
+    let error = undo(store, followed).unwrap_err().to_string();
+    assert_eq!(
+        error,
+        "it cannot be taken back: its plan has put more on the calendar since"
+    );
+    assert_eq!(content(store), before);
+
+    let stopped = accept(
+        store,
+        vec![Change::StopPlan {
+            id: plan,
+            revision: None,
+        }],
+    );
+    bench.wait(Duration::from_secs(60));
+    store
+        .write(|w| w.add_plan_session(Source::User, added))
+        .unwrap();
+    let before = content(store);
+    let error = undo(store, stopped).unwrap_err().to_string();
+    assert_eq!(
+        error,
+        "it cannot be taken back: its plan has been changed since"
+    );
+    assert_eq!(content(store), before);
 }

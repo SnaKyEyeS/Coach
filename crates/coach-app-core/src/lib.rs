@@ -84,8 +84,10 @@
 //! | [`launch`] | [`App::launched`] | An interrupted ride: carry on, save, discard |
 //! | [`devices`] | [`App::devices`], [`App::readings`] | The panel and the status bar; what they measure |
 //! | [`calendar`] | [`App::calendar`] | Weeks, days, the next session |
+//! | [`home`] | [`App::home`] | The page the app opens on: today, the ways into a ride, the week |
 //! | [`review`] | [`App::review`] | A ride looked at, and the summary after one |
 //! | [`library`] | [`App::library`] | Workouts, courses, files taken in |
+//! | [`workout_editor`] | [`App::workout_editor`] | A workout made or changed by hand |
 //! | [`plan`] | [`App::plan`] | The plan that is followed, week by week |
 //! | [`rider`] | [`App::rider`] | The rider's figures, zones and bicycle |
 //! | [`gearing`] | [`App::gearing`] | The chainrings and the cassette, the gears they make, and the one on the trainer |
@@ -123,17 +125,19 @@ pub mod devices;
 pub mod efforts;
 mod error;
 pub mod fitness;
+pub mod follow;
 pub mod found;
 pub mod ftp_test;
 pub mod gearing;
+pub mod home;
 pub mod launch;
 pub mod library;
 pub mod maps;
 mod measure;
 pub mod notices;
 pub mod offer;
+pub mod open_plan;
 pub mod plan;
-pub mod plan_week;
 pub mod prepare;
 pub mod preview;
 pub mod proposals;
@@ -151,6 +155,7 @@ pub mod sync;
 pub mod system;
 pub mod view;
 pub mod wire;
+pub mod workout_editor;
 pub mod worlds;
 
 pub use app::{App, Clock, DeviceSource, Log, Options, RunningApp};

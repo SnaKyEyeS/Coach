@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use coach_core::model::settings::{FTP_TEST, SettingValue};
 use coach_core::model::{
-    Change, Draft, EntityLink, Id, PlannedSession, PlannedTest, Proposal, Record, Ride,
-    RideAnnotations, SessionStatus, Source, SyncOperation, SyncState,
+    Change, Draft, EntityLink, Id, Plan, PlanFile, PlannedSession, PlannedTest, Proposal, Record,
+    Ride, RideAnnotations, SessionStatus, Source, SyncOperation, SyncState,
 };
 use coach_core::units::Instant;
 use coach_core::workout::{Step, Target, Workout};
@@ -582,8 +582,9 @@ fn what_changes_under_way_is_sent_again() {
     // Withdrawn while it is being sent: it is deleted again.
     bench.edit(id, |s| s.title = "Shorter ride".to_owned());
     bench.queue.send_session(id).unwrap();
-    let queue = bench.queue.clone();
+    let (queue, store) = (bench.queue.clone(), bench.store.clone());
     *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        store.write(|w| w.delete(id)).unwrap();
         queue.withdraw(EntityLink::Session(id)).unwrap();
     }));
     bench.run();
@@ -806,6 +807,7 @@ fn what_never_left_is_simply_forgotten() {
     bench.queue.send_session(id).unwrap();
     bench.fake.fail(&[Fault::After(no_answer())]);
     bench.run();
+    bench.store.write(|w| w.delete(id)).unwrap();
     bench.queue.withdraw(EntityLink::Session(id)).unwrap();
     bench.run();
     assert!(bench.fake.sessions.lock().unwrap().is_empty());
@@ -2032,4 +2034,82 @@ fn a_note_never_goes_to_a_ride_that_was_only_found_there() {
     assert!(bench.rate(&ride, felt(2, None)));
     bench.run();
     assert_eq!(bench.told(), [felt(2, None)]);
+}
+
+/// A plan of one week with a session on Saturday, imported and so not followed.
+fn one_week(bench: &Bench) -> Id<Plan> {
+    let file = PlanFile::from_json(
+        r#"{"format": "coach-plan", "version": 2, "name": "P", "weeks": 1,
+            "sessions": [{"week": 1, "day": "saturday", "title": "Long ride", "duration_s": 3600}]}"#,
+    )
+    .unwrap();
+    let imported = bench.store.write(|w| w.import_plan(Source::User, &file));
+    imported.unwrap().plan
+}
+
+/// The Monday of the week of the first day.
+const MONDAY: Date = date(2026, 12, 21);
+
+#[test]
+fn only_a_followed_plan_is_mirrored_and_stopping_takes_it_away() {
+    let bench = Bench::new();
+    let plan = one_week(&bench);
+    // Written, and not on the calendar: there is nothing to send.
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 0);
+    bench.store.write(|w| w.follow(plan, MONDAY, 1)).unwrap();
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 1);
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.only().title, "Long ride");
+
+    bench.store.write(|w| w.stop(plan)).unwrap();
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 1);
+    assert_eq!(bench.differences(), []);
+    assert_eq!(bench.run().done, 1);
+    assert!(bench.fake.sessions.lock().unwrap().is_empty());
+}
+
+/// Follows a plan, sends it, stops it by a proposal and takes that back while the removal
+/// still waits. `looks_first`: the calendar is gone through again before it is run.
+fn a_stop_taken_back(looks_first: bool) {
+    let bench = Bench::new();
+    let plan = one_week(&bench);
+    bench.store.write(|w| w.follow(plan, MONDAY, 1)).unwrap();
+    bench.queue.send_calendar(FIRST, LAST).unwrap();
+    bench.run();
+    bench.fake.log();
+
+    let draft = Draft {
+        changes: vec![Change::StopPlan {
+            id: plan,
+            revision: None,
+        }],
+        reason: "Rest.".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let stop = bench.store.write(|w| {
+        let made = w.propose(Source::Coach, draft)?;
+        w.accept(made.id, "")
+    });
+    // Noted, and not carried out yet.
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 1);
+    bench.store.write(|w| w.undo(stop.unwrap().id)).unwrap();
+    if looks_first {
+        bench.queue.send_calendar(FIRST, LAST).unwrap();
+    }
+    bench.run();
+    assert_eq!(bench.fake.log(), Vec::<String>::new());
+    assert_eq!(bench.fake.only().title, "Long ride");
+    assert_eq!(bench.queue.send_calendar(FIRST, LAST).unwrap(), 0);
+}
+
+#[test]
+fn a_stop_taken_back_leaves_what_is_there() {
+    a_stop_taken_back(true);
+}
+
+#[test]
+fn a_stop_taken_back_leaves_what_is_there_also_before_the_calendar_is_looked_at() {
+    a_stop_taken_back(false);
 }

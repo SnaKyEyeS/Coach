@@ -81,11 +81,21 @@ pub enum WorkoutError {
     },
 }
 
+/// A length of time in its largest whole unit: "0 s", "6 h", "90 s".
+fn in_units(time: Duration) -> String {
+    let seconds = time.as_secs_f64();
+    if seconds >= 3600.0 && seconds % 3600.0 == 0.0 {
+        format!("{} h", seconds / 3600.0)
+    } else {
+        format!("{seconds} s")
+    }
+}
+
 /// Why a step cannot be ridden, as the rest of a sentence about it.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum StepError {
     /// It is too short (or empty) or too long.
-    #[error("lasts {} s, outside {} to {} s", duration.as_secs_f64(), min.as_secs_f64(), max.as_secs_f64())]
+    #[error("lasts {}, outside {} to {}", in_units(*duration), in_units(*min), in_units(*max))]
     Duration {
         /// Its duration.
         duration: Duration,

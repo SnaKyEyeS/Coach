@@ -1,7 +1,7 @@
 extends SceneTree
 ## Looks along every world's whole route (or those named) for anything in the
 ## rider's way or in the camera's. Each world is built as a ride builds it
-## (WorldBuild, no cache, full quality) and every mesh and every instance of it
+## (WorldBuild, no cache, medium quality) and every mesh and every instance of it
 ## is read: terrain, plants, rocks, walls, houses.
 ##
 ##   ground (what terrain.finish makes, and World.solids() where a world has it):

@@ -14,6 +14,7 @@ mod chat;
 mod course;
 mod gear;
 mod id;
+mod placing;
 mod plan;
 mod plan_file;
 mod profile;
@@ -31,12 +32,15 @@ pub use chat::{Conversation, LogEntry, Message, Speaker};
 pub use course::CourseInfo;
 pub use gear::{Bike, Device, DeviceRole, Gearing};
 pub use id::Id;
+pub use placing::{
+    Follow, InWeeks, PlanDay, Start, date_of, ending_on, monday_of, place, week_number,
+};
 pub use plan::{
-    GoalEvent, LibraryWorkout, Phase, Plan, PlannedSession, PlannedTest, PlannedWorkout,
-    SessionStatus, WorkoutOrigin, is_code,
+    GoalEvent, LibraryWorkout, Phase, Plan, PlanSession, PlannedSession, PlannedTest,
+    PlannedWorkout, SessionStatus, Standing, WorkoutOrigin, is_code,
 };
 pub use plan_file::{
-    Document, PLAN_FORMAT, PLAN_VERSION, PlanFile, PlanSession, PlanWorkout, WorkoutRef,
+    Document, FileSession, PLAN_FORMAT, PLAN_VERSION, PlanFile, PlanWorkout, WorkoutRef,
 };
 pub use profile::{
     HeartRateZones, Profile, ProfileEntry, ProfileField, ProfileValue, RiderOn, Sex, ZoneBasis,

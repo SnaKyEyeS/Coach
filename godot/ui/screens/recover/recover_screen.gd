@@ -1,6 +1,6 @@
 extends Screen
 ## A ride a crash or a power cut interrupted, found at launch: what can be done
-## with it is the core's offers. It takes the calendar's place until that is
+## with it is the core's offers. It takes the place of the home page and the calendar until that is
 ## decided. Reads the `launch` area.
 
 ## Which offers are being asked about once more (see `OfferBar`).

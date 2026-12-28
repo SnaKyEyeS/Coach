@@ -11,7 +11,7 @@ and a sky, and a rider rides it at a speed given from outside.
     ./run.sh --no-cache                        # regenerate instead of reading the geometry cache
     ./run.sh --capture DIR [--shots 1234]      # the world's four stills at 1920x1080
     ./run.sh --film DIR --from 1270 --frames 90 --speed 5   # JPG frames at 30 per second
-    ./run.sh --quality igpu                    # the cheaper look
+    ./run.sh --quality low                     # the cheaper look
     ENGINE="--gpu-index 0 --rendering-method forward_plus" ./run.sh --quality high   # the dedicated card's
     ./run.sh --bench 16 [--report FILE]        # frame times over the whole route
     tools/bench_all.sh [--seconds N] [--out FILE] [WORLD...]   # every world, quiet machine
@@ -56,7 +56,7 @@ time under 12 ms, at most 1200 draw calls in a frame, 3 million triangles, 300,0
   cells of thin far kinds by itself (only for meshes that fade);
 - **extras and own terrain** are yours to batch: one `MultiMesh` or one merged mesh per material, not
   one `MeshInstance3D` per object; pieces 300 to 400 m across, not one per object or per 40 m;
-- the second tier (`--quality igpu`) draws less dense and less far, without glow; a world can drop or
+- the lower tier (`--quality low`) draws less dense and less far, without glow; a world can drop or
   thin whole kinds for it: `quality_rules(quality)` returns `{"drop": ["moss*"], "range":
   {"tuft*": 0.6}, "keep": {"flower*": 0.5}}`.
 - the tier above (`--quality high`, for a dedicated card) is the same world with 4x MSAA, a real
@@ -140,27 +140,27 @@ Core moves its sun, the fog colour and the rider's shadow; anything painted is t
 (`python3 -I tools/cost_table.py GODOT_BINARY`). The machine was never quiet (load average 9 to 20,
 other agents on the same GPU): counts are exact, **frame times are upper bounds that varied by a
 factor of two between runs** and must be measured again alone before a world is judged on them. High
-Pasture's GPU time (28 ms full) is high enough to be real. Worlds were being changed during the
+Pasture's GPU time (28 ms medium) is high enough to be real. Worlds were being changed during the
 night. Cached start to first frame: 2 to 5 s.
 
 | world | tier | draw calls (max) | triangles (max, M) | instances (k) | p50 ms | p95 ms | GPU ms | load | budget |
 |---|---|---|---|---|---|---|---|---|---|
-| balcony_road | full | 1033 | 2.0 | 259 | 9.0 | 21.4 | 8.5 | 20 | over: p95 |
-| balcony_road | igpu | 1012 | 2.0 | 226 | 16.5 | 30.6 | 7.2 | 14 | over: p95 |
-| flemish_sky | full | 1106 | 1.6 | 458 | 8.8 | 12.6 | 8.5 | 12 | over: p95, instances |
-| flemish_sky | igpu | 1066 | 1.4 | 281 | 6.7 | 8.9 | 5.9 | 11 | within |
-| hairpins | full | 663 | 1.8 | 267 | 20.9 | 24.6 | 12.1 | 10 | over: p95 |
-| hairpins | igpu | 623 | 1.7 | 208 | 10.6 | 16.4 | 9.4 | 16 | over: p95 |
-| high_pasture | full | 267 | 1.2 | 238 | 28.3 | 38.5 | 28.4 | 15 | over: p95 |
-| high_pasture | igpu | 244 | 1.0 | 143 | 12.2 | 16.6 | 11.7 | 9 | over: p95 |
-| holloway | full | 302 | 3.1 | 947 | 12.1 | 14.0 | 7.3 | 15 | over: p95, triangles, instances |
-| holloway | igpu | 283 | 2.8 | 771 | 7.7 | 14.7 | 6.5 | 14 | over: p95, instances |
-| larch_climb | full | 476 | 2.3 | 284 | 7.7 | 10.5 | 7.1 | 15 | within |
-| larch_climb | igpu | 438 | 1.9 | 185 | 21.6 | 24.0 | 5.1 | 13 | over: p95 |
-| old_forest | full | 314 | 0.8 | 151 | 5.2 | 16.0 | 4.9 | 11 | over: p95 |
-| old_forest | igpu | 277 | 0.7 | 115 | 5.6 | 10.8 | 3.5 | 18 | within |
-| poster_country | full | 567 | 1.2 | 142 | 9.6 | 17.9 | 4.8 | 17 | over: p95 |
-| poster_country | igpu | 552 | 1.1 | 111 | 4.5 | 18.9 | 4.2 | 12 | over: p95 |
+| balcony_road | medium | 1033 | 2.0 | 259 | 9.0 | 21.4 | 8.5 | 20 | over: p95 |
+| balcony_road | low | 1012 | 2.0 | 226 | 16.5 | 30.6 | 7.2 | 14 | over: p95 |
+| flemish_sky | medium | 1106 | 1.6 | 458 | 8.8 | 12.6 | 8.5 | 12 | over: p95, instances |
+| flemish_sky | low | 1066 | 1.4 | 281 | 6.7 | 8.9 | 5.9 | 11 | within |
+| hairpins | medium | 663 | 1.8 | 267 | 20.9 | 24.6 | 12.1 | 10 | over: p95 |
+| hairpins | low | 623 | 1.7 | 208 | 10.6 | 16.4 | 9.4 | 16 | over: p95 |
+| high_pasture | medium | 267 | 1.2 | 238 | 28.3 | 38.5 | 28.4 | 15 | over: p95 |
+| high_pasture | low | 244 | 1.0 | 143 | 12.2 | 16.6 | 11.7 | 9 | over: p95 |
+| holloway | medium | 302 | 3.1 | 947 | 12.1 | 14.0 | 7.3 | 15 | over: p95, triangles, instances |
+| holloway | low | 283 | 2.8 | 771 | 7.7 | 14.7 | 6.5 | 14 | over: p95, instances |
+| larch_climb | medium | 476 | 2.3 | 284 | 7.7 | 10.5 | 7.1 | 15 | within |
+| larch_climb | low | 438 | 1.9 | 185 | 21.6 | 24.0 | 5.1 | 13 | over: p95 |
+| old_forest | medium | 314 | 0.8 | 151 | 5.2 | 16.0 | 4.9 | 11 | over: p95 |
+| old_forest | low | 277 | 0.7 | 115 | 5.6 | 10.8 | 3.5 | 18 | within |
+| poster_country | medium | 567 | 1.2 | 142 | 9.6 | 17.9 | 4.8 | 17 | over: p95 |
+| poster_country | low | 552 | 1.1 | 111 | 4.5 | 18.9 | 4.2 | 12 | over: p95 |
 
 ## Embedding (how the app uses this)
 
@@ -174,14 +174,14 @@ path, and checks what follows.
     add_child(view)                                   # behind the tiles
     view.progress.connect(bar.set_value)
     view.error.connect(show_remark)                   # the ride goes on without a world
-    await view.prepare("larch_climb", "", "full")     # world, route file ("" = its own), quality
+    await view.prepare("larch_climb", "", "medium")     # world, route file ("" = its own), quality
     view.set_free_rect(Rect2(...)); view.set_gap(Rect2(...))
     view.set_motion(speed, cadence, grade, distance)  # with every ride snapshot
     view.release()                                    # when the ride ends
 
 | member | what it does |
 |---|---|
-| `prepare(world, route := "", quality := "full", from := 0.0)` | builds, over some frames. Ends in `world_ready` or `error`. Calling it again replaces the world. `quality`: `"high"`, `"full"` or `"igpu"` |
+| `prepare(world, route := "", quality := "medium", from := 0.0)` | builds, over some frames. Ends in `world_ready` or `error`. Calling it again replaces the world. `quality`: `"high"`, `"medium"` or `"low"` |
 | `set_motion(speed, cadence := -1.0, grade := NAN, distance := NAN)` | m/s; rev/min (below 0 unknown, 0 coasting); rise over run on the trainer (posture only); metres since the route's start, laps included. A distance error is eased out, above 30 m jumped. Silent for `silence_timeout` (3 s), the rider stops |
 | `set_free_rect(rect)`, `set_gap(rect)` | the band the tiles leave clear and the hole for the wheels, in the view's own coordinates; call on every layout or zoom change. Defaults: the ride screen's, scaled |
 | `set_riders(list)` | the others of a race, told about five times a second; `[]` ends it. See "Races" below |
@@ -348,7 +348,7 @@ Run it after a change to how a world looks or to its route.
 | `--world NAME`, `--route FILE`, `--from M` | what to ride |
 | `--udp PORT`, `--report-to PORT` | readings in, events out (`tools/contract_test.py`) |
 | `--free x,y,w,h`, `--gap x,y,w,h` | the two rectangles, in 1920x1080 picture pixels |
-| `--quality igpu` | the second tier |
+| `--quality low` | the lower tier |
 | `--clock MIN`, `--clock-rate MIN_PER_S` | the light's time, and how fast it runs |
 | `--prepare` | fill the cache and quit; prints `progress 0.42` lines (headless is fine) |
 | `--stats` | build stages, instances per kind, and draw calls, triangles and GPU ms by owner (each hidden in turn; run it on a quiet machine) |

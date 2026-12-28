@@ -125,7 +125,10 @@ async fn the_rider_calendar_and_plans_are_told() {
 
     let plans = bench.get("list_plans", json!({})).await;
     let id = plans["plans"][0]["id"].clone();
-    assert_eq!(plans["plans"][0]["is_active"], true);
+    assert!(
+        plans["plans"][0]["standing"]["followed"].is_object(),
+        "{plans}"
+    );
     let plan = bench.get("get_plan", json!({"id": id})).await;
     assert_eq!(plan["weeks_in_all"], json!(len(&plan["weeks"])));
     assert!(

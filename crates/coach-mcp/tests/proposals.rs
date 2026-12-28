@@ -412,35 +412,34 @@ async fn a_plan_is_checked_put_to_the_rider_and_imported() {
     let plan = json!({
         "name": "Spring",
         "goal": {"name": "Gran Fondo", "date": "2027-04-03"},
+        "weeks": 13,
         "workouts": [{"code": "E", "workout": {"name": "Easy", "steps": [
             {"duration_s": 600, "target": {"type": "steady", "value": 60, "unit": "percent_ftp"}}
         ]}}],
-        "sessions": [{"date": "2027-03-01", "workout": "E"}]
+        "sessions": [{"week": 9, "day": "monday", "workout": "E"}]
     });
     let mut bad = plan.clone();
-    bad["sessions"][0]["date"] = json!("March");
+    bad["sessions"][0]["day"] = json!("March");
     let told = bench
         .call("propose_plan", json!({"reason": "r", "plan": bad}))
         .await;
     assert!(
-        told.error().starts_with("plan.sessions[0].date: "),
+        told.error().starts_with("plan.sessions[0].day: "),
         "{}",
         told.text
     );
 
     let arguments = json!({"reason": "Towards April.", "plan": plan});
     let told = answered(&bench, "propose_plan", arguments, async |card| {
-        assert_eq!(
-            card.changes,
-            ["New plan: Spring, 1 sessions and 1 workouts"]
-        );
+        assert_eq!(card.changes, ["New plan: Spring, 1 session and 1 workout"]);
         bench.app.accept(card.id).await.unwrap();
     })
     .await
     .json();
     assert_eq!(told["outcome"], "accepted");
     let plans = bench.get("list_plans", json!({})).await;
-    assert_eq!(plans["plans"].as_array().unwrap().len(), 2);
+    // The two of the demo and the new one, which is not followed.
+    assert_eq!(plans["plans"].as_array().unwrap().len(), 3);
 }
 
 #[tokio::test]
@@ -469,19 +468,17 @@ async fn a_new_plan_is_shown_whole_enough_to_be_judged_and_can_replace_the_old()
     let plans = bench.get("list_plans", json!({})).await;
     let old = plans["plans"][0]["id"].clone();
     let easy = json!({"duration_s": 3600, "target": {"type": "steady", "value": 60, "unit": "percent_ftp"}});
-    let sessions: Vec<Value> = (0..8)
-        .map(|week| {
-            let date = jiff::civil::date(2027, 1, 5).saturating_add(jiff::Span::new().weeks(week));
-            json!({"date": date.to_string(), "workout": "E"})
-        })
+    let sessions: Vec<Value> = (1..=8)
+        .map(|week| json!({"week": week, "day": "tuesday", "workout": "E"}))
         .collect();
     let plan = json!({
         "name": "New",
-        "phases": [{"name": "Base", "start": "2027-01-04", "end": "2027-01-31"}],
+        "weeks": 8,
+        "phases": [{"name": "Base", "first_week": 1, "last_week": 4}],
         "workouts": [{"code": "E", "workout": {"name": "Easy", "steps": [easy]}}],
         "sessions": sessions
     });
-    // Beside the plan that is there.
+    // Beside the plan that is there: not on the calendar until it is followed.
     let told = bench
         .get("propose_plan", json!({"reason": "r", "plan": plan}))
         .await;
@@ -489,16 +486,10 @@ async fn a_new_plan_is_shown_whole_enough_to_be_judged_and_can_replace_the_old()
     let preview = bench.app.proposal_preview(id).await.unwrap().unwrap();
     let outline = preview.plan.as_ref().unwrap();
     assert_eq!((outline.name.as_str(), outline.sessions), ("New", 8));
-    assert_eq!(preview.sessions.len(), 3, "the first weeks: {preview:?}");
-    assert_eq!(preview.sessions_not_listed, 5);
-    let week = &preview.weeks[0];
-    assert_eq!(week.phase.as_deref(), Some("Base"));
-    assert_eq!(week.after.sessions, week.before.sessions + 1);
-    assert_eq!(week.after.load, week.before.load + 36.0);
-    assert!((week.after.duration.s - week.before.duration.s - 3600.0).abs() < 1.0);
+    assert_eq!(outline.phases[0].dates_text, "Weeks 1 to 4");
+    assert!(preview.sessions.is_empty() && preview.weeks.is_empty());
     let summary = preview.summary.join(" ");
-    assert!(summary.contains("8 sessions are added."), "{summary}");
-    assert!(summary.contains("come on top"), "{summary}");
+    assert!(summary.contains("not put on the calendar"), "{summary}");
 
     // In its place.
     let told = bench
@@ -511,10 +502,10 @@ async fn a_new_plan_is_shown_whole_enough_to_be_judged_and_can_replace_the_old()
     let preview = bench.app.proposal_preview(id).await.unwrap().unwrap();
     let summary = preview.summary.join(" ");
     assert!(
-        summary.contains("is removed with its workouts"),
+        summary.contains("is replaced. It stays followed"),
         "{summary}"
     );
-    assert!(!summary.contains("come on top"), "{summary}");
+    assert_eq!(preview.plan.as_ref().unwrap().name, "New");
     assert!(
         preview
             .weeks
@@ -530,7 +521,8 @@ async fn a_new_plan_is_shown_whole_enough_to_be_judged_and_can_replace_the_old()
         .iter()
         .map(|plan| plan["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["New"]);
+    // The same plan, in the place it had.
+    assert_eq!(names, ["New", "Club hill climb"]);
 }
 
 #[tokio::test]
@@ -613,29 +605,18 @@ async fn several_changes_to_one_thing_build_on_each_other() {
         ("Spin", "Very easy.")
     );
 
-    let plan = bench.app.plan().latest().active.clone().unwrap();
+    let plan = bench.app.plan().latest().plans[0].id;
     accepted(
         &bench,
         json!([
-            {"change_plan": {"id": plan.id, "name": "Renamed"}},
-            {"change_plan": {"id": plan.id, "notes": "Why."}},
+            {"change_plan": {"id": plan, "name": "Renamed"}},
+            {"change_plan": {"id": plan, "notes": "Why."}},
         ]),
     )
     .await;
-    let overview = bench.app.plan_overview(plan.id).await.unwrap().unwrap();
+    let overview = bench.app.plan_overview(plan).await.unwrap();
     assert_eq!(
-        (
-            bench
-                .app
-                .plan()
-                .latest()
-                .active
-                .clone()
-                .unwrap()
-                .name
-                .as_str(),
-            overview.notes.as_str()
-        ),
+        (overview.name.as_str(), overview.notes.as_str()),
         ("Renamed", "Why.")
     );
 }
@@ -651,7 +632,10 @@ async fn a_change_to_what_the_same_proposal_removes_is_refused() {
         json!([{"remove_session": {"id": session}}, {"move_session": {"id": session, "to": "2027-02-06"}}]),
         json!([{"remove_plan": {"id": plan}}, {"change_session": {"id": session, "notes": "x"}}]),
         json!([{"remove_plan": {"id": plan}}, {"change_plan": {"id": plan, "name": "x"}}]),
-        json!([{"remove_plan": {"id": plan}}, {"create_session": {"date": "2027-02-06", "title": "x", "plan_id": plan}}]),
+        json!([{"remove_plan": {"id": plan}}, {"add_plan_session": {"plan_id": plan, "week": 1, "day": "monday", "title": "x"}}]),
+        json!([{"remove_plan": {"id": plan}}, {"follow_plan": {"id": plan, "ends_on_goal": true}}]),
+        json!([{"remove_plan": {"id": plan}}, {"stop_plan": {"id": plan}}]),
+        json!([{"remove_plan": {"id": plan}}, {"duplicate_plan": {"id": plan}}]),
     ] {
         let told = bench
             .call("propose", json!({"reason": "r", "changes": changes}))

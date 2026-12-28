@@ -7,6 +7,7 @@
 mod calendar;
 mod live;
 mod log;
+mod plans;
 mod proposals;
 mod rider;
 mod rides;
@@ -26,7 +27,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ServeOptions;
 
-pub(crate) use calendar::{active_plan, find_workout, plan_names, session};
+pub(crate) use calendar::{find_workout, session};
+pub(crate) use plans::{active_plan, plan_names};
 pub(crate) use rider::rider_today;
 
 /// One call of a tool.
@@ -97,6 +99,9 @@ impl From<AppError> for ToolError {
                 | Store::Stale { .. }
                 | Store::NotPending(_)
                 | Store::Duplicate { .. }
+                | Store::Ridden
+                | Store::DoneStays
+                | Store::GoalNotAfterStart { .. }
                 | Store::Setting(_),
             )
             | AppError::NotNow(_)
@@ -356,20 +361,24 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "list_plans",
             label: "Looking at your plans",
             done: "Looked at your plans",
-            description: "The training plans with their goal events.",
+            description: "The training plans: id, name, weeks, goal and standing (not_followed; \
+                          followed, from a Monday with a first week; or stopped after a week). \
+                          Only followed plans are on the calendar.",
             writes: false,
             schema: nothing,
-            run: tool!(calendar::list_plans),
+            run: tool!(plans::list_plans),
         },
         Tool {
             name: "get_plan",
             label: "Reading a plan",
             done: "Read a plan",
-            description: "A plan: goal, days to it, notes, phases, weeks with planned and done \
-                          load, and the codes of its workouts.",
+            description: "One plan as a whole: goal, standing, notes, phases, the codes of its \
+                          workouts, and week by week its sessions (id, revision, day, workout, \
+                          load) with what each is on the calendar (date, status, ride), if it is. \
+                          Ask for one week (from_week = to_week) to see the steps too.",
             writes: false,
-            schema: || object(json!({"id": {"type": "string"}}), &["id"]),
-            run: tool!(calendar::get_plan),
+            schema: plans::get_plan_schema,
+            run: tool!(plans::get_plan),
         },
         Tool {
             name: "list_workouts",
@@ -465,23 +474,36 @@ pub(crate) fn all() -> &'static [Tool] {
             done: "Proposed a change",
             description: "Put one proposal to the rider: a reason in a sentence or two and a list \
                           of changes, all applied or none. The call returns when he has answered: \
-                          accepted, declined (with his comment if any), applied (he lets you make \
-                          this kind of change without asking) or pending (look later with \
-                          list_proposals). Each change is an object with one field:\n\
-                          create_session {date, title?, workout?, test?, duration_s?, notes?, plan_id?} \
-                          - workout is a library id or code, or a whole workout; test: \"ftp\" \
-                          is an FTP test by the protocol the rider has chosen; without either, \
-                          title is needed\n\
-                          change_session {id, date?, title?, workout?, test?, duration_s?, notes?, revision?}\n\
-                          move_session {id, to, revision?}\n\
-                          remove_session {id, revision?}\n\
+                          accepted, declined (with any comment), applied (he lets you make this \
+                          kind without asking) or pending (see list_proposals). Always asked: \
+                          what removes something, follow_plan, stop_plan, set_profile, \
+                          set_setting. Each change is an object with one field.\n\
+                          On the calendar only (the plan stays as written):\n\
+                          create_session {date, title?, workout?, test?, duration_s?, notes?}\n\
+                          change_session {id, date?, title?, workout?, test?, duration_s?, notes?}\n\
+                          move_session {id, to}\n\
+                          remove_session {id}\n\
+                          Plans (weeks from 1, days \"monday\" to \"sunday\"):\n\
+                          follow_plan {id, starts?, ends_on_goal?, from_week?}: starts is a \
+                          Monday, or give ends_on_goal: true\n\
+                          stop_plan {id}\n\
+                          duplicate_plan {id, name?}\n\
+                          change_plan {id, name?, goal?, weeks?, phases?, notes?}\n\
+                          remove_plan {id}\n\
+                          add_plan_session {plan_id, week, day, title?, workout?, test?, \
+                          duration_s?, notes?}\n\
+                          change_plan_session {id, week?, day?, title?, workout?, test?, \
+                          duration_s?, notes?}: also moves it\n\
+                          remove_plan_session {id}\n\
+                          Library and rider:\n\
                           create_workout {workout, code?, plan_id?}\n\
-                          replace_workout {id, workout, code?, revision?}\n\
-                          remove_workout {id, revision?}\n\
+                          replace_workout {id, workout, code?}\n\
+                          remove_workout {id}\n\
                           set_profile {value: {ftp_w|weight_kg|max_heart_rate_bpm|...: n}, from?, note?}\n\
                           set_setting {key, value}\n\
-                          change_plan {id, name?, goal?, phases?, notes?, is_archived?, revision?}\n\
-                          remove_plan {id, revision?}",
+                          Changes to what exists take revision? too. workout is a library id or \
+                          code, or a whole workout; test: \"ftp\" is an FTP test by the rider's \
+                          protocol; without either a new session needs title.",
             writes: true,
             schema: proposals::propose_schema,
             run: tool!(proposals::propose),
@@ -490,8 +512,13 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "propose_plan",
             label: "Proposing a plan (waiting for you)",
             done: "Proposed a plan",
-            description: "Propose a whole new plan (goal, phases, workouts, dated sessions) in \
-                          the plan format of get_format. Same answers as propose.",
+            description: "Propose a whole plan (weeks and days, goal, phases, workouts, sessions) \
+                          in the plan format of get_format. A new plan is not put on the calendar \
+                          unless `follow` is given, which always asks the rider. With \
+                          replaces_plan_id it takes that plan's place, which always asks: the \
+                          plan stays followed if it is, and its sessions not ridden are placed \
+                          anew (leave follow out then); what was ridden stays. Same answers as \
+                          propose.",
             writes: true,
             schema: proposals::propose_plan_schema,
             run: tool!(proposals::propose_plan),

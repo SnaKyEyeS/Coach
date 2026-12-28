@@ -57,9 +57,9 @@ use tokio::sync::watch;
 use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
-    calendar, coach, devices, fitness, found, gearing, launch, library, maps, notices, plan,
-    plan_week, prepare, proposals, race_setup, review, ride, rider, route_preview, settings,
-    strava_post, sync, system, worlds,
+    calendar, coach, devices, fitness, found, gearing, home, launch, library, maps, notices,
+    open_plan, plan, prepare, proposals, race_setup, review, ride, rider, route_preview, settings,
+    strava_post, sync, system, workout_editor, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -216,6 +216,8 @@ macro_rules! areas {
 areas! {
     /// The calendar ([`calendar`]).
     Calendar(calendar::CalendarState) = calendar,
+    /// The home page ([`home`]).
+    Home(home::HomeState) = home,
     /// The coaching log ([`coach`]).
     CoachNotes(coach::CoachNotes) = coach_notes,
     /// The devices and how they are connected ([`devices`]).
@@ -232,8 +234,8 @@ areas! {
     Notices(notices::NoticesState) = notices,
     /// The plans ([`plan`]).
     Plan(plan::PlanState) = plan,
-    /// A week of the plan that is open, with its days ([`plan_week`]).
-    PlanWeek(plan_week::PlanWeekState) = plan_week,
+    /// One plan that is open, with one of its weeks ([`open_plan`]).
+    OpenPlan(open_plan::OpenPlanState) = open_plan,
     /// Before the ride ([`prepare`]).
     Preparation(prepare::PreparationState) = preparation,
     /// The race that is prepared ([`race_setup`]).
@@ -284,6 +286,8 @@ areas! {
     System(system::SystemState) = system,
     /// The virtual worlds ([`worlds`]).
     Worlds(worlds::WorldsState) = worlds,
+    /// A workout made or changed by hand ([`workout_editor`]).
+    WorkoutEditor(workout_editor::WorkoutEditorState) = workout_editor,
 }
 
 /// The state of an area with the number of its change.

@@ -5,8 +5,8 @@
 
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{
-    Bike, CourseInfo, Draft, Id, LibraryWorkout, LogEntry, Plan, PlannedSession, ProfileEntry,
-    ProfileValue, Proposal, Ride, Source,
+    Bike, CourseInfo, Draft, Id, LibraryWorkout, LogEntry, Plan, PlanDay, PlanSession,
+    PlannedSession, ProfileEntry, ProfileValue, Proposal, Ride, Source,
 };
 use coach_core::race::presets::{FieldLevel, Temper};
 use coach_session::{ResumeFrom, Resumption};
@@ -20,9 +20,9 @@ use crate::coach::CoachCall;
 use crate::devices::DeviceUse;
 use crate::error::AppError;
 use crate::fitness::FitnessState;
+use crate::follow::FollowDialog;
 use crate::library::{FileImport, WorkoutCheck};
 use crate::maps::MapLook;
-use crate::plan::PlanOverview;
 use crate::prepare::{Place, PowerSource, RideChoice, RideOverrides};
 use crate::proposals::Proposed;
 use crate::race_setup::{AttackChange, BotChange, RaceMark};
@@ -32,6 +32,7 @@ use crate::ride::{RideAction, RideTrace};
 use crate::settings::Zoom;
 use crate::sync::{DifferenceAction, Secret, Settled};
 use crate::wire::Stored;
+use crate::workout_editor::{DraftChange, EditorOpen};
 
 /// Where an interrupted ride goes on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -183,25 +184,67 @@ pub enum Command {
     DeleteWorkout {
         id: Id<LibraryWorkout>,
     },
+    // A workout made by hand.
+    OpenWorkoutEditor {
+        of: EditorOpen,
+    },
+    ChangeWorkoutDraft {
+        change: DraftChange,
+    },
+    SaveWorkoutDraft,
+    SaveWorkoutDraftAsCopy,
+    CloseWorkoutEditor,
     DeleteCourse {
         id: Id<CourseInfo>,
     },
-    PlanOverview {
+    OpenPlan {
         id: Id<Plan>,
+    },
+    ClosePlan,
+    /// Another week of the open plan.
+    OpenPlanWeek {
+        week: u16,
+    },
+    /// The dialog for following a plan. `ends_on_goal` takes the place of `starts`.
+    PreviewFollow {
+        id: Id<Plan>,
+        starts: Option<Date>,
+        ends_on_goal: bool,
+        from_week: Option<u16>,
+    },
+    FollowPlan {
+        id: Id<Plan>,
+        starts: Date,
+        from_week: u16,
+    },
+    StopPlan {
+        id: Id<Plan>,
+    },
+    RenamePlan {
+        id: Id<Plan>,
+        name: String,
+    },
+    DuplicatePlan {
+        id: Id<Plan>,
+        name: Option<String>,
     },
     ExportPlan {
         id: Id<Plan>,
     },
-    OpenPlanWeek {
-        date: Option<Date>,
-    },
-    ClosePlanWeek,
-    ArchivePlan {
-        id: Id<Plan>,
-        is_archived: bool,
-    },
     DeletePlan {
         id: Id<Plan>,
+    },
+    MovePlanSession {
+        id: Id<PlanSession>,
+        week: u16,
+        weekday: PlanDay,
+    },
+    RemovePlanSession {
+        id: Id<PlanSession>,
+    },
+    ReplacePlanSessionWorkout {
+        id: Id<PlanSession>,
+        workout: Id<LibraryWorkout>,
     },
     // Rider.
     SetFigure {
@@ -276,6 +319,9 @@ pub enum Command {
     // Before the ride.
     Choose {
         ride: RideChoice,
+        /// Where it goes, chosen in the same step; none keeps what is chosen.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<Place>,
     },
     ChoosePlace {
         place: Place,
@@ -407,8 +453,10 @@ pub enum Answer {
     Review(Box<RideReview>),
     /// Rides in a list.
     Rides(Vec<RideLine>),
-    /// A plan as a whole; none if it says nothing about any day.
-    Plan(Option<Box<PlanOverview>>),
+    /// The plan that was made.
+    MadePlan(Id<Plan>),
+    /// What following a plan would be.
+    Follow(Box<FollowDialog>),
     /// Notes of the coaching log.
     Log(Vec<Stored<LogEntry>>),
     /// What the coach called lately, the latest first.
@@ -607,17 +655,45 @@ impl App {
                 self.answer(self.schedule(workout, date), Answer::MadeSession)
             }
             C::DeleteWorkout { id } => self.answer(self.delete_workout(id), done),
+            C::OpenWorkoutEditor { of } => self.answer(self.open_workout_editor(of), done),
+            C::ChangeWorkoutDraft { change } => {
+                self.answer(self.change_workout_draft(change), done)
+            }
+            C::SaveWorkoutDraft => self.answer(self.save_workout_draft(), done),
+            C::SaveWorkoutDraftAsCopy => self.answer(self.save_workout_draft_as_copy(), done),
+            C::CloseWorkoutEditor => self.answer(self.close_workout_editor(), done),
             C::DeleteCourse { id } => self.answer(self.delete_course(id), done),
-            C::PlanOverview { id } => {
-                self.answer(self.plan_overview(id), |p| Answer::Plan(p.map(Box::new)))
+            C::OpenPlan { id } => self.answer(self.open_plan(id), done),
+            C::ClosePlan => self.answer(self.close_plan(), done),
+            C::OpenPlanWeek { week } => self.answer(self.open_plan_week(week), done),
+            C::PreviewFollow {
+                id,
+                starts,
+                ends_on_goal,
+                from_week,
+            } => self.answer(
+                self.preview_follow(id, starts, ends_on_goal, from_week),
+                |dialog| Answer::Follow(Box::new(dialog)),
+            ),
+            C::FollowPlan {
+                id,
+                starts,
+                from_week,
+            } => self.answer(self.follow_plan(id, starts, from_week), done),
+            C::StopPlan { id } => self.answer(self.stop_plan(id), done),
+            C::RenamePlan { id, name } => self.answer(self.rename_plan(id, name), done),
+            C::DuplicatePlan { id, name } => {
+                self.answer(self.duplicate_plan(id, name), Answer::MadePlan)
             }
             C::ExportPlan { id } => self.answer(self.export_plan(id), Answer::Text),
-            C::OpenPlanWeek { date } => self.answer(self.open_plan_week(date), done),
-            C::ClosePlanWeek => self.answer(self.close_plan_week(), done),
-            C::ArchivePlan { id, is_archived } => {
-                self.answer(self.archive_plan(id, is_archived), done)
-            }
             C::DeletePlan { id } => self.answer(self.delete_plan(id), done),
+            C::MovePlanSession { id, week, weekday } => {
+                self.answer(self.move_plan_session(id, week, weekday), done)
+            }
+            C::RemovePlanSession { id } => self.answer(self.remove_plan_session(id), done),
+            C::ReplacePlanSessionWorkout { id, workout } => {
+                self.answer(self.replace_plan_session_workout(id, workout), done)
+            }
             C::SetFigure { value, from } => self.answer(self.set_figure(value, from), done),
             C::RemoveFigure { id } => self.answer(self.remove_figure(id), done),
             C::SetBike { bike } => self.answer(self.set_bike(bike), done),
@@ -656,7 +732,7 @@ impl App {
             ),
             C::ReloadWorlds => self.answer(self.reload_worlds(), done),
             C::MeasureData => self.answer(self.measure_data(), done),
-            C::Choose { ride } => self.answer(self.choose(ride), done),
+            C::Choose { ride, place } => self.answer(self.choose_at(ride, place), done),
             C::ChoosePlace { place } => self.answer(self.choose_place(place), done),
             C::OpenRoutes => self.answer(self.open_routes(), done),
             C::CloseRoutes => self.answer(self.close_routes(), done),

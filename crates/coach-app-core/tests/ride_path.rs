@@ -25,7 +25,7 @@ use coach_devices::control::Load;
 use coach_devices::hub::{DeviceHub, HubOptions, found};
 use coach_devices::transport::sim::{PEDALS, SimTransport, TRAINER, TRAINER_ADDRESS};
 use coach_session::{Resumption, SleepMeter};
-use common::{Bench, EXAMPLE_PLAN, TODAY, clock, open};
+use common::{Bench, TODAY, clock, open};
 use tempfile::TempDir;
 
 async fn seconds(seconds: u64) {
@@ -144,7 +144,7 @@ async fn a_recording_without_its_start_is_offered_and_saved() {
 async fn a_ride_that_was_over_is_not_offered_but_finished() {
     let bench = Bench::ready().await;
     let app = &bench.app;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     let session = app.calendar().latest().next.clone().unwrap();
     app.choose(RideChoice::Session(session.id)).await.unwrap();
     app.start_ride().await.unwrap();
@@ -427,7 +427,7 @@ async fn an_action_that_does_nothing_says_so() {
     };
     let nothing = act(RideAction::SkipStep).await.unwrap_err();
     assert_eq!(nothing, "There is no ride now.");
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     let session = app.calendar().latest().next.clone().unwrap();
     app.choose(RideChoice::Session(session.id)).await.unwrap();
     app.start_ride().await.unwrap();

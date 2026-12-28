@@ -3,11 +3,12 @@ class_name ThemeBuilder
 ## look with `theme_type_variation`, never with style boxes of their own.
 ##
 ## Label variations: Caps, Muted, Small, SmallMuted, Tiny, TinyMuted, Soft,
-## Lead, Subtitle, Title, H2, H1.
+## Lead, Subtitle, Title, H2, H1, Accent.
 ## Button variations: (plain Button is the secondary button), Primary, Quiet, OnMap,
 ## Nav, NavCurrent, PageTitle, PageTitleCurrent, Pill, Segment, SegmentOn, Field,
-## Back.
-## Panel variations: Card, CardAccent, Well, Bubble, Panel, Modal, Banner, Float.
+## Back, Entry, EntryWarning.
+## Panel variations: Card, CardAccent, Well, Bubble, Panel, Modal, Banner, Float,
+## PlanBox, PlanBoxFollowed.
 
 
 static func build() -> Theme:
@@ -69,6 +70,8 @@ static func _labels(theme: Theme) -> void:
 		"H2": ["h2", "text", "medium"],
 		"H1": ["h1", "text", "medium"],
 		"Brand": ["subtitle", "text", "semibold"],
+		# What holds now, among its like.
+		"Accent": ["small", "accent", "medium"],
 	}
 	for name in variations:
 		var v: Array = variations[name]
@@ -118,6 +121,10 @@ static func _buttons(theme: Theme) -> void:
 	_button(theme, "NavCurrent", {"radius": 6, "normal": Tokens.c("card_head"),
 		"hover": Tokens.c("card_head")}, text, text, 14, "medium")
 	_page_titles(theme)
+	# A step in the editor's list: flat, the chosen one marked.
+	_button(theme, "StepRow", {"radius": 6, "hover": wash, "pressed": press}, text, text, 0)
+	_button(theme, "StepRowChosen", {"radius": 6, "edge": Tokens.c("accent"), "normal": Tokens.c("card_head"),
+		"hover": Tokens.c("card_head")}, text, text, 0)
 	_button(theme, "Pill", {"radius": 22, "edge": Tokens.c("line"), "hover": wash, "pressed": press},
 		Tokens.c("text_soft"), text, 12)
 	theme.set_font_size("font_size", "Pill", Tokens.size("small"))
@@ -129,6 +136,10 @@ static func _buttons(theme: Theme) -> void:
 	_button(theme, "Dropdown", {"edge": Tokens.c("line_strong"), "normal": Tokens.c("panel"),
 		"hover": Tokens.c("panel"), "pressed": press}, text, text, 14)
 	_button(theme, "Back", {"radius": 6, "hover": wash}, muted, text, 0)
+	# A row of a menu, and one that takes something away.
+	_button(theme, "Entry", {"radius": 6, "hover": wash, "pressed": press}, text, text, 12)
+	var warning := Tokens.c("bad_text")
+	_button(theme, "EntryWarning", {"radius": 6, "hover": wash, "pressed": press}, warning, warning, 12)
 	# Lies over a map that opens large: nothing to see but, with the keyboard,
 	# a ring inside its edge.
 	_button(theme, "Cover", {"radius": 6}, text, text, 0)
@@ -189,7 +200,21 @@ static func _panels(theme: Theme) -> void:
 		"Banner": [Tokens.c("card_head"), Tokens.c("line_strong"), 8, inset, inset - 2],
 		"Float": [Tokens.c("surface_float"), Tokens.c("line"), 12, 0, 0],
 		"Bare": [clear, clear, 0, 0, 0],
+		# The editor's shape and its two halves: close to their edges, so that
+		# all of a workout shows without scrolling.
+		"EditorShape": [Tokens.c("card"), Tokens.c("line"), 10, 1, 1],
+		"EditorCard": [Tokens.c("card"), Tokens.c("line"), 10, 12, 9],
 	}
+	# A plan of the list: the followed ones have the accent's line.
+	panels["PlanBox"] = [clear, Tokens.c("line"), 10, 14, 6]
+	panels["PlanBoxFollowed"] = [clear, Tokens.c("accent"), 10, 14, 6]
+	# The home page: today's frame, the ways into a ride and its slim rows.
+	panels["HomeToday"] = [clear, Tokens.c("accent"), 10, 18, 13]
+	panels["HomeTile"] = [Tokens.c("card"), Tokens.c("line"), 10, 11, 10]
+	panels["HomeTileLead"] = [Tokens.c("card"), Tokens.c("accent"), 10, 14, 12]
+	panels["HomeTileLarge"] = [Tokens.c("card"), Tokens.c("line"), 10, 14, 12]
+	panels["HomeLine"] = [clear, Tokens.c("line"), 10, 15, 7]
+	panels["HomeRow"] = [Tokens.c("card"), Tokens.c("line"), 10, 15, 8]
 	for name in panels:
 		var p: Array = panels[name]
 		theme.set_type_variation(name, "PanelContainer")

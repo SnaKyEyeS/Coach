@@ -1,8 +1,10 @@
 //! Whole states of the pages that the example scenario of the interface shows: a season under
-//! way, any week of it, and an FTP test before and after it was ridden.
+//! way, any week of it, several plans with their following, and an FTP test before and after
+//! it was ridden.
 //!
 //! Unlike `states.json` nothing in them is shortened: they are drawn. `tests/golden/pages.json`
-//! is made again with `COACH_WRITE_GOLDEN=1 cargo test -p coach-app-core --test pages`, and
+//! is made again with `COACH_WRITE_GOLDEN=1 cargo test -p coach-app-core --test pages`, with
+//! `follow.json` for the dialog of following, and
 //! `godot/ui/dev/make_fixtures.py` puts them into the scenario.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -14,6 +16,8 @@ use std::collections::BTreeMap;
 
 use coach_app_core::CourseChoice;
 use coach_app_core::calendar::{CalendarCard, CardStatus};
+use coach_app_core::demo::DemoData;
+use coach_app_core::follow::FollowDialog;
 use coach_app_core::ftp_test::FtpProtocol;
 use coach_app_core::library::FileImport;
 use coach_app_core::prepare::{Place, RideChoice};
@@ -22,7 +26,7 @@ use coach_core::model::ProfileValue;
 use common::{Bench, clock};
 use examples::{check_golden, round_trip, write_golden};
 use jiff::civil::{Date, date};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// The day of the scenario.
 const TODAY: Date = date(2026, 12, 23);
@@ -34,14 +38,14 @@ const FIRST: Date = date(2026, 12, 7);
 const CLIMB_PERCENT: f64 = 2.4;
 
 /// The demo's plan and rides with the rider of the scenario.
-async fn season() -> Bench {
+async fn season() -> (Bench, DemoData) {
     let bench = Bench::with(|_, options| options.clock = clock(TODAY));
     let app = &bench.app;
-    app.fill_with_demo().await.unwrap();
+    let made = app.fill_with_demo().await.unwrap();
     for value in [ProfileValue::Weight(60.0), ProfileValue::Ftp(190)] {
         app.set_figure(value, Some(FIRST)).await.unwrap();
     }
-    bench
+    (bench, made)
 }
 
 /// Fifty kilometres to the north at one gradient.
@@ -58,6 +62,126 @@ fn even_climb() -> String {
     gpx + "</trkseg></trk></gpx>"
 }
 
+/// Eight weeks without a goal, with phases, notes and workouts: what is not followed yet.
+fn base_weeks() -> String {
+    let step = |seconds: u32, percent: u32| {
+        json!({"duration_s": seconds,
+               "target": {"type": "steady", "value": percent, "unit": "percent_ftp"}})
+    };
+    let workout = |name: &str, steps: Vec<Value>| json!({"name": name, "steps": steps});
+    let mut sessions = Vec::new();
+    for week in 1..=8_u32 {
+        let longer = 60 * 60 + 900 * (week % 4);
+        let sweet = workout(
+            "Sweet spot 3 × 12",
+            vec![
+                step(720, 55),
+                step(720, 90),
+                step(300, 50),
+                step(720, 90),
+                step(300, 50),
+                step(720, 90),
+                step(600, 50),
+            ],
+        );
+        let endurance = workout("Endurance", vec![step(longer, 63)]);
+        sessions.push(json!({"week": week, "day": "tuesday", "workout": sweet}));
+        sessions.push(json!({"week": week, "day": "thursday", "workout": endurance}));
+        sessions.push(
+            json!({"week": week, "day": "saturday", "title": "Long ride",
+                             "duration_s": longer + 5400}),
+        );
+    }
+    json!({
+        "format": "coach-plan",
+        "version": 2,
+        "name": "Base, 8 weeks",
+        "notes": "Mostly Zone 2, one sweet-spot session a week.\nWeek 4 and week 8 are easy.",
+        "weeks": 8,
+        "phases": [
+            {"name": "Base", "first_week": 1, "last_week": 4, "notes": "Riding again."},
+            {"name": "Longer rides", "first_week": 5, "last_week": 8,
+             "notes": "The long ride grows to 3 h."}
+        ],
+        "sessions": sessions
+    })
+    .to_string()
+}
+
+/// A second bench with several plans: the list, one opened that is not followed, and what
+/// the dialog of following says of each.
+async fn plan_pages(
+    pages: &mut BTreeMap<String, Value>,
+    follows: &mut BTreeMap<String, Value>,
+) -> Bench {
+    let (bench, made) = season().await;
+    let app = &bench.app;
+    let base = app
+        .import("base.json", base_weeks().into_bytes())
+        .await
+        .unwrap();
+    let FileImport::Plan { plan: base, .. } = base else {
+        panic!("{base:?}");
+    };
+    let copy = app
+        .duplicate_plan(made.plan, Some("Spring build".to_owned()))
+        .await
+        .unwrap();
+    let mut take = |area: Area, name: &str| {
+        let json = round_trip(&app.snapshot(area));
+        let area = json["state"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .next()
+            .unwrap()
+            .clone();
+        pages.insert(format!("{area}, {name}"), json);
+    };
+    take(Area::Plan, "several");
+    for (id, name) in [(base, "base"), (made.beside, "club")] {
+        app.open_plan(id).await.unwrap();
+        take(Area::OpenPlan, name);
+        app.close_plan().await.unwrap();
+    }
+    // One week of a plan that is not followed, further on.
+    app.open_plan(base).await.unwrap();
+    app.open_plan_week(5).await.unwrap();
+    take(Area::OpenPlan, "base week 5");
+    app.close_plan().await.unwrap();
+    app.open_plan(copy).await.unwrap();
+    take(Area::OpenPlan, "copy");
+    app.close_plan().await.unwrap();
+
+    let mut ask = async |name: &str, id, ends_on_goal| {
+        let dialog = app.preview_follow(id, None, ends_on_goal, None).await;
+        follows.insert(name.to_owned(), round_trip(&dialog.unwrap()));
+    };
+    ask("no goal", base, false).await;
+    ask("with goal", copy, false).await;
+    ask("ending on the goal", copy, true).await;
+    app.stop_plan(made.plan).await.unwrap();
+    take(Area::Plan, "stopped");
+    app.open_plan(made.plan).await.unwrap();
+    take(Area::OpenPlan, "stopped");
+    app.close_plan().await.unwrap();
+    ask("stopped before", made.plan, false).await;
+    // Last year's: its goal is behind.
+    let mut old: Value = serde_json::from_str(&base_weeks()).unwrap();
+    old["name"] = json!("Last spring");
+    old["goal"] = json!({"name": "Spring ride", "date": "2026-04-05"});
+    let old = app
+        .import("old.json", old.to_string().into_bytes())
+        .await
+        .unwrap();
+    let FileImport::Plan { plan: old, .. } = old else {
+        panic!("{old:?}");
+    };
+    let dialog = app.preview_follow(old, None, false, None).await;
+    follows.insert("goal passed".to_owned(), round_trip(&dialog.unwrap()));
+    bench
+}
+
 /// Starts what is chosen.
 async fn begin(bench: &Bench, choice: RideChoice) {
     let app = &bench.app;
@@ -69,7 +193,7 @@ async fn begin(bench: &Bench, choice: RideChoice) {
 
 #[tokio::test(start_paused = true)]
 async fn the_pages_of_the_scenario_are_what_the_core_says() {
-    let bench = season().await;
+    let (bench, made) = season().await;
     let app = &bench.app;
     let mut pages: BTreeMap<String, Value> = BTreeMap::new();
     let mut take = |area: Area, name: &str| {
@@ -81,28 +205,28 @@ async fn the_pages_of_the_scenario_are_what_the_core_says() {
         content
     };
 
-    let plan = take(Area::Plan, "a season");
-    let active = &plan["active"];
-    let weeks = active["weeks"].as_array().unwrap();
-    assert_eq!((weeks.len(), &active["current_week"]), (17, &2.into()));
-    assert_eq!(active["phases"].as_array().unwrap().len(), 5);
-    assert!(active["notes_start_text"].as_str().unwrap().len() > 20);
+    let list = take(Area::Plan, "a season");
+    assert_eq!(list["plans"].as_array().unwrap().len(), 2);
+    assert_eq!(list["goals"].as_array().unwrap().len(), 2);
+    app.open_plan(made.plan).await.unwrap();
+    let plan = take(Area::OpenPlan, "a season")["plan"].clone();
+    let weeks = plan["weeks"].as_array().unwrap();
+    assert_eq!((weeks.len(), &plan["current_week"]), (17, &2.into()));
+    assert_eq!(plan["phases"].as_array().unwrap().len(), 5);
+    assert!(plan["notes_start_text"].as_str().unwrap().len() > 20);
     // What is behind was ridden, nearly as it was planned.
     for week in &weeks[..2] {
-        let totals = &week["totals"];
-        let [done, planned] = ["done_load", "planned_load"].map(|n| totals[n].as_f64().unwrap());
-        assert!(done > planned * 0.5 && planned > 0.0, "{totals}");
+        let [done, planned] = ["done_load", "planned_load"].map(|n| week[n].as_f64().unwrap());
+        assert!(done > planned * 0.5 && planned > 0.0, "{week}");
     }
-    let offers = plan["plans"][0]["offers"].as_array().unwrap();
-    let aside = offers.iter().find(|offer| offer["action"] == "put_aside");
-    assert!(aside.unwrap()["about_text"].is_string());
-    for week in weeks {
-        let monday = week["monday_date"].as_str().unwrap();
-        let date = Some(monday.parse().unwrap());
-        app.open_plan_week(date).await.unwrap();
-        take(Area::PlanWeek, monday);
+    let offers = plan["offers"].as_array().unwrap();
+    let stop = offers.iter().find(|offer| offer["action"] == "stop");
+    assert!(stop.unwrap()["confirm_text"].is_string());
+    for week in 1..=17 {
+        app.open_plan_week(week).await.unwrap();
+        take(Area::OpenPlan, &format!("week {week}"));
     }
-    app.close_plan_week().await.unwrap();
+    app.close_plan().await.unwrap();
 
     // An FTP test, ridden to its end. Up an even climb, where the simulated rider makes more
     // than on the flat: enough for an FTP above the one he has.
@@ -164,6 +288,13 @@ async fn the_pages_of_the_scenario_are_what_the_core_says() {
     assert!(review["planned"].is_object() && review["publication_question"].is_object());
     app.close().await;
 
-    write_golden(&[("pages.json", &pages)], &[bench.root.path()]);
+    let mut follows = BTreeMap::new();
+    let plans = plan_pages(&mut pages, &mut follows).await;
+    write_golden(
+        &[("pages.json", &pages), ("follow.json", &follows)],
+        &[bench.root.path(), plans.root.path()],
+    );
     check_golden::<Snapshot>("pages.json", &pages);
+    check_golden::<FollowDialog>("follow.json", &follows);
+    plans.app.close().await;
 }

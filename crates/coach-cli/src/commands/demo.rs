@@ -26,7 +26,7 @@ pub(crate) fn run(directory: Option<PathBuf>) -> Result<()> {
     drop(app);
     let directory = directory.display();
     say(format_args!(
-        "a plan, a rider, a course and {} rides are in {directory}",
+        "plans, a rider, a course and {} rides are in {directory}",
         made.rides.len()
     ))?;
     say(format_args!("to use them: COACH_DATA_DIR={directory}"))?;

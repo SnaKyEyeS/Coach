@@ -12,20 +12,34 @@ const ZOOMS := [100, 150]
 
 ## name → [scenario, status, what brings the stage there]
 var _shots := {
-	"home": ["mockup", "ready", _nothing],
-	"home-popover": ["mockup", "ready", _popover],
-	"home-planned": ["mockup", "ready", _planned.bind(false)],
-	"home-planned-move": ["mockup", "ready", _planned.bind(true)],
-	"home-popover-upload": ["mockup", "ready", _popover_upload],
-	"home-strava-post": ["mockup", "ready", _strava_post],
+	"home": ["mockup", "ready", _home.bind("plan")],
+	"home-done": ["mockup", "ready", _home.bind("done")],
+	"home-two": ["mockup", "ready", _home.bind("two")],
+	"home-rest": ["mockup", "ready", _home.bind("rest")],
+	"home-none": ["mockup", "ready", _home.bind("none")],
+	"home-first": ["mockup", "ready", _home.bind("first")],
+	"home-interrupted": ["mockup", "ready", _recover.bind(false)],
+	"calendar": ["mockup", "ready", _page.bind("calendar")],
+	"calendar-popover": ["mockup", "ready", _popover],
+	"calendar-planned": ["mockup", "ready", _planned.bind(false)],
+	"calendar-planned-move": ["mockup", "ready", _planned.bind(true)],
+	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
+	"calendar-strava-post": ["mockup", "ready", _strava_post],
 	"recover": ["mockup", "ready", _recover.bind(false)],
 	"recover-discard": ["mockup", "ready", _recover.bind(true)],
 	"ride-saved-question": ["mockup", "ready", _ride.bind(false, "saved")],
 	"rider-applied": ["mockup", "ready", _rider_applied],
-	"plan": ["mockup", "ready", _plan.bind("", "")],
-	"plan-later": ["mockup", "ready", _plan.bind("2027-02-01", "")],
-	"plan-card": ["mockup", "ready", _plan.bind("2027-02-01", "card")],
-	"plan-delete": ["mockup", "ready", _plan.bind("", "delete")],
+	"plans": ["mockup", "ready", _plans.bind("", "")],
+	"plans-menu": ["mockup", "ready", _plans.bind("Base, 8 weeks", "")],
+	"plans-empty": ["mockup", "ready", _no_plans],
+	"plans-follow-no-goal": ["mockup", "ready", _plans.bind("Base, 8 weeks", "Follow…")],
+	"plans-follow-with-goal": ["mockup", "ready", _plans.bind("Spring build", "Follow…")],
+	"plans-follow-stopped": ["mockup", "ready", _follow_stopped],
+	"plans-follow-goal-passed": ["mockup", "ready", _follow_passed],
+	"plan-not-followed": ["mockup", "ready", _plan.bind("Base, 8 weeks", "")],
+	"plan": ["mockup", "ready", _plan.bind("Ronde van Vlaanderen 160 km", "")],
+	"plan-menu": ["mockup", "ready", _plan.bind("Ronde van Vlaanderen 160 km", "menu")],
+	"plan-card": ["mockup", "ready", _plan.bind("Base, 8 weeks", "card")],
 	"ride-summary": ["mockup", "ready", _saved.bind(false)],
 	"ride-summary-test": ["mockup", "ready", _saved.bind(true)],
 	"start-ftp-test": ["mockup", "ready", _ftp_tests],
@@ -118,6 +132,11 @@ var _shots := {
 	"rider": ["mockup", "ready", _page.bind("rider")],
 	"rider-golden": ["golden:after the ride", "ready", _page.bind("rider")],
 	"workouts": ["mockup", "ready", _workouts],
+	"workouts-menu": ["mockup", "ready", _workouts.bind(true)],
+	"workout-editor": ["mockup", "ready", _editor.bind("sweet spot")],
+	"workout-editor-repeat": ["mockup", "ready", _editor.bind("repeat chosen")],
+	"workout-editor-problem": ["mockup", "ready", _editor.bind("problem")],
+	"workout-editor-empty": ["mockup", "ready", _editor.bind("empty")],
 	"b2-riding": ["replay:ride", "ready", _over.bind("flemish_sky", "")],
 	"b2-controls": ["replay:ride", "ready", _over.bind("holloway", "controls")],
 	"b2-zone-time": ["replay:ride", "ready", _over.bind("larch_climb", "time")],
@@ -417,23 +436,61 @@ func _on_road(stage: Stage, at_m: float, state: String) -> void:
 	replay.set_area("live_ride", live)
 
 
-## The plan page, the week of `monday` open.
-func _plan(stage: Stage, monday: String, then: String) -> void:
-	stage.shell.go("plan")
+func _plan_named(stage: Stage, name_of: String) -> Dictionary:
+	for plan: Dictionary in stage.fixture.object_of("plan").plans:
+		if plan.name == name_of:
+			return plan
+	return {}
+
+
+## The list; with a plan's name its menu is open, or with `entry` what that
+## entry of the menu shows.
+func _plans(stage: Stage, name_of: String, entry: String) -> void:
+	stage.shell.go("plans")
 	await stage.frames(8)
-	if monday:
-		await stage.fixture.send({"open_plan_week": {"date": monday}})
-		await stage.frames(6)
-	if then == "card":
+	if name_of.is_empty():
+		return
+	var row := stage.shell.screen.find_child("Plan " + str(_plan_named(stage, name_of).id), true, false)
+	(row.find_child("More", true, false) as Button).pressed.emit()
+	await stage.frames(4)
+	if entry:
+		stage.press(entry)
+		await stage.frames(8)
+
+
+func _follow_stopped(stage: Stage) -> void:
+	const SEASON := "Ronde van Vlaanderen 160 km"
+	await stage.fixture.send({"stop_plan": {"id": _plan_named(stage, SEASON).id}})
+	await _plans(stage, SEASON, "Follow…")
+
+
+## The dialog for a plan whose goal is behind, as a core answered it.
+func _follow_passed(stage: Stage) -> void:
+	await _plans(stage, "Base, 8 weeks", "Follow…")
+	for dialog: Node in stage.shell.popover.find_children("*", "VBoxContainer", true, false):
+		if dialog is FollowDialog:
+			dialog.call("_show", Stage.Fixture.read("mockup.json").open_plans.follow["goal passed"])
+	await stage.frames(4)
+
+
+func _no_plans(stage: Stage) -> void:
+	stage.fixture.set_area("plan", {"plans": [], "goals": [], "goals_title_text": "Goals"})
+	stage.shell.go("plans")
+	await stage.frames(8)
+
+
+## The page of one plan, with its menu open or a card of it pressed.
+func _plan(stage: Stage, name_of: String, then: String) -> void:
+	stage.shell.go("plan", {"open": {"open_plan": {"id": _plan_named(stage, name_of).id}}})
+	await stage.frames(10)
+	if then == "menu":
+		(stage.shell.screen.find_child("More", true, false) as Button).pressed.emit()
+	elif then == "card":
 		for card: Node in stage.shell.screen.find_children("*", "BaseButton", true, false):
-			if card is SessionCard and (card as SessionCard).card.get("ride") == null:
+			if card is SessionCard:
 				(card as SessionCard).pressed.emit()
 				break
-	elif then == "delete":
-		stage.press("Delete")
-		await stage.frames(4)
-		for page: ScrollContainer in stage.shell.screen.find_children("*", "ScrollContainer", true, false):
-			page.scroll_vertical = 4000
+	await stage.frames(6)
 
 
 ## The page after a saved ride, as a core said it: a sweet-spot ride, or with
@@ -457,6 +514,20 @@ func _ftp_tests(stage: Stage) -> void:
 
 func _nothing(_stage: Stage) -> void:
 	pass
+
+
+## The home page in one of its layouts, with the worlds' own pictures.
+func _home(stage: Stage, layout: String) -> void:
+	stage.fixture.show_home(layout)
+	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
+	_give_pictures(home.quick_starts.filter(func(start: Dictionary) -> bool: return start.preview != null)
+		.map(func(start: Dictionary) -> Dictionary:
+			start.id = "flemish_sky" if layout == "first" else (
+				"holloway" if start.kind == "race" else "hairpins")
+			return start))
+	for start: Dictionary in home.quick_starts:
+		start.erase("id")
+	stage.fixture.set_area("home", home)
 
 
 ## The Race page on the recorded race or a state made from it. `open`: "" the
@@ -602,6 +673,8 @@ func _page(stage: Stage, page: String) -> void:
 
 
 func _popover(stage: Stage) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(4)
 	# The session of the mock-up: Monday's.
 	for card in stage.shell.find_children("*", "BaseButton", true, false):
 		var session := card as SessionCard
@@ -611,6 +684,8 @@ func _popover(stage: Stage) -> void:
 
 
 func _planned(stage: Stage, move: bool) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(4)
 	for card in stage.shell.find_children("*", "BaseButton", true, false):
 		var session := card as SessionCard
 		if session and session.card.get("ride") == null:
@@ -665,7 +740,7 @@ func _coach(stage: Stage, state: String) -> void:
 		coach.script_name = "waiting"
 	elif state != "open":
 		coach.script_name = state
-	stage.press("How was last week?")
+	stage.press("Ask your coach…")
 	await stage.frames()
 	if state == "signing-in":
 		await stage.frames(4)
@@ -691,14 +766,24 @@ func _coach(stage: Stage, state: String) -> void:
 
 
 ## The library of the core's example states.
-func _workouts(stage: Stage) -> void:
-	var states: Dictionary = JSON.parse_string(
-		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/states.json"))
-	for name_of: String in states:
-		if states[name_of].state.has("library") and not states[name_of].state.library.workouts.is_empty():
-			stage.fixture.set_area("library", states[name_of].state.library)
-			break
+func _workouts(stage: Stage, menu := false) -> void:
+	stage.fixture.set_area("library", _editor_pages().library.state.library)
 	stage.shell.go("workouts")
+	if menu:
+		await stage.frames(4)
+		var mores := stage.shell.screen.find_children("More", "Button", true, false)
+		(mores[mini(2, mores.size() - 1)] as Button).pressed.emit()
+
+
+## One of the core's whole pages of the workout editor, by its name in the
+## examples.
+func _editor(stage: Stage, which: String) -> void:
+	stage.fixture.set_area("workout_editor", _editor_pages()[which].state.workout_editor)
+	stage.shell.go("workout_editor")
+
+
+func _editor_pages() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
 
 
 ## The menu of "Ride" over the coach's panel.

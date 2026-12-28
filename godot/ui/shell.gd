@@ -12,11 +12,14 @@ signal close_wanted
 
 const SCREENS := {
 	"home": "res://ui/screens/home/home_screen.gd",
+	"calendar": "res://ui/screens/calendar/calendar_screen.gd",
 	"start": "res://ui/screens/start/start_screen.gd",
 	"ride": "res://ui/screens/ride/ride_screen.gd",
 	"recover": "res://ui/screens/recover/recover_screen.gd",
 	"workouts": "res://ui/screens/workouts/workouts_screen.gd",
+	"plans": "res://ui/screens/plans/plans_screen.gd",
 	"plan": "res://ui/screens/plan/plan_screen.gd",
+	"workout_editor": "res://ui/screens/workout_editor/workout_editor_screen.gd",
 }
 ## The pages under the top bar's "Settings" are listed in `SettingsPage.PAGES`.
 ## Screens without the top bar and the device bar.
@@ -121,10 +124,15 @@ func setting(key: String, otherwise: Variant) -> Variant:
 
 ## Shows a screen.
 func go(to: String, args := {}) -> void:
-	# An interrupted ride is decided on before the calendar.
-	if to in ["home", "recover"]:
-		to = "recover" if _is_interrupted() else "home"
+	# An interrupted ride is decided on before the home page and the calendar.
+	if to in ["home", "calendar", "recover"] and _is_interrupted():
+		to = "recover"
+	elif to == "recover":
+		to = "home"
 	close_popover()
+	# A ride takes the screen whatever is on it; what is not saved waits in the core.
+	if screen and to != screen_name and to != "ride" and screen.holds_back(go.bind(to, args)):
+		return
 	if screen and screen_name == "ride" and to != "ride":
 		screen.leaving()
 	going.emit(to)
@@ -144,13 +152,23 @@ func go(to: String, args := {}) -> void:
 
 ## Asks for `choice` to be ridden and shows the screen before the ride.
 func prepare_ride(choice: Variant) -> void:
+	prepare({"choose": {"ride": choice}})
+
+
+## Sends a command of the core that chooses a ride, and shows the screen before
+## the ride, made with `args`.
+func prepare(command: Variant, args := {}) -> void:
 	# The page after a ride is left first, so that the ride is let go.
 	if screen_name == "ride":
 		go("home")
 	var from := screen
-	var result: Dictionary = await core.act("choose", {"ride": choice})
-	if result.get("ok", false) and screen == from:
-		go("start")
+	var proxy := core
+	var result: Dictionary = await proxy.send(command)
+	if not result.get("ok", false):
+		var failure: Dictionary = result.get("failure", {})
+		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+	elif screen == from:
+		go("start", args)
 
 
 ## The menu of the top bar's "Ride"; nothing over a ride or without the core.
@@ -259,7 +277,8 @@ func request_close() -> void:
 		return
 	var stage: Variant = core.content("ride")
 	if not is_ready_for_commands() or not (stage is String and stage in ["starting", "riding"]):
-		close_wanted.emit()
+		if not (screen and is_ready_for_commands() and screen.holds_back(func() -> void: close_wanted.emit())):
+			close_wanted.emit()
 		return
 	close_popover()
 	closing_box = CloseQuestion.new(core, _is_finished())
@@ -281,6 +300,14 @@ func _drop_close_question() -> void:
 		closing_box = null
 		_layers.remove_child(was)
 		was.queue_free()
+
+
+## Hangs `content` as a menu whose top right corner is at `corner`, a point of
+## the window's layout.
+func open_menu(content: Control, corner: Vector2, width := 210.0) -> void:
+	var layer := Popover.new(content, width)
+	layer.drop_from(corner - _layers.global_position + Vector2(0, 4))
+	open_popover(layer)
 
 
 ## Who has the keyboard now has it again when the pop-up has gone, or those
@@ -549,7 +576,7 @@ func _on_changed(area: String) -> void:
 				_drop_close_question()
 				request_close()
 		"launch":
-			if (screen_name == "home" and _is_interrupted()) \
+			if (screen_name in ["home", "calendar"] and _is_interrupted()) \
 					or (screen_name == "recover" and not _is_interrupted()):
 				go("home")
 

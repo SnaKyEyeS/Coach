@@ -13,9 +13,9 @@ func _button(stage: Stage, focus_key: String) -> BaseButton:
 func _with_the_coach() -> Stage:
 	var stage := await open()
 	stage.fixture.chat().delay = 0.0
-	stage.press("How was last week?")
+	stage.press("Ask your coach…")
 	await stage.frames(5)
-	check(stage.find_text("Free ride", stage.shell.screen) == null, "the card is away under the coach")
+	equal(stage.shell.screen.get(&"coach_open"), true, "the panel is open")
 	return stage
 
 
@@ -56,25 +56,24 @@ func test_it_is_on_every_page_and_not_over_a_ride() -> void:
 	check(stage.shell.popover == null, "nor by its key")
 
 
-func test_each_entry_sends_what_the_card_sends() -> void:
-	for pair in [["Ride", "ride ride"], ["Free ride", "ride ride_free"]]:
-		var card := await open()
-		(card.find_text(pair[0], card.shell.screen) as BaseButton).pressed.emit()
-		await card.frames(5)
-		var sent: Array = card.fixture.sent.duplicate()
-		close()
+func test_the_next_session_is_sent_as_the_home_page_sends_it() -> void:
+	var home := await open()
+	var today := _button(home, "today " + str(home.core.object("home").today.sessions[0].id))
+	today.pressed.emit()
+	await home.frames(5)
+	var sent: Array = home.fixture.sent.duplicate()
+	close()
+	for pair in [["ride ride", sent], ["ride ride_free", [{"choose": {"ride": "free"}}]]]:
 		var stage := await open()
 		stage.shell.go("rider")
 		await stage.frames(4)
 		await _open_menu(stage)
 		var before: int = stage.fixture.sent.size()
-		_button(stage, pair[1]).pressed.emit()
+		_button(stage, pair[0]).pressed.emit()
 		await stage.frames(5)
-		equal(stage.fixture.sent.slice(before), sent, pair[1])
-		equal(stage.shell.screen_name, "start", pair[1] + ": before the ride")
+		equal(stage.fixture.sent.slice(before), pair[1], pair[0])
+		equal(stage.shell.screen_name, "start", pair[0] + ": before the ride")
 		check(stage.shell.popover == null, "the menu is gone")
-		close()
-
 
 func test_choosing_a_workout_goes_to_the_workouts() -> void:
 	var stage := await open()

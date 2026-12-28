@@ -1,6 +1,6 @@
-//! Example data for work on a front end and for pictures: a plan under way, a
-//! rider, rides of the last weeks, a course, the simulated devices, and a proposal
-//! that waits. The rider is invented.
+//! Example data for work on a front end and for pictures: a plan under way and a short
+//! one beside it, a rider, rides of the last weeks, a course and the simulated devices.
+//! The rider is invented.
 //!
 //! The rides are made by the real ride machine from invented readings, so they have
 //! everything that a real one has, journal and FIT file included.
@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use coach_core::ftp_test::FtpProtocol;
 use coach_core::model::{
-    Bike, Device, DeviceRole, EntityLink, Id, LogEntry, Plan, PlanFile, PlannedSession,
-    ProfileEntry, ProfileValue, Record, Ride, SessionStatus, Source,
+    Bike, Device, DeviceRole, EntityLink, FileSession, GoalEvent, Id, LogEntry, Plan, PlanDay,
+    PlanFile, PlannedSession, ProfileEntry, ProfileValue, Record, Ride, SessionStatus, Source,
+    date_of,
 };
 use coach_core::sample::{Capability, Reading, Sample, SourceId};
 use coach_core::units::{Bpm, Instant, Rpm, Watts};
@@ -46,6 +47,9 @@ const MAX_HEART_RATE: u16 = 186;
 const THRESHOLD_HEART_RATE: u16 = 169;
 /// Full weeks of the plan that lie behind.
 const WEEKS_DONE: i64 = 2;
+/// How long the short plan is, and how long each of its sessions.
+const SHORT_WEEKS: u16 = 6;
+const SHORT_SESSION_S: u32 = 30 * 60;
 /// The devices of the rides, in this order.
 const TRAINER: SourceId = SourceId(0);
 const PEDALS: SourceId = SourceId(1);
@@ -54,8 +58,10 @@ const STRAP: SourceId = SourceId(2);
 /// What was made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DemoData {
-    /// The plan.
+    /// The plan under way, followed since two weeks ago.
     pub plan: Id<Plan>,
+    /// The short plan beside it, followed from this week.
+    pub beside: Id<Plan>,
     /// The rides, oldest first.
     pub rides: Vec<Id<Ride>>,
 }
@@ -84,9 +90,13 @@ fn fill(core: &Arc<Core>) -> Result<DemoData> {
     }
     let now = core.now();
     let today = now.date();
-    let plan = shifted_plan(today)?;
-    let plan = core.store.write(|writer| {
+    let start = monday(today).saturating_sub((WEEKS_DONE * 7).days());
+    let plan = shifted_plan(start)?;
+    let (plan, beside) = core.store.write(|writer| {
         let plan = writer.import_plan(Source::Coach, &plan)?.plan;
+        // As if it had been followed back then: the days gone by are placed too.
+        writer.follow_from(plan, start, 1, start)?;
+        let beside = follow_beside(writer, plan, today)?;
         let from = monday(today).saturating_sub((WEEKS_DONE * 7 + 30).days());
         for value in [
             ProfileValue::Weight(WEIGHT_KG),
@@ -99,7 +109,6 @@ fn fill(core: &Arc<Core>) -> Result<DemoData> {
         ] {
             set(writer, from, value)?;
         }
-        let start = monday(today).saturating_sub((WEEKS_DONE * 7).days());
         set(writer, start, ProfileValue::Ftp(FTP.0.unsigned_abs()))?;
         writer.insert(
             Source::User,
@@ -111,7 +120,7 @@ fn fill(core: &Arc<Core>) -> Result<DemoData> {
         for device in devices(&now) {
             writer.insert(Source::User, device)?;
         }
-        Ok(plan)
+        Ok((plan, beside))
     })?;
     for device in devices(&now) {
         core.hub.remember(device);
@@ -134,7 +143,11 @@ fn fill(core: &Arc<Core>) -> Result<DemoData> {
             },
         )
     })?;
-    Ok(DemoData { plan, rides })
+    Ok(DemoData {
+        plan,
+        beside,
+        rides,
+    })
 }
 
 fn set(
@@ -147,30 +160,62 @@ fn set(
     Ok(())
 }
 
-/// The example plan, moved by whole weeks so that its third week is now.
-fn shifted_plan(today: Date) -> Result<PlanFile> {
+/// The example plan, its goal moved so that it falls in the plan's last week when the
+/// plan is followed from the Monday `start`.
+fn shifted_plan(start: Date) -> Result<PlanFile> {
     let mut plan = PlanFile::from_json(PLAN).map_err(|problems| AppError::File {
         name: "the example plan".to_owned(),
         problems,
     })?;
-    let first = plan.sessions.iter().map(|session| session.date).min();
-    let Some(first) = first else { return Ok(plan) };
-    let wanted = monday(today).saturating_sub((WEEKS_DONE * 7).days());
-    let days = monday(first)
-        .until(wanted)
-        .map_or(0, |span| span.get_days());
-    let shift = |date: &mut Date| *date = date.saturating_add(i64::from(days).days());
-    for session in &mut plan.sessions {
-        shift(&mut session.date);
-    }
-    for phase in &mut plan.phases {
-        shift(&mut phase.start);
-        shift(&mut phase.end);
-    }
-    if let Some(goal) = &mut plan.goal {
-        shift(&mut goal.date);
+    let weeks = plan.weeks;
+    if let Some(date) = plan.goal.as_mut().and_then(|goal| goal.date.as_mut())
+        && let Some(moved) = date_of(start, 1, weeks, PlanDay::of(*date))
+    {
+        *date = moved;
     }
     Ok(plan)
+}
+
+/// A short plan with a goal of its own, followed from this week: one session a week, on
+/// the weekday of the next session of `plan`, so that a day has one of each.
+fn follow_beside(
+    writer: &mut coach_store::Writer<'_>,
+    plan: Id<Plan>,
+    today: Date,
+) -> std::result::Result<Id<Plan>, coach_store::Error> {
+    let next = writer
+        .sessions_of(plan)?
+        .into_iter()
+        .map(|session| session.data.date)
+        .filter(|date| *date >= today)
+        .min()
+        .unwrap_or(today);
+    let day = PlanDay::of(next);
+    let starts = monday(today);
+    let file = PlanFile {
+        name: "Club hill climb".to_owned(),
+        goal: Some(GoalEvent {
+            name: "Club hill climb".to_owned(),
+            date: date_of(starts, 1, SHORT_WEEKS, PlanDay::Sunday),
+            notes: "Eight minutes, as hard as they go.".to_owned(),
+        }),
+        weeks: SHORT_WEEKS,
+        sessions: (1..=SHORT_WEEKS)
+            .map(|week| FileSession {
+                week,
+                day,
+                title: Some("Core and balance".to_owned()),
+                workout: None,
+                test: None,
+                duration_s: Some(SHORT_SESSION_S),
+                notes: String::new(),
+            })
+            .collect(),
+        ..PlanFile::default()
+    };
+    let beside = writer.import_plan(Source::Coach, &file)?.plan;
+    writer.follow_from(beside, starts, 1, today)?;
+    Ok(beside)
 }
 
 /// The devices of the simulator, so that an app on it finds them.

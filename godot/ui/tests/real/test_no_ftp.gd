@@ -3,7 +3,7 @@ extends RealCase
 ## in the summary, and a card without a strip or a load.
 
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
-const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
+const SessionPopover := preload("res://ui/components/session_popover.gd")
 
 
 func _card() -> Dictionary:

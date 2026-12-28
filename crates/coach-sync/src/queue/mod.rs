@@ -355,8 +355,9 @@ impl SyncQueue {
         })
     }
 
-    /// Notes that something is not to be there. A session is deleted there, a ride is
-    /// only not sent any more: what the rider has published he takes back himself.
+    /// Notes that something is not to be there. A session that was deleted here is deleted
+    /// there (one that is back before that was done stays), a ride is only not sent any
+    /// more: what the rider has published he takes back himself.
     ///
     /// # Errors
     /// [`coach_store::Error`].
@@ -406,6 +407,11 @@ impl SyncQueue {
     ) -> Result<usize, coach_store::Error> {
         let is_held = |id| differences.iter().any(|d| d.session() == id);
         self.store.write(|writer| {
+            for record in writer.sync_waiting(self.key())? {
+                if is_back(writer, &record.data)? {
+                    drop_removal(writer, record.data)?;
+                }
+            }
             let mut count = 0;
             for session in told_sessions(writer, first, last)? {
                 if session.data.status != SessionStatus::Planned {
@@ -629,6 +635,10 @@ impl SyncQueue {
                 return Ok(None);
             };
             let mut state = record.data;
+            if is_back(writer, &state)? {
+                drop_removal(writer, state)?;
+                return Ok(None);
+            }
             let now = writer.now();
             let Some(pending) = &mut state.pending else {
                 return Ok(None);
@@ -1108,10 +1118,34 @@ fn enqueue(
     Ok(())
 }
 
+/// Whether a session that is to be deleted there is in the calendar again: the deletion, or
+/// the stopping of its plan, was taken back before it got there.
+fn is_back(reader: &Reader<'_>, state: &SyncState) -> Result<bool, coach_store::Error> {
+    let is_removal = state
+        .pending
+        .as_ref()
+        .is_some_and(|pending| pending.operation == SyncOperation::Remove);
+    Ok(is_removal
+        && matches!(state.entity, EntityLink::Session(_))
+        && reader.exists(&state.entity)?)
+}
+
+/// Nothing is deleted there after all. What is different there by now the next comparison
+/// finds, and what is different here is sent again by the next look at the calendar.
+fn drop_removal(writer: &mut Writer<'_>, mut state: SyncState) -> Result<(), coach_store::Error> {
+    state.pending = None;
+    state.last_error = None;
+    writer.set_sync_state(state)?;
+    Ok(())
+}
+
 /// What the app calls a thing towards platforms.
 fn external_id(entity: EntityLink) -> String {
     match entity {
         EntityLink::Session(id) => format!("coach-session-{id}"),
+        // A session of a plan is never sent anywhere: what is mirrored is the calendar, and
+        // only a followed plan has entries in it.
+        EntityLink::PlanSession(id) => format!("coach-plan-session-{id}"),
         EntityLink::Ride(id) => format!("coach-ride-{id}"),
         EntityLink::Workout(id) => format!("coach-workout-{id}"),
         EntityLink::Plan(id) => format!("coach-plan-{id}"),

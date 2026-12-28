@@ -15,9 +15,9 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "launch", "library", "live_ride", "notices", "plan", "plan_week",
+const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "home", "launch", "library", "live_ride", "notices", "open_plan", "plan",
 	"preparation", "proposals", "readings", "review", "ride", "ride_review", "ride_setup", "rider", "route_map", "route_picker", "settings",
-	"strava_post", "sync", "system", "worlds"]
+	"strava_post", "sync", "system", "workout_editor", "worlds"]
 
 ## The core's words for what a ride not yet begun refuses.
 const NOT_STARTED := "The ride has not started yet: it begins when you pedal."
@@ -116,6 +116,12 @@ func object_of(area: String) -> Dictionary:
 	return _content.get(area, {})
 
 
+## The home page in one of its layouts: "plan", "done", "two", "rest", "none",
+## "first".
+func show_home(name_of: String) -> void:
+	set_area("home", _data.homes[name_of].duplicate(true))
+
+
 ## As after a crash: a ride waits to be decided on.
 func interrupt() -> void:
 	set_area("launch", {"is_ready": true, "unfinished": [_data.unfinished]})
@@ -183,6 +189,10 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 		var name_of: String = command.keys()[0]
 		_apply(name_of, command[name_of] if command[name_of] != null else {})
 		# The answers that say something.
+		if name_of == "preview_follow":
+			result.answer = {"follow": _follow_dialog(command.preview_follow)}
+		if name_of == "export_plan":
+			result.answer = {"text": "{}"}
 		if name_of == "release_trainer":
 			result.answer = {"trainer_released": "The trainer is free."}
 		# A workout file only: a route's answer is read by nobody.
@@ -198,10 +208,18 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			if ride == null:
 				ride = _just_saved(str(arguments.id))
 			_set_review({"open": ride})
+		"open_plan":
+			_open_plan(str(arguments.id))
+		"close_plan":
+			set_area("open_plan", {"plan": null})
 		"open_plan_week":
-			_open_plan_week(Format.text(arguments, "date"))
-		"close_plan_week":
-			set_area("plan_week", {"week": null})
+			_open_plan_week(int(arguments.week))
+		"stop_plan":
+			_stop_plan(str(arguments.id))
+		"rename_plan":
+			_rename_plan(str(arguments.id), str(arguments.name))
+		"delete_plan":
+			_delete_plan(str(arguments.id))
 		"annotate_ride":
 			_annotate(str(arguments.id), arguments.annotation)
 		"close_ride":
@@ -214,6 +232,8 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			_note_publication(str(arguments.ride_id), arguments.is_published)
 		"choose":
 			_choose(arguments.ride)
+			if arguments.has("place"):
+				_set_field("preparation", "place", arguments.place)
 		"choose_place":
 			_set_field("preparation", "place", arguments.place)
 		"open_routes":
@@ -307,20 +327,77 @@ func _set_review(review: Dictionary) -> void:
 	set_area("ride_review", {"stage": "open" if ride else "closed", "ride": ride, "problem_text": null})
 
 
-## The week of the followed plan with this day in it, or that of today.
-func _open_plan_week(date: String) -> void:
-	var active: Variant = object_of("plan").get("active")
-	if not active is Dictionary:
+func _open_plan(id: String) -> void:
+	var plan: Variant = _data.open_plans.plans.get(id)
+	if plan != null:
+		set_area("open_plan", {"plan": plan.duplicate(true)})
+
+
+## Another week of the open plan, where one was recorded.
+func _open_plan_week(week: int) -> void:
+	var plan: Variant = object_of("open_plan").get("plan")
+	if not plan is Dictionary:
 		return
-	var monday := date
-	if date.is_empty() and active.get("current_week") != null:
-		monday = str(active.weeks[int(active.current_week)].monday_date)
-	var weeks: Array = _data.plan_weeks.keys().filter(func(one: String) -> bool: return one <= monday)
-	if not weeks.is_empty():
-		set_area("plan_week", {"week": _data.plan_weeks[weeks.max()].duplicate(true)})
+	var shown: Variant = _data.open_plans.weeks.get(str(plan.id), {}).get(str(week))
+	if shown != null:
+		var open: Dictionary = plan.duplicate(true)
+		open.week = shown.duplicate(true)
+		set_area("open_plan", {"plan": open})
 
 
-## What he says of the open ride, as the core keeps it and words it.
+## The season only: the other plans were not recorded stopped.
+func _stop_plan(id: String) -> void:
+	if id != str(_data.season):
+		return
+	set_area("plan", _data.open_plans.stopped.plan.duplicate(true))
+	if object_of("open_plan").get("plan") is Dictionary and str(object_of("open_plan").plan.id) == id:
+		set_area("open_plan", {"plan": _data.open_plans.stopped.open.duplicate(true)})
+
+
+func _rename_plan(id: String, to: String) -> void:
+	var state: Dictionary = object_of("plan").duplicate(true)
+	for plan: Dictionary in state.plans:
+		if str(plan.id) == id:
+			plan.name = to
+	set_area("plan", state)
+
+
+func _delete_plan(id: String) -> void:
+	var state: Dictionary = object_of("plan").duplicate(true)
+	state.plans = state.plans.filter(func(plan: Dictionary) -> bool: return str(plan.id) != id)
+	state.goals = state.goals.filter(func(goal: Dictionary) -> bool: return str(goal.plan) != id)
+	set_area("plan", state)
+	var open: Variant = object_of("open_plan").get("plan")
+	if open is Dictionary and str(open.id) == id:
+		set_area("open_plan", {"plan": null})
+
+
+## What the core answered for a dialog of following: of the recorded ones, that
+## of the plan asked about, else of the plan without a goal. With the choices
+## asked for marked as chosen.
+func _follow_dialog(wish: Dictionary) -> Dictionary:
+	var recorded: Dictionary = _data.open_plans.follow
+	var name_of := "no goal"
+	for one: String in recorded:
+		if str(recorded[one].plan) == str(wish.id) and recorded[one].ends_on_goal == wish.ends_on_goal:
+			name_of = one
+			break
+	var dialog: Dictionary = recorded[name_of].duplicate(true)
+	for monday: Dictionary in dialog.mondays:
+		if wish.starts != null:
+			monday.is_chosen = monday.starts_date == wish.starts
+			if monday.is_chosen:
+				dialog.starts_date = wish.starts
+	for week: Dictionary in dialog.weeks:
+		if wish.from_week != null:
+			week.is_chosen = int(week.week) == int(wish.from_week)
+			if week.is_chosen:
+				dialog.from_week = week.week
+	dialog.offer.command = {"follow_plan": {"id": str(wish.id), "starts": dialog.starts_date,
+		"from_week": dialog.from_week}}
+	return dialog
+
+
 func _annotate(id: String, annotation: Dictionary) -> void:
 	var review: Dictionary = _content.review.duplicate(true)
 	if not review.get("open") or str(review.open.id) != id:

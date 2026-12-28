@@ -3,14 +3,14 @@
 //! before and after, the sessions themselves, and what stays as it is.
 //!
 //! It is worked out from the proposal and the calendar as they are now, not kept
-//! with the proposal.
+//! with the proposal: the store carries it out and takes it back again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use coach_core::model::{
-    Change, Id, PlanFile, PlannedSession, PlannedWorkout, Proposal, ProposalStatus, Record,
-    SessionStatus, WorkoutRef,
+    Change, Id, Phase, Plan, PlanDay, PlanFile, PlannedSession, Proposal, ProposalStatus, Record,
+    SessionStatus, Standing, Start, date_of,
 };
 use coach_store::Reader;
 use jiff::ToSpan as _;
@@ -59,7 +59,7 @@ pub struct PlanOutline {
     pub goal: Option<String>,
     /// Its phases.
     pub phases: Vec<PreviewPhase>,
-    /// Its first day with a session.
+    /// Its first day with a session; none if it would not be on the calendar.
     pub first: Option<Date>,
     /// Its last day with a session.
     pub last: Option<Date>,
@@ -78,11 +78,11 @@ pub struct PlanOutline {
 pub struct PreviewPhase {
     /// Its name.
     pub name: String,
-    /// Its first day.
-    pub start: Date,
+    /// Its first day; none if the plan would not be on the calendar, or not this part.
+    pub start: Option<Date>,
     /// Its last.
-    pub end: Date,
-    /// Both in words: "4 Jan to 31 Jan".
+    pub end: Option<Date>,
+    /// Both in words: "4 Jan to 31 Jan", or "Weeks 1 to 4" without days.
     pub dates_text: String,
 }
 
@@ -182,26 +182,21 @@ struct Touched {
     after: Option<PlannedSession>,
 }
 
-/// The sessions of a plan file, as they would stand in the calendar.
-fn planned(file: &PlanFile) -> impl Iterator<Item = PlannedSession> + '_ {
-    file.sessions.iter().map(|session| {
-        let workout = match &session.workout {
-            None => None,
-            Some(WorkoutRef::Inline(workout)) => Some(workout.clone()),
-            Some(WorkoutRef::Code(code)) => file.workout(code).cloned(),
-        };
-        let title = session
-            .title
-            .clone()
-            .or_else(|| Some(workout.as_ref()?.name.clone()))
-            .or_else(|| Some(session.test?.name().to_owned()));
-        PlannedSession {
-            workout: workout.map(PlannedWorkout::from),
-            test: session.test,
-            duration_s: session.duration_s,
-            ..PlannedSession::new(session.date, title.unwrap_or_default())
+impl Touched {
+    /// Whether the calendar shows something else afterwards. What it belongs to, and
+    /// whether it was moved before, is not shown.
+    fn shows_a_change(&self) -> bool {
+        match (&self.before, &self.after) {
+            (Some(before), Some(after)) => {
+                let shown = |s: &PlannedSession| (s.date, s.title.clone(), s.duration_s, s.status);
+                shown(before) != shown(after)
+                    || before.workout != after.workout
+                    || before.test != after.test
+                    || before.notes != after.notes
+            }
+            (before, after) => before.is_some() || after.is_some(),
         }
-    })
+    }
 }
 
 fn number(count: usize) -> u32 {
@@ -240,11 +235,14 @@ impl Calendar<'_> {
     }
 
     fn line(&self, touched: &Touched) -> Option<PreviewSession> {
+        if !touched.shows_a_change() {
+            return None;
+        }
         let (session, change) = match (&touched.before, &touched.after) {
             (None, Some(after)) => (after, SessionChange::Added),
             (Some(before), None) => (before, SessionChange::Removed),
-            (Some(before), Some(after)) if before != after => (after, SessionChange::Changed),
-            _ => return None,
+            (_, Some(after)) => (after, SessionChange::Changed),
+            (None, None) => return None,
         };
         let numbers = session_numbers(self.core, session, &self.rider);
         let moved = touched.before.as_ref();
@@ -278,86 +276,46 @@ impl Calendar<'_> {
     }
 }
 
-/// The calendar with a proposal carried out.
-struct Outlook<'a> {
+/// The calendar as it is and as the store leaves it when the proposal is carried out,
+/// which it does here and takes back. Nothing about it is worked out a second time.
+struct Rehearsal {
     now: BTreeMap<Id<PlannedSession>, PlannedSession>,
     after: BTreeMap<Id<PlannedSession>, PlannedSession>,
-    /// The sessions that are new.
-    added: Vec<PlannedSession>,
-    new_plan: Option<&'a PlanFile>,
-    /// The names of the plans that go.
-    removed_plans: Vec<String>,
-    /// What it changes that no calendar shows.
-    beside: Vec<&'static str>,
+    /// The plans before it.
+    plans: BTreeMap<Id<Plan>, Plan>,
+    /// Why it cannot be carried out as things are.
+    refused: Option<String>,
 }
 
-impl<'a> Outlook<'a> {
-    fn of(reader: &Reader<'_>, changes: &'a [Change]) -> Result<Self> {
-        let now: BTreeMap<_, _> = reader
-            .all::<PlannedSession>()?
-            .into_iter()
-            .map(|record| (record.id, record.data))
-            .collect();
-        let mut outlook = Self {
-            after: now.clone(),
-            now,
-            added: Vec::new(),
-            new_plan: None,
-            removed_plans: Vec::new(),
-            beside: Vec::new(),
+impl Rehearsal {
+    fn of(core: &Core, proposal: Id<Proposal>) -> Result<Self> {
+        let entries = |reader: &Reader<'_>| {
+            Ok::<BTreeMap<_, _>, coach_store::Error>(
+                reader
+                    .all::<PlannedSession>()?
+                    .into_iter()
+                    .map(|record| (record.id, record.data))
+                    .collect(),
+            )
         };
-        for change in changes {
-            outlook.carry_out(reader, change)?;
-        }
-        Ok(outlook)
-    }
-
-    fn carry_out(&mut self, reader: &Reader<'_>, change: &'a Change) -> Result<()> {
-        match change {
-            Change::CreateSession(session) => self.added.push(session.clone()),
-            Change::ReplaceSession { id, session, .. } => {
-                self.after.insert(*id, session.clone());
-            }
-            Change::MoveSession { id, to, .. } => {
-                if let Some(session) = self.after.get_mut(id) {
-                    session.move_to(*to);
-                }
-            }
-            Change::RemoveSession { id, .. } => {
-                self.after.remove(id);
-            }
-            Change::CreatePlan(file) => {
-                self.new_plan = Some(file);
-                self.added.extend(planned(file));
-            }
-            Change::RemovePlan { id, .. } => {
-                // As the store does it: what was done or skipped stays.
-                self.after.retain(|_, session| {
-                    session.plan != Some(*id) || session.status != SessionStatus::Planned
-                });
-                if let Some(plan) = reader.find(*id)? {
-                    self.removed_plans.push(plan.data.name);
-                }
-            }
-            Change::ReplacePlan { .. } => {
-                self.note("The plan itself changes, as the proposal says. That moves no session.")
-            }
-            Change::CreateWorkout(_)
-            | Change::ReplaceWorkout { .. }
-            | Change::RemoveWorkout { .. } => self.note(
-                "The library changes, as the proposal says. Sessions that are planned keep the \
-                 steps they have.",
-            ),
-            Change::SetProfile(_) | Change::SetSetting(_) => self
-                .note("Figures or settings change, as the proposal says. That moves no session."),
-        }
-        Ok(())
-    }
-
-    fn note(&mut self, what: &'static str) {
-        if !self.beside.contains(&what) {
-            self.beside.push(what);
-        }
+        Ok(core.store.rehearse(|writer| {
+            let now = entries(writer)?;
+            let plans = writer.all::<Plan>()?;
+            let plans = plans
+                .into_iter()
+                .map(|record| (record.id, record.data))
+                .collect();
+            let (after, refused) = match writer.accept(proposal, "") {
+                Ok(_) => (entries(writer)?, None),
+                Err(error) => (now.clone(), Some(error.to_string())),
+            };
+            Ok(Self {
+                now,
+                after,
+                plans,
+                refused,
+            })
+        })?)
     }
 
     /// Every session before and after, the untouched ones included.
@@ -366,139 +324,244 @@ impl<'a> Outlook<'a> {
             before: Some(before.clone()),
             after: self.after.get(id).cloned(),
         });
-        let added = self.added.iter().map(|session| Touched {
-            before: None,
-            after: Some(session.clone()),
-        });
+        let added = self
+            .after
+            .iter()
+            .filter(|(id, _)| !self.now.contains_key(id))
+            .map(|(_, session)| Touched {
+                before: None,
+                after: Some(session.clone()),
+            });
         known.chain(added).collect()
     }
+}
 
-    /// The first and last day of the new plan.
+/// The plan a proposal brings, a new one or in place of another, if it does, and where it
+/// would be placed.
+struct NewPlan<'a> {
+    file: &'a PlanFile,
+    start: Option<Start>,
+    today: Date,
+}
+
+impl<'a> NewPlan<'a> {
+    fn of(changes: &'a [Change], plans: &BTreeMap<Id<Plan>, Plan>, today: Date) -> Option<Self> {
+        changes.iter().find_map(|change| {
+            let (file, follow, standing) = match change {
+                Change::CreatePlan { plan, follow } => (plan, follow, None),
+                Change::RewritePlan {
+                    id, plan, follow, ..
+                } => (plan, follow, plans.get(id).map(|old| old.standing)),
+                _ => return None,
+            };
+            let goal = file.goal.as_ref().and_then(|goal| goal.date);
+            let start = match standing {
+                // It stays followed as it is.
+                Some(Standing::Followed { starts, from_week }) => Some(Start { starts, from_week }),
+                _ => follow.and_then(|follow| follow.start(file.weeks, goal, today).ok()),
+            };
+            Some(Self { file, start, today })
+        })
+    }
+
+    fn date(&self, week: u16, day: PlanDay) -> Option<Date> {
+        let start = self.start?;
+        date_of(start.starts, start.from_week, week, day)
+    }
+
+    /// Its first and last day with a session, if it is placed.
     fn period(&self) -> Option<(Date, Date)> {
-        bounds(self.new_plan?.sessions.iter().map(|session| session.date))
-    }
-
-    /// The Mondays of the weeks to show: those that are touched and all of a new plan.
-    fn mondays(&self, touched: &[Touched]) -> BTreeSet<Date> {
-        let mut mondays: BTreeSet<Date> = touched
+        let dates: Vec<Date> = self
+            .file
+            .sessions
             .iter()
-            .filter(|touched| touched.before != touched.after)
-            .flat_map(|touched| [&touched.before, &touched.after])
-            .flatten()
-            .map(|session| monday(session.date))
+            .filter_map(|session| self.date(session.week, session.day))
             .collect();
-        if let Some((first, last)) = self.period() {
-            let mut week = monday(first);
-            while week <= last && mondays.len() < MOST_WEEKS {
-                mondays.insert(week);
-                week = week.saturating_add(1.week());
+        bounds(dates.into_iter())
+    }
+
+    fn phases(&self) -> Vec<PreviewPhase> {
+        let phase = |phase: &Phase| {
+            let end = self.date(phase.last_week, PlanDay::Sunday);
+            // One that begins in a week that is left out begins with the placing.
+            let start = end.and_then(|_| {
+                let first = self.date(phase.first_week, PlanDay::Monday);
+                first.or(self.start.map(|start| start.starts))
+            });
+            let dates_text = match start.zip(end) {
+                Some((start, end)) => days(start, end),
+                None if phase.first_week == phase.last_week => {
+                    format!("Week {}", phase.first_week)
+                }
+                None => format!("Weeks {} to {}", phase.first_week, phase.last_week),
+            };
+            PreviewPhase {
+                name: phase.name.clone(),
+                start,
+                end,
+                dates_text,
             }
-        }
-        mondays
+        };
+        self.file.phases.iter().map(phase).collect()
     }
 
-    /// The phase of the new plan that a week is in: the later one, if it is in two.
-    fn phase(&self, week: Date) -> Option<String> {
-        let phases = self.new_plan?.phases.iter();
-        phases
-            .filter(|phase| phase.start <= week.saturating_add(6.days()) && phase.end >= week)
-            .map(|phase| phase.name.clone())
-            .next_back()
-    }
-
-    fn outline(&self) -> Option<PlanOutline> {
-        let file = self.new_plan?;
-        let goal = file.goal.as_ref();
+    fn outline(&self) -> PlanOutline {
+        let file = self.file;
+        let goal = file.goal.as_ref().map(|goal| match goal.date {
+            Some(date) if date < self.today => format!("{}, was {}", goal.name, day(date)),
+            Some(date) => format!("{}, {}", goal.name, day(date)),
+            None => goal.name.clone(),
+        });
         let period = self.period();
-        let goal = goal.map(|goal| format!("{}, {}", goal.name, day(goal.date)));
-        Some(PlanOutline {
+        let facts = [
+            count(file.weeks.into(), "week", "weeks"),
+            count(file.sessions.len(), "session", "sessions"),
+        ];
+        let parts: Vec<String> = goal.iter().cloned().chain(facts).collect();
+        PlanOutline {
             goal_text: goal.clone(),
             dates_text: period.map(|(first, last)| days(first, last)),
             name: file.name.clone(),
-            facts_text: {
-                let sessions = count(file.sessions.len(), "session", "sessions");
-                let parts: Vec<String> = goal.iter().cloned().chain([sessions]).collect();
-                parts.join(" · ")
-            },
+            facts_text: parts.join(" · "),
             goal,
-            phases: file
-                .phases
-                .iter()
-                .map(|phase| PreviewPhase {
-                    name: phase.name.clone(),
-                    start: phase.start,
-                    end: phase.end,
-                    dates_text: days(phase.start, phase.end),
-                })
-                .collect(),
+            phases: self.phases(),
             first: period.map(|(first, _)| first),
             last: period.map(|(_, last)| last),
             sessions: number(file.sessions.len()),
-        })
+        }
     }
+}
 
-    /// What goes and what stays, in sentences. `sessions` are those that are touched.
-    fn summary(&self, sessions: &[PreviewSession], today: Date) -> Vec<String> {
-        let mut summary: Vec<String> = self
-            .removed_plans
-            .iter()
-            .map(|name| {
-                format!(
-                    "The plan {name} is removed with its workouts and its sessions still to do."
-                )
-            })
-            .chain(self.beside.iter().map(|what| (*what).to_owned()))
-            .collect();
-        let parts: Vec<String> = [
-            (SessionChange::Added, "added"),
-            (SessionChange::Changed, "changed"),
-            (SessionChange::Removed, "removed"),
-        ]
-        .into_iter()
-        .filter_map(|(change, what)| {
-            let these = sessions.iter().filter(|session| session.change == change);
-            let number = these.count();
-            let count = count(number, "session is", "sessions are");
-            (number > 0).then(|| format!("{count} {what}"))
-        })
-        .collect();
-        if !parts.is_empty() {
-            summary.push(format!("{}.", parts.join(", ")));
-        }
-        let touched = bounds(sessions.iter().map(|session| session.date));
-        let Some((first, last)) = self.period().or(touched) else {
-            return summary;
-        };
-        if self.new_plan.is_some() {
-            let beside = self
-                .after
-                .values()
-                .filter(|session| session.status == SessionStatus::Planned)
-                .filter(|session| (first.max(today)..=last).contains(&session.date))
-                .count();
-            if beside > 0 {
-                let beside = count(beside, "session stays", "sessions stay");
-                summary.push(format!(
-                    "{beside} already planned in that time: the new ones come on top."
-                ));
+/// What the changes say beyond the sessions of the calendar, in sentences.
+fn notes(rehearsal: &Rehearsal, changes: &[Change]) -> Vec<String> {
+    let name = |id: &Id<Plan>| {
+        let plan = rehearsal.plans.get(id);
+        plan.map_or("that is gone", |plan| plan.name.as_str())
+    };
+    let mut notes: Vec<String> = Vec::new();
+    for change in changes {
+        let note = match change {
+            Change::CreatePlan { follow: None, .. } => "The new plan is not put on the calendar: \
+                 following it does that."
+                .to_owned(),
+            Change::DuplicatePlan { id, .. } => format!(
+                "A copy of the plan {} is made. It is not put on the calendar.",
+                name(id)
+            ),
+            Change::RewritePlan { id, follow, .. } => {
+                let stands = rehearsal.plans.get(id).map(|plan| plan.standing);
+                let what = if matches!(stands, Some(Standing::Followed { .. })) {
+                    "stays followed: what was ridden stays, and its other sessions on the \
+                     calendar give way to the new ones"
+                } else if follow.is_some() {
+                    "is followed"
+                } else {
+                    "is not put on the calendar"
+                };
+                format!("The plan {} is replaced. It {what}.", name(id))
             }
+            Change::RemovePlan { id, .. } => format!(
+                "The plan {} is removed with its workouts and the sessions that were not \
+                 ridden.",
+                name(id)
+            ),
+            Change::StopPlan { id, .. } => {
+                format!("The plan {} is no longer followed.", name(id))
+            }
+            Change::FollowPlan { id, .. } => format!("The plan {} is followed.", name(id)),
+            Change::ReplacePlan { .. } => {
+                "The plan itself changes, as the proposal says. That moves no session.".to_owned()
+            }
+            Change::CreateWorkout(_)
+            | Change::ReplaceWorkout { .. }
+            | Change::RemoveWorkout { .. } => {
+                "The library changes, as the proposal says. Sessions that are planned keep the \
+                 steps they have."
+                    .to_owned()
+            }
+            Change::SetProfile(_) | Change::SetSetting(_) => {
+                "Figures or settings change, as the proposal says. That moves no session."
+                    .to_owned()
+            }
+            Change::AddPlanSession(_)
+            | Change::ChangePlanSession { .. }
+            | Change::RemovePlanSession { .. }
+                if rehearsal.now == rehearsal.after =>
+            {
+                "The plan changes and the calendar stays as it is.".to_owned()
+            }
+            _ => continue,
+        };
+        if !notes.contains(&note) {
+            notes.push(note);
         }
-        // In whole weeks, as they are shown.
-        let weeks = monday(first)..=monday(last).saturating_add(6.days());
-        let done = self
+    }
+    notes
+}
+
+/// What goes and what stays, in sentences. `sessions` are those that are touched,
+/// `period` the time a plan is put into, if one is.
+fn summary(
+    rehearsal: &Rehearsal,
+    changes: &[Change],
+    sessions: &[PreviewSession],
+    period: Option<(Date, Date)>,
+    today: Date,
+) -> Vec<String> {
+    if let Some(why) = &rehearsal.refused {
+        return vec![format!("It cannot be applied as things are now: {why}.")];
+    }
+    let mut summary = notes(rehearsal, changes);
+    let parts: Vec<String> = [
+        (SessionChange::Added, "added"),
+        (SessionChange::Changed, "changed"),
+        (SessionChange::Removed, "removed"),
+    ]
+    .into_iter()
+    .filter_map(|(change, what)| {
+        let these = sessions.iter().filter(|session| session.change == change);
+        let number = these.count();
+        let count = count(number, "session is", "sessions are");
+        (number > 0).then(|| format!("{count} {what}"))
+    })
+    .collect();
+    if !parts.is_empty() {
+        summary.push(format!("{}.", parts.join(", ")));
+    }
+    let touched = bounds(sessions.iter().map(|session| session.date));
+    let Some((first, last)) = period.or(touched) else {
+        return summary;
+    };
+    if period.is_some() {
+        let beside = rehearsal
             .now
-            .values()
-            .filter(|session| session.status == SessionStatus::Done)
-            .filter(|session| weeks.contains(&session.date))
+            .iter()
+            .filter(|(id, _)| rehearsal.after.contains_key(id))
+            .filter(|(_, session)| session.status == SessionStatus::Planned)
+            .filter(|(_, session)| (first.max(today)..=last).contains(&session.date))
             .count();
-        if done > 0 {
-            let done = count(done, "session is", "sessions are");
+        if beside > 0 {
+            let beside = count(beside, "session stays", "sessions stay");
             summary.push(format!(
-                "{done} done in that time: nothing that was ridden changes."
+                "{beside} already planned in that time: the new ones come on top."
             ));
         }
-        summary
     }
+    // In whole weeks, as they are shown.
+    let weeks = monday(first)..=monday(last).saturating_add(6.days());
+    let done = rehearsal
+        .now
+        .values()
+        .filter(|session| session.status == SessionStatus::Done)
+        .filter(|session| weeks.contains(&session.date))
+        .count();
+    if done > 0 {
+        let done = count(done, "session is", "sessions are");
+        summary.push(format!(
+            "{done} done in that time: nothing that was ridden changes."
+        ));
+    }
+    summary
 }
 
 /// The first and the last of some days.
@@ -506,32 +569,72 @@ fn bounds(days: impl Iterator<Item = Date> + Clone) -> Option<(Date, Date)> {
     days.clone().min().zip(days.max())
 }
 
-fn preview(
-    core: &Core,
-    reader: &Reader<'_>,
-    proposal: &Record<Proposal>,
-) -> Result<ProposalPreview> {
-    let calendar = Calendar {
-        core,
-        rider: core.rider(reader)?,
-    };
-    let outlook = Outlook::of(reader, &proposal.data.draft.changes)?;
-    let touched = outlook.touched();
+fn preview(core: &Core, proposal: &Record<Proposal>, rider: Rider) -> Result<ProposalPreview> {
+    let calendar = Calendar { core, rider };
+    let today = calendar.rider.today;
+    let changes = &proposal.data.draft.changes;
+    let rehearsal = Rehearsal::of(core, proposal.id)?;
+    let new_plan = NewPlan::of(changes, &rehearsal.plans, today);
+    let touched = rehearsal.touched();
     let mut sessions: Vec<PreviewSession> = touched
         .iter()
         .filter_map(|touched| calendar.line(touched))
         .collect();
     sessions.sort_by(|a, b| (a.date, &a.title).cmp(&(b.date, &b.title)));
-    let summary = outlook.summary(&sessions, calendar.rider.today);
+    // The time a plan is put into, if one is.
+    let is_placing = changes.iter().any(|change| {
+        matches!(
+            change,
+            Change::CreatePlan {
+                follow: Some(_),
+                ..
+            } | Change::RewritePlan {
+                follow: Some(_),
+                ..
+            } | Change::FollowPlan { .. }
+        )
+    });
+    let added = sessions
+        .iter()
+        .filter(|session| session.change == SessionChange::Added);
+    let period = is_placing
+        .then(|| bounds(added.map(|session| session.date)))
+        .flatten();
+    let summary = summary(&rehearsal, changes, &sessions, period, today);
 
-    let before = calendar.weeks(outlook.now.values());
-    let after = calendar.weeks(outlook.after.values().chain(&outlook.added));
-    let weeks = outlook
-        .mondays(&touched)
+    let before = calendar.weeks(rehearsal.now.values());
+    let after = calendar.weeks(rehearsal.after.values());
+    // The weeks that are touched, and all of a plan that is put there.
+    let mut mondays: BTreeSet<Date> = touched
+        .iter()
+        .filter(|touched| touched.shows_a_change())
+        .flat_map(|touched| [&touched.before, &touched.after])
+        .flatten()
+        .map(|session| monday(session.date))
+        .collect();
+    if let Some((first, last)) = period {
+        let mut week = monday(first);
+        while week <= last && mondays.len() < MOST_WEEKS {
+            mondays.insert(week);
+            week = week.saturating_add(1.week());
+        }
+    }
+    let phases = new_plan.as_ref().map(NewPlan::phases).unwrap_or_default();
+    let weeks = mondays
         .into_iter()
         .take(MOST_WEEKS)
         .map(|week| {
-            let phase = outlook.phase(week);
+            // The later one, if a week is in two.
+            let phase = phases
+                .iter()
+                .filter(|phase| {
+                    phase
+                        .start
+                        .is_some_and(|start| start <= week.saturating_add(6.days()))
+                        && phase.end.is_some_and(|end| end >= week)
+                })
+                .map(|phase| phase.name.clone())
+                .next_back();
             let monday_text = format!("Week of {}", day(week));
             let head: Vec<&str> = std::iter::once(&*monday_text)
                 .chain(phase.as_deref())
@@ -552,14 +655,14 @@ fn preview(
         .collect();
 
     let total = sessions.len();
-    if let Some((first, _)) = outlook.period() {
+    if let Some((first, _)) = period {
         let until = monday(first).saturating_add(FIRST_WEEKS.weeks());
         sessions.retain(|session| session.date < until);
     }
     sessions.truncate(MOST_SESSIONS);
     Ok(ProposalPreview {
         proposal: proposal.id,
-        plan: outlook.outline(),
+        plan: new_plan.map(|plan| plan.outline()),
         summary,
         weeks,
         sessions_not_listed: number(total - sessions.len()),
@@ -579,15 +682,18 @@ impl App {
     /// decided on, for then the calendar tells.
     pub fn proposal_preview(&self, id: Id<Proposal>) -> Reply<Option<ProposalPreview>> {
         self.submit(move |core| {
-            core.store.read(|reader| {
-                let Some(proposal) = reader.find(id)? else {
-                    return Ok(Ok(None));
-                };
-                if proposal.data.status != ProposalStatus::Pending {
-                    return Ok(Ok(None));
-                }
-                Ok(preview(core, reader, &proposal).map(Some))
-            })?
+            let pending = core.store.read(|reader| {
+                let proposal = reader.find(id)?;
+                let pending =
+                    proposal.filter(|proposal| proposal.data.status == ProposalStatus::Pending);
+                Ok(match pending {
+                    Some(proposal) => core.rider(reader).map(|rider| Some((proposal, rider))),
+                    None => Ok(None),
+                })
+            })??;
+            pending
+                .map(|(proposal, rider)| preview(core, &proposal, rider))
+                .transpose()
         })
     }
 }

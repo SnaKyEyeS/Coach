@@ -1,108 +1,265 @@
 extends TestCase
+## The home page in each of its layouts, and the coach panel on it.
 
 
-func test_calendar_shows_the_weeks_in_order_with_today() -> void:
-	var stage := await open()
+## The home page as the fixtures have it in this layout.
+func _home(layout := "plan", window := Vector2i(1440, 900)) -> Stage:
+	var stage := await open(window)
+	stage.fixture.show_home(layout)
+	await stage.frames(5)
+	return stage
+
+
+func _button(stage: Stage, key: String) -> BaseButton:
+	for node in stage.shell.find_children("*", "BaseButton", true, false):
+		if str(node.get_meta("focus_key", "")) == key and (node as Control).is_visible_in_tree():
+			return node
+	return null
+
+
+func _press(stage: Stage, key: String) -> void:
+	var button := _button(stage, key)
+	check(button != null, "there is " + key)
+	if button:
+		button.pressed.emit()
+	await stage.frames(5)
+
+
+func _primaries(stage: Stage) -> Array:
+	return stage.shell.screen.find_children("*", "Button", true, false).filter(
+		func(n: Node) -> bool: return (n as Button).theme_type_variation == "Primary").map(
+		func(n: Node) -> String: return str(n.get_meta("focus_key", "")))
+
+
+func test_with_a_plan_today_leads() -> void:
+	var stage := await _home()
 	var texts := stage.texts()
-	check(texts.contains("December 2026"), "the month in the top bar")
-	check(texts.contains("Today"), "today is tagged")
-	check(texts.contains("4 h 33") and texts.contains("of 6 h 00 planned"), "week totals")
-	var cards := stage.shell.find_children("*", "BaseButton", true, false).filter(
-		func(n: Node) -> bool: return n is SessionCard)
-	equal(cards.size(), 13, "cards of four weeks")
-	var dates := stage.shell.find_children("*", "PanelContainer", true, false).filter(
-		func(n: Node) -> bool: return n.has_meta("date")).map(func(n: Node) -> String: return n.get_meta("date"))
-	var sorted := dates.duplicate()
-	sorted.sort()
-	equal(dates, sorted, "oldest first")
-
-
-func test_the_side_column() -> void:
-	var stage := await open()
-	var texts := stage.texts()
-	for wanted in ["NEXT SESSION · FRI 25 DEC", "Today's session is done", "Sweet spot 3 × 12 min",
-			"Sat 3 Apr 2027 · in 101 days", "Week 3 of 17", "Ask your coach…"]:
+	for wanted in ["Friday 25 December", "Week 3 of 17 · 99 days to We Ride Flanders 160 km", "TODAY",
+			"Sweet spot 3 × 12 min", "Ronde van Vlaanderen", "1 h 10 · estimated load 72",
+			"GOALS", "in 101 days", "LAST RIDE", "Endurance, Zone 2", "Load 57", "129 W",
+			"FREE RIDE", "The Hairpins", "RACE", "The Holloway", "WORKOUT", "Sweet spot 3 × 10",
+			"THIS WEEK", "2 h 20 of 6 h 00 planned · load 123", "Fri 25 · Today", "Rest",
+			"COACH", "so Friday goes to 3 × 12", "1 proposed change ›", "Ask your coach…"]:
 		check(texts.contains(wanted), wanted)
+	check(not texts.contains("FTP test") and not texts.contains("No plan"), "nothing of the other layouts")
+	equal(_primaries(stage), ["today " + stage.core.object("home").today.sessions[0].id],
+		"one filled button: today's")
 
 
-func test_the_popover_is_in_the_middle_of_the_window() -> void:
-	for window in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1280, 1400)]:
-		var stage := await open(window)
-		var card: SessionCard = stage.shell.find_children("*", "BaseButton", true, false).filter(
-			func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).card.get("ride") != null)[0]
-		card.pressed.emit()
-		await stage.frames(8)
-		var rect := stage.shell.popover.panel_rect()
-		var room := stage.shell.popover.size
-		check(absf(rect.get_center().y - room.y / 2.0) <= 1.0, "%s: down the middle %s in %s" % [window, rect, room])
-		check(absf(rect.get_center().x - room.x / 2.0) <= 1.0, "%s: across" % window)
-		check(rect.position.y >= 12.0 and rect.end.y <= room.y - 12.0, "%s: inside the window %s" % [window, rect])
+func test_today_s_ride_is_chosen_and_its_page_shown() -> void:
+	var stage := await _home()
+	var id: String = stage.core.object("home").today.sessions[0].id
+	await _press(stage, "today " + id)
+	equal(stage.fixture.sent[-1], {"choose": {"ride": {"session": id}}}, "the core's command")
+	equal(stage.shell.screen_name, "start", "the page before the ride")
+	check(stage.press("‹ Home"), "the way back")
+	await stage.frames(4)
+	equal(stage.shell.screen_name, "home", "home")
+
+
+func test_a_tile_rides_what_was_ridden_last_where_it_was() -> void:
+	for case in [["ride free", "free", "hairpins"], ["ride race", "race", "holloway"]]:
+		var stage := await _home()
+		await _press(stage, case[0])
+		equal(stage.fixture.sent[-1], {"choose": {"ride": case[1], "place": {"world": case[2]}}}, case[0])
+		equal(stage.shell.screen_name, "start", case[0])
+		check(stage.shell.popover == null, "nothing over it")
+		close()
+	var stage := await _home()
+	await _press(stage, "ride workout")
+	equal(stage.fixture.sent[-1].choose.place, "numbers", "the workout on its own road")
+
+
+func test_a_tile_offers_another() -> void:
+	for kind in ["free", "race"]:
+		var stage := await _home()
+		await _press(stage, "choose " + kind)
+		equal(stage.shell.screen_name, "start", "the page before the ride")
+		var choices := stage.fixture.sent.filter(func(c: Dictionary) -> bool: return c.has("choose"))
+		equal(choices.size(), 1, "chosen once")
+		equal(choices[0].choose.ride, kind, "that kind")
+		check(stage.shell.popover != null and stage.texts().contains("Choose a world"), "the picker is open")
+		stage.key(KEY_ESCAPE)
+		await stage.frames(4)
+		# The page made anew does not open it again.
+		stage.shell.go(stage.shell.screen_name, stage.shell._args)
+		await stage.frames(4)
+		check(stage.shell.popover == null, "only once")
+		close()
+	var stage := await _home()
+	await _press(stage, "choose workout")
+	equal(stage.shell.screen_name, "workouts", "the library")
+	await stage.frames(3)
+	check(stage.shell.screen.find_child("New", true, false) != null, "where a new one is made")
+
+
+func test_without_a_workout_the_tile_says_so() -> void:
+	var stage := await _home()
+	var home: Dictionary = stage.core.object("home").duplicate(true)
+	var workout: Dictionary = home.quick_starts[2]
+	workout.merge({"title": "No workout yet", "facts_text": "", "note_text": null, "blocks": [], "ride": null},
+		true)
+	stage.fixture.set_area("home", home)
+	await stage.frames(4)
+	check(stage.texts().contains("No workout yet"), "said")
+	check(_button(stage, "ride workout") == null, "nothing to ride")
+	check(_button(stage, "choose workout") != null, "the library")
+
+
+func test_without_a_plan_the_ways_into_a_ride_lead() -> void:
+	var stage := await _home("none")
+	var texts := stage.texts()
+	for wanted in ["Ride", "No plan followed.", "FTP 190 W, set 7 Dec", "Last ridden Wed 23 Dec", "Saved race",
+			"2 rides · 2 h 20 · 59 km · load 123", "Free ride, The Hairpins"]:
+		check(texts.contains(wanted), wanted)
+	check(not texts.contains("TODAY") and not texts.contains("GOALS"), "no plan's parts")
+	equal(_primaries(stage), ["ride free"], "the kind ridden last is filled")
+	await _press(stage, "ftp test")
+	equal(stage.fixture.sent[-1], {"choose": {"ride": {"ftp_test": "ramp"}}}, "the test")
+	equal(stage.shell.screen_name, "start", "its page")
+
+
+func test_without_a_plan_the_coach_and_the_plans_are_near() -> void:
+	var stage := await _home("none")
+	check(stage.press("Ask the coach for a plan"), "asked")
+	await stage.frames(4)
+	equal(stage.shell.screen.get(&"coach_open"), true, "the panel opens")
+	equal(stage.shell.chat.draft, "Plan a new goal", "with the question begun")
+	stage.key(KEY_ESCAPE)
+	await stage.frames(4)
+	equal(stage.shell.screen.get(&"coach_open"), false, "Escape closes it")
+	check(stage.press("Plans"), "the plans")
+	await stage.frames(4)
+	equal(stage.shell.screen_name, "plans", "there")
+
+
+func test_a_first_start_welcomes_with_three_steps() -> void:
+	var stage := await _home("first")
+	var texts := stage.texts()
+	for wanted in ["Welcome to Coach", "Connect a trainer and you can ride. Everything else can wait.",
+			"Connect a trainer", "Searching, none found yet", "Say who you are", "Weight and FTP not set",
+			"No FTP yet?", "RIDE", "A flat one to start", "Targets need your FTP",
+			"Tell me what you ride for, and I can make you a plan. Or just ride."]:
+		check(texts.contains(wanted), wanted)
+	check(not texts.contains("THIS WEEK"), "no week yet")
+	equal(_primaries(stage), ["step trainer"], "the next step is filled")
+	for case in [["step trainer", "devices"], ["step rider", "rider"], ["step ftp_test", "start"]]:
+		stage.shell.go("home")
+		await stage.frames(4)
+		await _press(stage, case[0])
+		equal(stage.shell.screen_name, case[1], case[0])
+
+
+func test_a_rest_day_says_so_and_shows_tomorrow() -> void:
+	var stage := await _home("rest")
+	var texts := stage.texts()
+	for wanted in ["Nothing planned today", "A rest day in your plan.", "TOMORROW", "Sweet spot 3 × 12"]:
+		check(texts.contains(wanted), wanted)
+	equal(_primaries(stage), [], "nothing is filled")
+
+
+func test_two_sessions_each_have_their_button() -> void:
+	var stage := await _home("two")
+	var sessions: Array = stage.core.object("home").today.sessions
+	var texts := stage.texts()
+	for wanted in ["2 sessions · 2 h 10", "Tempo 2 × 16", "Spring Hills Gran Fondo"]:
+		check(texts.contains(wanted), wanted)
+	equal(_primaries(stage), ["today " + sessions[0].id], "the first leads")
+	await _press(stage, "today " + sessions[1].id)
+	equal(stage.fixture.sent[-1], {"choose": {"ride": {"session": sessions[1].id}}}, "the second can be ridden")
+
+
+func test_a_session_already_ridden_is_marked_and_opens_its_ride() -> void:
+	var stage := await _home("done")
+	var session: Dictionary = stage.core.object("home").today.sessions[0]
+	check(stage.texts().contains("Done"), "marked")
+	equal(_primaries(stage), [], "nothing is filled")
+	await _press(stage, "today " + session.id)
+	equal(stage.fixture.sent[-1], {"open_ride": {"id": session.offer.command.open_ride.id}}, "its ride")
+	check(stage.shell.popover != null, "in its pop-up")
+
+
+func test_the_week_the_last_ride_and_the_goals_open_what_they_show() -> void:
+	var stage := await _home()
+	await _press(stage, "day 2026-12-21")
+	check(stage.shell.popover != null and stage.fixture.sent[-1].has("open_ride"), "a ridden day")
+	stage.key(KEY_ESCAPE)
+	await stage.frames(4)
+	equal(stage.fixture.sent[-1], {"close_ride": null}, "let go")
+	await _press(stage, "day 2026-12-27")
+	check(stage.shell.popover != null and stage.find_text("Skip", stage.shell.popover) != null, "a planned one")
+	stage.key(KEY_ESCAPE)
+	await stage.frames(4)
+	check(_button(stage, "day 2026-12-22") == null, "an empty day is no button")
+	await _press(stage, "last ride")
+	check(stage.shell.popover != null, "the last ride")
+	stage.key(KEY_ESCAPE)
+	await stage.frames(4)
+	await _press(stage, "goal " + stage.core.object("home").goals[0].plan)
+	equal(stage.shell.screen_name, "plan", "the goal's plan")
+	stage.shell.go("home")
+	await stage.frames(4)
+	await _press(stage, "all plans")
+	equal(stage.shell.screen_name, "plans", "all of them")
+
+
+func test_a_day_with_two_leads_to_the_calendar() -> void:
+	var stage := await _home("two")
+	await _press(stage, "day 2026-12-25")
+	equal(stage.shell.screen_name, "calendar", "where both can be seen")
+
+
+func test_the_coach_s_change_is_undone_from_the_row() -> void:
+	var stage := await _home()
+	var home: Dictionary = stage.core.object("home").duplicate(true)
+	home.coach.line.offers = [{"action": "undo", "label": "Undo", "command": {"undo": {"id": "x"}},
+		"refused_text": null, "confirm_text": null, "about_text": null, "is_advised": false, "is_chosen": false}]
+	stage.fixture.set_area("home", home)
+	await stage.frames(4)
+	await _press(stage, "coach undo")
+	equal(stage.fixture.sent[-1], {"undo": {"id": "x"}}, "the core's command")
+
+
+func test_the_keyboard_reaches_a_tile_and_keeps_its_place() -> void:
+	var stage := await _home()
+	var ride := _button(stage, "ride race")
+	ride.grab_focus()
+	stage.fixture.set_area("home", stage.core.object("home").duplicate(true))
+	stage.shell.screen.refresh()
+	await stage.frames(3)
+	check(_button(stage, "ride race").has_focus(), "kept over a rebuild")
+	stage.key(KEY_ENTER)
+	await stage.frames(5)
+	equal(stage.shell.screen_name, "start", "Enter rides")
+
+
+## At the design's size everything is in the window, in every layout.
+func test_every_layout_fits_a_720_window() -> void:
+	for layout in ["plan", "done", "two", "rest", "none", "first"]:
+		var stage := await _home(layout, Vector2i(1280, 720))
+		var scroll: ScrollContainer = stage.shell.screen.get_child(0)
+		var content: Control = scroll.get_child(0)
+		check(content.size.y <= scroll.size.y + 0.5, "%s: %d high in %d" % [layout, content.size.y, scroll.size.y])
+		check(content.get_combined_minimum_size().x <= scroll.size.x + 0.5,
+			"%s: %d wide in %d" % [layout, content.get_combined_minimum_size().x, scroll.size.x])
 		close()
 
 
-func test_popover_opens_and_closes_by_escape_and_outside_click() -> void:
-	var stage := await open()
-	var card: SessionCard = stage.shell.find_children("*", "BaseButton", true, false).filter(
-		func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).card.get("ride") != null)[0]
-	card.pressed.emit()
-	await stage.frames()
-	check(stage.shell.popover != null, "it opens")
-	check(stage.texts().contains("Normalised power"), "with the figures")
-	stage.key(KEY_ESCAPE)
-	await stage.frames()
-	check(stage.shell.popover == null, "Escape closes it")
-	equal(stage.fixture.sent[-1].keys()[0], "close_ride", "and tells the core")
-	card.pressed.emit()
-	await stage.frames()
-	stage.click(Vector2(30, 450))
-	await stage.frames()
-	check(stage.shell.popover == null, "a click beside it closes it")
-
-
-func test_a_planned_card_opens_its_session() -> void:
-	var stage := await open()
-	var planned := func() -> SessionCard:
-		return stage.shell.find_children("*", "BaseButton", true, false).filter(
-			func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).card.get("ride") == null)[-1]
-	planned.call().pressed.emit()
-	await stage.frames()
-	check(stage.shell.popover != null and stage.find_text("Ride", stage.shell.popover) != null, "its popover")
-	check(stage.press("Skip"), "Skip")
-	await stage.frames()
-	equal(stage.fixture.sent[-1].keys()[0], "skip_session", "skipped")
-	check(stage.shell.popover == null, "and closed")
-	planned.call().pressed.emit()
-	await stage.frames()
-	stage.press("Move")
-	await stage.frames()
-	var days := stage.shell.popover.find_child("Days", true, false)
-	(days.get_child(2) as Button).pressed.emit()
-	await stage.frames()
-	equal(stage.fixture.sent[-1].move_session.to, Dates.add_days(stage.core.object("calendar").today, 2), "to that day")
-
-
-func test_ride_leads_to_before_the_ride() -> void:
-	var stage := await open()
-	(stage.find_text("Ride", stage.shell.screen) as BaseButton).pressed.emit()
-	await stage.frames()
-	equal(stage.shell.screen_name, "start", "the screen")
-	equal(stage.fixture.sent[0].keys()[0], "choose", "the session is chosen first")
-
-
-func test_month_navigation_asks_the_core() -> void:
-	var stage := await open()
-	var next: Button = stage.shell.find_children("*", "Button", true, false).filter(
-		func(n: Node) -> bool: return (n as Control).tooltip_text == "Next month")[0]
-	next.pressed.emit()
-	await stage.frames()
-	equal(stage.fixture.sent[-1], {"show_month": {"of": "2027-01-01"}}, "the month the core names")
-	check(stage.texts().contains("January 2027"), "the title follows")
+func test_a_narrow_window_stacks_the_page() -> void:
+	for layout in ["plan", "none", "first", "two"]:
+		var stage := await _home(layout, Vector2i(900, 700))
+		var tiles: Array = ["free", "race"].map(
+			func(kind: String) -> Control: return stage.shell.screen.find_child("Tile " + kind, true, false))
+		check(tiles[1].global_position.y > tiles[0].global_position.y, "%s: tiles under each other" % layout)
+		var content: Control = stage.shell.screen.get_child(0).get_child(0)
+		check(content.get_combined_minimum_size().x <= 900.5, "%s: no wider than the window" % layout)
+		close()
 
 
 func test_coach_panel_streams_and_offers_a_proposal() -> void:
 	var stage := await open()
 	stage.fixture.chat().delay = 0.0
-	stage.press("How was last week?")
+	stage.press("Ask your coach…")
 	await stage.frames()
 	check(stage.texts().contains("3 × 10 went as planned"), "the panel opens the last conversation")
 	stage.shell.chat.ask("I can't ride on Friday.")
@@ -117,7 +274,7 @@ func test_coach_panel_streams_and_offers_a_proposal() -> void:
 	check(stage.texts().contains("Applied."), "and says so")
 	stage.key(KEY_ESCAPE)
 	await stage.frames()
-	check(stage.texts().contains("NEXT SESSION"), "Escape gives the side column back")
+	check(stage.texts().contains("THIS WEEK"), "Escape gives the page back")
 
 
 ## The panel open, with the coach playing `script`, and a question asked.
@@ -127,7 +284,7 @@ func _asked(script: String, readiness := "ready") -> Stage:
 	coach.delay = 0.0
 	coach.script_name = script
 	coach.readiness = readiness
-	stage.press("How was last week?")
+	stage.press("Ask your coach…")
 	await stage.frames(4)
 	if readiness == "ready":
 		stage.shell.chat.ask("I can't ride on Friday.")
@@ -175,7 +332,7 @@ func test_the_panel_shows_its_end() -> void:
 	var stage := await open()
 	stage.fixture.set_setting("interface.zoom", 150)
 	stage.fixture.chat().delay = 0.0
-	stage.press("How was last week?")
+	stage.press("Ask your coach…")
 	await stage.frames()
 	stage.fixture.chat().readiness = "not_logged_in"
 	stage.shell.chat.ask("I can't ride on Friday.")
@@ -290,23 +447,6 @@ func test_missed_events_are_made_good_by_reading_again() -> void:
 	check(not stage.shell.chat.is_busy, "nothing is left waiting")
 
 
-func test_narrow_windows_keep_the_calendar_usable() -> void:
-	for case in [[Vector2i(1440, 900), 150], [Vector2i(1280, 720), 175], [Vector2i(1280, 720), 100]]:
-		var stage := await open(case[0])
-		stage.fixture.set_setting("interface.zoom", case[1])
-		await stage.frames(6)
-		var day: Control = stage.shell.find_children("*", "PanelContainer", true, false).filter(
-			func(n: Node) -> bool: return n.has_meta("date"))[0]
-		check(day.size.x >= 85, "day columns at %s %d%%: %d" % [case[0], case[1], day.size.x])
-		stage.press("How was last week?")
-		await stage.frames(4)
-		var panel: Array = stage.shell.find_children("*", "LineEdit", true, false)
-		check(panel.size() == 1 and panel[0].size.x > 250, "the coach input has room")
-		var days := stage.shell.find_children("*", "PanelContainer", true, false).filter(
-			func(n: Node) -> bool: return n.has_meta("date"))
-		check(days.is_empty() or days[0].size.x >= 85, "no squeeze with the coach open")
-
-
 func test_a_tool_that_waits_says_so_and_then_how_it_ended() -> void:
 	var stage := await _asked("waiting")
 	check(stage.texts().contains("Proposing a change · Waiting for your answer"), "as it waits")
@@ -324,3 +464,17 @@ func test_a_limit_says_when_and_a_fault_of_the_service_can_be_tried_again() -> v
 	check(stage.press("Try again"), "the core's offer")
 	await stage.frames(4)
 	check(stage.fixture.chat().commands.size() > before, "asked again")
+
+
+func test_the_mark_leads_home_from_every_page() -> void:
+	var stage := await _home()
+	for page in ["calendar", "plans", "workouts", "settings", "start"]:
+		stage.shell.go(page)
+		await stage.frames(5)
+		await _press(stage, "home")
+		equal(stage.shell.screen_name, "home", "from " + page)
+
+
+func test_the_app_opens_on_the_home_page() -> void:
+	var stage := await open(Vector2i(1280, 720))
+	equal(stage.shell.screen_name, "home", "what is shown first")

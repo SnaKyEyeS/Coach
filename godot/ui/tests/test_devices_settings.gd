@@ -57,7 +57,7 @@ func test_a_setting_the_core_adds_appears() -> void:
 	var stage := await _on("settings")
 	var settings := stage.fixture.object_of("settings").duplicate(true)
 	settings.items.append({"key": "bell.loud", "group": "bell", "section": "Bell",
-		"label": "Ring loudly", "help": "", "in_use_text": null,
+		"label": "Ring loudly", "help": "",
 		"form_kind": "toggle", "default": false, "value": false, "is_set": false,
 		"unavailable_text": "Not on this computer."})
 	stage.fixture.set_area("settings", settings)
@@ -66,18 +66,46 @@ func test_a_setting_the_core_adds_appears() -> void:
 	check(_button(stage, "bell.loud=true").disabled, "and off while it has no effect")
 
 
-func test_what_is_wrong_with_a_setting_is_said_under_it() -> void:
+func test_a_folder_is_chosen_with_a_dialog_and_never_typed() -> void:
 	var stage := await _on("settings")
-	var said := "No worlds found in this folder."
-	check(not stage.texts().contains(said), "nothing wrong, nothing said")
+	var row := _button(stage, "routes.folder choose").get_parent()
+	equal(row.find_children("*", "Button", true, false).size(), 1, "nothing to clear")
+	check(row.find_children("*", "LineEdit", true, false).is_empty(), "no field to type in")
+	equal((row as FolderField).shown.text, "None", "said quietly")
+	var long := "/home/rider/" + "a very long name of a folder/".repeat(6) + "Downloads"
 	var settings := stage.fixture.object_of("settings").duplicate(true)
-	settings.items.append({"key": "worlds.directory", "group": "worlds", "section": "Worlds",
-		"label": "Folder of the worlds", "help": "", "form_kind": "text", "default": "", "value": "/nowhere",
-		"value_text": "/nowhere", "is_set": true, "in_use_text": null, "problem_text": said,
-		"unavailable_text": null, "confirm_text": null})
+	for item: Dictionary in settings.items:
+		if item.key == "routes.folder":
+			item.value = long
+			item.value_text = long
 	stage.fixture.set_area("settings", settings)
-	await stage.frames(5)
-	check(stage.texts().contains(said), "the core's line")
+	await stage.frames(6)
+	row = _button(stage, "routes.folder choose").get_parent()
+	var shown := (row as FolderField).shown
+	check(shown.text.begins_with("/home") and shown.text.ends_with("Downloads") and "…" in shown.text,
+		"cut in the middle: " + shown.text)
+	equal(shown.tooltip_text, long, "the whole in the tooltip")
+	stage.fixture.sent.clear()
+	await _click(stage, _button(stage, "routes.folder clear"))
+	equal(_commands(stage, "set_setting"), [{"key": "routes.folder", "value": ""}], "cleared")
+	await _click(stage, _button(stage, "routes.folder choose"))
+	var dialog: FileDialog = stage.shell.screen.get("folder_dialog")
+	equal([dialog.file_mode, dialog.use_native_dialog], [FileDialog.FILE_MODE_OPEN_DIR, true], "the computer's own")
+	stage.fixture.sent.clear()
+	dialog.dir_selected.emit("/home/rider/GPX")
+	await stage.frames(3)
+	equal(_commands(stage, "set_setting"), [{"key": "routes.folder", "value": "/home/rider/GPX"}], "what was chosen")
+	dialog.hide()
+
+
+func test_a_setting_without_help_is_its_label_and_values() -> void:
+	var stage := await _on("settings")
+	var row := _button(stage, "worlds.quality=low").get_parent()
+	while not row.has_meta("setting"):
+		row = row.get_parent()
+	var words := row.get_child(0)
+	equal(words.get_children().map(func(one: Node) -> String: return (one as Label).text),
+		["Quality of the worlds"], "no line under it")
 
 
 func test_a_long_choice_is_a_list_that_sends_the_core_s_command() -> void:

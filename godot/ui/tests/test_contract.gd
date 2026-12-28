@@ -8,6 +8,7 @@ extends TestCase
 ## golden example has, or be listed below with where it comes from. The second
 ## check knows names, not whole paths.
 
+const PlannedPopup := preload("res://ui/components/planned_popup.gd")
 const GOLDEN := ["states.json", "answers.json", "commands.json", "failures.json"]
 const PHASES := ["empty", "before the ride", "in the ride", "after the ride", "after a crash",
 	"after a crash in a workout", "in a world", "connected", "changed without asking", "after a test", "paused"]
@@ -26,7 +27,7 @@ const DECLARED := {
 ## the interface's own dictionaries.
 const NOT_STATES := ["area", "compact", "integer", "number", "ok", "conversation", "failed", "live",
 	"message", "messages", "sent", "speaker", "tool", "url", "summary", "sessions", "waiting", "waiting_text",
-	"retry_text", "is_home"]
+	"retry_text", "is_home", "picker"]
 
 
 static func _crates() -> String:
@@ -105,11 +106,13 @@ func test_every_screen_is_made_over_every_golden_phase() -> void:
 				stage.shell.screen.open_ride(str(open.id))
 				await stage.frames(3)
 				stage.shell.close_popover()
+			stage.shell.go("calendar")
+			await stage.frames(3)
 			for week: Dictionary in stage.core.object("calendar").get("weeks", []):
 				for day: Dictionary in week.days:
 					for card: Dictionary in day.cards:
 						if card.get("session") != null and card.status != "done":
-							stage.shell.screen.open_planned(card, str(day.date))
+							PlannedPopup.open(stage.shell, stage.core, card, str(day.date))
 							await stage.frames(2)
 							stage.shell.close_popover()
 		check(stage.shell.screen != null, phase)

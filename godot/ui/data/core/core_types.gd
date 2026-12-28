@@ -36,6 +36,13 @@ static func calendar(core: Node) -> CalendarState:
 	return null if from.is_empty() else CalendarState.new(from)
 
 
+## The home page. It is empty, with no layout, until the launch is over.
+## Null before the core has said it.
+static func home(core: Node) -> HomeState:
+	var from: Dictionary = core.object("home")
+	return null if from.is_empty() else HomeState.new(from)
+
+
 ## The coaching log, for the rider to read and to put right: what is in it, the coach reads
 ## again in every conversation.
 ## Null before the core has said it.
@@ -94,11 +101,11 @@ static func plan(core: Node) -> PlanState:
 	return null if from.is_empty() else PlanState.new(from)
 
 
-## The week that is open.
+## The plan that is open.
 ## Null before the core has said it.
-static func plan_week(core: Node) -> PlanWeekState:
-	var from: Dictionary = core.object("plan_week")
-	return null if from.is_empty() else PlanWeekState.new(from)
+static func open_plan(core: Node) -> OpenPlanState:
+	var from: Dictionary = core.object("open_plan")
+	return null if from.is_empty() else OpenPlanState.new(from)
 
 
 ## Before the ride.
@@ -268,6 +275,13 @@ static func worlds(core: Node) -> WorldsState:
 	return null if from.is_empty() else WorldsState.new(from)
 
 
+## The draft that is open.
+## Null before the core has said it.
+static func workout_editor(core: Node) -> WorkoutEditorState:
+	var from: Dictionary = core.object("workout_editor")
+	return null if from.is_empty() else WorkoutEditorState.new(from)
+
+
 # ---- The words of the enumerations
 
 
@@ -279,6 +293,8 @@ class AboutKind:
 	const SESSION := "session"
 	## A plan.
 	const PLAN := "plan"
+	## A session of a plan.
+	const PLAN_SESSION := "plan_session"
 	## A workout of the library.
 	const WORKOUT := "workout"
 	## An imported route.
@@ -323,20 +339,32 @@ class Action:
 	const RIDE_TEST := "ride_test"
 	## Ride a workout. Which one is to be asked for: they are in the library.
 	const CHOOSE_WORKOUT := "choose_workout"
+	## Choose another world or route: the page before the ride, with its picker open.
+	const CHANGE_PLACE := "change_place"
+	## Prepare another race: the page before it, with the road picker open.
+	const NEW_RACE := "new_race"
 	## Put a session on another day. The day is to be asked for: `move_session`.
 	const MOVE := "move"
 	## Leave a session out.
 	const LEAVE_OUT := "leave_out"
-	## Take up again what was left out or put aside.
+	## Take up again what was left out.
 	const TAKE_UP_AGAIN := "take_up_again"
 	## Put a workout in the calendar. The day is to be asked for: `schedule`.
 	const SCHEDULE := "schedule"
-	## Change its text. The text is to be asked for: `edit_log_entry`.
+	## Change it. A text is to be asked for: `edit_log_entry`; a workout is opened in the editor.
 	const EDIT := "edit"
+	## Make a copy of it.
+	const DUPLICATE := "duplicate"
+	## Make a repeat of a step.
+	const GROUP := "group"
+	## Put the steps of a repeat in its place.
+	const UNGROUP := "ungroup"
 	## Delete it for good.
 	const DELETE := "delete"
-	## Put a plan aside.
-	const PUT_ASIDE := "put_aside"
+	## Put a plan's sessions on the calendar. What to choose is asked for: `preview_follow`.
+	const FOLLOW := "follow"
+	## Take them off again.
+	const STOP := "stop"
 	## Have it as a file.
 	const EXPORT := "export"
 	## Put a notice away.
@@ -437,9 +465,9 @@ class Action:
 	const ADD := "add"
 	## Let chance decide anew.
 	const SHUFFLE := "shuffle"
-	## End the ride and keep it.
+	## Keep it: a ride that ends, a workout that was made.
 	const SAVE := "save"
-	## End the ride and delete it.
+	## Leave it behind: a ride that ends, a draft.
 	const DISCARD := "discard"
 
 
@@ -501,6 +529,14 @@ class CarryOnFrom:
 	const SAME_SECOND := "same_second"
 	## At the beginning of the step it was in.
 	const STEP_START := "step_start"
+
+
+## Whether the chosen is a step or a repeat.
+class ChosenKind:
+	## A step.
+	const STEP := "step"
+	## A repeat.
+	const REPEAT := "repeat"
 
 
 ## Where a ride is with a climb.
@@ -603,6 +639,18 @@ class DistanceMark:
 	const FINISH := "finish"
 
 
+## Which edge of a block is taken hold of.
+class Edge:
+	## The right one: how long the step is.
+	const LENGTH := "length"
+	## The top one: the target, both ends of a range together.
+	const TARGET := "target"
+	## The left corner of a ramp: where it starts.
+	const FROM := "from"
+	## The right corner of a ramp: where it ends.
+	const TO := "to"
+
+
 ## Whether a ride has its FIT file.
 class FitFile:
 	## It is there.
@@ -621,8 +669,10 @@ class FormKind:
 	const NUMBER := "number"
 	## One of `options`.
 	const CHOICE := "choice"
-	## A line of text, such as a path.
+	## A line of text, such as an address.
 	const TEXT := "text"
+	## A folder: its whole path, or empty. It is chosen with a dialog, not typed.
+	const FOLDER := "folder"
 
 
 class FtpProtocol:
@@ -658,6 +708,16 @@ class HeldWord:
 	const SLOPE := "slope"
 	## A fixed brake.
 	const LEVEL := "level"
+
+
+## Which of its parts leads the home page.
+class HomeLayout:
+	## Nothing ridden and nothing planned, and there are steps to get going.
+	const FIRST_START := "first_start"
+	## A plan or a session says what today holds.
+	const TODAY := "today"
+	## The ways into a ride.
+	const RIDE := "ride"
 
 
 ## What kind of ride it is, in a word.
@@ -714,6 +774,24 @@ class PauseWord:
 	const POWER_LOST := "power_lost"
 	## The computer slept.
 	const SLEPT := "slept"
+
+
+## A day of a plan's week, Monday first.
+class PlanDay:
+	## The first.
+	const MONDAY := "monday"
+	## The second.
+	const TUESDAY := "tuesday"
+	## The third.
+	const WEDNESDAY := "wednesday"
+	## The fourth.
+	const THURSDAY := "thursday"
+	## The fifth.
+	const FRIDAY := "friday"
+	## The sixth.
+	const SATURDAY := "saturday"
+	## The last.
+	const SUNDAY := "sunday"
 
 
 ## How a ride met its session. The first that fits, in this order.
@@ -819,6 +897,16 @@ class PublicationWord:
 	const REFUSED := "refused"
 
 
+## Which of the three a quick start is, and which kind of ride was ridden last.
+class QuickKind:
+	## A ride without targets.
+	const FREE := "free"
+	## A race.
+	const RACE := "race"
+	## A workout with targets.
+	const WORKOUT := "workout"
+
+
 ## What can happen to a rider.
 class RaceNewsKind:
 	## He tries to get away.
@@ -908,6 +996,14 @@ class RideResult:
 	const NOT_KEPT := "not_kept"
 
 
+## What a row of the list is.
+class RowKind:
+	## A step.
+	const STEP := "step"
+	## The head of a repeat.
+	const REPEAT := "repeat"
+
+
 ## Where a search for devices stands, in a word.
 class SearchState:
 	## None is going on.
@@ -980,6 +1076,16 @@ class Steepness:
 	const STEEP := "steep"
 
 
+## What a `FirstStep` is about.
+class StepKind:
+	## Connecting a trainer: the Devices page.
+	const TRAINER := "trainer"
+	## Weight and FTP: the Rider page.
+	const RIDER := "rider"
+	## Finding the FTP with a test.
+	const FTP_TEST := "ftp_test"
+
+
 ## How a bot rides.
 class Style:
 	## Evenly, taking its turn in the wind.
@@ -992,6 +1098,13 @@ class Style:
 	const ATTACKER := "attacker"
 	## Stays behind others.
 	const WHEEL_SUCKER := "wheel_sucker"
+
+
+class TargetKind:
+	const STEADY := "steady"
+	const RANGE := "range"
+	const RAMP := "ramp"
+	const FREE_RIDE := "free_ride"
 
 
 ## What became of the trainer.
@@ -1028,8 +1141,6 @@ class WorkoutGroup:
 
 ## What says where the worlds are.
 class WorldsFrom:
-	## The rider has chosen the folder in the settings.
-	const SETTINGS := "settings"
 	## Whoever started the app has named it.
 	const LAUNCH := "launch"
 	## It is the app's own, installed with it.
@@ -1243,6 +1354,41 @@ class Block:
 			return raw["has_height"]
 
 
+## A repeat over the shape.
+class Bracket:
+	extends Read
+
+	## Which.
+	var id: int:
+		get:
+			return int(raw["id"])
+
+	## Left end, as a share of the axis.
+	var left: float:
+		get:
+			return raw["left"]
+
+	## Right end.
+	var right: float:
+		get:
+			return raw["right"]
+
+	## How many repeats hold it: 0 for the outermost.
+	var depth: int:
+		get:
+			return int(raw["depth"])
+
+	## "3 ×"
+	var text: String:
+		get:
+			return raw["text"]
+
+	## It is the chosen one.
+	var is_chosen: bool:
+		get:
+			return raw["is_chosen"]
+
+
 ## A session, a ride, or both in one, as the calendar shows it.
 class CalendarCard:
 	extends Read
@@ -1419,17 +1565,6 @@ class CalendarState:
 			var value: Variant = raw["next"]
 			return NextSession.new(value) if value is Dictionary else null
 
-	## Whether something planned for today has been done.
-	var is_today_done: bool:
-		get:
-			return raw["is_today_done"]
-
-	## What the coach says; none if he has written nothing lately. May be null.
-	var coach_line: CoachLine:
-		get:
-			var value: Variant = raw["coach_line"]
-			return CoachLine.new(value) if value is Dictionary else null
-
 
 ## The numbers of a card; each only if it is known.
 class CardNumbers:
@@ -1589,6 +1724,51 @@ class ChoiceItem:
 	var label: String:
 		get:
 			return raw["label"]
+
+
+## The chosen step or repeat.
+class Chosen:
+	extends Read
+
+	## Which.
+	var id: int:
+		get:
+			return int(raw["id"])
+
+	## What it is. A word of `ChosenKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## "Step 2", "Repeat".
+	var title_text: String:
+		get:
+			return raw["title_text"]
+
+	## "in all 3 repeats", "steps 2 and 3, ridden in turn". A text, or null.
+	var about_text: Variant:
+		get:
+			return raw["about_text"]
+
+	## The fields of a step. May be null.
+	var step: StepFields:
+		get:
+			var value: Variant = raw["step"]
+			return StepFields.new(value) if value is Dictionary else null
+
+	## The fields of a repeat. May be null.
+	var repeat: RepeatFields:
+		get:
+			var value: Variant = raw["repeat"]
+			return RepeatFields.new(value) if value is Dictionary else null
+
+	## What can be done with it.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
 
 
 ## Where the ride goes, by name: for the buttons that open the picker.
@@ -1869,6 +2049,32 @@ class CoachNotes:
 	var older_text: Variant:
 		get:
 			return raw["older_text"]
+
+
+## What the coach says on the home page.
+class CoachSlot:
+	extends Read
+
+	## His latest word; none if he has written nothing lately. May be null.
+	var line: CoachLine:
+		get:
+			var value: Variant = raw["line"]
+			return CoachLine.new(value) if value is Dictionary else null
+
+	## What stands in its place at a first start. A text, or null.
+	var about_text: Variant:
+		get:
+			return raw["about_text"]
+
+	## How many changes of his wait for an answer.
+	var proposals: int:
+		get:
+			return int(raw["proposals"])
+
+	## That in words: "1 proposed change". A text, or null.
+	var proposals_text: Variant:
+		get:
+			return raw["proposals_text"]
 
 
 ## A course in the library. The points stay in its file and are read when it is ridden (see
@@ -2356,6 +2562,141 @@ class DifferenceChoice:
 			return raw["label"]
 
 
+## An edge of the shape that is held.
+class DragView:
+	extends Read
+
+	## Which.
+	var id: int:
+		get:
+			return int(raw["id"])
+
+	## Which edge. A word of `Edge`.
+	var edge: String:
+		get:
+			return raw["edge"]
+
+	## What it stands for now, to be shown at the pointer.
+	var text: String:
+		get:
+			return raw["text"]
+
+
+## The editor's page.
+class EditorView:
+	extends Read
+
+	## The name, as typed.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## What it is for.
+	var description: String:
+		get:
+			return raw["description"]
+
+	## Words to find it by.
+	var tags: Array:
+		get:
+			return raw["tags"]
+
+	## How long it takes.
+	var duration: Span:
+		get:
+			return Span.new(raw["duration"])
+
+	## Its length and its load in a line: "1 h 05 · estimated load 64".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
+	## What it is about in a sentence; empty if nothing is to be told.
+	var sentence_text: String:
+		get:
+			return raw["sentence_text"]
+
+	## What is wrong with the name, the description or the tags. A text, or null.
+	var head_problem_text: Variant:
+		get:
+			return raw["head_problem_text"]
+
+	## The name is what is wrong.
+	var is_name_wrong: bool:
+		get:
+			return raw["is_name_wrong"]
+
+	## What is wrong with the steps as a whole: none, too many, too long. A text, or null.
+	var list_problem_text: Variant:
+		get:
+			return raw["list_problem_text"]
+
+	## Said in the list's place while it is empty. A text, or null.
+	var empty_text: Variant:
+		get:
+			return raw["empty_text"]
+
+	## All that keeps it from being saved is what has not been entered yet: nothing is wrong, and
+	## `save.refused_text` says what it needs.
+	var is_incomplete: bool:
+		get:
+			return raw["is_incomplete"]
+
+	## What it was opened on was changed or deleted meanwhile; `save` then keeps a copy. A text, or
+	## null.
+	var overtaken_text: Variant:
+		get:
+			return raw["overtaken_text"]
+
+	## The shape, with its axis.
+	var shape: Shape:
+		get:
+			return Shape.new(raw["shape"])
+
+	## The steps and repeats, in the order of the list.
+	var rows: Array[Row]:
+		get:
+			var all: Array[Row] = []
+			for one: Dictionary in raw["rows"]:
+				all.append(Row.new(one))
+			return all
+
+	## The fields of the chosen one. May be null.
+	var chosen: Chosen:
+		get:
+			var value: Variant = raw["chosen"]
+			return Chosen.new(value) if value is Dictionary else null
+
+	## What can be put in.
+	var adds: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["adds"]:
+				all.append(Offer.new(one))
+			return all
+
+	## The edge that is held. May be null.
+	var drag: DragView:
+		get:
+			var value: Variant = raw["drag"]
+			return DragView.new(value) if value is Dictionary else null
+
+	## It differs from what was opened.
+	var is_changed: bool:
+		get:
+			return raw["is_changed"]
+
+	## Keeping it.
+	var save: Offer:
+		get:
+			return Offer.new(raw["save"])
+
+	## Leaving without keeping it, which asks if something would be lost.
+	var cancel: Offer:
+		get:
+			return Offer.new(raw["cancel"])
+
+
 ## One effort of a ride.
 class Effort:
 	extends Read
@@ -2618,6 +2959,52 @@ class FigureLine:
 			return raw["text"]
 
 
+## One thing to do to get going.
+class FirstStep:
+	extends Read
+
+	## What it is about. A word of `StepKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## Its name: "Connect a trainer".
+	var title: String:
+		get:
+			return raw["title"]
+
+	## Where it stands: "None connected yet".
+	var state_text: String:
+		get:
+			return raw["state_text"]
+
+	## What it is for, in a sentence.
+	var about_text: String:
+		get:
+			return raw["about_text"]
+
+	## Whether it is done.
+	var is_done: bool:
+		get:
+			return raw["is_done"]
+
+	## It on its button: "Devices".
+	var label: String:
+		get:
+			return raw["label"]
+
+	## The command of its button; none if the button leads to a page. May be null.
+	var offer: Offer:
+		get:
+			var value: Variant = raw["offer"]
+			return Offer.new(value) if value is Dictionary else null
+
+	## Whether it is the one to do next.
+	var is_advised: bool:
+		get:
+			return raw["is_advised"]
+
+
 ## A day.
 class FitnessDay:
 	extends Read
@@ -2810,6 +3197,21 @@ class FoundRoutesState:
 		get:
 			var value: Variant = raw["put_away"]
 			return Offer.new(value) if value is Dictionary else null
+
+
+## The FTP, with the way to a test.
+class FtpLine:
+	extends Read
+
+	## "FTP 190 W, set 7 Dec", or that it is not set.
+	var text: String:
+		get:
+			return raw["text"]
+
+	## Chooses a test.
+	var offer: Offer:
+		get:
+			return Offer.new(raw["offer"])
 
 
 ## What a finished test says.
@@ -3008,24 +3410,54 @@ class GearingState:
 			return raw["applies_text"]
 
 
-## What a plan works towards.
-class GoalEvent:
+## The goal of a followed plan.
+class GoalLine:
 	extends Read
 
-	## Its name.
+	## Which plan.
+	var plan: String:
+		get:
+			return raw["plan"]
+
+	## The name of the goal.
 	var name: String:
 		get:
 			return raw["name"]
 
-	## The day. A day, "2026-12-25".
-	var date: String:
+	## The name of its plan, if that is not the goal's name. A text, or null.
+	var plan_text: Variant:
 		get:
-			return raw["date"]
+			return raw["plan_text"]
 
-	## Distance, climbing, what is hoped for.
-	var notes: String:
+	## Its day. A day, "2026-12-25".
+	var goal_date: String:
 		get:
-			return raw["notes"]
+			return raw["goal_date"]
+
+	## That in words: "Sat 3 Apr 2027".
+	var goal_date_text: String:
+		get:
+			return raw["goal_date_text"]
+
+	## Days until then.
+	var days_to_goal: int:
+		get:
+			return int(raw["days_to_goal"])
+
+	## That in words: "today", "tomorrow", "in 101 days".
+	var days_to_goal_text: String:
+		get:
+			return raw["days_to_goal_text"]
+
+	## "Week 3 of 17", while the plan runs. A text, or null.
+	var week_text: Variant:
+		get:
+			return raw["week_text"]
+
+	## Opens the plan.
+	var open: Offer:
+		get:
+			return Offer.new(raw["open"])
 
 
 ## Heart-rate zones.
@@ -3086,6 +3518,204 @@ class HistoryLine:
 			return all
 
 
+## A session of today.
+class HomeSession:
+	extends Read
+
+	## Which.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## Its name.
+	var title: String:
+		get:
+			return raw["title"]
+
+	## Its length and load: "1 h 10 · estimated load 72".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
+	## What to say about it, in a line; none if there is nothing, or it was ridden. A text, or null.
+	var about_text: Variant:
+		get:
+			return raw["about_text"]
+
+	## The name of its plan, if it has one. A text, or null.
+	var plan_name: Variant:
+		get:
+			return raw["plan_name"]
+
+	## The small picture of it.
+	var blocks: Array[Block]:
+		get:
+			var all: Array[Block] = []
+			for one: Dictionary in raw["blocks"]:
+				all.append(Block.new(one))
+			return all
+
+	## Whether it is still to ride, or was. A word of `CardStatus`.
+	var status: String:
+		get:
+			return raw["status"]
+
+	## That in words: "Planned", "Done".
+	var status_text: String:
+		get:
+			return raw["status_text"]
+
+	## Rides it, or opens its ride; none for one marked done without a ride. May be null.
+	var offer: Offer:
+		get:
+			var value: Variant = raw["offer"]
+			return Offer.new(value) if value is Dictionary else null
+
+
+## The home page. It is empty, with no layout, until the launch is over.
+class HomeState:
+	extends Read
+
+	## Which of its parts leads; none while it is not known. A word of `HomeLayout`, or null.
+	var layout: Variant:
+		get:
+			return raw["layout"]
+
+	## Its heading: "Friday 25 December", "Ride" or "Welcome to Coach".
+	var heading_text: String:
+		get:
+			return raw["heading_text"]
+
+	## The line beside or under it. A text, or null.
+	var line_text: Variant:
+		get:
+			return raw["line_text"]
+
+	## What today holds, in the layout `today`. May be null.
+	var today: HomeToday:
+		get:
+			var value: Variant = raw["today"]
+			return HomeToday.new(value) if value is Dictionary else null
+
+	## What is planned for tomorrow, only if nothing is planned today.
+	var tomorrow: Array[HomeTomorrow]:
+		get:
+			var all: Array[HomeTomorrow] = []
+			for one: Dictionary in raw["tomorrow"]:
+				all.append(HomeTomorrow.new(one))
+			return all
+
+	## That no plan is followed, or that the followed one is finished, in the layout `ride`. A text,
+	## or null.
+	var no_plan_text: Variant:
+		get:
+			return raw["no_plan_text"]
+
+	## A free ride, a race and a workout, always in this order.
+	var quick_starts: Array[QuickStart]:
+		get:
+			var all: Array[QuickStart] = []
+			for one: Dictionary in raw["quick_starts"]:
+				all.append(QuickStart.new(one))
+			return all
+
+	## The FTP with the way to a test, in the layout `ride`. May be null.
+	var ftp: FtpLine:
+		get:
+			var value: Variant = raw["ftp"]
+			return FtpLine.new(value) if value is Dictionary else null
+
+	## The goals of the followed plans, the nearest first.
+	var goals: Array[GoalLine]:
+		get:
+			var all: Array[GoalLine] = []
+			for one: Dictionary in raw["goals"]:
+				all.append(GoalLine.new(one))
+			return all
+
+	## What stands over them: "Goal", or "Goals".
+	var goals_title_text: String:
+		get:
+			return raw["goals_title_text"]
+
+	## The latest ride there is. May be null.
+	var last_ride: LastRide:
+		get:
+			var value: Variant = raw["last_ride"]
+			return LastRide.new(value) if value is Dictionary else null
+
+	## The week of today. May be null.
+	var week: WeekStrip:
+		get:
+			var value: Variant = raw["week"]
+			return WeekStrip.new(value) if value is Dictionary else null
+
+	## What the coach says.
+	var coach: CoachSlot:
+		get:
+			return CoachSlot.new(raw["coach"])
+
+	## The steps to get going, at a first start only.
+	var steps: Array[FirstStep]:
+		get:
+			var all: Array[FirstStep] = []
+			for one: Dictionary in raw["steps"]:
+				all.append(FirstStep.new(one))
+			return all
+
+
+## What today holds.
+class HomeToday:
+	extends Read
+
+	## The sessions of today, those still to ride first. Skipped ones are not among them.
+	var sessions: Array[HomeSession]:
+		get:
+			var all: Array[HomeSession] = []
+			for one: Dictionary in raw["sessions"]:
+				all.append(HomeSession.new(one))
+			return all
+
+	## How much that is, with more than one: "2 sessions · 2 h 10". A text, or null.
+	var sessions_text: Variant:
+		get:
+			return raw["sessions_text"]
+
+	## What stands in place of a session when there is none: "Nothing planned today". A text, or
+	## null.
+	var head_text: Variant:
+		get:
+			return raw["head_text"]
+
+	## More of it: "A rest day in your plan." A text, or null.
+	var empty_text: Variant:
+		get:
+			return raw["empty_text"]
+
+
+## A session of tomorrow.
+class HomeTomorrow:
+	extends Read
+
+	## Its name.
+	var title: String:
+		get:
+			return raw["title"]
+
+	## Its length and load.
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
+	## The small picture of it.
+	var blocks: Array[Block]:
+		get:
+			var all: Array[Block] = []
+			for one: Dictionary in raw["blocks"]:
+				all.append(Block.new(one))
+			return all
+
+
 ## Something along a road that has a name.
 class Landmark:
 	extends Read
@@ -3119,6 +3749,54 @@ class Landmark:
 	var y: float:
 		get:
 			return raw["y"]
+
+
+## The latest ride.
+class LastRide:
+	extends Read
+
+	## Which.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## Its name.
+	var title: String:
+		get:
+			return raw["title"]
+
+	## Its day. A day, "2026-12-25".
+	var date: String:
+		get:
+			return raw["date"]
+
+	## That in words: "Wed 23 Dec".
+	var date_text: String:
+		get:
+			return raw["date_text"]
+
+	## Its figures.
+	var numbers: CardNumbers:
+		get:
+			return CardNumbers.new(raw["numbers"])
+
+	## Its load as it is shown: "Load 57". A text, or null.
+	var load_label: Variant:
+		get:
+			return raw["load_label"]
+
+	## The small picture of it.
+	var blocks: Array[Block]:
+		get:
+			var all: Array[Block] = []
+			for one: Dictionary in raw["blocks"]:
+				all.append(Block.new(one))
+			return all
+
+	## Looks at it.
+	var open: Offer:
+		get:
+			return Offer.new(raw["open"])
 
 
 ## What was found when the app started.
@@ -4590,6 +5268,21 @@ class MappedRoute:
 			return raw["problem_text"]
 
 
+## Something to point at on the axis.
+class Mark:
+	extends Read
+
+	## Where, as a share of the axis.
+	var place: float:
+		get:
+			return raw["place"]
+
+	## "a step of 0 s"
+	var text: String:
+		get:
+			return raw["text"]
+
+
 ## Whether planned sessions go to an account that was just connected.
 class MirrorQuestion:
 	extends Read
@@ -4621,6 +5314,36 @@ class MirrorQuestion:
 			for one: Dictionary in raw["offers"]:
 				all.append(Offer.new(one))
 			return all
+
+
+## A day to move a session to.
+class MoveDay:
+	extends Read
+
+	## Which. A word of `PlanDay`.
+	var weekday: String:
+		get:
+			return raw["weekday"]
+
+	## "Tuesday".
+	var label: String:
+		get:
+			return raw["label"]
+
+
+## A week to move a session to.
+class MoveWeek:
+	extends Read
+
+	## Which, from 1.
+	var week: int:
+		get:
+			return int(raw["week"])
+
+	## "Week 3", with its Monday if it has one: "Week 3 · 21 Dec".
+	var label: String:
+		get:
+			return raw["label"]
 
 
 ## A rider to be named over where he is drawn.
@@ -4856,6 +5579,42 @@ class NoticesState:
 			return int(raw["counted"])
 
 
+## A number that is typed or stepped. The limits are those of the buttons; what is typed beyond
+## them is said to be wrong where it is.
+class Number:
+	extends Read
+
+	## It.
+	var value: float:
+		get:
+			return raw["value"]
+
+	## As it is shown.
+	var value_text: String:
+		get:
+			return raw["value_text"]
+
+	## The least of the buttons.
+	var min: float:
+		get:
+			return raw["min"]
+
+	## The most of the buttons.
+	var max: float:
+		get:
+			return raw["max"]
+
+	## A press of a button changes it by so much.
+	var by: float:
+		get:
+			return raw["by"]
+
+	## "min", "s", "%", "W", "rpm"; empty for a count.
+	var unit: String:
+		get:
+			return raw["unit"]
+
+
 ## One thing that can be done.
 class Offer:
 	extends Read
@@ -4905,54 +5664,134 @@ class Offer:
 			return raw["is_chosen"]
 
 
-## A week of the plan with its days.
-class OpenWeek:
+## The plan that is open.
+class OpenPlanState:
 	extends Read
 
-	## Its Monday. A day, "2026-12-25".
-	var monday_date: String:
+	## It; none if none is. May be null.
+	var plan: OpenedPlan:
 		get:
-			return raw["monday_date"]
+			var value: Variant = raw["plan"]
+			return OpenedPlan.new(value) if value is Dictionary else null
 
-	## Which one: "This week", or its days: "15 Mar to 21 Mar".
-	var title_text: String:
-		get:
-			return raw["title_text"]
 
-	## Where in the plan: "Week 15 of 17".
-	var place_text: String:
-		get:
-			return raw["place_text"]
+## A plan as a whole, with one of its weeks in full.
+class OpenedPlan:
+	extends Read
 
-	## The phase it is of; none between two. A text, or null.
-	var phase_name: Variant:
+	## Which.
+	var id: String:
 		get:
-			return raw["phase_name"]
+			return raw["id"]
 
-	## What that is for. A text, or null.
-	var phase_notes: Variant:
+	## Its name.
+	var name: String:
 		get:
-			return raw["phase_notes"]
+			return raw["name"]
 
-	## The week, its phase and what that is for, in a line: "This week · Restart: Back to riding
-	## four times a week."; of another one with its place: "1 Feb to 7 Feb · Week 9 of 17 · Build:
-	## ..."
-	var head_text: String:
+	## What stands under its name: where it stands and its goal, "Following · week 3 of 17 · Gran
+	## Fondo · Sat 3 Apr 2027 · in 101 days"; one that is not followed says its length too: "Not
+	## followed · 8 weeks · 5 to 8 h a week · no goal date".
+	var facts_text: String:
 		get:
-			return raw["head_text"]
+			return raw["facts_text"]
 
-	## Its days with their sessions and rides, as in the calendar.
-	var days: Array[Day]:
+	## It is on the calendar.
+	var is_followed: bool:
 		get:
-			var all: Array[Day] = []
-			for one: Dictionary in raw["days"]:
-				all.append(Day.new(one))
+			return raw["is_followed"]
+
+	## As in the list: see `PlanRow`.
+	var state_text: String:
+		get:
+			return raw["state_text"]
+
+	## How far along it is, while it runs. May be null.
+	var progress: PlanProgress:
+		get:
+			var value: Variant = raw["progress"]
+			return PlanProgress.new(value) if value is Dictionary else null
+
+	## "17 weeks".
+	var weeks_text: String:
+		get:
+			return raw["weeks_text"]
+
+	## "2 h 30 to 10 h a week". A text, or null.
+	var hours_text: Variant:
+		get:
+			return raw["hours_text"]
+
+	## Its rules and notes.
+	var notes: String:
+		get:
+			return raw["notes"]
+
+	## The first line of those, where there is no room for all.
+	var notes_start_text: String:
+		get:
+			return raw["notes_start_text"]
+
+	## What can be done with it. Stopping and deleting say what they ask first.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
 			return all
 
-	## What it adds up to.
-	var totals: WeekTotals:
+	## What to call its file when it is exported.
+	var file_name: String:
 		get:
-			return WeekTotals.new(raw["totals"])
+			return raw["file_name"]
+
+	## Its phases.
+	var phases: Array[PhaseSpan]:
+		get:
+			var all: Array[PhaseSpan] = []
+			for one: Dictionary in raw["phases"]:
+				all.append(PhaseSpan.new(one))
+			return all
+
+	## Its weeks, from week 1.
+	var weeks: Array[PlanWeek]:
+		get:
+			var all: Array[PlanWeek] = []
+			for one: Dictionary in raw["weeks"]:
+				all.append(PlanWeek.new(one))
+			return all
+
+	## The highest load of a week, planned or done: where its bars reach the top.
+	var highest_load: float:
+		get:
+			return raw["highest_load"]
+
+	## Which of the weeks is now, from 0; none unless the plan runs. An int, or null.
+	var current_week: Variant:
+		get:
+			var value: Variant = raw["current_week"]
+			return null if value == null else int(value)
+
+	## The weeks a session can be moved to.
+	var move_weeks: Array[MoveWeek]:
+		get:
+			var all: Array[MoveWeek] = []
+			for one: Dictionary in raw["move_weeks"]:
+				all.append(MoveWeek.new(one))
+			return all
+
+	## The days a session can be moved to.
+	var move_days: Array[MoveDay]:
+		get:
+			var all: Array[MoveDay] = []
+			for one: Dictionary in raw["move_days"]:
+				all.append(MoveDay.new(one))
+			return all
+
+	## The week that is shown.
+	var week: ShownWeek:
+		get:
+			return ShownWeek.new(raw["week"])
 
 
 ## A test that was ridden.
@@ -5044,40 +5883,10 @@ class PastTest:
 			return all
 
 
-## A stretch of a plan with a purpose of its own.
-class Phase:
-	extends Read
-
-	## Its name.
-	var name: String:
-		get:
-			return raw["name"]
-
-	## First day. A day, "2026-12-25". Old: read `PhaseSpan.start_date`.
-	var start: String:
-		get:
-			return raw["start"]
-
-	## Last day. A day, "2026-12-25". Old: read `PhaseSpan.end_date`.
-	var end: String:
-		get:
-			return raw["end"]
-
-	## What it is for.
-	var notes: String:
-		get:
-			return raw["notes"]
-
-
 ## A phase of a plan.
 class PhaseSpan:
 	extends Read
 
-	## The phase.
-	var phase: Phase:
-		get:
-			return Phase.new(raw["phase"])
-
 	## Its name.
 	var name: String:
 		get:
@@ -5088,74 +5897,21 @@ class PhaseSpan:
 		get:
 			return raw["notes"]
 
-	## Its first day. A day, "2026-12-25".
-	var start_date: String:
-		get:
-			return raw["start_date"]
-
-	## Its last day. A day, "2026-12-25".
-	var end_date: String:
-		get:
-			return raw["end_date"]
-
-	## Both in words: "21 Dec to 3 Jan".
-	var dates_text: String:
-		get:
-			return raw["dates_text"]
-
-	## The first of its weeks, from 0.
+	## Its first week, from 1.
 	var first_week: int:
 		get:
 			return int(raw["first_week"])
 
-	## The last of its weeks. A week belongs to the phase of its Monday.
+	## Its last.
 	var last_week: int:
 		get:
 			return int(raw["last_week"])
 
-
-## A plan in a list.
-class PlanCard:
-	extends Read
-
-	## Which.
-	var id: String:
+	## Its time in words: its days if it has dates, "7 Dec to 31 Jan", else its weeks, "Weeks 1 to
+	## 8".
+	var span_text: String:
 		get:
-			return raw["id"]
-
-	## Its name.
-	var name: String:
-		get:
-			return raw["name"]
-
-	## What it works towards. May be null.
-	var goal: GoalEvent:
-		get:
-			var value: Variant = raw["goal"]
-			return GoalEvent.new(value) if value is Dictionary else null
-
-	## The day of the goal in words, and how far off it is. None without a goal. A text, or null.
-	var goal_text: Variant:
-		get:
-			return raw["goal_text"]
-
-	## No longer followed.
-	var is_archived: bool:
-		get:
-			return raw["is_archived"]
-
-	## What to call its file when it is exported: "RVV 2027.json".
-	var file_name: String:
-		get:
-			return raw["file_name"]
-
-	## What can be done with it.
-	var offers: Array[Offer]:
-		get:
-			var all: Array[Offer] = []
-			for one: Dictionary in raw["offers"]:
-				all.append(Offer.new(one))
-			return all
+			return raw["span_text"]
 
 
 ## A plan by its name.
@@ -5173,8 +5929,33 @@ class PlanName:
 			return raw["name"]
 
 
-## A plan as a whole.
-class PlanOverview:
+## How far along a followed plan is.
+class PlanProgress:
+	extends Read
+
+	## The week of the plan it is in, from 1.
+	var week: int:
+		get:
+			return int(raw["week"])
+
+	## The weeks it has.
+	var of_weeks: int:
+		get:
+			return int(raw["of_weeks"])
+
+	## The share of its weeks that have begun, 0 to 1.
+	var share: float:
+		get:
+			return raw["share"]
+
+	## That in words: "Week 3 of 17".
+	var text: String:
+		get:
+			return raw["text"]
+
+
+## A plan in the list.
+class PlanRow:
 	extends Read
 
 	## Which.
@@ -5187,146 +5968,288 @@ class PlanOverview:
 		get:
 			return raw["name"]
 
-	## What it works towards. May be null.
-	var goal: GoalEvent:
-		get:
-			var value: Variant = raw["goal"]
-			return GoalEvent.new(value) if value is Dictionary else null
-
-	## Days until the goal; negative once it is over. An int, or null.
-	var days_to_goal: Variant:
-		get:
-			var value: Variant = raw["days_to_goal"]
-			return null if value == null else int(value)
-
-	## The event's day in words, and how far off it is: "Sat 3 Apr 2027 · in 101 days". A text, or
-	## null.
+	## What it works towards: "Gran Fondo · Sat 3 Apr 2027 · in 101 days". None without a goal. A
+	## text, or null.
 	var goal_text: Variant:
 		get:
 			return raw["goal_text"]
 
-	## The day of the goal and which week it is, in a line: "Sat 3 Apr 2027 · in 101 days · Week 3
-	## of 17". Empty without either.
-	var facts_text: String:
+	## How many weeks it has.
+	var weeks: int:
 		get:
-			return raw["facts_text"]
+			return int(raw["weeks"])
 
-	## Its rules and notes.
+	## That in words: "17 weeks".
+	var weeks_text: String:
+		get:
+			return raw["weeks_text"]
+
+	## The time of its weeks, from the least to the most: "2 h 30 to 10 h a week". None if no
+	## session says how long it is. A text, or null.
+	var hours_text: Variant:
+		get:
+			return raw["hours_text"]
+
+	## A bar for each week: its planned load as a share of the highest, 0 to 1.
+	var shape: Array:
+		get:
+			return raw["shape"]
+
+	## It is on the calendar.
+	var is_followed: bool:
+		get:
+			return raw["is_followed"]
+
+	## Where it stands: "Not followed", "Following · week 3 of 17", "Begins Mon 4 Jan", "Finished"
+	## or "Stopped after week 5".
+	var state_text: String:
+		get:
+			return raw["state_text"]
+
+	## How far along it is, while it runs. May be null.
+	var progress: PlanProgress:
+		get:
+			var value: Variant = raw["progress"]
+			return PlanProgress.new(value) if value is Dictionary else null
+
+	## What to call its file when it is exported: "RVV 2027.json".
+	var file_name: String:
+		get:
+			return raw["file_name"]
+
+	## What can be done with it.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+
+## A session of the plan.
+class PlanSessionItem:
+	extends Read
+
+	## Which.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## Its week, from 1.
+	var week: int:
+		get:
+			return int(raw["week"])
+
+	## Its day. A word of `PlanDay`.
+	var weekday: String:
+		get:
+			return raw["weekday"]
+
+	## Its name.
+	var title: String:
+		get:
+			return raw["title"]
+
+	## Notes on it.
 	var notes: String:
 		get:
 			return raw["notes"]
 
-	## The first line of those, where there is no room for all.
-	var notes_start_text: String:
+	## Its length. May be null.
+	var duration: Span:
 		get:
-			return raw["notes_start_text"]
+			var value: Variant = raw["duration"]
+			return Span.new(value) if value is Dictionary else null
 
-	## Its phases with their weeks.
-	var phases: Array[PhaseSpan]:
+	## Its expected load. A float, or null.
+	var load: Variant:
 		get:
-			var all: Array[PhaseSpan] = []
-			for one: Dictionary in raw["phases"]:
-				all.append(PhaseSpan.new(one))
+			return raw["load"]
+
+	## That in words. A text, or null.
+	var load_text: Variant:
+		get:
+			return raw["load_text"]
+
+	## What it is ridden by, as it is shown elsewhere. May be null.
+	var workout: WorkoutPreview:
+		get:
+			var value: Variant = raw["workout"]
+			return WorkoutPreview.new(value) if value is Dictionary else null
+
+	## Its length and load in a line: "1 h 10 · estimated load 72".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
+	## Its load as a card names it: "Est. load 72". A text, or null.
+	var load_label: Variant:
+		get:
+			return raw["load_label"]
+
+	## The entry of the calendar that stands for it, with what can be done with that. May be null.
+	var card: CalendarCard:
+		get:
+			var value: Variant = raw["card"]
+			return CalendarCard.new(value) if value is Dictionary else null
+
+	## The day that entry stands on; None without one. A day, "2026-12-25", or null.
+	var calendar_date: Variant:
+		get:
+			return raw["calendar_date"]
+
+	## Why it has no entry, or where else it is: "Not on the calendar", "In the calendar on Thu 24
+	## Dec". None if it is where the plan says, or the plan is not followed. A text, or null.
+	var calendar_text: Variant:
+		get:
+			return raw["calendar_text"]
+
+	## What can be done with it in the plan.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
 			return all
-
-	## Its weeks.
-	var weeks: Array[PlanWeek]:
-		get:
-			var all: Array[PlanWeek] = []
-			for one: Dictionary in raw["weeks"]:
-				all.append(PlanWeek.new(one))
-			return all
-
-	## The highest load of a week, planned or done: where its bars reach the top.
-	var highest_load: float:
-		get:
-			return raw["highest_load"]
-
-	## Which of the weeks is now, from 0; none before and after the plan. An int, or null.
-	var current_week: Variant:
-		get:
-			var value: Variant = raw["current_week"]
-			return null if value == null else int(value)
-
-	## That in words: "Week 3 of 17". A text, or null.
-	var week_text: Variant:
-		get:
-			return raw["week_text"]
-
-	## The same. A text, or null.
-	var current_week_text: Variant:
-		get:
-			return raw["current_week_text"]
 
 
 ## The plans.
 class PlanState:
 	extends Read
 
-	## Every plan, in the order they were made.
-	var plans: Array[PlanCard]:
+	## Every plan, the followed ones first, else in the order they were made.
+	var plans: Array[PlanRow]:
 		get:
-			var all: Array[PlanCard] = []
+			var all: Array[PlanRow] = []
 			for one: Dictionary in raw["plans"]:
-				all.append(PlanCard.new(one))
+				all.append(PlanRow.new(one))
 			return all
 
-	## The one that is followed. May be null.
-	var active: PlanOverview:
+	## The goals of the followed plans that are not over, the nearest first.
+	var goals: Array[GoalLine]:
 		get:
-			var value: Variant = raw["active"]
-			return PlanOverview.new(value) if value is Dictionary else null
+			var all: Array[GoalLine] = []
+			for one: Dictionary in raw["goals"]:
+				all.append(GoalLine.new(one))
+			return all
+
+	## What stands over them: "Goal", or "Goals".
+	var goals_title_text: String:
+		get:
+			return raw["goals_title_text"]
 
 
 ## A week of a plan.
 class PlanWeek:
 	extends Read
 
-	## Its Monday. A day, "2026-12-25". Old: read `PlanWeek.monday_date`.
-	var monday: String:
+	## Which, from 1.
+	var week: int:
 		get:
-			return raw["monday"]
+			return int(raw["week"])
 
-	## That day in words: "21 Dec". Old: read `PlanWeek.monday_text`.
+	## "Week 3". Old: read `PlanWeek.monday_text`.
 	var label: String:
 		get:
 			return raw["label"]
 
-	## The same as `monday`. A day, "2026-12-25".
-	var monday_date: String:
+	## Its Monday, if the plan is followed and the week is placed. A day, "2026-12-25", or null.
+	var monday_date: Variant:
 		get:
 			return raw["monday_date"]
 
-	## That day in words: "21 Dec".
-	var monday_text: String:
+	## That in words: "21 Dec". A text, or null.
+	var monday_text: Variant:
 		get:
 			return raw["monday_text"]
 
-	## Planned and done. What was done counts every ride of the week.
-	var totals: WeekTotals:
+	## The time of its sessions.
+	var planned_time: Span:
 		get:
-			return WeekTotals.new(raw["totals"])
+			return Span.new(raw["planned_time"])
 
-	## It in a line: "21 Dec · load 335 planned · 123 done".
+	## Their load.
+	var planned_load: float:
+		get:
+			return raw["planned_load"]
+
+	## That in words.
+	var planned_load_text: String:
+		get:
+			return raw["planned_load_text"]
+
+	## The load of every ride of its days; nothing for a week without dates.
+	var done_load: float:
+		get:
+			return raw["done_load"]
+
+	## That in words.
+	var done_load_text: String:
+		get:
+			return raw["done_load_text"]
+
+	## It in a line: "Week 3 · 21 Dec · load 335 planned · 123 done".
 	var facts_text: String:
 		get:
 			return raw["facts_text"]
 
-	## Shows its days: see `PlanWeekState`.
+	## It is the week it is.
+	var is_current: bool:
+		get:
+			return raw["is_current"]
+
+	## Shows its days.
 	var open: Offer:
 		get:
 			return Offer.new(raw["open"])
 
 
-## The week that is open.
-class PlanWeekState:
+## A day of the shown week.
+class PlanWeekDay:
 	extends Read
 
-	## It; none if none is. May be null.
-	var week: OpenWeek:
+	## Which. A word of `PlanDay`.
+	var weekday: String:
 		get:
-			var value: Variant = raw["week"]
-			return OpenWeek.new(value) if value is Dictionary else null
+			return raw["weekday"]
+
+	## "Tuesday".
+	var weekday_text: String:
+		get:
+			return raw["weekday_text"]
+
+	## Its date, if the week is placed. A day, "2026-12-25", or null.
+	var date: Variant:
+		get:
+			return raw["date"]
+
+	## That in words: "Tue 22 Dec". A text, or null.
+	var date_text: Variant:
+		get:
+			return raw["date_text"]
+
+	## It is the day it is.
+	var is_today: bool:
+		get:
+			return raw["is_today"]
+
+	## It is over.
+	var is_past: bool:
+		get:
+			return raw["is_past"]
+
+	## "Rest" for a day without sessions. A text, or null.
+	var empty_text: Variant:
+		get:
+			return raw["empty_text"]
+
+	## The plan's sessions of this day.
+	var sessions: Array[PlanSessionItem]:
+		get:
+			var all: Array[PlanSessionItem] = []
+			for one: Dictionary in raw["sessions"]:
+				all.append(PlanSessionItem.new(one))
+			return all
 
 
 ## Before the ride.
@@ -5592,8 +6515,8 @@ class ProposalCard:
 			return raw["evidence"]
 
 	## What gave rise to it, such as a ride. One of {"workout": ...}, {"plan": ...}, {"session":
-	## ...}, {"ride": ...}, {"course": ...}, {"proposal": ...}, {"conversation": ...}, or null. Old:
-	## read `ProposalCard.about_kind, ProposalCard.about_id`.
+	## ...}, {"plan_session": ...}, {"ride": ...}, {"course": ...}, {"proposal": ...},
+	## {"conversation": ...}, or null. Old: read `ProposalCard.about_kind, ProposalCard.about_id`.
 	var about: Variant:
 		get:
 			return raw["about"]
@@ -5643,11 +6566,11 @@ class ProposalCard:
 		get:
 			return raw["topics"]
 
-	## Whether it concerns the plan that is followed: that itself, its sessions or workouts, a
-	## session put into its time, or another plan.
-	var is_about_plan: bool:
+	## The plans it concerns: those it makes, changes or removes, and those whose sessions or
+	## workouts it does.
+	var plans: Array:
 		get:
-			return raw["is_about_plan"]
+			return raw["plans"]
 
 	## What the rider said to it.
 	var answer: String:
@@ -5796,6 +6719,67 @@ class PublicationQuestion:
 			for one: Dictionary in raw["offers"]:
 				all.append(Offer.new(one))
 			return all
+
+
+## A way into a ride with what was chosen last.
+class QuickStart:
+	extends Read
+
+	## Which. A word of `QuickKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## That in words: "Free ride".
+	var label: String:
+		get:
+			return raw["label"]
+
+	## The world, route or workout.
+	var title: String:
+		get:
+			return raw["title"]
+
+	## Its figures in a line: "14.4 km · 429 m ↑".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
+	## Where it comes from: "Last ridden Wed 23 Dec", "Saved race". A text, or null.
+	var note_text: Variant:
+		get:
+			return raw["note_text"]
+
+	## A still picture of the world; none for a route without a world and for a workout. A text, or
+	## null.
+	var picture_path: Variant:
+		get:
+			return raw["picture_path"]
+
+	## The road, for its map; none for the flat road and for a workout. May be null.
+	var preview: RoutePreview:
+		get:
+			var value: Variant = raw["preview"]
+			return RoutePreview.new(value) if value is Dictionary else null
+
+	## The shape of the workout; empty for the others.
+	var blocks: Array[Block]:
+		get:
+			var all: Array[Block] = []
+			for one: Dictionary in raw["blocks"]:
+				all.append(Block.new(one))
+			return all
+
+	## Chooses it for a ride; none if there is nothing to ride. May be null.
+	var ride: Offer:
+		get:
+			var value: Variant = raw["ride"]
+			return Offer.new(value) if value is Dictionary else null
+
+	## Another one.
+	var choose: Offer:
+		get:
+			return Offer.new(raw["choose"])
 
 
 ## An attack that is planned.
@@ -6461,6 +7445,21 @@ class ReleaseOffer:
 	var is_advised: bool:
 		get:
 			return raw["is_advised"]
+
+
+## The fields of a repeat.
+class RepeatFields:
+	extends Read
+
+	## How often it is ridden.
+	var times: Number:
+		get:
+			return Number.new(raw["times"])
+
+	## What is wrong with it. A text, or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
 
 
 ## What the rider adds to a ride. Kept when its numbers are made again.
@@ -8032,6 +9031,101 @@ class RoutePreview:
 			return Track.new(value) if value is Dictionary else null
 
 
+## A line of the list.
+class Row:
+	extends Read
+
+	## Which.
+	var id: int:
+		get:
+			return int(raw["id"])
+
+	## What it is. A word of `RowKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## The repeat that holds it. An int, or null.
+	var parent_id: Variant:
+		get:
+			var value: Variant = raw["parent_id"]
+			return null if value == null else int(value)
+
+	## How many repeats hold it.
+	var depth: int:
+		get:
+			return int(raw["depth"])
+
+	## How many repeats end with it.
+	var closes: int:
+		get:
+			return int(raw["closes"])
+
+	## What to call it in a sentence: its cue, or "the 10 min step".
+	var name_text: String:
+		get:
+			return raw["name_text"]
+
+	## How long a step is, "3 ×" for a repeat.
+	var length_text: String:
+		get:
+			return raw["length_text"]
+
+	## The target of a step, "repeat · 45 min in all" for a repeat.
+	var target_text: String:
+		get:
+			return raw["target_text"]
+
+	## The cue of a step.
+	var cue: String:
+		get:
+			return raw["cue"]
+
+	## The cadence of a step. A text, or null.
+	var cadence_text: Variant:
+		get:
+			return raw["cadence_text"]
+
+	## The zone of a step's power; none for a free ride and a repeat. An int, or null.
+	var zone: Variant:
+		get:
+			var value: Variant = raw["zone"]
+			return null if value == null else int(value)
+
+	## A step without a target.
+	var is_free: bool:
+		get:
+			return raw["is_free"]
+
+	## It is the chosen one.
+	var is_chosen: bool:
+		get:
+			return raw["is_chosen"]
+
+	## Its length is wrong.
+	var is_length_wrong: bool:
+		get:
+			return raw["is_length_wrong"]
+
+	## Its target is wrong.
+	var is_target_wrong: bool:
+		get:
+			return raw["is_target_wrong"]
+
+	## Something of it is wrong.
+	var is_wrong: bool:
+		get:
+			return raw["is_wrong"]
+
+	## What its menu offers.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+
 ## One zone on the bar. Positions are fractions of the bar's width.
 class Segment:
 	extends Read
@@ -8112,13 +9206,13 @@ class SettingItem:
 		get:
 			return raw["label"]
 
-	## What it does, in a sentence or two.
+	## What it does, in a sentence or two; empty if there is nothing to add to its label.
 	var help: String:
 		get:
 			return raw["help"]
 
 	## What values it takes. One of "toggle", {"integer": ...}, {"number": ...}, {"choice": ...},
-	## "text". Old: read `SettingItem.form_kind, SettingItem.options, SettingItem.min,
+	## "text", "folder". Old: read `SettingItem.form_kind, SettingItem.options, SettingItem.min,
 	## SettingItem.max, SettingItem.unit`.
 	var form: Variant:
 		get:
@@ -8182,17 +9276,6 @@ class SettingItem:
 		get:
 			return raw["confirm_text"]
 
-	## What holds while it is empty. A text, or null.
-	var in_use_text: Variant:
-		get:
-			return raw["in_use_text"]
-
-	## What is wrong with the value as it stands, in words: a folder with no worlds in it. A text,
-	## or null.
-	var problem_text: Variant:
-		get:
-			return raw["problem_text"]
-
 	## Why it has no effect yet, in words; none if it has. A text, or null. Old: read
 	## `SettingItem.unavailable_text`.
 	var unavailable: Variant:
@@ -8204,12 +9287,6 @@ class SettingItem:
 	var confirm: Variant:
 		get:
 			return raw["confirm"]
-
-	## What holds while it is empty, in words: the folder of the worlds that is used. A text, or
-	## null. Old: read `SettingItem.in_use_text`.
-	var in_use: Variant:
-		get:
-			return raw["in_use"]
 
 
 ## Every setting with its value.
@@ -8223,6 +9300,79 @@ class SettingsState:
 			for one: Dictionary in raw["items"]:
 				all.append(SettingItem.new(one))
 			return all
+
+
+## The shape of the workout, drawn large.
+class Shape:
+	extends Read
+
+	## A block for each step as it is ridden.
+	var blocks: Array[ShapeBlock]:
+		get:
+			var all: Array[ShapeBlock] = []
+			for one: Dictionary in raw["blocks"]:
+				all.append(ShapeBlock.new(one))
+			return all
+
+	## The repeats.
+	var brackets: Array[Bracket]:
+		get:
+			var all: Array[Bracket] = []
+			for one: Dictionary in raw["brackets"]:
+				all.append(Bracket.new(one))
+			return all
+
+	## Marks of the time axis.
+	var ticks: Array[Tick]:
+		get:
+			var all: Array[Tick] = []
+			for one: Dictionary in raw["ticks"]:
+				all.append(Tick.new(one))
+			return all
+
+	## Where FTP stands, as a share of the plot's height.
+	var ftp_height: float:
+		get:
+			return raw["ftp_height"]
+
+	## Where a step of no length is.
+	var marks: Array[Mark]:
+		get:
+			var all: Array[Mark] = []
+			for one: Dictionary in raw["marks"]:
+				all.append(Mark.new(one))
+			return all
+
+
+## A step of the shape. Positions and heights are shares of the plot: its width is the time
+## axis.
+class ShapeBlock:
+	extends Read
+
+	## Which step it is.
+	var id: int:
+		get:
+			return int(raw["id"])
+
+	## How it is drawn.
+	var block: Block:
+		get:
+			return Block.new(raw["block"])
+
+	## It is the chosen step, or in the chosen repeat.
+	var is_chosen: bool:
+		get:
+			return raw["is_chosen"]
+
+	## Its step is ridden for the first time.
+	var is_first: bool:
+		get:
+			return raw["is_first"]
+
+	## It rises or falls: the two ends of its top are pulled apart.
+	var is_ramp: bool:
+		get:
+			return raw["is_ramp"]
 
 
 ## The route that is chosen, with the world it goes through.
@@ -8264,6 +9414,40 @@ class ShownRoute:
 	var problem_text: Variant:
 		get:
 			return raw["problem_text"]
+
+
+## The week that is shown, with its days.
+class ShownWeek:
+	extends Read
+
+	## Which, from 1.
+	var week: int:
+		get:
+			return int(raw["week"])
+
+	## The week, with its days if it has dates: "Week 3 · 21 Dec to 27 Dec", "Week 6".
+	var heading_text: String:
+		get:
+			return raw["heading_text"]
+
+	## What is planned in it and, once ridden in, what was done: "2 h 20 of 7 h 20 · load 123", "7 h
+	## 20 · load 308". None for a week without a length. A text, or null.
+	var totals_text: Variant:
+		get:
+			return raw["totals_text"]
+
+	## Its phase and what that is for: "Restart: Back to riding." A text, or null.
+	var about_text: Variant:
+		get:
+			return raw["about_text"]
+
+	## Its seven days, Monday first.
+	var days: Array[PlanWeekDay]:
+		get:
+			var all: Array[PlanWeekDay] = []
+			for one: Dictionary in raw["days"]:
+				all.append(PlanWeekDay.new(one))
+			return all
 
 
 ## A slice of the profile, from one height to another.
@@ -8334,6 +9518,93 @@ class StatusItem:
 	var connection_text: Variant:
 		get:
 			return raw["connection_text"]
+
+
+## The fields of a step.
+class StepFields:
+	extends Read
+
+	## The whole minutes of its length.
+	var minutes: Number:
+		get:
+			return Number.new(raw["minutes"])
+
+	## The seconds beside them.
+	var seconds: Number:
+		get:
+			return Number.new(raw["seconds"])
+
+	## What is wrong with the length. A text, or null.
+	var length_problem_text: Variant:
+		get:
+			return raw["length_problem_text"]
+
+	## The kinds of target, one chosen.
+	var kinds: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["kinds"]:
+				all.append(Offer.new(one))
+			return all
+
+	## The kind chosen. A word of `TargetKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## The target's values: one, two, or none.
+	var values: Array[Number]:
+		get:
+			var all: Array[Number] = []
+			for one: Dictionary in raw["values"]:
+				all.append(Number.new(one))
+			return all
+
+	## The units, one chosen; none for a free ride.
+	var units: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["units"]:
+				all.append(Offer.new(one))
+			return all
+
+	## What it amounts to in the other unit, with the FTP. A text, or null.
+	var other_text: Variant:
+		get:
+			return raw["other_text"]
+
+	## What is wrong with the target. A text, or null.
+	var target_problem_text: Variant:
+		get:
+			return raw["target_problem_text"]
+
+	## The lower and upper cadence; empty if none is asked for.
+	var cadence: Array[Number]:
+		get:
+			var all: Array[Number] = []
+			for one: Dictionary in raw["cadence"]:
+				all.append(Number.new(one))
+			return all
+
+	## Gives it a cadence, or takes it away.
+	var cadence_offer: Offer:
+		get:
+			return Offer.new(raw["cadence_offer"])
+
+	## What is wrong with the cadence. A text, or null.
+	var cadence_problem_text: Variant:
+		get:
+			return raw["cadence_problem_text"]
+
+	## What the rider reads while riding it.
+	var cue: String:
+		get:
+			return raw["cue"]
+
+	## What is wrong with the cue. A text, or null.
+	var cue_problem_text: Variant:
+		get:
+			return raw["cue_problem_text"]
 
 
 ## A line of the list of steps: "3 × 12 min", "Sweet spot", "167–175 W".
@@ -8456,6 +9727,36 @@ class StravaPostState:
 		get:
 			var value: Variant = raw["post"]
 			return StravaPost.new(value) if value is Dictionary else null
+
+
+## A day of the strip.
+class StripDay:
+	extends Read
+
+	## What stands over it: "Mon 21", today's "Fri 25 · Today" where a plan leads.
+	var label: String:
+		get:
+			return raw["label"]
+
+	## Whether it is today.
+	var is_today: bool:
+		get:
+			return raw["is_today"]
+
+	## The name of what is on it; none for an empty day. A text, or null.
+	var title_text: Variant:
+		get:
+			return raw["title_text"]
+
+	## Its length and load: "1 h 05 · load 66", "1 h 10 · est. 72". A text, or null.
+	var facts_text: Variant:
+		get:
+			return raw["facts_text"]
+
+	## The day as the calendar has it: what a click on it opens.
+	var calendar_day: Day:
+		get:
+			return Day.new(raw["calendar_day"])
 
 
 ## Something that is not the same at intervals.icu and here.
@@ -8889,6 +10190,21 @@ class TestStretch:
 			return raw["text"]
 
 
+## A mark of the time axis.
+class Tick:
+	extends Read
+
+	## Where, as a share of the axis.
+	var place: float:
+		get:
+			return raw["place"]
+
+	## "20", at the ends "0 min".
+	var text: String:
+		get:
+			return raw["text"]
+
+
 ## Where on Earth a route is, to be drawn over a map. All in degrees.
 class Track:
 	extends Read
@@ -9161,6 +10477,25 @@ class Week:
 			return WeekTotals.new(raw["totals"])
 
 
+## The week of today.
+class WeekStrip:
+	extends Read
+
+	## What it adds up to: "2 h 20 of 6 h 00 planned · load 123"; none without anything. A text, or
+	## null.
+	var totals_text: Variant:
+		get:
+			return raw["totals_text"]
+
+	## Its days, from Monday.
+	var days: Array[StripDay]:
+		get:
+			var all: Array[StripDay] = []
+			for one: Dictionary in raw["days"]:
+				all.append(StripDay.new(one))
+			return all
+
+
 ## What a week adds up to.
 class WeekTotals:
 	extends Read
@@ -9302,6 +10637,17 @@ class WorkoutChange:
 		get:
 			var value: Variant = raw["after"]
 			return WorkoutPreview.new(value) if value is Dictionary else null
+
+
+## The draft that is open.
+class WorkoutEditorState:
+	extends Read
+
+	## It; none if none is. May be null.
+	var editor: EditorView:
+		get:
+			var value: Variant = raw["editor"]
+			return EditorView.new(value) if value is Dictionary else null
 
 
 ## A workout as it is shown.
@@ -9508,7 +10854,7 @@ class WorldsState:
 		get:
 			return raw["directory_from"]
 
-	## That in a sentence: "Chosen in the settings."
+	## That in a sentence: "The app's own, installed with it."
 	var directory_text: String:
 		get:
 			return raw["directory_text"]

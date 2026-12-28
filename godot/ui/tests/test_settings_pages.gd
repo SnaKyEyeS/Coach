@@ -1,7 +1,7 @@
 extends TestCase
 ## The top bar's "Settings" and the pages under it, which switch by their title.
 
-const NAMES := ["Settings", "Rider", "Devices"]
+const NAMES := ["General", "Rider", "Devices"]
 const IDS := ["settings", "rider", "devices"]
 
 
@@ -39,16 +39,18 @@ func _is_on(stage: Stage, id: String, way: String) -> void:
 	equal(current, [NAMES[IDS.find(id)]], way + ": the title")
 
 
-func test_the_top_bar_has_three_entries() -> void:
+func test_the_top_bar_has_four_entries() -> void:
 	var stage := await open()
 	equal(_bar(stage).map(func(b: Button) -> String: return b.text),
-		["Calendar", "Workouts", "Settings"], "the entries")
-	equal(_marked(stage), ["Calendar"], "at the start")
+		["Calendar", "Plans", "Workouts", "Settings"], "the entries")
+	equal(_marked(stage), [], "at the start: the home page, whose way is the mark")
+	await _go(stage, "calendar")
+	equal(_marked(stage), ["Calendar"], "the calendar")
 
 
 func test_each_title_is_clicked_to_its_page() -> void:
 	var stage := await open()
-	stage.click(_bar(stage)[2].get_global_rect().get_center())
+	stage.click(_bar(stage)[3].get_global_rect().get_center())
 	await stage.frames(6)
 	_is_on(stage, "settings", "the bar's entry")
 	equal(_titles(stage).map(func(b: Button) -> String: return b.text), NAMES, "the names, in order")
@@ -75,12 +77,12 @@ func test_the_titles_are_reached_and_pressed_by_the_keyboard() -> void:
 	var stage := await open()
 	await _go(stage, "settings")
 	var order: Array = []
-	for i in 7:
+	for i in 9:
 		stage.key(KEY_TAB)
 		await stage.frames(1)
 		var focus := stage.gui_get_focus_owner()
 		order.append(str(focus.get_meta("focus_key", "")))
-	equal(order, ["Calendar", "Workouts", "Settings", "ride menu",
+	equal(order, ["home", "Calendar", "Plans", "Workouts", "Settings", "ride menu",
 		"title settings", "title rider", "title devices"], "the bar, then the names")
 	for id: String in ["devices", "rider", "settings"]:
 		_title(stage, id).grab_focus()
@@ -98,15 +100,8 @@ func test_the_titles_are_reached_and_pressed_by_the_keyboard() -> void:
 
 func test_every_way_to_the_rider_and_the_devices() -> void:
 	var stage := await open()
-	var devices: Dictionary = stage.core.object("devices").duplicate(true)
-	devices.remembered = []
-	stage.fixture.set_area("devices", devices)
-	var rider: Dictionary = stage.core.object("rider").duplicate(true)
-	for figure: Dictionary in rider.figures:
-		if figure.field == "ftp_w":
-			figure.current = null
-	stage.fixture.set_area("rider", rider)
-	for way: Array in [["Connect your trainer and sensors", "devices"], ["Set your weight and FTP", "rider"]]:
+	stage.fixture.show_home("first")
+	for way: Array in [["Devices", "devices"], ["Rider", "rider"]]:
 		await _go(stage, "home")
 		check(stage.press(way[0]), way[0])
 		await stage.frames(6)
@@ -172,7 +167,7 @@ func _lines(titles: TitleSwitch) -> int:
 
 
 func test_one_two_and_five_names() -> void:
-	var five := ["Settings", "Rider", "Devices", "Integrations", "Appearance"]
+	var five := ["General", "Rider", "Devices", "Integrations", "Appearance"]
 	for names: Array in [["Plans"], ["Plans", "Workouts"], five]:
 		var titles := await _switch(names, 1232)
 		equal(titles.get_child_count(), names.size(), "a button each")

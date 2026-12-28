@@ -25,13 +25,15 @@ func _type(stage: Stage, key: String, text: String) -> void:
 
 func test_home_says_the_first_steps() -> void:
 	var stage := await _empty()
-	check(stage.texts().contains("TO GET STARTED"), "said")
-	stage.press("Set your weight and FTP")
+	stage.fixture.show_home("first")
+	await stage.frames(4)
+	check(stage.texts().contains("Welcome to Coach"), "welcomed")
+	stage.press("Rider")
 	await stage.frames(3)
 	equal(stage.shell.screen_name, "rider", "leads there")
 	stage.shell.go("home")
 	await stage.frames(3)
-	stage.press("Connect your trainer and sensors")
+	stage.press("Devices")
 	await stage.frames(3)
 	equal(stage.shell.screen_name, "devices", "leads there")
 

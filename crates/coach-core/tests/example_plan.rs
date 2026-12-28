@@ -3,11 +3,12 @@
 
 use core::time::Duration;
 
-use coach_core::model::{PlanFile, WorkoutRef};
+use coach_core::model::{PlanDay, PlanFile, WorkoutRef, ending_on, place};
 use coach_core::units::Watts;
 use coach_core::workout::intervals_icu::to_text;
 use coach_core::workout::{Limits, ResolvedTarget, ResolvedWorkout};
-use jiff::civil::Weekday;
+use jiff::ToSpan as _;
+use jiff::civil::date;
 
 type TestResult = Result<(), Box<dyn core::error::Error>>;
 
@@ -98,19 +99,18 @@ fn workouts_can_be_sent_to_intervals_icu() -> TestResult {
 #[test]
 fn sessions_fall_where_the_plan_has_them() -> TestResult {
     let plan = plan()?;
-    let goal = plan.goal.as_ref().ok_or("no goal")?;
-    assert_eq!(goal.date.weekday(), Weekday::Saturday);
-    let mut days: Vec<_> = plan.sessions.iter().map(|session| session.date).collect();
+    let days: Vec<_> = plan.sessions.iter().map(|s| (s.week, s.day)).collect();
     assert!(days.is_sorted());
-    days.dedup();
-    assert_eq!(days.len(), plan.sessions.len(), "one session a day");
-    let resting = [Weekday::Monday, Weekday::Friday];
-    assert!(days.iter().all(|day| !resting.contains(&day.weekday())));
-    let within = |day| {
-        let mut phases = plan.phases.iter();
-        phases.any(|phase| (phase.start..=phase.end).contains(day))
-    };
-    assert!(days.iter().all(within) && within(&goal.date));
+    let mut once = days.clone();
+    once.dedup();
+    assert_eq!(once.len(), plan.sessions.len(), "one session a day");
+    let resting = [PlanDay::Monday, PlanDay::Friday];
+    assert!(days.iter().all(|(_, day)| !resting.contains(day)));
+    // Every week is in a phase.
+    for week in 1..=plan.weeks {
+        let is_of = |p: &&coach_core::model::Phase| (p.first_week..=p.last_week).contains(&week);
+        assert_eq!(plan.phases.iter().filter(is_of).count(), 1, "week {week}");
+    }
 
     // The long rides, in minutes: 16 weeks, then the event.
     let of_its_own = plan
@@ -132,15 +132,46 @@ fn sessions_fall_where_the_plan_has_them() -> TestResult {
     );
     // Every session says what to ride; two leave it to the rider how to test.
     let tests: Vec<_> = plan.sessions.iter().filter(|s| s.test.is_some()).collect();
-    let days: Vec<_> = tests
-        .iter()
-        .map(|session| session.date.to_string())
-        .collect();
-    assert_eq!(days, ["2026-12-31", "2027-02-25"]);
+    let tests: Vec<_> = tests.iter().map(|s| (s.week, s.day)).collect();
+    assert_eq!(tests, [(4, PlanDay::Thursday), (12, PlanDay::Thursday)]);
     assert!(
         plan.sessions
             .iter()
             .all(|s| s.workout.is_some() || s.test.is_some())
     );
+    Ok(())
+}
+
+/// Followed so that it ends on its goal, before it begins, the plan puts its sessions on
+/// the days it had when it was written with dates: from Monday 7 December 2026 to the
+/// week of the event.
+#[test]
+fn ending_on_its_goal_it_falls_on_the_days_it_was_written_for() -> TestResult {
+    // Week by week from Monday: where there is a session.
+    const WEEKS: [&str; 17] = [
+        ".xxx.x.", ".xxx.xx", ".xxx.xx", ".xxx.xx", ".xxx.xx", ".xxx.xx", ".xxx.xx", ".xxx.xx",
+        ".xxx.xx", ".xxx.xx", ".xxx.xx", ".xxx.xx", ".xxx.xx", ".xxx.xx", ".xxx.xx", ".xxx.x.",
+        ".xxx...",
+    ];
+    let plan = plan()?;
+    assert_eq!(usize::from(plan.weeks), WEEKS.len());
+    let goal = plan.goal.as_ref().and_then(|goal| goal.date);
+    let goal = goal.ok_or("no goal date")?;
+    assert_eq!(goal, date(2027, 4, 3));
+    let today = date(2026, 12, 1);
+    let start = ending_on(plan.weeks, goal, today, 1).ok_or("over")?;
+    assert_eq!((start.starts, start.from_week), (date(2026, 12, 7), 1));
+    let placed = place(&plan.sessions, start.starts, start.from_week, today);
+    let placed: Vec<_> = placed.into_iter().map(|(date, _)| date).collect();
+    let mut expected = Vec::new();
+    for (week, days) in (0_i64..).zip(WEEKS) {
+        for (day, mark) in (0_i64..).zip(days.chars()) {
+            if mark == 'x' {
+                expected.push(start.starts.saturating_add((week * 7 + day).days()));
+            }
+        }
+    }
+    assert_eq!(expected.len(), 81);
+    assert_eq!(placed, expected);
     Ok(())
 }

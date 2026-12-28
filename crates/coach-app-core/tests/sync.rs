@@ -26,7 +26,7 @@ use coach_core::model::settings::{SettingValue, UPLOAD_RIDES};
 use coach_core::model::{
     Change, Draft, Id, ProfileField, ProfileValue, ProposalStatus, Ride, SettingChange, Source,
 };
-use common::{Bench, EXAMPLE_PLAN, TODAY, clock, options};
+use common::{Bench, TODAY, clock, options};
 use serde_json::{Value, json};
 
 const KEY: &str = "not-a-real-key";
@@ -327,7 +327,7 @@ async fn the_calendar_is_mirrored_as_it_changes() {
     let bench = bench(&server);
     let app = &bench.app;
     bench.set_rider(190).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     assert_eq!(server.requests(""), 0);
     connect(app).await;
     until_in_sync(app).await;
@@ -403,7 +403,7 @@ async fn the_calendar_is_mirrored_as_it_changes() {
         }
     }
     assert_eq!(count, 5);
-    let plan = app.plan().latest().active.clone().unwrap().id;
+    let plan = app.plan().latest().plans[0].id;
     app.delete_plan(plan).await.unwrap();
     let shown = still(&*until(app, |s| still(s).is_some()).await).unwrap();
     assert!(
@@ -422,7 +422,7 @@ async fn the_calendar_is_mirrored_as_it_changes() {
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert!(still(&app.sync().latest()).is_none());
     assert_eq!(server.requests("DELETE"), deleted);
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     until(app, |s| s.waiting > 0 || s.is_busy).await;
     until_in_sync(app).await;
 
@@ -444,7 +444,7 @@ async fn connecting_an_account_writes_nothing_until_mirroring_is_on() {
     let bench = bench(&server);
     let app = &bench.app;
     bench.set_rider(190).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     bench.connect().await;
     assert_eq!(app.sync().latest().question, None);
     // An account is connected, and nothing is written before he has answered: neither the
@@ -701,7 +701,7 @@ async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
     let bench = bench(&server);
     let app = &bench.app;
     same_rider(&bench).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     connect(app).await;
     until_in_sync(app).await;
     let next = || app.calendar().latest().next.clone().unwrap();
@@ -785,7 +785,7 @@ async fn what_was_changed_on_both_sides_is_not_replaced_unasked() {
     let bench = bench(&server);
     let app = &bench.app;
     same_rider(&bench).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     connect(app).await;
     until_in_sync(app).await;
     let ours = app.calendar().latest().next.clone().unwrap();
@@ -843,7 +843,7 @@ async fn nothing_of_one_account_reaches_another() {
     let app = &bench.app;
     bench.set_rider(190).await;
     bench.connect().await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     connect(app).await;
     until_in_sync(app).await;
     let review = || app.review().latest().ride().cloned().unwrap();
@@ -1010,7 +1010,7 @@ async fn turning_the_mirror_on_and_off_counts_at_once() {
     let bench = bench(&server);
     let app = &bench.app;
     same_rider(&bench).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
     until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
     let mirror = |on| app.set_setting("sync.calendar", SettingValue::Bool(on));
@@ -1044,7 +1044,7 @@ async fn an_account_starts_with_nothing_sent_whatever_the_last_one_was_told() {
     let app = &bench.app;
     same_rider(&bench).await;
     bench.connect().await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     // Without an account there is nothing to say it of.
     let mirror = |on| app.set_setting("sync.calendar", SettingValue::Bool(on));
     assert!(mirror(true).await.is_err());
@@ -1117,7 +1117,7 @@ async fn turning_the_mirror_on_says_beforehand_how_much_goes() {
     let bench = bench(&server);
     let app = &bench.app;
     same_rider(&bench).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     assert_eq!(app.sync().latest().would_mirror, None);
     app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
     let would = app.sync().latest().would_mirror.unwrap();
@@ -1217,7 +1217,7 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     let bench = bench(&server);
     let app = &bench.app;
     same_rider(&bench).await;
-    app.import_file(EXAMPLE_PLAN).await.unwrap();
+    common::follow_example(app).await;
     connect(app).await;
     until_in_sync(app).await;
     let next = app.calendar().latest().next.clone().unwrap();
@@ -1649,5 +1649,245 @@ async fn what_is_said_of_a_ride_found_there_stays_here_if_rides_are_never_to_go(
         *server.behaviour.changes.lock().unwrap(),
         [json!({"feel": 2})]
     );
+    app.close().await;
+}
+
+// ---- Independent review of the plans in weeks ---------------------------------------
+
+/// Whatever takes a plan's sessions off the calendar takes them off intervals.icu, too. The
+/// rider settles that by his yes: so every question that leads there says it.
+#[tokio::test(start_paused = true)]
+async fn whoever_is_asked_to_take_a_plan_off_is_told_that_it_leaves_intervals_too() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let mut silent = Vec::new();
+    let row = app.plan().latest().plans[0].clone();
+    for offer in row
+        .offers
+        .iter()
+        .filter(|offer| ["Stop following", "Delete"].contains(&&*offer.label))
+    {
+        let asks = offer.confirm_text.clone().unwrap();
+        if !asks.contains("intervals.icu") {
+            silent.push(asks);
+        }
+    }
+    let file = app.store().read(|r| r.export_plan(plan)).unwrap();
+    for change in [
+        Change::StopPlan {
+            id: plan,
+            revision: None,
+        },
+        Change::RemovePlan {
+            id: plan,
+            revision: None,
+        },
+        Change::RewritePlan {
+            id: plan,
+            revision: None,
+            plan: file,
+            follow: None,
+        },
+    ] {
+        let draft = Draft {
+            changes: vec![change],
+            reason: "r".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        };
+        let made = app.propose_as_coach(draft).await.unwrap();
+        let proposals = app.proposals().latest();
+        let card = proposals.find(made.id).unwrap();
+        let preview = app.proposal_preview(made.id).await.unwrap().unwrap();
+        let said = format!(
+            "{} {} {}",
+            card.changes.join(" "),
+            card.warnings.join(" "),
+            preview.summary.join(" ")
+        );
+        if !said.contains("intervals.icu") {
+            silent.push(said);
+        }
+    }
+    let there = server.behaviour.events.lock().unwrap().len();
+    app.delete_plan(plan).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    until(app, |s| s.waiting == 0 && !s.is_busy).await;
+    let deleted = server.requests("DELETE");
+    assert_eq!(deleted, there);
+    assert!(
+        silent.is_empty(),
+        "{deleted} events were deleted there, and nothing of that in: {silent:#?}"
+    );
+    app.close().await;
+}
+
+/// Without the mirror nothing of the calendar is at intervals.icu, so no question says that
+/// anything leaves it: neither the list's, nor a session's, nor the coach's cards.
+#[tokio::test(start_paused = true)]
+async fn a_calendar_that_is_not_mirrored_is_taken_off_nowhere_else() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    app.open_plan(plan).await.unwrap();
+    let mut said = vec![format!("{:?}", app.plan().latest().plans[0].offers)];
+    said.push(format!("{:?}", app.open_plan_state().latest()));
+    let stop = Change::StopPlan {
+        id: plan,
+        revision: None,
+    };
+    let draft = Draft {
+        changes: vec![stop],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = app.propose_as_coach(draft).await.unwrap();
+    let card = app.proposals().latest().find(made.id).unwrap().clone();
+    let preview = app.proposal_preview(made.id).await.unwrap().unwrap();
+    said.push(format!("{:?} {:?}", card.warnings, preview.summary));
+    assert!(
+        !said
+            .iter()
+            .any(|text| text.contains("taken off intervals.icu")),
+        "{said:#?}"
+    );
+    app.close().await;
+}
+
+/// The card of a proposal that takes a plan off a mirrored calendar says once that it leaves
+/// intervals.icu too, with its details unfolded as well.
+#[tokio::test(start_paused = true)]
+async fn a_card_says_once_that_intervals_loses_the_sessions_too() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let stop = Change::StopPlan {
+        id: plan,
+        revision: None,
+    };
+    let draft = Draft {
+        changes: vec![stop],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = app.propose_as_coach(draft).await.unwrap();
+    let card = app.proposals().latest().find(made.id).unwrap().clone();
+    let preview = app.proposal_preview(made.id).await.unwrap().unwrap();
+    let unfolded: Vec<&String> = card
+        .changes
+        .iter()
+        .chain(&card.warnings)
+        .chain(&preview.summary)
+        .filter(|line| line.contains("taken off intervals.icu"))
+        .collect();
+    assert_eq!(unfolded.len(), 1, "{unfolded:?}");
+    app.close().await;
+}
+
+/// The coach's card for one session taken off the calendar: its event goes as well.
+#[tokio::test(start_paused = true)]
+async fn the_card_that_takes_one_session_off_says_that_it_leaves_intervals_too() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let id = app.calendar().latest().next.clone().unwrap().id;
+    let removal = Draft {
+        changes: vec![Change::RemoveSession { id, revision: None }],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = app.propose_as_coach(removal).await.unwrap();
+    let card = app.proposals().latest().find(made.id).unwrap().clone();
+    app.accept(made.id).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(server.requests("DELETE"), 1);
+    let said = [card.changes, card.warnings].concat();
+    assert!(
+        said.iter().any(|line| line.contains("intervals.icu")),
+        "its event was deleted there, and the card said: {said:?}"
+    );
+    app.close().await;
+}
+
+/// He deleted at intervals.icu the session that he is riding, and takes that over: it waits
+/// until the ride is saved, like every other way to lose it.
+#[tokio::test(start_paused = true)]
+async fn a_deletion_taken_over_from_there_waits_for_the_ride() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    common::follow_example(app).await;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let next = app.calendar().latest().next.clone().unwrap();
+    app.choose(RideChoice::Session(next.id)).await.unwrap();
+    let mut preparation = app.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(60)).await;
+    {
+        let mut events = server.behaviour.events.lock().unwrap();
+        events.retain(|event| event["name"] != next.title.as_str());
+    }
+    app.sync_now().await.unwrap();
+    let is_gone = |s: &SyncOverview| {
+        let gone = s.differences.iter().find(|d| d.text.contains(&next.title));
+        gone.cloned()
+    };
+    let shown = is_gone(&*until(app, |s| is_gone(s).is_some()).await).unwrap();
+    let settled = app.settle_difference(&*shown.id, DifferenceAction::TakeTheirs);
+    let Settled::Proposed(made) = settled.await.unwrap() else {
+        panic!("it is taken over by a proposal");
+    };
+    app.accept(made.id).await.unwrap_err();
+    let end = bench.end().await;
+    let entry = app.store().read(|r| r.get(next.id)).unwrap();
+    assert_eq!(entry.data.ride, end.ride);
+    app.close().await;
+}
+
+/// The rider's own question before he deletes one session says it as well.
+#[tokio::test(start_paused = true)]
+async fn the_question_before_one_session_is_deleted_says_that_it_leaves_intervals() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    common::follow_example(app).await;
+    let question = || {
+        let calendar = app.calendar().latest().clone();
+        let next = calendar.next.as_ref().unwrap().id;
+        let days = calendar.weeks.iter().flat_map(|week| week.days.iter());
+        let mut cards = days.flat_map(|day| day.cards.iter());
+        let card = cards.find(|card| card.session == Some(next)).unwrap();
+        let mut asked = card.offers.iter().filter_map(|o| o.confirm_text.clone());
+        asked.next().unwrap()
+    };
+    assert!(!question().contains("intervals.icu"));
+    connect(app).await;
+    until_in_sync(app).await;
+    // The calendar is told again as soon as it is mirrored.
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let question = question();
+    assert!(question.contains("intervals.icu"), "{question}");
     app.close().await;
 }

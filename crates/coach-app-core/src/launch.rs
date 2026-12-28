@@ -194,6 +194,7 @@ pub(crate) fn start(app: &App) {
         drop(this);
         app.submit(|core| {
             core.states.launch.change(|state| state.is_ready = true);
+            crate::home::refresh(core);
             Ok(())
         })
         .forget();
@@ -264,6 +265,7 @@ fn find_unfinished(app: &App) {
     core.states
         .launch
         .change(|state| state.unfinished = unfinished.into());
+    core.ride_in_hand_changed();
     for address in trainers {
         tokio::spawn(free_as_soon_as_it_is_there(Arc::downgrade(core), address));
     }
@@ -300,6 +302,7 @@ pub(crate) fn offer(core: &Core, dir: &RideDir) {
         Ok(None) => {}
         Err(error) => core.notice(format!("The ride {} cannot be read: {error}", name_of(dir))),
     }
+    core.ride_in_hand_changed();
 }
 
 /// Notes that a ride which was offered cannot be carried on, and why. It can still be saved.
@@ -316,6 +319,7 @@ pub(crate) fn cannot_carry_on(core: &Core, dir: &RideDir, why: &str) {
         });
         state.unfinished = rides.collect();
     });
+    core.ride_in_hand_changed();
 }
 
 fn name_of(dir: &RideDir) -> String {
@@ -637,6 +641,7 @@ pub(crate) fn decided(core: &Core, dir: &RideDir) {
             .filter(|ride| ride.directory != name);
         state.unfinished = left.cloned().collect();
     });
+    core.ride_in_hand_changed();
 }
 
 #[cfg(test)]

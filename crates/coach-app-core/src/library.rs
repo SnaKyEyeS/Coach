@@ -26,6 +26,7 @@ use crate::preview::{Judge, WorkoutPreview};
 use crate::reply::{Reply, Watch};
 use crate::view::format::{count, distance, height};
 use crate::wire::Stored;
+use crate::workout_editor::EditorOpen;
 
 /// Most previews kept; the least that saves working them out for every change.
 const MOST_PREVIEWS: usize = 1000;
@@ -239,6 +240,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
                 "Ride it",
                 Command::Choose {
                     ride: RideChoice::Course(CourseChoice::Library(course.id)),
+                    place: None,
                 },
             ),
             remove_route(course.id, &course.data.name),
@@ -256,7 +258,25 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
 fn offers(id: Id<LibraryWorkout>, name: &str) -> Vec<Offer> {
     let ride = RideChoice::Workout(id);
     vec![
-        Offer::new(Action::Ride, "Ride it", Command::Choose { ride }),
+        Offer::new(
+            Action::Ride,
+            "Ride it",
+            Command::Choose { ride, place: None },
+        ),
+        Offer::new(
+            Action::Edit,
+            "Edit",
+            Command::OpenWorkoutEditor {
+                of: EditorOpen::Edit(id),
+            },
+        ),
+        Offer::new(
+            Action::Duplicate,
+            "Duplicate",
+            Command::OpenWorkoutEditor {
+                of: EditorOpen::Duplicate(id),
+            },
+        ),
         Offer::to_ask(Action::Schedule, "Put in the calendar"),
         Offer::new(Action::Delete, "Delete", Command::DeleteWorkout { id }).asking(format!(
             "Delete the workout \"{name}\"? Sessions with it stay in the calendar."
@@ -371,7 +391,7 @@ pub(crate) fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<File
                     .write(|writer| writer.import_plan(Source::Import, &plan))?;
                 Ok(FileImport::Plan {
                     text: format!(
-                        "Imported a plan: {}, {}.",
+                        "Imported a plan: {}, {}. It is not followed yet.",
                         count(made.workouts, "workout", "workouts"),
                         count(made.sessions, "session", "sessions")
                     ),

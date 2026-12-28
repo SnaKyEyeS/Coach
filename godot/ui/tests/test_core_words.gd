@@ -18,7 +18,7 @@ func test_the_coach_s_tool_line_is_the_label_as_it_comes() -> void:
 
 func test_the_intensity_of_a_ride_is_the_core_s_text() -> void:
 	var stage := await open()
-	var Popover_ := load("res://ui/screens/home/session_popover.gd") as GDScript
+	var Popover_ := load("res://ui/components/session_popover.gd") as GDScript
 	var review: Dictionary = stage.core.object("review")
 	var ride: Dictionary = review.open if review.get("open") else stage.fixture._data.reviews.values()[0]
 	ride = ride.duplicate(true)
@@ -40,6 +40,8 @@ func test_the_intensity_of_a_ride_is_the_core_s_text() -> void:
 
 func test_the_month_shown_survives_leaving_the_calendar() -> void:
 	var stage := await open()
+	stage.shell.go("calendar")
+	await stage.frames(3)
 	var next := stage.shell.find_children("*", "Button", true, false).filter(
 		func(b: Button) -> bool: return b.tooltip_text == "Next month")
 	(next[0] as Button).pressed.emit()
@@ -47,7 +49,7 @@ func test_the_month_shown_survives_leaving_the_calendar() -> void:
 	check(stage.texts().contains("January 2027"), "the next month")
 	stage.shell.go("rider")
 	await stage.frames(3)
-	stage.shell.go("home")
+	stage.shell.go("calendar")
 	await stage.frames(5)
 	check(stage.texts().contains("January 2027"), "still its title")
 	stage.press("Today")
@@ -111,7 +113,7 @@ func test_mirroring_the_calendar_is_asked_first() -> void:
 	var settings: Dictionary = stage.core.object("settings").duplicate(true)
 	settings.items.append({"key": "sync.calendar", "label": "Mirror the calendar", "help": "", "section": "intervals.icu",
 		"form_kind": "toggle", "default": false, "value": false, "is_set": false, "unavailable_text": null,
-		"in_use_text": null, "confirm_text": "Send 72 planned sessions now?"})
+		"confirm_text": "Send 72 planned sessions now?"})
 	stage.fixture.set_area("settings", settings)
 	stage.shell.go("settings")
 	await stage.frames(5)

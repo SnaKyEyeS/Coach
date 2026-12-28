@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use coach_core::model::settings::{SettingKind, SettingValue, find};
 use coach_core::model::{
-    Change, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlannedSession, Profile, ProfileEntry,
-    ProfileValue, Reversal, SessionStatus, SettingChange,
+    Change, EntityLink, Follow, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlanDay, PlanFile,
+    PlanSession, PlannedSession, Profile, ProfileEntry, ProfileValue, Reversal, SessionStatus,
+    SettingChange,
 };
 use coach_core::workout::Workout;
 use coach_store::{Entity, Reader};
@@ -15,9 +16,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{Core, Rider};
+use crate::open_plan::day_name;
 use crate::preview::WorkoutPreview;
 use crate::rider::{field_name, value_text};
-use crate::view::format::{day, length};
+use crate::view::format::{count, day, length};
 
 /// A change in words.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -121,7 +123,7 @@ pub(super) struct Before<'a> {
 
 impl Before<'_> {
     /// `None` if it is gone and nobody has kept it.
-    fn find<T: Entity + DeserializeOwned>(&self, id: Id<T>) -> Option<T> {
+    pub(super) fn find<T: Entity + DeserializeOwned>(&self, id: Id<T>) -> Option<T> {
         let key = id.to_string();
         let former = self.reversal.iter().find_map(|step| match step {
             // The first: a proposal may change the same thing twice.
@@ -158,6 +160,51 @@ impl Before<'_> {
             .rider
             .judge_on(date.map_or(today, |date| date.min(today)));
         self.core.preview(workout, &judge)
+    }
+
+    /// The plans a proposal is about, each once, in the order of the changes. `created`
+    /// is what accepting it has made.
+    pub(super) fn plans(&self, changes: &[Change], created: &[EntityLink]) -> Vec<Id<Plan>> {
+        let of_session = |id| self.find::<PlannedSession>(id)?.plan;
+        let of_workout = |id| self.find::<LibraryWorkout>(id)?.plan;
+        let mut plans = Vec::new();
+        for change in changes {
+            let of: [Option<Id<Plan>>; 2] = match change {
+                Change::SetProfile(_) | Change::SetSetting(_) | Change::CreatePlan { .. } => {
+                    [None, None]
+                }
+                Change::CreateSession(session) => [session.plan, None],
+                Change::ReplaceSession { id, .. }
+                | Change::MoveSession { id, .. }
+                | Change::RemoveSession { id, .. } => [of_session(*id), None],
+                Change::CreateWorkout(workout) => [workout.plan, None],
+                Change::ReplaceWorkout { id, workout, .. } => [of_workout(*id), workout.plan],
+                Change::RemoveWorkout { id, .. } => [of_workout(*id), None],
+                Change::ReplacePlan { id, .. }
+                | Change::RewritePlan { id, .. }
+                | Change::RemovePlan { id, .. }
+                | Change::FollowPlan { id, .. }
+                | Change::StopPlan { id, .. }
+                | Change::DuplicatePlan { id, .. } => [Some(*id), None],
+                Change::AddPlanSession(session) => [Some(session.plan), None],
+                Change::ChangePlanSession { session, .. } => [Some(session.plan), None],
+                Change::RemovePlanSession { id, .. } => {
+                    [self.find::<PlanSession>(*id).map(|old| old.plan), None]
+                }
+            };
+            plans.extend(of.into_iter().flatten());
+        }
+        plans.extend(created.iter().filter_map(|link| match link {
+            EntityLink::Plan(id) => Some(*id),
+            _ => None,
+        }));
+        let mut seen = Vec::new();
+        plans.retain(|plan| {
+            let is_new = !seen.contains(plan);
+            seen.push(*plan);
+            is_new
+        });
+        plans
     }
 
     fn plan_name(&self, id: Option<Id<Plan>>) -> Option<String> {
@@ -226,6 +273,29 @@ impl Fields {
         fields
     }
 
+    /// The fields of a session of a plan.
+    fn plan_session(
+        things: &Before<'_>,
+        before: Option<&PlanSession>,
+        after: Option<&PlanSession>,
+    ) -> Self {
+        let mut fields = Self::default();
+        let both = |pick: &dyn Fn(&PlanSession) -> Option<String>| {
+            (before.and_then(pick), after.and_then(pick))
+        };
+        let mut add = |name, (before, after)| fields.add(name, before, after);
+        add("Name", both(&|s| Some(s.title.clone())));
+        add("Week", both(&|s| Some(s.week.to_string())));
+        add("Weekday", both(&|s| Some(day_name(s.day).to_owned())));
+        let protocol = things.rider.protocol;
+        let test = |s: &PlanSession| Some(format!("{}: {}", s.test?.name(), protocol.name()));
+        add("Test", both(&test));
+        let planned = |s: &PlanSession| s.planned_on(Date::ZERO, None).planned_duration(protocol);
+        add("Length", both(&|s| Some(length(planned(s)?))));
+        add("Notes", both(&|s| Some(s.notes.clone())));
+        fields
+    }
+
     /// The fields of a workout, without its steps.
     fn workout(before: Option<&Workout>, after: Option<&Workout>) -> Self {
         let mut fields = Self::default();
@@ -258,14 +328,11 @@ impl Fields {
         let mut add = |name, (before, after)| fields.add(name, before, after);
         add("Name", both(&|p| Some(p.name.to_owned())));
         add("Goal", both(&|p| Some(p.goal?.name.clone())));
-        add("Day of the goal", both(&|p| Some(whole_day(p.goal?.date))));
+        add("Day of the goal", both(&|p| Some(whole_day(p.goal?.date?))));
         add("Notes on the goal", both(&|p| Some(p.goal?.notes.clone())));
+        add("Weeks", both(&|p| Some(p.weeks.to_string())));
         add("Phases", both(&|p| Some(phases_text(p.phases))));
         add("Notes", both(&|p| Some(p.notes.to_owned())));
-        add(
-            "Put aside",
-            both(&|p| p.is_archived.then(|| "yes".to_owned())),
-        );
         fields
     }
 }
@@ -274,9 +341,9 @@ impl Fields {
 struct PlanSide<'a> {
     name: &'a str,
     goal: Option<&'a GoalEvent>,
+    weeks: u16,
     phases: &'a [Phase],
     notes: &'a str,
-    is_archived: bool,
 }
 
 impl<'a> From<&'a Plan> for PlanSide<'a> {
@@ -284,9 +351,21 @@ impl<'a> From<&'a Plan> for PlanSide<'a> {
         Self {
             name: &plan.name,
             goal: plan.goal.as_ref(),
+            weeks: plan.weeks,
             phases: &plan.phases,
             notes: &plan.notes,
-            is_archived: plan.is_archived,
+        }
+    }
+}
+
+impl<'a> From<&'a PlanFile> for PlanSide<'a> {
+    fn from(file: &'a PlanFile) -> Self {
+        Self {
+            name: &file.name,
+            goal: file.goal.as_ref(),
+            weeks: file.weeks,
+            phases: &file.phases,
+            notes: &file.notes,
         }
     }
 }
@@ -298,13 +377,34 @@ fn whole_day(date: Date) -> String {
 /// Each phase on a line of its own, with what it is for.
 fn phases_text(phases: &[Phase]) -> String {
     let line = |phase: &Phase| {
-        let days = format!("{} to {}", whole_day(phase.start), whole_day(phase.end));
+        let weeks = if phase.first_week == phase.last_week {
+            format!("week {}", phase.first_week)
+        } else {
+            format!("weeks {} to {}", phase.first_week, phase.last_week)
+        };
         match phase.notes.trim() {
-            "" => format!("{}: {days}", phase.name),
-            notes => format!("{}: {days}. {notes}", phase.name),
+            "" => format!("{}: {weeks}", phase.name),
+            notes => format!("{}: {weeks}. {notes}", phase.name),
         }
     };
     phases.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// How a plan would be followed: "followed from Mon 4 Jan, beginning with week 5".
+fn following(follow: &Follow) -> String {
+    let start = match follow.starts {
+        Some(starts) => format!("followed from {}", day(starts)),
+        None => "followed so that it ends on its goal".to_owned(),
+    };
+    match follow.from_week {
+        Some(week) if week > 1 => format!("{start}, beginning with week {week}"),
+        _ => start,
+    }
+}
+
+/// Where a session of a plan stands: "week 3, Tuesday".
+fn slot_text(week: u16, day: PlanDay) -> String {
+    format!("week {week}, {}", day_name(day))
 }
 
 fn status_label(status: SessionStatus) -> &'static str {
@@ -397,21 +497,12 @@ pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) 
                 format!("{name} is taken out of the library")
             })
         }
-        Change::CreatePlan(file) => {
-            let text = format!(
-                "New plan: {}, {} sessions and {} workouts",
-                file.name,
-                file.sessions.len(),
-                file.workouts.len()
-            );
-            let side = PlanSide {
-                name: &file.name,
-                goal: file.goal.as_ref(),
-                phases: &file.phases,
-                notes: &file.notes,
-                is_archived: false,
-            };
-            plan(None, Some(&side), &|_| text.clone())
+        Change::CreatePlan { plan: file, follow } => {
+            let mut text = format!("New plan: {}, {}", file.name, content(file));
+            if let Some(follow) = follow {
+                text = format!("{text}, {}", following(follow));
+            }
+            plan(None, Some(&file.into()), &|_| text.clone())
         }
         Change::ReplacePlan { id, plan: new, .. } => {
             let old = things.find(*id);
@@ -421,17 +512,146 @@ pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) 
                 format!("The plan {name} changes: {what}")
             })
         }
+        Change::RewritePlan {
+            id,
+            plan: file,
+            follow,
+            ..
+        } => {
+            let old = things.find(*id);
+            let name = old.as_ref().map_or(&file.name, |old: &Plan| &old.name);
+            let mut text = format!("The plan {name} is replaced: {}", content(file));
+            if let Some(follow) = follow {
+                text = format!("{text}, {}", following(follow));
+            }
+            let old = old.as_ref().map(PlanSide::from);
+            plan(old.as_ref(), Some(&file.into()), &|_| text.clone())
+        }
         Change::RemovePlan { id, .. } => {
             let old = things.find(*id);
             let name = old.as_ref().map_or("a plan", |old: &Plan| &old.name);
             let old = old.as_ref().map(PlanSide::from);
             plan(old.as_ref(), None, &|_| {
                 format!(
-                    "The plan {name} is removed, with its workouts and its sessions still to do"
+                    "The plan {name} is removed, with its workouts and the sessions that were \
+                     not ridden"
                 )
             })
         }
+        Change::FollowPlan { id, follow, .. } => {
+            let name = named(things, *id);
+            ChangeLine::new(None, format!("The plan {name} is {}", following(follow)))
+        }
+        Change::StopPlan { id, .. } => {
+            let name = named(things, *id);
+            let text = format!(
+                "The plan {name} is no longer followed: its sessions not ridden leave the calendar"
+            );
+            ChangeLine::new(None, text)
+        }
+        Change::DuplicatePlan { id, name: copy, .. } => {
+            let name = named(things, *id);
+            let text = match copy {
+                Some(copy) => format!("A copy of the plan {name} is made: {copy}"),
+                None => format!("A copy of the plan {name} is made"),
+            };
+            ChangeLine::new(None, text)
+        }
+        Change::AddPlanSession(new) => {
+            let text = format!(
+                "{} is added to the plan {}, {}",
+                new.title,
+                named(things, new.plan),
+                slot_text(new.week, new.day)
+            );
+            plan_session(things, None, Some(new), text)
+        }
+        Change::ChangePlanSession {
+            id, session: new, ..
+        } => changed_plan_session(things, *id, new),
+        Change::RemovePlanSession { id, .. } => {
+            let old: Option<PlanSession> = things.find(*id);
+            let text = match &old {
+                Some(old) => format!(
+                    "{} is taken out of the plan {}, {}",
+                    old.title,
+                    named(things, old.plan),
+                    slot_text(old.week, old.day)
+                ),
+                None => "A session is taken out of a plan".to_owned(),
+            };
+            plan_session(things, old.as_ref(), None, text)
+        }
     }
+}
+
+/// What a plan file holds: "3 sessions and 1 workout".
+fn content(file: &PlanFile) -> String {
+    format!(
+        "{} and {}",
+        count(file.sessions.len(), "session", "sessions"),
+        count(file.workouts.len(), "workout", "workouts")
+    )
+}
+
+/// What a plan is called, also if it is gone.
+fn named(things: &Before<'_>, id: Id<Plan>) -> String {
+    things
+        .plan_name(Some(id))
+        .unwrap_or_else(|| "that is gone".to_owned())
+}
+
+fn plan_session(
+    things: &Before<'_>,
+    old: Option<&PlanSession>,
+    new: Option<&PlanSession>,
+    text: String,
+) -> ChangeLine {
+    fn steps(session: &PlanSession) -> Option<&Workout> {
+        Some(&session.workout.as_ref()?.workout)
+    }
+    let mut fields = Fields::plan_session(things, old, new);
+    let (before, after) = (old.and_then(steps), new.and_then(steps));
+    if before != after {
+        fields.0.extend(Fields::workout(before, after).0);
+    }
+    ChangeLine {
+        workout: things.workout(
+            before.map(|workout| (workout, None)),
+            after.map(|workout| (workout, None)),
+        ),
+        fields: fields.0,
+        ..ChangeLine::new(None, text)
+    }
+}
+
+fn changed_plan_session(things: &Before<'_>, id: Id<PlanSession>, new: &PlanSession) -> ChangeLine {
+    let old: Option<PlanSession> = things.find(id);
+    let mut line = plan_session(things, old.as_ref(), Some(new), String::new());
+    let title = old.as_ref().map_or("A session", |old| &old.title);
+    let of = format!("{title} of the plan {}", named(things, new.plan));
+    let is_moved = old
+        .as_ref()
+        .is_some_and(|old| (old.week, old.day) != (new.week, new.day));
+    // Where it goes is said, the rest is named.
+    let rest: Vec<_> = line
+        .fields
+        .iter()
+        .filter(|field| !is_moved || !matches!(&*field.name, "Week" | "Weekday"))
+        .cloned()
+        .collect();
+    let others = list_of(&rest, line.workout.as_ref());
+    line.text = if !is_moved {
+        format!("{of} changes: {others}")
+    } else {
+        let to = format!("{of} moves to {}", slot_text(new.week, new.day));
+        if rest.is_empty() && line.workout.is_none() {
+            to
+        } else {
+            format!("{to}; also: {others}")
+        }
+    };
+    line
 }
 
 /// A figure: its text has both values already, so there are no fields to tell.

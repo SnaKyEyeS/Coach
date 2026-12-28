@@ -1,4 +1,4 @@
-//! What Coach keeps: the rider, the plan, the library, the rides, the devices,
+//! What Coach keeps: the rider, the plans, the library, the rides, the devices,
 //! the settings and the talk with the coach.
 //!
 //! ```text
@@ -54,6 +54,7 @@ mod data_dir;
 mod entity;
 mod error;
 pub mod files;
+mod following;
 pub mod imports;
 mod proposals;
 mod races;
@@ -68,7 +69,7 @@ pub use calendar::ImportedPlan;
 pub use change::Area;
 pub use data_dir::{DataDir, DataDirError};
 pub use entity::{Editable, Entity};
-pub use error::Error;
+pub use error::{Error, RIDDEN};
 pub use reader::{Reader, SettingState};
 pub use rides::{IndexReport, Reindex};
 pub use store::{Clock, Store};

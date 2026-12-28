@@ -125,9 +125,12 @@ func test_every_control_of_a_rebuilt_page_keeps_the_keyboard() -> void:
 	await _each_keeps_it(stage, func() -> Node: return stage.shell.screen,
 		_renew(stage, "ride_review"), "the summary")
 	stage = await open()
-	stage.shell.go("plan")
+	stage.shell.go("plans")
 	await stage.frames(8)
-	await _each_keeps_it(stage, func() -> Node: return stage.shell.screen, _renew(stage, "plan_week"), "the plan")
+	await _each_keeps_it(stage, func() -> Node: return stage.shell.screen, _renew(stage, "plan"), "the plans")
+	stage.shell.go("plan", {"open": {"open_plan": {"id": stage.fixture.object_of("plan").plans[0].id}}})
+	await stage.frames(8)
+	await _each_keeps_it(stage, func() -> Node: return stage.shell.screen, _renew(stage, "open_plan"), "the plan")
 	stage = await open()
 	stage.shell.go("rider")
 	await stage.frames(6)
@@ -140,6 +143,8 @@ func test_every_control_of_a_rebuilt_page_keeps_the_keyboard() -> void:
 ## Closing what was opened from a page gives the keyboard back to its opener.
 func test_a_closed_pop_up_gives_the_keyboard_back() -> void:
 	var stage := await open()
+	stage.shell.go("calendar")
+	await stage.frames(4)
 	var cards := _focusable(stage.shell.screen).filter(func(node: Node) -> bool: return node is SessionCard)
 	check(cards.size() > 1, "there are cards")
 	var tried := {}

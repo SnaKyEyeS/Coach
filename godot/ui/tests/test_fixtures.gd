@@ -6,7 +6,7 @@ extends TestCase
 ## Every key of every object in `ours` is one the golden object has at that place.
 func _keys(ours: Variant, golden: Array, path: String) -> void:
 	# One of several shapes, of which the golden examples show some.
-	if path.ends_with(".publication"):
+	if path.ends_with(".publication") or path.ends_with(".command"):
 		return
 	if ours is Dictionary:
 		var known := {}
@@ -65,7 +65,7 @@ func test_mockup_states_have_the_golden_shapes() -> void:
 func test_every_screen_draws_the_golden_states() -> void:
 	for phase in ["empty", "before the ride", "after the ride", "in the ride"]:
 		var stage := await open(Vector2i(1440, 900), "golden:" + phase)
-		for screen in ["home", "start", "rider", "workouts"]:
+		for screen in ["home", "calendar", "start", "rider", "workouts"]:
 			stage.shell.go(screen)
 			await stage.frames()
 			check(stage.shell.screen.get_child_count() > 0, "%s with %s" % [screen, phase])
@@ -78,7 +78,7 @@ func test_every_screen_draws_the_golden_states() -> void:
 func _shows_what_is_there(stage: Stage, screen: String) -> void:
 	var texts := stage.texts()
 	match screen:
-		"home":
+		"calendar":
 			var wanted := PackedStringArray()
 			for week in stage.fixture.object_of("calendar").weeks:
 				for day in week.days:
@@ -90,7 +90,7 @@ func _shows_what_is_there(stage: Stage, screen: String) -> void:
 					shown.append(str((card as SessionCard).card.title))
 			wanted.sort()
 			shown.sort()
-			equal(shown, wanted, "home has a card for every session and ride of its weeks")
+			equal(shown, wanted, "the calendar has a card for every session and ride of its weeks")
 		"rider":
 			for figure in _figures(stage.fixture.object_of("rider")):
 				check(texts.contains(Format.plain(figure)), "rider shows the figure %s" % figure)

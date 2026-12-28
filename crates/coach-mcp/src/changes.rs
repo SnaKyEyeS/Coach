@@ -8,20 +8,24 @@
 //! built on what the ones before it leave ([`Working`]): a change holds a whole
 //! session, and one built from the stored session would undo an earlier move.
 
+mod plans;
+
 use std::collections::BTreeMap;
 
 use coach_app_core::App;
 use coach_core::model::{
-    Change, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlannedSession, PlannedTest,
-    PlannedWorkout, ProfileEntry, ProfileValue, SessionStatus, SettingChange, WorkoutOrigin,
-    settings::SettingValue,
+    Change, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlanDay, PlanSession, PlannedSession,
+    PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, SessionStatus, SettingChange,
+    WorkoutOrigin, settings::SettingValue,
 };
 use coach_core::workout::Workout;
 use jiff::civil::Date;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::tools::{Day, ToolError, find_workout, plan_names, session};
+pub(crate) use plans::FollowInput;
+
+use crate::tools::{Day, ToolError, find_workout, session};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -33,7 +37,6 @@ pub(crate) enum ChangeInput {
         test: Option<PlannedTest>,
         duration_s: Option<u32>,
         notes: Option<String>,
-        plan_id: Option<Id<Plan>>,
     },
     ChangeSession {
         id: Id<PlannedSession>,
@@ -83,12 +86,54 @@ pub(crate) enum ChangeInput {
         revision: Option<u32>,
         name: Option<String>,
         goal: Option<GoalEvent>,
+        weeks: Option<u16>,
         phases: Option<Vec<Phase>>,
         notes: Option<String>,
-        is_archived: Option<bool>,
     },
     RemovePlan {
         id: Id<Plan>,
+        revision: Option<u32>,
+    },
+    FollowPlan {
+        id: Id<Plan>,
+        revision: Option<u32>,
+        starts: Option<Day>,
+        #[serde(default)]
+        ends_on_goal: bool,
+        from_week: Option<u16>,
+    },
+    StopPlan {
+        id: Id<Plan>,
+        revision: Option<u32>,
+    },
+    DuplicatePlan {
+        id: Id<Plan>,
+        revision: Option<u32>,
+        name: Option<String>,
+    },
+    AddPlanSession {
+        plan_id: Id<Plan>,
+        week: u16,
+        day: PlanDay,
+        title: Option<String>,
+        workout: Option<Value>,
+        test: Option<PlannedTest>,
+        duration_s: Option<u32>,
+        notes: Option<String>,
+    },
+    ChangePlanSession {
+        id: Id<PlanSession>,
+        revision: Option<u32>,
+        week: Option<u16>,
+        day: Option<PlanDay>,
+        title: Option<String>,
+        workout: Option<Value>,
+        test: Option<PlannedTest>,
+        duration_s: Option<u32>,
+        notes: Option<String>,
+    },
+    RemovePlanSession {
+        id: Id<PlanSession>,
         revision: Option<u32>,
     },
 }
@@ -99,6 +144,7 @@ struct Working {
     sessions: BTreeMap<Id<PlannedSession>, Option<PlannedSession>>,
     workouts: BTreeMap<Id<LibraryWorkout>, Option<LibraryWorkout>>,
     plans: BTreeMap<Id<Plan>, Option<Plan>>,
+    plan_sessions: BTreeMap<Id<PlanSession>, Option<PlanSession>>,
 }
 
 fn gone(what: &str) -> ToolError {
@@ -223,7 +269,6 @@ async fn one(
             test,
             duration_s,
             notes,
-            plan_id,
         } => {
             let workout = match workout {
                 Some(workout) => Some(planned(app, workout).await?),
@@ -233,14 +278,7 @@ async fn one(
                 .or_else(|| workout.as_ref().map(|w| w.workout.name.clone()))
                 .or_else(|| test.map(|test| test.name().to_owned()))
                 .ok_or_else(|| ToolError::new("title: is needed without a workout"))?;
-            working.keeps_plan(plan_id)?;
-            if let Some(plan) = plan_id
-                && !plan_names(app).contains_key(&plan)
-            {
-                return Err(ToolError::new(format!("there is no plan {plan}")));
-            }
             Change::CreateSession(PlannedSession {
-                plan: plan_id,
                 workout,
                 test,
                 duration_s,
@@ -360,52 +398,91 @@ async fn one(
             revision,
             name,
             goal,
+            weeks,
             phases,
             notes,
-            is_archived,
-        } => {
-            let before = match working.plans.get(&id) {
-                Some(Some(plan)) => plan.clone(),
-                Some(None) => return Err(gone("the plan")),
-                None => stored_plan(app, id).await?,
-            };
-            let plan = Plan {
-                name: name.unwrap_or(before.name),
-                goal: goal.or(before.goal),
-                phases: phases.unwrap_or(before.phases),
-                notes: notes.unwrap_or(before.notes),
-                is_archived: is_archived.unwrap_or(before.is_archived),
-            };
-            working.plans.insert(id, Some(plan.clone()));
-            Change::ReplacePlan { id, revision, plan }
-        }
+        } => plans::change(
+            app,
+            working,
+            id,
+            revision,
+            plans::Properties {
+                name,
+                goal,
+                weeks,
+                phases,
+                notes,
+            },
+        )?,
         ChangeInput::RemovePlan { id, revision } => {
-            if matches!(working.plans.get(&id), Some(None)) {
-                return Err(gone("the plan"));
-            }
+            plans::current(app, working, id)?;
             working.plans.insert(id, None);
             Change::RemovePlan { id, revision }
         }
-    })
-}
-
-/// A plan as it is stored.
-async fn stored_plan(app: &App, id: Id<Plan>) -> Result<Plan, ToolError> {
-    let state = app.plan().latest();
-    let card = state
-        .plans
-        .iter()
-        .find(|plan| plan.id == id)
-        .ok_or_else(|| ToolError::new(format!("there is no plan {id}")))?;
-    let overview = app.plan_overview(id).await?;
-    let current = overview.as_ref();
-    Ok(Plan {
-        name: card.name.clone(),
-        goal: card.goal.clone(),
-        phases: current.map_or_else(Vec::new, |plan| {
-            plan.phases.iter().map(|span| span.phase.clone()).collect()
-        }),
-        notes: current.map_or_else(String::new, |plan| plan.notes.clone()),
-        is_archived: card.is_archived,
+        ChangeInput::FollowPlan {
+            id,
+            revision,
+            starts,
+            ends_on_goal,
+            from_week,
+        } => {
+            plans::current(app, working, id)?;
+            let wish = FollowInput::new(starts, ends_on_goal, from_week);
+            Change::FollowPlan {
+                id,
+                revision,
+                follow: wish.follow(),
+            }
+        }
+        ChangeInput::StopPlan { id, revision } => {
+            plans::current(app, working, id)?;
+            Change::StopPlan { id, revision }
+        }
+        ChangeInput::DuplicatePlan { id, revision, name } => {
+            plans::current(app, working, id)?;
+            Change::DuplicatePlan { id, revision, name }
+        }
+        ChangeInput::AddPlanSession {
+            plan_id,
+            week,
+            day,
+            title,
+            workout,
+            test,
+            duration_s,
+            notes,
+        } => {
+            let content = plans::Content {
+                title,
+                workout,
+                test,
+                duration_s,
+                notes,
+            };
+            plans::add_session(app, working, (plan_id, week, day), content).await?
+        }
+        ChangeInput::ChangePlanSession {
+            id,
+            revision,
+            week,
+            day,
+            title,
+            workout,
+            test,
+            duration_s,
+            notes,
+        } => {
+            let content = plans::Content {
+                title,
+                workout,
+                test,
+                duration_s,
+                notes,
+            };
+            plans::change_session(app, working, (id, revision), (week, day), content).await?
+        }
+        ChangeInput::RemovePlanSession { id, revision } => {
+            plans::remove_session(app, working, id, revision)?
+        }
     })
 }

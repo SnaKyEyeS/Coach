@@ -395,6 +395,7 @@ async fn a_race_goes_on_after_its_host_was_killed() {
     for command in [
         Command::Choose {
             ride: coach_app_core::prepare::RideChoice::Race,
+            place: None,
         },
         Command::SetRaceLaps { laps: 1 },
         Command::SetRaceBots { count: 6 },

@@ -3,14 +3,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coach_core::model::{
-    Change, Decision, Draft, EntityLink, Fallen, Former, Id, LibraryWorkout, Plan, PlannedSession,
-    ProfileEntry, Proposal, ProposalStatus, Record, Reversal, Source,
+    Change, Decision, Draft, EntityLink, Fallen, Former, Id, LibraryWorkout, Plan, PlanSession,
+    PlannedSession, ProfileEntry, Proposal, ProposalStatus, Record, Reversal, SessionStatus,
+    Source, Standing,
 };
 use coach_core::problem::Validate as _;
 
 use crate::entity::Entity;
+use crate::error::WHOLE_PLAN;
 use crate::writer::check_revision;
-use crate::{Error, Writer};
+use crate::{Error, Reader, Writer};
 
 impl Writer<'_> {
     /// Puts a proposal to the rider. It is rehearsed first, so that whoever makes
@@ -24,14 +26,49 @@ impl Writer<'_> {
             problems,
         })?;
         for change in &mut draft.changes {
+            let is_whole = takes_the_whole_plan(change);
+            let with_workouts = takes_the_workouts(change);
             if let Some((link, revision)) = change.target_mut() {
                 // Both fail if it does not exist.
                 let current = self.revision_of(link)?;
-                revision.get_or_insert(current);
+                match link {
+                    // What was read is looked at now; what is kept is for all of it.
+                    EntityLink::Plan(id) if is_whole => {
+                        check_revision::<Plan>(*revision, current)?;
+                        *revision = Some(self.revision_with_all(id, with_workouts)?);
+                    }
+                    _ => {
+                        revision.get_or_insert(current);
+                    }
+                }
             }
         }
         self.rehearse(|writer| writer.carry_out(source, &draft))?;
         self.create(source, draft.into())
+    }
+
+    /// Whether accepting a proposal would take an entry that is not done off the calendar,
+    /// or move one to a day gone by. It is rehearsed to find out, so that no kind of change
+    /// is judged by what it is called.
+    ///
+    /// # Errors
+    /// As [`accept`](Self::accept).
+    pub fn takes_from_the_calendar(&mut self, id: Id<Proposal>) -> Result<bool, Error> {
+        let before = self.all::<PlannedSession>()?;
+        let after = self.rehearse(|writer| {
+            writer.accept(id, "")?;
+            writer.all::<PlannedSession>()
+        })?;
+        let after: BTreeMap<_, _> = after.into_iter().map(|row| (row.id, row.data)).collect();
+        let today = self.today();
+        let open = before
+            .iter()
+            .filter(|row| row.data.status != SessionStatus::Done);
+        Ok(open.into_iter().any(|row| {
+            after
+                .get(&row.id)
+                .is_none_or(|new| new.date != row.data.date && new.date < today)
+        }))
     }
 
     /// Carries a proposal out and marks it accepted: the rider has said yes. What it
@@ -183,10 +220,14 @@ impl Writer<'_> {
         let decision = decision.filter(|decision| !decision.reversal.is_empty());
         let mut decision = decision
             .ok_or_else(|| cannot("it was carried out before the app kept what that takes"))?;
+        if let Some(why) = self.plan_undo_obstacle(&decision.reversal, decision.at)? {
+            return Err(cannot(why));
+        }
+        let calendar = self.calendar_before(&decision.reversal)?;
         // What was changed several times is only compared with how it was left.
         let mut seen = BTreeSet::new();
         // What is as it was before under another revision, with the one it had.
-        let mut restored: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+        let mut restored: Restored = BTreeMap::new();
         for step in decision.reversal.iter().rev() {
             match step {
                 Reversal::Thing {
@@ -195,21 +236,23 @@ impl Writer<'_> {
                     before,
                     after,
                 } => {
-                    let is_last = seen.insert(id.clone());
+                    let thing = (kind.clone(), id.clone());
+                    let is_last = seen.insert(thing.clone());
                     let now = self.take_back(kind, id, before.as_ref(), *after, is_last)?;
                     match (before, now) {
                         (Some(former), Some(now)) => {
-                            restored.insert(id.clone(), (former.revision, now));
+                            restored.insert(thing, (former.revision, now));
                         }
                         _ => {
-                            restored.remove(id);
+                            restored.remove(&thing);
                         }
                     }
                 }
                 Reversal::Setting { key, before, after } => {
                     let settings = self.settings()?;
                     let now = settings.iter().find(|state| state.spec.key == *key);
-                    if seen.insert(key.clone()) && now.is_none_or(|now| now.value != *after) {
+                    let setting = ("setting".to_owned(), key.clone());
+                    if seen.insert(setting) && now.is_none_or(|now| now.value != *after) {
                         let label = now.map_or(key.as_str(), |now| now.spec.label);
                         let why = format!("the setting \"{label}\" has been changed since");
                         return Err(Error::CannotUndo(why));
@@ -221,6 +264,7 @@ impl Writer<'_> {
                 }
             }
         }
+        self.mend_calendar(&calendar)?;
         self.tell_earlier(record.id, &restored)?;
         decision.undone_at = Some(self.now());
         let proposal = Proposal {
@@ -230,6 +274,55 @@ impl Writer<'_> {
             decision: Some(decision),
         };
         self.replace(record.id, proposal, Some(record.revision))
+    }
+
+    /// What taking `reversal` back has to know of how things are now.
+    fn calendar_before(&self, reversal: &[Reversal]) -> Result<CalendarBefore, Error> {
+        let mut before = CalendarBefore::default();
+        for step in reversal {
+            let Reversal::Thing {
+                kind,
+                id,
+                before: former,
+                ..
+            } = step
+            else {
+                continue;
+            };
+            match kind.as_str() {
+                PlannedSession::TABLE => {
+                    let former = former.as_ref().and_then(|former| former.data.get("slot"));
+                    let former = former.and_then(|slot| slot.as_str()?.parse().ok());
+                    let now = match id.parse::<Id<PlannedSession>>() {
+                        Ok(id) => self.find(id)?.and_then(|row| row.data.slot),
+                        Err(_) => None,
+                    };
+                    before.slots_of_rows.extend(former.into_iter().chain(now));
+                }
+                PlanSession::TABLE => {
+                    if let Ok(id) = id.parse::<Id<PlanSession>>() {
+                        let now = self.find(id)?.map(|record| record.data);
+                        before.sessions.entry(id).or_insert(now);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(before)
+    }
+
+    /// The entries of the calendar are back as they were. What the plans have gained or
+    /// lost since is another matter: the calendar is brought to it.
+    fn mend_calendar(&mut self, before: &CalendarBefore) -> Result<(), Error> {
+        for (id, was) in &before.sessions {
+            // Where the reversal had entries of its own they say how it was.
+            if !before.slots_of_rows.contains(id)
+                && let Some(now) = self.find(*id)?
+            {
+                self.sync_rows(was.as_ref(), &now)?;
+            }
+        }
+        Ok(())
     }
 
     fn take_back(
@@ -248,12 +341,15 @@ impl Writer<'_> {
         match kind {
             ProfileEntry::TABLE => self.restore::<ProfileEntry>(&step),
             PlannedSession::TABLE => self.restore::<PlannedSession>(&step),
+            PlanSession::TABLE => self.restore::<PlanSession>(&step),
             LibraryWorkout::TABLE => self.restore::<LibraryWorkout>(&step),
             Plan::TABLE => {
                 // What the proposal made for it is gone by now: the plan came first.
                 if before.is_none()
                     && let Ok(plan) = id.parse::<Id<Plan>>()
-                    && !(self.sessions_of(plan)?.is_empty() && self.workouts_of(plan)?.is_empty())
+                    && !(self.sessions_of(plan)?.is_empty()
+                        && self.plan_sessions_of(plan)?.is_empty()
+                        && self.workouts_of(plan)?.is_empty())
                 {
                     let why = "sessions or workouts have been added to its plan since";
                     return Err(Error::CannotUndo(why.to_owned()));
@@ -267,11 +363,7 @@ impl Writer<'_> {
     /// Has the proposals that were carried out before this one know what they have changed
     /// under its new revision: it is as they left it, and they can be taken back in their
     /// turn.
-    fn tell_earlier(
-        &mut self,
-        undone: Id<Proposal>,
-        restored: &BTreeMap<String, (u32, u32)>,
-    ) -> Result<(), Error> {
+    fn tell_earlier(&mut self, undone: Id<Proposal>, restored: &Restored) -> Result<(), Error> {
         for record in self.proposals(ProposalStatus::Accepted)? {
             let mut proposal = record.data;
             let Some(decision) = proposal.decision.as_mut() else {
@@ -282,8 +374,10 @@ impl Writer<'_> {
             }
             let mut is_told = false;
             for step in &mut decision.reversal {
-                if let Reversal::Thing { id, after, .. } = step
-                    && let Some((was, now)) = restored.get(id)
+                if let Reversal::Thing {
+                    kind, id, after, ..
+                } = step
+                    && let Some((was, now)) = restored.get(&(kind.clone(), id.clone()))
                     && *after == Some(*was)
                 {
                     *after = Some(*now);
@@ -420,16 +514,25 @@ impl Writer<'_> {
         // All before any: a draft may change the same thing twice.
         let mut current = BTreeMap::new();
         for change in &mut draft.changes.clone() {
+            let is_whole = takes_the_whole_plan(change);
+            let with_workouts = takes_the_workouts(change);
             if let Some((link, seen)) = change.target_mut() {
-                let (_, id) = crate::entity::target(&link);
-                let revision = match current.get(&id) {
+                let thing = (crate::entity::target(&link), is_whole, with_workouts);
+                let revision = match current.get(&thing) {
                     Some(revision) => *revision,
-                    None => self.revision_of(link)?,
+                    None => match link {
+                        EntityLink::Plan(id) if is_whole => {
+                            self.revision_with_all(id, with_workouts)?
+                        }
+                        _ => self.revision_of(link)?,
+                    },
                 };
-                current.insert(id, revision);
+                current.insert(thing, revision);
                 match link {
                     EntityLink::Session(_) => check_revision::<PlannedSession>(*seen, revision)?,
                     EntityLink::Workout(_) => check_revision::<LibraryWorkout>(*seen, revision)?,
+                    EntityLink::PlanSession(_) => check_revision::<PlanSession>(*seen, revision)?,
+                    _ if is_whole => check_whole_plan(*seen, revision)?,
                     _ => check_revision::<Plan>(*seen, revision)?,
                 }
             }
@@ -441,12 +544,42 @@ impl Writer<'_> {
         Ok(created)
     }
 
+    /// A number that is another one as soon as a plan, one of its sessions or an entry of
+    /// the calendar that is of it is changed, added or gone: the revision of the plan with
+    /// all it holds. It is worked out, not kept, so the plan's own revision stays what
+    /// taking a proposal back compares.
+    ///
+    /// With `with_workouts`, the workouts that are the plan's own count too: those that a
+    /// removal or a rewriting deletes. A stop leaves them, and the rest of the library is
+    /// no part of the plan.
+    fn revision_with_all(&self, id: Id<Plan>, with_workouts: bool) -> Result<u32, Error> {
+        let mut held = vec![(id.to_string(), self.get(id)?.revision)];
+        let sessions = self.plan_sessions_of(id)?.into_iter();
+        held.extend(sessions.map(|s| (s.id.to_string(), s.revision)));
+        let entries = self.sessions_of(id)?.into_iter();
+        held.extend(entries.map(|e| (e.id.to_string(), e.revision)));
+        if with_workouts {
+            let workouts = self.workouts_of(id)?.into_iter();
+            held.extend(workouts.map(|w| (w.id.to_string(), w.revision)));
+        }
+        held.sort();
+        // FNV-1a: the same from every build of the app, which keeps it in proposals.
+        let mut hash = 0x811c_9dc5_u32;
+        for (id, revision) in held {
+            for byte in id.bytes().chain(revision.to_le_bytes()) {
+                hash = (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+            }
+        }
+        Ok(hash)
+    }
+
     /// The revision of something a [`Change`] can act on.
     fn revision_of(&self, link: EntityLink) -> Result<u32, Error> {
         match link {
             EntityLink::Workout(id) => Ok(self.get(id)?.revision),
             EntityLink::Plan(id) => Ok(self.get(id)?.revision),
             EntityLink::Session(id) => Ok(self.get(id)?.revision),
+            EntityLink::PlanSession(id) => Ok(self.get(id)?.revision),
             EntityLink::Ride(id) => Ok(self.get(id)?.revision),
             EntityLink::Course(id) => Ok(self.get(id)?.revision),
             EntityLink::Proposal(id) => Ok(self.get(id)?.revision),
@@ -482,17 +615,158 @@ impl Writer<'_> {
                 self.update(*id, workout.clone(), None)?;
             }
             Change::RemoveWorkout { id, .. } => self.delete(*id)?,
-            Change::CreatePlan(file) => {
-                let imported = self.import_plan(source, file)?;
+            Change::CreatePlan { plan, follow } => {
+                let imported = self.import_plan(source, plan)?;
+                if let Some(follow) = follow {
+                    self.follow_as(imported.plan, follow)?;
+                }
                 return Ok(Some(EntityLink::Plan(imported.plan)));
             }
             Change::ReplacePlan { id, plan, .. } => {
-                self.update(*id, plan.clone(), None)?;
+                let standing = self.get(*id)?.data.standing;
+                let plan = Plan {
+                    standing,
+                    ..plan.clone()
+                };
+                self.update(*id, plan, None)?;
+            }
+            Change::RewritePlan {
+                id, plan, follow, ..
+            } => {
+                self.rewrite_plan(source, *id, plan)?;
+                if let Some(follow) = follow {
+                    self.follow_as(*id, follow)?;
+                }
             }
             Change::RemovePlan { id, .. } => self.delete(*id)?,
+            Change::FollowPlan { id, follow, .. } => {
+                self.follow_as(*id, follow)?;
+            }
+            Change::StopPlan { id, .. } => {
+                self.stop(*id)?;
+            }
+            Change::DuplicatePlan { id, name, .. } => {
+                let copy = self.duplicate_plan(source, *id, name.clone())?;
+                return Ok(Some(EntityLink::Plan(copy)));
+            }
+            Change::AddPlanSession(session) => {
+                let session = self.add_plan_session(source, session.clone())?;
+                return Ok(Some(EntityLink::PlanSession(session.id)));
+            }
+            Change::ChangePlanSession { id, session, .. } => {
+                self.change_plan_session(*id, session.clone(), None)?;
+            }
+            Change::RemovePlanSession { id, .. } => self.remove_plan_session(*id)?,
         }
         Ok(None)
     }
+}
+
+impl Reader<'_> {
+    /// What the calendar says against taking `reversal` back, which was carried out at
+    /// `decided`: a following or a stopping that it would take back has been built on
+    /// since. None if nothing does.
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn plan_undo_obstacle(
+        &self,
+        reversal: &[Reversal],
+        decided: jiff::Timestamp,
+    ) -> Result<Option<&'static str>, Error> {
+        let is_followed = |standing| matches!(standing, Standing::Followed { .. });
+        let mut seen = BTreeSet::new();
+        for step in reversal {
+            let Reversal::Thing {
+                kind, id, before, ..
+            } = step
+            else {
+                continue;
+            };
+            // A session of a plan that was ridden since stays as it is.
+            if kind == PlanSession::TABLE
+                && let Ok(id) = id.parse::<Id<PlanSession>>()
+                && self.is_ridden(id)?
+            {
+                return Ok(Some("a session of its plan has been ridden since"));
+            }
+            let Some(former) = before else {
+                continue;
+            };
+            // Of what was changed several times, how it was at first counts.
+            if kind != Plan::TABLE || !seen.insert(id) {
+                continue;
+            }
+            let Ok(id) = id.parse::<Id<Plan>>() else {
+                continue;
+            };
+            let Some(now) = self.find(id)? else {
+                continue;
+            };
+            let then = former.data.get("standing");
+            let then = then.and_then(|then| serde_json::from_value(then.clone()).ok());
+            match (now.data.standing, then.unwrap_or(Standing::NotFollowed)) {
+                // A following that is taken back: nothing may be left of it.
+                (Standing::Followed { .. }, then) if !is_followed(then) => {
+                    let present = self.entries_by_session(id)?;
+                    let is_left = present.values().any(|row| row.created_at > decided);
+                    if is_left {
+                        return Ok(Some("its plan has put more on the calendar since"));
+                    }
+                }
+                // A stopping that is taken back: the entries are as they were then.
+                (now, Standing::Followed { .. }) if !is_followed(now) => {
+                    let sessions = self.plan_sessions_of(id)?;
+                    if sessions.iter().any(|session| session.updated_at > decided) {
+                        return Ok(Some("its plan has been changed since"));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// Whether a change takes a plan's sessions with it, so that it is made for the plan as a
+/// whole: a change to any of it since makes the change one of an older state.
+fn takes_the_whole_plan(change: &Change) -> bool {
+    matches!(
+        change,
+        Change::RewritePlan { .. } | Change::RemovePlan { .. } | Change::StopPlan { .. }
+    )
+}
+
+/// Whether carrying a change out deletes the workouts that are a plan's own.
+fn takes_the_workouts(change: &Change) -> bool {
+    matches!(
+        change,
+        Change::RewritePlan { .. } | Change::RemovePlan { .. }
+    )
+}
+
+fn check_whole_plan(seen: Option<u32>, current: u32) -> Result<(), Error> {
+    match seen {
+        Some(seen) if seen != current => Err(Error::Stale {
+            what: WHOLE_PLAN,
+            seen,
+            current,
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// What is as it was under another revision, by kind and identifier: the revision it had,
+/// and the one it has.
+type Restored = BTreeMap<(String, String), (u32, u32)>;
+
+/// How plans and calendar stand before something is taken back.
+#[derive(Default)]
+struct CalendarBefore {
+    /// The sessions of plans that are taken back, with their content now.
+    sessions: BTreeMap<Id<PlanSession>, Option<PlanSession>>,
+    /// The slots of the entries of the calendar that are taken back.
+    slots_of_rows: BTreeSet<Id<PlanSession>>,
 }
 
 /// One thing to restore.
@@ -516,10 +790,13 @@ fn title<T: Entity>(data: &T) -> Option<String> {
 }
 
 /// Gives a session the content that was proposed. What became of it is not a
-/// matter of planning and stays: whether it was done, and by which ride.
+/// matter of planning and stays: whether it was done, and by which ride. So does where it
+/// came from: a change on the calendar leaves the plan as it is written.
 fn replan(current: &mut PlannedSession, proposed: &PlannedSession) {
     let mut session = PlannedSession {
         date: current.date,
+        plan: current.plan,
+        slot: current.slot,
         moved_from: current.moved_from,
         status: current.status,
         ride: current.ride,

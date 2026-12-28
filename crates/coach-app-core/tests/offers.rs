@@ -162,7 +162,10 @@ async fn a_workout_of_the_library_can_be_ridden_planned_and_deleted() {
     let bench = demo().await;
     let library = area(&bench, "library");
     let card = &list(&library, "workouts")[0];
-    assert_eq!(actions(card), ["ride", "schedule", "delete"]);
+    assert_eq!(
+        actions(card),
+        ["ride", "edit", "duplicate", "schedule", "delete"]
+    );
     assert_eq!(offer(card, "schedule")["command"], Value::Null);
     press(&bench, offer(card, "ride")).await;
     let ride = &area(&bench, "preparation")["ride"];
@@ -179,36 +182,46 @@ async fn a_workout_of_the_library_can_be_ridden_planned_and_deleted() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_plan_can_be_put_aside_taken_up_exported_and_deleted() {
+async fn a_plan_can_be_stopped_followed_exported_and_deleted() {
     let bench = demo().await;
     let plan = area(&bench, "plan");
     let card = &list(&plan, "plans")[0];
-    assert_eq!(actions(card), ["export", "put_aside", "delete"]);
-    let active = &plan["active"];
-    assert!(
-        active["current_week_text"]
-            .as_str()
-            .unwrap()
-            .starts_with("Week ")
+    let id = card["id"].clone();
+    // A plan that is not followed goes down the list.
+    let of = |plans: &serde_json::Value| {
+        let mut rows = list(plans, "plans").iter();
+        rows.find(|row| row["id"] == id).unwrap().clone()
+    };
+    assert_eq!(
+        actions(card),
+        ["open", "stop", "duplicate", "rename", "export", "delete"]
     );
-    let phase = &list(active, "phases")[0];
-    assert!(phase["name"].is_string() && phase["dates_text"].as_str().unwrap().contains(" to "));
-    assert!(list(active, "weeks")[0]["monday_text"].is_string());
     let answer = press(&bench, offer(card, "export")).await;
     assert!(matches!(answer, Answer::Text(_)), "{answer:?}");
-    press(&bench, offer(card, "put_aside")).await;
-    let aside = area(&bench, "plan");
-    let card = &list(&aside, "plans")[0];
-    assert_eq!(actions(card), ["export", "take_up_again", "delete"]);
-    press(&bench, offer(card, "take_up_again")).await;
+    assert!(asks(offer(card, "stop")).contains("What was ridden stays."));
+    press(&bench, offer(card, "stop")).await;
+    let stopped = area(&bench, "plan");
+    let card = &of(&stopped);
+    assert_eq!(
+        actions(card),
+        ["open", "follow", "duplicate", "rename", "export", "delete"]
+    );
+    // Following is chosen in a dialog, which has the offer that does it.
+    let Answer::Follow(dialog) = press(&bench, offer(card, "follow")).await else {
+        panic!("no dialog");
+    };
+    let follow = serde_json::to_value(dialog.offer).unwrap();
+    press(&bench, &follow).await;
+    let followed = area(&bench, "plan");
+    let card = &of(&followed);
     // What goes with it, and what stays.
     let question = asks(offer(card, "delete"));
     assert!(
-        question.contains("still to do") && question.contains("stay"),
+        question.contains("not ridden") && question.contains("stays"),
         "{question}"
     );
     press(&bench, offer(card, "delete")).await;
-    assert_eq!(list(&area(&bench, "plan"), "plans").len(), 0);
+    assert_eq!(list(&area(&bench, "plan"), "plans").len(), 1);
     bench.app.close().await;
 }
 

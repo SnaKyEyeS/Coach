@@ -2,7 +2,7 @@ extends ScrollContainer
 ## The page after a ride that was saved: the ride on the left, what is asked of
 ## the rider on the right. `ride` is the saved ride as `ride_review` has it.
 
-const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
+const SessionPopover := preload("res://ui/components/session_popover.gd")
 const RaceCard := preload("res://ui/screens/ride/race_card.gd")
 
 signal done

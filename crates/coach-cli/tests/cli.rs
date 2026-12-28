@@ -239,7 +239,7 @@ fn example_data_are_made_where_there_is_nothing() {
     let data = root.path().join("demo");
     let directory = data.to_str().unwrap();
     let text = stdout(&run(&["demo", directory]));
-    assert!(text.contains("a plan, a rider, a course and"), "{text}");
+    assert!(text.contains("plans, a rider, a course and"), "{text}");
     assert!(text.contains(&format!("COACH_DATA_DIR={directory}")));
     assert!(data.join("coach.db").is_file());
     let rides = data.join("rides");

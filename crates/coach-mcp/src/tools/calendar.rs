@@ -1,13 +1,11 @@
-//! The calendar, the plans and the library of workouts.
-
-use std::collections::HashMap;
+//! The calendar and the library of workouts.
 
 use coach_app_core::App;
 use coach_app_core::calendar::{CalendarCard, CardNumbers};
 use coach_app_core::preview::WorkoutPreview;
 use coach_core::ftp_test::FtpProtocol;
 use coach_core::model::settings::FTP_TEST;
-use coach_core::model::{Id, LibraryWorkout, Plan, PlannedSession};
+use coach_core::model::{Id, LibraryWorkout, PlannedSession};
 use coach_core::workout::Workout;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -17,8 +15,6 @@ use crate::formats;
 
 /// Most days of the calendar in one answer.
 const MOST_DAYS: i64 = 92;
-/// Most weeks of a plan in one answer.
-const MOST_WEEKS: usize = 60;
 /// Workouts in an answer, unless asked for more.
 const WORKOUTS: usize = 30;
 const MOST_WORKOUTS: usize = 100;
@@ -66,7 +62,7 @@ fn lines(preview: &WorkoutPreview) -> Vec<String> {
 }
 
 /// What a workout amounts to for the rider, briefly.
-async fn summary(app: &App, workout: &Workout) -> Value {
+pub(super) async fn summary(app: &App, workout: &Workout) -> Value {
     let base = json!({"name": workout.name, "duration_s": workout.duration().as_secs()});
     let Ok(check) = app.check_workout(workout.to_json()).await else {
         return base;
@@ -81,7 +77,7 @@ async fn summary(app: &App, workout: &Workout) -> Value {
 }
 
 /// How the rider rides an FTP test that a session asks for.
-fn chosen_protocol(app: &App) -> FtpProtocol {
+pub(super) fn chosen_protocol(app: &App) -> FtpProtocol {
     let chosen = app.settings().latest().get(&FTP_TEST);
     FtpProtocol::from_setting(&chosen.unwrap_or_default())
 }
@@ -145,114 +141,6 @@ pub(super) async fn get_calendar(call: Call) -> Result<Done, ToolError> {
         }));
     }
     Ok(json!({"today": today, "from": first, "to": last, "weeks": weeks}).into())
-}
-
-pub(super) async fn list_plans(call: Call) -> Result<Done, ToolError> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct None {}
-    let None {} = call.arguments()?;
-    let state = call.app.plan().latest();
-    let active = state.active.as_ref().map(|plan| plan.id);
-    let plans: Vec<Value> = state
-        .plans
-        .iter()
-        .map(|plan| {
-            without_nulls(json!({
-                "id": plan.id,
-                "name": plan.name,
-                "goal": plan.goal,
-                "is_archived": plan.is_archived,
-                "is_active": active == Some(plan.id),
-            }))
-        })
-        .collect();
-    Ok(json!({"today": call.today(), "plans": plans}).into())
-}
-
-async fn plan_value(app: &App, id: Id<Plan>) -> Result<Value, ToolError> {
-    let state = app.plan().latest();
-    let card = state.plans.iter().find(|plan| plan.id == id);
-    let overview = app.plan_overview(id).await?;
-    let workouts: Vec<String> = app
-        .library()
-        .latest()
-        .workouts
-        .iter()
-        .filter(|workout| workout.plan.as_ref().is_some_and(|plan| plan.id == id))
-        .map(|workout| {
-            format!(
-                "{}: {}",
-                workout.code.as_deref().unwrap_or("-"),
-                workout.name
-            )
-        })
-        .collect();
-    let Some(overview) = overview else {
-        return Ok(without_nulls(json!({
-            "id": id,
-            "name": card.map(|plan| &plan.name),
-            "workouts": workouts,
-            "note": "The plan says nothing about any day.",
-        })));
-    };
-    let weeks: Vec<Value> = overview
-        .weeks
-        .iter()
-        .take(MOST_WEEKS)
-        .map(|week| {
-            json!({
-                "monday": week.monday,
-                "planned_duration_s": week.totals.planned_time.s,
-                "planned_load": week.totals.planned_load.round(),
-                "done_duration_s": week.totals.done_time.s,
-                "done_load": week.totals.done_load.round(),
-            })
-        })
-        .collect();
-    let phases: Vec<Value> = overview
-        .phases
-        .iter()
-        .map(|span| {
-            without_nulls(json!({
-                "name": span.phase.name,
-                "start": span.phase.start,
-                "end": span.phase.end,
-                "notes": (!span.phase.notes.is_empty()).then_some(&span.phase.notes),
-            }))
-        })
-        .collect();
-    Ok(without_nulls(json!({
-        "id": id,
-        "name": overview.name,
-        "goal": overview.goal,
-        "days_to_goal": overview.days_to_goal,
-        "notes": overview.notes,
-        "phases": phases,
-        "current_week": overview.current_week,
-        "weeks_in_all": overview.weeks.len(),
-        "weeks": weeks,
-        "workouts": workouts,
-    })))
-}
-
-/// The plan that is followed, for the resource.
-pub(crate) async fn active_plan(app: &App) -> Result<Value, ToolError> {
-    let active = app.plan().latest().active.as_ref().map(|plan| plan.id);
-    match active {
-        Some(id) => plan_value(app, id).await,
-        None => Ok(json!({"note": "No plan is followed."})),
-    }
-}
-
-pub(super) async fn get_plan(call: Call) -> Result<Done, ToolError> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Arguments {
-        id: Id<Plan>,
-    }
-    let Arguments { id } = call.arguments()?;
-    Ok(plan_value(&call.app, id).await?.into())
 }
 
 pub(super) async fn list_workouts(call: Call) -> Result<Done, ToolError> {
@@ -429,14 +317,4 @@ pub(crate) async fn session(
     id: Id<PlannedSession>,
 ) -> Result<coach_app_core::wire::Stored<PlannedSession>, ToolError> {
     Ok(app.planned_session(id).await?)
-}
-
-/// The names of the plans, by identifier.
-pub(crate) fn plan_names(app: &App) -> HashMap<Id<Plan>, String> {
-    let state = app.plan().latest();
-    state
-        .plans
-        .iter()
-        .map(|plan| (plan.id, plan.name.clone()))
-        .collect()
 }

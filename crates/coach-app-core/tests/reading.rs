@@ -142,6 +142,7 @@ const ONLY_INFORM: &[&str] = &[
     "backup_text",
     "battery_low_text",
     "because_text",
+    "calendar_text",
     "clock_text",
     "climbs_text",
     "confirm_text",
@@ -152,14 +153,19 @@ const ONLY_INFORM: &[&str] = &[
     "end_text",
     "facts_text",
     "finish_text",
+    "goal_text",
+    "goals_title_text",
     "head_text",
     "heading_text",
     "headline_text",
+    "hours_text",
     "left_text",
     "limit_text",
     "limits_text",
     "line_text",
     "no_ftp_text",
+    "no_plan_text",
+    "note_text",
     "notes_start_text",
     "place_text",
     "placing_text",
@@ -171,6 +177,7 @@ const ONLY_INFORM: &[&str] = &[
     "setup_text",
     "share_text",
     "source_text",
+    "span_text",
     "speed_number_text",
     "start_text",
     "state_text",
@@ -178,6 +185,7 @@ const ONLY_INFORM: &[&str] = &[
     "target_text",
     "unfinished_text",
     "title_text",
+    "totals_text",
     "week_text",
     "written_text",
 ];
@@ -188,7 +196,21 @@ const PARTS: [&str; 3] = ["_legend_text", "_number_text", "_word_text"];
 
 /// Texts that only inform where they are, though their fact is a number elsewhere: a sentence
 /// about the FTP, the FTP a test gave (`result` has it), how long a test takes (`workout` has it).
-const INFORM_THERE: [&str; 3] = [
+const INFORM_THERE: [&str; 15] = [
+    // The editor's: what is wrong, said at its field; a row of its list, whose facts are
+    // the numbers of the chosen step's fields.
+    "EditorView.head_problem_text",
+    "EditorView.list_problem_text",
+    "EditorView.overtaken_text",
+    "EditorView.sentence_text",
+    "Row.cadence_text",
+    "Row.length_text",
+    "Row.name_text",
+    "StepFields.cadence_problem_text",
+    "StepFields.cue_problem_text",
+    "StepFields.length_problem_text",
+    "StepFields.other_text",
+    "StepFields.target_problem_text",
     "PastTest.ftp_text",
     "RiderState.ftp_text",
     "TestCard.duration_text",

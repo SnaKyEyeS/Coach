@@ -611,7 +611,7 @@ Append here: date, author, decision, why.
   - It can only take slope from an order. It holds order by order, from the speed that the wheel is taken to have up to 25 m/s; a later order of the ride can still be larger. Where nothing is known of the weight, on a wheel of 62 kg
     and with real gears, nothing changes.
 - 28.12, owner: the top bar's Rider, Devices and Settings are one entry, "Settings"; its page
-  switches between the three by its title, the names side by side, Settings first. More may
+  switches between the three by its title, the names side by side, General first (so named, not "Settings" a second time). More may
   stand there later. Engineering, the same day: the three share one column, the window's
   width, so the names keep their place (the devices' card, until then at most 1090 wide, is
   as wide as the others, and its heading is above it); which was open is not remembered, the
@@ -668,3 +668,121 @@ Append here: date, author, decision, why.
   - A line that says what no wheel can weigh (under 2.5 kg, or no number) is damaged and left out before the
     least is taken. If the last rides cannot be read at all the ride starts with nothing remembered, and its
     journal says why. There is no time limit on the reading.
+- 28.12, engineering, for the owner's decisions: **a training plan is a thing of weeks and days,
+  followed or not**.
+  - A plan has a length in weeks, phases by week and sessions by week and day. The only date it may
+    carry is its goal's. It gets dates when it is followed: from a chosen Monday, or so that its last
+    week is the goal's, beginning at a chosen week (after where it was stopped, if it was). Days
+    before today get nothing.
+  - Several plans can be followed at once. Following one takes nothing of another off the calendar;
+    the dialog says on how many days another has a session too. The home shows every followed goal.
+  - The store keeps the plan's sessions and the calendar's entries apart. The plan's are the truth of
+    the plan; a followed plan's entries name the session they stand for, and every change of the plan
+    is carried to them in the same transaction. A session moved, skipped or removed on the calendar
+    changes the calendar only. What is ridden is never changed or taken off. This is why the rows are
+    the store's: no screen and no coach tool can leave the two apart.
+  - Stopping takes off every entry that was not ridden. Deleting a plan does too.
+  - By hand a session can be moved, removed or given another workout, and a plan renamed or
+    duplicated. Plans are made with the coach only. The coach can do what the page can, and always
+    asks before following, stopping or deleting. "Put aside" is gone: a plan that is not followed
+    is simply that.
+  - Only the calendar is mirrored to intervals.icu, so only followed plans are.
+  - Migration 10 turns the plans of before into this: the calendar stays as it was, every entry and
+    ride, and each session of a plan gets an identifier of its own. The plan file is version 2 (weeks
+    and days); a file of version 1 is refused with that reason.
+  - What a proposal would do, and what the rider's dialog of following says it would, is found by
+    carrying it out in the store and taking it back: there is no second account of what following
+    or stopping does.
+  - However free the coach is, he asks before an entry that was not ridden leaves the calendar or
+    is moved to a day gone by, whatever the change that does it is called: a proposal is carried
+    out and taken back in the store to find out.
+  - Which entry of the calendar is of the present following is said once, by the store: the one
+    first put on the day on which this following places its session.
+  - Whatever takes a plan's sessions, or one session, off a calendar that is mirrored says that
+    they leave intervals.icu too.
+  - A rewriting, stopping or removal is made for the plan as it then was, with its sessions and
+    entries. After any change of those it is refused and has to be proposed anew.
+  - A stored plan or plan session with figures that do not hold is told as one that cannot be read.
+  - While a session of a plan is being ridden, or an interrupted ride of one waits to be saved, the
+    plan is not stopped, rewritten or removed, by the rider or by accepting a proposal, which stays
+    pending. The rule is the app core's (`ride/spare.rs`), not the store's: the store does not know
+    that a ride is on.
+  - A ride is judged by what it was started as, so what the ridden session asks for (workout,
+    test, length) is not changed either; a ride that was interrupted and can only be saved holds
+    its session until it is saved or discarded.
+  - The same holds for every other door to that session, of a plan or not: removing or moving it in
+    the calendar or in its plan, giving it to another ride, undoing a change that brought it, and a
+    coach's change that would be applied without asking. Each change is tried out and taken back to
+    see what it does to the entry, so none is judged by its kind.
+  - A ride makes a pending stop or rewrite stale: it is proposed anew.
+  - A proposal to remove a plan that was waiting before migration 10 is refused as stale, with a
+    plain sentence, and is to be proposed anew (beta: no effort goes into upgrade paths).
+  - A removal or rewriting is also stale once one of the plan's workouts, which it would delete,
+    was changed, added or deleted. A stop leaves the workouts and does not look at them.
+  - Phases are ranges that do not overlap, so a phase wholly inside another loses the outer one its
+    tail in the migration.
+  - A session of a followed plan that was ridden is refused any move, change or removal by the
+    store itself, so no screen, proposal or undo can do it.
+  - Replacing a plan's content (the coach's `propose_plan` with `replaces_plan_id`) keeps it the
+    same plan, followed or not. What was ridden stays; a new session on the week and day of a
+    ridden one is taken to be it; every other session is placed anew, so a session that had been
+    moved or skipped on the calendar comes back where the new plan has it.
+  - The coach may not propose to follow a plan from a Monday that its goal is not after. The
+    rider's own page allows it. (Superseded by the next entry.)
+- 2026-12-28, the agent: the Plans pages of the interface, first part.
+  - Nobody follows a plan from a Monday that a goal still to come is not after: the store refuses
+    it, and the dialog says why before it can be confirmed. A goal that has passed stands in nobody's
+    way, so that a plan can be ridden again: the dialog says so, ending on it is not offered, it
+    reads "was ..." wherever it is shown, and the calendar page does not list it.
+  - A calendar entry that is done keeps its day, refused by the store.
+  - The top bar has "Plans": the list (followed first), the menu of each plan, the dialog of
+    following, and each plan's own page. The calendar page lists the goal of every followed plan.
+    What has no command yet (a new plan by hand, editing, moving or replacing a session from the
+    plan's page, dragging) is not shown.
+- 2026-12-28, the agent, on the owner's decisions about the settings.
+  - A folder is never typed: it is chosen with the computer's own dialog, like a file. A setting
+    of this kind (`folder`) holds a whole path or nothing; the screen shows the path, cut in the
+    middle, with a button to choose and one to clear. A relative path stored before is not taken.
+  - The setting "Folder of the worlds" is gone: the app finds its own worlds. `--worlds` and
+    `COACH_WORLDS_DIR` stay, for development. A stored value of it is ignored.
+  - The quality of the worlds is one word that says nothing of hardware: "Low" and "Medium", the
+    default, with no help line. The tiers are called `low`, `medium` and `high` everywhere;
+    `high` is not offered yet. A value stored under an old name falls back to the default.
+- 2026-12-28, the agent: the home page is a page of its own.
+  - The app opens on it and the mark in the top bar returns to it; the calendar is a page of its
+    own. The core chooses between three layouts: a first start, today's session first (a plan is
+    followed), the quick starts first (none is).
+  - A quick start each for a free ride, a race and a workout, always in that order. Each offers what
+    was chosen last, read from the recorded rides and the saved race: nothing new is stored. An FTP
+    test counts as none of them, and a race that ended without a result is not taken for a free
+    ride. With no history the free ride and the race are on the flat world. The workout is the last
+    one ridden, as it was ridden, else the library's first.
+  - The welcome ends at the first ride, or when a trainer is remembered and weight and FTP are set,
+    whichever comes first.
+  - `choose` can name the place, so that a quick start is one command. The ride prepared so is the
+    same as by `choose` and `choose_place`, which a test holds to.
+  - A day of the home's week with several sessions opens the calendar.
+- 28.12, owner: a workout is made and changed by hand, in an editor as drawn: the shape
+  across the page, its edges pulled; the steps as rows, dragged; the fields of the chosen
+  one. "New workout" beside "Import…", "Edit" and "Duplicate" in a workout's menu. Any
+  workout is edited in place. A repeat inside a repeat is shown and its steps edited, but
+  not made by hand in this round. Engineering, the same day:
+  - The working copy is the core's (area `workout_editor`); the interface draws it and
+    sends what the hand did. Steps and repeats are named by numbers that last as long as
+    the draft.
+  - A length pulled or stepped from the shape snaps to 30 s under 10 min and to a minute
+    from there on; a target to whole per cent, or 5 W. Typed values are taken as typed and
+    the format's check says what is wrong.
+  - The five presets and Intervals (4 times 4 min at 105 % and 3 min at 55 %) are data in
+    `coach-core`.
+  - A new or duplicated workout is saved as the rider's own; an edited one stays whose it
+    was, with its plan and code. Saving over one that changed or was deleted meanwhile is
+    refused and a copy offered. There is no undo of a save.
+  - A draft with changes is asked about before it is left or replaced. What is only missing
+    (a name, a step) is said quietly; a warning is for what was entered wrong.
+  - A range or a ramp made of one value opens around it (3 % or 5 W each way, a ramp 10 %
+    or 20 W); ends typed equal are kept and listed as one figure.
+  - A session in the calendar holds a copy of its workout, so an edit changes none that is
+    planned. Whether to ask about the sessions of a plan waits for the plans in weeks.
+  - Left out of the menu: "Put in the calendar", which the interface has no way to ask a
+    day for, and "Export…", which does not exist.

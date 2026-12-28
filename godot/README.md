@@ -55,14 +55,23 @@ that has a type is typed (an untyped `var x := ...` is a parse error).
 - Text on a background needs 4.5:1; `test_shell` checks the token pairs.
 - Containers are built with the factory `UI`; things that need a shared baseline
   or exact geometry are drawn in `_draw` with `Draw`.
-- Widths: below 1100 design px (`Tokens.NARROW`) the side column goes above the
-  content and the coach takes the page; below 960 (`ONE_COLUMN`) columns stack;
-  the calendar keeps 760 and scrolls sideways; below 560 high the device bar goes.
+- Widths: below 1100 design px (`Tokens.NARROW`) the home page's parts go under
+  each other and the coach takes the page; below 960 (`ONE_COLUMN`) its quick
+  starts stack; the calendar keeps 760 and scrolls sideways; below 560 high the
+  device bar goes.
   Zoom is kept in 80–175 %.
 - The ride screen scales as a whole with the window; zoom below 100 % shrinks it,
   above 100 % changes nothing. It has no control that is not needed.
 - Idle screens must not redraw: no `_process` or looping tween on them
   (`test_shell` checks).
+
+## Home and calendar
+
+The app opens on the home page (`screens/home/`); the mark in the top bar is the
+button back to it, and Escape on the calendar (`screens/calendar/`) goes there
+too. The core chooses the home page's layout (`home.layout`): `first_start`,
+`today` (a plan is followed) or `ride` (none is). The page draws what `home`
+says and sends its offers; it works nothing out.
 
 ## Keys of the ride
 
@@ -85,6 +94,15 @@ question is asked.
 4. Handle: nothing there yet (connecting), the connection lost, empty content, a
    null where the core may leave a value out (`Format.text`, not `str()`).
 5. Add its shots to `ui/dev/capture.gd` and a test to `ui/tests/`.
+
+## The workout editor
+
+`ui/screens/workout_editor/` draws the core's `workout_editor` area and sends what the
+hand did; it works out no figure. It is updated in place, not rebuilt, so that an edge
+that is pulled and a field that is typed into stay under the hand. A screen that must not
+be left without a question answers `Screen.holds_back`. Keys: Enter chooses a row,
+Delete removes the chosen step when its row has the keyboard, Alt with up or down moves a
+row, Escape lets go of what is carried or pulled and else is Cancel.
 
 ## Data
 
@@ -162,4 +180,4 @@ draws the tiles in their states over bright and dark worlds.
 never run.
 
 Measuring: `godot/run.sh --core=fixture --measure=idle|ride|ride-world|race-world|race-above`
-(`--world=NAME`, `--riders=N`, `--quality=igpu`, `--world-layout=compact`).
+(`--world=NAME`, `--riders=N`, `--quality=low`, `--world-layout=compact`).

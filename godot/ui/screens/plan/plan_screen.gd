@@ -1,7 +1,8 @@
 extends Screen
-## The plan that is followed: the season's weeks, the one that is open with its
+## One plan, followed or not: its weeks' loads, the week that is open with its
 ## days, and beside them what the coach proposes for it. It changes through the
-## coach only.
+## coach, and as a whole through the menu at its name. `args.open` is the command
+## that opens it, as the core offered it.
 
 const SeasonBars := preload("res://ui/screens/plan/season_bars.gd")
 const PlannedPopup := preload("res://ui/components/planned_popup.gd")
@@ -11,14 +12,13 @@ const SIDE_WIDTH := 340
 ## Under this height (design pixels) the bars are lower.
 const LOW := 660.0
 
-## The questions that are open before an offer is sent.
-var _asking := {}
-var _save: FileDialog
-var _export := ""
+var _actions: PlanActions
+## A plan has been shown: if there is none any more, it is gone.
+var _had := false
 
 
 func watched() -> Array[String]:
-	return ["plan", "plan_week", "proposals"]
+	return ["open_plan", "proposals"]
 
 
 func layout_key() -> String:
@@ -26,29 +26,48 @@ func layout_key() -> String:
 
 
 func _ready() -> void:
+	_actions = PlanActions.new(core, shell)
+	add_child(_actions, false, Node.INTERNAL_MODE_BACK)
 	super()
-	core.act("open_plan_week", {"date": null})
+	# What a waiting proposal would do is told by the chat.
+	shell.chat.changed.connect(queue_refresh)
+	if args.has("open"):
+		_open(args.open)
 
 
 func _exit_tree() -> void:
-	core.act("close_plan_week")
+	shell.chat.changed.disconnect(queue_refresh)
+	core.act("close_plan")
+
+
+## A plan that cannot be opened leaves the list to choose from.
+func _open(command: Variant) -> void:
+	var result: Dictionary = await core.send(command)
+	if not result.get("ok", false) and is_inside_tree():
+		var failure: Dictionary = result.get("failure", {})
+		core.failed.emit(str(failure.get("message", "The plan cannot be opened.")))
+		shell.go("plans")
+
+
+func escape() -> void:
+	shell.go("plans")
 
 
 func compose() -> Control:
-	var plan := core.object("plan")
-	var active: Variant = plan.get("active")
-	var back := UI.button("‹ Calendar", "Back", func() -> void: shell.go("home"))
+	var back := UI.button("‹ Plans", "Back", func() -> void: shell.go("plans"))
 	back.set_meta("focus_key", "back")
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	if not active:
-		var none := UI.vbox(12, [back, UI.label("No plan is followed", "Title"), _ask_button("")])
-		return UI.margin(none, 24, 16)
+	var plan: Variant = core.object("open_plan").get("plan")
+	if not plan is Dictionary:
+		if _had:
+			# It was deleted.
+			shell.go.call_deferred("plans")
+		return UI.margin(UI.vbox(12, [back, UI.label("Reading the plan…", "Muted")]), 24, 16)
+	_had = true
 	var narrow := layout_key().begins_with("narrow")
-	var week: Variant = core.object("plan_week").get("week")
-	var left := UI.vbox(10 if layout_key().ends_with("low") else 14, [back, _head(active), _season(active, week)])
-	if week is Dictionary:
-		left.add_child(_week(week))
-	var side := _side(plan, active)
+	var left := UI.vbox(10 if layout_key().ends_with("low") else 14, [back, _head(plan), _season(plan),
+		_week(plan.week)])
+	var side := _side(plan)
 	var columns := BoxContainer.new()
 	columns.vertical = narrow
 	columns.add_theme_constant_override("separation", 24)
@@ -62,117 +81,158 @@ func compose() -> Control:
 	return page
 
 
-func _head(active: Dictionary) -> Control:
-	var goal: Variant = active.get("goal")
-	var title := str(goal.name) if goal else str(active.name)
-	return UI.vbox(2, [UI.caps("Plan"), UI.paragraph(title, "H1", 1.2),
-		UI.paragraph(Format.text(active, "facts_text"), "Muted")])
+func _head(plan: Dictionary) -> Control:
+	var title := UI.label(str(plan.name), "H1")
+	title.name = "Title"
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.clip_text = true
+	# As wide as the name, and no wider than there is room for.
+	title.custom_minimum_size.x = minf(Draw.width(str(plan.name), Tokens.size("h1"), "medium") + 2.0,
+		maxf(size.x * 0.45, 200.0))
+	var more := UI.button("…", "Quiet", Callable(), Tokens.BAR_BUTTON)
+	more.name = "More"
+	more.tooltip_text = "What can be done with this plan"
+	more.set_meta("focus_key", "plan menu")
+	more.pressed.connect(func() -> void: _actions.menu(more, plan))
+	more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return UI.vbox(2, [UI.hbox(12, [title, more]), UI.paragraph(str(plan.facts_text), "Muted")])
 
 
-func _season(active: Dictionary, week: Variant) -> Control:
-	var open := str(week.monday_date) if week is Dictionary else ""
-	var bars := SeasonBars.new(active, open, 130.0 if layout_key().ends_with("low") else 270.0)
+func _season(plan: Dictionary) -> Control:
+	var bars := SeasonBars.new(plan, int(plan.week.week), 135.0 if layout_key().ends_with("low") else 260.0)
 	bars.name = "Season"
 	bars.week_wanted.connect(shell.carry_out)
-	return UI.card("Weekly load, planned and done", [bars], 8)
+	return UI.card("Weekly load, planned and done" if plan.is_followed else "Weekly load, planned", [bars], 8)
 
 
-## The open week: what it is for, then its days.
+## The open week: its name and totals, what it is for, then its days.
 func _week(week: Dictionary) -> Control:
-	var words := UI.paragraph(Format.text(week, "head_text"), "Muted")
-	words.name = "AboutWeek"
+	var heading := UI.label(str(week.heading_text), "Subtitle")
+	heading.name = "Heading"
+	var head := UI.hbox(12, [heading])
+	var totals := Format.text(week, "totals_text")
+	if totals:
+		var said := UI.label(totals, "SmallMuted")
+		said.size_flags_vertical = Control.SIZE_SHRINK_END
+		head.add_child(said)
+	var box := UI.vbox(6, [head])
+	var about := Format.text(week, "about_text")
+	if about:
+		var words := UI.paragraph(about, "Muted")
+		words.name = "AboutWeek"
+		box.add_child(words)
 	var row := UI.hbox(8)
 	row.name = "Days"
 	for day: Dictionary in week.days:
-		var box := UI.vbox(6, [UI.label(str(day.date_text), "TinyMuted")])
-		for card: Dictionary in day.cards:
-			box.add_child(_card(card, str(day.date)))
+		var date := Format.text(day, "date_text")
+		var column := UI.vbox(6, [UI.label(date if date else str(day.weekday_text), "TinyMuted")])
+		for session: Dictionary in day.sessions:
+			column.add_child(_session(session))
+			var where := Format.text(session, "calendar_text")
+			if where:
+				column.add_child(UI.paragraph(where, "TinyMuted", 1.3))
 		var empty := Format.text(day, "empty_text")
 		if empty:
-			box.add_child(UI.label(empty, "TinyMuted"))
-		box.custom_minimum_size.x = 60
-		row.add_child(UI.expand(box))
-	return UI.vbox(10, [words, row])
+			column.add_child(UI.label(empty, "TinyMuted"))
+		column.custom_minimum_size.x = 60
+		row.add_child(UI.expand(column))
+	box.add_child(UI.margin(row, 0, 4, 0, 0))
+	return box
 
 
-## A card does here what it does in the calendar.
-func _card(card: Dictionary, date: String) -> SessionCard:
+## A session that is on the calendar is its card there, and does what that does;
+## one that is not is a card of what the plan says.
+func _session(session: Dictionary) -> SessionCard:
+	var card: Variant = session.card
+	if card == null:
+		var made := SessionCard.new({"title": session.title, "status": "planned",
+			"numbers": {"duration": session.duration}, "load_label": session.load_label,
+			"blocks": [] if session.workout == null else session.workout.blocks,
+			"ride": null, "session": session.id})
+		made.pressed.connect(_about.bind(session))
+		return made
 	var made := SessionCard.new(card)
 	if card.get("ride") != null:
 		made.pressed.connect(func() -> void: RidePopup.open(shell, core, str(card.ride)))
 	else:
+		var date := Format.text(session, "calendar_date")
 		made.pressed.connect(func() -> void: PlannedPopup.open(shell, core, card, date))
 	return made
 
 
-func _side(plan: Dictionary, active: Dictionary) -> Control:
+## What the plan says of a session, to be read.
+func _about(session: Dictionary) -> void:
+	var close := UI.icon_button("×", "Close", func() -> void: shell.close_popover(), 22)
+	var title := UI.paragraph(str(session.title), "Title", 1.2)
+	var box := UI.vbox(12, [UI.hbox(16, [UI.expand(title), close]), UI.label(str(session.facts_text), "Muted")])
+	var notes := Format.text(session, "notes").strip_edges()
+	if notes:
+		box.add_child(UI.paragraph(notes, "", 1.45))
+	var workout: Variant = session.workout
+	if workout != null:
+		box.add_child(ProfileView.new(workout.blocks, 110, 1.0, 1.0, str(workout.sentence)))
+		box.add_child(UI.paragraph(str(workout.sentence), "SmallMuted", 1.4))
+	shell.open_popover(Popover.new(box, 620.0))
+
+
+func _side(plan: Dictionary) -> Control:
 	var side := UI.vbox(12)
 	for proposal: Dictionary in core.object("proposals").get("pending", []):
-		if not proposal.get("is_about_plan", false):
+		if not str(plan.id) in proposal.get("plans", []):
 			continue
-		var card := ProposalPanel.new(proposal, "coach")
+		var id := str(proposal.id)
+		shell.chat.want_preview(id)
+		var card := ProposalPanel.new(proposal, "coach", shell.chat.previews.get(id, {}),
+			shell.chat.unfolded.has(id))
+		card.preview_toggled.connect(shell.chat.unfold)
 		card.answered.connect(func(id: String, accept: bool) -> void:
 			core.act("accept" if accept else "decline", {"id": id} if accept else {"id": id, "note": ""}))
 		side.add_child(card)
-	side.add_child(_ask_button(str(active.name)))
-	var notes := Format.text(active, "notes").strip_edges()
+	if not plan.is_followed:
+		var follow := _follow_button(plan)
+		if follow:
+			side.add_child(follow)
+	side.add_child(_ask_button(str(plan.name), plan.is_followed))
+	var notes := Format.text(plan, "notes").strip_edges()
 	if notes:
 		# The core's first line of them.
-		var read := UI.button("Read all", "Link", _read_rules.bind(notes), 24)
+		var read := UI.button("Read all", "Link", _read_notes.bind(notes), 24)
 		read.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		read.set_meta("focus_key", "read rules")
-		side.add_child(UI.card("The plan's rules",
-			[UI.paragraph(Format.text(active, "notes_start_text"), "SmallMuted", 1.4), read], 6))
-	for one in CoreTypes.PlanState.new(plan).plans:
-		if one.id == str(active.id):
-			side.add_child(OfferBar.new(one.offers, core, one.id, _asking, shell.is_ready_for_commands(), _heard).quiet())
+		read.set_meta("focus_key", "read notes")
+		side.add_child(UI.card("The plan's notes",
+			[UI.paragraph(Format.text(plan, "notes_start_text"), "SmallMuted", 1.4), read], 6))
 	return side
 
 
-func _ask_button(plan_name: String) -> Button:
-	var ask := UI.button("Ask the coach to change this plan" if plan_name else "Ask the coach for a plan", "Primary",
+func _follow_button(plan: Dictionary) -> Button:
+	for one: Dictionary in plan.offers:
+		if one.action != CoreTypes.Action.FOLLOW:
+			continue
+		var offer := CoreTypes.Offer.new(one)
+		var button := UI.button("Follow this plan…", "Primary", func() -> void: _actions.press(offer, plan),
+			Tokens.TARGET_MAIN)
+		button.name = "Follow"
+		button.disabled = offer.refused_text != null or not shell.is_ready_for_commands()
+		button.tooltip_text = "" if offer.refused_text == null else str(offer.refused_text)
+		button.set_meta("focus_key", "follow")
+		return button
+	return null
+
+
+func _ask_button(plan_name: String, is_followed: bool) -> Button:
+	var ask := UI.button("Ask the coach to change this plan", "Primary" if is_followed else "",
 		func() -> void:
-			if plan_name and shell.chat.draft.is_empty():
+			if shell.chat.draft.is_empty():
 				shell.chat.draft = "About my plan “%s”: " % plan_name
 			shell.go("home", {"coach": true}), Tokens.TARGET_LARGE)
+	ask.name = "Ask"
 	ask.set_meta("focus_key", "ask the coach")
 	return ask
 
 
-func _read_rules(notes: String) -> void:
+func _read_notes(notes: String) -> void:
 	var close := UI.icon_button("×", "Close", func() -> void: shell.close_popover(), 22)
-	var box := UI.vbox(12, [UI.hbox(16, [UI.expand(UI.label("The plan's rules", "Title")), close])])
+	var box := UI.vbox(12, [UI.hbox(16, [UI.expand(UI.label("The plan's notes", "Title")), close])])
 	for line in notes.split("\n", false):
 		box.add_child(UI.paragraph(line, "", 1.45))
 	shell.open_popover(Popover.new(box, 620.0))
-
-
-## An export comes back as the file's text: where it goes is the rider's choice.
-func _heard(action: String, result: Dictionary) -> void:
-	var answer: Variant = result.get("answer")
-	if action != CoreTypes.Action.EXPORT or not result.get("ok", false) or not answer is Dictionary:
-		return
-	_export = str((answer as Dictionary).get("text", ""))
-	if _save == null:
-		_save = UI.file_dialog("Export the plan", PackedStringArray(["*.json ; Coach plans"]), write_export)
-		_save.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-		add_child(_save, false, Node.INTERNAL_MODE_BACK)
-	_save.current_file = _file_name()
-	_save.popup_centered(Vector2i(800, 560))
-
-
-## The core's name for the file of the plan that is followed.
-func _file_name() -> String:
-	var plan := core.object("plan")
-	for one: Dictionary in plan.get("plans", []):
-		if plan.get("active") is Dictionary and one.id == plan.active.id:
-			return str(one.get("file_name", "plan.json"))
-	return "plan.json"
-
-
-func write_export(path: String) -> void:
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if not file:
-		core.failed.emit("The file could not be written: %s" % error_string(FileAccess.get_open_error()))
-		return
-	file.store_string(_export)

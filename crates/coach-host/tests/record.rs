@@ -403,18 +403,22 @@ async fn record() -> Vec<Scene> {
         &mut scenes,
     );
 
-    // The session of today, before it is ridden.
+    // The session of today with a workout, before it is ridden. (The demo's second plan
+    // puts one without a workout on the same day, and its nearer goal puts that first.)
     let next = {
         let said = host.said.lock().unwrap();
-        let mut calendars = said
+        let mut homes = said
             .iter()
             .rev()
-            .filter_map(|said| in_line(&said.what, "calendar"));
-        calendars.next().unwrap()["next"]["id"].clone()
+            .filter_map(|said| in_line(&said.what, "home"));
+        let home = homes.next().unwrap();
+        let sessions = home["today"]["sessions"].as_array().unwrap();
+        let has_workout = |session: &&Value| !session["blocks"].as_array().unwrap().is_empty();
+        sessions.iter().find(has_workout).unwrap()["id"].clone()
     };
     let ride: RideChoice = serde_json::from_value(json!({"session": next})).unwrap();
     host.begin();
-    host.send(Command::Choose { ride }).await;
+    host.send(Command::Choose { ride, place: None }).await;
     host.state("preparation", |state| state["can_start"] == true)
         .await;
     tokio::time::sleep(Duration::from_secs(2)).await;
@@ -479,6 +483,7 @@ async fn record() -> Vec<Scene> {
     let place = Place::World("holloway".to_owned());
     host.send(Command::Choose {
         ride: RideChoice::Free,
+        place: None,
     })
     .await;
     host.send(Command::ChoosePlace { place }).await;
@@ -508,7 +513,7 @@ async fn record() -> Vec<Scene> {
     // put elsewhere.
     host.begin();
     let ride = RideChoice::Race;
-    host.send(Command::Choose { ride }).await;
+    host.send(Command::Choose { ride, place: None }).await;
     let is_timed = |setup: &Value| setup["race"]["duration"].is_object();
     host.state("race_setup", is_timed).await;
     let anna = {
@@ -604,7 +609,7 @@ async fn record() -> Vec<Scene> {
         place: Place::Numbers,
     })
     .await;
-    host.send(Command::Choose { ride }).await;
+    host.send(Command::Choose { ride, place: None }).await;
     host.state("preparation", |state| state["can_start"] == true)
         .await;
     host.send(Command::StartRide).await;
@@ -700,5 +705,5 @@ async fn the_recordings_are_what_the_host_says() {
         }
     }
     assert_eq!(names.len(), 14, "{names:?}");
-    assert_eq!(areas.len(), 34, "{areas:?}");
+    assert_eq!(areas.len(), 36, "{areas:?}");
 }

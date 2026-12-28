@@ -76,7 +76,7 @@ impl RideChoice {
 }
 
 /// A lap of the flat road.
-pub(super) fn flat_lap() -> std::result::Result<Loaded, CourseError> {
+pub(crate) fn flat_lap() -> std::result::Result<Loaded, CourseError> {
     let course = Course::from_gradients(&[(FLAT_LAP, GradePercent(0.0))])?.repeating();
     let view = course::view(FLAT_ROAD.to_owned(), &course);
     Ok(Loaded::new(course, view))

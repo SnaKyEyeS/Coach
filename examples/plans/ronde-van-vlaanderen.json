@@ -1,24 +1,25 @@
 {
   "format": "coach-plan",
-  "version": 1,
+  "version": 2,
   "name": "Ronde van Vlaanderen 160 km",
   "goal": {"name": "We Ride Flanders 160 km", "date": "2027-04-03", "notes": "About 1,800 m of climbing. Finish comfortably and not empty."},
+  "weeks": 17,
   "phases": [
     {
       "name": "Restart",
-      "start": "2026-12-07",
-      "end": "2027-01-03",
+      "first_week": 1,
+      "last_week": 4,
       "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end."
     },
-    {"name": "Base", "start": "2027-01-04", "end": "2027-01-31", "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15."},
+    {"name": "Base", "first_week": 5, "last_week": 8, "notes": "Longer sweet-spot sets, a long ride growing to 3 h 15."},
     {
       "name": "Build",
-      "start": "2027-02-01",
-      "end": "2027-02-28",
+      "first_week": 9,
+      "last_week": 12,
       "notes": "Threshold work, first climbing efforts, long ride to 4 h 15. Practise fuelling. FTP test at the end."
     },
-    {"name": "Specific", "start": "2027-03-01", "end": "2027-03-21", "notes": "Climbing efforts, long rides on hilly roads, up to 5 h 30."},
-    {"name": "Taper", "start": "2027-03-22", "end": "2027-04-03", "notes": "Less volume, some intensity kept, arrive fresh."}
+    {"name": "Specific", "first_week": 13, "last_week": 15, "notes": "Climbing efforts, long rides on hilly roads, up to 5 h 30."},
+    {"name": "Taper", "first_week": 16, "last_week": 17, "notes": "Less volume, some intensity kept, arrive fresh."}
   ],
   "notes": "Aim for 6 to 9 hours a week, about 80 % of it in Zone 2. Every fourth week is easy.\nIn a week of 4 to 6 h: keep Tuesday's intervals and Saturday's long ride, and one Zone 2 ride midweek; drop Thursday and Sunday first. In the specific phase keep the long ride at 4 h 30 or more.\nIn a week of more than 9 h: ride 2 to 2.5 h of Zone 2 on Sunday and extend Wednesday to 90 min. No extra intensity.\nIf the watts of the last effort cannot be held, stop the set there. Skip or shorten a session when ill, sleeping badly, or when the legs are still heavy after the warm-up.",
   "workouts": [
@@ -261,7 +262,8 @@
   ],
   "sessions": [
     {
-      "date": "2026-12-08",
+      "week": 1,
+      "day": "tuesday",
       "workout": {
         "name": "Sweet spot 2 × 10",
         "tags": ["sweet spot"],
@@ -278,10 +280,11 @@
         ]
       }
     },
-    {"date": "2026-12-09", "workout": "E"},
-    {"date": "2026-12-10", "workout": "E60"},
+    {"week": 1, "day": "wednesday", "workout": "E"},
+    {"week": 1, "day": "thursday", "workout": "E60"},
     {
-      "date": "2026-12-12",
+      "week": 1,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -293,11 +296,12 @@
       },
       "notes": "Zone 2, outdoors when possible."
     },
-    {"date": "2026-12-15", "workout": "SS1"},
-    {"date": "2026-12-16", "workout": "E"},
-    {"date": "2026-12-17", "workout": "E+T"},
+    {"week": 2, "day": "tuesday", "workout": "SS1"},
+    {"week": 2, "day": "wednesday", "workout": "E"},
+    {"week": 2, "day": "thursday", "workout": "E+T"},
     {
-      "date": "2026-12-19",
+      "week": 2,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -309,12 +313,13 @@
       },
       "notes": "Zone 2, outdoors when possible."
     },
-    {"date": "2026-12-20", "workout": "E", "notes": "Optional."},
-    {"date": "2026-12-22", "workout": "SS1"},
-    {"date": "2026-12-23", "workout": "E"},
-    {"date": "2026-12-24", "workout": "E+T"},
+    {"week": 2, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 3, "day": "tuesday", "workout": "SS1"},
+    {"week": 3, "day": "wednesday", "workout": "E"},
+    {"week": 3, "day": "thursday", "workout": "E+T"},
     {
-      "date": "2026-12-26",
+      "week": 3,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -326,16 +331,18 @@
       },
       "notes": "Zone 2, outdoors when possible. Christmas: move days around freely."
     },
-    {"date": "2026-12-27", "workout": "E", "notes": "Optional."},
-    {"date": "2026-12-29", "workout": "E60"},
-    {"date": "2026-12-30", "workout": "E60", "notes": "Easy: the test is tomorrow."},
+    {"week": 3, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 4, "day": "tuesday", "workout": "E60"},
+    {"week": 4, "day": "wednesday", "workout": "E60", "notes": "Easy: the test is tomorrow."},
     {
-      "date": "2026-12-31",
+      "week": 4,
+      "day": "thursday",
       "test": "ftp",
       "notes": "After an easy day. The settings say which test. The app proposes the new FTP afterwards."
     },
     {
-      "date": "2027-01-02",
+      "week": 4,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -347,12 +354,13 @@
       },
       "notes": "Zone 2, outdoors when possible. Easy week."
     },
-    {"date": "2027-01-03", "workout": "E", "notes": "Optional."},
-    {"date": "2027-01-05", "workout": "SS2"},
-    {"date": "2027-01-06", "workout": "E"},
-    {"date": "2027-01-07", "workout": "E+T"},
+    {"week": 4, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 5, "day": "tuesday", "workout": "SS2"},
+    {"week": 5, "day": "wednesday", "workout": "E"},
+    {"week": 5, "day": "thursday", "workout": "E+T"},
     {
-      "date": "2027-01-09",
+      "week": 5,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -364,12 +372,13 @@
       },
       "notes": "Zone 2, outdoors when possible."
     },
-    {"date": "2027-01-10", "workout": "E", "notes": "Optional."},
-    {"date": "2027-01-12", "workout": "SS2"},
-    {"date": "2027-01-13", "workout": "E"},
-    {"date": "2027-01-14", "workout": "E+T"},
+    {"week": 5, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 6, "day": "tuesday", "workout": "SS2"},
+    {"week": 6, "day": "wednesday", "workout": "E"},
+    {"week": 6, "day": "thursday", "workout": "E+T"},
     {
-      "date": "2027-01-16",
+      "week": 6,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -381,12 +390,13 @@
       },
       "notes": "Zone 2, outdoors when possible."
     },
-    {"date": "2027-01-17", "workout": "E", "notes": "Optional."},
-    {"date": "2027-01-19", "workout": "SS3"},
-    {"date": "2027-01-20", "workout": "E"},
-    {"date": "2027-01-21", "workout": "E+T"},
+    {"week": 6, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 7, "day": "tuesday", "workout": "SS3"},
+    {"week": 7, "day": "wednesday", "workout": "E"},
+    {"week": 7, "day": "thursday", "workout": "E+T"},
     {
-      "date": "2027-01-23",
+      "week": 7,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -398,12 +408,13 @@
       },
       "notes": "Zone 2, outdoors when possible."
     },
-    {"date": "2027-01-24", "workout": "E", "notes": "Optional."},
-    {"date": "2027-01-26", "workout": "SS1"},
-    {"date": "2027-01-27", "workout": "E"},
-    {"date": "2027-01-28", "workout": "E60"},
+    {"week": 7, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 8, "day": "tuesday", "workout": "SS1"},
+    {"week": 8, "day": "wednesday", "workout": "E"},
+    {"week": 8, "day": "thursday", "workout": "E60"},
     {
-      "date": "2027-01-30",
+      "week": 8,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -415,12 +426,13 @@
       },
       "notes": "Zone 2, outdoors when possible. Easy week."
     },
-    {"date": "2027-01-31", "workout": "E", "notes": "Optional."},
-    {"date": "2027-02-02", "workout": "T1"},
-    {"date": "2027-02-03", "workout": "E"},
-    {"date": "2027-02-04", "workout": "B2"},
+    {"week": 8, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 9, "day": "tuesday", "workout": "T1"},
+    {"week": 9, "day": "wednesday", "workout": "E"},
+    {"week": 9, "day": "thursday", "workout": "B2"},
     {
-      "date": "2027-02-06",
+      "week": 9,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -432,12 +444,13 @@
       },
       "notes": "Zone 2, outdoors when possible. Start eating 60 g of carbohydrates per hour."
     },
-    {"date": "2027-02-07", "workout": "E", "notes": "Optional."},
-    {"date": "2027-02-09", "workout": "T1"},
-    {"date": "2027-02-10", "workout": "E"},
-    {"date": "2027-02-11", "workout": "B1"},
+    {"week": 9, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 10, "day": "tuesday", "workout": "T1"},
+    {"week": 10, "day": "wednesday", "workout": "E"},
+    {"week": 10, "day": "thursday", "workout": "B1"},
     {
-      "date": "2027-02-13",
+      "week": 10,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -449,12 +462,13 @@
       },
       "notes": "Zone 2, outdoors when possible. Outdoors if the weather allows."
     },
-    {"date": "2027-02-14", "workout": "E", "notes": "Optional."},
-    {"date": "2027-02-16", "workout": "T2"},
-    {"date": "2027-02-17", "workout": "E"},
-    {"date": "2027-02-18", "workout": "B2"},
+    {"week": 10, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 11, "day": "tuesday", "workout": "T2"},
+    {"week": 11, "day": "wednesday", "workout": "E"},
+    {"week": 11, "day": "thursday", "workout": "B2"},
     {
-      "date": "2027-02-20",
+      "week": 11,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -466,16 +480,18 @@
       },
       "notes": "Zone 2, outdoors when possible. Raise fuelling towards 80 g/h."
     },
-    {"date": "2027-02-21", "workout": "E", "notes": "Optional."},
-    {"date": "2027-02-23", "workout": "E60"},
-    {"date": "2027-02-24", "workout": "E60", "notes": "Easy: the test is tomorrow."},
+    {"week": 11, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 12, "day": "tuesday", "workout": "E60"},
+    {"week": 12, "day": "wednesday", "workout": "E60", "notes": "Easy: the test is tomorrow."},
     {
-      "date": "2027-02-25",
+      "week": 12,
+      "day": "thursday",
       "test": "ftp",
       "notes": "After an easy day. The settings say which test. The app proposes the new FTP afterwards."
     },
     {
-      "date": "2027-02-27",
+      "week": 12,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -487,12 +503,13 @@
       },
       "notes": "Zone 2, outdoors when possible. Easy week."
     },
-    {"date": "2027-02-28", "workout": "E", "notes": "Optional."},
-    {"date": "2027-03-02", "workout": "OU"},
-    {"date": "2027-03-03", "workout": "E"},
-    {"date": "2027-03-04", "workout": "B1"},
+    {"week": 12, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 13, "day": "tuesday", "workout": "OU"},
+    {"week": 13, "day": "wednesday", "workout": "E"},
+    {"week": 13, "day": "thursday", "workout": "B1"},
     {
-      "date": "2027-03-06",
+      "week": 13,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -504,12 +521,13 @@
       },
       "notes": "Zone 2, outdoors when possible. Include 5 to 6 bergs in the last 2 h."
     },
-    {"date": "2027-03-07", "workout": "E", "notes": "Optional."},
-    {"date": "2027-03-09", "workout": "T2"},
-    {"date": "2027-03-10", "workout": "E"},
-    {"date": "2027-03-11", "workout": "B2"},
+    {"week": 13, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 14, "day": "tuesday", "workout": "T2"},
+    {"week": 14, "day": "wednesday", "workout": "E"},
+    {"week": 14, "day": "thursday", "workout": "B2"},
     {
-      "date": "2027-03-13",
+      "week": 14,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -521,12 +539,13 @@
       },
       "notes": "Zone 2, outdoors when possible. Ride the event kit, tyres and food."
     },
-    {"date": "2027-03-14", "workout": "E", "notes": "Optional."},
-    {"date": "2027-03-16", "workout": "OU"},
-    {"date": "2027-03-17", "workout": "E"},
-    {"date": "2027-03-18", "workout": "B1"},
+    {"week": 14, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 15, "day": "tuesday", "workout": "OU"},
+    {"week": 15, "day": "wednesday", "workout": "E"},
+    {"week": 15, "day": "thursday", "workout": "B1"},
     {
-      "date": "2027-03-20",
+      "week": 15,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -538,11 +557,12 @@
       },
       "notes": "Zone 2, outdoors when possible. Dress rehearsal, about 130 to 140 km on a hilly local loop, with short steep climbs in the last 2 h, at event pace and fuelling. Bad weather: 3 h indoors with 6 × 2 min climbs in the last hour, and 2 h 30 of Zone 2 on Sunday."
     },
-    {"date": "2027-03-21", "workout": "E", "notes": "Optional."},
-    {"date": "2027-03-23", "workout": "SS1"},
-    {"date": "2027-03-24", "workout": "E"},
+    {"week": 15, "day": "sunday", "workout": "E", "notes": "Optional."},
+    {"week": 16, "day": "tuesday", "workout": "SS1"},
+    {"week": 16, "day": "wednesday", "workout": "E"},
     {
-      "date": "2027-03-25",
+      "week": 16,
+      "day": "thursday",
       "workout": {
         "name": "Short climbs 4 × 1",
         "tags": ["climbing"],
@@ -565,7 +585,8 @@
       }
     },
     {
-      "date": "2027-03-27",
+      "week": 16,
+      "day": "saturday",
       "workout": {
         "name": "Long ride",
         "tags": ["endurance", "long ride"],
@@ -578,7 +599,8 @@
       "notes": "Zone 2, outdoors when possible."
     },
     {
-      "date": "2027-03-30",
+      "week": 17,
+      "day": "tuesday",
       "workout": {
         "name": "Endurance with 3 × 3",
         "tags": ["endurance"],
@@ -597,7 +619,8 @@
       }
     },
     {
-      "date": "2027-03-31",
+      "week": 17,
+      "day": "wednesday",
       "workout": {
         "name": "Easy ride",
         "tags": ["endurance"],
@@ -609,6 +632,6 @@
       },
       "notes": "Easy. Rest on Friday."
     },
-    {"date": "2027-04-01", "workout": "OPEN"}
+    {"week": 17, "day": "thursday", "workout": "OPEN"}
   ]
 }

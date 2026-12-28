@@ -204,7 +204,7 @@ pub(crate) fn past(core: &Core, reader: &Reader<'_>, until: Date) -> Result<Vec<
                 && about == Some(EntityLink::Ride(id))
                 && changes.any(is_ftp)
         });
-        let card = proposal.map(|proposal| proposals::card(core, proposal, &rider, reader));
+        let card = proposal.map(|proposal| proposals::card(core, proposal, &rider, reader, None));
         let date = ride.data.facts.date;
         let outcome = match (&result, &card) {
             (None, _) => NOT_FAR_ENOUGH.to_owned(),
@@ -284,6 +284,7 @@ pub(crate) fn offers(has_gears: bool) -> Vec<TestOffer> {
                 "Ride it",
                 Command::Choose {
                     ride: RideChoice::FtpTest(protocol),
+                    place: None,
                 },
             )
             .unless(protocol.unavailable(has_gears)),

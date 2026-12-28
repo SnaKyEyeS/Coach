@@ -66,7 +66,7 @@ func show_world(id: String, name_of: String) -> void:
 	_building = true
 	_view = _make_view()
 	var drawn := forced_quality if forced_quality else quality
-	_view.prepare(id, "", drawn if drawn else "full")
+	_view.prepare(id, "", drawn if drawn else "medium")
 
 
 func _make_view() -> Control:

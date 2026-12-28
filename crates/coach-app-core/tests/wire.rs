@@ -27,12 +27,15 @@ use coach_app_core::settings::Zoom;
 use coach_app_core::sync::{DifferenceAction, Secret};
 use coach_app_core::system::CoachConnection;
 use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
+use coach_app_core::workout_editor::{DraftChange, Edge, EditorOpen, StepChange};
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{
-    Bike, Change, Draft, Id, LogEntry, PlannedSession, ProfileEntry, ProfileValue, Ride, Source,
+    Bike, Change, Draft, Id, LogEntry, PlanDay, PlannedSession, ProfileEntry, ProfileValue, Ride,
+    Source,
 };
 use coach_core::race::plan::Style;
 use coach_core::race::presets::{FieldLevel, Temper};
+use coach_core::workout::draft::Preset;
 use coach_core::workout::{Step, Target, Workout};
 use coach_sync::platform::PlatformError;
 use common::{Bench, TODAY};
@@ -138,16 +141,59 @@ fn commands() -> Vec<Command> {
             date: last,
         },
         C::DeleteWorkout { id: id("workout") },
-        C::DeleteCourse { id: id("course") },
-        C::PlanOverview { id: id("plan") },
-        C::ExportPlan { id: id("plan") },
-        C::OpenPlanWeek { date: Some(last) },
-        C::ClosePlanWeek,
-        C::ArchivePlan {
-            id: id("plan"),
-            is_archived: true,
+        C::OpenWorkoutEditor {
+            of: EditorOpen::Edit(id("workout")),
         },
+        C::ChangeWorkoutDraft {
+            change: DraftChange::Step {
+                id: 1,
+                change: StepChange::Value {
+                    index: 0,
+                    value: 90.0,
+                },
+            },
+        },
+        C::SaveWorkoutDraft,
+        C::SaveWorkoutDraftAsCopy,
+        C::CloseWorkoutEditor,
+        C::DeleteCourse { id: id("course") },
+        C::OpenPlan { id: id("plan") },
+        C::ClosePlan,
+        C::OpenPlanWeek { week: 15 },
+        C::PreviewFollow {
+            id: id("plan"),
+            starts: Some(first),
+            ends_on_goal: false,
+            from_week: Some(5),
+        },
+        C::FollowPlan {
+            id: id("plan"),
+            starts: first,
+            from_week: 1,
+        },
+        C::StopPlan { id: id("plan") },
+        C::RenamePlan {
+            id: id("plan"),
+            name: "Spring".to_owned(),
+        },
+        C::DuplicatePlan {
+            id: id("plan"),
+            name: None,
+        },
+        C::ExportPlan { id: id("plan") },
         C::DeletePlan { id: id("plan") },
+        C::MovePlanSession {
+            id: id("plan session"),
+            week: 3,
+            weekday: PlanDay::Saturday,
+        },
+        C::RemovePlanSession {
+            id: id("plan session"),
+        },
+        C::ReplacePlanSessionWorkout {
+            id: id("plan session"),
+            workout: id("workout"),
+        },
         C::SetFigure {
             value: ProfileValue::Ftp(200),
             from: Some(first),
@@ -215,6 +261,11 @@ fn commands() -> Vec<Command> {
         },
         C::Choose {
             ride: RideChoice::Session(id("session")),
+            place: None,
+        },
+        C::Choose {
+            ride: RideChoice::Free,
+            place: Some(Place::World("round_hill".to_owned())),
         },
         C::ChoosePlace {
             place: Place::Course(CourseChoice::Library(id("course"))),
@@ -499,9 +550,23 @@ async fn every_state_answer_and_failure_can_be_sent() {
         json: FtpProtocol::Ramp.workout().to_json(),
     })
     .await;
-    let plan = app.plan().latest().active.clone().unwrap().id;
-    ask(Command::PlanOverview { id: plan }).await;
+    let plan = app.plan().latest().plans[0].id;
     ask(Command::ExportPlan { id: plan }).await;
+    let Answer::MadePlan(copy) = ask(Command::DuplicatePlan {
+        id: plan,
+        name: None,
+    })
+    .await
+    else {
+        panic!("no copy");
+    };
+    ask(Command::PreviewFollow {
+        id: copy,
+        starts: None,
+        ends_on_goal: false,
+        from_week: None,
+    })
+    .await;
     let entry = LogEntry {
         date: TODAY,
         text: "Slept badly.".to_owned(),
@@ -540,6 +605,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     ask(Command::ChoosePlace { place }).await;
     ask(Command::Choose {
         ride: RideChoice::Session(next),
+        place: None,
     })
     .await;
     let mut preparation = app.preparation();
@@ -569,6 +635,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     // A test of the FTP, given up after some steps: paused, then among the past ones.
     ask(Command::Choose {
         ride: RideChoice::FtpTest(FtpProtocol::Ramp),
+        place: None,
     })
     .await;
     ask(Command::StartRide).await;
@@ -664,6 +731,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let moved = app.planned_session(moved.id).await.unwrap();
     let mut session = moved.data;
     session.workout = Some(tempo.into());
+    (session.test, session.duration_s) = (None, None);
     session.notes = "Easier than planned.".to_owned();
     let change = Change::ReplaceSession {
         id: moved.id,
@@ -684,16 +752,75 @@ async fn every_state_answer_and_failure_can_be_sent() {
     // An interrupted ride, as another run of the app finds it.
     ask(Command::Choose {
         ride: RideChoice::Free,
+        place: None,
     })
     .await;
     ask(Command::ChoosePlace {
         place: Place::World("round_hill".to_owned()),
     })
     .await;
-    ask(Command::OpenPlanWeek { date: None }).await;
-    let mut plan_week = round_trip(&app.snapshot(Area::PlanWeek));
-    shorten(&mut plan_week);
-    ask(Command::ClosePlanWeek).await;
+    ask(Command::OpenPlan {
+        id: app.plan().latest().plans[0].id,
+    })
+    .await;
+    let mut open_plan = round_trip(&app.snapshot(Area::OpenPlan));
+    shorten(&mut open_plan);
+    ask(Command::ClosePlan).await;
+    // A workout of the library in the editor, a step of a repeat pulled by its edge.
+    let workouts = app.library().latest().workouts.clone();
+    let sweet = workouts
+        .iter()
+        .find(|card| card.name == "Sweet spot 3 × 10");
+    let of = EditorOpen::Edit(sweet.unwrap().id);
+    ask(Command::OpenWorkoutEditor { of }).await;
+    for change in [
+        DraftChange::DragStart {
+            block: 1,
+            edge: Edge::Length,
+        },
+        DraftChange::Drag(0.3),
+    ] {
+        ask(Command::ChangeWorkoutDraft { change }).await;
+    }
+    let mut editor = round_trip(&app.snapshot(Area::WorkoutEditor));
+    shorten(&mut editor);
+    // The editor's page whole, for what draws it: no list of it is cut.
+    let mut editors: BTreeMap<String, Value> = BTreeMap::new();
+    let mut library = round_trip(&app.snapshot(Area::Library));
+    library["revision"] = 1.into();
+    editors.insert("library".to_owned(), library);
+    let mut whole = |example: &str| {
+        let mut json = round_trip(&app.snapshot(Area::WorkoutEditor));
+        json["revision"] = 1.into();
+        editors.insert(example.to_owned(), json);
+    };
+    let change = async |change: DraftChange| {
+        let command = Command::ChangeWorkoutDraft { change };
+        app.dispatch(command).await.unwrap();
+    };
+    let step = |id, what| DraftChange::Step { id, change: what };
+    change(DraftChange::DragEnd { keep: false }).await;
+    change(step(3, StepChange::AddCadence)).await;
+    whole("sweet spot");
+    change(DraftChange::Choose(Some(2))).await;
+    whole("repeat chosen");
+    change(DraftChange::Add(Preset::Steady)).await;
+    let added = 6;
+    change(DraftChange::Choose(Some(added))).await;
+    change(step(added, StepChange::Minutes(0.0))).await;
+    let value = StepChange::Value {
+        index: 0,
+        value: 250.0,
+    };
+    change(step(added, value)).await;
+    change(step(added, StepChange::Cue("Sprint".to_owned()))).await;
+    whole("problem");
+    let of = EditorOpen::New;
+    ask(Command::OpenWorkoutEditor { of }).await;
+    whole("empty");
+    write_golden(&[("editor.json", &editors)], &[bench.root.path()]);
+    check_golden::<Snapshot>("editor.json", &editors);
+    ask(Command::CloseWorkoutEditor).await;
     let mut chosen_route = round_trip(&app.snapshot(Area::ChosenRoute));
     shorten(&mut chosen_route);
     let trainer = app.devices().latest();
@@ -735,7 +862,11 @@ async fn every_state_answer_and_failure_can_be_sent() {
     ask(Command::CloseStravaPost).await;
     // A race there, with an attack that was put by hand.
     let race = RideChoice::Race;
-    ask(Command::Choose { ride: race }).await;
+    ask(Command::Choose {
+        ride: race,
+        place: None,
+    })
+    .await;
     let bot_id = app.race_setup().latest().race.as_ref().unwrap().bots[0]
         .id
         .clone();
@@ -757,6 +888,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     shorten(&mut race);
     ask(Command::Choose {
         ride: RideChoice::Free,
+        place: None,
     })
     .await;
     // A folder with a route in it, and one that comes.
@@ -794,7 +926,8 @@ async fn every_state_answer_and_failure_can_be_sent() {
     states.insert("route_map, open".to_owned(), open_map);
     states.insert("race_setup, in a world".to_owned(), race);
     states.insert("chosen_route, a world".to_owned(), chosen_route);
-    states.insert("plan_week, open".to_owned(), plan_week);
+    states.insert("open_plan, open".to_owned(), open_plan);
+    states.insert("workout_editor, open".to_owned(), editor);
     states.insert("found_routes, some".to_owned(), found_routes);
     states.insert("launch, after a crash in a workout".to_owned(), crashed);
     let directory = other.launched().latest().unfinished[0].directory.clone();
@@ -827,6 +960,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
         Command::ChoosePlace { place },
         Command::Choose {
             ride: RideChoice::Race,
+            place: None,
         },
         Command::SetRaceLaps { laps: 1 },
         Command::SetRaceRollOut { metres: 250 },

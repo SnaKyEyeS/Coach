@@ -8,12 +8,13 @@ use coach_core::metrics::PowerZones;
 use coach_core::model::settings::{self, SettingValue};
 use coach_core::model::{
     BestPower, Bike, Change, Conversation, CourseInfo, Decision, Device, DeviceRole, Draft,
-    EntityLink, Fallen, Former, Gearing, GoalEvent, HeartRateZones, Id, JournalStamp, KeptAttack,
-    KeptBot, LastRace, LibraryWorkout, LogEntry, Message, PendingOperation, Phase, Plan, PlanFile,
-    PlanSession, PlanWorkout, PlannedSession, PlannedTest, PlannedWorkout, ProfileEntry,
-    ProfileValue, Proposal, ProposalStatus, RaceFacts, Reversal, Ride, RideAnnotations, RideBar,
-    RideFacts, RideOrigin, SessionStatus, SettingChange, Sex, Source, Speaker, SyncOperation,
-    SyncState, Told, ToldAnnotations, WorkoutOrigin, WorkoutRef, ZoneBasis,
+    EntityLink, Fallen, FileSession, Follow, Former, Gearing, GoalEvent, HeartRateZones, Id,
+    JournalStamp, KeptAttack, KeptBot, LastRace, LibraryWorkout, LogEntry, Message,
+    PendingOperation, Phase, Plan, PlanDay, PlanFile, PlanSession, PlanWorkout, PlannedSession,
+    PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, Proposal, ProposalStatus, RaceFacts,
+    Reversal, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin, SessionStatus, SettingChange,
+    Sex, Source, Speaker, Standing, SyncOperation, SyncState, Told, ToldAnnotations, WorkoutOrigin,
+    WorkoutRef, ZoneBasis,
 };
 use coach_core::race::plan::{Attack, AttackStart, Style};
 use coach_core::race::presets::{FieldLevel, Preset, Temper};
@@ -110,6 +111,7 @@ fn _every_variant_is_in_the_samples(
     target: Target,
     node: &Node,
     workout: &WorkoutRef,
+    standing: Standing,
 ) {
     match change {
         Change::SetProfile(_)
@@ -121,14 +123,25 @@ fn _every_variant_is_in_the_samples(
         | Change::CreateWorkout(_)
         | Change::ReplaceWorkout { .. }
         | Change::RemoveWorkout { .. }
-        | Change::CreatePlan(_)
+        | Change::CreatePlan { .. }
         | Change::ReplacePlan { .. }
-        | Change::RemovePlan { .. } => {}
+        | Change::RewritePlan { .. }
+        | Change::RemovePlan { .. }
+        | Change::FollowPlan { .. }
+        | Change::StopPlan { .. }
+        | Change::DuplicatePlan { .. }
+        | Change::AddPlanSession(_)
+        | Change::ChangePlanSession { .. }
+        | Change::RemovePlanSession { .. } => {}
+    }
+    match standing {
+        Standing::NotFollowed | Standing::Followed { .. } | Standing::Stopped { .. } => {}
     }
     match link {
         EntityLink::Workout(_)
         | EntityLink::Plan(_)
         | EntityLink::Session(_)
+        | EntityLink::PlanSession(_)
         | EntityLink::Ride(_)
         | EntityLink::Course(_)
         | EntityLink::Proposal(_)
@@ -228,6 +241,7 @@ fn session(title: &str) -> PlannedSession {
         date: date(2026, 12, 26),
         title: title.to_owned(),
         plan: Some(id("plan")),
+        slot: Some(id("slot")),
         workout: Some(PlannedWorkout {
             origin: Some(WorkoutOrigin {
                 id: id("workout"),
@@ -249,24 +263,43 @@ fn plan(name: &str) -> Plan {
         name: name.to_owned(),
         goal: Some(GoalEvent {
             name: "A long day out".to_owned(),
-            date: date(2027, 4, 3),
+            date: Some(date(2027, 4, 3)),
             notes: "160 km".to_owned(),
         }),
+        weeks: 17,
         phases: vec![Phase {
             name: "Base".to_owned(),
-            start: date(2026, 12, 7),
-            end: date(2027, 1, 31),
+            first_week: 1,
+            last_week: 8,
             notes: "Easy kilometres.".to_owned(),
         }],
         notes: "Eat enough.".to_owned(),
-        is_archived: true,
+        standing: Standing::Followed {
+            starts: date(2026, 12, 21),
+            from_week: 3,
+        },
+    }
+}
+
+fn plan_session(title: &str) -> PlanSession {
+    let planned = session(title);
+    PlanSession {
+        plan: id("plan"),
+        week: 3,
+        day: PlanDay::Saturday,
+        title: planned.title,
+        workout: planned.workout,
+        test: None,
+        duration_s: None,
+        notes: planned.notes,
     }
 }
 
 fn plan_file() -> PlanFile {
     let plan = plan("Another plan");
-    let session = |workout, title: Option<&str>, duration_s| PlanSession {
-        date: date(2027, 1, 2),
+    let session = |workout, title: Option<&str>, duration_s| FileSession {
+        week: 4,
+        day: PlanDay::Saturday,
         title: title.map(str::to_owned),
         workout,
         test: None,
@@ -278,6 +311,7 @@ fn plan_file() -> PlanFile {
         version: Default::default(),
         name: plan.name,
         goal: plan.goal,
+        weeks: plan.weeks,
         phases: plan.phases,
         notes: plan.notes,
         workouts: vec![PlanWorkout {
@@ -292,7 +326,7 @@ fn plan_file() -> PlanFile {
                 None,
             ),
             session(None, Some("Outdoors"), Some(5400)),
-            PlanSession {
+            FileSession {
                 test: Some(PlannedTest::Ftp),
                 ..session(None, None, None)
             },
@@ -383,7 +417,10 @@ fn changes() -> Vec<Change> {
         }),
         setting("ride.auto_pause", SettingValue::Bool(false)),
         setting("interface.zoom", SettingValue::Integer(110)),
-        Change::CreateSession(session("New")),
+        Change::CreateSession(PlannedSession {
+            slot: None,
+            ..session("New")
+        }),
         Change::ReplaceSession {
             id: id("session"),
             revision,
@@ -408,14 +445,62 @@ fn changes() -> Vec<Change> {
             id: id("workout"),
             revision,
         },
-        Change::CreatePlan(plan_file()),
+        Change::CreatePlan {
+            plan: plan_file(),
+            follow: Some(Follow {
+                starts: Some(date(2027, 1, 4)),
+                ends_on_goal: false,
+                from_week: Some(2),
+            }),
+        },
         Change::ReplacePlan {
             id: id("plan"),
             revision,
-            plan: plan("Renamed"),
+            plan: Plan {
+                standing: Standing::Stopped { after_week: 2 },
+                ..plan("Renamed")
+            },
         },
         Change::RemovePlan {
             id: id("plan"),
+            revision,
+        },
+        Change::RewritePlan {
+            id: id("plan"),
+            revision,
+            plan: plan_file(),
+            follow: Some(Follow {
+                starts: None,
+                ends_on_goal: true,
+                from_week: Some(2),
+            }),
+        },
+        Change::FollowPlan {
+            id: id("plan"),
+            revision,
+            follow: Follow {
+                starts: None,
+                ends_on_goal: true,
+                from_week: None,
+            },
+        },
+        Change::StopPlan {
+            id: id("plan"),
+            revision,
+        },
+        Change::DuplicatePlan {
+            id: id("plan"),
+            revision,
+            name: Some("Again".to_owned()),
+        },
+        Change::AddPlanSession(plan_session("Added")),
+        Change::ChangePlanSession {
+            id: id("slot"),
+            revision,
+            session: plan_session("Changed"),
+        },
+        Change::RemovePlanSession {
+            id: id("slot"),
             revision,
         },
     ]
@@ -575,6 +660,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
     let imported = ride(RideOrigin::Import, "2026-12-20T09-00-00Z");
     put(writer, "imported", Import, imported)?;
 
+    put(writer, "slot", Coach, plan_session("Sweet spot"))?;
     put(writer, "session", Coach, session("Sweet spot"))?;
     let done = PlannedSession {
         status: SessionStatus::Done,
@@ -624,6 +710,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
         put(writer, name, User, message)?;
     }
     let links = [
+        EntityLink::PlanSession(id("slot")),
         EntityLink::Workout(id("workout")),
         EntityLink::Plan(id("plan")),
         EntityLink::Session(id("session")),

@@ -23,9 +23,9 @@ const LEAD := 8.0
 ## A rider's name is asked for no further off than this, m from the eye: beyond
 ## it leaves, rock and banks hide him too often to tell.
 const NAMED_WITHIN := 60.0
-## The second tier, for a machine or a world that cannot hold the first.
-const IGPU := {"msaa": "0", "smaa": "1", "scale": "0.75", "density": "0.5", "range": "0.7", "no-glow": "1"}
-## The level above "full", for a dedicated graphics card: see core/high.gd.
+## The lower tier, for a machine or a world that cannot hold "medium".
+const LOW := {"msaa": "0", "smaa": "1", "scale": "0.75", "density": "0.5", "range": "0.7", "no-glow": "1"}
+## The level above "medium", for a dedicated graphics card: see core/high.gd.
 const HIGH := {"msaa": "4", "sun-shadows": "1", "air": "1"}
 const High := preload("high.gd")
 
@@ -115,10 +115,10 @@ func _init() -> void:
 
 
 ## Builds `world_id` over its own route or `route_file`, at quality "high",
-## "full" or "igpu", with the rider `from` metres in. Takes some frames: await it, or
+## "medium" or "low", with the rider `from` metres in. Takes some frames: await it, or
 ## wait for `world_ready` or `error`. A second call replaces the first. The work
 ## is done on a thread; the caller's frames go on.
-func prepare(world_id: String, route_file := "", quality := "full", from := 0.0) -> void:
+func prepare(world_id: String, route_file := "", quality := "medium", from := 0.0) -> void:
 	# A race told or expected before its world is built stays.
 	var told := _told
 	var expects := _expects
@@ -141,8 +141,8 @@ func prepare(world_id: String, route_file := "", quality := "full", from := 0.0)
 	if job != _job:
 		return
 	var opts := options.duplicate()
-	if quality == "igpu":
-		opts.merge(IGPU)
+	if quality == "low":
+		opts.merge(LOW)
 	elif quality == "high":
 		opts.merge(HIGH)
 	if opts.has("no-shadows"):

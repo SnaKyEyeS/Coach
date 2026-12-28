@@ -25,14 +25,14 @@ func test_from_an_empty_directory_to_a_saved_ride() -> void:
 	FileAccess.open(OS.get_environment("HOME").path_join("fake-logged-out"), FileAccess.WRITE).close()
 	var stage := await open_real("first")
 	var core := stage.core
-	await until(func() -> bool: return says("TO GET STARTED"), "the first steps are said")
-	check(says("Nothing is planned."), "the calendar says it is empty")
+	await until(func() -> bool: return says("Welcome to Coach"), "the first steps are said")
+	check(says("Connect a trainer") and says("Say who you are"), "one for the trainer, one for the rider")
 
 	stage.shell.go("start")
 	await until(func() -> bool: return says("Choose a session") and says("search for it among the devices"),
 		"the screen before a ride says what is missing")
 
-	press("Set your weight and FTP") if stage.shell.screen_name == "home" else stage.shell.go("rider")
+	stage.shell.go("rider")
 	await until(func() -> bool:
 		var way: Variant = core.object("rider").get("test_offer")
 		return way is Dictionary and says(str(way.label)) and says("assumed"), "the rider page")
@@ -60,7 +60,7 @@ func test_from_an_empty_directory_to_a_saved_ride() -> void:
 
 	await take_the_devices()
 	stage.shell.go("home")
-	await until(func() -> bool: return not says("TO GET STARTED"), "nothing more to set up")
+	await until(func() -> bool: return not says("Welcome to Coach"), "nothing more to set up")
 	if not await ride_freely():
 		return
 	await get_tree().create_timer(8.0).timeout

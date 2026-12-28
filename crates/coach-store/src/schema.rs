@@ -2,7 +2,8 @@
 //!
 //! Migrations only go forward. Each is applied once, in order, and noted in the
 //! table `migration`. The database is copied before (see `backup.rs`). A database
-//! made by a newer app is refused rather than guessed at, and left as it is.
+//! made by a newer app is refused rather than guessed at, and left as it is. A migration
+//! is SQL, and where SQL cannot say it, a step in Rust after it, in the same transaction.
 //!
 //! # Released
 //!
@@ -23,7 +24,7 @@
 //! 1. Change the type, and give the field a value in `stored/samples.rs`.
 //! 2. Add a migration. For a new optional field, or one that is gone, it is empty: a
 //!    comment that says what is new. For a field that is renamed or mandatory it rewrites
-//!    `data`, also where proposals keep other entities: `$.draft.changes` and
+//!    `data`, also where proposals keep other entities: `$.draft.changes`, `$.fallen` and
 //!    `$.decision.reversal[*].thing.before.data`.
 //! 3. `COACH_WRITE_FIXTURE=1 cargo test -p coach-store --lib stored` writes the fixture
 //!    of the new version. Those of the versions before stay for ever: a test opens each
@@ -36,16 +37,25 @@
 //! screen: that the library has had its turn for the starter workouts
 //! ([`STARTERS_MARK`](crate::reader::STARTERS_MARK)). A rewrite of the table keeps it.
 
-use jiff::Timestamp;
+use jiff::Zoned;
+use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension as _, TransactionBehavior};
 
 use crate::Error;
+
+mod plans_in_weeks;
+
+/// What SQL cannot say of a migration. It is given the day where the rider is and the
+/// time in milliseconds.
+pub(crate) type Step = fn(&Connection, Date, i64) -> Result<(), Error>;
 
 /// One step from a version of the schema to the next.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Migration {
     pub(crate) name: &'static str,
     pub(crate) sql: &'static str,
+    /// Run after the SQL.
+    pub(crate) step: Option<Step>,
 }
 
 /// Every migration. The version of a database is how many it has had.
@@ -53,38 +63,52 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     Migration {
         name: "initial",
         sql: include_str!("schema/0001_initial.sql"),
+        step: None,
     },
     Migration {
         name: "test sessions",
         sql: include_str!("schema/0002_test_sessions.sql"),
+        step: None,
     },
     Migration {
         name: "proposals give way in part",
         sql: include_str!("schema/0003_fallen_changes.sql"),
+        step: None,
     },
     Migration {
         name: "the last race",
         sql: include_str!("schema/0004_last_race.sql"),
+        step: None,
     },
     Migration {
         name: "rides that were races",
         sql: include_str!("schema/0005_races.sql"),
+        step: None,
     },
     Migration {
         name: "what a platform was told of a ride",
         sql: include_str!("schema/0006_feedback.sql"),
+        step: None,
     },
     Migration {
         name: "the gear on the trainer",
         sql: include_str!("schema/0007_trainer_gear.sql"),
+        step: None,
     },
     Migration {
         name: "no stated gear",
         sql: include_str!("schema/0008_no_stated_gear.sql"),
+        step: None,
     },
     Migration {
         name: "the neutral roll-out of the last race",
         sql: include_str!("schema/0009_roll_out.sql"),
+        step: None,
+    },
+    Migration {
+        name: "plans in weeks",
+        sql: include_str!("schema/0010_plans_in_weeks.sql"),
+        step: Some(plans_in_weeks::run),
     },
 ];
 
@@ -112,7 +136,7 @@ pub(crate) fn version(connection: &Connection) -> Result<u32, Error> {
 pub(crate) fn migrate(
     connection: &mut Connection,
     migrations: &[Migration],
-    now: Timestamp,
+    now: &Zoned,
 ) -> Result<(), Error> {
     let known = migrations.len() as u32;
     if version(connection)? == known {
@@ -133,9 +157,12 @@ pub(crate) fn migrate(
     )?;
     for (version, migration) in (1_u32..).zip(migrations).skip(found as usize) {
         transaction.execute_batch(migration.sql)?;
+        if let Some(step) = migration.step {
+            step(&transaction, now.date(), now.timestamp().as_millisecond())?;
+        }
         transaction.execute(
             "INSERT INTO migration (version, name, applied_ms) VALUES (?1, ?2, ?3)",
-            (version, migration.name, now.as_millisecond()),
+            (version, migration.name, now.timestamp().as_millisecond()),
         )?;
     }
     transaction.commit()?;
@@ -144,15 +171,23 @@ pub(crate) fn migrate(
 
 #[cfg(test)]
 mod tests {
+    use jiff::tz::TimeZone;
+
     use super::*;
+
+    fn epoch() -> Zoned {
+        jiff::Timestamp::UNIX_EPOCH.to_zoned(TimeZone::UTC)
+    }
 
     const SECOND: Migration = Migration {
         name: "second",
         sql: "ALTER TABLE plan ADD COLUMN extra TEXT; UPDATE plan SET extra = 'x';",
+        step: None,
     };
     const BROKEN: Migration = Migration {
         name: "broken",
         sql: "CREATE TABLE half (a TEXT) STRICT; CREATE NONSENSE;",
+        step: None,
     };
 
     fn table_exists(connection: &Connection, name: &str) -> Result<bool, Error> {
@@ -171,7 +206,7 @@ mod tests {
         let mut connection = Connection::open_in_memory()?;
         assert_eq!(version(&connection)?, 0);
         for _ in 0..2 {
-            migrate(&mut connection, MIGRATIONS, Timestamp::UNIX_EPOCH)?;
+            migrate(&mut connection, MIGRATIONS, &epoch())?;
             assert_eq!(version(&connection)?, MIGRATIONS.len() as u32);
         }
         assert!(table_exists(&connection, "planned_session")?);
@@ -184,21 +219,21 @@ mod tests {
     #[test]
     fn an_older_database_gets_what_it_lacks_and_keeps_its_rows() -> Result<(), Error> {
         let mut connection = Connection::open_in_memory()?;
-        migrate(&mut connection, &MIGRATIONS[..1], Timestamp::UNIX_EPOCH)?;
+        migrate(&mut connection, &MIGRATIONS[..1], &epoch())?;
         connection.execute(
             "INSERT INTO plan (id, source, revision, created_ms, updated_ms, data)
              VALUES ('a', 'user', 1, 0, 0, '{}')",
             [],
         )?;
         let two = [MIGRATIONS[0], SECOND];
-        migrate(&mut connection, &two, Timestamp::UNIX_EPOCH)?;
+        migrate(&mut connection, &two, &epoch())?;
         assert_eq!(version(&connection)?, 2);
         let extra: String = connection.query_row("SELECT extra FROM plan", [], |r| r.get(0))?;
         assert_eq!(extra, "x");
 
         // The app that knows one migration leaves it alone.
         assert!(matches!(
-            migrate(&mut connection, &two[..1], Timestamp::UNIX_EPOCH),
+            migrate(&mut connection, &two[..1], &epoch()),
             Err(Error::NewerDatabase { found: 2, known: 1 })
         ));
         Ok(())
@@ -207,11 +242,7 @@ mod tests {
     #[test]
     fn a_migration_that_fails_leaves_no_trace() -> Result<(), Error> {
         let mut connection = Connection::open_in_memory()?;
-        let result = migrate(
-            &mut connection,
-            &[MIGRATIONS[0], BROKEN],
-            Timestamp::UNIX_EPOCH,
-        );
+        let result = migrate(&mut connection, &[MIGRATIONS[0], BROKEN], &epoch());
         assert!(matches!(result, Err(Error::Database(_))));
         assert_eq!(version(&connection)?, 0);
         assert!(!table_exists(&connection, "plan")? && !table_exists(&connection, "half")?);

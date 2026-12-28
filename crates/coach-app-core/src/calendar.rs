@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coach_core::model::{Id, PlannedSession, Record, Ride, RideFacts, RideOrigin, SessionStatus};
+use coach_core::model::{
+    Id, Plan, PlannedSession, Record, Ride, RideFacts, RideOrigin, SessionStatus,
+};
 use coach_core::units::Watts;
 use coach_store::{Area, Reader, Writer};
 use jiff::ToSpan as _;
@@ -13,15 +15,16 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, Rider};
-use crate::coach::{self, CoachLine};
 use crate::command::Command;
-use crate::error::{AppError, Result};
+use crate::error::Result;
 use crate::offer::{Action, Offer};
+use crate::plan::asked;
 use crate::prepare::RideChoice;
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
 use crate::review::JUDGED_WITHOUT_FTP;
 use crate::ride::race_text;
+use crate::ride::write_sparing;
 use crate::view::format::{day, day_of_year, distance, heart_rate, power, whole};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::{Span, Stored};
@@ -99,10 +102,6 @@ pub struct CalendarState {
     pub weeks: Arc<[Week]>,
     /// The next session to ride.
     pub next: Option<NextSession>,
-    /// Whether something planned for today has been done.
-    pub is_today_done: bool,
-    /// What the coach says; none if he has written nothing lately.
-    pub coach_line: Option<CoachLine>,
 }
 
 /// A day to choose.
@@ -435,7 +434,7 @@ pub(crate) fn ride_blocks(facts: &RideFacts, rider: &Rider) -> Arc<[Block]> {
     blocks(&stretches, Watts(facts.ftp_w), &zones).into()
 }
 
-fn session_card(
+pub(crate) fn session_card(
     core: &Core,
     record: &Record<PlannedSession>,
     ride: Option<&Record<Ride>>,
@@ -471,7 +470,14 @@ fn session_card(
             status,
             Some(record.id),
             ride.map(|ride| ride.id),
-            &session.title,
+            &asked(
+                core,
+                usize::from(status != CardStatus::Done),
+                format!(
+                    "Delete the session \"{}\" from the calendar?",
+                    session.title
+                ),
+            ),
         ),
         title: ride
             .and_then(|ride| ride.data.annotations.title.clone())
@@ -493,12 +499,16 @@ fn offers(
     status: CardStatus,
     session: Option<Id<PlannedSession>>,
     ride: Option<Id<Ride>>,
-    title: &str,
+    delete_question: &str,
 ) -> Vec<Offer> {
     let of_session = |id: Id<PlannedSession>, action: CardAction| match action {
         CardAction::Ride => {
             let ride = RideChoice::Session(id);
-            Offer::new(Action::Ride, "Ride it", Command::Choose { ride })
+            Offer::new(
+                Action::Ride,
+                "Ride it",
+                Command::Choose { ride, place: None },
+            )
         }
         CardAction::Move => Offer::to_ask(Action::Move, "Move"),
         CardAction::Skip => Offer::new(Action::LeaveOut, "Skip", Command::SkipSession { id }),
@@ -509,7 +519,7 @@ fn offers(
         ),
         CardAction::Delete | CardAction::OpenRide => {
             Offer::new(Action::Delete, "Delete", Command::DeleteSession { id })
-                .asking(format!("Delete the session \"{title}\" from the calendar?"))
+                .asking(delete_question)
         }
     };
     let actions = status.actions(ride.is_some()).into_iter();
@@ -591,6 +601,24 @@ impl Sums {
             ..self.totals
         }
     }
+}
+
+/// The order in which sessions are offered: by day, those still to ride first, and on one
+/// day that of the plan with the nearest goal before the others.
+pub(crate) fn order_sessions(sessions: &mut [Record<PlannedSession>], plans: &[Record<Plan>]) {
+    let goal = |session: &PlannedSession| {
+        let plan = plans.iter().find(|plan| Some(plan.id) == session.plan);
+        let date = plan.and_then(|plan| plan.data.goal.as_ref()?.date);
+        // A goal that has passed, or none, comes after all others.
+        date.filter(|date| *date >= session.date)
+            .unwrap_or(Date::MAX)
+    };
+    // Stable: otherwise in the order they were made.
+    sessions.sort_by_cached_key(|record| {
+        let session = &record.data;
+        let is_over = session.status != SessionStatus::Planned;
+        (session.date, is_over, goal(session))
+    });
 }
 
 /// The weeks from one Monday on.
@@ -700,10 +728,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
     let rider = core.rider(reader)?;
     let today = rider.today;
     let range = core.looks().calendar.unwrap_or_else(|| Range::usual(today));
-    let to_come = reader.sessions_between(today, today.saturating_add(AHEAD_DAYS.days()))?;
-    let is_today_done = to_come
-        .iter()
-        .any(|s| s.data.date == today && s.data.status == SessionStatus::Done);
+    let mut to_come = reader.sessions_between(today, today.saturating_add(AHEAD_DAYS.days()))?;
+    order_sessions(&mut to_come, &reader.all::<Plan>()?);
     let next = to_come
         .into_iter()
         .find(|session| session.data.status == SessionStatus::Planned)
@@ -764,8 +790,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
             .collect(),
         weeks: weeks_of(core, reader, range.monday, range.weeks, range.month)?.into(),
         next,
-        is_today_done,
-        coach_line: coach::line(core, reader)?,
     })
 }
 
@@ -833,18 +857,7 @@ impl App {
     /// Puts a session on another day.
     pub fn move_session(&self, id: Id<PlannedSession>, to: Date) -> Reply<()> {
         self.submit(move |core| {
-            let is_done = core.store.write(|writer| {
-                let is_done = writer.get(id)?.data.status == SessionStatus::Done;
-                if !is_done {
-                    writer.move_session(id, to)?;
-                }
-                Ok(is_done)
-            })?;
-            if is_done {
-                return Err(AppError::NotNow(
-                    "The session is done: it stays on its day.",
-                ));
-            }
+            write_sparing(core, |writer| writer.move_session(id, to))?;
             Ok(())
         })
     }
@@ -874,12 +887,12 @@ impl App {
 
     /// Takes a session out of the calendar.
     pub fn delete_session(&self, id: Id<PlannedSession>) -> Reply<()> {
-        self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+        self.submit(move |core| write_sparing(core, |writer| writer.delete(id)))
     }
 
     /// Says that a ride fulfilled a session: for one that was ridden without it, or
     /// taken in from another recorder.
     pub fn fulfil_session(&self, id: Id<PlannedSession>, ride: Id<Ride>) -> Reply<()> {
-        self.submit(move |core| Ok(core.store.write(|writer| fulfil(writer, id, ride))?))
+        self.submit(move |core| write_sparing(core, |writer| fulfil(writer, id, ride)))
     }
 }

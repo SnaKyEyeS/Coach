@@ -56,7 +56,7 @@ func _init(end: Dictionary, set_up: Dictionary, live: Dictionary, ride := {}, ha
 			list.add_child(upload)
 		if ride.get("publication_question") != null:
 			list.add_child(_publication(ride.publication_question))
-	var button := UI.button("Back to the calendar", "Primary", func() -> void: done.emit(), Tokens.TARGET_LARGE)
+	var button := UI.button("Back home", "Primary", func() -> void: done.emit(), Tokens.TARGET_LARGE)
 	list.add_child(button)
 	button.ready.connect(func() -> void: button.grab_focus(true))
 	list.custom_minimum_size.x = 420

@@ -157,12 +157,24 @@ func proposals_under_way() -> Array:
 		return str(p.get("source", "")) == "coach" and not _before.has(str(p.id)))
 
 
-## Asks once what a waiting proposal would do to the calendar.
+## Asks what a waiting proposal would do to the calendar. Once: it is asked again
+## by itself when the calendar or a plan changes.
 func want_preview(id: String) -> void:
 	if previews.has(id) or _preview_asked.has(id) or not is_available():
 		return
 	_preview_asked[id] = true
 	_tell({"preview": {"proposal": id}})
+
+
+## What was shown of waiting proposals is of the calendar and the plans as they
+## were: it is asked again, and stays up until the answer is there.
+func _ask_previews_again() -> void:
+	if not is_available():
+		return
+	for proposal: Dictionary in Array(_core.object("proposals").get("pending", [])):
+		var id := str(proposal.id)
+		if _preview_asked.has(id):
+			_tell({"preview": {"proposal": id}})
 
 
 func unfold(id: String) -> void:
@@ -194,6 +206,8 @@ func _on_area(area: String) -> void:
 			if is_busy:
 				_give_up()
 		changed.emit()
+	if area in ["calendar", "plan", "open_plan"]:
+		_ask_previews_again()
 	if area != "proposals":
 		return
 	changed.emit()
