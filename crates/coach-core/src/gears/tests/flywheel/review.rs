@@ -209,3 +209,95 @@ fn a_fast_light_wheel_may_get_faster_than_his_legs_were() {
     assert!((11.0..12.0).contains(&span.runs), "{:.1} m/s", span.runs);
     assert!(span.fastest > 13.0, "{:.1} m/s", span.fastest);
 }
+
+/// He rides down such a slope in such a gear for a minute, on a wheel that has shown to weigh so much at most. Where it
+/// ends he takes a gear that is so many easier, as he goes on pedalling or as he stops. How fast the wheel is, what he
+/// had, the order for it, and what it would have been with nothing known of the wheel.
+fn easier_gears() -> Vec<(String, f64, [SimulationParameters; 3])> {
+    let mut found = Vec::new();
+    let hills = [-4.0, -3.0, -2.0].map(|down| [0.0, 2.0, 5.0].map(|up| (down, up)));
+    let gears = [6, 10, 15].map(|gear| [1, 2, 4].map(|by| (gear, by)));
+    let wheels = [5.0, 14.0, 40.0].map(|most| [false, true].map(|rests| (most, rests)));
+    let on = |slope, is_light| Riding {
+        load: alone(slope),
+        is_light,
+        is_pending: false,
+    };
+    for &(down, up) in hills.as_flattened() {
+        for &(gear, by) in gears.as_flattened() {
+            for &(most, rests) in wheels.as_flattened() {
+                let now = Instant(0);
+                let mut gears = VirtualGears::new(GearsConfig::default(), trainer(), riding(), now);
+                gears.begin(alone(down), MetresPerSecond(0.0), now);
+                gears.flywheel = Flywheel::shown(&trainer(), most);
+                gears.shift(-30);
+                gears.shift(gear);
+                let tell = |gears: &mut VirtualGears, second: u64, rpm: f32, watts: i16| {
+                    let at = Instant(second * 1000);
+                    gears.cadence(Rpm(rpm), at);
+                    gears.effort(Watts(watts), at);
+                    gears.trainer_speed(MetresPerSecond(9.0), at);
+                    at
+                };
+                for second in 1..=60 {
+                    let at = tell(&mut gears, second, 72.0, 80);
+                    gears.road(on(down, false), at);
+                    gears.road_taken();
+                }
+                gears.shift(-by);
+                let mut had = gears.asked;
+                for second in 61..=63 {
+                    let (rpm, watts) = if rests { (0.0, 0) } else { (72.0, 80) };
+                    let at = tell(&mut gears, second, rpm, watts);
+                    let mut before = gears.clone();
+                    before.flywheel = Flywheel::new(&trainer());
+                    let order = gears.road(on(up, rests), at);
+                    let of = format!(
+                        "{down} to {up} %, {gear} less {by}, {most} kg, rests {rests}, {second} s"
+                    );
+                    found.push((of, 9.0, [had, order, before.road(on(up, rests), at)]));
+                    gears.road_taken();
+                    had = order;
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Whatever he does, an order on a wheel that has shown to be light is **one that brings no more than any other**, at the
+/// speed of the wheel and up to that of his fastest legs, also where [the property](no_weight_makes_an_order_larger) does
+/// not hold.
+#[test]
+fn an_easier_gear_brings_no_more_than_any_order_however_light_the_wheel() {
+    for (of, runs, [had, now, _]) in easier_gears() {
+        // Up to 96 rpm, which is what the wheel is reckoned with here.
+        for more in (0..=6).map(|half| 0.5 * f64::from(half)) {
+            let at = |road| force(road, runs + more, 80.0);
+            let watts = (at(&now) - at(&had)) * (runs + more);
+            let of = format!("{of}, +{more} m/s: {watts:.0} W, {had:?} {now:?}");
+            assert!(watts < AT_ONCE + 10.0, "{of}");
+        }
+    }
+}
+
+/// **Where he has more wind already than the road of an easier gear has, a faster wheel does not make an order smaller, but
+/// larger.** The bound is looked at where the wheel is taken to be fastest. The more wind goes from what he had, the more
+/// slope there is room for at that speed, and that is there at the speed of now as well.
+#[test]
+#[ignore = "open: with an easier gear an order can be larger than with nothing known of the wheel, by up to 30 W in 64,000 random rides; still within the 60 W"]
+fn an_easier_gear_asks_for_no_more_than_with_nothing_known_of_the_wheel() {
+    let mut worse = Vec::new();
+    for (of, runs, [had, now, before]) in easier_gears() {
+        let more = [0.0, 1.0, 2.0, 4.0].map(|more| {
+            let at = |road| force(road, runs + more, 80.0);
+            let steps = 2.0 * a_step(80.0) + 0.005 * (runs + more).powi(2);
+            (at(&now) - at(&before) - steps) * (runs + more)
+        });
+        let more = more.into_iter().fold(0.0, f64::max);
+        if more > 0.0 {
+            worse.push(format!("{of}: {more:.0} W, {had:?} {now:?} {before:?}"));
+        }
+    }
+    assert!(worse.is_empty(), "{}", worse.join("\n"));
+}
