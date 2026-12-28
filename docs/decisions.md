@@ -633,3 +633,23 @@ Append here: date, author, decision, why.
     The core now says each workout's heading. The demo gets its starters when the app first
     starts on the example data, after the plan: four of the six have the name of one of the
     plan's workouts, so two are added.
+- 28.12, owner: a workout is made and changed by hand, in an editor as drawn: the shape
+  across the page, its edges pulled; the steps as rows, dragged; the fields of the chosen
+  one. "New workout" beside "Import…", "Edit" and "Duplicate" in a workout's menu. Any
+  workout is edited in place. A repeat inside a repeat is shown and its steps edited, but
+  not made by hand in this round. Engineering, the same day:
+  - The working copy is the core's (area `workout_editor`); the interface draws it and
+    sends what the hand did. Steps and repeats are named by numbers that last as long as
+    the draft.
+  - A length pulled or stepped from the shape snaps to 30 s under 10 min and to a minute
+    from there on; a target to whole per cent, or 5 W. Typed values are taken as typed and
+    the format's check says what is wrong.
+  - The five presets and Intervals (4 times 4 min at 105 % and 3 min at 55 %) are data in
+    `coach-core`.
+  - A new or duplicated workout is saved as the rider's own; an edited one stays whose it
+    was, with its plan and code. Saving over one that changed meanwhile is refused. There
+    is no undo of a save.
+  - A session in the calendar holds a copy of its workout, so an edit changes none that is
+    planned. Whether to ask about the sessions of a plan waits for the plans in weeks.
+  - Left out of the menu: "Put in the calendar", which the interface has no way to ask a
+    day for, and "Export…", which does not exist.
