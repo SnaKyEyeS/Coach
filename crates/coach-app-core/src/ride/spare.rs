@@ -13,8 +13,7 @@ use crate::app::{Core, lock};
 use crate::error::{AppError, Result};
 
 /// Why a change cannot be made now.
-pub(crate) const SESSION_RIDDEN: &str = "That would take away, move or change the session that is \
-                                         being ridden: finish or discard the ride first.";
+pub(crate) const SESSION_RIDDEN: &str = "Finish or discard the current ride first.";
 
 /// The sessions of the calendar that are in hand: that of the ride that is on, and those of
 /// the rides that were interrupted and are neither saved nor discarded yet, whether or not

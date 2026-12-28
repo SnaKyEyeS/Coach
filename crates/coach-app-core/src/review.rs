@@ -858,8 +858,7 @@ fn heart_rate_zones(ride: &Replayed, rider: &RiderOn) -> Vec<ZoneTime> {
 
 /// Said of a ride that began without an FTP. Its numbers are made from its own
 /// recording, so what the rider sets later never comes into them.
-pub(crate) const JUDGED_WITHOUT_FTP: &str = "Your FTP was not set when you rode this: it has no zones, no intensity and no load. Setting \
-     it now does not change that.";
+pub(crate) const JUDGED_WITHOUT_FTP: &str = "FTP was not set for this ride: no zones or load.";
 
 /// The zones of the day, with the FTP the ride was ridden at. None without one.
 fn power_zones(ride: &Replayed, zones: &PowerZones) -> Vec<ZoneTime> {
@@ -946,8 +945,7 @@ impl Publication {
 
 /// Why a ride is not published from here, if so.
 pub(crate) fn is_from_elsewhere(ride: &Ride) -> Option<&'static str> {
-    (ride.origin == RideOrigin::Import)
-        .then_some("This ride was recorded elsewhere, and is published from there.")
+    (ride.origin == RideOrigin::Import).then_some("Recorded elsewhere: publish it from there.")
 }
 
 fn publication(state: Option<&SyncState>, elsewhere: Option<&str>) -> Publication {

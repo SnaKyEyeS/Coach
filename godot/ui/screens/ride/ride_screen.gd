@@ -102,7 +102,7 @@ func compose() -> Control:
 		saved.command_wanted.connect(shell.carry_out)
 		return saved
 	if last_setup.is_empty():
-		var text := "Starting the ride…" if core.status() == "ready" else "Connecting to the core…"
+		var text := "Starting the ride…" if core.status() == "ready" else "Connecting…"
 		var waiting := UI.label(text, "Muted")
 		waiting.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		return waiting
@@ -271,7 +271,7 @@ func carry_out(action: String) -> void:
 			var result: Dictionary = await core.send(offer.command)
 			if not result.get("ok", false):
 				var failure: Dictionary = result.get("failure", {})
-				core.failed.emit(str(failure.get("message", "The core refused the command.")))
+				core.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 			return
 
 
@@ -294,7 +294,7 @@ func _shift(code: Key, gears: CoreTypes.LiveGears) -> void:
 			var result: Dictionary = await proxy.send(offer.command)
 			if not result.get("ok", false):
 				var failure: Dictionary = result.get("failure", {})
-				proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+				proxy.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 			return
 
 

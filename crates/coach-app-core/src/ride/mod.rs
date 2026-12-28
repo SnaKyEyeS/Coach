@@ -299,21 +299,18 @@ impl Progress {
     pub fn standstill(self, missing: Missing) -> Option<AlertText> {
         let (title, explanation) = match self {
             Self::Riding => return None,
-            Self::Ready => (
-                "Start pedalling",
-                "The clock starts with your first strokes.",
-            ),
+            Self::Ready => ("Start pedalling", "The clock starts when you pedal."),
             Self::Paused => ("Paused", "The clock waits until you carry on."),
-            Self::PausedNotPedalling => ("Paused", "You stopped pedalling. Pedal to carry on."),
-            Self::PausedTrainerLost => ("Paused", "The trainer is lost. The clock waits for it."),
+            Self::PausedNotPedalling => ("Paused", "Pedal to carry on."),
+            Self::PausedTrainerLost => ("Paused", "Trainer lost. Waiting for it."),
             Self::PausedPowerLost => (
                 "Paused",
-                "Nothing tells your power. Turn the cranks to wake the power meter.",
+                "No power. Turn the cranks to wake the power meter.",
             ),
             Self::PausedSlept => (
                 "Paused",
                 if missing.trainer {
-                    "The computer slept, and the trainer is not back yet. The clock waits for it."
+                    "The computer slept. Waiting for the trainer."
                 } else {
                     "The computer slept. Pedal to carry on."
                 },
@@ -329,47 +326,25 @@ impl Progress {
     pub fn standstill_of_race(self, missing: Missing) -> Option<AlertText> {
         let (title, explanation) = match self {
             Self::Riding => return None,
-            Self::Ready => (
-                "Start pedalling",
-                "The race starts with your first strokes.",
-            ),
-            Self::Paused => (
-                "Race paused",
-                "Everybody waits where they are until you carry on.",
-            ),
-            Self::PausedNotPedalling => (
-                "Race paused",
-                "Everybody waits where they are. Pedal to carry on.",
-            ),
+            Self::Ready => ("Start pedalling", "The race starts when you pedal."),
+            Self::Paused => ("Race paused", "Everybody waits until you carry on."),
+            Self::PausedNotPedalling => ("Race paused", "Everybody waits. Pedal to carry on."),
             Self::PausedTrainerLost => (
                 "Race paused",
-                "The trainer is lost. Everybody waits where they are until it is back and you \
-                 pedal.",
+                "Trainer lost. The race resumes when it is back.",
             ),
             Self::PausedPowerLost => (
                 "Race paused",
-                "Nothing tells your power, and the others would ride away from you. Turn the \
-                 cranks to wake the power meter: the race goes on when it is back and you pedal.",
+                "No power. Turn the cranks: the race resumes when you pedal.",
             ),
             Self::PausedSlept => (
                 "Race paused",
                 match (missing.trainer, missing.power) {
-                    (false, false) => {
-                        "The computer slept. Everybody waits where they are. Pedal to carry on."
-                    }
-                    (true, false) => {
-                        "The computer slept, and the trainer is not back yet. Everybody waits \
-                         where they are until it is back and you pedal."
-                    }
-                    (false, true) => {
-                        "The computer slept, and nothing tells your power yet. Everybody waits \
-                         where they are. Turn the cranks to wake the power meter: the race goes \
-                         on when it is back and you pedal."
-                    }
+                    (false, false) => "The computer slept. Pedal to carry on.",
+                    (true, false) => "The computer slept. Waiting for the trainer.",
+                    (false, true) => "The computer slept. Turn the cranks to wake the power meter.",
                     (true, true) => {
-                        "The computer slept. The trainer is not back yet, and nothing tells your \
-                         power. Everybody waits where they are. Turn the cranks to wake the \
-                         power meter: the race goes on when both are back and you pedal."
+                        "The computer slept. Waiting for the trainer and the power meter: turn the cranks."
                     }
                 },
             ),
@@ -1073,17 +1048,16 @@ fn why_no_race(error: &ResumeError, is_race: bool) -> Option<&'static str> {
 
 /// Said of an interrupted race whose road is not what it was: the others would not come out
 /// where they were.
-const ROAD_DIFFERS: &str = "This race cannot be carried on: its road has changed since. What you \
-                            rode is there and can be saved.";
+const ROAD_DIFFERS: &str =
+    "The road has changed, so this race cannot go on. You can still save it.";
 
 /// Said of an interrupted race whose journal does not lead to where it stopped.
-const RACE_DIFFERS: &str = "This race cannot be carried on: played again from its recording, it \
-                            does not come out as it was. What you rode is there and can be saved.";
+const RACE_DIFFERS: &str = "This race cannot be resumed. You can still save it.";
 
 /// What an interrupted ride was, from what was noted when it started.
 fn started_as(dir: &RideDir) -> Result<Origin> {
     let context = RideContext::of(dir).ok_or(AppError::NotNow(
-        "It is not known what was ridden, so it cannot be carried on. It can still be saved.",
+        "This ride cannot be resumed. You can still save it.",
     ))?;
     let journal = dir
         .read_journal()
@@ -1193,7 +1167,7 @@ async fn accompany(
         // A defect while saving: the recording is there, and found at the next
         // launch.
         Err(_) => {
-            core.urgent("The ride could not be saved now: it is found when the app starts again.");
+            core.urgent("Not saved yet: offered again at the next start.");
             RideStage::Idle
         }
     };
@@ -1228,7 +1202,7 @@ async fn after_a_defect(app: &App, dir: RideDir) {
         kept
     });
     core.urgent(match kept.await {
-        Ok(_) => "Coach had a defect and ended the ride. What was ridden is saved.".to_owned(),
+        Ok(_) => "Coach crashed and ended the ride. It is saved.".to_owned(),
         Err(error) => format!("Coach had a defect and ended the ride: {error}"),
     });
     has_ended(core, RideStage::Idle);
@@ -1339,7 +1313,7 @@ mod tests {
             let known = app.store().read(|r| r.all::<Ride>()).unwrap();
             assert_eq!(known.len(), rides);
             let notices = app.notices().latest();
-            assert!(notices.notices[0].text.contains("What was ridden is saved"));
+            assert!(notices.notices[0].text.contains("It is saved"));
         }
         app.close().await;
     }

@@ -28,7 +28,7 @@ func compose() -> Control:
 		return Control.new()
 	var ride: Dictionary = unfinished[0]
 	var title := UI.paragraph("Your last ride did not finish", "H2", 1.2)
-	var why := UI.paragraph("It was not brought to its end: the app or the computer stopped, or the ride could not be saved. What had been recorded up to then is safe.", "", 1.5)
+	var why := UI.paragraph("The ride was cut short. What was recorded is safe.", "", 1.5)
 	why.add_theme_font_size_override("font_size", 14)
 	var name_label := UI.paragraph(str(ride.title), "Title", 1.3)
 	# Everything has to show in a 1280 by 720 window without a scroll.
@@ -49,7 +49,6 @@ func compose() -> Control:
 	var live := shell.is_ready_for_commands()
 	box.add_child(UI.vbox(10, [OfferBar.new(ways, core, "", _asking, live).stacked(Tokens.TARGET),
 		OfferBar.new(others, core, "", _asking, live).in_a_line()]))
-	box.add_child(UI.paragraph("A saved ride goes to the calendar like any other.", "SmallMuted", 1.45))
 	if unfinished.size() > 1:
 		box.add_child(UI.label("%d more interrupted after this one." % (unfinished.size() - 1), "SmallMuted"))
 	var panel := UI.panel("Modal", UI.margin(box, 16, 0))

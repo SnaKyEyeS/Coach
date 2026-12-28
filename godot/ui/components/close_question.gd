@@ -39,11 +39,11 @@ func _ready() -> void:
 	bar.sending.connect(_on_sending)
 	var cancel := ["Cancel", "Quiet", func() -> void: cancelled.emit()]
 	if is_finished:
-		_show("The ride is not saved yet", "The workout is over. The window closes once that is settled.",
+		_show("The ride is not saved yet", "The workout is over. Save or discard it first.",
 			[bar, _button(cancel)])
 	else:
 		var keep := ["Keep riding in the background", "Primary", func() -> void: close_wanted.emit()]
-		_show("A ride is on", "It can go on without this window and be recorded; open Coach again to see it. If you end it here, the window closes once it is over.",
+		_show("A ride is on", "Keep it recording in the background, or end it here.",
 			[_button(keep), bar, _button(cancel)])
 
 
