@@ -811,3 +811,17 @@ Append here: date, author, decision, why.
     as dragging does there; on the calendar and the home page it moves the day only.
   - The Undo of the grid and the one after a drag each take back only the change they name;
     taking one back tells the other the new revisions, so that it still can be.
+
+- 2026-12-28, owner: the coach is asked from anywhere in the app and answers in a pane that
+  slides in from the right over the page, which stays as it is. It can be closed while the
+  coach is working. The Calendar has its own way to it. The coach is told where it was asked
+  from, briefly.
+  Engineering, the same day:
+  - One drawer, the shell's, so that conversation, draft and scroll are the same everywhere;
+    the Home page has none of its own. "Coach" in the top bar, and C. Not during a ride,
+    as before. It closes by its cross, that button, or Escape from inside it.
+  - 380 pixels wide over the page at every window size; no layout knows of it.
+  - "Unread" is what has not been on the screen, so the interface keeps it, not the core.
+  - The page and the id of a ride travel with the message; the interface words nothing. One
+    line, at most 150 characters, not kept with the conversation. A ride asked about from
+    its pop-up is named with that one message, as the pop-up closes.
