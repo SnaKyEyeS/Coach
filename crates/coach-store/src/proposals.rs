@@ -10,7 +10,6 @@ use coach_core::model::{
 use coach_core::problem::Validate as _;
 
 use crate::entity::Entity;
-use crate::following::planned_for;
 use crate::writer::check_revision;
 use crate::{Error, Reader, Writer};
 
@@ -659,12 +658,9 @@ impl Reader<'_> {
             let then = then.and_then(|then| serde_json::from_value(then.clone()).ok());
             match (now.data.standing, then.unwrap_or(Standing::NotFollowed)) {
                 // A following that is taken back: nothing may be left of it.
-                (Standing::Followed { starts, .. }, then) if !is_followed(then) => {
-                    let is_left = self.sessions_of(id)?.iter().any(|row| {
-                        row.data.slot.is_some()
-                            && row.created_at > decided
-                            && planned_for(&row.data) >= starts
-                    });
+                (Standing::Followed { .. }, then) if !is_followed(then) => {
+                    let present = self.entries_by_session(id)?;
+                    let is_left = present.values().any(|row| row.created_at > decided);
                     if is_left {
                         return Ok(Some("its plan has put more on the calendar since"));
                     }

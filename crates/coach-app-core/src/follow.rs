@@ -5,10 +5,9 @@
 use std::collections::BTreeSet;
 
 use coach_core::model::{
-    Follow, Id, Plan, PlanSession, Record, SessionStatus, Standing, Start, ending_on, monday_of,
-    place,
+    Follow, Id, Plan, PlannedSession, SessionStatus, Standing, Start, ending_on, monday_of,
 };
-use coach_store::Reader;
+use coach_store::{Reader, Writer};
 use jiff::ToSpan as _;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -143,27 +142,33 @@ fn chosen(plan: &Plan, today: Date, wish: Wish) -> Result<Start> {
     Ok(start)
 }
 
-/// The days the sessions that are placed fall on, each session with its day: those that
-/// have no entry yet.
+/// Follows the plan as chosen, in a rehearsal that is taken back with all else. The days
+/// that got an entry by it, and what the store refuses it with.
 fn placed(
-    reader: &Reader<'_>,
-    today: Date,
-    record: &Record<Plan>,
+    writer: &mut Writer<'_>,
+    id: Id<Plan>,
     start: Start,
-) -> Result<Vec<Date>> {
-    let sessions = reader.plan_sessions_of(record.id)?;
-    // What has an entry already gets none.
-    let there: BTreeSet<Id<PlanSession>> = reader
-        .sessions_of(record.id)?
+) -> Result<(Vec<Date>, Option<String>)> {
+    let before: BTreeSet<Id<PlannedSession>> = writer
+        .sessions_of(id)?
         .into_iter()
-        .filter(|row| row.data.moved_from.unwrap_or(row.data.date) >= start.starts)
-        .filter_map(|row| row.data.slot)
+        .map(|row| row.id)
         .collect();
-    Ok(place(&sessions, start.starts, start.from_week, today)
+    match writer.follow(id, start.starts, start.from_week) {
+        Ok(_) => {}
+        Err(
+            refusal @ (coach_store::Error::Invalid { .. }
+            | coach_store::Error::GoalNotAfterStart { .. }),
+        ) => return Ok((Vec::new(), Some(refusal.to_string()))),
+        Err(error) => return Err(error.into()),
+    }
+    let days = writer
+        .sessions_of(id)?
         .into_iter()
-        .filter(|(_, session)| !there.contains(&session.id))
-        .map(|(date, _)| date)
-        .collect())
+        .filter(|row| !before.contains(&row.id))
+        .map(|row| row.data.date)
+        .collect();
+    Ok((days, None))
 }
 
 /// The days of these on which another followed plan has a session, too.
@@ -234,8 +239,10 @@ fn left_out_text(from_week: u16) -> Option<String> {
     }
 }
 
-fn dialog(core: &Core, reader: &Reader<'_>, id: Id<Plan>, wish: Wish) -> Result<FollowDialog> {
-    let record = reader.get(id)?;
+/// The dialog, from within a rehearsal of the store: it follows the plan to tell what
+/// that does.
+fn dialog(core: &Core, writer: &mut Writer<'_>, id: Id<Plan>, wish: Wish) -> Result<FollowDialog> {
+    let record = writer.get::<Plan>(id)?;
     let plan = &record.data;
     if matches!(plan.standing, Standing::Followed { .. }) {
         return Err(AppError::Conflict("It is followed already.".to_owned()));
@@ -282,16 +289,8 @@ fn dialog(core: &Core, reader: &Reader<'_>, id: Id<Plan>, wish: Wish) -> Result<
             is_chosen: week == start.from_week,
         })
         .collect();
-    let days = placed(reader, today, &record, start)?;
-    let shared = shared_days(reader, id, &days)?;
-    // What the store would refuse is said before anything can be confirmed.
-    let refusal = goal.filter(|goal| *goal <= start.starts).map(|goal| {
-        coach_store::Error::GoalNotAfterStart {
-            goal,
-            starts: start.starts,
-        }
-        .to_string()
-    });
+    let (days, refusal) = placed(writer, id, start)?;
+    let shared = shared_days(writer, id, &days)?;
     let follow = Command::FollowPlan {
         id,
         starts: start.starts,
@@ -350,7 +349,7 @@ impl App {
         };
         self.submit(move |core| {
             core.store
-                .read(|reader| Ok(dialog(core, reader, id, wish)))?
+                .rehearse(|writer| Ok(dialog(core, writer, id, wish)))?
         })
     }
 

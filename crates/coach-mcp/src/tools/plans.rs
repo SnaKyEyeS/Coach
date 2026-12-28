@@ -101,6 +101,8 @@ struct Read {
     sessions: Vec<Record<PlanSession>>,
     /// Its entries of the calendar, by day.
     rows: Vec<Record<PlannedSession>>,
+    /// Those of them that stand for its sessions.
+    entries: BTreeMap<Id<PlanSession>, Record<PlannedSession>>,
 }
 
 impl Read {
@@ -110,27 +112,10 @@ impl Read {
                 plan: reader.get(id)?,
                 sessions: reader.plan_sessions_of(id)?,
                 rows: reader.sessions_of(id)?,
+                entries: reader.entries_by_session(id)?,
             })
         });
         Ok(read.map_err(AppError::from)?)
-    }
-
-    /// The entries that stand for sessions: of a followed plan those of this following,
-    /// of another what was ridden. Of two, the later.
-    fn entries(&self) -> BTreeMap<Id<PlanSession>, &Record<PlannedSession>> {
-        let starts = match self.plan.data.standing {
-            Standing::Followed { starts, .. } => Some(starts),
-            Standing::NotFollowed | Standing::Stopped { .. } => None,
-        };
-        let is_present = |row: &PlannedSession| {
-            let planned_for: Date = row.moved_from.unwrap_or(row.date);
-            starts.is_none_or(|starts| planned_for >= starts)
-        };
-        self.rows
-            .iter()
-            .filter(|row| is_present(&row.data))
-            .filter_map(|row| Some((row.data.slot?, row)))
-            .collect()
     }
 }
 
@@ -207,7 +192,7 @@ async fn plan_value(
     let (first, last) = range(read.plan.data.weeks, asked)?;
     // One week alone is read to be looked into.
     let is_detailed = first == last && asked.0.is_some();
-    let entries = read.entries();
+    let entries = &read.entries;
 
     let mut weeks = Vec::new();
     for week in &overview.weeks {
@@ -222,7 +207,7 @@ async fn plan_value(
             .collect();
         of_week.sort_by_key(|session| session.data.day);
         for session in of_week {
-            let row = entries.get(&session.id).copied();
+            let row = entries.get(&session.id);
             sessions.push(session_value(app, session, row, is_detailed).await);
         }
         weeks.push(without_nulls(json!({

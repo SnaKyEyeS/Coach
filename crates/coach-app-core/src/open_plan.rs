@@ -229,27 +229,6 @@ pub(crate) fn day_name(day: PlanDay) -> &'static str {
     }
 }
 
-/// The entries of the calendar that stand for the sessions of a plan: of a followed one
-/// those of this following, of another what was ridden. Of two, the later.
-fn entries(
-    reader: &Reader<'_>,
-    record: &Record<Plan>,
-) -> Result<BTreeMap<Id<PlanSession>, Record<PlannedSession>>> {
-    let starts = match record.data.standing {
-        Standing::Followed { starts, .. } => Some(starts),
-        Standing::NotFollowed | Standing::Stopped { .. } => None,
-    };
-    Ok(reader
-        .sessions_of(record.id)?
-        .into_iter()
-        .filter(|row| {
-            let planned_for = row.data.moved_from.unwrap_or(row.data.date);
-            starts.is_none_or(|starts| planned_for >= starts)
-        })
-        .filter_map(|row| Some((row.data.slot?, row)))
-        .collect())
-}
-
 /// The Monday of a week of the plan on the calendar.
 fn monday_in(plan: &Plan, week: u16) -> Option<Date> {
     match plan.standing {
@@ -425,7 +404,7 @@ pub(crate) fn opened(
     let today = rider.today;
     let stands = Stands::of(plan, today);
     let sessions = reader.plan_sessions_of(record.id)?;
-    let entries = entries(reader, record)?;
+    let entries = reader.entries_by_session(record.id)?;
     let skipped: BTreeSet<Id<PlanSession>> = entries
         .iter()
         .filter(|(_, row)| row.data.status == SessionStatus::Skipped)
