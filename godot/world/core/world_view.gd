@@ -901,6 +901,7 @@ func _place(delta: float, snap: bool) -> void:
 	rider.cast_shadow(_to_sun(), Transform3D(Basis.looking_at(tilt, Vector3.UP), at),
 		world.shadow_amount(s))
 	var canopy := land.canopy(s)
+	world.minutes = _minutes
 	world.update(s, canopy)
 	if _air > 0.0:
 		High.breathe(_env, _air, canopy, delta if not snap else 0.0)

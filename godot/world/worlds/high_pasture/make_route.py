@@ -82,6 +82,45 @@ def at(w):
     return bent[i], fwd, (-fwd[1], fwd[0])
 
 
+def ridden():
+    """The road as the game rides it (core/route.gd): a cubic curve through
+    `points`, in plan, sampled every 2 m. It cuts the small windings' corners,
+    so a distance along it is not one of `along`."""
+    fine = []
+    for i in range(len(points)):
+        p = [points[(i + k - 1) % len(points)] for k in range(4)]
+        fine += [tuple(cr(*[q[a] for q in p], k / 80) for a in (0, 1)) for k in range(80)]
+    out, carried = [fine[0]], 0.0
+    for a, b in zip(fine, fine[1:]):
+        seg = math.dist(a, b)
+        while carried + seg >= 2.0:
+            t = (2.0 - carried) / seg
+            a = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            out.append(a)
+            seg -= 2.0 - carried
+            carried = 0.0
+        carried += seg
+    return out
+
+
+def crossing(line, near):
+    """Metres along the ridden road to where it crosses `line`, the crossing
+    nearest to the place `near`."""
+    road, found = ridden(), []
+    for i, (a, b) in enumerate(zip(road, road[1:])):
+        for c, d in zip(line, line[1:]):
+            r, q = (b[0] - a[0], b[1] - a[1]), (d[0] - c[0], d[1] - c[1])
+            den = r[0] * q[1] - r[1] * q[0]
+            if not den:
+                continue
+            t = ((c[0] - a[0]) * q[1] - (c[1] - a[1]) * q[0]) / den
+            u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den
+            if 0 <= t < 1 and 0 <= u <= 1:
+                x = (a[0] + r[0] * t, a[1] + r[1] * t)
+                found.append((math.dist(x, near), (i + t) * 2.0))
+    return min(found)[1]
+
+
 lakes = []
 for w, side, off, long_, across in LAKES:
     p, fwd, right = at(w)
@@ -117,7 +156,7 @@ for w, side in TORRENTS:
         d = k * 16.0
         wig = math.sin(k * 0.8) * 9.0 * min(abs(k) / 3.0, 1.0)
         line.append([round(p[0] + right[0] * side * d + fwd[0] * wig, 1), round(p[1] + right[1] * side * d + fwd[1] * wig, 1)])
-    torrents.append({"at": round(along(w)), "line": line})
+    torrents.append({"at": round(crossing(line, p[:2]), 1), "line": line})
 story = {k: [round(along(a)), round(along(b))] for k, (a, b) in STRETCHES.items()}
 L = round(L)
 body = ['  "comment": "High Pasture, written by make_route.py. lakes: [x, z, radius across, radius along, level, turn]; '
