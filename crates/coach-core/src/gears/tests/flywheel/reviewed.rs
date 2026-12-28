@@ -1030,8 +1030,12 @@ fn a_memory_that_is_none_changes_nothing_by_another_judge() {
 
 /// What a wheel near the usual one gets from a bound that is a little or much too low, as pedals that measure whole turns or a
 /// meter that shows too little can leave: load that comes later, or a blow?
+///
+/// `EACH=4000`, 16,000 rides on 50 to 69 kg: with 61.9, 54.6, 46.8, 31 or 11.1 kg remembered no order above 85 W is larger, and
+/// those above 85 W fall from 70 to 1. Load that comes later: 0.10 to 0.19 s longer against next to nothing on average, 6.5 s at
+/// most, 0.8 to 1.5 % less in all. What he meets within a second is over 20 W more in 34 rides and less in 80 (61.9 kg).
 #[test]
-#[ignore = "figures only"]
+#[ignore = "figures only: on 50 to 69 kg no order above 85 W is larger for a low bound"]
 fn what_a_low_bound_does_to_a_wheel_near_the_usual_one() {
     let each = read("EACH", 8000);
     let all: Vec<_> = std::thread::scope(|scope| {
