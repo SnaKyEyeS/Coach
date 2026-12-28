@@ -66,6 +66,8 @@ pub struct SettingItem {
     pub confirm_text: Option<String>,
     /// What holds while it is empty.
     pub in_use_text: Option<String>,
+    /// What is wrong with the value as it stands, in words: a folder with no worlds in it.
+    pub problem_text: Option<String>,
     /// Why it has no effect yet, in words; none if it has.
     pub unavailable: Option<String>,
     /// What to ask before it is turned on: how many sessions go to intervals.icu at once.
@@ -209,6 +211,7 @@ impl SettingsState {
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
     let in_use = worlds::in_use(core, reader)?;
+    let no_worlds = worlds::none_found(core, reader)?;
     let confirm = sync::confirm_mirror(core, reader)?;
     let items = reader
         .settings()?
@@ -230,7 +233,9 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
             };
             let confirm = confirm.clone().filter(|_| key == MIRROR_CALENDAR.spec.key);
             let in_use = in_use.clone().filter(|_| key == WORLDS_DIRECTORY.spec.key);
+            let problem = no_worlds.filter(|_| key == WORLDS_DIRECTORY.spec.key);
             SettingItem {
+                problem_text: problem.map(str::to_owned),
                 form_kind,
                 options: options(state.spec, &value),
                 min,
