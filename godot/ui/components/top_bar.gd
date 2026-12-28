@@ -72,8 +72,6 @@ static func _under(id: String) -> Array:
 			return ["start", "recover", "ride"]
 		"plans":
 			return ["plan", "plan_grid"]
-		"workouts":
-			return ["workout_editor"]
 		"settings":
 			return SettingsPage.ids()
 	return []

@@ -144,6 +144,7 @@ var _shots := {
 	"workout-editor-repeat": ["mockup", "ready", _editor.bind("repeat chosen")],
 	"workout-editor-problem": ["mockup", "ready", _editor.bind("problem")],
 	"workout-editor-empty": ["mockup", "ready", _editor.bind("empty")],
+	"workout-editor-leave": ["mockup", "ready", _editor_leave],
 	"b2-riding": ["replay:ride", "ready", _over.bind("flemish_sky", "")],
 	"b2-controls": ["replay:ride", "ready", _over.bind("holloway", "controls")],
 	"b2-zone-time": ["replay:ride", "ready", _over.bind("larch_climb", "time")],
@@ -834,7 +835,21 @@ func _workouts(stage: Stage, menu := false) -> void:
 ## examples.
 func _editor(stage: Stage, which: String) -> void:
 	stage.fixture.set_area("workout_editor", _editor_pages()[which].state.workout_editor)
-	stage.shell.go("workout_editor")
+	stage.fixture.set_area("library", _editor_pages().library.state.library)
+	stage.shell.go("workouts")
+	await stage.frames(3)
+	stage.shell.show_editor()
+
+
+## A draft with changes, and the question before it is let go of.
+func _editor_leave(stage: Stage) -> void:
+	await _editor(stage, "sweet spot")
+	var draft: Dictionary = stage.fixture.object_of("workout_editor").duplicate(true)
+	draft.editor.merge({"is_changed": true}, true)
+	draft.editor.cancel.confirm_text = "Leave without saving your changes?"
+	stage.fixture.set_area("workout_editor", draft)
+	await stage.frames(5)
+	stage.shell.editor_dialog.editor.cancel()
 
 
 func _editor_pages() -> Dictionary:

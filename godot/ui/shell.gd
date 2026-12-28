@@ -12,6 +12,7 @@ signal close_wanted
 ## Another session is outlined as the one that was moved, or none any more.
 signal moved_changed
 
+const EditorDialog := preload("res://ui/screens/workout_editor/editor_dialog.gd")
 const SCREENS := {
 	"home": "res://ui/screens/home/home_screen.gd",
 	"calendar": "res://ui/screens/calendar/calendar_screen.gd",
@@ -22,7 +23,6 @@ const SCREENS := {
 	"plans": "res://ui/screens/plans/plans_screen.gd",
 	"plan": "res://ui/screens/plan/plan_screen.gd",
 	"plan_grid": "res://ui/screens/plan_grid/plan_grid_screen.gd",
-	"workout_editor": "res://ui/screens/workout_editor/workout_editor_screen.gd",
 }
 ## The pages under the top bar's "Settings" are listed in `SettingsPage.PAGES`.
 ## Screens without the top bar and the device bar.
@@ -39,6 +39,10 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
+## The workout editor over the screen, while it is open.
+var editor_dialog: EditorDialog
+## Who had the keyboard before the editor.
+var _before_editor: KeptFocus.Held
 ## What the core said of the last move, while its undo line is up; else empty.
 var moved := {}
 var _moved_timer := Timer.new()
@@ -108,6 +112,8 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	_layers.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layers.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_layers)
+	for part: Control in [_body, _foot]:
+		part.item_rect_changed.connect(_fit_editor, CONNECT_DEFERRED)
 
 
 func _ready() -> void:
@@ -150,6 +156,9 @@ func go(to: String, args := {}) -> void:
 	# A ride takes the screen whatever is on it; what is not saved waits in the core.
 	if screen and to != screen_name and to != "ride" and screen.holds_back(go.bind(to, args)):
 		return
+	if editor_dialog and to != "ride" and editor_dialog.editor.holds_back(go.bind(to, args)):
+		return
+	_drop_editor()
 	if screen and screen_name == "ride" and to != "ride":
 		screen.leaving()
 	going.emit(to)
@@ -165,6 +174,73 @@ func go(to: String, args := {}) -> void:
 	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_child(screen)
 	refresh_chrome()
+
+
+## Sends a command of the core that makes a draft of a workout, and opens the
+## editor over the screen. A draft with changes that waits there is asked about
+## first, as on leaving it.
+func open_editor(command: Variant) -> void:
+	var state := CoreTypes.workout_editor(core)
+	if state and state.editor and state.editor.is_changed:
+		LeaveQuestion.ask(self, str(state.editor.cancel.confirm_text), _make_draft.bind(command), show_editor)
+		return
+	_make_draft(command)
+
+
+func _make_draft(command: Variant) -> void:
+	var from := screen
+	var proxy := core
+	var result: Dictionary = await proxy.send(command)
+	if not result.get("ok", false):
+		var failure: Dictionary = result.get("failure", {})
+		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+	elif screen == from:
+		show_editor()
+
+
+## The editor, over the screen, with the draft the core has.
+func show_editor() -> void:
+	if editor_dialog:
+		return
+	# Who had the keyboard has it again after: also under a menu just closed.
+	_before_editor = _opener if _opener else KeptFocus.mark(self)
+	_opener = null
+	close_popover()
+	get_viewport().gui_release_focus()
+	editor_dialog = EditorDialog.new(self)
+	_layers.add_child(editor_dialog)
+	_layers.move_child(editor_dialog, 0)
+	_fit_editor()
+
+
+## Takes the editor away; what becomes of the draft is the editor's business.
+func close_editor() -> void:
+	if not editor_dialog:
+		return
+	close_popover()
+	_drop_editor()
+	_give_back_after_editor.call_deferred()
+
+
+func _drop_editor() -> void:
+	if editor_dialog:
+		var was := editor_dialog
+		editor_dialog = null
+		_layers.remove_child(was)
+		was.queue_free()
+
+
+func _give_back_after_editor() -> void:
+	if not editor_dialog and popover == null:
+		KeptFocus.give_back(self, _before_editor)
+
+
+## The editor leaves the device bar in sight, and what is said above the screen.
+func _fit_editor() -> void:
+	if not editor_dialog:
+		return
+	var says := notices.visible or _banner.get_child_count() > 0
+	editor_dialog.fit(_body.position.y if says else 0.0, maxf(size.y - _foot.position.y, 0.0))
 
 
 ## Asks for `choice` to be ridden and shows the screen before the ride.
@@ -299,7 +375,9 @@ func request_close() -> void:
 		return
 	var stage: Variant = core.content("ride")
 	if not is_ready_for_commands() or not (stage is String and stage in ["starting", "riding"]):
-		if not (screen and is_ready_for_commands() and screen.holds_back(func() -> void: close_wanted.emit())):
+		var then := func() -> void: close_wanted.emit()
+		if not (is_ready_for_commands() and (screen and screen.holds_back(then)
+				or editor_dialog and editor_dialog.editor.holds_back(then))):
 			close_wanted.emit()
 		return
 	close_popover()
@@ -663,7 +741,12 @@ func _apply_theme() -> void:
 	theme = ThemeBuilder.build()
 	_back.color = Tokens.c("bg")
 	RenderingServer.set_default_clear_color(Tokens.c("bg"))
+	# The dialog is made anew with the screen; the draft is the core's.
+	var editing := editor_dialog != null
+	_drop_editor()
 	go(screen_name, _args)
+	if editing:
+		show_editor()
 
 
 func zoom_percent() -> int:
@@ -707,19 +790,23 @@ func _input(event: InputEvent) -> void:
 			KeptFocus.leave_field(line)
 		elif popover:
 			close_popover()
+		elif editor_dialog:
+			editor_dialog.editor.escape()
 		elif screen:
 			screen.escape()
 	elif screen_name == "ride" and screen.handle_key(key):
 		pass
 	elif key.keycode == KEY_R and not key.alt_pressed and not key.meta_pressed \
-			and (_has_ride_menu() or popover == null and _top_bar != null and not _is_typing()):
+			and (_has_ride_menu() or popover == null and editor_dialog == null and _top_bar != null
+				and not _is_typing()):
 		if not key.echo:
 			if _has_ride_menu():
 				close_popover()
 			else:
 				open_ride_menu(true)
 	elif key.keycode == KEY_TAB and get_viewport().gui_get_focus_owner() == null:
-		var first := _first_focusable(closing_box if closing_box else (popover if popover else self))
+		var above: Control = closing_box if closing_box else (popover if popover else editor_dialog)
+		var first := _first_focusable(above if above else self)
 		if first:
 			first.grab_focus()
 	else:

@@ -9,7 +9,7 @@ const PANE := 380.0
 
 
 ## The pages that take the window.
-const FILLING := ["ride", "workout_editor"]
+const FILLING := ["ride"]
 
 
 func _ids() -> Array:

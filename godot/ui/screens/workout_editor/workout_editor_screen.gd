@@ -2,10 +2,11 @@ extends Screen
 ## A workout made or changed by hand: its name and what it is for, its shape,
 ## its steps as a list and the fields of the chosen one. The draft is the
 ## core's; this draws it and sends what the hand did. It is updated in place,
-## so that what is pulled or typed into stays under the hand.
+## so that what is pulled or typed into stays under the hand. It is a dialog
+## (`editor_dialog.gd`), not a page: it has no place in `Shell.SCREENS`.
 
 ## Below this width the fields stand under the list.
-const NARROW := 1100
+const NARROW := 1000
 
 ## The controls that stay while the draft changes.
 var _name: LineEdit
@@ -26,7 +27,7 @@ var _fields: FieldsPanel
 var _built := ""
 var _adding_tag := false
 var _shown_tags: Array = []
-## A draft has been shown: when it goes, so does the page.
+## A draft has been shown: when it goes, so does the dialog.
 var _had := false
 ## The rider is on his way out, the draft let go of.
 var _leaving := false
@@ -84,9 +85,9 @@ func holds_back(then: Callable) -> bool:
 func cancel() -> void:
 	var view := _view()
 	if not view:
-		shell.go("workouts")
+		shell.close_editor()
 	elif view.cancel.confirm_text != null:
-		_ask(str(view.cancel.confirm_text), func() -> void: shell.go("workouts"))
+		_ask(str(view.cancel.confirm_text), shell.close_editor)
 	else:
 		shell.carry_out(view.cancel.command)
 
@@ -116,9 +117,9 @@ func _keep() -> void:
 		from.failed.emit(str(failure.get("message", "The core refused the command.")))
 
 
-# It takes the window: it is becoming a dialog.
-func page_width() -> String:
-	return "fill"
+## The dialog gives it its room: it stands in no page's column.
+func _in_column(content: Control) -> Control:
+	return content
 
 
 func compose() -> Control:
@@ -139,7 +140,10 @@ func compose() -> Control:
 	_save.custom_minimum_size.x = 96
 	for button: Button in [_cancel, _save]:
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var head := UI.hbox(8, [_name, UI.spacer(), _refused, _cancel, _save])
+	var close := UI.icon_button("×", "Close", cancel, 22)
+	close.name = "Close"
+	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var head := UI.hbox(8, [_name, UI.spacer(), _refused, _cancel, _save, close])
 	_description = _line("Description", "description", 34, Tokens.size("body"))
 	_description.name = "Description"
 	_description.custom_minimum_size.x = 560 if wide else 360
@@ -181,7 +185,7 @@ func compose() -> Control:
 
 	var column := UI.vbox(6, [head, UI.hbox(12, [_description, _tags]), facts, shape, body])
 	UI.expand_down(column)
-	var scroll := UI.scroll(UI.expand_down(UI.margin(column, 24, 6)))
+	var scroll := UI.scroll(UI.expand_down(UI.margin(column, 8, 4)))
 	scroll.set_meta("scroll_key", "workout_editor")
 	return scroll
 
@@ -208,7 +212,7 @@ func _update() -> void:
 	if not view:
 		if _had and not _leaving:
 			_had = false
-			shell.go.call_deferred("workouts")
+			shell.close_editor.call_deferred()
 		return
 	var first := not _had
 	_had = true
@@ -244,7 +248,8 @@ func _update() -> void:
 		_list.row_of(view.chosen.id).grab_focus()
 	_show_adds(view.adds, ready)
 	_fields.show_chosen(view.chosen, ready)
-	if first and view.name.is_empty() and get_viewport().gui_get_focus_owner() == null:
+	var focus := get_viewport().gui_get_focus_owner()
+	if first and view.name.is_empty() and (focus == null or not is_ancestor_of(focus)):
 		_name.grab_focus()
 
 

@@ -14,7 +14,8 @@ func _rows() -> Array:
 
 
 func _named(node: String) -> Node:
-	return _stage.shell.screen.find_child(node, true, false)
+	return _stage.shell.editor_dialog.find_child(node, true, false) if _stage.shell.editor_dialog \
+		else _stage.shell.screen.find_child(node, true, false)
 
 
 func test_a_workout_is_made_changed_and_saved() -> void:
@@ -22,7 +23,7 @@ func test_a_workout_is_made_changed_and_saved() -> void:
 	stage.shell.go("workouts")
 	await stage.frames(5)
 	(_named("New") as Button).pressed.emit()
-	await until(func() -> bool: return stage.shell.screen_name == "workout_editor" and not _editor().is_empty(),
+	await until(func() -> bool: return stage.shell.editor_dialog != null and not _editor().is_empty(),
 		"the editor")
 	await stage.frames(3)
 	var name_field := _named("Name") as LineEdit
@@ -54,5 +55,5 @@ func test_a_workout_is_made_changed_and_saved() -> void:
 	await until(func() -> bool: return _rows().size() == 4, "a copy")
 	await stage.frames(3)
 	(_named("Save") as Button).pressed.emit()
-	await until(func() -> bool: return stage.shell.screen_name == "workouts", "saved and back")
+	await until(func() -> bool: return stage.shell.editor_dialog == null, "saved and back")
 	await until(func() -> bool: return says("By hand"), "in the library")

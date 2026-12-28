@@ -42,7 +42,7 @@ func compose() -> Control:
 	bring.name = "Import"
 	bring.disabled = not shell.is_ready_for_commands() or shell.imports.is_running()
 	bring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var make := UI.button("New workout", "", func() -> void: open_editor(NEW), Tokens.BAR_BUTTON)
+	var make := UI.button("New workout", "", func() -> void: shell.open_editor(NEW), Tokens.BAR_BUTTON)
 	make.name = "New"
 	make.disabled = not shell.is_ready_for_commands()
 	make.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -79,30 +79,6 @@ func compose() -> Control:
 	return scroll
 
 
-## Opens the editor with a command of the core, and goes to it. A draft with
-## changes that waits there is asked about first, as on leaving it.
-func open_editor(command: Variant) -> void:
-	var state := CoreTypes.workout_editor(core)
-	if state and state.editor and state.editor.is_changed:
-		var to := shell
-		LeaveQuestion.ask(to, str(state.editor.cancel.confirm_text), _open.bind(command),
-			func() -> void: to.go("workout_editor"))
-		return
-	_open(command)
-
-
-func _open(command: Variant) -> void:
-	var from := shell
-	var result: Dictionary = await core.send(command)
-	if not is_instance_valid(from):
-		return
-	if result.get("ok", false):
-		from.go("workout_editor")
-	else:
-		var failure: Dictionary = result.get("failure", {})
-		from.core.failed.emit(str(failure.get("message", "The core refused the command.")))
-
-
 ## What else can be done with a workout; "Ride" is on its row.
 func _menu(workout: CoreTypes.WorkoutCard, at: Vector2) -> void:
 	var offers: Array[CoreTypes.Offer] = []
@@ -112,7 +88,7 @@ func _menu(workout: CoreTypes.WorkoutCard, at: Vector2) -> void:
 	menu.picked.connect(func(command: Variant) -> void:
 		shell.close_popover()
 		if command is Dictionary and command.has("open_workout_editor"):
-			open_editor(command)
+			shell.open_editor(command)
 		else:
 			shell.carry_out(command))
 	shell.open_menu(menu, at)

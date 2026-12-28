@@ -18,13 +18,19 @@ static func _draft(with := {}, which := "sweet spot") -> Dictionary:
 func _at_the_editor(editor: Dictionary, window := Vector2i(1280, 720)) -> Stage:
 	var stage := await open(window)
 	stage.fixture.set_area("workout_editor", {"editor": editor})
-	stage.shell.go("workout_editor")
+	stage.shell.go("workouts")
+	await stage.frames(3)
+	stage.shell.show_editor()
 	await stage.frames(6)
 	return stage
 
 
+func _is_open(stage: Stage) -> bool:
+	return stage.shell.editor_dialog != null
+
+
 func _named(stage: Stage, path: String) -> Control:
-	return stage.shell.screen.find_child(path, true, false) as Control
+	return stage.shell.editor_dialog.find_child(path, true, false) as Control
 
 
 func _list(stage: Stage) -> StepList:
@@ -263,7 +269,7 @@ func test_leaving_with_changes_asks_once() -> void:
 	var stage := await _at_the_editor(_draft({"is_changed": true}))
 	stage.shell.go("home")
 	await stage.frames(3)
-	equal(stage.shell.screen_name, "workout_editor", "still here")
+	check(_is_open(stage), "still here")
 	check(stage.texts().contains("Leave without saving your changes?"), "asked")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(3)
@@ -275,7 +281,8 @@ func test_leaving_with_changes_asks_once() -> void:
 	(stage.shell.popover.find_child("Leave", true, false) as Button).pressed.emit()
 	await stage.frames(8)
 	equal(stage.fixture.sent.slice(from), [{"close_workout_editor": null}], "let go of")
-	equal(stage.shell.screen_name, "workouts", "and gone")
+	check(not _is_open(stage), "and gone")
+	equal(stage.shell.screen_name, "workouts", "from where it was opened")
 
 
 func test_without_changes_the_page_is_left_at_once() -> void:
@@ -286,6 +293,7 @@ func test_without_changes_the_page_is_left_at_once() -> void:
 	stage.shell.go("home")
 	await stage.frames(3)
 	equal(stage.shell.screen_name, "home", "gone")
+	check(not _is_open(stage), "the dialog too")
 	equal(stage.fixture.sent.slice(from), [{"close_workout_editor": null}], "and the draft let go of")
 
 
@@ -297,7 +305,7 @@ func test_save_sends_and_the_page_goes_with_the_draft() -> void:
 	equal(stage.fixture.sent.slice(from), [{"save_workout_draft": null}], "sent")
 	stage.fixture.set_area("workout_editor", {"editor": null})
 	await stage.frames(5)
-	equal(stage.shell.screen_name, "workouts", "back to the library")
+	check(not _is_open(stage), "back to the library")
 
 
 func test_a_new_draft_is_empty_and_ready_for_its_name() -> void:
@@ -327,7 +335,7 @@ func test_a_draft_that_waits_is_asked_about_before_it_is_replaced() -> void:
 	equal(stage.fixture.sent.size(), from, "nothing replaced yet")
 	(stage.shell.popover.find_child("Stay", true, false) as Button).pressed.emit()
 	await stage.frames(5)
-	equal(stage.shell.screen_name, "workout_editor", "back to it")
+	check(_is_open(stage), "back to it")
 	equal(stage.fixture.sent.size(), from, "and it is kept")
 	stage.fixture.set_area("workout_editor", {"editor": _draft({"is_changed": true})})
 	# A ride takes the screen, and the draft waits.
@@ -366,7 +374,7 @@ func test_every_way_out_passes_the_question() -> void:
 	for way: String in ways:
 		await ways[way].call()
 		await stage.frames(5)
-		equal(stage.shell.screen_name, "workout_editor", "still here after " + way)
+		check(_is_open(stage), "still here after " + way)
 		check(stage.texts().contains("Leave without saving your changes?"), "asked after " + way)
 		stage.shell.close_popover()
 		await stage.frames(3)
@@ -408,8 +416,9 @@ func test_the_workouts_page_leads_in() -> void:
 	(stage.shell.screen.find_child("New", true, false) as Button).pressed.emit()
 	await stage.frames(5)
 	equal(stage.fixture.sent[from], {"open_workout_editor": {"of": "new"}}, "a new one")
-	equal(stage.shell.screen_name, "workout_editor", "in the editor")
-	stage.shell.go("workouts")
+	check(_is_open(stage), "in the editor")
+	equal(stage.shell.screen_name, "workouts", "over the library")
+	stage.shell.close_editor()
 	await stage.frames(5)
 	var id: String = library.workouts[0].id
 	for action: String in ["edit", "duplicate"]:
@@ -419,10 +428,80 @@ func test_the_workouts_page_leads_in() -> void:
 		(stage.shell.popover.find_child(action, true, false) as Button).pressed.emit()
 		await stage.frames(5)
 		equal(stage.fixture.sent[from], {"open_workout_editor": {"of": {action: id}}}, action)
-		stage.shell.go("workouts")
+		stage.shell.close_editor()
 		await stage.frames(5)
 	(stage.shell.screen.find_child("More", true, false) as Button).pressed.emit()
 	await stage.frames(3)
 	(stage.shell.popover.find_child("delete", true, false) as Button).pressed.emit()
 	await stage.frames(3)
 	check(stage.texts().contains("Delete the workout"), "deleting is asked first")
+
+
+func test_it_is_a_box_of_its_own_size_over_the_page() -> void:
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+		var stage := await _at_the_editor(_draft(), window)
+		var panel := stage.shell.editor_dialog.panel_rect()
+		equal(panel.size, Vector2(1200, 640), "%s: its size" % window)
+		check(absf(panel.get_center().x - window.x / 2.0) <= 1.0, "%s: in the middle" % window)
+		var bar := stage.shell.find_children("*", "DeviceStatus", true, false)[0] as Control
+		check(stage.shell.editor_dialog.get_global_rect().end.y <= bar.global_position.y + 0.5,
+			"%s: the device bar in sight" % window)
+
+
+func test_in_a_small_window_it_takes_all_the_room() -> void:
+	var stage := await _at_the_editor(_draft(), Vector2i(1000, 700))
+	var dialog := stage.shell.editor_dialog
+	equal(dialog.panel_rect(), Rect2(Vector2.ZERO, dialog.size), "all of it")
+	equal(dialog.size.x, 1000.0, "the window's width")
+
+
+func test_a_click_beside_it_and_the_cross_are_cancel() -> void:
+	for way: String in ["beside", "cross", "cancel", "escape"]:
+		var stage := await _at_the_editor(_draft({"is_changed": true}), Vector2i(1920, 1080))
+		match way:
+			"beside":
+				stage.click(Vector2(60, 400))
+			"cross":
+				stage.click(_named(stage, "Close").get_global_rect().get_center())
+			"cancel":
+				stage.click(_named(stage, "Cancel").get_global_rect().get_center())
+			"escape":
+				stage.key(KEY_ESCAPE)
+		await stage.frames(5)
+		check(_is_open(stage) and stage.shell.popover != null, way + " asks")
+		check(stage.texts().contains("Leave without saving your changes?"), way + ": the question")
+
+
+func test_the_keyboard_is_in_the_dialog_and_comes_back_to_it_and_to_the_page() -> void:
+	var stage := await open(Vector2i(1280, 720))
+	var pages: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
+	stage.fixture.set_area("library", pages.library.state.library)
+	stage.shell.go("workouts")
+	await stage.frames(5)
+	var new_button := stage.shell.screen.find_child("New", true, false) as Button
+	new_button.grab_focus()
+	stage.fixture.set_area("workout_editor", {"editor": _draft({"is_changed": true})})
+	stage.shell.show_editor()
+	await stage.frames(6)
+	var dialog := stage.shell.editor_dialog
+	for i in 40:
+		stage.key(KEY_TAB)
+		check(dialog.is_ancestor_of(stage.gui_get_focus_owner()), "Tab stays inside")
+	stage.key(KEY_R)
+	check(stage.shell.popover == null, "no ride menu over it")
+	_list(stage).row_of(3).grab_focus()
+	stage.key(KEY_DELETE)
+	await stage.frames(2)
+	equal(stage.fixture.sent.back().get("change_workout_draft", {}).get("change"), {"remove": 3},
+		"Delete reaches the step")
+	dialog.editor.cancel()
+	await stage.frames(3)
+	(stage.shell.popover.find_child("Stay", true, false) as Button).pressed.emit()
+	await stage.frames(5)
+	check(dialog.is_ancestor_of(stage.gui_get_focus_owner()), "back in the dialog")
+	stage.fixture.set_area("workout_editor", {"editor": null})
+	await stage.frames(5)
+	check(not _is_open(stage), "gone")
+	equal(stage.gui_get_focus_owner(), stage.shell.screen.find_child("New", true, false),
+		"the keyboard is where it was")
