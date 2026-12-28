@@ -273,7 +273,7 @@ func _take(key: String, command: Variant) -> void:
 		# What no core has heard has not been refused: it can be given again.
 		if failure.get("kind") in ["closed", "disconnected"]:
 			_given.erase(key)
-		_refuse(key, str(failure.get("message", "The core refused the command.")))
+		_refuse(key, str(failure.get("message", CoreProxy.REFUSED)))
 
 
 func _refuse(key: String, why: String) -> void:

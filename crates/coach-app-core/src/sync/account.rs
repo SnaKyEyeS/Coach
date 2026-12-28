@@ -160,12 +160,9 @@ pub(crate) fn wish_unavailable(core: &Core, key: &str) -> Option<&'static str> {
     if !is_of_account(key) {
         None
     } else if !core.sync.is_connected() {
-        Some("It counts once an account of intervals.icu is connected.")
+        Some("Needs a connected intervals.icu account.")
     } else if key == UPLOAD_RIDES.spec.key && wishes.rides.is_none() && wishes.is_mirror_open() {
-        Some(
-            "You are asked after each ride until you have said whether your planned sessions go \
-             to this account.",
-        )
+        Some("Asks each time until you answer about sessions.")
     } else {
         None
     }
