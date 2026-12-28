@@ -736,7 +736,10 @@ mod tests {
     fn a_text_is_one_line() {
         let text = |text: &str| SettingValue::Text(text.to_owned());
         let check = |value: &SettingValue| check("maps.server", value);
-        assert!(check(&text("")).is_ok() && check(&text("https://tile.example/{z}/{x}/{y}.png")).is_ok());
+        assert!(
+            check(&text("")).is_ok()
+                && check(&text("https://tile.example/{z}/{x}/{y}.png")).is_ok()
+        );
         assert!(check(&text("a\nb")).is_err() && check(&SettingValue::Integer(1)).is_err());
         assert!(check(&text(&"x".repeat(5000))).is_err());
     }
@@ -750,12 +753,7 @@ mod tests {
         assert!(is_taken("") && is_taken("/home/rider/Downloads"));
         assert!(!is_taken("Downloads") && !is_taken("~/Downloads") && !is_taken("  "));
         assert!(!is_taken("/a\nb") && !is_taken(&format!("/{}", "x".repeat(5000))));
-        assert!(
-            ROUTES_FOLDER
-                .spec
-                .check(&SettingValue::Bool(true))
-                .is_err()
-        );
+        assert!(ROUTES_FOLDER.spec.check(&SettingValue::Bool(true)).is_err());
     }
 
     #[test]

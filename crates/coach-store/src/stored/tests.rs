@@ -179,13 +179,29 @@ fn the_data_of_every_version_is_read_whole() {
         }
         let settings = store.read(|reader| reader.settings()).unwrap();
         assert!(settings.iter().any(|state| state.is_set));
-        assert_eq!(*told.lock().unwrap(), [], "version {version}");
-        // And every setting that was set is one still, or was moved by a migration.
+        // A tier of the worlds under its old name is not taken, and that is all that is told.
+        let told: Vec<String> = told
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|row| row.id.clone())
+            .collect();
+        assert_eq!(
+            told,
+            [settings::WORLDS_QUALITY.spec.key],
+            "version {version}"
+        );
+        // And every setting that was set is one still, or was moved by a migration, or is
+        // no setting any more.
         let connection = Connection::open(&database).unwrap();
         let mut keys = connection.prepare("SELECT key FROM setting").unwrap();
         for key in keys.query_map([], |row| row.get::<_, String>(0)).unwrap() {
             let key = key.unwrap();
-            assert!(settings::find(&key).is_some(), "version {version}, {key}");
+            let gone = key == "worlds.directory";
+            assert!(
+                gone || settings::find(&key).is_some(),
+                "version {version}, {key}"
+            );
         }
         let has_copy = store.last_backup() == Some(samples::now());
         assert!(has_copy, "version {version}");
