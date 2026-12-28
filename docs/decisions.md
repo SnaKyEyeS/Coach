@@ -698,22 +698,27 @@ Append here: date, author, decision, why.
     out and taken back in the store to find out.
   - Which entry of the calendar is of the present following is said once, by the store: the one
     first put on the day on which this following places its session.
-  - Whatever takes a plan's sessions off a calendar that is mirrored says that they leave
-    intervals.icu too.
+  - Whatever takes a plan's sessions, or one session, off a calendar that is mirrored says that
+    they leave intervals.icu too.
   - A rewriting, stopping or removal is made for the plan as it then was, with its sessions and
     entries. After any change of those it is refused and has to be proposed anew.
   - A stored plan or plan session with figures that do not hold is told as one that cannot be read.
-  - While a session of a plan is being ridden, or an interrupted ride of one can be carried on, the
+  - While a session of a plan is being ridden, or an interrupted ride of one waits to be saved, the
     plan is not stopped, rewritten or removed, by the rider or by accepting a proposal, which stays
     pending. The rule is the app core's (`ride/spare.rs`), not the store's: the store does not know
     that a ride is on.
+  - A ride is judged by what it was started as, so what the ridden session asks for (workout,
+    test, length) is not changed either; a ride that was interrupted and can only be saved holds
+    its session until it is saved or discarded.
   - The same holds for every other door to that session, of a plan or not: removing or moving it in
     the calendar or in its plan, giving it to another ride, undoing a change that brought it, and a
     coach's change that would be applied without asking. Each change is tried out and taken back to
     see what it does to the entry, so none is judged by its kind.
   - A ride makes a pending stop or rewrite stale: it is proposed anew.
-  - A proposal to remove a plan that was waiting before migration 10 is refused, and is to be
-    proposed anew.
+  - A proposal to remove a plan that was waiting before migration 10 is refused as stale, with a
+    plain sentence, and is to be proposed anew (beta: no effort goes into upgrade paths).
+  - A removal or rewriting is also stale once one of the plan's workouts, which it would delete,
+    was changed, added or deleted. A stop leaves the workouts and does not look at them.
   - Phases are ranges that do not overlap, so a phase wholly inside another loses the outer one its
     tail in the migration.
   - A session of a followed plan that was ridden is refused any move, change or removal by the

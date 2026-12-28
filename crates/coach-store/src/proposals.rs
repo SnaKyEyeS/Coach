@@ -27,6 +27,7 @@ impl Writer<'_> {
         })?;
         for change in &mut draft.changes {
             let is_whole = takes_the_whole_plan(change);
+            let with_workouts = takes_the_workouts(change);
             if let Some((link, revision)) = change.target_mut() {
                 // Both fail if it does not exist.
                 let current = self.revision_of(link)?;
@@ -34,7 +35,7 @@ impl Writer<'_> {
                     // What was read is looked at now; what is kept is for all of it.
                     EntityLink::Plan(id) if is_whole => {
                         check_revision::<Plan>(*revision, current)?;
-                        *revision = Some(self.revision_with_all(id)?);
+                        *revision = Some(self.revision_with_all(id, with_workouts)?);
                     }
                     _ => {
                         revision.get_or_insert(current);
@@ -514,12 +515,15 @@ impl Writer<'_> {
         let mut current = BTreeMap::new();
         for change in &mut draft.changes.clone() {
             let is_whole = takes_the_whole_plan(change);
+            let with_workouts = takes_the_workouts(change);
             if let Some((link, seen)) = change.target_mut() {
-                let thing = (crate::entity::target(&link), is_whole);
+                let thing = (crate::entity::target(&link), is_whole, with_workouts);
                 let revision = match current.get(&thing) {
                     Some(revision) => *revision,
                     None => match link {
-                        EntityLink::Plan(id) if is_whole => self.revision_with_all(id)?,
+                        EntityLink::Plan(id) if is_whole => {
+                            self.revision_with_all(id, with_workouts)?
+                        }
                         _ => self.revision_of(link)?,
                     },
                 };
@@ -544,12 +548,20 @@ impl Writer<'_> {
     /// the calendar that is of it is changed, added or gone: the revision of the plan with
     /// all it holds. It is worked out, not kept, so the plan's own revision stays what
     /// taking a proposal back compares.
-    fn revision_with_all(&self, id: Id<Plan>) -> Result<u32, Error> {
+    ///
+    /// With `with_workouts`, the workouts that are the plan's own count too: those that a
+    /// removal or a rewriting deletes. A stop leaves them, and the rest of the library is
+    /// no part of the plan.
+    fn revision_with_all(&self, id: Id<Plan>, with_workouts: bool) -> Result<u32, Error> {
         let mut held = vec![(id.to_string(), self.get(id)?.revision)];
         let sessions = self.plan_sessions_of(id)?.into_iter();
         held.extend(sessions.map(|s| (s.id.to_string(), s.revision)));
         let entries = self.sessions_of(id)?.into_iter();
         held.extend(entries.map(|e| (e.id.to_string(), e.revision)));
+        if with_workouts {
+            let workouts = self.workouts_of(id)?.into_iter();
+            held.extend(workouts.map(|w| (w.id.to_string(), w.revision)));
+        }
         held.sort();
         // FNV-1a: the same from every build of the app, which keeps it in proposals.
         let mut hash = 0x811c_9dc5_u32;
@@ -722,6 +734,14 @@ fn takes_the_whole_plan(change: &Change) -> bool {
     matches!(
         change,
         Change::RewritePlan { .. } | Change::RemovePlan { .. } | Change::StopPlan { .. }
+    )
+}
+
+/// Whether carrying a change out deletes the workouts that are a plan's own.
+fn takes_the_workouts(change: &Change) -> bool {
+    matches!(
+        change,
+        Change::RewritePlan { .. } | Change::RemovePlan { .. }
     )
 }
 

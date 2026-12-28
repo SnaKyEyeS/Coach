@@ -560,3 +560,121 @@ fn a_plan_longer_than_the_time_to_its_goal_begins_this_week_with_a_later_one() {
     ];
     assert_eq!(days(store), expected);
 }
+
+fn removal(plan: Id<Plan>) -> Draft {
+    draft(vec![Change::RemovePlan {
+        id: plan,
+        revision: None,
+    }])
+}
+
+/// What a removal was made for is the same after the app was started again, and whatever
+/// is done about another plan on the same days.
+#[test]
+fn a_removal_holds_over_a_start_of_the_app_and_changes_of_another_plan() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let days = [(1, Friday, "one"), (2, Friday, "two")];
+    let (plan, other) = (import(store, "P", &days), import(store, "Q", &days));
+    store.write(|w| w.follow(plan, THIS_WEEK, 1)).unwrap();
+    let made = store.write(|w| w.propose(Source::Coach, removal(plan)));
+    store.write(|w| w.follow(other, THIS_WEEK, 1)).unwrap();
+    let moved = slot(store, other, "two").id;
+    store.write(|w| w.remove_plan_session(moved)).unwrap();
+    let again = bench.another();
+    again.write(|w| w.accept(made.unwrap().id, "")).unwrap();
+}
+
+/// Removing or rewriting a plan deletes its workouts too: one that was changed or added since
+/// is of the plan as much as a session is.
+#[test]
+fn a_removal_is_not_carried_out_over_a_workout_changed_since() {
+    for is_new in [false, true] {
+        let bench = Bench::new();
+        let store = &bench.store;
+        let mut file = plan_file("P", &[(1, Friday, "one")]);
+        file.workouts = vec![coach_core::model::PlanWorkout {
+            code: "W".to_owned(),
+            workout: common::workout("Before"),
+        }];
+        let plan = store.write(|w| w.import_plan(Source::User, &file));
+        let plan = plan.unwrap().plan;
+        let made = store.write(|w| w.propose(Source::Coach, removal(plan)));
+        let mine = common::workout("Mine");
+        let changed = store.write(|w| {
+            let known = w.workouts_of(plan)?.remove(0);
+            if is_new {
+                let code = Some("NEW".to_owned());
+                let new = coach_core::model::LibraryWorkout {
+                    code,
+                    workout: mine,
+                    ..known.data
+                };
+                w.insert(Source::User, new)
+            } else {
+                w.edit(known.id, |known| known.workout = mine)
+            }
+        });
+        changed.unwrap();
+        let accepted = store.write(|w| w.accept(made.unwrap().id, ""));
+        assert!(
+            matches!(accepted, Err(Error::Stale { .. })),
+            "his workout is gone with the plan (new: {is_new})"
+        );
+    }
+}
+
+/// A rewriting deletes the plan's workouts, so one changed since makes it stale. A stop
+/// leaves them, and a workout of the library that is not the plan's is nothing to either.
+#[test]
+fn only_what_deletes_a_plans_workouts_looks_at_them() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let mut file = plan_file("P", &[(1, Friday, "one")]);
+    file.workouts = vec![coach_core::model::PlanWorkout {
+        code: "W".to_owned(),
+        workout: common::workout("Before"),
+    }];
+    let plan = store.write(|w| w.import_plan(Source::User, &file));
+    let plan = plan.unwrap().plan;
+    store.write(|w| w.follow(plan, THIS_WEEK, 1)).unwrap();
+    let propose = |change| store.write(|w| w.propose(Source::Coach, draft(vec![change])));
+    let rewrite = propose(Change::RewritePlan {
+        id: plan,
+        revision: None,
+        plan: file.clone(),
+        follow: None,
+    });
+    let stop = propose(Change::StopPlan {
+        id: plan,
+        revision: None,
+    });
+    let gone = propose(Change::RemovePlan {
+        id: plan,
+        revision: None,
+    });
+    let other = store.write(|w| {
+        let known = w.workouts_of(plan)?.remove(0);
+        let loose = coach_core::model::LibraryWorkout {
+            plan: None,
+            code: None,
+            ..known.data
+        };
+        w.insert(Source::User, loose)
+    });
+    other.unwrap();
+    let accept = |id| store.write(|w| w.rehearse(|w| w.accept(id, "").map(|_| ())));
+    let (rewrite, stop, gone) = (rewrite.unwrap().id, stop.unwrap().id, gone.unwrap().id);
+    for id in [rewrite, stop, gone] {
+        accept(id).unwrap();
+    }
+    let changed = store.write(|w| {
+        let known = w.workouts_of(plan)?.remove(0);
+        w.edit(known.id, |known| known.workout = common::workout("Mine"))
+    });
+    changed.unwrap();
+    for id in [rewrite, gone] {
+        assert!(matches!(accept(id), Err(Error::Stale { .. })));
+    }
+    accept(stop).unwrap();
+}

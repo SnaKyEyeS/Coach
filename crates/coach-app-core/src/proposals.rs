@@ -639,7 +639,8 @@ fn warnings(changes: &[Change], today: Date) -> Vec<String> {
 
 /// How many entries of a plan on the calendar carrying the changes out would take off, as
 /// far as their kinds tell: those of a plan that is stopped, removed or rewritten, and of
-/// a session that is taken out or moved into a week that is left out.
+/// a session that is taken off the calendar, taken out of its plan or moved into a week
+/// that is left out.
 fn going_by(reader: &Reader<'_>, changes: &[Change]) -> Result<usize> {
     let is_open = |row: &Record<PlannedSession>| row.data.status != SessionStatus::Done;
     // The entry that stands for a session of a plan, if it is not done.
@@ -659,6 +660,9 @@ fn going_by(reader: &Reader<'_>, changes: &[Change]) -> Result<usize> {
                 Some(_) => going(reader, *id)?,
                 None => 0,
             },
+            Change::RemoveSession { id, .. } => {
+                usize::from(reader.find(*id)?.is_some_and(|row| is_open(&row)))
+            }
             Change::RemovePlanSession { id, .. } => usize::from(of_session(*id)?),
             Change::ChangePlanSession { id, session, .. } => {
                 let plan = reader.find(session.plan)?;

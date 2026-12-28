@@ -18,6 +18,7 @@ use crate::app::{App, Core, Rider};
 use crate::command::Command;
 use crate::error::Result;
 use crate::offer::{Action, Offer};
+use crate::plan::asked;
 use crate::prepare::RideChoice;
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
@@ -469,7 +470,14 @@ pub(crate) fn session_card(
             status,
             Some(record.id),
             ride.map(|ride| ride.id),
-            &session.title,
+            &asked(
+                core,
+                usize::from(status != CardStatus::Done),
+                format!(
+                    "Delete the session \"{}\" from the calendar?",
+                    session.title
+                ),
+            ),
         ),
         title: ride
             .and_then(|ride| ride.data.annotations.title.clone())
@@ -491,7 +499,7 @@ fn offers(
     status: CardStatus,
     session: Option<Id<PlannedSession>>,
     ride: Option<Id<Ride>>,
-    title: &str,
+    delete_question: &str,
 ) -> Vec<Offer> {
     let of_session = |id: Id<PlannedSession>, action: CardAction| match action {
         CardAction::Ride => {
@@ -511,7 +519,7 @@ fn offers(
         ),
         CardAction::Delete | CardAction::OpenRide => {
             Offer::new(Action::Delete, "Delete", Command::DeleteSession { id })
-                .asking(format!("Delete the session \"{title}\" from the calendar?"))
+                .asking(delete_question)
         }
     };
     let actions = status.actions(ride.is_some()).into_iter();
