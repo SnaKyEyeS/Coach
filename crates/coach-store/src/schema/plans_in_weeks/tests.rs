@@ -14,6 +14,7 @@ use jiff::civil::date;
 use jiff::tz::TimeZone;
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use coach_core::problem::Validate as _;
 
 use crate::schema::{MIGRATIONS, migrate};
 use crate::{DataDir, Store};
@@ -385,4 +386,97 @@ fn no_session_of_a_plan_has_the_identifier_of_an_entry() {
     write_version_9(again.path());
     let (other, _) = open(again.path());
     assert_eq!(slot_of(&other, "later"), slot_of(&store, "later"));
+}
+
+/// The weeks and names that phases of version 9 get in a plan that ends on `last`. They
+/// begin in the week of Monday 7 December 2026.
+fn phases_in_weeks(phases: &[(&str, &str, &str)], last: &str) -> Vec<(String, u16, u16)> {
+    let phases: Vec<Value> = phases
+        .iter()
+        .map(|(name, start, end)| json!({"name": name, "start": start, "end": end}))
+        .collect();
+    let mut plan = json!({"name": "P", "goal": {"name": "Race", "date": last},
+        "phases": phases});
+    let layout = super::Layout::of(
+        &[date(2026, 12, 7)],
+        super::phases_of(&plan),
+        super::goal_day(&plan),
+    );
+    layout.phases(&mut plan);
+    plan["weeks"] = json!(layout.weeks);
+    let plan: Plan = serde_json::from_value(plan).unwrap();
+    plan.validate().unwrap();
+    plan.phases
+        .into_iter()
+        .map(|p| (p.name, p.first_week, p.last_week))
+        .collect()
+}
+
+fn weeks(phases: &[(&str, u16, u16)]) -> Vec<(String, u16, u16)> {
+    phases
+        .iter()
+        .map(|&(name, first, last)| (name.to_owned(), first, last))
+        .collect()
+}
+
+#[test]
+fn phases_that_meet_in_a_week_end_a_week_sooner_where_the_later_has_no_other() {
+    let meeting = [
+        ("A", "2026-12-07", "2026-12-21"),
+        ("B", "2026-12-22", "2026-12-23"),
+        ("C", "2026-12-24", "2027-01-05"),
+    ];
+    assert_eq!(
+        phases_in_weeks(&meeting, "2027-01-05"),
+        weeks(&[("A", 1, 2), ("B", 3, 3), ("C", 4, 5)])
+    );
+}
+
+#[test]
+fn a_phase_wholly_inside_another_keeps_its_own_week() {
+    let inside = [
+        ("Base", "2026-12-07", "2027-01-03"),
+        ("Test", "2026-12-21", "2026-12-23"),
+    ];
+    assert_eq!(
+        phases_in_weeks(&inside, "2027-01-03"),
+        weeks(&[("Base", 1, 2), ("Test", 3, 3)])
+    );
+}
+
+#[test]
+fn phases_out_of_order_are_put_in_the_order_of_their_days() {
+    let out_of_order = [
+        ("Build", "2026-12-21", "2027-01-03"),
+        ("Base", "2026-12-07", "2026-12-20"),
+    ];
+    assert_eq!(
+        phases_in_weeks(&out_of_order, "2027-01-03"),
+        weeks(&[("Base", 1, 2), ("Build", 3, 4)])
+    );
+}
+
+#[test]
+fn of_two_phases_that_begin_in_one_week_the_later_goes_on_from_the_next() {
+    let first_week = [
+        ("Settle", "2026-12-07", "2026-12-08"),
+        ("Base", "2026-12-09", "2026-12-27"),
+    ];
+    assert_eq!(
+        phases_in_weeks(&first_week, "2026-12-27"),
+        weeks(&[("Settle", 1, 1), ("Base", 2, 3)])
+    );
+}
+
+/// A week has one phase: where there are not weeks enough, two are told as one.
+#[test]
+fn phases_that_have_no_week_left_are_joined() {
+    let one_week = [
+        ("Openers", "2026-12-07", "2026-12-09"),
+        ("Race", "2026-12-10", "2026-12-13"),
+    ];
+    assert_eq!(
+        phases_in_weeks(&one_week, "2026-12-13"),
+        weeks(&[("Openers, Race", 1, 1)])
+    );
 }
