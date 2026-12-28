@@ -29,11 +29,14 @@ func _ready() -> void:
 	_actions = PlanActions.new(core, shell)
 	add_child(_actions, false, Node.INTERNAL_MODE_BACK)
 	super()
+	# What a waiting proposal would do is told by the chat.
+	shell.chat.changed.connect(queue_refresh)
 	if args.has("open"):
 		_open(args.open)
 
 
 func _exit_tree() -> void:
+	shell.chat.changed.disconnect(queue_refresh)
 	core.act("close_plan")
 
 
@@ -177,7 +180,11 @@ func _side(plan: Dictionary) -> Control:
 	for proposal: Dictionary in core.object("proposals").get("pending", []):
 		if not str(plan.id) in proposal.get("plans", []):
 			continue
-		var card := ProposalPanel.new(proposal, "coach")
+		var id := str(proposal.id)
+		shell.chat.want_preview(id)
+		var card := ProposalPanel.new(proposal, "coach", shell.chat.previews.get(id, {}),
+			shell.chat.unfolded.has(id))
+		card.preview_toggled.connect(shell.chat.unfold)
 		card.answered.connect(func(id: String, accept: bool) -> void:
 			core.act("accept" if accept else "decline", {"id": id} if accept else {"id": id, "note": ""}))
 		side.add_child(card)

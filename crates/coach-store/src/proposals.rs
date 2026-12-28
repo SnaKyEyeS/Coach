@@ -11,6 +11,7 @@ use coach_core::problem::Validate as _;
 
 use crate::entity::Entity;
 use crate::writer::check_revision;
+use crate::error::WHOLE_PLAN;
 use crate::{Error, Reader, Writer};
 
 impl Writer<'_> {
@@ -25,10 +26,20 @@ impl Writer<'_> {
             problems,
         })?;
         for change in &mut draft.changes {
+            let is_whole = takes_the_whole_plan(change);
             if let Some((link, revision)) = change.target_mut() {
                 // Both fail if it does not exist.
                 let current = self.revision_of(link)?;
-                revision.get_or_insert(current);
+                match link {
+                    // What was read is looked at now; what is kept is for all of it.
+                    EntityLink::Plan(id) if is_whole => {
+                        check_revision::<Plan>(*revision, current)?;
+                        *revision = Some(self.revision_with_all(id)?);
+                    }
+                    _ => {
+                        revision.get_or_insert(current);
+                    }
+                }
             }
         }
         self.rehearse(|writer| writer.carry_out(source, &draft))?;
@@ -502,17 +513,22 @@ impl Writer<'_> {
         // All before any: a draft may change the same thing twice.
         let mut current = BTreeMap::new();
         for change in &mut draft.changes.clone() {
+            let is_whole = takes_the_whole_plan(change);
             if let Some((link, seen)) = change.target_mut() {
-                let thing = crate::entity::target(&link);
+                let thing = (crate::entity::target(&link), is_whole);
                 let revision = match current.get(&thing) {
                     Some(revision) => *revision,
-                    None => self.revision_of(link)?,
+                    None => match link {
+                        EntityLink::Plan(id) if is_whole => self.revision_with_all(id)?,
+                        _ => self.revision_of(link)?,
+                    },
                 };
                 current.insert(thing, revision);
                 match link {
                     EntityLink::Session(_) => check_revision::<PlannedSession>(*seen, revision)?,
                     EntityLink::Workout(_) => check_revision::<LibraryWorkout>(*seen, revision)?,
                     EntityLink::PlanSession(_) => check_revision::<PlanSession>(*seen, revision)?,
+                    _ if is_whole => check_whole_plan(*seen, revision)?,
                     _ => check_revision::<Plan>(*seen, revision)?,
                 }
             }
@@ -522,6 +538,27 @@ impl Writer<'_> {
             created.extend(self.apply(source, change)?);
         }
         Ok(created)
+    }
+
+    /// A number that is another one as soon as a plan, one of its sessions or an entry of
+    /// the calendar that is of it is changed, added or gone: the revision of the plan with
+    /// all it holds. It is worked out, not kept, so the plan's own revision stays what
+    /// taking a proposal back compares.
+    fn revision_with_all(&self, id: Id<Plan>) -> Result<u32, Error> {
+        let mut held = vec![(id.to_string(), self.get(id)?.revision)];
+        let sessions = self.plan_sessions_of(id)?.into_iter();
+        held.extend(sessions.map(|s| (s.id.to_string(), s.revision)));
+        let entries = self.sessions_of(id)?.into_iter();
+        held.extend(entries.map(|e| (e.id.to_string(), e.revision)));
+        held.sort();
+        // FNV-1a: the same from every build of the app, which keeps it in proposals.
+        let mut hash = 0x811c_9dc5_u32;
+        for (id, revision) in held {
+            for byte in id.bytes().chain(revision.to_le_bytes()) {
+                hash = (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+            }
+        }
+        Ok(hash)
     }
 
     /// The revision of something a [`Change`] can act on.
@@ -676,6 +713,26 @@ impl Reader<'_> {
             }
         }
         Ok(None)
+    }
+}
+
+/// Whether a change takes a plan's sessions with it, so that it is made for the plan as a
+/// whole: a change to any of it since makes the change one of an older state.
+fn takes_the_whole_plan(change: &Change) -> bool {
+    matches!(
+        change,
+        Change::RewritePlan { .. } | Change::RemovePlan { .. } | Change::StopPlan { .. }
+    )
+}
+
+fn check_whole_plan(seen: Option<u32>, current: u32) -> Result<(), Error> {
+    match seen {
+        Some(seen) if seen != current => Err(Error::Stale {
+            what: WHOLE_PLAN,
+            seen,
+            current,
+        }),
+        _ => Ok(()),
     }
 }
 
