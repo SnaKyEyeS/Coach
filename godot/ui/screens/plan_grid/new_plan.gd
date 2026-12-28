@@ -25,6 +25,7 @@ func _init(core: CoreProxy) -> void:
 	length.name = "Length"
 	var shown := length.find_child("Value", true, false) as Label
 	length.stepped.connect(func(direction: int) -> void:
+		_problem.visible = false
 		_weeks = clampi(_weeks + direction, 1, MOST_WEEKS)
 		shown.text = str(_weeks))
 	length.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -39,14 +40,27 @@ func _init(core: CoreProxy) -> void:
 	_problem.visible = false
 	add_child(_problem)
 	var make := func(_text := "") -> void:
-		_create(name_field.text, goal.text, day.text)
-	for field: LineEdit in [name_field, goal, day]:
-		field.text_submitted.connect(make)
+		if _is_filled(name_field.text, goal.text, day.text):
+			_create(name_field.text, goal.text, day.text)
 	var create := UI.button("Create", "Primary", func() -> void: make.call(), Tokens.TARGET_LARGE)
 	create.name = "Create"
 	var cancel := UI.button("Cancel", "", func() -> void: done.emit(), Tokens.TARGET_LARGE)
 	add_child(UI.hbox(8, [UI.spacer(), cancel, create]))
+	# A refusal was of what stood in the fields: it goes as soon as one changes.
+	var changed := func(_text := "") -> void:
+		_problem.visible = false
+		create.disabled = not _is_filled(name_field.text, goal.text, day.text)
+	for field: LineEdit in [name_field, goal, day]:
+		field.text_changed.connect(changed)
+		field.text_submitted.connect(make)
+	changed.call()
 	name_field.ready.connect(name_field.grab_focus)
+
+
+## Whether what must be filled is: the name, and the goal of a date.
+static func _is_filled(plan_name: String, goal: String, day: String) -> bool:
+	return not plan_name.strip_edges().is_empty() \
+		and (day.strip_edges().is_empty() or not goal.strip_edges().is_empty())
 
 
 func _field(named: String, placeholder: String) -> LineEdit:
@@ -72,8 +86,5 @@ func _create(plan_name: String, goal: String, day: String) -> void:
 		made.emit(str(answer.made_plan))
 		return
 	var failure: Dictionary = result.get("failure", {})
-	# What a field may not be is said of that field.
-	var details: Array = failure.get("details", [])
-	_problem.text = "\n".join(details) if not details.is_empty() \
-		else str(failure.get("message", "The plan could not be made."))
+	_problem.text = str(failure.get("message", "The plan could not be made."))
 	_problem.visible = true

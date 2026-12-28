@@ -278,7 +278,7 @@ func test_a_new_plan_opens_its_empty_grid() -> void:
 	await stage.frames(6)
 	check(stage.press("New plan"), "new")
 	await stage.frames(5)
-	(stage.shell.popover.find_child("PlanName", true, false) as LineEdit).text = "Spring build"
+	_type(stage, "PlanName", "Spring build")
 	var from := stage.fixture.sent.size()
 	check(stage.press("Create"), "create")
 	await stage.frames(10)
@@ -300,6 +300,44 @@ func test_an_empty_days_plus_is_outlined_as_the_whole_day() -> void:
 			seen += 1
 			equal(add.get_global_rect(), cell.get_global_rect(), str(cell.name))
 	check(seen > 0, "there are empty days")
+
+
+## As typing does: the field says that it changed.
+func _type(stage: Stage, field: String, text: String) -> void:
+	var line := stage.shell.popover.find_child(field, true, false) as LineEdit
+	line.text = text
+	line.text_changed.emit(text)
+
+
+func test_a_new_plan_is_not_offered_until_what_it_needs_is_filled() -> void:
+	var stage := await open(Vector2i(1280, 720), "mockup", "ready", "light")
+	stage.shell.go("plans")
+	await stage.frames(6)
+	stage.press("New plan")
+	await stage.frames(5)
+	var create := stage.shell.popover.find_child("Create", true, false) as Button
+	var problem := stage.shell.popover.find_child("Problem", true, false) as Label
+	check(create.disabled, "no name yet")
+	_type(stage, "PlanName", "Test")
+	check(not create.disabled, "a name is enough")
+	_type(stage, "GoalDate", "3 Apr 2027")
+	check(create.disabled, "a date wants the goal's name")
+	_type(stage, "Goal", "RVV")
+	check(not create.disabled, "both")
+	_type(stage, "GoalDate", "")
+	check(not create.disabled, "a goal needs no date")
+	for change: Callable in [
+		func() -> void: _type(stage, "PlanName", "Test 2"),
+		func() -> void: _type(stage, "Goal", "RVV 160"),
+		func() -> void: _type(stage, "GoalDate", "4 Apr 2027"),
+		func() -> void: (stage.shell.popover.find_child("Length", true, false) as Stepper).stepped.emit(1),
+	]:
+		stage.fixture.fail_with = "The plan's name is too long."
+		create.pressed.emit()
+		await stage.frames(4)
+		check(problem.visible and problem.text == "The plan's name is too long.", "the refusal is said")
+		change.call()
+		check(not problem.visible, "and goes when a field changes")
 
 
 func test_the_last_change_is_undone() -> void:
