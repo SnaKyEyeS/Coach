@@ -791,14 +791,18 @@ fn step_fields(id: NodeId, step: &Step, judge: &Judge, problems: &[DraftProblem]
     let is_wrong = problems
         .iter()
         .any(|problem| problem.node == Some(id) && problem.field == "target");
-    let other_text = judge.ftp.zip(unit).filter(|_| !is_wrong).map(|(ftp, unit)| {
-        let (to, aside) = match unit {
-            PowerUnit::PercentFtp => (PowerUnit::Watts, "at"),
-            PowerUnit::Watts => (PowerUnit::PercentFtp, "of"),
-        };
-        let other = target_words(draft::converted(step.target, to, ftp));
-        format!("{other} {aside} FTP {} W", ftp.0)
-    });
+    let other_text = judge
+        .ftp
+        .zip(unit)
+        .filter(|_| !is_wrong)
+        .map(|(ftp, unit)| {
+            let (to, aside) = match unit {
+                PowerUnit::PercentFtp => (PowerUnit::Watts, "at"),
+                PowerUnit::Watts => (PowerUnit::PercentFtp, "of"),
+            };
+            let other = target_words(draft::converted(step.target, to, ftp));
+            format!("{other} {aside} FTP {} W", ftp.0)
+        });
     let cadence = step.cadence.map_or_else(Vec::new, |cadence| {
         [cadence.low.0, cadence.high.0]
             .into_iter()

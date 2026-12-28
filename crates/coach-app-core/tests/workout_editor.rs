@@ -264,10 +264,7 @@ async fn the_fields_of_a_step_change_it_and_say_the_other_unit() {
     step(&bench, work, json!({"value": {"index": 1, "value": 95}})).await;
     step(&bench, work, json!({"unit": "watts"})).await;
     assert_eq!(told(&bench)[2], "  13 min 30 s 189–200 W");
-    assert_eq!(
-        chosen(&bench)["step"]["other_text"],
-        "90–95 % of FTP 210 W"
-    );
+    assert_eq!(chosen(&bench)["step"]["other_text"], "90–95 % of FTP 210 W");
     step(&bench, work, json!({"unit": "percent_ftp"})).await;
     step(&bench, work, json!({"kind": "steady"})).await;
     assert_eq!(told(&bench)[2], "  13 min 30 s 93 %");
@@ -684,8 +681,5 @@ async fn without_an_ftp_the_unit_stays_and_the_shape_is_drawn() {
     );
     // With one, the watts follow at once.
     bench.set_rider(200).await;
-    assert_eq!(
-        chosen(&bench)["step"]["other_text"],
-        "130 W at FTP 200 W"
-    );
+    assert_eq!(chosen(&bench)["step"]["other_text"], "130 W at FTP 200 W");
 }
