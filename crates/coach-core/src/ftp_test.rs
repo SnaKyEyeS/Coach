@@ -102,10 +102,7 @@ static RAMP: Protocol = Protocol {
     key: "ramp",
     tag: "ftp-test-ramp",
     name: "Ramp test",
-    description: "Short, very hard at the end, no pacing to get right. The trainer holds each \
-                  target, which rises every minute. Keep pedalling until you can no longer hold \
-                  your cadence, then stop: the cool-down starts by itself. FTP is taken as 75 % \
-                  of your best minute.",
+    description: "Power rises every minute. Stop when you cannot hold your cadence; the cool-down follows. FTP is 75 % of your best minute.",
     needs_gears: None,
     stages: &[
         Stage::Steps(1, &[Piece(300, Power::Steady(46.0), "Warm-up")]),
@@ -127,15 +124,8 @@ static TWENTY_MINUTES: Protocol = Protocol {
     key: "twenty_minutes",
     tag: "ftp-test-20-min",
     name: "20-minute test",
-    description: "One long even effort after a hard warm-up; you set the pace. The trainer \
-                  holds the targets around it, but none during the 20 minutes: there you choose \
-                  the power with cadence and gears. FTP is taken as 95 % of your 20-minute \
-                  average.",
-    needs_gears: Some(
-        "The 20-minute test needs virtual gears: in its 20 minutes you choose the power yourself, \
-         and without them the trainer gives you nothing to push against. Turn them on in the \
-         settings, or ride the ramp test.",
-    ),
+    description: "One long effort you pace yourself. FTP is 95 % of your 20-minute average.",
+    needs_gears: Some("Needs virtual gears: turn them on in Settings, or ride the ramp test."),
     stages: &[
         Stage::Steps(1, &[Piece(900, Power::Ramp(50.0, 75.0), "Warm-up")]),
         Stage::Steps(

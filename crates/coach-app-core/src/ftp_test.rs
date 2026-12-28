@@ -43,7 +43,7 @@ pub struct FtpResult {
 }
 
 /// What to say of a test that gave nothing.
-pub(crate) const NOT_FAR_ENOUGH: &str = "Not ridden far enough to say anything.";
+pub(crate) const NOT_FAR_ENOUGH: &str = "Too short to give a result.";
 
 /// The part of a ride that a test counts, to be marked on its chart.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
