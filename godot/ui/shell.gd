@@ -723,7 +723,8 @@ func _input(event: InputEvent) -> void:
 			close_popover()
 		elif screen:
 			screen.escape()
-	elif screen_name == "ride" and screen.handle_key(key):
+	# The ride says itself what its keys do under its questions.
+	elif screen and (screen_name == "ride" or popover == null) and screen.handle_key(key):
 		pass
 	elif key.keycode == KEY_R and not key.alt_pressed and not key.meta_pressed \
 			and (_has_ride_menu() or popover == null and _top_bar != null and not _is_typing()):

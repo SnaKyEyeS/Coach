@@ -48,6 +48,11 @@ func escape() -> void:
 	pass
 
 
+## A key pressed with nothing open above the screen; true if the screen took it.
+func handle_key(_key: InputEventKey) -> bool:
+	return false
+
+
 ## Whether leaving has to wait, as for what is not saved: the screen then asks,
 ## and calls `then` if the rider goes.
 func holds_back(_then: Callable) -> bool:

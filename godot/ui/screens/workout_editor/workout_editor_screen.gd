@@ -67,6 +67,25 @@ func escape() -> void:
 		cancel()
 
 
+## Delete removes the chosen step, as its "Remove" does, wherever the keyboard
+## is but in a field, whose text the key then edits.
+func handle_key(key: InputEventKey) -> bool:
+	if key.keycode != KEY_DELETE or key.echo:
+		return false
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return false
+	var view := _view()
+	if not view or not view.chosen or not view.chosen.step or not shell.is_ready_for_commands() \
+			or _list.is_carrying() or _shape.is_pulling():
+		return false
+	for offer in view.chosen.offers:
+		if offer.action == CoreTypes.Action.REMOVE and offer.refused_text == null:
+			shell.carry_out(offer.command)
+			return true
+	return false
+
+
 ## Leaving with changes that are not saved asks once; without any, the draft is
 ## simply let go of.
 func holds_back(then: Callable) -> bool:

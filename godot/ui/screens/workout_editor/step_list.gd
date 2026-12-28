@@ -2,8 +2,8 @@ class_name StepList
 extends VBoxContainer
 ## The steps and repeats of the draft as slim rows. A repeat's steps stand
 ## indented under its row, beside a bracket. A row is pressed to choose it and
-## dragged by its grip to another place; Delete removes the chosen step, Alt
-## with the arrows moves a row, and "…" has what else can be done with it.
+## dragged by its grip to another place; Alt with the arrows moves a row, and "…"
+## has what else can be done with it.
 
 ## `change` is one of the draft's changes.
 signal changed(change: Variant)
@@ -151,10 +151,7 @@ static func _word(text: String, variation: String, wide: int, is_wrong: bool) ->
 func _on_row_input(event: InputEvent, row: CoreTypes.Row, button: Button) -> void:
 	var key := event as InputEventKey
 	if key and key.pressed:
-		if key.keycode == KEY_DELETE and row.is_chosen and row.kind == CoreTypes.RowKind.STEP:
-			changed.emit({"remove": row.id})
-			button.accept_event()
-		elif key.alt_pressed and key.keycode in [KEY_UP, KEY_DOWN]:
+		if key.alt_pressed and key.keycode in [KEY_UP, KEY_DOWN]:
 			changed.emit({"nudge": {"id": row.id, "down": key.keycode == KEY_DOWN}})
 			button.accept_event()
 		return

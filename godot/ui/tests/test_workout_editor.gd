@@ -220,18 +220,51 @@ func test_the_menu_of_a_row_sends_what_it_offers() -> void:
 	check(stage.shell.popover == null, "and closed")
 
 
-func test_delete_removes_the_chosen_step_and_alt_with_an_arrow_moves() -> void:
+func test_delete_removes_the_chosen_step_wherever_the_keyboard_is() -> void:
 	var stage := await _at_the_editor(_draft())
-	var list := _list(stage)
-	var from := stage.fixture.sent.size()
-	list.row_of(1).grab_focus()
-	stage.key(KEY_DELETE)
-	list.row_of(2).grab_focus()
+	var wanted: Dictionary = {"remove": 3.0}
+	for where: String in ["its row", "another row", "nowhere", "Save"]:
+		var from := stage.fixture.sent.size()
+		match where:
+			"its row":
+				_list(stage).row_of(3).grab_focus()
+			"another row":
+				_list(stage).row_of(1).grab_focus()
+			"nowhere":
+				stage.gui_release_focus()
+			"Save":
+				(_named(stage, "Save") as Button).grab_focus()
+		stage.key(KEY_DELETE)
+		await stage.frames(2)
+		equal(_changes(stage, from), [wanted], "with the keyboard on " + where)
+
+
+func test_delete_in_a_field_edits_the_text_and_a_repeat_stays() -> void:
+	var stage := await _at_the_editor(_draft())
+	var fields: Array = stage.shell.screen.find_children("*", "LineEdit", true, false).filter(
+		func(line: LineEdit) -> bool: return line.is_visible_in_tree())
+	check(fields.size() > 2, "text and number fields")
+	for line: LineEdit in fields:
+		var from := stage.fixture.sent.size()
+		line.grab_focus()
+		line.edit()
+		line.caret_column = 0
+		stage.key(KEY_DELETE)
+		await stage.frames(2)
+		check(not stage.fixture.sent.slice(from).any(func(command: Dictionary) -> bool:
+			return command.get("change_workout_draft", {}).get("change", {}).has("remove")),
+			"no step removed from %s" % line.name)
+	stage = await _at_the_editor(_draft({}, "repeat chosen"))
+	var before := stage.fixture.sent.size()
 	stage.key(KEY_DELETE)
 	await stage.frames(2)
-	equal(_changes(stage, from), [], "only the chosen step")
-	list.row_of(3).grab_focus()
-	stage.key(KEY_DELETE)
+	equal(_changes(stage, before), [], "a repeat is removed from its menu only")
+
+
+func test_alt_with_an_arrow_moves_a_row() -> void:
+	var stage := await _at_the_editor(_draft())
+	var from := stage.fixture.sent.size()
+	_list(stage).row_of(3).grab_focus()
 	for pressed in [true, false]:
 		var key := InputEventKey.new()
 		key.keycode = KEY_DOWN
@@ -239,7 +272,7 @@ func test_delete_removes_the_chosen_step_and_alt_with_an_arrow_moves() -> void:
 		key.pressed = pressed
 		stage.push_input(key, true)
 	await stage.frames(2)
-	equal(_changes(stage, from), [{"remove": 3}, {"nudge": {"id": 3, "down": true}}], "sent")
+	equal(_changes(stage, from), [{"nudge": {"id": 3, "down": true}}], "sent")
 
 
 func test_tab_goes_from_the_name_through_the_rows_to_the_fields() -> void:
