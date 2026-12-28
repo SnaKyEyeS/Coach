@@ -6,6 +6,9 @@ extends VBoxContainer
 ## A week was pressed: the command that opens it.
 signal week_wanted(command: Variant)
 
+## The bars, week 1 first.
+var bars: Array[WeekBar] = []
+
 ## The room for a bar's load above it, and for each line under it.
 const ABOVE := 16.0
 const LINE := 16.0
@@ -29,6 +32,7 @@ func _init(plan: Dictionary, open_week: int, height: float) -> void:
 		var offer: Dictionary = week.open
 		bar.pressed.connect(func() -> void: week_wanted.emit(offer.command))
 		bar.disabled = offer.refused_text != null
+		bars.append(bar)
 		row.add_child(UI.expand(bar))
 	add_child(row)
 	add_child(Phases.new(plan.phases, weeks.size()))

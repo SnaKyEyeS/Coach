@@ -9,6 +9,8 @@ signal zoom_wanted(factor: float)
 signal going(to: String)
 ## The window may close now: see `request_close`.
 signal close_wanted
+## Another session is outlined as the one that was moved, or none any more.
+signal moved_changed
 
 const SCREENS := {
 	"home": "res://ui/screens/home/home_screen.gd",
@@ -34,6 +36,9 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
+## The session that was last moved, while its undo line is up; "" for none.
+var moved_id := ""
+var _undo_line: UndoLine
 ## Who had the keyboard before the pop-ups that are up, and on which screen.
 var _opener: KeptFocus.Held
 var _opener_screen := ""
@@ -104,6 +109,7 @@ func _ready() -> void:
 	core.connection_changed.connect(_on_connection)
 	core.trouble_changed.connect(_refresh_banner)
 	core.failed.connect(_on_failure)
+	core.sent.connect(forget_move)
 	notices.dismissed.connect(_dismiss)
 	DisplayServer.set_system_theme_change_callback(_apply_theme)
 	resized.connect(_on_resized)
@@ -130,6 +136,7 @@ func go(to: String, args := {}) -> void:
 	elif to == "recover":
 		to = "home"
 	close_popover()
+	forget_move()
 	# A ride takes the screen whatever is on it; what is not saved waits in the core.
 	if screen and to != screen_name and to != "ride" and screen.holds_back(go.bind(to, args)):
 		return
@@ -353,6 +360,32 @@ func carry_out(command: Variant) -> void:
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
 		proxy.failed.emit(str(failure.get("message", "The core refused the command.")))
+		return
+	var answer: Variant = result.get("answer")
+	if answer is Dictionary and (answer as Dictionary).has("moved"):
+		_say_moved(answer.moved)
+
+
+## The line at the foot of the page, until it goes or anything else is done.
+func _say_moved(moved: Dictionary) -> void:
+	forget_move()
+	_undo_line = UndoLine.new(moved)
+	_undo_line.undo_wanted.connect(carry_out)
+	_undo_line.gone.connect(forget_move)
+	_body.add_child(_undo_line)
+	moved_id = str(moved.id)
+	moved_changed.emit()
+
+
+func forget_move() -> void:
+	if not _undo_line:
+		return
+	# Not taken out here: a screen that is leaving sends its last command then.
+	_undo_line.hide()
+	_undo_line.queue_free()
+	_undo_line = null
+	moved_id = ""
+	moved_changed.emit()
 
 
 ## The ride the core has made ready for Strava is shown while there is one.
