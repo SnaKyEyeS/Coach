@@ -490,18 +490,9 @@ func _along(p: Planting, s: float) -> float:
 	return atan2(f.x, f.z)
 
 
-## The bridge over the torrent near `near` m, as long as the bed cut under the
-## road. The route's "at" is some metres off the water's line, so the crossing is
-## looked for.
-func _bridge(p: Planting, near: float) -> void:
-	var mid := near
-	var least := INF
-	for k in range(-60, 61):
-		var q := p.route.point(near + k * 0.5)
-		var d: float = _land.torrent(q.x, q.z)
-		if d < least:
-			least = d
-			mid = near + k * 0.5
+## The bridge over the torrent that crosses under the road at `mid` m, as long as
+## the bed cut under the road.
+func _bridge(p: Planting, mid: float) -> void:
 	var cut := func(s: float) -> bool:
 		var q := p.route.point(s)
 		return q.y - _land.height(q.x, q.z) > 0.35
