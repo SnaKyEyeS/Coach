@@ -17,7 +17,9 @@ use coach_chat::{
     ScriptedBackend, Sent, Status, TurnEvent, TurnOutcome, Usage,
 };
 use coach_core::model::settings::{COACH_EFFORT, COACH_FREEDOM, COACH_MODEL, SettingValue};
-use coach_core::model::{Change, Conversation, Draft, Id, ProfileEntry, ProfileValue, Speaker};
+use coach_core::model::{
+    Change, Conversation, Draft, Follow, Id, PlanFile, ProfileEntry, ProfileValue, Speaker,
+};
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -420,6 +422,105 @@ async fn an_answer_that_comes_late_reaches_the_coach_with_the_next_message() {
         .iter()
         .filter(|message| message.speaker == Speaker::Rider);
     assert!(riders.all(|message| !message.text.contains("<context")));
+    bench.chat.shutdown().await;
+}
+
+/// The cards of the kinds that plans have: each says what happens to the calendar.
+#[tokio::test(start_paused = true)]
+async fn the_cards_of_proposals_about_plans_say_what_happens() {
+    let mut bench = Bench::new(ScriptedBackend::new()).await;
+    let app = &bench.app;
+    let listed = app.plan().latest();
+    let (main, beside) = {
+        let is_beside = |name: &str| name == "Club hill climb";
+        let beside = listed
+            .plans
+            .iter()
+            .find(|row| is_beside(&row.name))
+            .unwrap();
+        let main = listed
+            .plans
+            .iter()
+            .find(|row| !is_beside(&row.name))
+            .unwrap();
+        ((main.id, main.name.clone()), beside.id)
+    };
+    let copy = app.duplicate_plan(beside, Some("Again".to_owned()));
+    let copy = copy.await.unwrap();
+    let today = app.calendar().latest().today;
+    let next_monday = coach_core::model::monday_of(today)
+        .checked_add(jiff::Span::new().weeks(1))
+        .unwrap();
+    let file = serde_json::json!({
+        "format": "coach-plan", "version": 2, "name": "Lighter", "weeks": 17,
+        "sessions": [{"week": 17, "day": "sunday", "title": "Easy", "duration_s": 3600}]
+    });
+    let changes = [
+        Change::FollowPlan {
+            id: copy,
+            revision: None,
+            follow: Follow {
+                starts: Some(next_monday),
+                ..Follow::default()
+            },
+        },
+        Change::StopPlan {
+            id: beside,
+            revision: None,
+        },
+        Change::RewritePlan {
+            id: main.0,
+            revision: None,
+            plan: PlanFile::from_json(&file.to_string()).unwrap(),
+            follow: None,
+        },
+    ];
+    let mut proposed = Vec::new();
+    for change in changes {
+        let draft = Draft {
+            changes: vec![change],
+            reason: "r".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        };
+        proposed.push(app.propose_as_coach(draft).await.unwrap().id);
+    }
+    let mut previews = std::collections::BTreeMap::new();
+    while previews.len() < proposed.len() {
+        if let ChatEvent::Preview(preview) = bench.next().await {
+            previews.insert(preview.proposal, preview);
+        }
+    }
+    let [follow, stop, rewrite] = [0, 1, 2].map(|at| &previews[&proposed[at]]);
+    assert_eq!(
+        follow.summary[..2],
+        ["The plan Again is followed.", "6 sessions are added."]
+    );
+    assert_eq!(follow.weeks.len(), 6);
+    assert_eq!(
+        stop.summary[0],
+        "The plan Club hill climb is no longer followed."
+    );
+    let replaced = format!("The plan {} is replaced. It stays followed:", main.1);
+    assert!(
+        rewrite.summary[0].starts_with(&replaced),
+        "{:?}",
+        rewrite.summary
+    );
+    assert_eq!(rewrite.plan.as_ref().unwrap().name, "Lighter");
+
+    // The lines of the cards, as the panel and the coach read them.
+    let cards = bench.app.proposals().latest();
+    let line = |at: usize| cards.find(proposed[at]).unwrap().changes[0].clone();
+    assert!(
+        line(0).starts_with("The plan Again is followed from "),
+        "{}",
+        line(0)
+    );
+    assert!(line(1).contains("is no longer followed"), "{}", line(1));
+    let replaced = format!("The plan {} is replaced: 1 session and 0 workouts", main.1);
+    assert_eq!(line(2), replaced);
     bench.chat.shutdown().await;
 }
 
