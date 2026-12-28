@@ -820,7 +820,11 @@ Append here: date, author, decision, why.
   - One drawer, the shell's, so that conversation, draft and scroll are the same everywhere;
     the Home page has none of its own. "Coach" in the top bar, and C. Not during a ride,
     as before. It closes by its cross, that button, or Escape from inside it.
-  - 380 pixels wide over the page at every window size; no layout knows of it.
+  - 380 design pixels wide (it follows the zoom) over the page at every window size; no
+    layout knows of it. A line and a short, faint shadow at its edge.
+  - The "Coach" button is outlined, held down while the drawer is open, with three dots
+    beside its word that move as a wave while an answer is made, and a dot at its corner
+    for what is unread. The app has no setting for reduced motion, so none is asked.
   - "Unread" is what has not been on the screen, so the interface keeps it, not the core.
   - The page and the id of a ride travel with the message; the interface words nothing. One
     line, at most 150 characters, not kept with the conversation. A ride asked about from

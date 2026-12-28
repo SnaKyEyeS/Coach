@@ -73,6 +73,7 @@ var _shots := {
 	"drawer-home": ["mockup", "ready", _drawer.bind(_home.bind("plan"))],
 	"drawer-button-working": ["mockup", "ready", _drawer_closed.bind("quiet")],
 	"drawer-button-unread": ["mockup", "ready", _drawer_closed.bind("answer")],
+	"drawer-wave": ["mockup", "ready", _wave],
 	"devices-none": ["mockup", "ready", _devices.bind("none")],
 	"devices-found": ["mockup", "ready", _devices.bind("found")],
 	"devices-off": ["mockup", "ready", _devices.bind("off")],
@@ -874,6 +875,31 @@ func _drawer_closed(stage: Stage, script: String) -> void:
 	stage.shell.toggle_coach(false)
 	stage.shell.chat.ask("How was my last session?")
 	await stage.frames(4)
+
+
+## The coach's button while it works, at three moments of its wave, side by side
+## and enlarged: saved as `wave-<theme's background>.png`.
+func _wave(stage: Stage) -> void:
+	await _drawer_closed(stage, "quiet")
+	var scale_of := stage.zoom
+	var pictures: Array[Image] = []
+	for phase: float in [0.2, 0.35, 0.5]:
+		TopBar.held_phase = phase
+		var bar := stage.shell.get(&"_top_bar") as TopBar
+		bar.coach_button.get_node("Mark").queue_redraw()
+		await stage.frames(3)
+		RenderingServer.force_draw(false)
+		var at := bar.coach_button.get_global_rect()
+		var cut := stage.get_texture().get_image().get_region(
+			Rect2i((at.position * scale_of).round(), (at.size * scale_of).round()))
+		cut.resize(cut.get_width() * 4, cut.get_height() * 4, Image.INTERPOLATE_NEAREST)
+		pictures.append(cut)
+	var wide := pictures[0].get_width()
+	var whole := Image.create_empty(wide * 3 + 32, pictures[0].get_height(), false, pictures[0].get_format())
+	whole.fill(Tokens.c("bg"))
+	for i in pictures.size():
+		whole.blit_rect(pictures[i], Rect2i(Vector2i.ZERO, pictures[i].get_size()), Vector2i(i * (wide + 16), 0))
+	whole.save_png("%s/wave-three-phases-%s.png" % [_out, "dark" if Tokens.dark else "light"])
 
 
 ## The menu of "Ride" over the coach's panel.

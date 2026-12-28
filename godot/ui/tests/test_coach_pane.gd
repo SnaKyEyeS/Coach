@@ -41,12 +41,12 @@ func test_the_top_bar_opens_it_over_every_page_whose_place_stays() -> void:
 		var whole := _page(stage).get_global_rect()
 		var wide := _button(stage).size.x
 		check(_field(stage) == null, name + ": closed at first")
-		equal(_button(stage).theme_type_variation, &"Nav", name + ": not pressed")
+		equal(_button(stage).theme_type_variation, &"", name + ": not pressed")
 		check(_button(stage).get_global_rect().end.x
 			<= stage.find_text("Ride").get_global_rect().position.x, name + ": at the left of Ride")
 		await _press_button(stage)
 		equal(stage.shell.screen_name, name, name + ": the page stays")
-		equal(_button(stage).theme_type_variation, &"NavCurrent", name + ": pressed")
+		equal(_button(stage).theme_type_variation, &"CoachOpen", name + ": pressed")
 		equal(_button(stage).size.x, wide, name + ": as wide")
 		check(_field(stage) != null, name + ": the drawer")
 		var pane := stage.shell.coach_panel.get_global_rect()
@@ -135,6 +135,33 @@ func test_closing_does_not_stop_the_coach_and_the_button_says_how_it_stands() ->
 	await _press_button(stage)
 	check(stage.texts().contains("A steady week."), "the answer is there")
 	check(not (_button(stage).get_node("Mark") as Control).visible, "and read")
+
+
+func test_the_dots_move_only_while_a_turn_runs_and_nothing_else_does() -> void:
+	var stage := await open()
+	TopBar.held_phase = -1.0
+	var coach := stage.fixture.chat()
+	coach.delay = 0.0
+	coach.script_name = "quiet"
+	stage.shell.ask_coach()
+	await stage.frames(4)
+	var bar := stage.shell.get(&"_top_bar") as TopBar
+	check(not bar.is_processing(), "still before")
+	var rect := _button(stage).get_global_rect()
+	stage.shell.chat.ask("How was my week?")
+	await stage.frames(3)
+	bar = stage.shell.get(&"_top_bar") as TopBar
+	check(bar.is_processing(), "moving while the turn runs")
+	var until := Time.get_ticks_msec() + int(Tokens.WAVE_S * 1000.0) + 100
+	var seen := {}
+	while Time.get_ticks_msec() < until:
+		await stage.frames(1)
+		seen[_button(stage).get_global_rect()] = true
+	equal(seen.keys(), [rect], "the button stays as it is through a whole wave")
+	coach._say({"turn_ended": {"conversation": coach.ID, "outcome": "answered", "usage": null}})
+	await stage.frames(3)
+	check(not (stage.shell.get(&"_top_bar") as TopBar).is_processing(), "still after")
+	check(TopBar.lift(0, 0.2) > TopBar.lift(2, 0.2), "a wave from the left")
 
 
 func test_it_slides_in_and_out() -> void:

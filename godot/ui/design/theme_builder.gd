@@ -5,7 +5,7 @@ class_name ThemeBuilder
 ## Label variations: Caps, Muted, Small, SmallMuted, Tiny, TinyMuted, Soft,
 ## Lead, Subtitle, Title, H2, H1, Accent.
 ## Button variations: (plain Button is the secondary button), Primary, Quiet, OnMap,
-## Nav, NavCurrent, PageTitle, PageTitleCurrent, Pill, Segment, SegmentOn, Field,
+## Nav, NavCurrent, CoachOpen, PageTitle, PageTitleCurrent, Pill, Segment, SegmentOn, Field,
 ## Back, Entry, EntryWarning.
 ## Panel variations: Card, CardAccent, Well, Bubble, Panel, Modal, Banner, Float,
 ## PlanBox, PlanBoxFollowed.
@@ -120,6 +120,9 @@ static func _buttons(theme: Theme) -> void:
 	_button(theme, "Nav", {"radius": 6, "hover": wash, "pressed": press}, muted, text, 14)
 	_button(theme, "NavCurrent", {"radius": 6, "normal": Tokens.c("card_head"),
 		"hover": Tokens.c("card_head")}, text, text, 14, "medium")
+	# The coach's button while his drawer is open: held down.
+	_button(theme, "CoachOpen", {"normal": Tokens.c("card_head"), "hover": Tokens.c("card_head"),
+		"pressed": Tokens.c("card_head")}, text, text, 16, "medium")
 	_page_titles(theme)
 	# A step in the editor's list: flat, the chosen one marked.
 	_button(theme, "StepRow", {"radius": 6, "hover": wash, "pressed": press}, text, text, 0)
@@ -219,14 +222,14 @@ static func _panels(theme: Theme) -> void:
 		var p: Array = panels[name]
 		theme.set_type_variation(name, "PanelContainer")
 		theme.set_stylebox("panel", name, pad(box(p[0], p[1], p[2]), p[3], p[4]))
-	# The coach's drawer: a line and a soft shadow at its left edge only.
+	# The coach's drawer: a line at its left edge and a short, faint shadow.
 	var drawer := theme.get_stylebox("panel", "SidePanel") as StyleBoxFlat
 	drawer.set_border_width_all(0)
 	drawer.border_width_left = 1
 	drawer.content_margin_right = 0
 	drawer.shadow_color = Tokens.c("drawer_shadow")
-	drawer.shadow_size = 18
-	drawer.shadow_offset = Vector2(-4, 0)
+	drawer.shadow_size = Tokens.DRAWER_SHADOW
+	drawer.shadow_offset = Vector2(-Tokens.DRAWER_SHADOW_SHIFT, 0)
 
 
 ## Radio buttons and check boxes: the engine's marks are made for one dark grey

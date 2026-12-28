@@ -30,7 +30,7 @@ const DARK := {
 	"accent": "88c0d0", "accent_hover": "a9d6e2", "on_accent": "1b1e24",
 	"good": "a3be8c", "warning": "ebcb8b", "bad": "bf616a", "bad_text": "d9848d",
 	"heart": "e0899a", "power": "ebcb8b", "scrim": "000000a6",
-	"surface_float": "212121f0", "done_swatch": "2c3038", "drawer_shadow": "00000080",
+	"surface_float": "212121f0", "done_swatch": "2c3038", "drawer_shadow": "00000038",
 	"world_top": "3d5560", "world_mid": "56705f", "world_low": "2b3529",
 	"on_zone": "1b1e24", "world_edge": "ffffff14",
 }
@@ -43,7 +43,7 @@ const LIGHT := {
 	"accent": "3f5f86", "accent_hover": "34517a", "on_accent": "ffffff",
 	"good": "4d6638", "warning": "7a5712", "bad": "ae4750", "bad_text": "9f3b45",
 	"heart": "a5335e", "power": "7a5712", "scrim": "2e344073",
-	"surface_float": "eceff4f0", "done_swatch": "dfe4ec", "drawer_shadow": "2e34402e",
+	"surface_float": "eceff4f0", "done_swatch": "dfe4ec", "drawer_shadow": "2e344018",
 	"world_top": "b7ccd6", "world_mid": "a9c0a4", "world_low": "8fa282",
 	"on_zone": "2e3440", "world_edge": "ccd3de",
 }
@@ -89,6 +89,12 @@ const ONE_COLUMN := 960
 const CALENDAR_MIN := 760
 ## The width of the coach's drawer, which lies over the screen's right edge.
 const COACH_WIDTH := 380
+## How far its faint shadow reaches past its left edge, and how far of that is
+## shifted to the left.
+const DRAWER_SHADOW := 5
+const DRAWER_SHADOW_SHIFT := 2
+## The time a wave takes over the dots of the coach's button.
+const WAVE_S := 1.1
 ## The sizes of the interface that the layouts are made for, in percent.
 const ZOOM_RANGE := Vector2i(80, 175)
 
