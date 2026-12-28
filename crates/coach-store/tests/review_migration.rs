@@ -394,3 +394,85 @@ fn phases_that_share_the_last_week_do_not_make_the_plan_longer() {
     let plan = store.read(|r| r.get(id::<Plan>("taper"))).unwrap().data;
     assert_eq!(plan.weeks, 2, "{:?}", plan.phases);
 }
+
+/// The coach's proposal to remove a plan, as version 9 kept it: with the revision the plan
+/// had. Nothing has changed since, so his yes counts after the migration too.
+#[test]
+fn a_removal_that_waited_through_the_migration_can_be_accepted() {
+    let root = version_9();
+    let waiting = json!({"status": "pending", "draft": {"reason": "r", "changes": [
+        {"remove_plan": {"id": uuid("beside"), "revision": 4}}
+    ]}});
+    put(&raw(root.path()), "proposal", "removal", None, &waiting);
+    let store = open(root.path()).unwrap();
+    store.write(|w| w.accept(id("removal"), "")).unwrap();
+    assert!(
+        store
+            .read(|r| r.find(id::<Plan>("beside")))
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// Four hundred plans whose phases follow one another by days, as version 9 let them, of any
+/// length and with any gaps. In weeks they are in order and within the plan, none is lost,
+/// and every week that had a phase has one.
+#[test]
+fn any_phases_of_before_are_phases_in_weeks() {
+    let root = version_9();
+    let monday = jiff::civil::date(2027, 1, 4);
+    let mut dice = 7_u64;
+    let mut below = |limit: u64| {
+        dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        i64::try_from((dice >> 33) % limit).unwrap()
+    };
+    let mut made = Vec::new();
+    let connection = raw(root.path());
+    connection.execute_batch("BEGIN").unwrap();
+    for number in 0..400 {
+        let mut day = below(5);
+        let mut phases = Vec::new();
+        let mut had = std::collections::BTreeSet::new();
+        for index in 0..=below(6) {
+            let end = day + below(if number % 2 == 0 { 4 } else { 24 });
+            let on = |day: i64| {
+                monday
+                    .saturating_add(jiff::Span::new().days(day))
+                    .to_string()
+            };
+            phases.push(
+                json!({"name": format!("<{index}>"), "notes": format!("[{index}]"),
+                               "start": on(day), "end": on(end)}),
+            );
+            had.extend(day / 7 + 1..=end / 7 + 1);
+            day = end + 1 + below(9) * below(2);
+        }
+        let name = format!("random {number}");
+        let plan = json!({"name": name, "phases": phases});
+        put(&connection, "plan", &name, None, &plan);
+        made.push((name, phases, had));
+    }
+    connection.execute_batch("COMMIT").unwrap();
+    let store = open(root.path()).unwrap();
+    for (name, phases, had) in made {
+        let plan = store.read(|r| r.get(id::<Plan>(&name))).unwrap().data;
+        let last = *had.last().unwrap();
+        assert_eq!(i64::from(plan.weeks), last, "{phases:?}");
+        let told = format!("{:?}", plan.phases);
+        for index in 0..phases.len() {
+            assert!(told.contains(&format!("<{index}>")), "{phases:?}: {told}");
+            assert!(told.contains(&format!("[{index}]")), "{phases:?}: {told}");
+        }
+        let has: std::collections::BTreeSet<i64> = plan
+            .phases
+            .iter()
+            .flat_map(|phase| phase.first_week..=phase.last_week)
+            .map(i64::from)
+            .collect();
+        let lost: Vec<_> = had.difference(&has).collect();
+        assert!(
+            lost.is_empty(),
+            "weeks {lost:?} have no phase any more: {phases:?}: {told}"
+        );
+    }
+}

@@ -235,3 +235,63 @@ async fn the_dialog_says_what_following_then_does() {
     assert!(followed > 8, "{followed}");
     app.close().await;
 }
+
+/// Other ways round the question: a plan that is made longer first, a copy that is followed
+/// beside it, a week before the start among changes that are harmless, a day gone by.
+#[tokio::test(start_paused = true)]
+async fn no_way_round_the_question_takes_an_entry_off() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    let plan = four_weeks(&bench, None).await;
+    leave_plans_to_the_coach(&bench).await;
+    let copy = app.duplicate_plan(plan, None).await.unwrap();
+    app.follow_plan(plan, NEXT_MONDAY, 2).await.unwrap();
+    app.follow_plan(copy, THIS_MONDAY, 1).await.unwrap();
+    let before = entries(&bench);
+    let revision = None;
+    let written = app.store().read(|r| r.get(plan)).unwrap().data;
+    let longer = Change::ReplacePlan {
+        id: plan,
+        revision,
+        plan: Plan {
+            weeks: 9,
+            ..written
+        },
+    };
+    let of = |plan: Id<Plan>, title: &str| {
+        let sessions = plan_sessions(&bench, plan).into_iter();
+        let mut found = sessions.filter(|session| session.data.title == title);
+        found.next().unwrap()
+    };
+    let to = |session: &Record<PlanSession>, week: u16, day: PlanDay| Change::ChangePlanSession {
+        id: session.id,
+        revision: None,
+        session: PlanSession {
+            week,
+            day,
+            ..session.data.clone()
+        },
+    };
+    let (last, ahead) = (of(plan, "friday 4"), of(copy, "friday 3"));
+    for changes in [
+        // Moved out of the way first, then before the start.
+        vec![
+            longer,
+            to(&last, 9, PlanDay::Friday),
+            to(&last, 1, PlanDay::Friday),
+        ],
+        vec![to(&ahead, 1, PlanDay::Monday)],
+        vec![
+            Change::DuplicatePlan {
+                id: copy,
+                revision,
+                name: None,
+            },
+            Change::StopPlan { id: copy, revision },
+        ],
+    ] {
+        assert_eq!(propose(&bench, changes).await, ProposalStatus::Pending);
+        assert_eq!(entries(&bench), before);
+    }
+    app.close().await;
+}

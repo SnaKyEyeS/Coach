@@ -1796,3 +1796,72 @@ async fn a_card_says_once_that_intervals_loses_the_sessions_too() {
     assert_eq!(unfolded.len(), 1, "{unfolded:?}");
     app.close().await;
 }
+
+/// The coach's card for one session taken off the calendar: its event goes as well.
+#[tokio::test(start_paused = true)]
+async fn the_card_that_takes_one_session_off_says_that_it_leaves_intervals_too() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let id = app.calendar().latest().next.clone().unwrap().id;
+    let removal = Draft {
+        changes: vec![Change::RemoveSession { id, revision: None }],
+        reason: "r".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = app.propose_as_coach(removal).await.unwrap();
+    let card = app.proposals().latest().find(made.id).unwrap().clone();
+    app.accept(made.id).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(server.requests("DELETE"), 1);
+    let said = [card.changes, card.warnings].concat();
+    assert!(
+        said.iter().any(|line| line.contains("intervals.icu")),
+        "its event was deleted there, and the card said: {said:?}"
+    );
+    app.close().await;
+}
+
+/// He deleted at intervals.icu the session that he is riding, and takes that over: it waits
+/// until the ride is saved, like every other way to lose it.
+#[tokio::test(start_paused = true)]
+async fn a_deletion_taken_over_from_there_waits_for_the_ride() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    common::follow_example(app).await;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let next = app.calendar().latest().next.clone().unwrap();
+    app.choose(RideChoice::Session(next.id)).await.unwrap();
+    let mut preparation = app.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(60)).await;
+    {
+        let mut events = server.behaviour.events.lock().unwrap();
+        events.retain(|event| event["name"] != next.title.as_str());
+    }
+    app.sync_now().await.unwrap();
+    let is_gone = |s: &SyncOverview| {
+        let gone = s.differences.iter().find(|d| d.text.contains(&next.title));
+        gone.cloned()
+    };
+    let shown = is_gone(&*until(app, |s| is_gone(s).is_some()).await).unwrap();
+    let settled = app.settle_difference(&*shown.id, DifferenceAction::TakeTheirs);
+    let Settled::Proposed(made) = settled.await.unwrap() else {
+        panic!("it is taken over by a proposal");
+    };
+    app.accept(made.id).await.unwrap_err();
+    let end = bench.end().await;
+    let entry = app.store().read(|r| r.get(next.id)).unwrap();
+    assert_eq!(entry.data.ride, end.ride);
+    app.close().await;
+}

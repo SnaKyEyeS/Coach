@@ -560,3 +560,66 @@ fn a_plan_longer_than_the_time_to_its_goal_begins_this_week_with_a_later_one() {
     ];
     assert_eq!(days(store), expected);
 }
+
+fn removal(plan: Id<Plan>) -> Draft {
+    draft(vec![Change::RemovePlan {
+        id: plan,
+        revision: None,
+    }])
+}
+
+/// What a removal was made for is the same after the app was started again, and whatever
+/// is done about another plan on the same days.
+#[test]
+fn a_removal_holds_over_a_start_of_the_app_and_changes_of_another_plan() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let days = [(1, Friday, "one"), (2, Friday, "two")];
+    let (plan, other) = (import(store, "P", &days), import(store, "Q", &days));
+    store.write(|w| w.follow(plan, THIS_WEEK, 1)).unwrap();
+    let made = store.write(|w| w.propose(Source::Coach, removal(plan)));
+    store.write(|w| w.follow(other, THIS_WEEK, 1)).unwrap();
+    let moved = slot(store, other, "two").id;
+    store.write(|w| w.remove_plan_session(moved)).unwrap();
+    let again = bench.another();
+    again.write(|w| w.accept(made.unwrap().id, "")).unwrap();
+}
+
+/// Removing or rewriting a plan deletes its workouts too: one that was changed or added since
+/// is of the plan as much as a session is.
+#[test]
+fn a_removal_is_not_carried_out_over_a_workout_changed_since() {
+    for is_new in [false, true] {
+        let bench = Bench::new();
+        let store = &bench.store;
+        let mut file = plan_file("P", &[(1, Friday, "one")]);
+        file.workouts = vec![coach_core::model::PlanWorkout {
+            code: "W".to_owned(),
+            workout: common::workout("Before"),
+        }];
+        let plan = store.write(|w| w.import_plan(Source::User, &file));
+        let plan = plan.unwrap().plan;
+        let made = store.write(|w| w.propose(Source::Coach, removal(plan)));
+        let mine = common::workout("Mine");
+        let changed = store.write(|w| {
+            let known = w.workouts_of(plan)?.remove(0);
+            if is_new {
+                let code = Some("NEW".to_owned());
+                let new = coach_core::model::LibraryWorkout {
+                    code,
+                    workout: mine,
+                    ..known.data
+                };
+                w.insert(Source::User, new)
+            } else {
+                w.edit(known.id, |known| known.workout = mine)
+            }
+        });
+        changed.unwrap();
+        let accepted = store.write(|w| w.accept(made.unwrap().id, ""));
+        assert!(
+            matches!(accepted, Err(Error::Stale { .. })),
+            "his workout is gone with the plan (new: {is_new})"
+        );
+    }
+}
