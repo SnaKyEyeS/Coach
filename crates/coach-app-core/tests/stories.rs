@@ -698,3 +698,32 @@ async fn a_test_that_is_planned_is_ridden_by_the_protocol_he_chooses() {
     assert_eq!(was.time().as_secs() / 60, 35);
     app.close().await;
 }
+
+/// A plan may be stopped, by the rider or on his word to the coach, while one of its
+/// sessions is being ridden. That ride is still the one of the session.
+#[tokio::test(start_paused = true)]
+#[ignore = "fails: the store does not know that a ride is on, only the app core does"]
+async fn a_plan_stopped_during_the_ride_of_its_session_keeps_the_ride_on_it() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    let plan = common::follow_example(app).await;
+    let next = app.calendar().latest().next.clone().unwrap();
+    bench.set_rider(190).await;
+    bench.connect().await;
+    app.choose(RideChoice::Session(next.id)).await.unwrap();
+    let mut preparation = app.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(minutes(2)).await;
+
+    app.stop_plan(plan).await.unwrap();
+
+    let end = bench.end().await;
+    let ride = end.ride.unwrap();
+    let entries = app.store().read(|r| r.sessions_of(plan)).unwrap();
+    assert!(
+        entries.iter().any(|entry| entry.data.ride == Some(ride)),
+        "the ride lost its session: {entries:?}"
+    );
+    app.close().await;
+}
