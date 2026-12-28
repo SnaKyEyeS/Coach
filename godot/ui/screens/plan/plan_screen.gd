@@ -84,7 +84,7 @@ func _head(plan: Dictionary) -> Control:
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.clip_text = true
 	# As wide as the name, and no wider than there is room for.
-	title.custom_minimum_size.x = minf(Draw.width(str(plan.name), Tokens.size("h1"), "semibold") + 2.0,
+	title.custom_minimum_size.x = minf(Draw.width(str(plan.name), Tokens.size("h1"), "medium") + 2.0,
 		maxf(size.x * 0.45, 200.0))
 	var more := UI.button("…", "Quiet", Callable(), Tokens.BAR_BUTTON)
 	more.name = "More"
