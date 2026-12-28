@@ -15,7 +15,7 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "home", "launch", "library", "live_ride", "notices", "open_plan", "plan",
+const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "home", "launch", "library", "live_ride", "notices", "open_plan", "plan", "plan_grid",
 	"preparation", "proposals", "readings", "review", "ride", "ride_review", "ride_setup", "rider", "route_map", "route_picker", "settings",
 	"strava_post", "sync", "system", "workout_editor", "worlds"]
 
@@ -194,6 +194,8 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 				"undo": {"label": "Undo", "command": {"undo_move": {"id": 1}}}}}
 		if name_of == "preview_follow":
 			result.answer = {"follow": _follow_dialog(command.preview_follow)}
+		if name_of == "create_plan":
+			result.answer = {"made_plan": str(_data.open_plans.empty_grid.id)}
 		if name_of == "export_plan":
 			result.answer = {"text": "{}"}
 		if name_of == "release_trainer":
@@ -215,6 +217,10 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			_open_plan(str(arguments.id))
 		"close_plan":
 			set_area("open_plan", {"plan": null})
+		"open_plan_grid":
+			_open_grid(str(arguments.id))
+		"close_plan_grid":
+			set_area("plan_grid", {"grid": null})
 		"open_plan_week":
 			_open_plan_week(int(arguments.week))
 		"stop_plan":
@@ -395,6 +401,19 @@ func _open_plan(id: String) -> void:
 	var plan: Variant = _data.open_plans.plans.get(id)
 	if plan != null:
 		set_area("open_plan", {"plan": plan.duplicate(true)})
+
+
+## The grid as it was recorded: of a plan, or of the one made empty. What is
+## changed in it is the core's, and is not played.
+func _open_grid(id: String) -> void:
+	var grid: Variant = _data.open_plans.grids.get(id)
+	if id == str(_data.open_plans.empty_grid.id):
+		grid = _data.open_plans.empty_grid
+	if grid != null:
+		# The mock-ups' data holds no library: the one recorded with the grids.
+		if not object_of("library").has("workouts"):
+			set_area("library", _data.open_plans.library.duplicate(true))
+		set_area("plan_grid", {"grid": grid.duplicate(true)})
 
 
 ## Another week of the open plan, where one was recorded.

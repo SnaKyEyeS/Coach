@@ -45,6 +45,8 @@ func press(offer: CoreTypes.Offer, plan: Dictionary) -> void:
 			shell.go("plan", {"open": offer.command})
 		CoreTypes.Action.FOLLOW:
 			follow(offer.command)
+		CoreTypes.Action.EDIT:
+			shell.go("plan_grid", {"open": str(plan.id)})
 		CoreTypes.Action.RENAME:
 			_ask_name(plan)
 		CoreTypes.Action.EXPORT:

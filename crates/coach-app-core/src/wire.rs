@@ -58,8 +58,8 @@ use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
     calendar, coach, devices, fitness, found, gearing, home, launch, library, maps, notices,
-    open_plan, plan, prepare, proposals, race_setup, review, ride, rider, route_preview, settings,
-    strava_post, sync, system, workout_editor, worlds,
+    open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, rider, route_preview,
+    settings, strava_post, sync, system, workout_editor, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -236,6 +236,8 @@ areas! {
     Plan(plan::PlanState) = plan,
     /// One plan that is open, with one of its weeks ([`open_plan`]).
     OpenPlan(open_plan::OpenPlanState) = open_plan,
+    /// The plan that is edited by hand ([`plan_grid`]).
+    PlanGrid(plan_grid::PlanGridState) = plan_grid,
     /// Before the ride ([`prepare`]).
     Preparation(prepare::PreparationState) = preparation,
     /// The race that is prepared ([`race_setup`]).

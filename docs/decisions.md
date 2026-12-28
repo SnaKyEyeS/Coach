@@ -800,6 +800,20 @@ Append here: date, author, decision, why.
     was: a change to those texts is looked at with the load rule in mind.
   - Engineering, the same day: the sentence that refused a race on a steep road could no
     longer show (races are ridden on hills) and is gone, with the limit that only served it.
+
+- 2026-12-28, owner: a plan is edited and made by hand in a grid (weeks by days) with the
+  library's workouts beside it to drag onto days; "Edit plan" on its week view opens it,
+  "New plan" makes an empty one. No Cancel: every change is kept and can be undone.
+  Engineering, the same day:
+  - The hand's changes are the coach's `Change`s, applied by the same store code, so that
+    both make the same plan and the calendar of a followed plan follows the same rules.
+  - A followed plan takes nothing on a day that has passed; a ridden session is not
+    changed, and editing deletes no ridden one.
+  - Undo is kept in memory: it ends when the app is closed.
+  - A session is removed by its menu, not by dragging it away. A goal's date is typed.
+  - Of a week's menu there are "Name a phase", "Add a week" and, on the last, "Remove";
+    weeks are not copied, cleared or inserted.
+
 - 2026-12-28, the agent: sessions are dragged, in a plan's week and on the calendar.
   - The drag sends the command of "Move to"; the core only says beforehand what can be picked
     up and which days take it. No day that is past takes a drop; "Move to" and the coach are
@@ -809,3 +823,5 @@ Append here: date, author, decision, why.
     same checks as taking a proposal back. It is gone after a restart.
   - In a plan's week the pop-up's "Move to" moves the session in the plan (a week and a day),
     as dragging does there; on the calendar and the home page it moves the day only.
+  - The Undo of the grid and the one after a drag each take back only the change they name;
+    taking one back tells the other the new revisions, so that it still can be.

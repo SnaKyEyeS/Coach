@@ -114,6 +114,14 @@ be left without a question answers `Screen.holds_back`. Keys: Enter chooses a ro
 Delete removes the chosen step when its row has the keyboard, Alt with up or down moves a
 row, Escape lets go of what is carried or pulled and else is Cancel.
 
+## The plan's grid
+
+`ui/screens/plan_grid/` draws the core's `plan_grid` area and sends `edit_plan`; which
+day takes what, every figure and sentence are the core's. A workout of the strip and a
+session are carried with the engine's drag and drop; each has a pop-up or menu that does
+the same from the keyboard. Every change is kept at once: there is no Cancel, only Undo
+(Ctrl+Z).
+
 ## Data
 
 Everything goes through the autoload `Core` (`ui/data/core_proxy.gd`):

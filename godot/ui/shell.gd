@@ -21,6 +21,7 @@ const SCREENS := {
 	"workouts": "res://ui/screens/workouts/workouts_screen.gd",
 	"plans": "res://ui/screens/plans/plans_screen.gd",
 	"plan": "res://ui/screens/plan/plan_screen.gd",
+	"plan_grid": "res://ui/screens/plan_grid/plan_grid_screen.gd",
 	"workout_editor": "res://ui/screens/workout_editor/workout_editor_screen.gd",
 }
 ## The pages under the top bar's "Settings" are listed in `SettingsPage.PAGES`.
