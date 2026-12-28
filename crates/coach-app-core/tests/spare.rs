@@ -13,16 +13,17 @@ use coach_app_core::prepare::RideChoice;
 use coach_app_core::ride::RideAction;
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue};
 use coach_core::model::{
-    Change, Draft, Follow, Id, Plan, PlanDay, PlanSession, PlannedSession, Proposal,
-    ProposalStatus, Ride,
+    Change, Draft, Follow, Id, LibraryWorkout, Plan, PlanDay, PlanSession, PlannedSession,
+    PlannedTest, PlannedWorkout, Proposal, ProposalStatus, Ride, Source,
 };
+use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::SimTransport;
 use common::{Bench, EXAMPLE_PLAN, TODAY, clock, open};
 use jiff::ToSpan as _;
 use jiff::civil::Date;
 
-const RIDDEN: &str = "That would take away or move the session that is being ridden: finish or \
-                      discard the ride first.";
+const RIDDEN: &str = "That would take away, move or change the session that is being ridden: \
+                      finish or discard the ride first.";
 
 fn draft(change: Change) -> Draft {
     Draft {
@@ -110,6 +111,12 @@ async fn begin(bench: &Bench) -> Ridden {
     }
 }
 
+/// Nothing like what is ridden.
+fn ten_minutes() -> Workout {
+    let step = Step::new(Duration::from_secs(600), Target::percent(40.0));
+    Workout::new("Ten easy minutes").step(step)
+}
+
 /// Every change the coach could propose that would take the ridden session away.
 fn proposals_for(app: &App, ridden: &Ridden) -> Vec<Change> {
     let entry = entry(app, ridden.entry);
@@ -117,6 +124,21 @@ fn proposals_for(app: &App, ridden: &Ridden) -> Vec<Change> {
     let later = entry.date.saturating_add(1.day());
     let mut replaced = entry;
     replaced.move_to(later);
+    // The same day, and something else to ride.
+    let other_workout = Some(PlannedWorkout::from(ten_minutes()));
+    let other_content = PlannedSession {
+        workout: other_workout.clone(),
+        ..self::entry(app, ridden.entry)
+    };
+    let other_in_plan = PlanSession {
+        workout: other_workout,
+        ..session.clone()
+    };
+    let test_instead = PlanSession {
+        workout: None,
+        test: Some(PlannedTest::Ftp),
+        ..session.clone()
+    };
     let moved = PlanSession {
         day: another_day(session.day),
         ..session
@@ -140,6 +162,21 @@ fn proposals_for(app: &App, ridden: &Ridden) -> Vec<Change> {
             revision,
             session: moved,
         },
+        Change::ReplaceSession {
+            id,
+            revision,
+            session: other_content,
+        },
+        Change::ChangePlanSession {
+            id: slot,
+            revision,
+            session: other_in_plan,
+        },
+        Change::ChangePlanSession {
+            id: slot,
+            revision,
+            session: test_instead,
+        },
         Change::StopPlan { id: plan, revision },
         Change::RemovePlan { id: plan, revision },
     ]
@@ -157,7 +194,18 @@ async fn every_door_to_the_ridden_session_is_shut_and_opens_again() {
 
     // The rider's own commands.
     let (id, slot, earlier) = (ridden.entry, ridden.slot, ridden.earlier);
+    let known = LibraryWorkout {
+        code: None,
+        plan: None,
+        workout: ten_minutes(),
+    };
+    let known = app.store().write(|w| w.insert(Source::User, known));
+    let known = known.unwrap().id;
     let refused = [
+        (
+            "replace",
+            app.replace_plan_session_workout(slot, known).await,
+        ),
         ("delete", app.delete_session(id).await),
         ("move", app.move_session(id, later).await),
         ("fulfil", app.fulfil_session(id, earlier).await),
@@ -250,5 +298,34 @@ async fn an_interrupted_ride_holds_its_session_until_it_is_saved() {
     app.save_unfinished(&unfinished.directory).await.unwrap();
     assert!(entry(&app, ridden.entry).ride.is_some());
     app.stop_plan(ridden.plan).await.unwrap();
+    app.close().await;
+}
+
+/// A change of workout that was accepted before the ride is not taken back during it.
+#[tokio::test(start_paused = true)]
+async fn another_workout_is_not_taken_back_while_it_is_ridden() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    let ridden = begin(&bench).await;
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.leave_ride();
+    let mut replaced = entry(app, ridden.entry);
+    replaced.workout = Some(PlannedWorkout::from(ten_minutes()));
+    let change = Change::ReplaceSession {
+        id: ridden.entry,
+        revision: None,
+        session: replaced,
+    };
+    let made = app.propose_as_coach(draft(change)).await.unwrap();
+    app.accept(made.id).await.unwrap();
+    app.choose(RideChoice::Session(ridden.entry)).await.unwrap();
+    let mut preparation = app.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(60)).await;
+    let refused = app.undo(made.id).await.unwrap_err();
+    assert_eq!(refused.to_string(), RIDDEN);
+    bench.end().await;
     app.close().await;
 }

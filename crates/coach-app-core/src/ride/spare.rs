@@ -1,5 +1,7 @@
-//! The session of the calendar that is ridden is left where it is until the ride is saved
-//! or discarded: what would take it away is refused. This is the app's to keep, not the
+//! The session of the calendar that is ridden is left as it is until the ride is saved or
+//! discarded: what would take it away or change what it asks for is refused. A ride is
+//! judged against its session, so that must say what it said when the ride was started.
+//! This is the app's to keep, not the
 //! store's: the store does not know that a ride is on.
 
 use coach_core::model::{Id, PlannedSession, Record, SessionStatus};
@@ -11,8 +13,8 @@ use crate::app::{Core, lock};
 use crate::error::{AppError, Result};
 
 /// Why a change cannot be made now.
-pub(crate) const SESSION_RIDDEN: &str = "That would take away or move the session that is being \
-                                         ridden: finish or discard the ride first.";
+pub(crate) const SESSION_RIDDEN: &str = "That would take away, move or change the session that is \
+                                         being ridden: finish or discard the ride first.";
 
 /// The sessions of the calendar that are being ridden: by the ride that is on, or by one
 /// that was interrupted and can be carried on.
@@ -29,7 +31,8 @@ pub(crate) fn in_hand(core: &Core) -> Vec<Id<PlannedSession>> {
 }
 
 /// Whether a change would take a session that is ridden off the calendar, put it on
-/// another day or have it done by something else: then why it cannot be made. The change
+/// another day, give it something else to ride (another workout, test or length) or have
+/// it done by something else: then why it cannot be made. The change
 /// is tried out and taken back to find out, so that none is judged by what it is called.
 /// One that fails anyway is not judged: making it tells why.
 ///
@@ -49,7 +52,9 @@ pub(crate) fn would_touch<R>(
         }
         for before in &ridden {
             let is_left = writer.find(before.id)?.is_some_and(|after| {
-                after.data.date == before.data.date && after.data.status != SessionStatus::Done
+                after.data.date == before.data.date
+                    && after.data.status != SessionStatus::Done
+                    && asks_the_same(&after.data, &before.data)
             });
             if !is_left {
                 return Ok(Some(SESSION_RIDDEN));
@@ -57,6 +62,16 @@ pub(crate) fn would_touch<R>(
         }
         Ok(None)
     })
+}
+
+/// Whether two states of a session ask for the same to be ridden. Where the workout was
+/// taken from, and what the session is called, are nothing that a ride is judged by.
+fn asks_the_same(one: &PlannedSession, other: &PlannedSession) -> bool {
+    let workout = |session: &PlannedSession| {
+        let planned = session.workout.as_ref();
+        planned.map(|planned| planned.workout.clone())
+    };
+    workout(one) == workout(other) && one.test == other.test && one.duration_s == other.duration_s
 }
 
 /// Makes a change in one transaction, unless it [would touch](would_touch) a session

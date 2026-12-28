@@ -747,11 +747,10 @@ impl App {
         workout: Id<LibraryWorkout>,
     ) -> Reply<()> {
         self.submit(move |core| {
-            core.store.write(|writer| {
+            write_sparing(core, |writer| {
                 let known = writer.get(workout)?;
                 edit_session(writer, id, |session| with_workout(session, &known))
-            })?;
-            Ok(())
+            })
         })
     }
 }
