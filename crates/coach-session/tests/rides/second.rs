@@ -81,13 +81,19 @@ pub fn over_hills(seed: u64, kind: Kind, flywheel: f64) -> Trip {
 /// The most that an order comes to while he pushes, at any speed that the wheel has until the next one, or
 /// for one and a half seconds: an order that is harmless when it comes can be a blow a second later.
 pub fn most_until_the_next(seen: &Seen) -> (f64, f64) {
+    most_until_the_next_from(seen, f64::NEG_INFINITY)
+}
+
+/// The same from this moment of the ride on: what comes under the legs after it.
+pub fn most_until_the_next_from(seen: &Seen, from: f64) -> (f64, f64) {
     let mut most = (0.0, 0.0);
     for pair in seen.loads.windows(2) {
         let ((_, before, _), (at, load, _)) = (pair[0], pair[1]);
         let next = seen.loads.iter().find(|(then, ..)| *then > at);
         let until = next.map_or(at + 1.5, |(then, ..)| then.min(at + 1.5));
         let under_it = seen.looks.iter();
-        for look in under_it.filter(|look| look.drives && (at..=until).contains(&look.at)) {
+        let under_it = under_it.filter(|look| look.drives && look.at >= from);
+        for look in under_it.filter(|look| (at..=until).contains(&look.at)) {
             let more = takes(load, look.wheel, 1.0) - takes(before, look.wheel, 1.0);
             if more > most.0 {
                 most = (more, at);
@@ -98,12 +104,16 @@ pub fn most_until_the_next(seen: &Seen) -> (f64, f64) {
 }
 
 /// A person over hills in virtual gears, alone and in a race, on trainers that tell their speed. In 400
-/// such rides on 62 kg the largest order was 62 W (79 on `b4a942b`), and 66 by the time of the next one.
+/// such rides on 62 kg the largest order was 62 W (79 on `b4a942b`), and 66 by the time of the next one. A light
+/// wheel is faster by then: before its weight was learned it was up to 169 W at 20 kg, 243 at 10 and 425 at 5.
 #[test]
 fn a_person_over_hills_gets_no_blow() {
-    for (flywheel, most, until_the_next) in
-        [(62.0, 70.0, 85.0), (20.0, 85.0, 180.0), (10.0, 90.0, 260.0)]
-    {
+    for (flywheel, most, until_the_next) in [
+        (62.0, 70.0, 75.0),
+        (20.0, 70.0, 80.0),
+        (10.0, 70.0, 90.0),
+        (5.0, 70.0, 100.0),
+    ] {
         for kind in [Kind::Virtual, Kind::RaceVirtual] {
             let trips: Vec<Trip> = (0..16)
                 .map(|seed| over_hills(seed, kind, flywheel))
@@ -136,8 +146,12 @@ fn whole_after(trip: &Trip, seen: &Seen, from: f64) -> f64 {
 /// A wheel of 5 to 20 kg stops within seconds. It is reckoned with 62, by which it would still run, so its
 /// zeros count as lies, and what it tells is not believed for 20 to 90 s after he has gone on: the load is
 /// whole only after 8 to 16 s, where it takes 4 to 6 if it is believed.
+///
+/// It is known now how light the wheel is, and two rounds of 2026-12-27 believed its zeros for that. Each brought a blow
+/// that had not been there, for a wheel that is believed gets its load with his first turns, and nobody knows how fast
+/// they are: up to 718 W. So that is left as it was. Whoever takes it up again begins with `stops.rs`.
 #[test]
-#[ignore = "open: a light wheel that stood is taken for a liar; up to 12 s at 10 and 20 kg, 16 at 5"]
+#[ignore = "open: a light wheel that stood is taken for a liar; up to 12 s at 10 and 20 kg, 16 at 5; left so on purpose"]
 fn a_light_wheel_that_stood_is_believed() {
     for (flywheel, slope) in [(20.0, 0.0), (20.0, -3.0), (10.0, 0.0), (10.0, -3.0)] {
         let trips = (0..5_u32).map(|n| {

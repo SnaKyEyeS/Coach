@@ -152,13 +152,14 @@ fn the_load_keeps_to_its_bounds_up_to_the_flag_and_after_it() -> TestResult {
 
 /// Without a roll-out there is no car, and every order is that of the code before there was one, in value
 /// and in time: these numbers were made by it. Whoever changes on purpose what a race tells a trainer
-/// makes them anew. On one kind of computer only, for the functions of another round otherwise.
+/// makes them anew, as was done for the second one, 5 kg in virtual gears, when the weight of a flywheel was learned.
+/// On one kind of computer only, for the functions of another round otherwise.
 #[test]
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn without_a_roll_out_the_orders_are_those_of_before() -> TestResult {
     const EXPECTED: [u64; 6] = [
         0x3eea_3225_a1a9_4299,
-        0x5771_9d23_cc46_b497,
+        0x404b_db24_976b_d354,
         0xae54_802c_f8a8_5ebf,
         0xa092_8ad6_7a37_88e3,
         0xd492_b60c_0683_097e,

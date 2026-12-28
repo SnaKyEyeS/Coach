@@ -23,6 +23,9 @@ pub struct TrainerFigures {
     /// the bound allows. With a heavier one it only comes a little later. So for a trainer of
     /// which nothing is known less would be the safer figure for that case, and the wrong one
     /// for the trim of the only trainer that was measured.
+    ///
+    /// In virtual gears a trainer that tells its speed shows within seconds if it is lighter
+    /// ([`crate::flywheel::Flywheel`]), and this is only what it is taken for until then.
     pub flywheel: f64,
     /// The lightest that this flywheel may be in truth, and the heaviest, in kg: how slow a wheel
     /// can be at all is reckoned with these ([`crate::rise::Reckoned::slowest`]), and how fast it can

@@ -546,3 +546,41 @@ Append here: date, author, decision, why.
   - Seen: the engine draws with no library path under Wayland and X11, with Vulkan and with
     OpenGL. With OpenGL under Wayland, which the app does not use by itself, Mesa then
     prints warnings about the second graphics card and draws all the same.
+- 27.12 and 28.12, engineering, simulated only: **with virtual gears the weight of the trainer's
+  flywheel is learned, and never asked for; what is learned can only make an order smaller** (issue
+  35; issue 34 stays open). Reviewed independently twice under the load rule. Each review found that
+  the form before it brought a new blow on light wheels after a stop. This is the third form; the third found no new kind of blow.
+  - What is learned is a bound: a wheel that gained speed got its energy from the legs, so it
+    weighs no more than that energy allows (`coach-core/src/flywheel.rs`). It needs the power and
+    the told speed, and neither the brake nor the real gear. On simulated trainers of 5 to 20 kg
+    it is mostly there within five seconds of a brisk start, and on the lightest wheels often never, at 1.2 to 2.5 times the true weight; one of
+    50 kg or more is not told from 62.
+  - Before that, and wherever it does not say that the wheel is lighter, the usual 62 kg stand and
+    every order is the one of before. To begin with a light wheel instead was measured: no order
+    of a start is smaller for it where a true speed is told, and the load comes a little later on
+    every trainer.
+  - It is used for one thing: how fast the wheel may be until the next order. The faster that is,
+    the less an order asks for at the speed of the wheel and above it. So in any state, for any weight, right or wrong, and whatever the legs do next, no order is larger there than it would have been without. But for one case, an easier gear, by some watts and within the bound. A statement of the rider's was removed because a wrong one was worse than none, and
+    this must not be.
+  - **What was given up: a light wheel that has stood is not believed any sooner for its weight.** It
+    was, in the first two forms, for the load to be back sooner after a stop. Then all depended on how
+    fast legs go off that nothing holds, and every guess at that was refuted by legs that did
+    otherwise: by the power they had given, by their fastest cadence and a tenth more, and with an
+    unknown gear on the bicycle itself. Taking them for 115 rpm would have been the next such guess.
+    A narrower form was weighed as well: exactly the orders of before after every stop, until he has
+    pushed for some seconds. It leaves what the code of before does after stops of six and eight
+    seconds, up to some hundreds of watts on light wheels, which the form that was taken makes smaller.
+  - A bound says how heavy the wheel is at most, and nothing says how light it can be. So beside the
+    energy his cadence counts: the wheel may be as fast as his fastest cadence of the last five
+    minutes, and as 85 rpm, at any moment; a tenth more while he has not pushed for three seconds. It
+    had ended there at first, and who rode softly for some seconds after a stop and then stamped met
+    a larger blow than before any of this.
+  - What was learned is not forgotten within a ride, though a trainer that tells too much speed for
+    two seconds makes its wheel seem light to the end. That costs time. Every way of forgetting, and
+    of waiting longer before a gain counts, leaves more light wheels taken for heavy ones.
+  - The tests hold stops against the code of before, side by side: any slope, gear and length, legs of
+    60 to 150 rpm, a speed that is late or missing (`gears/tests/flywheel/stops.rs`,
+    `coach-session/tests/rides/stops.rs`). A change after which a stop is worse than it was does not
+    pass, whatever it assumes.
+  - Left as they are: real gears, where nobody rides a light flywheel; the weight in the comparison
+    of brake and power meter; and nothing is remembered from ride to ride, for a start teaches it.

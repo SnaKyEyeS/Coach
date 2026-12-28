@@ -81,6 +81,8 @@ pub struct Trip {
     /// The pedals measure whole turns: 0 W until the first one has ended, and the last one again for three
     /// seconds after his legs have stopped.
     pub by_the_turn: bool,
+    /// From then on he keeps this cadence, with so many watts at most, in place of what he `holds`.
+    pub then: Vec<(f64, (f64, f64))>,
 }
 pub fn plant(flywheel: f64) -> RoadPlantConfig {
     RoadPlantConfig {
@@ -112,6 +114,7 @@ impl Trip {
             loop_after: None,
             tells: vec![],
             by_the_turn: false,
+            then: vec![],
         }
     }
     pub fn act(mut self, at: f64, what: Do) -> Self {
@@ -383,10 +386,15 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
     let mut tells = ride.tells.iter().copied().peekable();
     let (mut looks, mut shifted, mut taken) = (Vec::new(), 0.0, false);
     let mut race_began = None;
+    let mut holds = ride.holds;
+    let mut then = ride.then.iter().copied().peekable();
     loop {
         let now = begun.elapsed().as_secs_f64();
         if now > ride.seconds {
             break;
+        }
+        while let Some((_, other)) = then.next_if(|(at, _)| *at <= now + 1e-6) {
+            holds = Some(other);
         }
         while drops.next_if(|at| *at <= now + 1e-6).is_some() {
             sim.drop_load();
@@ -456,7 +464,7 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
                 Do::FightsBack(_) | Do::LoseTheWheel => {}
             }
         }
-        if let (Some((rpm, most)), false, None) = (ride.holds, rests, soft) {
+        if let (Some((rpm, most)), false, None) = (holds, rests, soft) {
             let (power, cadence) = sim.legs();
             let t = begun.elapsed().as_secs_f64() + ride.seed as f64;
             let rpm = rpm + ride.wobbles * 0.5 * ((t * 1.1).sin() + (t * 2.9).sin());

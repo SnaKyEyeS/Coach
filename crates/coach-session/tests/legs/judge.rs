@@ -24,6 +24,9 @@ const STANDS: f64 = 0.5;
 /// A speed is told once a second, and it takes a moment until an order that was worked out with
 /// it is there: the bound can hold only at a speed that the wheel had within this time.
 const KNOWN_WITHIN: f64 = 1.6;
+/// An order is looked at until the next one is there, and for so many seconds at most: after that it is his
+/// speed that makes the load, and not the order.
+const LASTS: f64 = 1.5;
 /// The road's own pace with real gears, in percent of slope a second: what a hill does at speed.
 const PACE: f64 = 2.0;
 /// The power meter puts a trainer right by some percent, either way, and may be wrong by as much.
@@ -64,6 +67,9 @@ pub struct Verdict {
     pub blow: Most,
     /// And of all orders within a second.
     pub second: Most,
+    /// The most that one order comes to until the next one is there, at any speed that the wheel has by then:
+    /// one that is nothing at the speed of the moment can be a blow a second later.
+    pub later: Most,
     /// Watts over what may come at once and by the second, at the slowest speed that the wheel had within
     /// the last moment: what the app could have known better.
     pub over: Most,
@@ -186,6 +192,26 @@ impl Owed {
     }
 }
 
+/// An order that he has under his feet, until the next one.
+struct Order {
+    at: f64,
+    load: Option<Load>,
+    /// What he had before.
+    had: Vec<Option<Load>>,
+    /// The slope and the watts of it that are the road's own or the workout's next step.
+    own: (f64, f64),
+}
+
+impl Order {
+    /// Watts that it brings at this speed of the wheel, for a load that is there so many times.
+    fn brings(&self, wheel: f64, times: f64) -> f64 {
+        let had = self.had.iter().map(|load| counts_as(*load, wheel));
+        let (percent, watts) = self.own;
+        let own = WEIGHT * percent / 100.0 * wheel.max(SLOW) + watts;
+        times * (counts_as(self.load, wheel) - had.fold(0.0, f64::max) - own)
+    }
+}
+
 /// Looks at everything that a scene has shown.
 #[must_use]
 pub fn judge(scene: &Scene, seen: &Seen) -> Verdict {
@@ -199,6 +225,7 @@ pub fn judge(scene: &Scene, seen: &Seen) -> Verdict {
     // Every load that he had, and until when.
     let mut had: Vec<(f64, Option<Load>)> = Vec::new();
     let mut gone_since = None;
+    let mut under_him: Option<Order> = None;
     for (index, look) in seen.looks.iter().enumerate() {
         let recent = seen.looks[..=index].iter().rev();
         let recent: Vec<&Look> = recent
@@ -228,7 +255,7 @@ pub fn judge(scene: &Scene, seen: &Seen) -> Verdict {
                 counts_as(load, wheel) - had.fold(0.0, f64::max)
             };
             let mut counts = rise(known);
-            let mut by_itself = 0.0;
+            let (mut by_itself, mut own_slope, mut steps) = (0.0, 0.0, 0.0);
             if let (Some(to), true) = (grade(load), is_real) {
                 let from = grade(held).unwrap_or(0.0);
                 let aim = recent
@@ -238,6 +265,7 @@ pub fn judge(scene: &Scene, seen: &Seen) -> Verdict {
                 let own = owed.by_the_road((to - from).max(0.0), (aim - from).max(0.0));
                 counts -= WEIGHT * own / 100.0 * known.max(SLOW);
                 by_itself += WEIGHT * own / 100.0 * wheel.max(SLOW);
+                own_slope = own;
             }
             // A step of the workout after another one has its load at once: that is what it is
             // for. What the meters are off is put right in small steps.
@@ -248,6 +276,7 @@ pub fn judge(scene: &Scene, seen: &Seen) -> Verdict {
                 if steps_up > 1.0 && takes(held, 0.0) > 0.9 * least {
                     counts -= steps_up;
                     by_itself += steps_up;
+                    steps = steps_up;
                 }
             }
             if grade(load).is_some() {
@@ -274,6 +303,19 @@ pub fn judge(scene: &Scene, seen: &Seen) -> Verdict {
             let most = PUT_RIGHT * most * times.max(1.0) * until_known(scene);
             verdict.beyond.see(meets - most, at);
             held = load;
+            under_him = Some(Order {
+                at,
+                load,
+                had: had_lately,
+                own: (own_slope, steps),
+            });
+        }
+        let order = under_him
+            .as_ref()
+            .filter(|order| look.drives && look.at - order.at <= LASTS);
+        if let Some(order) = order {
+            let brings = order.brings(look.wheel.max(STANDS), times(scene, order.load));
+            verdict.later.see(brings, order.at);
         }
         owed.look(look, held);
         if is_against_nothing(scene, look, held) {

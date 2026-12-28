@@ -149,8 +149,8 @@ fn clipping_in_is_no_blow_with_pedals_that_measure_whole_turns() {
     with_whole_turns(10.0);
 }
 
+/// Up to 166 W with a speed a second late and 125 with a true one, until the weight of the flywheel was learned.
 #[test]
-#[ignore = "open: up to 166 W in one order with a speed a second late, 125 with a true one (341 and 140 before)"]
 fn clipping_in_is_no_blow_with_such_pedals_on_the_lightest_flywheel() {
     with_whole_turns(5.0);
 }
@@ -174,7 +174,8 @@ fn a_wheel_that_ran_out_since_it_set_off_is_no_start() {
 }
 
 /// A speed that is told two seconds late: a second after he has gone on the last two are still those of a wheel
-/// that ran out. Without a load for that second it is faster by then than it was before the cure.
+/// that ran out. Without a load for that second it is faster by then than it was before the cure. That the flywheel
+/// is learned does not help here: with such a speed it is not known yet how light it is.
 #[test]
 #[ignore = "open, and worse than before the cure: 297 W in one order at 10 kg for 147, 119 at 15 kg for 83"]
 fn clipping_in_is_no_blow_with_a_speed_of_two_seconds_ago() {

@@ -1,3 +1,4 @@
+mod flywheel;
 mod hardest;
 mod learning;
 mod missing;

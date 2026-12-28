@@ -483,8 +483,10 @@ pub const TRAINERS: [Trainer; 16] = [
 pub enum Opening {
     /// He has ridden for a while.
     Steady,
-    /// He has just begun.
+    /// He has just begun, on a wheel that he had turned before.
     JustBegun,
+    /// The same, and the wheel has stood for minutes.
+    FromAStandstill,
     /// The same, and another app has had the trainer since before the session, for 12 s more.
     TakenBeforeTheSession,
     /// Since the session began.
