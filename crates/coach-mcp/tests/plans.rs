@@ -450,3 +450,93 @@ async fn a_plan_is_followed_to_end_on_its_goal() {
     };
     assert_eq!(standing(&bench, &plan).await, followed);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_plan_made_by_hand_is_stored_as_the_coach_s_tools_store_it() {
+    use coach_app_core::plan_grid::{NewSession, PlanEdit};
+    use coach_core::model::{LibraryWorkout, PlanDay, PlanSession};
+
+    let bench = free().await;
+    let steps = json!([{"duration_s": 3600,
+        "target": {"type": "steady", "value": 60, "unit": "percent_ftp"}}]);
+    let data = json!({"workout": {"name": "Easy", "steps": steps}});
+    let data: LibraryWorkout = serde_json::from_value(data).unwrap();
+    let store = bench.app.store();
+    let easy = store
+        .write(|writer| writer.insert(coach_core::model::Source::User, data))
+        .unwrap()
+        .id;
+
+    let arguments = json!({"reason": "r", "plan": {"name": "By the coach", "weeks": 2,
+        "goal": {"name": "Gran Fondo", "date": "2027-04-03"}}});
+    let told = bench.get("propose_plan", arguments).await;
+    assert_eq!(told["outcome"], "applied", "{told}");
+    let theirs = plan_id(&bench, "By the coach").await;
+    let told = propose(
+        &bench,
+        json!([
+            {"add_plan_session": {"plan_id": theirs, "week": 1, "day": "tuesday",
+                "workout": easy.to_string()}},
+            {"add_plan_session": {"plan_id": theirs, "week": 2, "day": "friday",
+                "title": "Long ride", "duration_s": 9000}},
+            {"add_plan_session": {"plan_id": theirs, "week": 2, "day": "sunday",
+                "test": "ftp"}},
+        ]),
+    )
+    .await;
+    assert_eq!(told["outcome"], "applied", "{told}");
+
+    let mine = bench
+        .app
+        .create_plan(
+            "By hand".to_owned(),
+            2,
+            "Gran Fondo".to_owned(),
+            "2027-04-03".to_owned(),
+        )
+        .await
+        .unwrap();
+    let plain = NewSession::Plain {
+        title: "Long ride".to_owned(),
+        length: "2 h 30".to_owned(),
+    };
+    for (week, weekday, session) in [
+        (1, PlanDay::Tuesday, NewSession::Workout(easy)),
+        (2, PlanDay::Friday, plain),
+        (
+            2,
+            PlanDay::Sunday,
+            NewSession::Test(coach_core::model::PlannedTest::Ftp),
+        ),
+    ] {
+        let change = PlanEdit::Add {
+            week,
+            weekday,
+            session,
+        };
+        bench.app.edit_plan(mine, change).await.unwrap();
+    }
+
+    let stored = |id: Id<Plan>| {
+        bench
+            .app
+            .store()
+            .read(|reader| {
+                let mut plan = reader.get(id)?.data;
+                plan.name.clear();
+                let mut sessions: Vec<PlanSession> = reader
+                    .plan_sessions_of(id)?
+                    .into_iter()
+                    .map(|record| PlanSession {
+                        plan: mine,
+                        ..record.data
+                    })
+                    .collect();
+                sessions.sort_by_key(|session| (session.week, session.day));
+                Ok((plan, sessions))
+            })
+            .unwrap()
+    };
+    let theirs: Id<Plan> = theirs.as_str().unwrap().parse().unwrap();
+    assert_eq!(stored(mine), stored(theirs));
+}

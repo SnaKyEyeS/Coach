@@ -932,9 +932,13 @@ impl App {
             let Some((_, reversal)) = last else {
                 return Err(AppError::NotNow("That move can no longer be undone."));
             };
-            write_sparing(core, |writer| {
-                writer.take_back_change(Source::User, &reversal)
+            let by_hand = crate::plan_grid::held(core);
+            let told = write_sparing(core, |writer| {
+                let mut by_hand = by_hand.clone();
+                writer.take_back_change(Source::User, &reversal, &mut by_hand)?;
+                Ok(by_hand)
             })?;
+            crate::plan_grid::hold(core, told);
             *lock(&core.moved) = None;
             Ok(())
         })

@@ -152,6 +152,12 @@ async fn plan_pages(
     app.open_plan(copy).await.unwrap();
     take(Area::OpenPlan, "copy");
     app.close_plan().await.unwrap();
+    // The grids: of a plan that is not followed and of the season.
+    for (id, name) in [(base, "base"), (made.plan, "a season")] {
+        app.open_plan_grid(id).await.unwrap();
+        take(Area::PlanGrid, name);
+        app.close_plan_grid().await.unwrap();
+    }
 
     let mut ask = async |name: &str, id, ends_on_goal| {
         let dialog = app.preview_follow(id, None, ends_on_goal, None).await;
@@ -179,6 +185,29 @@ async fn plan_pages(
     };
     let dialog = app.preview_follow(old, None, false, None).await;
     follows.insert("goal passed".to_owned(), round_trip(&dialog.unwrap()));
+    // A plan made by hand, with nothing in it yet.
+    let empty = app.create_plan("Spring build".to_owned(), 8, String::new(), String::new());
+    app.open_plan_grid(empty.await.unwrap()).await.unwrap();
+    pages.insert(
+        "plan_grid, empty".to_owned(),
+        round_trip(&app.snapshot(Area::PlanGrid)),
+    );
+    app.close_plan_grid().await.unwrap();
+    // What the grid's strip lists, with workouts of the rider's own.
+    for (name, percent) in [("Over-unders 3 × 9", 95), ("Short climbs 8 × 1", 120)] {
+        let workout = json!({"format": "coach-workout", "version": 1, "name": name, "steps": [
+            {"duration_s": 600, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}},
+            {"duration_s": 2400,
+             "target": {"type": "steady", "value": percent, "unit": "percent_ftp"}},
+        ]});
+        app.import("own.json", workout.to_string().into_bytes())
+            .await
+            .unwrap();
+    }
+    pages.insert(
+        "library, with the grids".to_owned(),
+        round_trip(&app.snapshot(Area::Library)),
+    );
     bench
 }
 

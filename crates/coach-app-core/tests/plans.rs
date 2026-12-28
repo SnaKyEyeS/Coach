@@ -168,7 +168,15 @@ async fn an_imported_plan_is_listed_and_not_followed() {
         .collect();
     assert_eq!(
         actions,
-        ["open", "follow", "duplicate", "rename", "export", "delete"]
+        [
+            "open",
+            "follow",
+            "edit",
+            "duplicate",
+            "rename",
+            "export",
+            "delete"
+        ]
     );
     // Neither on the calendar nor among the goals.
     assert!(entries(&bench).is_empty());

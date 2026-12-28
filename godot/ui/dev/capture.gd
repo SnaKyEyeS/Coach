@@ -40,6 +40,13 @@ var _shots := {
 	"plan": ["mockup", "ready", _plan.bind("Ronde van Vlaanderen 160 km", "")],
 	"plan-menu": ["mockup", "ready", _plan.bind("Ronde van Vlaanderen 160 km", "menu")],
 	"plan-card": ["mockup", "ready", _plan.bind("Base, 8 weeks", "card")],
+	"plan-grid": ["mockup", "ready", _plan_grid.bind("Base, 8 weeks", "")],
+	"plan-grid-folded": ["mockup", "ready", _plan_grid.bind("Base, 8 weeks", "folded")],
+	"plan-grid-drag": ["mockup", "ready", _plan_grid.bind("Base, 8 weeks", "drag")],
+	"plan-grid-add": ["mockup", "ready", _plan_grid.bind("Base, 8 weeks", "add")],
+	"plan-grid-17-weeks": ["mockup", "ready", _plan_grid.bind("Ronde van Vlaanderen 160 km", "")],
+	"plan-grid-empty": ["mockup", "ready", _plan_grid.bind("", "")],
+	"plan-grid-new": ["mockup", "ready", _new_plan],
 	"ride-summary": ["mockup", "ready", _saved.bind(false)],
 	"ride-summary-test": ["mockup", "ready", _saved.bind(true)],
 	"start-ftp-test": ["mockup", "ready", _ftp_tests],
@@ -477,6 +484,54 @@ func _no_plans(stage: Stage) -> void:
 	stage.fixture.set_area("plan", {"plans": [], "goals": [], "goals_title_text": "Goals"})
 	stage.shell.go("plans")
 	await stage.frames(8)
+
+
+## A plan's grid; "" the plan made empty. `then`: the strip folded, a workout
+## held over a free day, or the pop-up of a "+".
+func _plan_grid(stage: Stage, name_of: String, then: String) -> void:
+	var id := str(_plan_named(stage, name_of).id) if name_of \
+		else str(stage.fixture._data.open_plans.empty_grid.id)
+	stage.shell.go("plan_grid", {"open": id})
+	await stage.frames(10)
+	match then:
+		"folded":
+			stage.press("Hide ›")
+		"add":
+			(stage.shell.screen.find_child("Day 6 friday", true, false).find_child("Add", true, false) as Button).pressed.emit()
+		"drag":
+			var row := stage.shell.screen.find_child("Workouts", true, false) \
+				.find_children("Workout *", "", true, false)[0] as Control
+			var cell := stage.shell.screen.find_child("Day 5 friday", true, false) as Control
+			var from := row.get_global_rect().get_center()
+			var to := cell.get_global_rect().get_center()
+			stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+			_move_to(stage, from, false)
+			var press := InputEventMouseButton.new()
+			press.button_index = MOUSE_BUTTON_LEFT
+			press.position = from
+			press.pressed = true
+			stage.push_input(press, true)
+			_move_to(stage, from.lerp(to, 0.5), true)
+			await stage.frames(2)
+			_move_to(stage, to + Vector2(14, 8), true)
+	await stage.frames(8)
+
+
+func _move_to(stage: Stage, at: Vector2, held: bool) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.relative = at - stage.get_mouse_position()
+	motion.position = at
+	motion.global_position = at
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+	stage.push_input(motion, true)
+
+
+func _new_plan(stage: Stage) -> void:
+	await _plans(stage, "", "")
+	stage.press("New plan")
+	await stage.frames(6)
+	(stage.shell.popover.find_child("PlanName", true, false) as LineEdit).text = "Spring build"
+	await stage.frames(4)
 
 
 ## The page of one plan, with its menu open or a card of it pressed.

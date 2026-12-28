@@ -4,6 +4,7 @@ extends Screen
 ## can be done with it. A plan is made with the coach.
 
 const SIGN_SIZE := 18
+const NewPlan := preload("res://ui/screens/plan_grid/new_plan.gd")
 ## The widths of a row's columns.
 const DOT := 14
 const WEEKS := 76
@@ -48,7 +49,11 @@ func compose() -> Control:
 	bring.name = "Import"
 	bring.set_meta("focus_key", "import")
 	bring.disabled = not shell.is_ready_for_commands() or shell.imports.is_running()
-	var column := UI.vbox(8, [UI.hbox(8, [UI.expand(UI.label("Plans", "H1")), ask, bring])])
+	var make := UI.button("New plan", "", ask_for_new, Tokens.TARGET)
+	make.name = "NewPlan"
+	make.set_meta("focus_key", "new plan")
+	make.disabled = not shell.is_ready_for_commands()
+	var column := UI.vbox(8, [UI.hbox(8, [UI.expand(UI.label("Plans", "H1")), ask, make, bring])])
 	var report := shell.imports.report()
 	if report:
 		column.add_child(report)
@@ -130,6 +135,14 @@ func _open(plan: Dictionary) -> void:
 	for offer: Dictionary in plan.offers:
 		if offer.action == CoreTypes.Action.OPEN:
 			_actions.press(CoreTypes.Offer.new(offer), plan)
+
+
+## The few things a plan made by hand is asked for; its grid opens then.
+func ask_for_new() -> void:
+	var dialog := NewPlan.new(core)
+	dialog.done.connect(shell.close_popover)
+	dialog.made.connect(func(id: String) -> void: shell.go("plan_grid", {"open": id}))
+	shell.open_popover(Popover.new(dialog, NewPlan.WIDTH))
 
 
 func ask_for_file() -> void:
