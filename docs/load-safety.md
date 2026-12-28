@@ -690,8 +690,9 @@ sprocket, where every ride is in virtual gears. From simulation, with flywheels 
 - Afterwards see in the journal that a true speed was told, one that rises and falls with yours; and whether it
   has a line `flywheel`: then the next ride begins with what this one has shown. Until there is one every ride is as
   the first.
-- Soft first turns after every stop, for ten seconds, and then harder little by little: no stamp out of
-  soft turns.
+- Soft first turns after every stop, for ten seconds, and then harder little by little: **no stamp out of
+  soft turns, also when the wheel is remembered from earlier rides**. That is where most of the larger orders with a
+  memory were found.
 - No stop on a descent, no sprint and no race until it has been ridden on the level and felt right.
 
 **The first minute**

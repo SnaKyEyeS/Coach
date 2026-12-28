@@ -637,3 +637,6 @@ Append here: date, author, decision, why.
   - It lives in the journals of the rides (a new kind of line, `flywheel`) and nowhere else. A ride begins by
     reading the last ones. So there is no migration and no second copy that could disagree; it is there after
     a crash as far as the ride is; and a ride that is discarded or deleted takes it along.
+  - A line that says what no wheel can weigh (under 2.5 kg, or no number) is damaged and left out before the
+    least is taken. If the last rides cannot be read at all the ride starts with nothing remembered, and its
+    journal says why. There is no time limit on the reading.
