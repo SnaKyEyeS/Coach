@@ -285,7 +285,7 @@ fn an_easier_gear_brings_no_more_than_any_order_however_light_the_wheel() {
 /// larger.** The bound is looked at where the wheel is taken to be fastest. The more wind goes from what he had, the more
 /// slope there is room for at that speed, and that is there at the speed of now as well.
 #[test]
-#[ignore = "open: with an easier gear an order can be larger than with nothing known of the wheel, by up to 30 W in 64,000 random rides; still within the 60 W"]
+#[ignore = "open: with an easier gear an order can be larger than with nothing known of the wheel, by more than 5 W in 107 of 320,000 random rides, 69 W at most; what comes on top of what he had stays within the 60 W"]
 fn an_easier_gear_asks_for_no_more_than_with_nothing_known_of_the_wheel() {
     let mut worse = Vec::new();
     for (of, runs, [had, now, before]) in easier_gears() {
