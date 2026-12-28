@@ -137,11 +137,18 @@ func set_content(content: Control) -> void:
 func _add(content: Control) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.minimum_size_changed.connect(_place)
+	# A text that wraps anew may change the least height without saying so in
+	# time; what is laid out taller says it always, and the box follows.
+	content.resized.connect(_place_later)
 	_gutter.add_child(content)
 
 
 func panel_rect() -> Rect2:
 	return _panel.get_rect()
+
+
+func _place_later() -> void:
+	_place.call_deferred()
 
 
 func _place() -> void:
