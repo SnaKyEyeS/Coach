@@ -416,7 +416,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Replace workout",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       },
                       {
                         "about_text": null,
@@ -430,7 +430,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       }
                     ],
                     "title": "Sweet spot 3 × 10",
@@ -3116,7 +3116,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Replace workout",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       },
                       {
                         "about_text": null,
@@ -3130,7 +3130,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       }
                     ],
                     "title": "Sweet spot 2 × 10",
@@ -3478,7 +3478,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Replace workout",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       },
                       {
                         "about_text": null,
@@ -3492,7 +3492,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       }
                     ],
                     "title": "Endurance",
@@ -4110,7 +4110,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Replace workout",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       },
                       {
                         "about_text": null,
@@ -4124,7 +4124,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       }
                     ],
                     "title": "Long ride",
@@ -28527,7 +28527,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Replace workout",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       },
                       {
                         "about_text": null,
@@ -28541,7 +28541,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       }
                     ],
                     "title": "Sweet spot 3 × 10",
@@ -29310,7 +29310,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Replace workout",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       },
                       {
                         "about_text": null,
@@ -29324,7 +29324,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       }
                     ],
                     "title": "Endurance with tempo",
@@ -29742,7 +29742,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Replace workout",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       },
                       {
                         "about_text": null,
@@ -29756,7 +29756,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       }
                     ],
                     "title": "Long ride",
@@ -30044,7 +30044,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Replace workout",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       },
                       {
                         "about_text": null,
@@ -30058,7 +30058,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       }
                     ],
                     "title": "Endurance",
@@ -31158,7 +31158,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Replace workout",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       },
                       {
                         "about_text": null,
@@ -31172,7 +31172,7 @@
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
-                        "refused_text": null
+                        "refused_text": "It has been ridden: it stays where it is."
                       }
                     ],
                     "title": "Sweet spot 3 × 10",

@@ -146,6 +146,7 @@ pub mod rider;
 pub mod route_preview;
 mod sentence;
 pub mod settings;
+mod starters;
 pub mod strava_post;
 pub mod sync;
 pub mod system;

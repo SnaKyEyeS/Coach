@@ -123,6 +123,7 @@ func flush(parent: Node3D) -> void:
 ## Packs what was put into one buffer per cell: the form that is cached on disk
 ## and handed to the GPU.
 func bake() -> Array:
+	_clear_gantries()
 	if batch:
 		_pool_variants()
 	if batch and fades:
@@ -150,6 +151,63 @@ func bake() -> Array:
 		cells.append([key[0], key[1], key[2], key[3], centre, buffer, cell.y * 0.75])
 	_bins.clear()
 	return cells
+
+
+## Takes out what stands where a race's gantries do, or hangs before them
+## (Gantry.Space). What was put at one spot goes together: the levels of one
+## crown, a bole and its head. Taken out in every ride, a race or not: a world
+## is built once.
+func _clear_gantries() -> void:
+	var spaces: Array[Gantry.Space] = []
+	for place: Array in Gantry.places(route):
+		spaces.append(Gantry.Space.new(route, place[0], place[1], world.camera_rig().height))
+	var triangles := {}  # mesh key -> its triangles' corners, three each
+	var gone := {}  # origin -> true
+	for key: Array in _bins:
+		var mesh_key := "%s/%d" % [key[0], key[1]]
+		if not _meshes.has(mesh_key):
+			_meshes[mesh_key] = world.mesh(key[0], key[1])
+		var mesh: Mesh = _meshes[mesh_key]
+		if not mesh:
+			continue
+		var box := mesh.get_aabb()
+		for e: Array in _bins[key]:
+			var t: Transform3D = e[0]
+			if gone.has(t.origin):
+				continue
+			for space in spaces:
+				var into := space.into * t
+				if not (into * box).intersects(space.around):
+					continue
+				if not triangles.has(mesh_key):
+					triangles[mesh_key] = _corners(mesh)
+				var v: PackedVector3Array = into * (triangles[mesh_key] as PackedVector3Array)
+				for i in range(0, v.size(), 3):
+					if space.holds(v[i], v[i + 1], v[i + 2]):
+						gone[t.origin] = true
+						break
+	if gone.is_empty():
+		return
+	for key: Array in _bins.keys():
+		var kept: Array = _bins[key].filter(func(e: Array) -> bool: return not gone.has((e[0] as Transform3D).origin))
+		if kept.is_empty():
+			_bins.erase(key)
+		else:
+			_bins[key] = kept
+
+
+static func _corners(mesh: Mesh) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for k in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(k)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var index: Variant = a[Mesh.ARRAY_INDEX]
+		if index == null or index.is_empty():
+			out.append_array(v)
+		else:
+			for i: int in index:
+				out.append(v[i])
+	return out
 
 
 ## A cell that holds only a few of both variants of a kind costs a draw call for

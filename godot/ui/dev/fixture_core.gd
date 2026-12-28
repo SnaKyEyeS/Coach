@@ -663,6 +663,8 @@ func _import_workout(path: String) -> Dictionary:
 	workout.id = "file-" + path.get_file().get_basename()
 	workout.name = path.get_file().get_basename()
 	workout.plan = null
+	workout.group = "own"
+	workout.group_text = "Your own"
 	library.workouts.push_front(workout)
 	set_area("library", library)
 	return {"workout": {"workout": workout.id, "left_out": [],

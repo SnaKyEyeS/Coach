@@ -8945,6 +8945,8 @@
           {
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
+            "group": "plan",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
@@ -9117,6 +9119,8 @@
           {
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
+            "group": "plan",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -9290,6 +9294,8 @@
           {
             "code": "SS1",
             "description": "Hard but steady.",
+            "group": "plan",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -9533,6 +9539,8 @@
           {
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
+            "group": "plan",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
@@ -9705,6 +9713,8 @@
           {
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
+            "group": "plan",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -9878,6 +9888,8 @@
           {
             "code": "SS1",
             "description": "Hard but steady.",
+            "group": "plan",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -10132,6 +10144,8 @@
           {
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
+            "group": "plan",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
@@ -10304,6 +10318,8 @@
           {
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
+            "group": "plan",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -10477,6 +10493,8 @@
           {
             "code": "SS1",
             "description": "Hard but steady.",
+            "group": "plan",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -25960,6 +25978,7 @@
                 "refused_text": null
               }
             ],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -25983,6 +26002,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26006,6 +26026,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,
@@ -26099,6 +26120,7 @@
                 "refused_text": null
               }
             ],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26122,6 +26144,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26145,6 +26168,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,
@@ -26238,6 +26262,7 @@
                 "refused_text": null
               }
             ],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26261,6 +26286,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26284,6 +26310,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,
@@ -26377,6 +26404,7 @@
                 "refused_text": null
               }
             ],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26400,6 +26428,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26423,6 +26452,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,

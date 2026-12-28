@@ -1,0 +1,16 @@
+{
+  "format": "coach-workout",
+  "version": 1,
+  "name": "Endurance with tempo",
+  "description": "Zone 2 with three tempo blocks.",
+  "tags": ["endurance", "tempo"],
+  "steps": [
+    {"duration_s": 600, "target": {"type": "ramp", "from": 50, "to": 70, "unit": "percent_ftp"}, "cue": "Warm-up"},
+    {"repeat": 3, "steps": [
+      {"duration_s": 600, "target": {"type": "steady", "value": 80, "unit": "percent_ftp"}, "cue": "Tempo"},
+      {"duration_s": 300, "target": {"type": "steady", "value": 65, "unit": "percent_ftp"}, "cue": "Endurance"}
+    ]},
+    {"duration_s": 900, "target": {"type": "steady", "value": 68, "unit": "percent_ftp"}, "cue": "Endurance"},
+    {"duration_s": 300, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Cool-down"}
+  ]
+}

@@ -15,8 +15,9 @@ coach_announce
 
 host=@out@/bin/coach-host
 cli=@out@/bin/coach-cli
-# The worlds are the package's own, which the background program finds beside itself.
-unset COACH_WORLDS_DIR
+# The worlds and the starter workouts are the package's own, which the background program
+# finds beside itself.
+unset COACH_WORLDS_DIR COACH_STARTERS_DIR
 # As godot/run.sh: the Mobile renderer on device 0, the integrated one where there are
 # two, unless ENGINE says otherwise.
 # shellcheck disable=SC2086

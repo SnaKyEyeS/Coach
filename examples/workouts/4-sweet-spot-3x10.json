@@ -1,0 +1,16 @@
+{
+  "format": "coach-workout",
+  "version": 1,
+  "name": "Sweet spot 3 × 10",
+  "description": "Three blocks of ten minutes, hard but steady.",
+  "tags": ["sweet spot"],
+  "steps": [
+    {"duration_s": 600, "target": {"type": "ramp", "from": 50, "to": 75, "unit": "percent_ftp"}, "cue": "Warm-up"},
+    {"duration_s": 180, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"},
+    {"repeat": 3, "steps": [
+      {"duration_s": 600, "target": {"type": "steady", "value": 90, "unit": "percent_ftp"}, "cue": "Sweet spot"},
+      {"duration_s": 300, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy"}
+    ]},
+    {"duration_s": 120, "target": {"type": "range", "low": 50, "high": 55, "unit": "percent_ftp"}, "cue": "Cool-down"}
+  ]
+}

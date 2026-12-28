@@ -897,7 +897,7 @@ def step6(data):
             "value_text": next((o["label"] for o in options if o["value"] == item["value"]), None)
             or (("On" if item["value"] else "Off") if kind == "toggle"
                 else f"{item['value']} {bounds.get('unit', '')}".strip()),
-            "unavailable_text": None, "in_use_text": None, "confirm_text": None})
+            "unavailable_text": None, "in_use_text": None, "problem_text": None, "confirm_text": None})
 
     sync = states["sync"]
     sync.update({"state_text": sync["status"], "problem_text": None, "compare_problem_text": None,

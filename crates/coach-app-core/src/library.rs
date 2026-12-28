@@ -33,7 +33,8 @@ const MOST_PREVIEWS: usize = 1000;
 /// The workouts and courses there are.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct LibraryState {
-    /// The workouts: those of the rider first, then each plan's.
+    /// The workouts: those of the rider first, then those that came with the app, then
+    /// each plan's.
     pub workouts: Arc<[WorkoutCard]>,
     /// Every tag there is, in alphabetical order.
     pub tags: Arc<[String]>,
@@ -81,10 +82,26 @@ pub struct WorkoutCard {
     pub source: Source,
     /// The plan it belongs to, with its name.
     pub plan: Option<PlanName>,
+    /// The group it is listed in.
+    pub group: WorkoutGroup,
+    /// The heading of that group: "Your own", "Starter workouts" or the plan's name.
+    pub group_text: String,
     /// What it amounts to at the rider's FTP of today.
     pub preview: Arc<WorkoutPreview>,
     /// What can be done with it.
     pub offers: Vec<Offer>,
+}
+
+/// The groups of the library, in the order they are listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkoutGroup {
+    /// Of no plan: the rider's own, however they came.
+    Own,
+    /// Of no plan: those that came with the app.
+    Starter,
+    /// A plan's, each plan by itself.
+    Plan,
 }
 
 /// A plan by its name.
@@ -176,7 +193,20 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
         .into_iter()
         .map(|record| {
             let workout = record.data.workout;
+            let plan = record.data.plan.map(|id| PlanName {
+                id,
+                name: plans.get(&id).cloned().unwrap_or_default(),
+            });
+            let (group, group_text) = match &plan {
+                Some(plan) => (WorkoutGroup::Plan, plan.name.clone()),
+                None if record.source == Source::App => {
+                    (WorkoutGroup::Starter, "Starter workouts".to_owned())
+                }
+                None => (WorkoutGroup::Own, "Your own".to_owned()),
+            };
             WorkoutCard {
+                group,
+                group_text,
                 offers: offers(record.id, &workout.name),
                 id: record.id,
                 revision: record.revision,
@@ -186,15 +216,12 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
                 description: workout.description,
                 tags: workout.tags,
                 source: record.source,
-                plan: record.data.plan.map(|id| PlanName {
-                    id,
-                    name: plans.get(&id).cloned().unwrap_or_default(),
-                }),
+                plan,
             }
         })
         .collect();
     // Stable: otherwise in the order they were made.
-    workouts.sort_by_key(|card| card.plan.as_ref().map(|plan| plan.id));
+    workouts.sort_by_key(|card| (card.group, card.plan.as_ref().map(|plan| plan.id)));
     let mut tags: Vec<String> = workouts.iter().flat_map(|card| card.tags.clone()).collect();
     tags.sort();
     tags.dedup();

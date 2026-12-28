@@ -490,18 +490,9 @@ func _along(p: Planting, s: float) -> float:
 	return atan2(f.x, f.z)
 
 
-## The bridge over the torrent near `near` m, as long as the bed cut under the
-## road. The route's "at" is some metres off the water's line, so the crossing is
-## looked for.
-func _bridge(p: Planting, near: float) -> void:
-	var mid := near
-	var least := INF
-	for k in range(-60, 61):
-		var q := p.route.point(near + k * 0.5)
-		var d: float = _land.torrent(q.x, q.z)
-		if d < least:
-			least = d
-			mid = near + k * 0.5
+## The bridge over the torrent that crosses under the road at `mid` m, as long as
+## the bed cut under the road.
+func _bridge(p: Planting, mid: float) -> void:
 	var cut := func(s: float) -> bool:
 		var q := p.route.point(s)
 		return q.y - _land.height(q.x, q.z) > 0.35
@@ -902,7 +893,7 @@ func _lake_materials() -> Array:
 
 ## The clouds among the summits pass to and fro, hiding and showing them.
 func update(_s: float, _canopy: float) -> void:
-	var t := Time.get_ticks_msec() * 0.001
+	var t := minutes * 60.0
 	for c: Array in _clouds:
 		var home: Vector3 = c[1]
 		var across := Vector3(home.z, 0, -home.x).normalized()

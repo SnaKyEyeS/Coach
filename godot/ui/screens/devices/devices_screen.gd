@@ -1,4 +1,4 @@
-extends Screen
+extends SettingsPage
 ## The devices that are remembered, what each is used for and how it is, and what
 ## a search finds nearby. Reads `devices`, `readings` (what each says, drawn into
 ## its row without making the page anew) and `settings` (whose power counts).
@@ -25,10 +25,6 @@ func watched() -> Array[String]:
 
 func layout_key() -> String:
 	return "narrow" if size.x < Tokens.ONE_COLUMN else "wide"
-
-
-func escape() -> void:
-	shell.go("home")
 
 
 func _ready() -> void:
@@ -62,20 +58,12 @@ func compose() -> Control:
 	_live = {}
 	var devices := CoreTypes.devices(core)
 	if devices == null:
-		return UI.margin(UI.label("Waiting for the devices…", "Muted"), 24, 24)
+		return page(UI.label("Waiting for the devices…", "Muted"))
 	var close := UI.icon_button("×", "Close", func() -> void: shell.go("home"), 22)
-	var head := UI.hbox(12, [UI.expand(UI.label("Devices", "H2")), UI.label("Esc", "SmallMuted"), close])
-	var parts: Array = [head, _remembered(devices), _nearby(devices), _power_source()]
+	var parts: Array = [_remembered(devices), _nearby(devices), _power_source()]
 	var card := UI.panel("Card", UI.vbox(18, parts))
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var margin := UI.margin(card, 24, 24)
-	# Not wider than the mock-up's, at the left.
-	margin.custom_minimum_size.x = minf(size.x, 1090.0)
-	var scroll := UI.scroll(margin)
-	margin.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	scroll.set_meta("scroll_key", "page")
 	_read()
-	return scroll
+	return page(card, [UI.label("Esc", "SmallMuted"), close])
 
 
 func _columns(first: Control, rest: Array) -> Control:

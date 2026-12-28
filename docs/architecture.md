@@ -76,7 +76,7 @@ Godot 4.7, GDScript. `godot/README.md` has its layout and rules.
 | `godot/core/core_client.gd` | The connection to the host |
 | `godot/ui/data/` | The `Core` autoload, the `Screen` base, formatting, the chat |
 | `godot/ui/shell.gd` | Navigation; `SCREENS` lists the screens |
-| `godot/ui/screens/` | `home` (calendar, coach panel), `start` (before a ride, races), `ride`, `recover`, `workouts`, `plan`, `ftp`, `rider`, `devices`, `settings` |
+| `godot/ui/screens/` | `home` (calendar, coach panel), `start` (before a ride, races), `ride`, `recover`, `workouts`, `plan`, `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
 | `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles) |
 | `godot/ui/dev/` | Fixtures, recordings, capture, the stand-in `claude` |
 | `godot/ui/tests/` | Headless tests; `tests/real/` against the real host |
@@ -93,6 +93,16 @@ what the app gets at its start (`godot/world/README.md`). A world is
 `core/` is shared by all. The core reads `world.json` and `route.json`
 (`coach-app-core/src/worlds.rs`) and builds the road as the renderer does: what is felt is
 what is seen. Nine worlds. See `godot/world/README.md` for the budgets and checks.
+
+## Starter workouts
+
+`examples/workouts/`: files in the workout format, targets in per cent of FTP. The library
+is given them once in the life of the data (`coach-app-core/src/starters.rs`), each unless
+a workout there has its name already; the store marks that it happened, in the database
+beside the library. Who starts the app names
+the folder (`$COACH_STARTERS_DIR`, as `./coach` does), else the one that is installed with
+it is taken (`coach-host/src/place.rs`). Without the folder the log says so and nothing is
+marked.
 
 ## The coach
 

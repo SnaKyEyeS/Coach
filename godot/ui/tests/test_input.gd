@@ -109,6 +109,8 @@ func test_start_screen() -> void:
 func test_rider_screen_with_wheel_and_typing() -> void:
 	for zoom in ZOOMS:
 		var stage := await _open_at(zoom)
+		await _click_on(stage, stage.find_text("Settings"))
+		await stage.frames(4)
 		await _click_on(stage, stage.find_text("Rider"))
 		equal(stage.shell.screen_name, "rider", "the tab")
 		await stage.frames(4)
@@ -160,7 +162,7 @@ func test_ride_screen_by_keys_and_pointer() -> void:
 ## Tab goes through everything that can be pressed, and what has the focus is seen.
 func test_tab_reaches_every_button_and_shows_where_it_is() -> void:
 	for zoom in ZOOMS:
-		for screen in ["home", "start", "rider"]:
+		for screen in ["home", "start", "rider", "settings", "devices"]:
 			var stage := await _open_at(zoom, screen)
 			var reached := {}
 			for i in 200:
@@ -184,15 +186,23 @@ func test_tab_reaches_every_button_and_shows_where_it_is() -> void:
 
 func test_enter_presses_what_has_the_focus() -> void:
 	var stage := await _open_at(100)
+	await _tab_to(stage, "Settings")
+	stage.key(KEY_ENTER)
+	await stage.frames(4)
+	equal(stage.shell.screen_name, "settings", "Enter on a tab")
+	await _tab_to(stage, "Rider")
+	stage.key(KEY_ENTER)
+	await stage.frames(4)
+	equal(stage.shell.screen_name, "rider", "Enter on a title")
+
+
+func _tab_to(stage: Stage, words: String) -> void:
 	for i in 200:
 		stage.key(KEY_TAB)
 		await stage.frames(1)
 		var owner := stage.gui_get_focus_owner()
-		if owner is Button and (owner as Button).text == "Rider":
-			break
-	stage.key(KEY_ENTER)
-	await stage.frames(4)
-	equal(stage.shell.screen_name, "rider", "Enter on a tab")
+		if owner is Button and (owner as Button).text == words:
+			return
 
 
 ## Every button under `root` is what the pointer finds, at its middle and near
