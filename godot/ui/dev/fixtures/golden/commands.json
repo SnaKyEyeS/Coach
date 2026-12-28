@@ -53,6 +53,21 @@
       "from": "same_second"
     }
   },
+  "change_workout_draft": {
+    "change_workout_draft": {
+      "change": {
+        "step": {
+          "change": {
+            "value": {
+              "index": 0,
+              "value": 90.0
+            }
+          },
+          "id": 1
+        }
+      }
+    }
+  },
   "check_workout": {
     "check_workout": {
       "json": "{\n  \"format\": \"coach-workout\",\n  \"version\": 1,\n  \"name\": \"Tempo\",\n  \"steps\": [\n    {\n      \"duration_s\": 1200,\n      \"target\": {\n        \"type\": \"steady\",\n        \"value\": 80,\n        \"unit\": \"percent_ftp\"\n      },\n      \"cue\": \"Steady\"\n    }\n  ]\n}"
@@ -105,6 +120,7 @@
   "close_route_map": "close_route_map",
   "close_routes": "close_routes",
   "close_strava_post": "close_strava_post",
+  "close_workout_editor": "close_workout_editor",
   "coach_calls": {
     "coach_calls": {
       "limit": 20
@@ -302,6 +318,13 @@
     }
   },
   "open_routes": "open_routes",
+  "open_workout_editor": {
+    "open_workout_editor": {
+      "of": {
+        "edit": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
+      }
+    }
+  },
   "override_ride": {
     "override_ride": {
       "overrides": {
@@ -406,6 +429,7 @@
       "directory": "2026-12-22T17-00-00Z"
     }
   },
+  "save_workout_draft": "save_workout_draft",
   "schedule": {
     "schedule": {
       "date": "2026-12-31",

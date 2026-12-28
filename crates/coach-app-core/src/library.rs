@@ -26,6 +26,7 @@ use crate::preview::{Judge, WorkoutPreview};
 use crate::reply::{Reply, Watch};
 use crate::view::format::{count, distance, height};
 use crate::wire::Stored;
+use crate::workout_editor::EditorOpen;
 
 /// Most previews kept; the least that saves working them out for every change.
 const MOST_PREVIEWS: usize = 1000;
@@ -257,6 +258,20 @@ fn offers(id: Id<LibraryWorkout>, name: &str) -> Vec<Offer> {
     let ride = RideChoice::Workout(id);
     vec![
         Offer::new(Action::Ride, "Ride it", Command::Choose { ride }),
+        Offer::new(
+            Action::Edit,
+            "Edit",
+            Command::OpenWorkoutEditor {
+                of: EditorOpen::Edit(id),
+            },
+        ),
+        Offer::new(
+            Action::Duplicate,
+            "Duplicate",
+            Command::OpenWorkoutEditor {
+                of: EditorOpen::Duplicate(id),
+            },
+        ),
         Offer::to_ask(Action::Schedule, "Put in the calendar"),
         Offer::new(Action::Delete, "Delete", Command::DeleteWorkout { id }).asking(format!(
             "Delete the workout \"{name}\"? Sessions with it stay in the calendar."

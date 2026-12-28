@@ -102,7 +102,8 @@ impl Preset {
     /// What it puts in.
     #[must_use]
     pub fn node(self) -> Node {
-        let step = |minutes: u64, target: Target| Step::new(Duration::from_secs(minutes * 60), target);
+        let step =
+            |minutes: u64, target: Target| Step::new(Duration::from_secs(minutes * 60), target);
         match self {
             Self::WarmUp => step(10, Target::percent_ramp(50.0, 70.0))
                 .with_cue("Warm-up")
@@ -353,7 +354,11 @@ impl From<&Workout> for WorkoutDraft {
             tags: workout.tags.clone(),
             ..Self::default()
         };
-        draft.steps = workout.steps.iter().map(|node| draft.number(node)).collect();
+        draft.steps = workout
+            .steps
+            .iter()
+            .map(|node| draft.number(node))
+            .collect();
         draft
     }
 }
@@ -663,7 +668,9 @@ impl WorkoutDraft {
         }
         if let Some(parent) = old_parent
             && new_parent != old_parent
-            && self.siblings_mut(old_parent).is_some_and(|list| list.is_empty())
+            && self
+                .siblings_mut(old_parent)
+                .is_some_and(|list| list.is_empty())
         {
             self.remove(parent);
         }
@@ -683,7 +690,11 @@ impl WorkoutDraft {
                 .find(|other| other.parent == parent && other.index == at)
                 .map(|other| other.node.id)
         };
-        let inside_edge = if down { index + 1 == siblings } else { index == 0 };
+        let inside_edge = if down {
+            index + 1 == siblings
+        } else {
+            index == 0
+        };
         if !inside_edge {
             return if down {
                 // Before the one after the next, or at the end.

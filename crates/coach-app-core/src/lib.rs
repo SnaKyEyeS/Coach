@@ -86,6 +86,7 @@
 //! | [`calendar`] | [`App::calendar`] | Weeks, days, the next session |
 //! | [`review`] | [`App::review`] | A ride looked at, and the summary after one |
 //! | [`library`] | [`App::library`] | Workouts, courses, files taken in |
+//! | [`workout_editor`] | [`App::workout_editor`] | A workout made or changed by hand |
 //! | [`plan`] | [`App::plan`] | The plan that is followed, week by week |
 //! | [`rider`] | [`App::rider`] | The rider's figures, zones and bicycle |
 //! | [`gearing`] | [`App::gearing`] | The chainrings and the cassette, the gears they make, and the one on the trainer |
@@ -151,6 +152,7 @@ pub mod sync;
 pub mod system;
 pub mod view;
 pub mod wire;
+pub mod workout_editor;
 pub mod worlds;
 
 pub use app::{App, Clock, DeviceSource, Log, Options, RunningApp};

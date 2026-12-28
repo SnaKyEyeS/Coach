@@ -188,7 +188,20 @@ const PARTS: [&str; 3] = ["_legend_text", "_number_text", "_word_text"];
 
 /// Texts that only inform where they are, though their fact is a number elsewhere: a sentence
 /// about the FTP, the FTP a test gave (`result` has it), how long a test takes (`workout` has it).
-const INFORM_THERE: [&str; 3] = [
+const INFORM_THERE: [&str; 14] = [
+    // The editor's: what is wrong, said at its field; a row of its list, whose facts are
+    // the numbers of the chosen step's fields.
+    "EditorView.head_problem_text",
+    "EditorView.list_problem_text",
+    "EditorView.sentence_text",
+    "Row.cadence_text",
+    "Row.length_text",
+    "Row.name_text",
+    "StepFields.cadence_problem_text",
+    "StepFields.cue_problem_text",
+    "StepFields.length_problem_text",
+    "StepFields.other_text",
+    "StepFields.target_problem_text",
     "PastTest.ftp_text",
     "RiderState.ftp_text",
     "TestCard.duration_text",

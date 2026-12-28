@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use core::time::Duration;
 
 use super::*;
@@ -34,7 +36,10 @@ fn id(draft: &WorkoutDraft, cue: &str) -> NodeId {
 }
 
 fn holder(draft: &WorkoutDraft, cue: &str) -> NodeId {
-    draft.place(id(draft, cue)).and_then(|p| p.parent).expect("in a repeat")
+    draft
+        .place(id(draft, cue))
+        .and_then(|p| p.parent)
+        .expect("in a repeat")
 }
 
 /// The list as words: cues, repeats in brackets.
@@ -89,7 +94,10 @@ fn the_presets_are_workouts_of_their_own() {
     }
     assert_eq!(draft.problems(), []);
     assert_eq!(told(&draft), "Warm-up - - 4x(Work Easy) Cool-down -");
-    assert_eq!(draft.workout().duration(), Duration::from_secs((10 + 10 + 5 + 28 + 10 + 10) * 60));
+    assert_eq!(
+        draft.workout().duration(),
+        Duration::from_secs((10 + 10 + 5 + 28 + 10 + 10) * 60)
+    );
 }
 
 #[test]
@@ -99,7 +107,10 @@ fn a_step_is_added_after_the_chosen_one_and_intervals_never_inside_a_repeat() {
     draft.add(Preset::Steady, Some(work));
     assert_eq!(told(&draft), "Warm-up 3x(Work - Easy) Cool-down");
     draft.add(Preset::Intervals, Some(work));
-    assert_eq!(told(&draft), "Warm-up 3x(Work - Easy) 4x(Work Easy) Cool-down");
+    assert_eq!(
+        told(&draft),
+        "Warm-up 3x(Work - Easy) 4x(Work Easy) Cool-down"
+    );
     let into = holder(&draft, "Easy");
     assert!(draft.add_into(Preset::FreeRide, into).is_some());
     assert!(draft.add_into(Preset::Intervals, into).is_none());
@@ -109,7 +120,11 @@ fn a_step_is_added_after_the_chosen_one_and_intervals_never_inside_a_repeat() {
 #[test]
 fn removing_the_last_step_of_a_repeat_removes_it() {
     let mut draft = WorkoutDraft::from(&sweet());
-    let (work, easy, cool) = (id(&draft, "Work"), id(&draft, "Easy"), id(&draft, "Cool-down"));
+    let (work, easy, cool) = (
+        id(&draft, "Work"),
+        id(&draft, "Easy"),
+        id(&draft, "Cool-down"),
+    );
     assert_eq!(draft.remove(work), Some(Some(easy)));
     assert_eq!(draft.remove(easy), Some(Some(cool)));
     assert_eq!(told(&draft), "Warm-up Cool-down");
@@ -122,7 +137,10 @@ fn a_duplicate_has_numbers_of_its_own() {
     let repeat = holder(&draft, "Work");
     let copy = draft.duplicate(repeat).unwrap();
     assert_ne!(copy, repeat);
-    assert_eq!(told(&draft), "Warm-up 3x(Work Easy) 3x(Work Easy) Cool-down");
+    assert_eq!(
+        told(&draft),
+        "Warm-up 3x(Work Easy) 3x(Work Easy) Cool-down"
+    );
     let ids: std::collections::BTreeSet<_> = draft.places().iter().map(|p| p.node.id).collect();
     assert_eq!(ids.len(), draft.places().len());
 }
@@ -144,7 +162,11 @@ fn a_repeat_is_made_of_one_step_but_never_inside_a_repeat() {
 #[test]
 fn a_node_is_carried_where_it_may_go() {
     let mut draft = WorkoutDraft::from(&sweet());
-    let (warm, easy, cool) = (id(&draft, "Warm-up"), id(&draft, "Easy"), id(&draft, "Cool-down"));
+    let (warm, easy, cool) = (
+        id(&draft, "Warm-up"),
+        id(&draft, "Easy"),
+        id(&draft, "Cool-down"),
+    );
     let work = id(&draft, "Work");
     let repeat = holder(&draft, "Work");
     assert!(draft.carry(easy, Some(work), None));
@@ -159,7 +181,10 @@ fn a_node_is_carried_where_it_may_go() {
     assert!(!draft.carry(repeat, Some(work), None));
     assert!(!draft.carry(repeat, None, Some(repeat)));
     assert!(draft.carry(other, Some(warm), None));
-    assert_eq!(told(&draft), "4x(Work Easy) Warm-up 3x(Easy Work) Cool-down");
+    assert_eq!(
+        told(&draft),
+        "4x(Work Easy) Warm-up 3x(Easy Work) Cool-down"
+    );
 }
 
 #[test]
@@ -206,12 +231,21 @@ fn what_is_wrong_is_at_its_node_in_the_words_of_the_check() {
         [
             (None, "name", "must not be empty"),
             (Some(easy), "duration_s", "lasts 0 s, outside 1 s to 6 h"),
-            (Some(easy), "target", "asks for 250 % of FTP, above the cap of 200 %"),
+            (
+                Some(easy),
+                "target",
+                "asks for 250 % of FTP, above the cap of 200 %"
+            ),
         ]
     );
     let repeat = holder(&draft, "Work");
     draft.set_times(repeat, 0);
-    assert!(draft.problems().iter().any(|p| p.node == Some(repeat) && p.field == "repeat"));
+    assert!(
+        draft
+            .problems()
+            .iter()
+            .any(|p| p.node == Some(repeat) && p.field == "repeat")
+    );
     let empty = WorkoutDraft::default().problems();
     assert!(empty.iter().any(|p| p.node.is_none() && p.field == "steps"));
 }
@@ -222,10 +256,20 @@ fn kinds_and_units_keep_the_effort() {
     let range = TargetKind::Range.convert(steady);
     assert_eq!(range, Target::percent_range(90.0, 90.0));
     let ramp = Target::percent_ramp(70.0, 45.0);
-    assert_eq!(TargetKind::Range.convert(ramp), Target::percent_range(45.0, 70.0));
+    assert_eq!(
+        TargetKind::Range.convert(ramp),
+        Target::percent_range(45.0, 70.0)
+    );
     assert_eq!(TargetKind::Steady.convert(ramp), Target::percent(58.0));
-    assert_eq!(TargetKind::Steady.convert(Target::FreeRide), Target::percent(65.0));
-    let watts = converted(Target::percent_range(87.0, 92.0), PowerUnit::Watts, Watts(210));
+    assert_eq!(
+        TargetKind::Steady.convert(Target::FreeRide),
+        Target::percent(65.0)
+    );
+    let watts = converted(
+        Target::percent_range(87.0, 92.0),
+        PowerUnit::Watts,
+        Watts(210),
+    );
     assert_eq!(
         watts,
         Target::Range {
@@ -234,7 +278,10 @@ fn kinds_and_units_keep_the_effort() {
             unit: PowerUnit::Watts
         }
     );
-    assert_eq!(converted(watts, PowerUnit::PercentFtp, Watts(210)), Target::percent_range(87.0, 92.0));
+    assert_eq!(
+        converted(watts, PowerUnit::PercentFtp, Watts(210)),
+        Target::percent_range(87.0, 92.0)
+    );
 }
 
 #[test]

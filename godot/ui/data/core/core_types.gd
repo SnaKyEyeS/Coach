@@ -268,6 +268,13 @@ static func worlds(core: Node) -> WorldsState:
 	return null if from.is_empty() else WorldsState.new(from)
 
 
+## The draft that is open.
+## Null before the core has said it.
+static func workout_editor(core: Node) -> WorkoutEditorState:
+	var from: Dictionary = core.object("workout_editor")
+	return null if from.is_empty() else WorkoutEditorState.new(from)
+
+
 # ---- The words of the enumerations
 
 
@@ -331,8 +338,14 @@ class Action:
 	const TAKE_UP_AGAIN := "take_up_again"
 	## Put a workout in the calendar. The day is to be asked for: `schedule`.
 	const SCHEDULE := "schedule"
-	## Change its text. The text is to be asked for: `edit_log_entry`.
+	## Change it. A text is to be asked for: `edit_log_entry`; a workout is opened in the editor.
 	const EDIT := "edit"
+	## Make a copy of it.
+	const DUPLICATE := "duplicate"
+	## Make a repeat of a step.
+	const GROUP := "group"
+	## Put the steps of a repeat in its place.
+	const UNGROUP := "ungroup"
 	## Delete it for good.
 	const DELETE := "delete"
 	## Put a plan aside.
@@ -437,9 +450,9 @@ class Action:
 	const ADD := "add"
 	## Let chance decide anew.
 	const SHUFFLE := "shuffle"
-	## End the ride and keep it.
+	## Keep it: a ride that ends, a workout that was made.
 	const SAVE := "save"
-	## End the ride and delete it.
+	## Leave it behind: a ride that ends, a draft.
 	const DISCARD := "discard"
 
 
@@ -501,6 +514,14 @@ class CarryOnFrom:
 	const SAME_SECOND := "same_second"
 	## At the beginning of the step it was in.
 	const STEP_START := "step_start"
+
+
+## Whether the chosen is a step or a repeat.
+class ChosenKind:
+	## A step.
+	const STEP := "step"
+	## A repeat.
+	const REPEAT := "repeat"
 
 
 ## Where a ride is with a climb.
@@ -601,6 +622,18 @@ class DistanceMark:
 	const LAST_KILOMETRE := "last_kilometre"
 	## Less than 100 m: the chequered flag of the finish.
 	const FINISH := "finish"
+
+
+## Which edge of a block is taken hold of.
+class Edge:
+	## The right one: how long the step is.
+	const LENGTH := "length"
+	## The top one: the target, both ends of a range together.
+	const TARGET := "target"
+	## The left corner of a ramp: where it starts.
+	const FROM := "from"
+	## The right corner of a ramp: where it ends.
+	const TO := "to"
 
 
 ## Whether a ride has its FIT file.
@@ -908,6 +941,14 @@ class RideResult:
 	const NOT_KEPT := "not_kept"
 
 
+## What a row of the list is.
+class RowKind:
+	## A step.
+	const STEP := "step"
+	## The head of a repeat.
+	const REPEAT := "repeat"
+
+
 ## Where a search for devices stands, in a word.
 class SearchState:
 	## None is going on.
@@ -992,6 +1033,13 @@ class Style:
 	const ATTACKER := "attacker"
 	## Stays behind others.
 	const WHEEL_SUCKER := "wheel_sucker"
+
+
+class TargetKind:
+	const STEADY := "steady"
+	const RANGE := "range"
+	const RAMP := "ramp"
+	const FREE_RIDE := "free_ride"
 
 
 ## What became of the trainer.
@@ -1241,6 +1289,41 @@ class Block:
 	var has_height: bool:
 		get:
 			return raw["has_height"]
+
+
+## A repeat over the shape.
+class Bracket:
+	extends Read
+
+	## Which.
+	var id: int:
+		get:
+			return int(raw["id"])
+
+	## Left end, as a share of the axis.
+	var left: float:
+		get:
+			return raw["left"]
+
+	## Right end.
+	var right: float:
+		get:
+			return raw["right"]
+
+	## How many repeats hold it: 0 for the outermost.
+	var depth: int:
+		get:
+			return int(raw["depth"])
+
+	## "3 ×"
+	var text: String:
+		get:
+			return raw["text"]
+
+	## It is the chosen one.
+	var is_chosen: bool:
+		get:
+			return raw["is_chosen"]
 
 
 ## A session, a ride, or both in one, as the calendar shows it.
@@ -1589,6 +1672,51 @@ class ChoiceItem:
 	var label: String:
 		get:
 			return raw["label"]
+
+
+## The chosen step or repeat.
+class Chosen:
+	extends Read
+
+	## Which.
+	var id: int:
+		get:
+			return int(raw["id"])
+
+	## What it is. A word of `ChosenKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## "Step 2", "Repeat".
+	var title_text: String:
+		get:
+			return raw["title_text"]
+
+	## "in all 3 repeats", "steps 2 and 3, ridden in turn". A text, or null.
+	var about_text: Variant:
+		get:
+			return raw["about_text"]
+
+	## The fields of a step. May be null.
+	var step: StepFields:
+		get:
+			var value: Variant = raw["step"]
+			return StepFields.new(value) if value is Dictionary else null
+
+	## The fields of a repeat. May be null.
+	var repeat: RepeatFields:
+		get:
+			var value: Variant = raw["repeat"]
+			return RepeatFields.new(value) if value is Dictionary else null
+
+	## What can be done with it.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
 
 
 ## Where the ride goes, by name: for the buttons that open the picker.
@@ -2354,6 +2482,124 @@ class DifferenceChoice:
 	var label: String:
 		get:
 			return raw["label"]
+
+
+## An edge of the shape that is held.
+class DragView:
+	extends Read
+
+	## Which.
+	var id: int:
+		get:
+			return int(raw["id"])
+
+	## Which edge. A word of `Edge`.
+	var edge: String:
+		get:
+			return raw["edge"]
+
+	## What it stands for now, to be shown at the pointer.
+	var text: String:
+		get:
+			return raw["text"]
+
+
+## The editor's page.
+class EditorView:
+	extends Read
+
+	## The name, as typed.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## What it is for.
+	var description: String:
+		get:
+			return raw["description"]
+
+	## Words to find it by.
+	var tags: Array:
+		get:
+			return raw["tags"]
+
+	## How long it takes.
+	var duration: Span:
+		get:
+			return Span.new(raw["duration"])
+
+	## Its length and its load in a line: "1 h 05 · estimated load 64".
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
+	## What it is about in a sentence; empty if nothing is to be told.
+	var sentence_text: String:
+		get:
+			return raw["sentence_text"]
+
+	## What is wrong with the name, the description or the tags. A text, or null.
+	var head_problem_text: Variant:
+		get:
+			return raw["head_problem_text"]
+
+	## The name is what is wrong.
+	var is_name_wrong: bool:
+		get:
+			return raw["is_name_wrong"]
+
+	## What is wrong with the steps as a whole: none, too many, too long. A text, or null.
+	var list_problem_text: Variant:
+		get:
+			return raw["list_problem_text"]
+
+	## The shape, with its axis.
+	var shape: Shape:
+		get:
+			return Shape.new(raw["shape"])
+
+	## The steps and repeats, in the order of the list.
+	var rows: Array[Row]:
+		get:
+			var all: Array[Row] = []
+			for one: Dictionary in raw["rows"]:
+				all.append(Row.new(one))
+			return all
+
+	## The fields of the chosen one. May be null.
+	var chosen: Chosen:
+		get:
+			var value: Variant = raw["chosen"]
+			return Chosen.new(value) if value is Dictionary else null
+
+	## What can be put in.
+	var adds: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["adds"]:
+				all.append(Offer.new(one))
+			return all
+
+	## The edge that is held. May be null.
+	var drag: DragView:
+		get:
+			var value: Variant = raw["drag"]
+			return DragView.new(value) if value is Dictionary else null
+
+	## It differs from what was opened.
+	var is_changed: bool:
+		get:
+			return raw["is_changed"]
+
+	## Keeping it.
+	var save: Offer:
+		get:
+			return Offer.new(raw["save"])
+
+	## Leaving without keeping it, which asks if something would be lost.
+	var cancel: Offer:
+		get:
+			return Offer.new(raw["cancel"])
 
 
 ## One effort of a ride.
@@ -4590,6 +4836,21 @@ class MappedRoute:
 			return raw["problem_text"]
 
 
+## Something to point at on the axis.
+class Mark:
+	extends Read
+
+	## Where, as a share of the axis.
+	var place: float:
+		get:
+			return raw["place"]
+
+	## "a step of 0 s"
+	var text: String:
+		get:
+			return raw["text"]
+
+
 ## Whether planned sessions go to an account that was just connected.
 class MirrorQuestion:
 	extends Read
@@ -4854,6 +5115,42 @@ class NoticesState:
 	var counted: int:
 		get:
 			return int(raw["counted"])
+
+
+## A number that is typed or stepped. The limits are those of the buttons; what is typed beyond
+## them is said to be wrong where it is.
+class Number:
+	extends Read
+
+	## It.
+	var value: float:
+		get:
+			return raw["value"]
+
+	## As it is shown.
+	var value_text: String:
+		get:
+			return raw["value_text"]
+
+	## The least of the buttons.
+	var min: float:
+		get:
+			return raw["min"]
+
+	## The most of the buttons.
+	var max: float:
+		get:
+			return raw["max"]
+
+	## A press of a button changes it by so much.
+	var by: float:
+		get:
+			return raw["by"]
+
+	## "min", "s", "%", "W", "rpm", "×".
+	var unit: String:
+		get:
+			return raw["unit"]
 
 
 ## One thing that can be done.
@@ -6463,6 +6760,21 @@ class ReleaseOffer:
 			return raw["is_advised"]
 
 
+## The fields of a repeat.
+class RepeatFields:
+	extends Read
+
+	## How often it is ridden.
+	var times: Number:
+		get:
+			return Number.new(raw["times"])
+
+	## What is wrong with it. A text, or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
+
+
 ## What the rider adds to a ride. Kept when its numbers are made again.
 class RideAnnotations:
 	extends Read
@@ -8032,6 +8344,101 @@ class RoutePreview:
 			return Track.new(value) if value is Dictionary else null
 
 
+## A line of the list.
+class Row:
+	extends Read
+
+	## Which.
+	var id: int:
+		get:
+			return int(raw["id"])
+
+	## What it is. A word of `RowKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## The repeat that holds it. An int, or null.
+	var parent_id: Variant:
+		get:
+			var value: Variant = raw["parent_id"]
+			return null if value == null else int(value)
+
+	## How many repeats hold it.
+	var depth: int:
+		get:
+			return int(raw["depth"])
+
+	## How many repeats end with it.
+	var closes: int:
+		get:
+			return int(raw["closes"])
+
+	## What to call it in a sentence: its cue, or "the 10 min step".
+	var name_text: String:
+		get:
+			return raw["name_text"]
+
+	## How long a step is, "3 ×" for a repeat.
+	var length_text: String:
+		get:
+			return raw["length_text"]
+
+	## The target of a step, "repeat · 45 min in all" for a repeat.
+	var target_text: String:
+		get:
+			return raw["target_text"]
+
+	## The cue of a step.
+	var cue: String:
+		get:
+			return raw["cue"]
+
+	## The cadence of a step. A text, or null.
+	var cadence_text: Variant:
+		get:
+			return raw["cadence_text"]
+
+	## The zone of a step's power; none for a free ride and a repeat. An int, or null.
+	var zone: Variant:
+		get:
+			var value: Variant = raw["zone"]
+			return null if value == null else int(value)
+
+	## A step without a target.
+	var is_free: bool:
+		get:
+			return raw["is_free"]
+
+	## It is the chosen one.
+	var is_chosen: bool:
+		get:
+			return raw["is_chosen"]
+
+	## Its length is wrong.
+	var is_length_wrong: bool:
+		get:
+			return raw["is_length_wrong"]
+
+	## Its target is wrong.
+	var is_target_wrong: bool:
+		get:
+			return raw["is_target_wrong"]
+
+	## Something of it is wrong.
+	var is_wrong: bool:
+		get:
+			return raw["is_wrong"]
+
+	## What its menu offers.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+
 ## One zone on the bar. Positions are fractions of the bar's width.
 class Segment:
 	extends Read
@@ -8225,6 +8632,74 @@ class SettingsState:
 			return all
 
 
+## The shape of the workout, drawn large.
+class Shape:
+	extends Read
+
+	## A block for each step as it is ridden.
+	var blocks: Array[ShapeBlock]:
+		get:
+			var all: Array[ShapeBlock] = []
+			for one: Dictionary in raw["blocks"]:
+				all.append(ShapeBlock.new(one))
+			return all
+
+	## The repeats.
+	var brackets: Array[Bracket]:
+		get:
+			var all: Array[Bracket] = []
+			for one: Dictionary in raw["brackets"]:
+				all.append(Bracket.new(one))
+			return all
+
+	## Marks of the time axis.
+	var ticks: Array[Tick]:
+		get:
+			var all: Array[Tick] = []
+			for one: Dictionary in raw["ticks"]:
+				all.append(Tick.new(one))
+			return all
+
+	## Where FTP stands, as a share of the plot's height.
+	var ftp_height: float:
+		get:
+			return raw["ftp_height"]
+
+	## Where a step of no length is.
+	var marks: Array[Mark]:
+		get:
+			var all: Array[Mark] = []
+			for one: Dictionary in raw["marks"]:
+				all.append(Mark.new(one))
+			return all
+
+
+## A step of the shape. Positions and heights are shares of the plot: its width is the time
+## axis.
+class ShapeBlock:
+	extends Read
+
+	## Which step it is.
+	var id: int:
+		get:
+			return int(raw["id"])
+
+	## How it is drawn.
+	var block: Block:
+		get:
+			return Block.new(raw["block"])
+
+	## It is the chosen step, or in the chosen repeat.
+	var is_chosen: bool:
+		get:
+			return raw["is_chosen"]
+
+	## Its step is ridden for the first time.
+	var is_first: bool:
+		get:
+			return raw["is_first"]
+
+
 ## The route that is chosen, with the world it goes through.
 class ShownRoute:
 	extends Read
@@ -8334,6 +8809,93 @@ class StatusItem:
 	var connection_text: Variant:
 		get:
 			return raw["connection_text"]
+
+
+## The fields of a step.
+class StepFields:
+	extends Read
+
+	## The whole minutes of its length.
+	var minutes: Number:
+		get:
+			return Number.new(raw["minutes"])
+
+	## The seconds beside them.
+	var seconds: Number:
+		get:
+			return Number.new(raw["seconds"])
+
+	## What is wrong with the length. A text, or null.
+	var length_problem_text: Variant:
+		get:
+			return raw["length_problem_text"]
+
+	## The kinds of target, one chosen.
+	var kinds: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["kinds"]:
+				all.append(Offer.new(one))
+			return all
+
+	## The kind chosen. A word of `TargetKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## The target's values: one, two, or none.
+	var values: Array[Number]:
+		get:
+			var all: Array[Number] = []
+			for one: Dictionary in raw["values"]:
+				all.append(Number.new(one))
+			return all
+
+	## The units, one chosen; none for a free ride.
+	var units: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["units"]:
+				all.append(Offer.new(one))
+			return all
+
+	## What it amounts to in the other unit, with the FTP. A text, or null.
+	var other_text: Variant:
+		get:
+			return raw["other_text"]
+
+	## What is wrong with the target. A text, or null.
+	var target_problem_text: Variant:
+		get:
+			return raw["target_problem_text"]
+
+	## The lower and upper cadence; empty if none is asked for.
+	var cadence: Array[Number]:
+		get:
+			var all: Array[Number] = []
+			for one: Dictionary in raw["cadence"]:
+				all.append(Number.new(one))
+			return all
+
+	## Gives it a cadence, or takes it away.
+	var cadence_offer: Offer:
+		get:
+			return Offer.new(raw["cadence_offer"])
+
+	## What is wrong with the cadence. A text, or null.
+	var cadence_problem_text: Variant:
+		get:
+			return raw["cadence_problem_text"]
+
+	## What the rider reads while riding it.
+	var cue: String:
+		get:
+			return raw["cue"]
+
+	## What is wrong with the cue. A text, or null.
+	var cue_problem_text: Variant:
+		get:
+			return raw["cue_problem_text"]
 
 
 ## A line of the list of steps: "3 × 12 min", "Sweet spot", "167–175 W".
@@ -8889,6 +9451,21 @@ class TestStretch:
 			return raw["text"]
 
 
+## A mark of the time axis.
+class Tick:
+	extends Read
+
+	## Where, as a share of the axis.
+	var place: float:
+		get:
+			return raw["place"]
+
+	## "20", at the ends "0 min".
+	var text: String:
+		get:
+			return raw["text"]
+
+
 ## Where on Earth a route is, to be drawn over a map. All in degrees.
 class Track:
 	extends Read
@@ -9302,6 +9879,17 @@ class WorkoutChange:
 		get:
 			var value: Variant = raw["after"]
 			return WorkoutPreview.new(value) if value is Dictionary else null
+
+
+## The draft that is open.
+class WorkoutEditorState:
+	extends Read
+
+	## It; none if none is. May be null.
+	var editor: EditorView:
+		get:
+			var value: Variant = raw["editor"]
+			return EditorView.new(value) if value is Dictionary else null
 
 
 ## A workout as it is shown.

@@ -27,12 +27,14 @@ use coach_app_core::settings::Zoom;
 use coach_app_core::sync::{DifferenceAction, Secret};
 use coach_app_core::system::CoachConnection;
 use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
+use coach_app_core::workout_editor::{DraftChange, Edge, EditorOpen, StepChange};
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{
     Bike, Change, Draft, Id, LogEntry, PlannedSession, ProfileEntry, ProfileValue, Ride, Source,
 };
 use coach_core::race::plan::Style;
 use coach_core::race::presets::{FieldLevel, Temper};
+use coach_core::workout::draft::Preset;
 use coach_core::workout::{Step, Target, Workout};
 use coach_sync::platform::PlatformError;
 use common::{Bench, TODAY};
@@ -138,6 +140,20 @@ fn commands() -> Vec<Command> {
             date: last,
         },
         C::DeleteWorkout { id: id("workout") },
+        C::OpenWorkoutEditor {
+            of: EditorOpen::Edit(id("workout")),
+        },
+        C::ChangeWorkoutDraft {
+            change: DraftChange::Step {
+                id: 1,
+                change: StepChange::Value {
+                    index: 0,
+                    value: 90.0,
+                },
+            },
+        },
+        C::SaveWorkoutDraft,
+        C::CloseWorkoutEditor,
         C::DeleteCourse { id: id("course") },
         C::PlanOverview { id: id("plan") },
         C::ExportPlan { id: id("plan") },
@@ -694,6 +710,22 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let mut plan_week = round_trip(&app.snapshot(Area::PlanWeek));
     shorten(&mut plan_week);
     ask(Command::ClosePlanWeek).await;
+    // A workout of the library in the editor, a step of a repeat pulled by its edge.
+    let of = EditorOpen::Edit(app.library().latest().workouts[0].id);
+    ask(Command::OpenWorkoutEditor { of }).await;
+    for change in [
+        DraftChange::Add(Preset::Intervals),
+        DraftChange::DragStart {
+            block: 1,
+            edge: Edge::Length,
+        },
+        DraftChange::Drag(0.5),
+    ] {
+        ask(Command::ChangeWorkoutDraft { change }).await;
+    }
+    let mut editor = round_trip(&app.snapshot(Area::WorkoutEditor));
+    shorten(&mut editor);
+    ask(Command::CloseWorkoutEditor).await;
     let mut chosen_route = round_trip(&app.snapshot(Area::ChosenRoute));
     shorten(&mut chosen_route);
     let trainer = app.devices().latest();
@@ -795,6 +827,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     states.insert("race_setup, in a world".to_owned(), race);
     states.insert("chosen_route, a world".to_owned(), chosen_route);
     states.insert("plan_week, open".to_owned(), plan_week);
+    states.insert("workout_editor, open".to_owned(), editor);
     states.insert("found_routes, some".to_owned(), found_routes);
     states.insert("launch, after a crash in a workout".to_owned(), crashed);
     let directory = other.launched().latest().unfinished[0].directory.clone();

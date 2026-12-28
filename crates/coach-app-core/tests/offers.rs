@@ -162,7 +162,10 @@ async fn a_workout_of_the_library_can_be_ridden_planned_and_deleted() {
     let bench = demo().await;
     let library = area(&bench, "library");
     let card = &list(&library, "workouts")[0];
-    assert_eq!(actions(card), ["ride", "schedule", "delete"]);
+    assert_eq!(
+        actions(card),
+        ["ride", "edit", "duplicate", "schedule", "delete"]
+    );
     assert_eq!(offer(card, "schedule")["command"], Value::Null);
     press(&bench, offer(card, "ride")).await;
     let ride = &area(&bench, "preparation")["ride"];
