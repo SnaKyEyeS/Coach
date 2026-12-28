@@ -264,6 +264,32 @@ impl Store {
         Ok(result)
     }
 
+    /// Carries `attempt` out as [`write`](Self::write) would and leaves no trace of it:
+    /// for showing what something would do.
+    ///
+    /// # Errors
+    /// What `attempt` returns.
+    pub fn rehearse<R>(
+        &self,
+        attempt: impl FnOnce(&mut Writer<'_>) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        let mut database = lock(&self.shared.database);
+        let now =
+            Timestamp::from_millisecond((self.shared.clock)().as_millisecond()).unwrap_or_default();
+        let transaction = database
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let today = now.to_zoned(self.shared.zone.clone()).date();
+        let mut writer = Writer::new(&transaction, now, today);
+        let result = attempt(&mut writer);
+        let set_aside = writer.take_set_aside();
+        // Dropped, not committed.
+        drop(transaction);
+        drop(database);
+        self.set_aside(set_aside);
+        result
+    }
+
     /// Has `listener` told of the areas each write changes: after it, on the
     /// thread that wrote, for as long as the store lives. It may use the store.
     pub fn on_change(&self, listener: impl Fn(&BTreeSet<Area>) + Send + Sync + 'static) {

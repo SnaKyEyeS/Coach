@@ -11,7 +11,7 @@ use coach_core::problem::Validate as _;
 use crate::entity::Entity;
 use crate::following::planned_for;
 use crate::writer::check_revision;
-use crate::{Error, Writer};
+use crate::{Error, Reader, Writer};
 
 impl Writer<'_> {
     /// Puts a proposal to the rider. It is rehearsed first, so that whoever makes
@@ -184,6 +184,9 @@ impl Writer<'_> {
         let decision = decision.filter(|decision| !decision.reversal.is_empty());
         let mut decision = decision
             .ok_or_else(|| cannot("it was carried out before the app kept what that takes"))?;
+        if let Some(why) = self.plan_undo_obstacle(&decision.reversal, decision.at)? {
+            return Err(cannot(why));
+        }
         let calendar = self.calendar_before(&decision.reversal)?;
         // What was changed several times is only compared with how it was left.
         let mut seen = BTreeSet::new();
@@ -225,7 +228,7 @@ impl Writer<'_> {
                 }
             }
         }
-        self.mend_calendar(&calendar, decision.at)?;
+        self.mend_calendar(&calendar)?;
         self.tell_earlier(record.id, &restored)?;
         decision.undone_at = Some(self.now());
         let proposal = Proposal {
@@ -266,13 +269,6 @@ impl Writer<'_> {
                         before.sessions.entry(id).or_insert(now);
                     }
                 }
-                Plan::TABLE => {
-                    if let Ok(id) = id.parse::<Id<Plan>>()
-                        && let Some(plan) = self.find(id)?
-                    {
-                        before.plans.insert(id, plan.data.standing);
-                    }
-                }
                 _ => {}
             }
         }
@@ -280,42 +276,8 @@ impl Writer<'_> {
     }
 
     /// The entries of the calendar are back as they were. What the plans have gained or
-    /// lost since `decided` is another matter: either the calendar is brought to it, or
-    /// taking back is refused.
-    fn mend_calendar(
-        &mut self,
-        before: &CalendarBefore,
-        decided: jiff::Timestamp,
-    ) -> Result<(), Error> {
-        for (id, standing) in &before.plans {
-            let Some(plan) = self.find(*id)? else {
-                continue;
-            };
-            let is_followed = |standing| matches!(standing, Standing::Followed { .. });
-            match (*standing, plan.data.standing) {
-                // A following that is taken back: nothing may be left of it.
-                (Standing::Followed { starts, .. }, now) if !is_followed(now) => {
-                    let is_left = self.sessions_of(*id)?.iter().any(|row| {
-                        row.data.slot.is_some()
-                            && row.created_at > decided
-                            && planned_for(&row.data) >= starts
-                    });
-                    if is_left {
-                        let why = "its plan has put more on the calendar since";
-                        return Err(Error::CannotUndo(why.to_owned()));
-                    }
-                }
-                // A stopping that is taken back: the entries are as they were then.
-                (was, Standing::Followed { .. }) if !is_followed(was) => {
-                    let sessions = self.plan_sessions_of(*id)?;
-                    if sessions.iter().any(|session| session.updated_at > decided) {
-                        let why = "its plan has been changed since";
-                        return Err(Error::CannotUndo(why.to_owned()));
-                    }
-                }
-                _ => {}
-            }
-        }
+    /// lost since is another matter: the calendar is brought to it.
+    fn mend_calendar(&mut self, before: &CalendarBefore) -> Result<(), Error> {
         for (id, was) in &before.sessions {
             // Where the reversal had entries of its own they say how it was.
             if !before.slots_of_rows.contains(id)
@@ -619,6 +581,68 @@ impl Writer<'_> {
     }
 }
 
+impl Reader<'_> {
+    /// What the calendar says against taking `reversal` back, which was carried out at
+    /// `decided`: a following or a stopping that it would take back has been built on
+    /// since. None if nothing does.
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn plan_undo_obstacle(
+        &self,
+        reversal: &[Reversal],
+        decided: jiff::Timestamp,
+    ) -> Result<Option<&'static str>, Error> {
+        let is_followed = |standing| matches!(standing, Standing::Followed { .. });
+        let mut seen = BTreeSet::new();
+        for step in reversal {
+            let Reversal::Thing {
+                kind,
+                id,
+                before: Some(former),
+                ..
+            } = step
+            else {
+                continue;
+            };
+            // Of what was changed several times, how it was at first counts.
+            if kind != Plan::TABLE || !seen.insert(id) {
+                continue;
+            }
+            let Ok(id) = id.parse::<Id<Plan>>() else {
+                continue;
+            };
+            let Some(now) = self.find(id)? else {
+                continue;
+            };
+            let then = former.data.get("standing");
+            let then = then.and_then(|then| serde_json::from_value(then.clone()).ok());
+            match (now.data.standing, then.unwrap_or(Standing::NotFollowed)) {
+                // A following that is taken back: nothing may be left of it.
+                (Standing::Followed { starts, .. }, then) if !is_followed(then) => {
+                    let is_left = self.sessions_of(id)?.iter().any(|row| {
+                        row.data.slot.is_some()
+                            && row.created_at > decided
+                            && planned_for(&row.data) >= starts
+                    });
+                    if is_left {
+                        return Ok(Some("its plan has put more on the calendar since"));
+                    }
+                }
+                // A stopping that is taken back: the entries are as they were then.
+                (now, Standing::Followed { .. }) if !is_followed(now) => {
+                    let sessions = self.plan_sessions_of(id)?;
+                    if sessions.iter().any(|session| session.updated_at > decided) {
+                        return Ok(Some("its plan has been changed since"));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(None)
+    }
+}
+
 /// What is as it was under another revision, by kind and identifier: the revision it had,
 /// and the one it has.
 type Restored = BTreeMap<(String, String), (u32, u32)>;
@@ -630,7 +654,6 @@ struct CalendarBefore {
     sessions: BTreeMap<Id<PlanSession>, Option<PlanSession>>,
     /// The slots of the entries of the calendar that are taken back.
     slots_of_rows: BTreeSet<Id<PlanSession>>,
-    plans: BTreeMap<Id<Plan>, Standing>,
 }
 
 /// One thing to restore.
