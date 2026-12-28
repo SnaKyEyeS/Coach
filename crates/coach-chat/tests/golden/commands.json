@@ -21,6 +21,9 @@
   },
   "send": {
     "send": {
+      "at": {
+        "page": "calendar"
+      },
       "text": "Can I move Thursday?"
     }
   },

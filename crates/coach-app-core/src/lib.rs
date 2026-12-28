@@ -137,6 +137,7 @@ pub mod maps;
 mod measure;
 pub mod notices;
 pub mod offer;
+pub mod open_page;
 pub mod open_plan;
 pub mod plan;
 pub mod plan_grid;
