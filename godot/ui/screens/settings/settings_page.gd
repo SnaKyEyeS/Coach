@@ -7,7 +7,7 @@ extends Screen
 ## [id, name, script], in the order of the names. The first is the one the top
 ## bar's entry opens.
 const PAGES := [
-	["settings", "Settings", "res://ui/screens/settings/settings_screen.gd"],
+	["settings", "General", "res://ui/screens/settings/settings_screen.gd"],
 	["rider", "Rider", "res://ui/screens/rider/rider_screen.gd"],
 	["devices", "Devices", "res://ui/screens/devices/devices_screen.gd"],
 ]
