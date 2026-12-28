@@ -604,9 +604,7 @@ fn preview(core: &Core, proposal: &Record<Proposal>, rider: Rider) -> Result<Pro
         .flatten();
     let mut summary = summary(&rehearsal, changes, &sessions, period, today);
     if rehearsal.refused.is_none() {
-        let going = core
-            .store
-            .read(|reader| Ok(going_by(reader, changes)))??;
+        let going = core.store.read(|reader| Ok(going_by(reader, changes)))??;
         summary.extend(leaves_intervals_text(core, going).map(str::to_owned));
     }
 

@@ -22,7 +22,7 @@ use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::plan::{
-    asked,     self, PlanProgress, Stands, WeekSum, date_in, hours_text, numbers, week_sums, weeks_text,
+    self, PlanProgress, Stands, WeekSum, asked, date_in, hours_text, numbers, week_sums, weeks_text,
 };
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};

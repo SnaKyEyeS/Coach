@@ -160,7 +160,9 @@ async fn a_plan_with_damaged_figures_is_refused_as_it_is_read() {
             let error = opened.unwrap_err().to_string();
             assert!(error.contains("plan"), "{damage}: {error}");
             assert!(app.plan().latest().plans.is_empty(), "{damage}");
-            app.preview_follow(plan, None, false, None).await.unwrap_err();
+            app.preview_follow(plan, None, false, None)
+                .await
+                .unwrap_err();
         } else {
             opened.unwrap();
         }

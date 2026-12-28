@@ -10,8 +10,8 @@ use coach_core::model::{
 use coach_core::problem::Validate as _;
 
 use crate::entity::Entity;
-use crate::writer::check_revision;
 use crate::error::WHOLE_PLAN;
+use crate::writer::check_revision;
 use crate::{Error, Reader, Writer};
 
 impl Writer<'_> {
@@ -64,9 +64,9 @@ impl Writer<'_> {
             .iter()
             .filter(|row| row.data.status != SessionStatus::Done);
         Ok(open.into_iter().any(|row| {
-            after.get(&row.id).is_none_or(|new| {
-                new.date != row.data.date && new.date < today
-            })
+            after
+                .get(&row.id)
+                .is_none_or(|new| new.date != row.data.date && new.date < today)
         }))
     }
 

@@ -1754,7 +1754,9 @@ async fn a_calendar_that_is_not_mirrored_is_taken_off_nowhere_else() {
     let preview = app.proposal_preview(made.id).await.unwrap().unwrap();
     said.push(format!("{:?} {:?}", card.warnings, preview.summary));
     assert!(
-        !said.iter().any(|text| text.contains("taken off intervals.icu")),
+        !said
+            .iter()
+            .any(|text| text.contains("taken off intervals.icu")),
         "{said:#?}"
     );
     app.close().await;

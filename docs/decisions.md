@@ -655,8 +655,19 @@ Append here: date, author, decision, why.
   - Migration 10 turns the plans of before into this: the calendar stays as it was, every entry and
     ride, and each session of a plan gets an identifier of its own. The plan file is version 2 (weeks
     and days); a file of version 1 is refused with that reason.
-  - What a proposal would do is found by carrying it out in the store and taking it back: there is no
-    second account of what following or stopping does.
+  - What a proposal would do, and what the rider's dialog of following says it would, is found by
+    carrying it out in the store and taking it back: there is no second account of what following
+    or stopping does.
+  - However free the coach is, he asks before an entry that was not ridden leaves the calendar or
+    is moved to a day gone by, whatever the change that does it is called: a proposal is carried
+    out and taken back in the store to find out.
+  - Which entry of the calendar is of the present following is said once, by the store: the one
+    first put on the day on which this following places its session.
+  - Whatever takes a plan's sessions off a calendar that is mirrored says that they leave
+    intervals.icu too.
+  - A rewriting, stopping or removal is made for the plan as it then was, with its sessions and
+    entries. After any change of those it is refused and has to be proposed anew.
+  - A stored plan or plan session with figures that do not hold is told as one that cannot be read.
   - A session of a followed plan that was ridden is refused any move, change or removal by the
     store itself, so no screen, proposal or undo can do it.
   - Replacing a plan's content (the coach's `propose_plan` with `replaces_plan_id`) keeps it the

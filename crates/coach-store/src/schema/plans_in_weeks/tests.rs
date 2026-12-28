@@ -9,12 +9,12 @@ use coach_core::model::{
     Change, EntityLink, Id, Plan, PlanDay, PlanSession, PlannedSession, Proposal, Record, Ride,
     SessionStatus, Standing,
 };
+use coach_core::problem::Validate as _;
 use jiff::Timestamp;
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use coach_core::problem::Validate as _;
 
 use crate::schema::{MIGRATIONS, migrate};
 use crate::{DataDir, Store};

@@ -101,7 +101,10 @@ impl Reader<'_> {
             .collect())
     }
 
-    fn sessions_by_id(&self, plan: Id<Plan>) -> Result<BTreeMap<Id<PlanSession>, PlanSession>, Error> {
+    fn sessions_by_id(
+        &self,
+        plan: Id<Plan>,
+    ) -> Result<BTreeMap<Id<PlanSession>, PlanSession>, Error> {
         let sessions = self.plan_sessions_of(plan)?;
         Ok(sessions.into_iter().map(|s| (s.id, s.data)).collect())
     }
