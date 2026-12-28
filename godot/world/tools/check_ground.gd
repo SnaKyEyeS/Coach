@@ -416,7 +416,7 @@ func _carries_a_leg(route: Route, q: Vector3, up: float) -> bool:
 ## [kind, metres, [segments]] of the two gantries of a lap, as core/gantry.gd builds them.
 func _gantry_places(route: Route) -> Array:
 	var list := []
-	for gantry: Array in [[Gantry.FINISH, 0.0], [Gantry.FLAMME_ROUGE, route.length - 1000.0]]:
+	for gantry: Array in Gantry.places(route):
 		var at := Gantry.placed(route, gantry[1])
 		var top := Gantry.top(gantry[0])
 		var segments := []

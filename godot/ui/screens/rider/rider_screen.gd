@@ -1,4 +1,4 @@
-extends Screen
+extends SettingsPage
 ## The rider's figures with their history, the zones and the proposals that wait
 ## for an answer. Reads `rider`, `proposals` and, for today's date, `calendar`.
 
@@ -10,17 +10,12 @@ func layout_key() -> String:
 	return "narrow" if size.x < Tokens.NARROW else "wide"
 
 
-func escape() -> void:
-	shell.go("home")
-
-
 func compose() -> Control:
 	var rider := core.object("rider")
 	if rider.is_empty():
-		return UI.margin(UI.label("Waiting for the profile…", "Muted"), 24, 24)
+		return page(UI.label("Waiting for the profile…", "Muted"))
 	var narrow := layout_key() == "narrow"
-	var title := UI.label("Rider", "H2")
-	var left := UI.vbox(20, [title, _body(rider), _power(rider), _heart(rider)])
+	var left := UI.vbox(20, [_body(rider), _power(rider), _heart(rider)])
 	var right := UI.vbox(16)
 	for proposal in core.object("proposals").get("pending", []):
 		if _about_profile(proposal):
@@ -39,7 +34,7 @@ func compose() -> Control:
 		left.add_child(_history(rider))
 		if right.get_child_count() > 0:
 			left.add_child(right)
-			left.move_child(right, title.get_index() + 1)
+			left.move_child(right, 0)
 		else:
 			right.free()
 		right = null
@@ -53,9 +48,7 @@ func compose() -> Control:
 	if not narrow:
 		right.custom_minimum_size.x = 340
 		right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var scroll := UI.scroll(UI.margin(columns, 24, 24))
-	scroll.set_meta("scroll_key", "page")
-	return scroll
+	return page(columns)
 
 
 ## The latest changes of the profile that can still be taken back, two at most.

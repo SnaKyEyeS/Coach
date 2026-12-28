@@ -25978,6 +25978,7 @@
                 "refused_text": null
               }
             ],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26001,6 +26002,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26024,6 +26026,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,
@@ -26117,6 +26120,7 @@
                 "refused_text": null
               }
             ],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26140,6 +26144,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26163,6 +26168,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,
@@ -26256,6 +26262,7 @@
                 "refused_text": null
               }
             ],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26279,6 +26286,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26302,6 +26310,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,
@@ -26395,6 +26404,7 @@
                 "refused_text": null
               }
             ],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26418,6 +26428,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -26441,6 +26452,7 @@
             "max": null,
             "min": null,
             "options": [],
+            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,

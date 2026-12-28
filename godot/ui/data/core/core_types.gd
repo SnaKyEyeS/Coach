@@ -8187,6 +8187,12 @@ class SettingItem:
 		get:
 			return raw["in_use_text"]
 
+	## What is wrong with the value as it stands, in words: a folder with no worlds in it. A text,
+	## or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
+
 	## Why it has no effect yet, in words; none if it has. A text, or null. Old: read
 	## `SettingItem.unavailable_text`.
 	var unavailable: Variant:

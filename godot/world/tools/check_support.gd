@@ -15,6 +15,7 @@ extends RefCounted
 ##     is a solid thing from wherever it is looked at, hollow or not (a road cut
 ##     into a mountainside).
 ## Not seen by this: a hollow no deeper than BED, or one that walls close off.
+## crossings() asks of a world's torrents that they cross where the route says.
 ## Run by tools/check_worlds.gd.
 
 const Built := preload("built.gd")
@@ -23,6 +24,7 @@ const STEP := 1.0
 const HALF := 1.62  ## m, the road ribbon's half width (core/terrain.gd)
 const DEEP := 1.0  ## m under an edge; a shelf's floor lies 0.3 under it
 const BED := 1.5  ## m under the middle
+const CROSSING := 0.2  ## m a torrent's line may miss the road at its "at"
 const SEEN: Array[float] = [0.5, 1.5]  ## m under the road
 const ASIDE := 20.0  ## m to a wall; a chapel's terrace is 15 wide
 const CELL := 4.0
@@ -69,6 +71,24 @@ func check(built: Built, id: String) -> int:
 			from = -1.0
 		s += STEP
 	print("%s: %d stretches of road not carried, over %.0f m" % [id, found, route.length])
+	return found
+
+
+## The number of torrents whose "at" in the route file, where the world lays its
+## bridge, is not where their line crosses the road.
+func crossings(route: Route, id: String) -> int:
+	var found := 0
+	for torrent: Dictionary in route.data.get("torrents", []):
+		var p := route.point(torrent.at)
+		var q := Vector2(p.x, p.z)
+		var off := INF
+		for i in torrent.line.size() - 1:
+			var a := Vector2(torrent.line[i][0], torrent.line[i][1])
+			var b := Vector2(torrent.line[i + 1][0], torrent.line[i + 1][1])
+			off = minf(off, q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b)))
+		if off > CROSSING:
+			found += 1
+			print("%s: the torrent said to cross at %.1f m is %.1f m from the road there" % [id, torrent.at, off])
 	return found
 
 

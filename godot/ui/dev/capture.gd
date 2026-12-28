@@ -53,6 +53,7 @@ var _shots := {
 	"settings": ["mockup", "ready", _settings.bind("connected")],
 	"settings-no-account": ["mockup", "ready", _settings.bind("not_connected")],
 	"settings-gearing": ["mockup", "ready", _gearing],
+	"settings-title-focus": ["mockup", "ready", _title_focus],
 	"home-connecting": ["mockup", "connecting", _nothing],
 	"home-lost": ["mockup", "lost", _nothing],
 	"home-empty": ["golden:empty", "ready", _nothing],
@@ -174,6 +175,15 @@ func _settings(stage: Stage, account: String) -> void:
 	sync.account_text = "Connected" if account == "connected" else "Not connected"
 	stage.fixture.set_area("sync", sync)
 	stage.shell.go("settings")
+
+
+## The keyboard on one of the names that switch between the pages.
+func _title_focus(stage: Stage) -> void:
+	_settings(stage, "connected")
+	await stage.frames(5)
+	for button: Button in stage.shell.screen.find_children("*", "Button", true, false):
+		if str(button.get_meta("focus_key", "")) == "title rider":
+			button.grab_focus()
 
 
 ## The pop-up of the bicycle's gears.
