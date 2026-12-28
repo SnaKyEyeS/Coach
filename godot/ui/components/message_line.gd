@@ -51,7 +51,9 @@ func _build(entry: Dictionary, actions: Array) -> void:
 	_words = UI.label("", "Small")
 	_words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_words.clip_text = true
-	_words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Beside its answers, or in the middle where it has none.
+	_words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if actions.is_empty() and entry.key == null \
+		else HORIZONTAL_ALIGNMENT_RIGHT
 	_words.mouse_filter = Control.MOUSE_FILTER_PASS
 	if entry.urgent:
 		_words.add_theme_color_override("font_color", Tokens.c("bad_text"))
