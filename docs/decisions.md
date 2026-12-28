@@ -584,3 +584,9 @@ Append here: date, author, decision, why.
     pass, whatever it assumes.
   - Left as they are: real gears, where nobody rides a light flywheel; the weight in the comparison
     of brake and power meter; and nothing is remembered from ride to ride, for a start teaches it.
+- 28.12, owner: the top bar's Rider, Devices and Settings are one entry, "Settings"; its page
+  switches between the three by its title, the names side by side, Settings first. More may
+  stand there later. Engineering, the same day: the three share one column, the window's
+  width, so the names keep their place (the devices' card, until then at most 1090 wide, is
+  as wide as the others, and its heading is above it); which was open is not remembered, the
+  entry always opens Settings.

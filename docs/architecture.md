@@ -76,7 +76,7 @@ Godot 4.7, GDScript. `godot/README.md` has its layout and rules.
 | `godot/core/core_client.gd` | The connection to the host |
 | `godot/ui/data/` | The `Core` autoload, the `Screen` base, formatting, the chat |
 | `godot/ui/shell.gd` | Navigation; `SCREENS` lists the screens |
-| `godot/ui/screens/` | `home` (calendar, coach panel), `start` (before a ride, races), `ride`, `recover`, `workouts`, `plan`, `ftp`, `rider`, `devices`, `settings` |
+| `godot/ui/screens/` | `home` (calendar, coach panel), `start` (before a ride, races), `ride`, `recover`, `workouts`, `plan`, `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
 | `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles) |
 | `godot/ui/dev/` | Fixtures, recordings, capture, the stand-in `claude` |
 | `godot/ui/tests/` | Headless tests; `tests/real/` against the real host |
