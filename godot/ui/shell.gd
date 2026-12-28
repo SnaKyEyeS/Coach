@@ -43,6 +43,12 @@ var popover: Popover
 var editor_dialog: EditorDialog
 ## Who had the keyboard before the editor.
 var _before_editor: KeptFocus.Held
+## Whether the rider has the coach's drawer open. It is not shown over a ride.
+var coach_open := false
+var coach_panel: CoachPanel
+## The ride that was asked about from its pop-up, until it is sent or another
+## page is shown; else empty.
+var _about := {}
 ## What the core said of the last move, while its undo line is up; else empty.
 var moved := {}
 var _moved_timer := Timer.new()
@@ -78,7 +84,8 @@ var notices := NoticeStrip.new()
 var _over := Control.new()
 ## The column the floating messages stand in.
 var _notices_column := PageColumn.new(notices, "wide")
-var _body := MarginContainer.new()
+var _side: CoachSide
+var _body: MarginContainer
 ## What is being got ready behind the screens.
 var _preparing := ""
 var _layers := Control.new()
@@ -97,24 +104,30 @@ var _short := false
 func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	core = with_core
 	chat = with_chat
+	chat.looking_at = _looking_at
+	coach_panel = CoachPanel.new(core, chat)
+	coach_panel.closed.connect(toggle_coach.bind(false))
+	chat.changed.connect(_show_coach_state)
+	_side = CoachSide.new(coach_panel)
+	_body = _side.page
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_back)
-	var column := UI.vbox(0, [_top, _body, status])
+	var column := UI.vbox(0, [_top, _side, status])
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_side.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(column)
 	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.add_child(_notices_column)
 	add_child(_over)
-	_body.item_rect_changed.connect(_place_notices)
+	_side.item_rect_changed.connect(_place_notices)
 	notices.minimum_size_changed.connect(_place_notices)
 	resized.connect(_place_notices)
 	_layers.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layers.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_layers)
-	for part: Control in [_body, status]:
+	for part: Control in [_side, status]:
 		part.item_rect_changed.connect(_fit_editor, CONNECT_DEFERRED)
 
 
@@ -166,6 +179,7 @@ func go(to: String, args := {}) -> void:
 	if screen and screen_name == "ride" and to != "ride":
 		screen.leaving()
 	going.emit(to)
+	_about = {}
 	screen_name = to
 	_args = args
 	if to != "ride":
@@ -247,6 +261,54 @@ func _fit_editor() -> void:
 	editor_dialog.fit(said if notices.visible else 0.0, size.y - status.position.y if status.visible else 0.0)
 
 
+## Opens the coach's drawer over the page that is shown, with `draft` as what is
+## to be sent if it is not empty. `about` is what is asked about where the page
+## does not say it: {"page", "id"}, as for a ride in its pop-up.
+func ask_coach(draft := "", about := {}) -> void:
+	if not draft.is_empty():
+		chat.draft = draft
+	_about = about
+	toggle_coach(true)
+
+
+func toggle_coach(open: bool) -> void:
+	coach_open = open
+	_show_coach()
+	if open and not _is_full():
+		coach_panel.opened()
+
+
+func _show_coach() -> void:
+	var shown := coach_open and not _is_full()
+	chat.is_shown = shown
+	_side.show_pane(shown)
+	_show_coach_state()
+
+
+func _show_coach_state() -> void:
+	if _top_bar:
+		_top_bar.show_coach(coach_open, chat.is_busy, chat.has_unread())
+
+
+## How long the drawer slides; 0 at once.
+func set_slide(seconds: float) -> void:
+	_side.slide_s = seconds
+
+
+## The page the rider has open, for the core to say what it shows.
+func _looking_at() -> Dictionary:
+	if not _about.is_empty():
+		# Said once: with what follows he is where he is.
+		var about := _about
+		_about = {}
+		return about
+	var here := {"page": screen_name}
+	var stage: Variant = core.content("ride")
+	if screen_name == "ride" and stage is Dictionary and stage.has("over") and stage.over.get("ride") != null:
+		here.id = str(stage.over.ride)
+	return here
+
+
 ## Asks for `choice` to be ridden and shows the screen before the ride.
 func prepare_ride(choice: Variant) -> void:
 	prepare({"choose": {"ride": choice}})
@@ -303,7 +365,7 @@ func _has_ride_menu() -> bool:
 ## Whether a letter typed now is for a text and not a shortcut.
 func _is_typing() -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
-	return focus is LineEdit or focus is TextEdit
+	return focus is LineEdit or focus is TextEdit or focus != null and focus.has_meta("takes_text")
 
 
 ## The world of the ride, behind everything but the plain background. It stays
@@ -349,8 +411,10 @@ func refresh_chrome() -> void:
 				_bar_width())
 		_top_bar.chosen.connect(func(to: String) -> void: go(to))
 		_top_bar.ride_wanted.connect(open_ride_menu)
+		_top_bar.coach_wanted.connect(func() -> void: toggle_coach(not coach_open))
 		_top.add_child(_top_bar)
 	_show_status()
+	_show_coach()
 	_refresh_notices()
 
 
@@ -604,7 +668,7 @@ func _refresh_notices() -> void:
 
 ## Under the top bar, as wide as the window, as tall as its words ask.
 func _place_notices() -> void:
-	_notices_column.position = Vector2(0, _body.position.y)
+	_notices_column.position = Vector2(0, _side.position.y)
 	_notices_column.size = Vector2(_over.size.x, 0)
 	_fit_editor.call_deferred()
 
@@ -771,6 +835,7 @@ func _apply_theme() -> void:
 	# The dialog is made anew with the screen; the draft is the core's.
 	var editing := editor_dialog != null
 	_drop_editor()
+	coach_panel.restyle()
 	go(screen_name, _args)
 	if editing:
 		show_editor()
@@ -819,6 +884,8 @@ func _input(event: InputEvent) -> void:
 			close_popover()
 		elif editor_dialog:
 			editor_dialog.editor.escape()
+		elif coach_open and not _is_full() and _is_in_drawer():
+			toggle_coach(false)
 		elif screen:
 			screen.escape()
 	# The ride says itself what its keys do under its questions.
@@ -835,6 +902,10 @@ func _input(event: InputEvent) -> void:
 				close_popover()
 			else:
 				open_ride_menu(true)
+	elif key.keycode == KEY_C and not key.alt_pressed and not key.meta_pressed \
+			and popover == null and editor_dialog == null and _top_bar != null and not _is_typing():
+		if not key.echo:
+			toggle_coach(not coach_open)
 	elif key.keycode == KEY_TAB and get_viewport().gui_get_focus_owner() == null:
 		var above: Control = closing_box if closing_box else (popover if popover else editor_dialog)
 		var first := _first_focusable(above if above else self)
@@ -843,6 +914,11 @@ func _input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+func _is_in_drawer() -> bool:
+	var focus := get_viewport().gui_get_focus_owner()
+	return focus != null and coach_panel.is_ancestor_of(focus)
 
 
 func _first_focusable(under: Node) -> Control:

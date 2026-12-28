@@ -1,18 +1,16 @@
 extends Screen
 ## The page the app opens on: today's session or the ways into a ride, the week,
 ## the goals, the last ride and the coach's word. The core says which of them
-## leads (`layout`); the coach panel opens at the right.
+## leads (`layout`); the coach's pane is the shell's.
 
 const Parts := preload("res://ui/screens/home/home_parts.gd")
 const TodayCard := preload("res://ui/screens/home/today_card.gd")
 const QuickTile := preload("res://ui/screens/home/quick_tile.gd")
 const WeekStripView := preload("res://ui/screens/home/week_strip.gd")
 const CoachRow := preload("res://ui/screens/home/coach_row.gd")
-const CoachPanel := preload("res://ui/screens/home/coach_panel.gd")
 const PlannedPopup := preload("res://ui/components/planned_popup.gd")
 const RidePopup := preload("res://ui/components/ride_popup.gd")
 
-const COACH_WIDTH := 380
 const SIDE_WIDTH := 360
 const LAST_WIDTH := 290
 ## What the field of the coach is filled with from "Ask the coach for a plan".
@@ -20,41 +18,21 @@ const PLAN_PROMPT := "Plan a new goal"
 ## Below this height of the page the pictures give their room.
 const SHORT := 600.0
 
-var coach_open := false
-
-
 func watched() -> Array[String]:
 	return ["home", "proposals", "system"]
 
 
 func layout_key() -> String:
-	var room := _room()
+	# By the window: a layout wider than it would keep the page that wide, and so
+	# keep itself.
+	var room := minf(column_width(), shell.size.x)
 	var width := "wide" if room >= Tokens.NARROW else ("middle" if room >= Tokens.ONE_COLUMN else "narrow")
-	var panel := " over" if size.x < Tokens.NARROW else ""
-	return width + panel + (" short" if size.y < SHORT else "")
-
-
-## The width the page itself has: beside the coach panel it is less.
-func _room() -> float:
-	return column_width() - (COACH_WIDTH + 24.0 if coach_open and size.x >= Tokens.NARROW else 0.0)
+	return width + (" short" if size.y < SHORT else "")
 
 
 func _ready() -> void:
-	coach_open = args.get("coach", false)
 	super()
-	shell.chat.word_changed.connect(_on_word)
-
-
-func _on_changed(area: String) -> void:
-	# The open panel follows the proposals itself.
-	if area != "proposals" or not coach_open:
-		super(area)
-
-
-## The row quotes the coach; it is not there beside an open panel.
-func _on_word() -> void:
-	if not coach_open:
-		queue_refresh()
+	shell.chat.word_changed.connect(queue_refresh)
 
 
 func page_width() -> String:
@@ -69,19 +47,10 @@ func compose() -> Control:
 	var home := CoreTypes.home(core)
 	if home == null or home.layout == null:
 		return UI.margin(UI.label("Loading…", "Muted"), 24, 24)
-	var panel: CoachPanel = null
-	if coach_open:
-		panel = CoachPanel.new(core, shell.chat)
-		panel.closed.connect(toggle_coach.bind(false))
-		if size.x < Tokens.NARROW:
-			return UI.margin(panel, 24, 20)
 	# Where there is room, the page's pictures take it.
 	var page := UI.scroll(UI.expand_down(UI.margin(_page(home), 24, 12, 24, 10)))
 	page.set_meta("scroll_key", "home")
-	if panel == null:
-		return page
-	panel.custom_minimum_size.x = COACH_WIDTH
-	return UI.hbox(0, [UI.expand(page), UI.margin(panel, 0, 12, 24, 10)])
+	return page
 
 
 func _page(home: CoreTypes.HomeState) -> Control:
@@ -103,9 +72,7 @@ func _page(home: CoreTypes.HomeState) -> Control:
 			page.add_child(_tiles(home, true))
 			page.add_child(_lines(home))
 			page.add_child(_week(home, true))
-	# The open panel is the coach: it is not said twice.
-	if not coach_open:
-		page.add_child(_coach(home))
+	page.add_child(_coach(home))
 	return page
 
 
@@ -257,7 +224,7 @@ func _week(home: CoreTypes.HomeState, with_last: bool) -> Control:
 
 func _coach(home: CoreTypes.HomeState) -> Control:
 	var row := CoachRow.new(home.coach, shell.chat, not _is_wide())
-	row.opened.connect(toggle_coach.bind(true))
+	row.opened.connect(shell.ask_coach)
 	row.wanted.connect(carry)
 	return row
 
@@ -330,15 +297,4 @@ func open_ride(id: String) -> void:
 
 
 func ask_for_plan() -> void:
-	shell.chat.draft = PLAN_PROMPT
-	toggle_coach(true)
-
-
-func toggle_coach(open: bool) -> void:
-	coach_open = open
-	refresh()
-
-
-func escape() -> void:
-	if coach_open:
-		toggle_coach(false)
+	shell.ask_coach(PLAN_PROMPT)

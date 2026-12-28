@@ -17,8 +17,10 @@ static func open(shell: Shell, core: CoreProxy, id: String) -> void:
 		body.upload_answered.connect(func(ride: String, send: bool) -> void:
 			core.act("answer_upload", {"id": ride, "send": send}))
 		body.coach_wanted.connect(func(title: String) -> void:
-			shell.chat.draft = "About my ride “%s”: " % title
-			shell.go("home", {"coach": true}))
+			# The pop-up lies over the pane, so it goes; the coach is told of the ride.
+			var about := {"page": "ride", "id": str(core.object("review").open.id)}
+			shell.close_popover()
+			shell.ask_coach("About my ride “%s”: " % title, about))
 	var follow := func(area: String) -> void:
 		if area == "review":
 			SessionPopover.renew(layer, core.object("review"))

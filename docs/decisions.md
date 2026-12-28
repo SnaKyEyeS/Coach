@@ -844,8 +844,7 @@ Append here: date, author, decision, why.
   - Fill: the ride and the workout editor. Regular: Workouts. Narrow: the unfinished ride.
     Broad: the home page in every state (the owner: it is the home, its layout may be wider).
     Wide: every other page, the plan's grid too.
-  - The column is centred in the room its parent leaves, so that a pane beside the pages
-    moves it with no change to a page.
+  - The column is centred in the window. The coach's drawer lies over it and moves nothing.
   - The two bars keep their full width; their contents stand in the wide column, or in the
     page's where that is wider (the home page), and are never narrower than the page.
   - The home page and the page before a ride grow no taller than 1000, so that their
@@ -857,3 +856,22 @@ Append here: date, author, decision, why.
     The device bar stays in sight, and a notice above the page stays clear of the box.
   - Cancel, Save, the cross, Escape and a click beside it: the ways that drop changes ask
     first. It names no page width, and the ride alone fills the window now.
+
+- 2026-12-28, owner: the coach is asked from anywhere in the app and answers in a pane that
+  slides in from the right over the page, which stays as it is. It can be closed while the
+  coach is working. The Calendar has its own way to it. The coach is told where it was asked
+  from, briefly.
+  Engineering, the same day:
+  - One drawer, the shell's, so that conversation, draft and scroll are the same everywhere;
+    the Home page has none of its own. "Coach" in the top bar, and C. Not during a ride,
+    as before. It closes by its cross, that button, or Escape from inside it.
+  - 380 design pixels wide (it follows the zoom) over the page at every window size; no
+    layout knows of it. A line and a short, faint shadow at its edge.
+  - The "Coach" button is outlined, held down while the drawer is open, and holds its word
+    only. At its top right corner, on the outline: three dots that move as a wave while an
+    answer is made, else one dot for what is unread. The button never changes size. The app
+    has no setting for reduced motion, so none is asked.
+  - "Unread" is what has not been on the screen, so the interface keeps it, not the core.
+  - The page and the id of a ride travel with the message; the interface words nothing. One
+    line, at most 150 characters, not kept with the conversation. A ride asked about from
+    its pop-up is named with that one message, as the pop-up closes.

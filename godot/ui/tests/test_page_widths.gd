@@ -4,8 +4,6 @@ extends TestCase
 
 const WIDE := Vector2i(2560, 1440)
 const USUAL := Vector2i(1280, 720)
-## What a side pane at the shell's level would take.
-const PANE := 380.0
 
 
 ## The pages that take the window.
@@ -88,28 +86,22 @@ func test_in_a_usual_window_each_page_fills_it() -> void:
 			equal((column.get_child(0) as Control).size.x, column.size.x, id + " fills")
 
 
-func test_the_column_is_centred_in_what_a_side_pane_leaves() -> void:
-	for id: String in _pages():
-		var stage := await open(WIDE)
-		await _go(stage, id)
-		# The shell's column: the bars and the page between them.
-		var all := stage.shell.screen.get_parent().get_parent() as Control
-		all.offset_right = -PANE
-		await stage.frames(10)
-		var column := _column(stage)
-		if not column:
-			check(false, id + " has a column")
-			continue
-		_is_placed(column, id + " beside a pane")
-		var content := column.get_child(0) as Control
-		var middle := content.get_global_rect().get_center().x
-		# A scroll bar takes a few pixels of the room.
-		check(absf(middle - (WIDE.x - PANE) / 2.0) <= 8.0, "%s: in the middle of what is left: %s" % [id, middle])
-		# Less room than its width: the page fills it.
-		all.offset_right = -(WIDE.x - 700.0)
-		await stage.frames(10)
-		column = _column(stage)
-		check((column.get_child(0) as Control).size.x >= column.size.x - 1.0, id + " fills what is left")
+## The coach's drawer lies over the page: the column stays where it was, in the
+## middle of the window.
+func test_the_drawer_moves_no_column() -> void:
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+		for id: String in _pages():
+			var stage := await open(window)
+			await _go(stage, id)
+			var content := _column(stage).get_child(0) as Control
+			var closed := content.get_global_rect()
+			stage.shell.toggle_coach(true)
+			await stage.frames(8)
+			content = _column(stage).get_child(0) as Control
+			equal(content.get_global_rect(), closed, "%s at %s" % [id, window])
+			# A scroll bar takes a few pixels of the room.
+			check(absf(content.get_global_rect().get_center().x - window.x / 2.0) <= 8.0,
+				"%s at %s: in the middle of the window" % [id, window])
 
 
 func test_the_bars_stand_in_a_column_no_narrower_than_the_page() -> void:
@@ -148,3 +140,33 @@ func test_the_pictures_keep_their_shape_in_a_high_window() -> void:
 		var content := _column(stage).get_child(0) as Control
 		check(content.size.y <= maxf(Tokens.PAGE_TALL, content.get_combined_minimum_size().y) + 0.5,
 			"%s is no taller: %s" % [id, content.size.y])
+
+
+## "Coach" and "Ride" stand at the right end of the bar's column, at any width.
+func test_the_bar_s_buttons_end_the_column() -> void:
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(2560, 1440)]:
+		for id: String in ["home", "workouts", "plans"]:
+			var stage := await open(window)
+			await _go(stage, id)
+			var bar := stage.shell.find_children("*", "PanelContainer", true, false).filter(
+				func(node: Node) -> bool: return node is TopBar)[0] as TopBar
+			var column := bar.find_children("PageColumn", "Container", true, false)[0] as PageColumn
+			var content := column.get_child(0) as Control
+			var ride := bar.ride_button.get_global_rect()
+			var coach := bar.coach_button.get_global_rect()
+			check(absf(ride.end.x - (content.get_global_rect().end.x - 24.0)) <= 1.0,
+				"%s at %s: Ride ends the column: %s %s" % [id, window, ride, content.get_global_rect()])
+			check(coach.end.x <= ride.position.x and coach.position.x > content.get_global_rect().position.x,
+				"%s at %s: Coach before it" % [id, window])
+
+
+## Zoomed in, the home page's wide layout does not keep the page wider than the
+## window.
+func test_the_home_page_narrows_when_zoomed_into() -> void:
+	var stage := await open(Vector2i(1280, 900))
+	stage.shell.go("home")
+	await stage.frames(4)
+	stage.fixture.set_setting("interface.zoom", 150)
+	await stage.frames(10)
+	check(stage.shell.screen.size.x <= stage.shell.size.x + 0.5,
+		"%s in %s" % [stage.shell.screen.size.x, stage.shell.size.x])

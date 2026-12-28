@@ -317,9 +317,8 @@ func _follow_button(plan: Dictionary) -> Button:
 func _ask_button(plan_name: String, is_followed: bool) -> Button:
 	var ask := UI.button("Ask the coach to change this plan", "Primary" if is_followed else "",
 		func() -> void:
-			if shell.chat.draft.is_empty():
-				shell.chat.draft = "About my plan “%s”: " % plan_name
-			shell.go("home", {"coach": true}), Tokens.TARGET_LARGE)
+			shell.ask_coach("About my plan “%s”: " % plan_name if shell.chat.draft.is_empty() else ""),
+		Tokens.TARGET_LARGE)
 	ask.name = "Ask"
 	ask.set_meta("focus_key", "ask the coach")
 	return ask

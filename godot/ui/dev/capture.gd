@@ -65,6 +65,15 @@ var _shots := {
 	"home-coach-preview": ["mockup", "ready", _coach.bind("preview")],
 	"home-coach-gone": ["mockup", "ready", _coach.bind("gone")],
 	"home-coach-signing-in": ["mockup", "ready", _coach.bind("signing-in")],
+	"drawer-calendar": ["mockup", "ready", _drawer.bind(_page.bind("calendar"))],
+	"drawer-plans": ["mockup", "ready", _drawer.bind(_plans.bind("", ""))],
+	"drawer-plan": ["mockup", "ready", _drawer.bind(_plan.bind("Ronde van Vlaanderen 160 km", ""))],
+	"drawer-plan-grid": ["mockup", "ready", _drawer.bind(_plan_grid.bind("Base, 8 weeks", ""))],
+	"drawer-workouts": ["mockup", "ready", _drawer.bind(_workouts)],
+	"drawer-home": ["mockup", "ready", _drawer.bind(_home.bind("plan"))],
+	"drawer-button-working": ["mockup", "ready", _drawer_closed.bind("quiet")],
+	"drawer-button-unread": ["mockup", "ready", _drawer_closed.bind("answer")],
+	"drawer-button-states": ["mockup", "ready", _button_states],
 	"devices-none": ["mockup", "ready", _devices.bind("none")],
 	"devices-found": ["mockup", "ready", _devices.bind("found")],
 	"devices-off": ["mockup", "ready", _devices.bind("off")],
@@ -854,6 +863,65 @@ func _editor_leave(stage: Stage) -> void:
 
 func _editor_pages() -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
+
+
+## The coach's drawer over a page, with a question and its answer.
+func _drawer(stage: Stage, page: Callable) -> void:
+	await page.call(stage)
+	await stage.frames(6)
+	var coach := stage.fixture.chat()
+	coach.delay = 0.0
+	stage.shell.ask_coach()
+	await stage.frames(4)
+	stage.shell.chat.ask("How was my last session, and how am I doing so far?")
+	await stage.frames(4)
+
+
+## The calendar with the drawer closed again: while an answer is made ("quiet"
+## never comes), or with one unread.
+func _drawer_closed(stage: Stage, script: String) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(4)
+	var coach := stage.fixture.chat()
+	coach.delay = 0.0
+	coach.script_name = script
+	stage.shell.ask_coach()
+	await stage.frames(4)
+	stage.shell.toggle_coach(false)
+	stage.shell.chat.ask("How was my last session?")
+	await stage.frames(4)
+
+
+## The coach's button in each of its states, three of them moments of its wave,
+## one under the other and enlarged three times: saved as
+## `button-states-<light or dark>-<zoom>.png`.
+func _button_states(stage: Stage) -> void:
+	await _drawer_closed(stage, "quiet")
+	var bar := stage.shell.get(&"_top_bar") as TopBar
+	var pictures: Array[Image] = []
+	# Closed, open, working at three phases, waiting.
+	var states := [[false, false, false, 0.0], [true, false, false, 0.0], [false, true, false, 0.2],
+		[false, true, false, 0.35], [false, true, false, 0.5], [false, false, true, 0.0]]
+	for state: Array in states:
+		TopBar.held_phase = state[3]
+		bar.show_coach(state[0], state[1], state[2])
+		bar.coach_button.get_node("Mark").queue_redraw()
+		await stage.frames(3)
+		RenderingServer.force_draw(false)
+		# With what stands over its outline.
+		var at := bar.coach_button.get_global_rect().grow_individual(4, 7, 5, 3)
+		var cut := stage.get_texture().get_image().get_region(
+			Rect2i((at.position * stage.zoom).round(), (at.size * stage.zoom).round()))
+		cut.resize(cut.get_width() * 3, cut.get_height() * 3, Image.INTERPOLATE_LANCZOS)
+		pictures.append(cut)
+	var tall := pictures[0].get_height()
+	var whole := Image.create_empty(pictures[0].get_width(), (tall + 6) * pictures.size(), false,
+		pictures[0].get_format())
+	whole.fill(Tokens.c("line"))
+	for i in pictures.size():
+		whole.blit_rect(pictures[i], Rect2i(Vector2i.ZERO, pictures[i].get_size()), Vector2i(0, i * (tall + 6)))
+	whole.save_png("%s/button-states-%s-%d.png" % [_out, "dark" if Tokens.dark else "light",
+		roundi(stage.zoom * 100)])
 
 
 ## The menu of "Ride" over the coach's panel.

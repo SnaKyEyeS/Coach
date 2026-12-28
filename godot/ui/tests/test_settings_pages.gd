@@ -77,12 +77,12 @@ func test_the_titles_are_reached_and_pressed_by_the_keyboard() -> void:
 	var stage := await open()
 	await _go(stage, "settings")
 	var order: Array = []
-	for i in 9:
+	for i in 10:
 		stage.key(KEY_TAB)
 		await stage.frames(1)
 		var focus := stage.gui_get_focus_owner()
 		order.append(str(focus.get_meta("focus_key", "")))
-	equal(order, ["home", "Calendar", "Plans", "Workouts", "Settings", "ride menu",
+	equal(order, ["home", "Calendar", "Plans", "Workouts", "Settings", "coach", "ride menu",
 		"title settings", "title rider", "title devices"], "the bar, then the names")
 	for id: String in ["devices", "rider", "settings"]:
 		_title(stage, id).grab_focus()

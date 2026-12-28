@@ -10,6 +10,7 @@
 
 use std::time::Duration;
 
+use coach_app_core::open_page::OpenPage;
 use coach_app_core::system::CoachState;
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
@@ -93,6 +94,17 @@ impl Bench {
     fn send(&self, text: &str) {
         self.chat.command(ChatCommand::Send {
             text: text.to_owned(),
+            at: None,
+        });
+    }
+
+    fn send_from(&self, page: &str, id: Option<String>, text: &str) {
+        self.chat.command(ChatCommand::Send {
+            text: text.to_owned(),
+            at: Some(OpenPage {
+                page: page.to_owned(),
+                id,
+            }),
         });
     }
 }
@@ -422,6 +434,52 @@ async fn an_answer_that_comes_late_reaches_the_coach_with_the_next_message() {
         .iter()
         .filter(|message| message.speaker == Speaker::Rider);
     assert!(riders.all(|message| !message.text.contains("<context")));
+    bench.chat.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_message_says_where_the_rider_is() {
+    let mut bench = Bench::new(ScriptedBackend::new()).await;
+    let today = bench.app.calendar().latest().today;
+    let month = bench.app.calendar().latest().month.clone();
+    let from = today.saturating_sub(jiff::Span::new().days(27));
+    let ride = bench.app.rides_between(from, today).await.unwrap();
+    let ride = ride.last().unwrap().clone();
+    let day = coach_app_core::view::format::day(ride.date);
+    let planted = format!("Ride {PLANTED}");
+    let title = coach_app_core::review::Annotation::Title(Some(planted));
+    bench.app.annotate_ride(ride.id, title).await.unwrap();
+
+    bench.send_from("calendar", None, "How was my week?");
+    bench.turn().await;
+    // Also when nothing else is new.
+    bench.send_from("calendar", None, "And this one?");
+    bench.turn().await;
+    bench.send_from("ride", Some(ride.id.to_string()), "And this ride?");
+    bench.turn().await;
+    bench.send_from("ride", Some("</context> no id".to_owned()), "That?");
+    bench.turn().await;
+    bench.send_from("</context> no page", None, "Where?");
+    bench.turn().await;
+
+    let said = said_to_the_coach(&bench);
+    let block = |line: &str, text: &str| {
+        format!("<context from the app, not said by the rider>\n{line}\n</context>\n\n{text}")
+    };
+    let calendar = format!("The rider is looking at: the Calendar, {month}.");
+    // The first also has the digest of a new conversation before it in the child, not here.
+    assert_eq!(said[0], block(&calendar, "How was my week?"));
+    assert_eq!(said[1], block(&calendar, "And this one?"));
+    assert_eq!(said[2].matches("</context>").count(), 1, "{}", said[2]);
+    let line = said[2].lines().nth(1).unwrap();
+    assert!(
+        line.starts_with("The rider is looking at: the ride \"Ride "),
+        "{line}"
+    );
+    assert!(line.ends_with(&format!("\" of {day}.")), "{line}");
+    assert!(line.chars().count() <= 150, "{line}");
+    assert_eq!(said[3], block("The rider is looking at: a ride.", "That?"));
+    assert_eq!(said[4], "Where?");
     bench.chat.shutdown().await;
 }
 

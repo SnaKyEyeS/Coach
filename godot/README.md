@@ -59,13 +59,14 @@ that has a type is typed (an untyped `var x := ...` is a parse error).
   names how wide it gets with `page_width()`, one of `Tokens.PAGE` (`narrow` 720, one
   card; `regular` 900, a list; `wide` 1280, pages of columns; `broad` 1684, the home
   page) or `"fill"` (the ride). `Screen` puts the column in, inside the
-  page's scroll, and it centres in the room its parent gives it. No screen sets a widest
+  page's scroll, and it centres in the window: the coach's drawer lies over it and
+  moves nothing. No screen sets a widest
   width of its own. `page_height()` keeps a page of pictures from growing tall
   (`Tokens.PAGE_TALL`). The contents of the two bars, and what is said above and below a
   page, stand in the `wide` column, or in the page's own where that is wider (the home
   page, which is `broad`).
 - Widths: below 1100 design px (`Tokens.NARROW`) the home page's parts go under
-  each other and the coach takes the page; below 960 (`ONE_COLUMN`) its quick
+  each other; below 960 (`ONE_COLUMN`) its quick
   starts stack; the calendar keeps 760 and scrolls sideways; below 560 high the
   device bar goes.
   Zoom is kept in 80–175 %.

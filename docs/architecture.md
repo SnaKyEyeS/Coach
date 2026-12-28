@@ -77,7 +77,7 @@ Godot 4.7, GDScript. `godot/README.md` has its layout and rules.
 | `godot/core/core_client.gd` | The connection to the host |
 | `godot/ui/data/` | The `Core` autoload, the `Screen` base, formatting, the chat |
 | `godot/ui/shell.gd` | Navigation; `SCREENS` lists the screens |
-| `godot/ui/screens/` | `home` (the page the app opens on, and the coach panel), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `workout_editor` (a dialog, not a page), `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
+| `godot/ui/screens/` | `home` (the page the app opens on), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `workout_editor` (a dialog, not a page), `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
 | `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles); `page_column.gd`, the column every page stands in |
 | `godot/ui/dev/` | Fixtures, recordings, capture, the stand-in `claude` |
 | `godot/ui/tests/` | Headless tests; `tests/real/` against the real host |
@@ -128,6 +128,15 @@ marked.
 - `coach-chat`: one long-lived `claude -p` subprocess with only the app's tools, on the
   login that Claude Code has. The app stores no account. Conversations and the coaching
   log are in the store.
+- The coach's drawer (`ui/components/coach_panel.gd`, placed by `coach_side.gd`) is the
+  shell's: one of it, over the right edge of whichever page is shown, between the two bars,
+  opened by "Coach" in the top bar, C, or a page's "Ask" button, and not shown during a ride.
+  It never changes the page's layout and is not modal. Closing it stops nothing; the button
+  says whether an answer is being made or something waits unread (`coach_chat.gd`).
+- Each message says which page it was sent from (`ChatCommand::Send`'s `at`: a page name,
+  and the id of a ride). The core says what that page shows (`coach-app-core/src/open_page.rs`)
+  and the chat tells the child one line of it, with every message: "The rider is looking
+  at: the Calendar, December 2026." Nothing of the data is copied there; the tools read it.
 - In the host they are one service (`coach-host/src/coach.rs`). A service speaks to
   clients by **events**; one that dies is started again.
 

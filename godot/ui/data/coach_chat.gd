@@ -28,6 +28,21 @@ var is_checking := false
 var retrying := ""
 ## What the rider has typed and not sent; kept when the panel closes.
 var draft := ""
+## Says which page the rider has open, as {"page", "id"?}: it goes with each
+## message, for the coach to be told.
+var looking_at := Callable()
+## Whether the conversation is on the screen: what comes then is read.
+var is_shown := false:
+	set(value):
+		# Also as it goes: what came while it was up has been seen.
+		if value or is_shown:
+			_has_unread = false
+			for id: String in _waiting():
+				_seen_waiting[id] = true
+		is_shown = value
+var _has_unread := false
+## The changes of the coach's that waited when the conversation was last shown.
+var _seen_waiting := {}
 ## What a waiting proposal would do, by its id, as the chat tells it.
 var previews := {}
 ## The previews the rider has unfolded.
@@ -60,6 +75,19 @@ func _init(core: CoreProxy) -> void:
 	core.changed.connect(_on_area)
 	core.connection_changed.connect(_on_connection)
 	_on_connection(core.status())
+
+
+## Whether an answer, or a change that waits, has come and has not been shown.
+func has_unread() -> bool:
+	if is_shown:
+		return false
+	return _has_unread or _waiting().any(func(id: String) -> bool: return not _seen_waiting.has(id))
+
+
+func _waiting() -> Array:
+	return Array(_core.object("proposals").get("pending", [])).filter(
+		func(p: Dictionary) -> bool: return str(p.get("source", "")) == "coach").map(
+		func(p: Dictionary) -> String: return str(p.id))
 
 
 ## Whether there is a chat to talk to.
@@ -133,7 +161,10 @@ func ask(text: String) -> void:
 	_holed = false
 	draft = ""
 	changed.emit()
-	_tell({"send": {"text": text}})
+	var message := {"text": text}
+	if looking_at.is_valid():
+		message.at = looking_at.call()
+	_tell({"send": message})
 
 
 ## Stops the answer under way.
@@ -275,6 +306,8 @@ func _on_event(service: String, event: Variant) -> void:
 		"turn_ended":
 			if _is_ours(body):
 				_ended(str(body.outcome))
+				if str(body.outcome) != "cancelled" and not is_shown:
+					_has_unread = true
 		"preview":
 			previews[str(body.proposal)] = body
 		"applied":
@@ -408,6 +441,8 @@ func _ended(outcome: String) -> void:
 
 ## A change the coach made in the freedom the rider gave him.
 func _announced(id: String) -> void:
+	if not is_shown:
+		_has_unread = true
 	if is_busy:
 		_live().blocks.append({"proposal": id})
 	else:

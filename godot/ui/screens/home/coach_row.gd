@@ -2,8 +2,8 @@ extends PanelContainer
 ## The coach in one row: his last word cut to a line, how to take back what he
 ## changed, what waits for an answer, and the field that opens the talk.
 
-## The panel is to be opened.
-signal opened
+## The coach's pane is to be opened, with what was typed here if anything.
+signal opened(draft: String)
 ## An offer beside his word was pressed.
 signal wanted(offer: CoreTypes.Offer)
 
@@ -47,12 +47,20 @@ func _init(coach: CoreTypes.CoachSlot, chat: CoachChat, stacked: bool) -> void:
 		button.set_meta("focus_key", "coach " + offer.action)
 		row.add_child(Parts.middle(button))
 	if coach.proposals_text != null:
-		var waiting := UI.button(coach.proposals_text + " ›", "", func() -> void: opened.emit(),
+		var waiting := UI.button(coach.proposals_text + " ›", "", func() -> void: opened.emit(""),
 			Tokens.BAR_BUTTON)
 		waiting.add_theme_color_override("font_color", Tokens.c("accent"))
 		waiting.set_meta("focus_key", "proposed changes")
 		row.add_child(Parts.middle(waiting))
-	var ask := UI.button("Ask your coach…", "Field", func() -> void: opened.emit())
+	var ask := UI.button("Ask your coach…", "Field", func() -> void: opened.emit(""))
+	# It looks like a field, and what is typed at it goes on in the pane.
+	ask.set_meta("takes_text", true)
+	ask.set_meta("focus_key", "ask your coach")
+	ask.gui_input.connect(func(event: InputEvent) -> void:
+		var key := event as InputEventKey
+		if key and key.pressed and key.unicode > 32 and not key.is_command_or_control_pressed():
+			ask.accept_event()
+			opened.emit((chat.draft if chat else "") + char(key.unicode)))
 	ask.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	ask.mouse_default_cursor_shape = Control.CURSOR_IBEAM
 	ask.custom_minimum_size.x = 240

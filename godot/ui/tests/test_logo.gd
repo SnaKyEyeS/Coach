@@ -21,7 +21,7 @@ func test_the_mark_is_the_button_home() -> void:
 	(_mark(stage).get_parent().get_parent() as Button).pressed.emit()
 	await stage.frames()
 	equal(stage.shell.screen_name, "home", "it goes home")
-	check(stage.find_text("Coach", stage.shell.get(&"_top")) == null, "the word is gone")
+	equal(button.text if is_instance_valid(button) else "", "", "the mark has no word")
 
 
 ## What lights the button, in each of its states, has the mark's own outline.

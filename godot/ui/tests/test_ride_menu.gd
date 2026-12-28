@@ -15,7 +15,7 @@ func _with_the_coach() -> Stage:
 	stage.fixture.chat().delay = 0.0
 	stage.press("Ask your coach…")
 	await stage.frames(5)
-	equal(stage.shell.screen.get(&"coach_open"), true, "the panel is open")
+	equal(stage.shell.coach_open, true, "the panel is open")
 	return stage
 
 
@@ -102,8 +102,7 @@ func test_r_opens_and_closes_it() -> void:
 
 func test_an_r_that_is_typed_opens_nothing() -> void:
 	var stage := await _with_the_coach()
-	var inputs := stage.shell.screen.find_children("*", "TextEdit", true, false) \
-		+ stage.shell.screen.find_children("*", "LineEdit", true, false)
+	var inputs := stage.shell.coach_panel.find_children("*", "LineEdit", true, false)
 	check(not inputs.is_empty(), "the coach's input")
 	if inputs.is_empty():
 		return

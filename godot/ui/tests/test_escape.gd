@@ -190,7 +190,7 @@ func test_a_note_is_kept() -> void:
 ## typed is there when it is opened again.
 func test_the_message_to_the_coach_is_not_lost() -> void:
 	var stage := await open()
-	stage.shell.go("home", {"coach": true})
+	stage.shell.ask_coach()
 	await stage.frames(10)
 	await _type(stage, _field(stage, "coach message"), "About Friday")
 	var count := stage.fixture.sent.size()
@@ -198,7 +198,7 @@ func test_the_message_to_the_coach_is_not_lost() -> void:
 	check(_field(stage, "coach message") == null, "the panel is closed")
 	equal(stage.shell.chat.draft, "About Friday", "the draft")
 	equal(stage.fixture.sent.slice(count), [], "nothing sent")
-	stage.shell.screen.call("toggle_coach", true)
+	stage.shell.toggle_coach(true)
 	await stage.frames(8)
 	equal(_field(stage, "coach message").text, "About Friday", "there again")
 

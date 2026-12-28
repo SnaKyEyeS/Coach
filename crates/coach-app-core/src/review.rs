@@ -1242,6 +1242,14 @@ impl App {
         self.submit(move |core| read(core, id, points))
     }
 
+    /// What a ride is called, and its day.
+    pub(crate) fn ride_name(&self, id: Id<Ride>) -> Reply<(String, Date)> {
+        self.submit(move |core| {
+            let ride = core.store.read(|reader| reader.get(id))?.data;
+            Ok((ride.title().to_owned(), ride.facts.date))
+        })
+    }
+
     /// The rides from one day to another, both included, oldest first.
     pub fn rides_between(&self, first: Date, last: Date) -> Reply<Vec<RideLine>> {
         self.submit(move |core| {
