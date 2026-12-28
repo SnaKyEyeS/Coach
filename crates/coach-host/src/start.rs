@@ -83,8 +83,14 @@ pub enum StartHostError {
 pub async fn find(runtime: &RuntimeDir, data: &Path) -> Option<HostAddress> {
     let address = runtime.address(data).ok()??;
     // A host that was killed leaves its file.
-    UnixStream::connect(&address.socket).await.ok()?;
-    Some(address)
+    let stream = UnixStream::connect(&address.socket).await.ok()?;
+    // And the next host listens at the same place. It takes the old file away before it
+    // listens, but the file may have been read here before that: the address is of the host
+    // that listens only if the process at the other end is the one the file names. Where the
+    // system does not tell who is there, the file is believed.
+    let listening = stream.peer_cred().ok()?.pid();
+    let is_named = listening.is_none_or(|pid| u32::try_from(pid) == Ok(address.pid));
+    is_named.then_some(address)
 }
 
 /// Whether a ride is being recorded in a data directory. Asked of the recording and not
@@ -211,4 +217,36 @@ fn open_log(log: &Path) -> io::Result<(File, File)> {
     }
     let file = File::create(log)?;
     Ok((file.try_clone()?, file))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::place::Endpoint;
+
+    /// A host that was killed leaves its file, and the next host listens at the same place:
+    /// whoever read the file just before would take the old address, with its secret, for
+    /// the new host's, and be refused.
+    #[tokio::test]
+    async fn an_address_is_of_the_host_that_listens_only_if_the_file_names_it() {
+        let root = tempfile::tempdir().unwrap();
+        let runtime = RuntimeDir::at(root.path().join("coach"));
+        let data = root.path().join("data");
+        let endpoint = Endpoint::open(&runtime, &data).unwrap();
+        assert_eq!(
+            find(&runtime, &data).await.as_ref(),
+            Some(&endpoint.address)
+        );
+
+        // The file of a host that is no more, while this process listens there.
+        let left = HostAddress {
+            pid: endpoint.address.pid + 1,
+            ..endpoint.address.clone()
+        };
+        let file = runtime.address_file(&data);
+        fs::write(&file, serde_json::to_vec(&left).unwrap()).unwrap();
+        assert_eq!(runtime.address(&data).unwrap(), Some(left));
+        assert_eq!(find(&runtime, &data).await, None);
+    }
 }
