@@ -51,13 +51,16 @@ pub struct TrainerFigures {
     pub least_force: f64,
 }
 
+/// The default of [`TrainerFigures::lightest_flywheel`], in kg.
+pub(crate) const LIGHTEST_FLYWHEEL: f64 = 5.0;
+
 impl Default for TrainerFigures {
     fn default() -> Self {
         Self {
             mass: 80.0,
             flywheel: 62.0,
             shown_flywheel: None,
-            lightest_flywheel: 5.0,
+            lightest_flywheel: LIGHTEST_FLYWHEEL,
             heaviest_flywheel: 150.0,
             least_force: 8.0,
         }

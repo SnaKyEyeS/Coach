@@ -236,12 +236,13 @@ async fn no_journal_keeps_a_ride_from_starting() {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("journal.jsonl"), bytes).unwrap();
     }
-    // A bound that no wheel has is less than any other: it stands for all of the five, and is no memory.
+    // A bound that no wheel has is none: what the good ride has shown is remembered. (At the time of the review it was less
+    // than any other, stood for all of the five, and was no memory.)
     let all = seen();
+    assert_eq!(all, known);
     assert_eq!(
-        coach_core::flywheel::remembered(all.iter().copied()),
-        Some(-3.0),
-        "{all:?}"
+        coach_core::flywheel::remembered(all),
+        known.first().copied()
     );
     ride().await;
 }

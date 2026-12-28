@@ -50,7 +50,7 @@
 //! [`REMEMBERED_RIDES`] rides that showed anything have shown: a wrong one is forgotten after as many rides. That
 //! is why a ride also tells of a wheel that is *not* light.
 
-use crate::trainer::TrainerFigures;
+use crate::trainer::{LIGHTEST_FLYWHEEL, TrainerFigures};
 use crate::units::{Instant, MetresPerSecond, Watts};
 
 /// A trainer may tell its speed so late, in milliseconds.
@@ -77,11 +77,18 @@ const LOOSE: f64 = 2.0;
 /// and keep a wrong one longer: it costs time for so many rides.
 pub const REMEMBERED_RIDES: usize = 5;
 
+/// Whether a ride can have shown that a flywheel weighs so many kg at most. No ride tells of less than half of the lightest
+/// that one is thought to be: a line in a journal that does is damaged.
+#[must_use]
+pub fn can_be_shown(most: f64) -> bool {
+    most.is_finite() && most >= LIGHTEST_FLYWHEEL / LOOSE
+}
+
 /// The most that a flywheel can weigh, in kg, by what each of the last rides on it has shown, the latest first. Rides
-/// that have shown nothing are not in it: they say nothing.
+/// that have shown nothing are not in it: they say nothing, and neither does what no wheel can weigh.
 #[must_use]
 pub fn remembered(shown: impl IntoIterator<Item = f64>) -> Option<f64> {
-    let shown = shown.into_iter().filter(|most| most.is_finite());
+    let shown = shown.into_iter().filter(|most| can_be_shown(*most));
     shown.take(REMEMBERED_RIDES).min_by(f64::total_cmp)
 }
 
@@ -471,7 +478,18 @@ mod tests {
         assert_eq!(remembered([12.0, 9.0, 30.0]), Some(9.0));
         assert_eq!(remembered([80.0, 75.0, 90.0, 77.0, 9.0]), Some(9.0));
         assert_eq!(remembered([88.0, 80.0, 75.0, 90.0, 77.0, 9.0]), Some(75.0));
-        assert_eq!(remembered([f64::NAN, 12.0]), Some(12.0));
+    }
+
+    /// What no wheel can weigh is no bound but a damaged line: it is not the least, nor one of the five.
+    #[test]
+    fn what_no_wheel_can_weigh_is_not_remembered() {
+        for damaged in [0.0, -3.0, 2.4, f64::NAN, f64::NEG_INFINITY, f64::INFINITY] {
+            let shown = [12.0, damaged, 80.0, 75.0, 90.0, 11.0, 9.0];
+            assert_eq!(remembered(shown), Some(11.0), "{damaged}");
+            assert_eq!(remembered([damaged]), None, "{damaged}");
+        }
+        // The least that a ride can show is one.
+        assert_eq!(remembered([80.0, 2.5]), Some(2.5));
     }
 
     /// What was learned stays when nothing new is.

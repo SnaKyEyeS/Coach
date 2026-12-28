@@ -3,6 +3,8 @@
 //! The journals are the only place that has it. So it is there as soon as a ride has shown it, also if the ride was
 //! never finished; a ride that is deleted takes what it has shown with it; and nothing can disagree with the ride.
 
+use coach_core::flywheel::can_be_shown;
+
 use crate::journal::{Body, Entry, Header};
 use crate::store::{RideDir, RideStore};
 
@@ -11,7 +13,8 @@ const LOOKED_AT: usize = 30;
 
 /// The most that the flywheel of the trainer with this identifier can weigh, in kg, by what each of the last rides on it
 /// has shown with this power meter, the latest first. Rides on another trainer or with another meter, and those that have
-/// shown nothing, are left out; so is a journal that cannot be read, for what it has shown is not needed.
+/// shown nothing, are left out; so is a journal that cannot be read, for what it has shown is not needed, and a line with
+/// what no wheel can weigh.
 pub fn shown(store: &RideStore, trainer: &str, meter: &str) -> impl Iterator<Item = f64> {
     let rides = store.rides().unwrap_or_default().into_iter().rev();
     rides
@@ -33,7 +36,7 @@ fn shown_in(ride: &RideDir, trainer: &str, meter: &str) -> Option<f64> {
     for line in lines.filter(of_these) {
         match serde_json::from_str::<Entry>(line).map(|entry| entry.body) {
             Ok(Body::Device(device)) => devices.push(device),
-            Ok(Body::Flywheel(shown)) => {
+            Ok(Body::Flywheel(shown)) if can_be_shown(shown.at_most_kg) => {
                 let is = |source: u32, id: &str| {
                     let known = devices.iter().rev().find(|device| device.source == source);
                     known.is_some_and(|device| device.id == id)
@@ -141,6 +144,20 @@ mod tests {
         let other = ride(&store, 2, &[says(1, 2, 5.0)]);
         std::fs::write(other.journal_path(), [0xff, 0xfe, b'\n']).unwrap();
         assert_eq!(seen(&store, "a", "m"), [9.0]);
+    }
+
+    /// A line with what no wheel can weigh does not stand for the good ones of its ride.
+    #[test]
+    fn a_line_that_cannot_be_true_is_left_out() {
+        let root = tempfile::tempdir().unwrap();
+        let store = RideStore::new(root.path());
+        ride(
+            &store,
+            1,
+            &[says(1, 2, 14.0), says(1, 2, 0.0), says(1, 2, 9.5)],
+        );
+        ride(&store, 2, &[says(1, 2, -3.0)]);
+        assert_eq!(seen(&store, "a", "m"), [9.5]);
     }
 
     #[test]
