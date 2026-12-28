@@ -9,18 +9,19 @@
 //!
 //! - An entry *belongs to the present following* if it was first put on a day from the
 //!   Monday of the following on. What was ridden before is history and is left alone.
-//! - An entry that is done is never changed or taken off.
+//! - An entry that is done is never changed or taken off. A session of a followed plan
+//!   whose entry is done has been *ridden*: it is not moved, changed or taken out.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use coach_core::model::{
-    Follow, Id, LibraryWorkout, Plan, PlanSession, PlannedSession, Record, SessionStatus, Source,
-    Standing, date_of, place,
+    Follow, Id, LibraryWorkout, Plan, PlanFile, PlanSession, PlannedSession, Record, SessionStatus,
+    Source, Standing, date_of, place,
 };
-use coach_core::problem::Problems;
+use coach_core::problem::{Problems, Validate as _};
 use jiff::civil::Date;
 
-use crate::{Error, Writer};
+use crate::{Error, Reader, Writer};
 
 /// The day an entry of the calendar was first put on.
 pub(crate) fn planned_for(session: &PlannedSession) -> Date {
@@ -43,6 +44,30 @@ fn copy_of(name: &str) -> String {
     const SUFFIX: &str = " (copy)";
     let kept: String = name.chars().take(200 - SUFFIX.len()).collect();
     format!("{kept}{SUFFIX}")
+}
+
+impl Reader<'_> {
+    /// Whether a session of a plan was ridden in the following it is in: the plan is
+    /// followed, and the session's entry of this following is done. False if there is no
+    /// such session.
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn is_ridden(&self, id: Id<PlanSession>) -> Result<bool, Error> {
+        let Some(session) = self.find(id)? else {
+            return Ok(false);
+        };
+        let Some(plan) = self.find(session.data.plan)? else {
+            return Ok(false);
+        };
+        let Standing::Followed { starts, .. } = plan.data.standing else {
+            return Ok(false);
+        };
+        let rows = self.rows_of_slot(id)?;
+        Ok(rows
+            .iter()
+            .any(|row| planned_for(&row.data) >= starts && is_done(row)))
+    }
 }
 
 impl Writer<'_> {
@@ -183,7 +208,8 @@ impl Writer<'_> {
     /// calendar stays removed unless the week or day changes.
     ///
     /// # Errors
-    /// [`Error::NotFound`], [`Error::Stale`], [`Error::Invalid`], or another [`Error`].
+    /// [`Error::NotFound`], [`Error::Stale`], [`Error::Invalid`], [`Error::Ridden`] if
+    /// it was ridden and is to be another, or another [`Error`].
     pub fn change_plan_session(
         &mut self,
         id: Id<PlanSession>,
@@ -193,6 +219,9 @@ impl Writer<'_> {
         let old = self.get(id)?;
         if session.plan != old.data.plan {
             return Err(refused("plan session", "plan", "cannot be another"));
+        }
+        if session != old.data && self.is_ridden(id)? {
+            return Err(Error::Ridden);
         }
         let record = self.replace(id, session, seen)?;
         if record.data != old.data {
@@ -204,8 +233,11 @@ impl Writer<'_> {
     /// Takes a session out of a plan, and off the calendar what of it is not done.
     ///
     /// # Errors
-    /// [`Error::NotFound`], or another [`Error`].
+    /// [`Error::NotFound`], [`Error::Ridden`], or another [`Error`].
     pub fn remove_plan_session(&mut self, id: Id<PlanSession>) -> Result<(), Error> {
+        if self.is_ridden(id)? {
+            return Err(Error::Ridden);
+        }
         self.remove(id)
     }
 
@@ -296,6 +328,74 @@ impl Writer<'_> {
             self.remove(workout.id)?;
         }
         Ok(())
+    }
+
+    /// Puts the content of a plan file in the place of a plan's: its name, goal, length,
+    /// phases, notes, workouts and sessions. It stays the same plan, followed or not.
+    ///
+    /// The sessions that were ridden stay as they are, with their entries. A session of
+    /// the file on the week and day of one is taken to be it and left out: the one of the
+    /// same name if there is one, else the first. All other sessions give way to those of
+    /// the file, which a followed plan puts on the calendar from today on, by its own
+    /// start and first week.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`]; [`Error::Invalid`], also if the file is too short for what was
+    /// ridden or for the week the plan is followed from; or another [`Error`].
+    pub fn rewrite_plan(
+        &mut self,
+        source: Source,
+        id: Id<Plan>,
+        file: &PlanFile,
+    ) -> Result<Record<Plan>, Error> {
+        file.validate().map_err(|problems| Error::Invalid {
+            what: "plan",
+            problems,
+        })?;
+        let standing = self.get(id)?.data.standing;
+        if let Standing::Followed { from_week, .. } = standing
+            && from_week > file.weeks
+        {
+            let why = format!("the plan is followed from week {from_week}: it needs that week");
+            return Err(refused("plan", "weeks", why));
+        }
+        let mut ridden = Vec::new();
+        for old in self.plan_sessions_of(id)? {
+            if self.is_ridden(old.id)? {
+                ridden.push(old.data);
+            } else {
+                self.remove(old.id)?;
+            }
+        }
+        for workout in self.workouts_of(id)? {
+            self.remove(workout.id)?;
+        }
+        // After the sessions that give way, so that they do not hold its length up.
+        let new = Plan {
+            standing,
+            ..file.plan()
+        };
+        let plan = self.replace(id, new, None)?;
+        let mut sessions = self.add_plan_workouts(source, id, file)?;
+        // Those of the same name first, so that another does not take their place.
+        ridden.retain(|ridden| {
+            let same = sessions.iter().position(|new| {
+                (new.week, new.day, &new.title) == (ridden.week, ridden.day, &ridden.title)
+            });
+            same.map(|at| sessions.remove(at)).is_none()
+        });
+        for ridden in ridden {
+            let there = sessions
+                .iter()
+                .position(|new| (new.week, new.day) == (ridden.week, ridden.day));
+            if let Some(at) = there {
+                sessions.remove(at);
+            }
+        }
+        for session in sessions {
+            self.add_plan_session(source, session)?;
+        }
+        Ok(plan)
     }
 
     /// Makes a copy of a plan with its workouts and sessions. It is not followed. `name`

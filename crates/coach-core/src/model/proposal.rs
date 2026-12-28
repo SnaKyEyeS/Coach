@@ -96,6 +96,20 @@ pub enum Change {
         /// The new content.
         plan: Plan,
     },
+    /// Put the content of a plan file in the place of a plan's: it stays the same plan,
+    /// followed or not. What was ridden stays; the rest gives way to what the file says.
+    RewritePlan {
+        /// Which.
+        id: Id<Plan>,
+        /// The revision that was seen (see [`Change`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u32>,
+        /// The new content.
+        plan: PlanFile,
+        /// How to follow it, if it is not followed and is to be.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        follow: Option<Follow>,
+    },
     /// Remove a plan with its workouts and the sessions that were not ridden.
     RemovePlan {
         /// Which.
@@ -174,6 +188,7 @@ impl Change {
                 Some((EntityLink::Workout(*id), revision))
             }
             Self::ReplacePlan { id, revision, .. }
+            | Self::RewritePlan { id, revision, .. }
             | Self::RemovePlan { id, revision }
             | Self::FollowPlan { id, revision, .. }
             | Self::StopPlan { id, revision }
@@ -217,23 +232,10 @@ impl Validate for Change {
                 report.field("create_workout", |report| workout.check(report));
             }
             Self::CreatePlan { plan, follow } => report.field("create_plan", |report| {
-                report.field("plan", |report| plan.check(report));
-                if let Some(follow) = follow {
-                    report.field("follow", |report| {
-                        follow.check(report);
-                        report.ensure(
-                            follow.from_week.is_none_or(|week| week <= plan.weeks),
-                            "from_week",
-                            format!("is after the plan's {} weeks", plan.weeks),
-                        );
-                        let goal = plan.goal.as_ref().and_then(|goal| goal.date);
-                        report.ensure(
-                            !follow.ends_on_goal || goal.is_some(),
-                            "ends_on_goal",
-                            "the plan has no goal with a date",
-                        );
-                    });
-                }
+                check_file(report, plan, follow.as_ref());
+            }),
+            Self::RewritePlan { plan, follow, .. } => report.field("rewrite_plan", |report| {
+                check_file(report, plan, follow.as_ref());
             }),
             Self::ReplaceSession { session, .. } => report.field("replace_session", |report| {
                 report.field("session", |report| session.check(report));
@@ -268,6 +270,28 @@ impl Validate for Change {
             | Self::RemovePlanSession { .. } => {}
         }
     }
+}
+
+/// Checks a plan that comes whole, with how it is to be followed.
+fn check_file(report: &mut Report, plan: &PlanFile, follow: Option<&Follow>) {
+    report.field("plan", |report| plan.check(report));
+    let Some(follow) = follow else {
+        return;
+    };
+    report.field("follow", |report| {
+        follow.check(report);
+        report.ensure(
+            follow.from_week.is_none_or(|week| week <= plan.weeks),
+            "from_week",
+            format!("is after the plan's {} weeks", plan.weeks),
+        );
+        let goal = plan.goal.as_ref().and_then(|goal| goal.date);
+        report.ensure(
+            !follow.ends_on_goal || goal.is_some(),
+            "ends_on_goal",
+            "the plan has no goal with a date",
+        );
+    });
 }
 
 /// What is suggested, before it is put to the rider.

@@ -19,7 +19,6 @@ use crate::app::{App, Core, Rider};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
-use crate::open_plan::refuse_moving_ridden;
 use crate::reply::{Reply, Watch};
 use crate::rider::{ZoneRange, power_zone_ranges};
 use crate::sync;
@@ -216,6 +215,7 @@ impl ProposalTopic {
             | Change::RemoveWorkout { .. } => Self::Library,
             Change::CreatePlan { .. }
             | Change::ReplacePlan { .. }
+            | Change::RewritePlan { .. }
             | Change::RemovePlan { .. }
             | Change::FollowPlan { .. }
             | Change::StopPlan { .. }
@@ -587,7 +587,9 @@ fn warnings(changes: &[Change], today: Date) -> Vec<String> {
                 past(&session.title, session.date)
             }
             Change::MoveSession { to, .. } => past("A session", *to),
-            Change::CreatePlan { follow, .. } => from_before(follow.and_then(|f| f.starts)),
+            Change::CreatePlan { follow, .. } | Change::RewritePlan { follow, .. } => {
+                from_before(follow.and_then(|f| f.starts))
+            }
             Change::FollowPlan { follow, .. } => from_before(follow.starts),
             _ => None,
         })
@@ -672,6 +674,8 @@ fn is_free(
         | Change::RemovePlanSession { .. }
         | Change::FollowPlan { .. }
         | Change::StopPlan { .. }
+        // Its sessions and workouts give way.
+        | Change::RewritePlan { .. }
         | Change::CreatePlan {
             follow: Some(_), ..
         } => false,
@@ -724,7 +728,9 @@ fn subject(change: &Change) -> Subject<'_> {
         Change::ReplaceWorkout { id, .. } | Change::RemoveWorkout { id, .. } => {
             Subject::Workout(*id)
         }
-        Change::ReplacePlan { id, .. } | Change::RemovePlan { id, .. } => Subject::Plan(*id),
+        Change::ReplacePlan { id, .. }
+        | Change::RewritePlan { id, .. }
+        | Change::RemovePlan { id, .. } => Subject::Plan(*id),
         Change::CreateSession(session) => Subject::NewSession(session.date, &session.title),
         Change::CreateWorkout(workout) => Subject::NewWorkout(&workout.workout.name),
         Change::CreatePlan { plan, .. } => Subject::NewPlan(&plan.name),
@@ -798,7 +804,8 @@ fn capitalised(text: &str) -> String {
 fn hangs_together(fallen: &[&Change], rest: &[&Change]) -> bool {
     use Change::{
         AddPlanSession, CreatePlan, CreateSession, CreateWorkout, DuplicatePlan, FollowPlan,
-        RemovePlan, RemovePlanSession, RemoveSession, RemoveWorkout, ReplacePlan, StopPlan,
+        RemovePlan, RemovePlanSession, RemoveSession, RemoveWorkout, ReplacePlan, RewritePlan,
+        StopPlan,
     };
     let any = |changes: &[&Change], is_it: fn(&Change) -> bool| changes.iter().any(|c| is_it(c));
     let is_of_a_plan = |change: &Change| {
@@ -806,6 +813,7 @@ fn hangs_together(fallen: &[&Change], rest: &[&Change]) -> bool {
             change,
             CreatePlan { .. }
                 | ReplacePlan { .. }
+                | RewritePlan { .. }
                 | RemovePlan { .. }
                 | FollowPlan { .. }
                 | StopPlan { .. }
@@ -871,17 +879,6 @@ pub(crate) fn put(
     Ok(made)
 }
 
-/// Refuses a change of a plan's session that would move one that was ridden: as on the
-/// page, it stays where it is.
-fn moves_nothing_ridden(reader: &Reader<'_>, draft: &Draft) -> Result<()> {
-    for change in &draft.changes {
-        if let Change::ChangePlanSession { id, session, .. } = change {
-            refuse_moving_ridden(reader, *id, session.week, session.day)?;
-        }
-    }
-    Ok(())
-}
-
 /// Whether nobody may even suggest it: what leaves the computer.
 fn is_for_the_rider_alone(change: &Change) -> bool {
     matches!(change, Change::SetSetting(setting) if sync::is_of_account(&setting.key))
@@ -899,9 +896,6 @@ impl App {
         self.submit(move |core| {
             core.store.write(|writer| {
                 let draft = writer.get(id)?.data.draft;
-                if let Err(refused) = moves_nothing_ridden(writer, &draft) {
-                    return Ok(Err(refused));
-                }
                 let twin = made_before(writer, &draft);
                 Ok(match twin {
                     Ok(None) => writer.accept(id, "").map(|_| Ok(()))?,
@@ -950,8 +944,6 @@ impl App {
                         .to_owned(),
                 ));
             }
-            core.store
-                .read(|reader| Ok(moves_nothing_ridden(reader, &draft)))??;
             let twin = core
                 .store
                 .read(|reader| Ok(made_before(reader, &draft)))??;

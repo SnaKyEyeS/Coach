@@ -125,6 +125,7 @@ fn _every_variant_is_in_the_samples(
         | Change::RemoveWorkout { .. }
         | Change::CreatePlan { .. }
         | Change::ReplacePlan { .. }
+        | Change::RewritePlan { .. }
         | Change::RemovePlan { .. }
         | Change::FollowPlan { .. }
         | Change::StopPlan { .. }
@@ -463,6 +464,16 @@ fn changes() -> Vec<Change> {
         Change::RemovePlan {
             id: id("plan"),
             revision,
+        },
+        Change::RewritePlan {
+            id: id("plan"),
+            revision,
+            plan: plan_file(),
+            follow: Some(Follow {
+                starts: None,
+                ends_on_goal: true,
+                from_week: Some(2),
+            }),
         },
         Change::FollowPlan {
             id: id("plan"),

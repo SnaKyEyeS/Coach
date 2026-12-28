@@ -557,6 +557,14 @@ impl Writer<'_> {
                 };
                 self.update(*id, plan, None)?;
             }
+            Change::RewritePlan {
+                id, plan, follow, ..
+            } => {
+                self.rewrite_plan(source, *id, plan)?;
+                if let Some(follow) = follow {
+                    self.follow_as(*id, follow)?;
+                }
+            }
             Change::RemovePlan { id, .. } => self.delete(*id)?,
             Change::FollowPlan { id, follow, .. } => {
                 self.follow_as(*id, follow)?;
@@ -597,12 +605,19 @@ impl Reader<'_> {
         let mut seen = BTreeSet::new();
         for step in reversal {
             let Reversal::Thing {
-                kind,
-                id,
-                before: Some(former),
-                ..
+                kind, id, before, ..
             } = step
             else {
+                continue;
+            };
+            // A session of a plan that was ridden since stays as it is.
+            if kind == PlanSession::TABLE
+                && let Ok(id) = id.parse::<Id<PlanSession>>()
+                && self.is_ridden(id)?
+            {
+                return Ok(Some("a session of its plan has been ridden since"));
+            }
+            let Some(former) = before else {
                 continue;
             };
             // Of what was changed several times, how it was at first counts.

@@ -10,7 +10,7 @@ use coach_core::model::{
     Id, LibraryWorkout, Plan, PlanDay, PlanSession, PlannedSession, PlannedWorkout, Record,
     SessionStatus, Standing, date_of,
 };
-use coach_store::{Reader, Writer};
+use coach_store::{RIDDEN, Reader, Writer};
 use jiff::ToSpan as _;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -373,7 +373,8 @@ fn item(
             .map(|load| format!("estimated load {load}")),
     ];
     let is_ridden = is_followed && entry.is_some_and(|row| row.data.status == SessionStatus::Done);
-    let move_offer = Offer::to_ask(Action::Move, "Move").unless(is_ridden.then_some(RIDDEN));
+    // What was ridden stays as it is: the store refuses all of these then.
+    let ridden = is_ridden.then_some(RIDDEN);
     Ok(PlanSessionItem {
         id,
         week: session.week,
@@ -388,11 +389,14 @@ fn item(
         card,
         calendar_text,
         offers: vec![
-            move_offer,
-            Offer::to_ask(Action::ChooseWorkout, "Replace workout"),
-            Offer::new(Action::Remove, "Remove", Command::RemovePlanSession { id }).asking(
-                format!("Remove the session \"{}\" from the plan?", session.title),
-            ),
+            Offer::to_ask(Action::Move, "Move").unless(ridden),
+            Offer::to_ask(Action::ChooseWorkout, "Replace workout").unless(ridden),
+            Offer::new(Action::Remove, "Remove", Command::RemovePlanSession { id })
+                .asking(format!(
+                    "Remove the session \"{}\" from the plan?",
+                    session.title
+                ))
+                .unless(ridden),
         ],
     })
 }
@@ -600,37 +604,6 @@ pub(crate) fn refresh(core: &Core) {
     }
 }
 
-/// Why a session that was ridden cannot be moved.
-pub(crate) const RIDDEN: &str = "It has been ridden: it stays where it is.";
-
-/// Refuses to move a session of a plan to another week or day once it was ridden in the
-/// present following.
-pub(crate) fn refuse_moving_ridden(
-    reader: &Reader<'_>,
-    id: Id<PlanSession>,
-    week: u16,
-    day: PlanDay,
-) -> Result<()> {
-    let Some(session) = reader.find(id)? else {
-        return Ok(());
-    };
-    if (session.data.week, session.data.day) == (week, day) {
-        return Ok(());
-    }
-    let Some(record) = reader.find(session.data.plan)? else {
-        return Ok(());
-    };
-    let is_followed = matches!(record.data.standing, Standing::Followed { .. });
-    let entries = entries(reader, &record)?;
-    let is_ridden = entries
-        .get(&id)
-        .is_some_and(|row| row.data.status == SessionStatus::Done);
-    if is_followed && is_ridden {
-        return Err(AppError::Conflict(RIDDEN.to_owned()));
-    }
-    Ok(())
-}
-
 /// Puts a workout of the library in the place of a session's. A title that was the name of
 /// what was there follows.
 fn with_workout(session: PlanSession, known: &Record<LibraryWorkout>) -> PlanSession {
@@ -730,8 +703,6 @@ impl App {
     /// Puts a session of a plan on another week or day. One that was ridden stays.
     pub fn move_plan_session(&self, id: Id<PlanSession>, week: u16, day: PlanDay) -> Reply<()> {
         self.submit(move |core| {
-            core.store
-                .read(|reader| Ok(refuse_moving_ridden(reader, id, week, day)))??;
             core.store.write(|writer| {
                 edit_session(writer, id, |session| PlanSession {
                     week,

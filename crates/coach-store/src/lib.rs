@@ -69,7 +69,7 @@ pub use calendar::ImportedPlan;
 pub use change::Area;
 pub use data_dir::{DataDir, DataDirError};
 pub use entity::{Editable, Entity};
-pub use error::Error;
+pub use error::{Error, RIDDEN};
 pub use reader::{Reader, SettingState};
 pub use rides::{IndexReport, Reindex};
 pub use store::{Clock, Store};

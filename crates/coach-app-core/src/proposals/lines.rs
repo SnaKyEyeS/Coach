@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use coach_core::model::settings::{SettingKind, SettingValue, find};
 use coach_core::model::{
-    Change, EntityLink, Follow, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlanDay, PlanSession,
-    PlannedSession, Profile, ProfileEntry, ProfileValue, Reversal, SessionStatus, SettingChange,
+    Change, EntityLink, Follow, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlanDay, PlanFile,
+    PlanSession, PlannedSession, Profile, ProfileEntry, ProfileValue, Reversal, SessionStatus,
+    SettingChange,
 };
 use coach_core::workout::Workout;
 use coach_store::{Entity, Reader};
@@ -18,7 +19,7 @@ use crate::app::{Core, Rider};
 use crate::open_plan::day_name;
 use crate::preview::WorkoutPreview;
 use crate::rider::{field_name, value_text};
-use crate::view::format::{day, length};
+use crate::view::format::{count, day, length};
 
 /// A change in words.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -180,6 +181,7 @@ impl Before<'_> {
                 Change::ReplaceWorkout { id, workout, .. } => [of_workout(*id), workout.plan],
                 Change::RemoveWorkout { id, .. } => [of_workout(*id), None],
                 Change::ReplacePlan { id, .. }
+                | Change::RewritePlan { id, .. }
                 | Change::RemovePlan { id, .. }
                 | Change::FollowPlan { id, .. }
                 | Change::StopPlan { id, .. }
@@ -356,6 +358,18 @@ impl<'a> From<&'a Plan> for PlanSide<'a> {
     }
 }
 
+impl<'a> From<&'a PlanFile> for PlanSide<'a> {
+    fn from(file: &'a PlanFile) -> Self {
+        Self {
+            name: &file.name,
+            goal: file.goal.as_ref(),
+            weeks: file.weeks,
+            phases: &file.phases,
+            notes: &file.notes,
+        }
+    }
+}
+
 fn whole_day(date: Date) -> String {
     date.strftime("%a %-d %b %Y").to_string()
 }
@@ -484,23 +498,11 @@ pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) 
             })
         }
         Change::CreatePlan { plan: file, follow } => {
-            let mut text = format!(
-                "New plan: {}, {} sessions and {} workouts",
-                file.name,
-                file.sessions.len(),
-                file.workouts.len()
-            );
+            let mut text = format!("New plan: {}, {}", file.name, content(file));
             if let Some(follow) = follow {
                 text = format!("{text}, {}", following(follow));
             }
-            let side = PlanSide {
-                name: &file.name,
-                goal: file.goal.as_ref(),
-                weeks: file.weeks,
-                phases: &file.phases,
-                notes: &file.notes,
-            };
-            plan(None, Some(&side), &|_| text.clone())
+            plan(None, Some(&file.into()), &|_| text.clone())
         }
         Change::ReplacePlan { id, plan: new, .. } => {
             let old = things.find(*id);
@@ -509,6 +511,21 @@ pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) 
             plan(old.as_ref(), Some(&new.into()), &|what| {
                 format!("The plan {name} changes: {what}")
             })
+        }
+        Change::RewritePlan {
+            id,
+            plan: file,
+            follow,
+            ..
+        } => {
+            let old = things.find(*id);
+            let name = old.as_ref().map_or(&file.name, |old: &Plan| &old.name);
+            let mut text = format!("The plan {name} is replaced: {}", content(file));
+            if let Some(follow) = follow {
+                text = format!("{text}, {}", following(follow));
+            }
+            let old = old.as_ref().map(PlanSide::from);
+            plan(old.as_ref(), Some(&file.into()), &|_| text.clone())
         }
         Change::RemovePlan { id, .. } => {
             let old = things.find(*id);
@@ -566,6 +583,15 @@ pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) 
             plan_session(things, old.as_ref(), None, text)
         }
     }
+}
+
+/// What a plan file holds: "3 sessions and 1 workout".
+fn content(file: &PlanFile) -> String {
+    format!(
+        "{} and {}",
+        count(file.sessions.len(), "session", "sessions"),
+        count(file.workouts.len(), "workout", "workouts")
+    )
 }
 
 /// What a plan is called, also if it is gone.

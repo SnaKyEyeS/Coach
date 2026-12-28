@@ -7,6 +7,9 @@ use coach_core::model::ProposalStatus;
 use coach_core::model::settings::SettingError;
 use coach_core::problem::Problems;
 
+/// Why a session of a plan that was ridden stays as it is.
+pub const RIDDEN: &str = "It has been ridden: it stays where it is.";
+
 /// Why the store did not do as asked. Nothing was changed then.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -34,6 +37,9 @@ pub enum Error {
         /// What they share.
         key: String,
     },
+    /// A session of a followed plan that was ridden is not moved, changed or taken out.
+    #[error("{RIDDEN}")]
+    Ridden,
     /// It has changed since it was looked at.
     #[error("the {what} has changed: revision {seen} was seen, it is at {current} now")]
     Stale {

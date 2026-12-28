@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use coach_core::model::{
     Change, Id, Phase, Plan, PlanDay, PlanFile, PlannedSession, Proposal, ProposalStatus, Record,
-    SessionStatus, Start, date_of,
+    SessionStatus, Standing, Start, date_of,
 };
 use coach_store::Reader;
 use jiff::ToSpan as _;
@@ -282,7 +282,7 @@ struct Rehearsal {
     now: BTreeMap<Id<PlannedSession>, PlannedSession>,
     after: BTreeMap<Id<PlannedSession>, PlannedSession>,
     /// The plans before it.
-    plans: BTreeMap<Id<Plan>, String>,
+    plans: BTreeMap<Id<Plan>, Plan>,
     /// Why it cannot be carried out as things are.
     refused: Option<String>,
 }
@@ -303,7 +303,7 @@ impl Rehearsal {
             let plans = writer.all::<Plan>()?;
             let plans = plans
                 .into_iter()
-                .map(|record| (record.id, record.data.name))
+                .map(|record| (record.id, record.data))
                 .collect();
             let (after, refused) = match writer.accept(proposal, "") {
                 Ok(_) => (entries(writer)?, None),
@@ -336,21 +336,30 @@ impl Rehearsal {
     }
 }
 
-/// The new plan of a proposal, if it has one, and where it would be placed.
+/// The plan a proposal brings, a new one or in place of another, if it does, and where it
+/// would be placed.
 struct NewPlan<'a> {
     file: &'a PlanFile,
     start: Option<Start>,
 }
 
 impl<'a> NewPlan<'a> {
-    fn of(changes: &'a [Change], today: Date) -> Option<Self> {
+    fn of(changes: &'a [Change], plans: &BTreeMap<Id<Plan>, Plan>, today: Date) -> Option<Self> {
         changes.iter().find_map(|change| {
-            let Change::CreatePlan { plan, follow } = change else {
-                return None;
+            let (file, follow, standing) = match change {
+                Change::CreatePlan { plan, follow } => (plan, follow, None),
+                Change::RewritePlan {
+                    id, plan, follow, ..
+                } => (plan, follow, plans.get(id).map(|old| old.standing)),
+                _ => return None,
             };
-            let goal = plan.goal.as_ref().and_then(|goal| goal.date);
-            let start = follow.and_then(|follow| follow.start(plan.weeks, goal, today).ok());
-            Some(Self { file: plan, start })
+            let goal = file.goal.as_ref().and_then(|goal| goal.date);
+            let start = match standing {
+                // It stays followed as it is.
+                Some(Standing::Followed { starts, from_week }) => Some(Start { starts, from_week }),
+                _ => follow.and_then(|follow| follow.start(file.weeks, goal, today).ok()),
+            };
+            Some(Self { file, start })
         })
     }
 
@@ -424,8 +433,8 @@ impl<'a> NewPlan<'a> {
 /// What the changes say beyond the sessions of the calendar, in sentences.
 fn notes(rehearsal: &Rehearsal, changes: &[Change]) -> Vec<String> {
     let name = |id: &Id<Plan>| {
-        let name = rehearsal.plans.get(id);
-        name.map_or("that is gone", String::as_str)
+        let plan = rehearsal.plans.get(id);
+        plan.map_or("that is gone", |plan| plan.name.as_str())
     };
     let mut notes: Vec<String> = Vec::new();
     for change in changes {
@@ -437,6 +446,18 @@ fn notes(rehearsal: &Rehearsal, changes: &[Change]) -> Vec<String> {
                 "A copy of the plan {} is made. It is not put on the calendar.",
                 name(id)
             ),
+            Change::RewritePlan { id, follow, .. } => {
+                let stands = rehearsal.plans.get(id).map(|plan| plan.standing);
+                let what = if matches!(stands, Some(Standing::Followed { .. })) {
+                    "stays followed: what was ridden stays, and its other sessions on the \
+                     calendar give way to the new ones"
+                } else if follow.is_some() {
+                    "is followed"
+                } else {
+                    "is not put on the calendar"
+                };
+                format!("The plan {} is replaced. It {what}.", name(id))
+            }
             Change::RemovePlan { id, .. } => format!(
                 "The plan {} is removed with its workouts and the sessions that were not \
                  ridden.",
@@ -551,7 +572,7 @@ fn preview(core: &Core, proposal: &Record<Proposal>, rider: Rider) -> Result<Pro
     let today = calendar.rider.today;
     let changes = &proposal.data.draft.changes;
     let rehearsal = Rehearsal::of(core, proposal.id)?;
-    let new_plan = NewPlan::of(changes, today);
+    let new_plan = NewPlan::of(changes, &rehearsal.plans, today);
     let touched = rehearsal.touched();
     let mut sessions: Vec<PreviewSession> = touched
         .iter()
@@ -563,6 +584,9 @@ fn preview(core: &Core, proposal: &Record<Proposal>, rider: Rider) -> Result<Pro
         matches!(
             change,
             Change::CreatePlan {
+                follow: Some(_),
+                ..
+            } | Change::RewritePlan {
                 follow: Some(_),
                 ..
             } | Change::FollowPlan { .. }

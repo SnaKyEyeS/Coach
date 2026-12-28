@@ -92,6 +92,25 @@ impl Writer<'_> {
             problems,
         })?;
         let plan = self.insert(source, file.plan())?.id;
+        for session in self.add_plan_workouts(source, plan, file)? {
+            // The plan is new and not followed: nothing goes on the calendar.
+            self.add_plan_session(source, session)?;
+        }
+        Ok(ImportedPlan {
+            plan,
+            workouts: file.workouts.len(),
+            sessions: file.sessions.len(),
+        })
+    }
+
+    /// Adds the workouts of a file to a plan and gives the sessions it has, with their
+    /// workouts and titles, not yet stored.
+    pub(crate) fn add_plan_workouts(
+        &mut self,
+        source: Source,
+        plan: Id<Plan>,
+        file: &PlanFile,
+    ) -> Result<Vec<PlanSession>, Error> {
         let mut library: Vec<Record<LibraryWorkout>> = Vec::new();
         for PlanWorkout { code, workout } in &file.workouts {
             let workout = LibraryWorkout {
@@ -101,7 +120,7 @@ impl Writer<'_> {
             };
             library.push(self.insert(source, workout)?);
         }
-        for session in &file.sessions {
+        let session = |session: &FileSession| {
             let workout = match &session.workout {
                 None => None,
                 Some(WorkoutRef::Inline(workout)) => Some(PlannedWorkout::from(workout.clone())),
@@ -118,7 +137,7 @@ impl Writer<'_> {
                 .clone()
                 .or_else(|| Some(workout.as_ref()?.workout.name.clone()))
                 .or_else(|| Some(session.test?.name().to_owned()));
-            let session = PlanSession {
+            PlanSession {
                 plan,
                 week: session.week,
                 day: session.day,
@@ -127,15 +146,9 @@ impl Writer<'_> {
                 test: session.test,
                 duration_s: session.duration_s,
                 notes: session.notes.clone(),
-            };
-            // The plan is new and not followed: nothing goes on the calendar.
-            self.add_plan_session(source, session)?;
-        }
-        Ok(ImportedPlan {
-            plan,
-            workouts: file.workouts.len(),
-            sessions: file.sessions.len(),
-        })
+            }
+        };
+        Ok(file.sessions.iter().map(session).collect())
     }
 
     /// Puts a session on another day.
