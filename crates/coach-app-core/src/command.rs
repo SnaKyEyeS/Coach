@@ -192,6 +192,7 @@ pub enum Command {
         change: DraftChange,
     },
     SaveWorkoutDraft,
+    SaveWorkoutDraftAsCopy,
     CloseWorkoutEditor,
     DeleteCourse {
         id: Id<CourseInfo>,
@@ -622,6 +623,7 @@ impl App {
                 self.answer(self.change_workout_draft(change), done)
             }
             C::SaveWorkoutDraft => self.answer(self.save_workout_draft(), done),
+            C::SaveWorkoutDraftAsCopy => self.answer(self.save_workout_draft_as_copy(), done),
             C::CloseWorkoutEditor => self.answer(self.close_workout_editor(), done),
             C::DeleteCourse { id } => self.answer(self.delete_course(id), done),
             C::PlanOverview { id } => {

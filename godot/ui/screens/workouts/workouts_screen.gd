@@ -84,8 +84,19 @@ func compose() -> Control:
 	return scroll
 
 
-## Opens the editor with a command of the core, and goes to it.
+## Opens the editor with a command of the core, and goes to it. A draft with
+## changes that waits there is asked about first, as on leaving it.
 func open_editor(command: Variant) -> void:
+	var state := CoreTypes.workout_editor(core)
+	if state and state.editor and state.editor.is_changed:
+		var to := shell
+		LeaveQuestion.ask(to, str(state.editor.cancel.confirm_text), _open.bind(command),
+			func() -> void: to.go("workout_editor"))
+		return
+	_open(command)
+
+
+func _open(command: Variant) -> void:
 	var from := shell
 	var result: Dictionary = await core.send(command)
 	if not is_instance_valid(from):

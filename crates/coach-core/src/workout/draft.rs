@@ -13,6 +13,7 @@
 use core::time::Duration;
 
 use super::model::{CadenceTarget, Node, PowerUnit, Repeat, Step, Target, Workout};
+use super::resolve::Limits;
 use crate::problem::Validate as _;
 use crate::units::{Rpm, Watts};
 
@@ -159,7 +160,8 @@ impl TargetKind {
     }
 
     /// `target` turned into this kind, keeping what it asks for as far as the kind can.
-    /// From a free ride it starts from the steady preset.
+    /// A range or a ramp made of one value opens around it. From a free ride it starts
+    /// from the steady preset.
     #[must_use]
     pub fn convert(self, target: Target) -> Target {
         if Self::of(target) == self {
@@ -176,19 +178,43 @@ impl TargetKind {
                 value: f64::midpoint(first, second).round(),
                 unit,
             },
-            Self::Range => Target::Range {
-                low: first.min(second),
-                high: first.max(second),
-                unit,
-            },
-            Self::Ramp => Target::Ramp {
-                from: first,
-                to: second,
-                unit,
-            },
+            Self::Range => {
+                let (low, high) = apart(first.min(second), first.max(second), RANGE_SPREAD, unit);
+                Target::Range { low, high, unit }
+            }
+            Self::Ramp => {
+                let (from, to) = apart(first, second, RAMP_SPREAD, unit);
+                Target::Ramp { from, to, unit }
+            }
             Self::FreeRide => Target::FreeRide,
         }
     }
+}
+
+/// How far each end of a range opened from one value is from it: in per cent of FTP and
+/// in watts.
+const RANGE_SPREAD: (f64, f64) = (3.0, 5.0);
+/// The same of a ramp.
+const RAMP_SPREAD: (f64, f64) = (10.0, 20.0);
+
+/// The two ends, or, if they are one value, two around it: within what a step may ask
+/// for, unless the value itself is beyond.
+fn apart(first: f64, second: f64, spread: (f64, f64), unit: PowerUnit) -> (f64, f64) {
+    if first != second {
+        return (first, second);
+    }
+    let limits = Limits::default();
+    let (by, most) = match unit {
+        PowerUnit::PercentFtp => (spread.0, limits.max_percent_ftp),
+        PowerUnit::Watts => (
+            spread.1,
+            limits.max_percent_ftp / 100.0 * limits.max_ftp.as_f64(),
+        ),
+    };
+    (
+        (first - by).max(first.min(1.0)),
+        (first + by).min(most.max(first)),
+    )
 }
 
 /// The unit of a target; none of a free ride.

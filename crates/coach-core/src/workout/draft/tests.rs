@@ -254,7 +254,21 @@ fn what_is_wrong_is_at_its_node_in_the_words_of_the_check() {
 fn kinds_and_units_keep_the_effort() {
     let steady = Target::percent(90.0);
     let range = TargetKind::Range.convert(steady);
-    assert_eq!(range, Target::percent_range(90.0, 90.0));
+    assert_eq!(range, Target::percent_range(87.0, 93.0));
+    assert_eq!(TargetKind::Steady.convert(range), steady);
+    assert_eq!(
+        TargetKind::Ramp.convert(steady),
+        Target::percent_ramp(80.0, 100.0)
+    );
+    // Near an end of what may be asked for.
+    assert_eq!(
+        TargetKind::Range.convert(Target::percent(199.0)),
+        Target::percent_range(196.0, 200.0)
+    );
+    assert_eq!(
+        TargetKind::Ramp.convert(Target::percent(5.0)),
+        Target::percent_ramp(1.0, 15.0)
+    );
     let ramp = Target::percent_ramp(70.0, 45.0);
     assert_eq!(
         TargetKind::Range.convert(ramp),

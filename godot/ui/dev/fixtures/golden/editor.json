@@ -121,12 +121,15 @@
             "s": 0.0,
             "text": "0 s"
           },
-          "facts_text": "0 s",
-          "head_problem_text": "Name: must not be empty.",
+          "empty_text": "No steps yet",
+          "facts_text": "",
+          "head_problem_text": null,
           "is_changed": false,
-          "is_name_wrong": true,
-          "list_problem_text": "The workout has no steps.",
+          "is_incomplete": true,
+          "is_name_wrong": false,
+          "list_problem_text": null,
           "name": "",
+          "overtaken_text": null,
           "rows": [],
           "save": {
             "about_text": null,
@@ -138,7 +141,7 @@
             "is_advised": false,
             "is_chosen": false,
             "label": "Save",
-            "refused_text": "It needs a name and a step"
+            "refused_text": "Needs a name and a step"
           },
           "sentence_text": "",
           "shape": {
@@ -5183,12 +5186,15 @@
             "s": 3900.0,
             "text": "1 h 05"
           },
+          "empty_text": null,
           "facts_text": "1 h 05",
           "head_problem_text": null,
           "is_changed": true,
+          "is_incomplete": false,
           "is_name_wrong": false,
           "list_problem_text": null,
           "name": "Sweet spot 3 × 10",
+          "overtaken_text": null,
           "rows": [
             {
               "cadence_text": null,
@@ -5960,7 +5966,7 @@
                 "by": 1.0,
                 "max": 99.0,
                 "min": 1.0,
-                "unit": "×",
+                "unit": "",
                 "value": 3.0,
                 "value_text": "3"
               }
@@ -5974,12 +5980,15 @@
             "s": 3900.0,
             "text": "1 h 05"
           },
+          "empty_text": null,
           "facts_text": "1 h 05 · estimated load 64",
           "head_problem_text": null,
           "is_changed": true,
+          "is_incomplete": false,
           "is_name_wrong": false,
           "list_problem_text": null,
           "name": "Sweet spot 3 × 10",
+          "overtaken_text": null,
           "rows": [
             {
               "cadence_text": null,
@@ -6856,12 +6865,15 @@
             "s": 3900.0,
             "text": "1 h 05"
           },
+          "empty_text": null,
           "facts_text": "1 h 05 · estimated load 64",
           "head_problem_text": null,
           "is_changed": true,
+          "is_incomplete": false,
           "is_name_wrong": false,
           "list_problem_text": null,
           "name": "Sweet spot 3 × 10",
+          "overtaken_text": null,
           "rows": [
             {
               "cadence_text": null,

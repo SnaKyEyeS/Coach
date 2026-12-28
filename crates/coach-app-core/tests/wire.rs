@@ -153,6 +153,7 @@ fn commands() -> Vec<Command> {
             },
         },
         C::SaveWorkoutDraft,
+        C::SaveWorkoutDraftAsCopy,
         C::CloseWorkoutEditor,
         C::DeleteCourse { id: id("course") },
         C::PlanOverview { id: id("plan") },

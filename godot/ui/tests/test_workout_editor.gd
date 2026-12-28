@@ -303,8 +303,81 @@ func test_save_sends_and_the_page_goes_with_the_draft() -> void:
 func test_a_new_draft_is_empty_and_ready_for_its_name() -> void:
 	var stage := await _at_the_editor(_draft({}, "empty"))
 	equal(stage.gui_get_focus_owner(), _named(stage, "Name"), "the name has the keyboard")
-	for words: String in ["It needs a name and a step", "The workout has no steps.", "Name: must not be empty."]:
+	for words: String in ["Needs a name and a step", "No steps yet"]:
 		check(stage.texts().contains(words), "says " + words)
+	for words: String in ["must not be empty", "no steps.", "0 s"]:
+		check(not stage.texts().contains(words), "does not say " + words)
+	var line := _named(stage, "Refused") as Label
+	equal(line.get_theme_color("font_color"), Tokens.c("muted"), "quietly")
+	check((_named(stage, "Save") as Button).disabled, "Save is not available")
+
+
+func test_a_draft_that_waits_is_asked_about_before_it_is_replaced() -> void:
+	var stage := await open(Vector2i(1280, 720))
+	var pages: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
+	stage.fixture.set_area("library", pages.library.state.library)
+	stage.fixture.set_area("workout_editor", {"editor": _draft({"is_changed": true})})
+	stage.shell.go("workouts")
+	await stage.frames(5)
+	var from := stage.fixture.sent.size()
+	(stage.shell.screen.find_child("New", true, false) as Button).pressed.emit()
+	await stage.frames(3)
+	check(stage.texts().contains("Leave without saving your changes?"), "asked")
+	equal(stage.fixture.sent.size(), from, "nothing replaced yet")
+	(stage.shell.popover.find_child("Stay", true, false) as Button).pressed.emit()
+	await stage.frames(5)
+	equal(stage.shell.screen_name, "workout_editor", "back to it")
+	equal(stage.fixture.sent.size(), from, "and it is kept")
+	stage.fixture.set_area("workout_editor", {"editor": _draft({"is_changed": true})})
+	# A ride takes the screen, and the draft waits.
+	stage.shell.go("ride")
+	await stage.frames(3)
+	stage.shell.go("workouts")
+	await stage.frames(5)
+	from = stage.fixture.sent.size()
+	(stage.shell.screen.find_child("New", true, false) as Button).pressed.emit()
+	await stage.frames(3)
+	(stage.shell.popover.find_child("Leave", true, false) as Button).pressed.emit()
+	await stage.frames(5)
+	equal(stage.fixture.sent[from], {"open_workout_editor": {"of": "new"}}, "replaced on his word")
+
+
+func test_every_way_out_passes_the_question() -> void:
+	var stage := await _at_the_editor(_draft({"is_changed": true}))
+	var ways := {
+		"the calendar": func() -> void: stage.press("Calendar"),
+		"the workouts": func() -> void: stage.press("Workouts"),
+		"the settings": func() -> void: stage.press("Settings"),
+		"Ride": func() -> void:
+			stage.press("Ride")
+			await stage.frames(3)
+			var menu := stage.shell.popover.find_child("Panel", true, false).find_children("*", "Button", true, false)
+			(menu[0] as Button).pressed.emit(),
+		"closing the window": func() -> void: stage.shell.request_close(),
+	}
+	var closed := [false]
+	stage.shell.close_wanted.connect(func() -> void: closed[0] = true)
+	for way: String in ways:
+		await ways[way].call()
+		await stage.frames(5)
+		equal(stage.shell.screen_name, "workout_editor", "still here after " + way)
+		check(stage.texts().contains("Leave without saving your changes?"), "asked after " + way)
+		stage.shell.close_popover()
+		await stage.frames(3)
+	check(not closed[0], "the window stays")
+
+
+func test_a_workout_changed_meanwhile_offers_a_copy() -> void:
+	var editor := _draft({"overtaken_text": "This workout was changed meanwhile."})
+	editor.save.label = "Save as a copy"
+	editor.save.command = "save_workout_draft_as_copy"
+	var stage := await _at_the_editor(editor)
+	check(stage.texts().contains("This workout was changed meanwhile."), "said")
+	var from := stage.fixture.sent.size()
+	check(stage.press("Save as a copy"), "offered")
+	await stage.frames(3)
+	equal(stage.fixture.sent.slice(from), [{"save_workout_draft_as_copy": null}], "sent")
 
 
 func test_a_chosen_repeat_says_how_often() -> void:

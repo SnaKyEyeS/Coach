@@ -2553,6 +2553,23 @@ class EditorView:
 		get:
 			return raw["list_problem_text"]
 
+	## Said in the list's place while it is empty. A text, or null.
+	var empty_text: Variant:
+		get:
+			return raw["empty_text"]
+
+	## All that keeps it from being saved is what has not been entered yet: nothing is wrong, and
+	## `save.refused_text` says what it needs.
+	var is_incomplete: bool:
+		get:
+			return raw["is_incomplete"]
+
+	## What it was opened on was changed or deleted meanwhile; `save` then keeps a copy. A text, or
+	## null.
+	var overtaken_text: Variant:
+		get:
+			return raw["overtaken_text"]
+
 	## The shape, with its axis.
 	var shape: Shape:
 		get:
@@ -5147,7 +5164,7 @@ class Number:
 		get:
 			return raw["by"]
 
-	## "min", "s", "%", "W", "rpm", "×".
+	## "min", "s", "%", "W", "rpm"; empty for a count.
 	var unit: String:
 		get:
 			return raw["unit"]

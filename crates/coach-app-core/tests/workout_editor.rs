@@ -132,6 +132,12 @@ async fn stored(bench: &Bench, name: &str) -> (Workout, Source, u32) {
     (stored.data.workout, stored.source, stored.revision)
 }
 
+/// Sends what the button that saves would send.
+async fn press_save(bench: &Bench) {
+    let command = editor(bench)["save"]["command"].clone();
+    send(bench, command).await.unwrap();
+}
+
 async fn save(bench: &Bench) -> Result<(), String> {
     send(bench, json!("save_workout_draft")).await
 }
@@ -145,17 +151,19 @@ async fn a_new_workout_is_empty_and_cannot_be_kept() {
     assert_eq!(view["rows"], json!([]));
     assert_eq!(view["chosen"], Value::Null);
     assert_eq!(view["is_changed"], false);
-    assert_eq!(view["save"]["refused_text"], "It needs a name and a step");
-    assert_eq!(view["list_problem_text"], "The workout has no steps.");
-    assert_eq!(view["head_problem_text"], "Name: must not be empty.");
+    // Nothing has been entered wrong: one quiet line.
+    assert_eq!(view["save"]["refused_text"], "Needs a name and a step");
+    assert_eq!(view["is_incomplete"], true);
+    assert_eq!(view["list_problem_text"], Value::Null);
+    assert_eq!(view["head_problem_text"], Value::Null);
+    assert_eq!(view["is_name_wrong"], false);
+    assert_eq!(view["empty_text"], "No steps yet");
+    assert_eq!(view["facts_text"], "");
     assert_eq!(view["cancel"]["confirm_text"], Value::Null);
     assert_eq!(view["shape"]["ticks"].as_array().unwrap().len(), 9);
-    assert_eq!(
-        save(&bench).await.unwrap_err(),
-        "It needs a name and a step"
-    );
+    assert_eq!(save(&bench).await.unwrap_err(), "Needs a name and a step");
     change(&bench, json!({"name": "Mine"})).await;
-    assert_eq!(editor(&bench)["save"]["refused_text"], "It needs a step");
+    assert_eq!(editor(&bench)["save"]["refused_text"], "Needs a step");
     assert!(editor(&bench)["cancel"]["confirm_text"].is_string());
 }
 
@@ -353,9 +361,15 @@ async fn what_the_format_does_not_allow_is_said_at_its_field_and_not_saved() {
         chosen(&bench)["step"]["target_problem_text"],
         "Has a range from 99 down to 92."
     );
+    // A name that was taken out is missing, not wrong; one too long is wrong.
+    step(&bench, work, json!({"value": {"index": 0, "value": 87}})).await;
     change(&bench, json!({"name": ""})).await;
-    assert_eq!(editor(&bench)["is_name_wrong"], true);
+    assert_eq!(editor(&bench)["is_name_wrong"], false);
+    assert_eq!(editor(&bench)["save"]["refused_text"], "Needs a name");
     assert!(save(&bench).await.is_err());
+    change(&bench, json!({"name": "x".repeat(201)})).await;
+    assert_eq!(editor(&bench)["is_name_wrong"], true);
+    assert_eq!(editor(&bench)["is_incomplete"], false);
 }
 
 #[tokio::test(start_paused = true)]
@@ -549,8 +563,60 @@ async fn what_was_changed_meanwhile_is_not_written_over() {
         })
         .unwrap();
     assert!(save(&bench).await.is_err());
-    // The draft is still there.
-    assert_eq!(editor(&bench)["name"], "Mine");
+    // The draft is still there, and can be kept as a copy.
+    let view = editor(&bench);
+    assert_eq!(view["name"], "Mine");
+    assert_eq!(
+        view["overtaken_text"],
+        "This workout was changed meanwhile."
+    );
+    assert_eq!(view["save"]["label"], "Save as a copy");
+    press_save(&bench).await;
+    assert_eq!(editor(&bench), Value::Null);
+    let mut mine = sweet();
+    mine.name = "Mine".into();
+    assert_eq!(stored(&bench, "Mine").await, (mine, Source::User, 1));
+    assert_eq!(stored(&bench, "Sweet spot").await.0.description, "Theirs");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_was_deleted_meanwhile_is_kept_as_a_copy() {
+    let (bench, id) = with(&sweet()).await;
+    open(&bench, json!({"edit": id})).await;
+    change(&bench, json!({"add_tag": "new"})).await;
+    send(&bench, json!({"delete_workout": {"id": id}}))
+        .await
+        .unwrap();
+    assert!(save(&bench).await.is_err());
+    assert_eq!(
+        editor(&bench)["overtaken_text"],
+        "This workout was deleted meanwhile."
+    );
+    press_save(&bench).await;
+    let (workout, source, _) = stored(&bench, "Sweet spot (copy)").await;
+    assert_eq!(source, Source::User);
+    assert_eq!(workout.tags, ["sweet spot", "new"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_range_made_of_one_value_opens_around_it_and_one_of_equal_ends_is_one_figure() {
+    let (bench, id) = with(&sweet()).await;
+    open(&bench, json!({"edit": id})).await;
+    let easy = id_of(&bench, 3);
+    change(&bench, json!({"choose": easy})).await;
+    step(&bench, easy, json!({"kind": "range"})).await;
+    assert_eq!(told(&bench)[3], "  5 min 52–58 %");
+    step(&bench, easy, json!({"kind": "steady"})).await;
+    step(&bench, easy, json!({"kind": "ramp"})).await;
+    assert_eq!(told(&bench)[3], "  5 min 45 → 65 %");
+    step(&bench, easy, json!({"unit": "watts"})).await;
+    step(&bench, easy, json!({"kind": "steady"})).await;
+    step(&bench, easy, json!({"kind": "range"})).await;
+    assert_eq!(told(&bench)[3], "  5 min 111–121 W");
+    // Typed in by hand, equal ends are taken and listed as one figure.
+    step(&bench, easy, json!({"value": {"index": 1, "value": 111}})).await;
+    assert_eq!(told(&bench)[3], "  5 min 111 W");
+    assert!(editor(&bench)["save"]["refused_text"].is_null());
 }
 
 #[tokio::test(start_paused = true)]

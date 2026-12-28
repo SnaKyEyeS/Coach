@@ -65,6 +65,13 @@ pub struct EditorView {
     pub is_name_wrong: bool,
     /// What is wrong with the steps as a whole: none, too many, too long.
     pub list_problem_text: Option<String>,
+    /// Said in the list's place while it is empty.
+    pub empty_text: Option<String>,
+    /// All that keeps it from being saved is what has not been entered yet: nothing is
+    /// wrong, and `save.refused_text` says what it needs.
+    pub is_incomplete: bool,
+    /// What it was opened on was changed or deleted meanwhile; `save` then keeps a copy.
+    pub overtaken_text: Option<String>,
     /// The shape, with its axis.
     pub shape: Shape,
     /// The steps and repeats, in the order of the list.
@@ -241,7 +248,7 @@ pub struct Number {
     pub max: f64,
     /// A press of a button changes it by so much.
     pub by: f64,
-    /// "min", "s", "%", "W", "rpm", "×".
+    /// "min", "s", "%", "W", "rpm"; empty for a count.
     pub unit: String,
 }
 
@@ -593,24 +600,34 @@ fn step_numbers(places: &[Place<'_>]) -> std::collections::BTreeMap<NodeId, usiz
         .collect()
 }
 
+/// Whether a problem is only that something has not been entered yet.
+fn is_missing(draft: &WorkoutDraft, problem: &DraftProblem) -> bool {
+    problem.node.is_none()
+        && (problem.field == "name" && draft.name.trim().is_empty()
+            || problem.field == "steps" && draft.steps().is_empty())
+}
+
+/// What is wrong with what has been entered.
+fn wrong(draft: &WorkoutDraft) -> Vec<DraftProblem> {
+    let mut problems = draft.problems();
+    problems.retain(|problem| !is_missing(draft, problem));
+    problems
+}
+
 /// Why the draft cannot be kept, in a line; none if it can.
 pub(super) fn refusal(draft: &WorkoutDraft) -> Option<String> {
-    let problems = draft.problems();
-    let first = problems.first()?;
-    let no_name = draft.name.trim().is_empty();
-    let no_steps = draft.steps().is_empty();
-    let only_these = problems.iter().all(|problem| {
-        problem.node.is_none()
-            && (no_name && problem.field == "name" || no_steps && problem.field == "steps")
-    });
-    if only_these {
-        let need = match (no_name, no_steps) {
+    if draft.problems().is_empty() {
+        return None;
+    }
+    let problems = wrong(draft);
+    let Some(first) = problems.first() else {
+        let need = match (draft.name.trim().is_empty(), draft.steps().is_empty()) {
             (true, true) => "a name and a step",
             (true, false) => "a name",
             _ => "a step",
         };
-        return Some(format!("It needs {need}"));
-    }
+        return Some(format!("Needs {need}"));
+    };
     let numbers = step_numbers(&draft.places());
     let place = |node: Option<NodeId>| {
         node.and_then(|node| numbers.get(&node))
@@ -898,7 +915,7 @@ fn chosen(session: &Session, judge: &Judge, problems: &[DraftProblem]) -> Option
             about_text: steps_held(&places, id),
             step: None,
             repeat: Some(RepeatFields {
-                times: number((*times).into(), 1.0, MOST_TIMES, 1.0, "×"),
+                times: number((*times).into(), 1.0, MOST_TIMES, 1.0, ""),
                 problem_text: said(problems, Some(id), &["repeat", "steps"]),
             }),
             offers: vec![
@@ -926,6 +943,8 @@ pub(super) fn view(session: &Session, judge: &Judge) -> EditorView {
     let draft = &session.draft;
     let workout = draft.workout();
     let problems = draft.problems();
+    let wrong = wrong(draft);
+    let is_empty = draft.steps().is_empty();
     let preview = WorkoutPreview::of(&workout, judge, 100);
     let places = draft.places();
     let rows = places
@@ -941,23 +960,36 @@ pub(super) fn view(session: &Session, judge: &Judge) -> EditorView {
     if is_changed {
         cancel = cancel.asking("Leave without saving your changes?");
     }
+    let save = match session.overtaken {
+        Some(_) => Offer::new(
+            Action::Save,
+            "Save as a copy",
+            Command::SaveWorkoutDraftAsCopy,
+        ),
+        None => Offer::new(Action::Save, "Save", Command::SaveWorkoutDraft),
+    };
     EditorView {
         name: draft.name.clone(),
         description: draft.description.clone(),
         tags: draft.tags.clone(),
         duration: preview.duration,
-        facts_text: preview.facts_text,
+        facts_text: if is_empty {
+            String::new()
+        } else {
+            preview.facts_text
+        },
         // A workout that is not valid yet is not told of.
         sentence_text: if problems.is_empty() {
             preview.sentence
         } else {
             String::new()
         },
-        head_problem_text: said(&problems, None, &["name", "description", "tags"]),
-        is_name_wrong: problems
-            .iter()
-            .any(|p| p.node.is_none() && p.field == "name"),
-        list_problem_text: said(&problems, None, &["steps"]),
+        head_problem_text: said(&wrong, None, &["name", "description", "tags"]),
+        is_name_wrong: wrong.iter().any(|p| p.node.is_none() && p.field == "name"),
+        list_problem_text: said(&wrong, None, &["steps"]),
+        empty_text: is_empty.then(|| "No steps yet".to_owned()),
+        is_incomplete: !problems.is_empty() && wrong.is_empty(),
+        overtaken_text: session.overtaken.map(str::to_owned),
         shape: shape(session, judge),
         rows,
         chosen: chosen(session, judge, &problems),
@@ -979,7 +1011,7 @@ pub(super) fn view(session: &Session, judge: &Judge) -> EditorView {
             })
         }),
         is_changed,
-        save: Offer::new(Action::Save, "Save", Command::SaveWorkoutDraft).unless(refusal(draft)),
+        save: save.unless(refusal(draft)),
         cancel,
     }
 }

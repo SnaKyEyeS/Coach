@@ -186,6 +186,9 @@ pub(crate) struct Session {
     draft: WorkoutDraft,
     chosen: Option<NodeId>,
     drag: Option<drag::Drag>,
+    /// Why the workout it was opened on cannot be written any more: it was changed or
+    /// deleted meanwhile. What was made can still be kept, as a copy.
+    overtaken: Option<&'static str>,
 }
 
 impl Session {
@@ -198,6 +201,21 @@ impl Session {
             draft,
             chosen,
             drag: None,
+            overtaken: None,
+        }
+    }
+
+    /// The draft as a new workout of the rider's own. A copy that would have the name of
+    /// what it was opened on says that it is one.
+    fn as_copy(&self) -> LibraryWorkout {
+        let mut workout = self.draft.workout();
+        if workout.name == self.original.name {
+            workout.name = copy_name(&workout.name);
+        }
+        LibraryWorkout {
+            code: None,
+            plan: None,
+            workout,
         }
     }
 
@@ -424,13 +442,13 @@ impl App {
         self.submit(move |core| {
             let mut editor = lock(&core.editor);
             let session = editor
-                .as_ref()
+                .as_mut()
                 .ok_or(AppError::NotNow("no workout is being edited"))?;
             if let Some(why) = view::refusal(&session.draft) {
                 return Err(AppError::Invalid(why));
             }
             let workout = session.draft.workout();
-            core.store.write(|writer| {
+            let written = core.store.write(|writer| {
                 match &session.origin {
                     Origin::New => {
                         let data = LibraryWorkout {
@@ -459,6 +477,41 @@ impl App {
                         writer.update(*id, data, Some(*revision))?;
                     }
                 }
+                Ok(())
+            });
+            if let Err(error) = written {
+                session.overtaken = match error {
+                    coach_store::Error::Stale { .. } => Some("This workout was changed meanwhile."),
+                    coach_store::Error::NotFound { .. } => {
+                        Some("This workout was deleted meanwhile.")
+                    }
+                    _ => None,
+                };
+                drop(editor);
+                core.show_editor();
+                return Err(error.into());
+            }
+            *editor = None;
+            drop(editor);
+            core.show_editor();
+            Ok(())
+        })
+    }
+
+    /// Writes the draft as a new workout, what it was opened on left as it is, and
+    /// closes the editor.
+    pub fn save_workout_draft_as_copy(&self) -> Reply<()> {
+        self.submit(move |core| {
+            let mut editor = lock(&core.editor);
+            let session = editor
+                .as_ref()
+                .ok_or(AppError::NotNow("no workout is being edited"))?;
+            if let Some(why) = view::refusal(&session.draft) {
+                return Err(AppError::Invalid(why));
+            }
+            let data = session.as_copy();
+            core.store.write(|writer| {
+                writer.insert(Source::User, data)?;
                 Ok(())
             })?;
             *editor = None;

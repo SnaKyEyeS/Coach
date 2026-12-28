@@ -19,6 +19,7 @@ var _sentence: Label
 var _head_problem: Label
 var _shape: ShapeView
 var _list_problem: Label
+var _empty: Label
 var _list: StepList
 var _adds: HFlowContainer
 var _fields: FieldsPanel
@@ -43,7 +44,11 @@ func layout_key() -> String:
 
 
 func refresh() -> void:
-	if _built == layout_key() and is_instance_valid(_name) and is_inside_tree():
+	# A refresh that was asked for may come when the page has been left.
+	if not is_inside_tree():
+		_pending = false
+		return
+	if _built == layout_key() and is_instance_valid(_name):
 		_pending = false
 		_update()
 		return
@@ -92,21 +97,23 @@ func _view() -> CoreTypes.EditorView:
 
 
 func _ask(question: String, then: Callable) -> void:
-	var leave := UI.button("Leave without saving", "", Callable(), Tokens.TARGET)
-	leave.name = "Leave"
-	leave.pressed.connect(func() -> void:
+	LeaveQuestion.ask(shell, question, func() -> void:
 		_leaving = true
-		shell.close_popover()
 		var result: Dictionary = await core.act("close_workout_editor")
 		if result.get("ok", false):
 			then.call()
 		else:
 			_leaving = false)
-	var stay := UI.button("Keep editing", "Primary", func() -> void: shell.close_popover(), Tokens.TARGET)
-	stay.name = "Stay"
-	stay.ready.connect(stay.grab_focus)
-	shell.open_popover(Popover.new(UI.vbox(18, [UI.paragraph(question, "Lead", 1.4), UI.flow(10, [stay, leave])]),
-		420.0))
+
+
+## Saves, or keeps a copy, as the core offers it. That the workout was changed
+## meanwhile is said on the page, where the copy is offered.
+func _keep() -> void:
+	var from := core
+	var result: Dictionary = await from.send(_view().save.command)
+	var failure: Dictionary = result.get("failure", {})
+	if not result.get("ok", false) and not str(failure.get("kind", "")) in ["conflict", "not_found"]:
+		from.failed.emit(str(failure.get("message", "The core refused the command.")))
 
 
 func compose() -> Control:
@@ -122,7 +129,7 @@ func compose() -> Control:
 	_cancel = UI.button("Cancel", "", cancel, 40)
 	_cancel.name = "Cancel"
 	_cancel.custom_minimum_size.x = 76
-	_save = UI.button("Save", "Primary", func() -> void: shell.carry_out(_view().save.command), 40)
+	_save = UI.button("Save", "Primary", _keep, 40)
 	_save.name = "Save"
 	_save.custom_minimum_size.x = 96
 	for button: Button in [_cancel, _save]:
@@ -146,6 +153,7 @@ func compose() -> Control:
 	var shape := UI.panel("EditorShape", _shape)
 
 	_list_problem = _warning()
+	_empty = UI.label("", "Muted")
 	_list = StepList.new()
 	_list.name = "Steps"
 	_list.changed.connect(_change)
@@ -153,7 +161,7 @@ func compose() -> Control:
 	_adds = UI.flow(8)
 	_adds.name = "Adds"
 	var list := UI.panel("EditorCard", UI.vbox(6,
-		[_list_problem, _list, UI.expand_down(UI.spacer()), UI.rule(), _adds]))
+		[_list_problem, _empty, _list, UI.expand_down(UI.spacer()), UI.rule(), _adds]))
 	_fields = FieldsPanel.new(core)
 	_fields.name = "Fields"
 	_fields.wanted.connect(shell.carry_out)
@@ -211,7 +219,10 @@ func _update() -> void:
 			ThemeBuilder.box(Tokens.c("panel"), Tokens.c("warning"), 8, 2), 12, 8))
 	else:
 		_name.remove_theme_stylebox_override("normal")
-	_say(_refused, view.save.refused_text)
+	_say(_refused, view.overtaken_text if view.overtaken_text != null else view.save.refused_text)
+	# What has only not been entered yet is no warning.
+	_refused.add_theme_color_override("font_color", Tokens.c("muted" if view.is_incomplete else "warning"))
+	_save.text = view.save.label
 	_save.disabled = not ready or view.save.refused_text != null
 	_cancel.disabled = not ready
 	_facts.text = view.facts_text
@@ -220,6 +231,7 @@ func _update() -> void:
 	_show_tags(view.tags, ready)
 	_shape.show_view(view, ready)
 	_say(_list_problem, view.list_problem_text)
+	_say(_empty, view.empty_text)
 	var held_list := KeptFocus.mark(_list)
 	_list.show_rows(view.rows, ready)
 	# A row that went takes the keyboard to the chosen one.

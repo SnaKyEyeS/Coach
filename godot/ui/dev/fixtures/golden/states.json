@@ -27434,12 +27434,15 @@
             "s": 4260.0,
             "text": "1 h 11"
           },
+          "empty_text": null,
           "facts_text": "1 h 11 · estimated load 73",
           "head_problem_text": null,
           "is_changed": true,
+          "is_incomplete": false,
           "is_name_wrong": false,
           "list_problem_text": null,
           "name": "Sweet spot 3 × 10",
+          "overtaken_text": null,
           "rows": [
             {
               "cadence_text": null,
