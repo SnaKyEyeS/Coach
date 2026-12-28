@@ -1,19 +1,25 @@
 extends VBoxContainer
 ## The week of today: its total and seven days. A day with one thing on it opens
-## it, one with more leads to the calendar.
+## it, one with more opens them in one pop-up. Sessions are dragged to another
+## day, and the line that undoes that has its place beside the total.
 
 signal ride_wanted(id: String)
-signal planned_wanted(card: Dictionary, date: String)
-signal calendar_wanted
+signal planned_wanted(card: Dictionary)
+signal day_wanted(heading: String, cards: Array)
 
 const Parts := preload("res://ui/screens/home/home_parts.gd")
 
+var _drag: DragMove
+
 
 ## `high` is the least height of a day.
-func _init(week: CoreTypes.WeekStrip, high: float) -> void:
+func _init(shell: Shell, week: CoreTypes.WeekStrip, high: float, drag: DragMove) -> void:
+	_drag = drag
 	add_theme_constant_override("separation", 6)
-	var total := Format.text(week.raw, "totals_text")
-	add_child(UI.hbox(12, [UI.caps("This week"), UI.label(total, "SmallMuted")]))
+	var total := Parts.line(Format.text(week.raw, "totals_text"), "SmallMuted")
+	var head := UI.hbox(12, [Parts.middle(UI.caps("This week")), Parts.middle(total), UndoLine.new(shell)])
+	head.name = "WeekHead"
+	add_child(head)
 	var row := UI.hbox(6)
 	for day in week.days:
 		row.add_child(UI.expand(_day(day, high)))
@@ -36,22 +42,28 @@ func _day(day: CoreTypes.StripDay, high: float) -> Control:
 			done = true
 		else:
 			planned = true
+	## What is on the day, under its name, and the picture of each.
+	var content := UI.vbox(3)
+	var pictures: Array[Control] = []
 	if cards.is_empty():
 		if day.calendar_day.empty_text != null:
-			box.add_child(Parts.line(day.calendar_day.empty_text, "TinyMuted"))
+			content.add_child(Parts.line(day.calendar_day.empty_text, "TinyMuted"))
 	else:
 		var shapes := UI.hbox(4)
 		for card in cards:
-			shapes.add_child(UI.expand(ProfileView.new(Parts.raw_blocks(card.blocks), 24, 1.0, 1.0)))
-		box.add_child(shapes)
+			var picture := ProfileView.new(Parts.raw_blocks(card.blocks), 24, 1.0, 1.0)
+			pictures.append(picture)
+			shapes.add_child(UI.expand(picture))
+		content.add_child(shapes)
 		if day.title_text != null:
-			box.add_child(Parts.line(day.title_text, "Small"))
-		if day.facts_text != null:
-			box.add_child(Parts.line(day.facts_text, "TinyMuted"))
+			content.add_child(Parts.line(day.title_text, "Small"))
+		_facts(content, day)
+	box.add_child(content)
 	var state := "today" if day.is_today else ("done" if done and not planned else
 		("planned" if planned else "empty"))
 	var cell := DayBox.new(box, state)
 	cell.custom_minimum_size = Vector2(60, high)
+	_drag.day_target(cell, day.calendar_day.raw)
 	if cards.is_empty():
 		cell.set_meta("date", day.calendar_day.date)
 		return cell
@@ -60,15 +72,47 @@ func _day(day: CoreTypes.StripDay, high: float) -> Control:
 	press.set_meta("focus_key", "day " + day.calendar_day.date)
 	press.tooltip_text = Format.text({"text": day.title_text}, "text")
 	if cards.size() > 1:
-		press.pressed.connect(func() -> void: calendar_wanted.emit())
-	elif cards[0].ride != null:
+		var heading := day.heading_text
+		var all: Array = day.calendar_day.raw.cards
+		press.pressed.connect(func() -> void: day_wanted.emit(heading, all))
+		# Each is picked up by its own picture; a click on it is the day's.
+		for i in cards.size():
+			pictures[i].mouse_filter = Control.MOUSE_FILTER_PASS
+			_lift(pictures[i], pictures[i], cards[i], day.calendar_day.date)
+		return press
+	if cards[0].ride != null:
 		var ride: String = cards[0].ride
 		press.pressed.connect(func() -> void: ride_wanted.emit(ride))
 	else:
 		var card := cards[0].raw
-		var date := day.calendar_day.date
-		press.pressed.connect(func() -> void: planned_wanted.emit(card, date))
+		press.pressed.connect(func() -> void: planned_wanted.emit(card))
+	_lift(content, press, cards[0], day.calendar_day.date)
 	return press
+
+
+## The length and load, after what the calendar says of what was not ridden.
+func _facts(content: Control, day: CoreTypes.StripDay) -> void:
+	var row := UI.hbox(5)
+	if day.status_text != null:
+		var status := UI.label(day.status_text, "TinyMuted")
+		status.add_theme_color_override("font_color", Tokens.c("warning"))
+		row.add_child(status)
+	if day.facts_text != null:
+		row.add_child(Parts.line(day.facts_text, "TinyMuted"))
+	if row.get_child_count() > 0:
+		content.add_child(row)
+
+
+## As in the calendar: a session is carried by its card, and the core says which.
+func _lift(shown: Control, handle: Control, card: CoreTypes.CalendarCard, date: String) -> void:
+	if card.session == null:
+		return
+	var carry: Variant = card.raw.get("drag")
+	var data := {} if carry == null else {"move": "calendar", "date": date,
+		"note": Format.text(carry, "note_text")}
+	var raw := card.raw
+	_drag.lift(shown, str(card.session), data, handle,
+		func() -> SessionCard: return SessionCard.new(raw))
 
 
 ## A day: what was done on the card's fill, what is planned in a dashed line,

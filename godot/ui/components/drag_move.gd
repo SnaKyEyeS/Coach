@@ -9,6 +9,7 @@ extends Control
 
 ## How long a card is held over a week's bar before that week opens.
 const HOLD_S := 0.6
+const TAG_HIGH := 30.0
 ## How near the top or bottom of the page the pointer scrolls it, and how fast.
 const EDGE := 36.0
 const SCROLL_PER_S := 600.0
@@ -66,18 +67,47 @@ func target(place: Target) -> void:
 
 
 ## `card` stands for `key`, and can be picked up with `data` unless that is empty.
-func lift(card: SessionCard, key: String, data: Dictionary) -> void:
+## It is picked up by `handle`, itself unless said otherwise. A card that is not
+## a `SessionCard` says with `copy` what is carried in its place.
+func lift(card: Control, key: String, data: Dictionary, handle: Control = null,
+		copy := Callable()) -> void:
 	_cards[key] = card
 	card.item_rect_changed.connect(queue_redraw)
 	if data.is_empty():
 		return
 	var carried := data.duplicate()
 	carried.id = key
-	card.set_drag_forwarding(func(at: Vector2) -> Variant: return _pick_up(card, carried, at),
-		Callable(), Callable())
+	var taken: Control = card if handle == null else handle
+	var made := copy
+	if not made.is_valid():
+		var session: Dictionary = (card as SessionCard).card
+		made = func() -> SessionCard: return SessionCard.new(session)
+	# Not bound to the controls it is kept by: they would hold each other.
+	taken.set_drag_forwarding(func(at: Vector2) -> Variant:
+		return _pick_up(card, taken, made, carried, at), Callable(), Callable())
+
+
+## A day of the calendar, as the core tells it: it takes a session of another day
+## if the core has words for it.
+func day_target(node: Control, day: Dictionary) -> void:
+	var said := Format.text(day, "drop_text")
+	var takes: bool = day.get("takes_drop", false)
+	var date := str(day.date)
+	var place := Target.new(node)
+	place.is_origin = func(data: Dictionary) -> bool: return data.date == date
+	place.takes = func(data: Dictionary) -> bool: return takes and data.date != date
+	place.below = func(data: Dictionary) -> String:
+		if said.is_empty():
+			return ""
+		return said + (" · " + str(data.note) if data.note else "")
+	place.drop = func(data: Dictionary) -> Dictionary:
+		return {"move_session": {"id": data.id, "to": date}}
+	target(place)
 
 
 func _ready() -> void:
+	# The engine turns processing on for what has a `_process`: only a drag has.
+	set_process(false)
 	_shell.moved_changed.connect(queue_redraw)
 	# The page may be made anew while a card is carried: a week was opened.
 	if get_viewport().gui_is_dragging():
@@ -88,30 +118,32 @@ func _exit_tree() -> void:
 	_shell.moved_changed.disconnect(queue_redraw)
 
 
-func _pick_up(card: SessionCard, data: Dictionary, at: Vector2) -> Dictionary:
+func _pick_up(card: Control, handle: Control, copy: Callable, data: Dictionary,
+		at: Vector2) -> Dictionary:
 	_shell.forget_move()
-	data.grab = at
-	data.size = card.size
-	card.set_drag_preview(_preview(card, at))
+	data.grab = at + handle.global_position - card.global_position
+	var lifted := _lifted(card, copy.call(), data.grab)
+	data.size = lifted.size
+	var holder := Control.new()
+	holder.add_child(lifted)
+	handle.set_drag_preview(holder)
 	return data
 
 
 ## The card itself, lifted, under the pointer where it was taken.
-func _preview(card: SessionCard, at: Vector2) -> Control:
+func _lifted(card: Control, copy: SessionCard, at: Vector2) -> Control:
 	var lifted := PanelContainer.new()
 	var style := ThemeBuilder.box(Tokens.c("card"), Tokens.c("accent"), 8, 2)
 	style.shadow_color = Color(0, 0, 0, 0.25)
 	style.shadow_size = 14
 	style.shadow_offset = Vector2(0, 4)
 	lifted.add_theme_stylebox_override("panel", style)
-	var copy := SessionCard.new(card.card)
 	copy.focus_mode = Control.FOCUS_NONE
 	lifted.add_child(copy)
 	lifted.position = -at
-	lifted.size = card.size
-	var holder := Control.new()
-	holder.add_child(lifted)
-	return holder
+	# As tall as the card wants to be at that width, if it was drawn otherwise.
+	lifted.size = card.size if card is SessionCard else Vector2(card.size.x, 0)
+	return lifted
 
 
 ## What is carried, if it is a session.
@@ -225,8 +257,10 @@ func _draw() -> void:
 		_tag(str(hovered.above.call(data)), Vector2(rect.get_center().x, rect.position.y - 4.0), true)
 	if hovered.below.is_valid():
 		var held: Vector2 = get_local_mouse_position() - data.grab
-		_tag(str(hovered.below.call(data)),
-			Vector2(held.x + data.size.x / 2.0, held.y + data.size.y + 10.0), false)
+		# Over the card where the page ends under it: the words are not cut off.
+		var is_over: bool = held.y + data.size.y + 10.0 + TAG_HIGH > size.y
+		_tag(str(hovered.below.call(data)), Vector2(held.x + data.size.x / 2.0,
+			held.y - 10.0 if is_over else held.y + data.size.y + 10.0), is_over)
 
 
 ## A line of words in a box, centred on `at`, which is its bottom or its top;
@@ -234,7 +268,7 @@ func _draw() -> void:
 func _tag(words: String, at: Vector2, is_above: bool) -> void:
 	if words.is_empty():
 		return
-	var high := 30.0
+	var high := TAG_HIGH
 	var wide := Draw.width(words, Tokens.size("small")) + 24.0
 	var corner := Vector2(clampf(at.x - wide / 2.0, 0.0, maxf(size.x - wide, 0.0)),
 		at.y - high if is_above else at.y)

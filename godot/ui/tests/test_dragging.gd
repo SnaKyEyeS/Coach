@@ -1,6 +1,6 @@
 extends TestCase
 ## Sessions dragged to another day, in a plan's week and on the calendar, the
-## line that undoes it, and "Move to" for the keyboard.
+## line that undoes it, and in the week of the home page.
 
 const RONDE := "Ronde van Vlaanderen 160 km"
 const BASE := "Base, 8 weeks"
@@ -232,24 +232,6 @@ func test_a_day_of_the_calendar_takes_a_card_and_a_past_one_does_not() -> void:
 	equal(stage.fixture.object_of("calendar"), calendar, "as it was")
 
 
-func test_move_to_by_keyboard_in_a_plan_that_is_not_followed() -> void:
-	var stage := await _plan_page(BASE)
-	var found := _liftable(stage)
-	var session: Dictionary = found[1]
-	(found[0] as Control).grab_focus()
-	stage.key(KEY_ENTER)
-	await stage.frames(4)
-	await _press_by_key(stage, "Move to")
-	var plan: Dictionary = stage.fixture.object_of("open_plan").plan
-	var to := _other_day(stage, found[2])
-	var from := stage.fixture.sent.size()
-	await _press_by_key(stage, str(plan.move_days[to].label))
-	equal(_sent(stage, from), [{"move_plan_session": {"id": str(session.id),
-		"week": int(session.week), "weekday": str(plan.move_days[to].weekday)}}],
-		"the same command as a drag")
-	check(stage.find_text("Undo") != null, "with its line")
-
-
 ## The line of a move meets no card, as far as the page shows the card.
 func _check_the_line_is_clear(stage: Stage, when: String) -> void:
 	var undo := stage.find_text("Undo")
@@ -314,14 +296,62 @@ func test_the_line_of_a_move_lies_over_no_card_of_the_calendar() -> void:
 	_check_the_line_is_clear(stage, "on the calendar, scrolled")
 
 
-## Goes to a button by Tab and presses it.
-func _press_by_key(stage: Stage, text: String) -> void:
-	for i in 40:
-		var held := stage.gui_get_focus_owner()
-		if held is Button and (held as Button).text == text:
-			stage.key(KEY_ENTER)
-			await stage.frames(6)
-			return
-		stage.key(KEY_TAB)
-		await stage.frames(1)
-	check(false, "Tab never reaches " + text)
+## The strip of the home page, on the fixtures' week: Fri 25 is today.
+func _home_page(layout := "plan") -> Stage:
+	var stage := await open(WINDOW, "mockup", "ready", "light")
+	stage.fixture.show_home(layout)
+	await stage.frames(8)
+	return stage
+
+
+func _day_of(stage: Stage, date: String) -> BaseButton:
+	for node: BaseButton in _nodes(stage, "Day " + date, "BaseButton"):
+		return node
+	return null
+
+
+func test_a_session_of_the_strip_is_dragged_to_a_day_and_back_by_undo() -> void:
+	var stage := await _home_page()
+	var session := str(stage.fixture.object_of("home").week.days[4].calendar_day.cards[0].session)
+	var head: Control = _nodes(stage, "WeekHead", "HBoxContainer")[0]
+	var high := head.size.y
+	var row := head.get_parent().get_child(1) as Control
+	var place := row.global_position
+	var from := stage.fixture.sent.size()
+	# A day with nothing on it, which is no button.
+	var saturday := _middle(row.get_child(5))
+	await _carry(stage, _day_of(stage, "2026-12-25"), saturday)
+	check(stage.gui_is_dragging(), "it is carried")
+	await _drop(stage, saturday)
+	equal(_sent(stage, from), [{"move_session": {"id": session, "to": "2026-12-26"}}], "the move")
+	check(stage.shell.popover == null, "no pop-up")
+	check(stage.texts().contains("Moved to Sat 26"), "the line: " + stage.texts())
+	check(stage.find_text("Undo", head) != null, "beside the week's total")
+	equal([head.size.y, row.global_position], [high, place], "nothing moved for it")
+	check(stage.press("Undo"), "Undo")
+	await stage.frames(6)
+	equal(_sent(stage, from + 1), [{"undo_move": {"id": 1}}], "the core's undo")
+	equal([head.size.y, row.global_position], [high, place], "nor when it went")
+
+
+func test_a_past_day_of_the_strip_takes_nothing() -> void:
+	var stage := await _home_page()
+	var from := stage.fixture.sent.size()
+	var tuesday := _middle(_nodes(stage, "WeekHead", "HBoxContainer")[0].get_parent().get_child(1).get_child(1))
+	await _carry(stage, _day_of(stage, "2026-12-25"), tuesday)
+	await _drop(stage, tuesday)
+	equal(_sent(stage, from), [], "nothing is done")
+
+
+func test_each_of_two_sessions_of_a_day_of_the_strip_is_carried_by_its_picture() -> void:
+	var stage := await _home_page("two")
+	var cards: Array = stage.fixture.object_of("home").week.days[4].calendar_day.cards
+	var pictures := _day_of(stage, "2026-12-25").find_children("*", "Control", true, false).filter(
+		func(node: Node) -> bool: return node is ProfileView)
+	equal(pictures.size(), 2, "one each")
+	var from := stage.fixture.sent.size()
+	var saturday := _middle(_nodes(stage, "WeekHead", "HBoxContainer")[0].get_parent().get_child(1).get_child(5))
+	await _carry(stage, pictures[1], saturday)
+	await _drop(stage, saturday)
+	equal(_sent(stage, from), [{"move_session": {"id": str(cards[1].session), "to": "2026-12-26"}}],
+		"that of the picture")

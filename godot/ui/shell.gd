@@ -263,8 +263,8 @@ func refresh_chrome() -> void:
 	_top_bar = null
 	_preparing_box.visible = not _preparing.text.is_empty() and not full
 	if not full:
-		# A plan's week has its own place for the line of a move.
-		var line: UndoLine = null if screen_name == "plan" else UndoLine.new(self)
+		# A plan's week and the home page's have their own place for the line of a move.
+		var line: UndoLine = null if screen_name in ["plan", "home"] else UndoLine.new(self)
 		var extra := screen.top_bar_extra()
 		if line and extra:
 			extra = UI.hbox(16, [line, extra])

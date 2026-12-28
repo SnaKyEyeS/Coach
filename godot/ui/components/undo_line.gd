@@ -4,7 +4,7 @@ extends HBoxContainer
 ## empty until there is something to say. It holds its height, so that nothing
 ## moves when the line comes or goes, and it lies over nothing.
 
-const HEIGHT := 26.0
+const HEIGHT := 28.0
 
 var _shell: Shell
 
@@ -37,6 +37,6 @@ func _say() -> void:
 	undo.name = "Undo"
 	var box := PanelContainer.new()
 	box.add_theme_stylebox_override("panel", ThemeBuilder.pad(
-		ThemeBuilder.box(Tokens.c("card_head"), Tokens.c("line_strong"), 6), 10, 1))
+		ThemeBuilder.box(Tokens.c("card_head"), Tokens.c("line_strong"), 6), 10, 0))
 	box.add_child(UI.hbox(12, [words, undo]))
 	add_child(box)
