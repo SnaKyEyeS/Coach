@@ -89,7 +89,11 @@ impl<'a> Writer<'a> {
         data: T,
         seen: Option<u32>,
     ) -> Result<Record<T>, Error> {
-        allow(Some(&self.get(id)?.data), &data)?;
+        let old = self.get(id)?.data;
+        allow(Some(&old), &data)?;
+        if let Some(refusal) = T::forbids(&old, &data) {
+            return Err(refusal);
+        }
         self.replace(id, data, seen)
     }
 

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core, Rider};
 use crate::coach::{self, CoachLine};
 use crate::command::Command;
-use crate::error::{AppError, Result};
+use crate::error::Result;
 use crate::offer::{Action, Offer};
 use crate::prepare::RideChoice;
 use crate::preview::WorkoutPreview;
@@ -833,18 +833,7 @@ impl App {
     /// Puts a session on another day.
     pub fn move_session(&self, id: Id<PlannedSession>, to: Date) -> Reply<()> {
         self.submit(move |core| {
-            let is_done = core.store.write(|writer| {
-                let is_done = writer.get(id)?.data.status == SessionStatus::Done;
-                if !is_done {
-                    writer.move_session(id, to)?;
-                }
-                Ok(is_done)
-            })?;
-            if is_done {
-                return Err(AppError::NotNow(
-                    "The session is done: it stays on its day.",
-                ));
-            }
+            core.store.write(|writer| writer.move_session(id, to))?;
             Ok(())
         })
     }

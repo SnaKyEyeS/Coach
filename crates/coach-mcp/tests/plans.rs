@@ -318,7 +318,10 @@ async fn what_cannot_be_done_with_a_plan_is_refused_at_once() {
     )
     .await;
     for (wish, why) in [
-        (json!({"starts": "2027-01-11"}), "is not after 2027-01-11"),
+        (
+            json!({"starts": "2027-01-11"}),
+            "is not after Mon 11 Jan 2027",
+        ),
         (json!({"starts": "2026-12-29"}), "must be a Monday"),
         (json!({}), "one of the two"),
         (

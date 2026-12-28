@@ -426,12 +426,12 @@ async fn one(
             ends_on_goal,
             from_week,
         } => {
-            let plan = plans::current(app, working, id)?;
+            plans::current(app, working, id)?;
             let wish = FollowInput::new(starts, ends_on_goal, from_week);
             Change::FollowPlan {
                 id,
                 revision,
-                follow: wish.follow(plan.goal.as_ref())?,
+                follow: wish.follow(),
             }
         }
         ChangeInput::StopPlan { id, revision } => {

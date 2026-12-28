@@ -247,10 +247,7 @@ pub(super) async fn propose_plan(call: Call) -> Result<Done, ToolError> {
     })?;
     plan.validate()
         .map_err(|problems| ToolError::new(format!("plan: {problems}")))?;
-    let follow = arguments
-        .follow
-        .map(|wish| wish.follow(plan.goal.as_ref()))
-        .transpose()?;
+    let follow = arguments.follow.map(FollowInput::follow);
     let change = match arguments.replaces_plan_id {
         Some(id) => {
             if !plan_names(&call.app).contains_key(&id) {

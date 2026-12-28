@@ -100,6 +100,8 @@ impl From<AppError> for ToolError {
                 | Store::NotPending(_)
                 | Store::Duplicate { .. }
                 | Store::Ridden
+                | Store::DoneStays
+                | Store::GoalNotAfterStart { .. }
                 | Store::Setting(_),
             )
             | AppError::NotNow(_)

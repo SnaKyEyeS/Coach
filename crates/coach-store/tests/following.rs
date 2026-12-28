@@ -9,8 +9,9 @@ mod common;
 use std::time::Duration;
 
 use coach_core::model::{
-    Change, Draft, Follow, Id, LibraryWorkout, Plan, PlanDay, PlanFile, PlanSession, PlanWorkout,
-    PlannedSession, PlannedWorkout, Record, SessionStatus, Source, Standing, WorkoutOrigin,
+    Change, Draft, Follow, GoalEvent, Id, LibraryWorkout, Plan, PlanDay, PlanFile, PlanSession,
+    PlanWorkout, PlannedSession, PlannedWorkout, Record, SessionStatus, Source, Standing,
+    WorkoutOrigin,
 };
 use coach_store::{Error, Store};
 use common::{Bench, library, plan_file, workout};
@@ -783,4 +784,75 @@ fn a_change_of_a_session_ridden_since_is_not_taken_back() {
     let why = "a session of its plan has been ridden since";
     assert!(refused.to_string().contains(why), "{refused}");
     assert_eq!(slot(store, plan, "fri").data.notes, "Easy.");
+}
+
+#[test]
+fn a_start_that_is_not_before_the_goal_is_refused() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let plan = three_weeks(store, "P");
+    // A Monday: the goal's day itself is too late a start, and so is any after it.
+    let goal = date(2026, 12, 28);
+    store
+        .write(|w| {
+            w.edit(plan, |plan| {
+                plan.goal = Some(GoalEvent {
+                    name: "G".to_owned(),
+                    date: Some(goal),
+                    notes: String::new(),
+                });
+            })
+        })
+        .unwrap();
+    for starts in [goal, date(2027, 1, 4)] {
+        let refused = store.write(|w| w.follow(plan, starts, 1)).unwrap_err();
+        assert!(
+            matches!(refused, Error::GoalNotAfterStart { .. }),
+            "{refused}"
+        );
+    }
+    assert_eq!(
+        store
+            .write(|w| w.follow(plan, goal, 1))
+            .unwrap_err()
+            .to_string(),
+        "The goal's day, Mon 28 Dec 2026, is not after Mon 28 Dec 2026: change the goal first, \
+         or begin earlier."
+    );
+    assert_eq!(standing(store, plan), Standing::NotFollowed);
+    assert!(calendar(store).is_empty());
+    follow(store, plan, THIS_WEEK, 1);
+}
+
+#[test]
+fn an_entry_that_is_done_keeps_its_day() {
+    let bench = Bench::new();
+    let store = &bench.store;
+    let day = date(2026, 12, 25);
+    let entry = store
+        .write(|w| {
+            let session = PlannedSession::with_workout(day, PlannedWorkout::from(workout("W")));
+            w.insert(Source::User, session)
+        })
+        .unwrap();
+    store
+        .write(|w| w.edit(entry.id, |session| session.status = SessionStatus::Done))
+        .unwrap();
+    let refused = store
+        .write(|w| w.move_session(entry.id, date(2026, 12, 26)))
+        .unwrap_err();
+    assert!(matches!(refused, Error::DoneStays), "{refused}");
+    // By any way of writing it.
+    let refused = store
+        .write(|w| w.edit(entry.id, |session| session.date = date(2026, 12, 26)))
+        .unwrap_err();
+    assert!(matches!(refused, Error::DoneStays), "{refused}");
+    assert_eq!(store.read(|r| r.get(entry.id)).unwrap().data.date, day);
+    // What is taken back to planned can be moved again.
+    store
+        .write(|w| w.edit(entry.id, |session| session.status = SessionStatus::Planned))
+        .unwrap();
+    store
+        .write(|w| w.move_session(entry.id, date(2026, 12, 26)))
+        .unwrap();
 }

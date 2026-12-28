@@ -2,7 +2,8 @@
 
 use coach_core::model::{
     Bike, Conversation, CourseInfo, Device, EntityLink, Id, LibraryWorkout, LogEntry, Message,
-    Plan, PlanSession, PlannedSession, ProfileEntry, Proposal, Record, Ride, Standing, SyncState,
+    Plan, PlanSession, PlannedSession, ProfileEntry, Proposal, Record, Ride, SessionStatus,
+    Standing, SyncState,
 };
 use coach_core::problem::{Report, Validate};
 use serde::Serialize;
@@ -74,6 +75,11 @@ pub trait Editable: Entity {
     /// What of it is not to be written by hand: it is another part of the store's to say.
     /// `old` is what is there; none for something new.
     fn allows(_old: Option<&Self>, _new: &Self, _report: &mut Report) {}
+
+    /// A change of something that is there that is refused altogether, and why.
+    fn forbids(_old: &Self, _new: &Self) -> Option<Error> {
+        None
+    }
 }
 
 impl Editable for ProfileEntry {}
@@ -91,6 +97,12 @@ impl Editable for Plan {
     }
 }
 impl Editable for PlannedSession {
+    /// What was done keeps its day.
+    fn forbids(old: &Self, new: &Self) -> Option<Error> {
+        let is_done = |session: &Self| session.status == SessionStatus::Done;
+        (is_done(old) && is_done(new) && new.date != old.date).then_some(Error::DoneStays)
+    }
+
     fn allows(old: Option<&Self>, new: &Self, report: &mut Report) {
         report.ensure(
             new.slot == old.and_then(|old| old.slot),

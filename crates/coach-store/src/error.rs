@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use coach_core::model::ProposalStatus;
 use coach_core::model::settings::SettingError;
 use coach_core::problem::Problems;
+use jiff::civil::Date;
 
 /// Why a session of a plan that was ridden stays as it is.
 pub const RIDDEN: &str = "It has been ridden: it stays where it is.";
@@ -40,6 +41,21 @@ pub enum Error {
     /// A session of a followed plan that was ridden is not moved, changed or taken out.
     #[error("{RIDDEN}")]
     Ridden,
+    /// A plan with a goal is followed only from before the goal's day.
+    #[error(
+        "The goal's day, {}, is not after {}: change the goal first, or begin earlier.",
+        goal.strftime("%a %-d %b %Y"),
+        starts.strftime("%a %-d %b %Y")
+    )]
+    GoalNotAfterStart {
+        /// The goal's day.
+        goal: Date,
+        /// The Monday that was to be the start.
+        starts: Date,
+    },
+    /// A calendar entry that is done keeps its day.
+    #[error("The session is done: it stays on its day.")]
+    DoneStays,
     /// It has changed since it was looked at.
     #[error("the {what} has changed: revision {seen} was seen, it is at {current} now")]
     Stale {

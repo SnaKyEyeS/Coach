@@ -6,7 +6,6 @@
 use coach_app_core::{App, AppError};
 use coach_core::model::{
     Change, Follow, GoalEvent, Id, Phase, Plan, PlanDay, PlanSession, PlannedTest, PlannedWorkout,
-    monday_of,
 };
 use serde_json::Value;
 
@@ -32,24 +31,14 @@ impl FollowInput {
         }
     }
 
-    /// The wish as the store takes it, for a plan with this goal. A Monday that the goal
-    /// is not after is a mistake: the plan would be ridden towards nothing.
-    pub(crate) fn follow(self, goal: Option<&GoalEvent>) -> Result<Follow, ToolError> {
-        let starts = self.starts.map(|day| day.0);
-        if let Some(starts) = starts.filter(|starts| monday_of(*starts) == *starts)
-            && let Some(day) = goal.and_then(|goal| goal.date)
-            && day <= starts
-        {
-            return Err(ToolError::new(format!(
-                "starts: the goal's day ({day}) is not after {starts}: change the goal first, or \
-                 take an earlier Monday"
-            )));
-        }
-        Ok(Follow {
-            starts,
+    /// The wish as the store takes it. What stands in the way of it is the store's to say,
+    /// when the proposal is rehearsed.
+    pub(crate) fn follow(self) -> Follow {
+        Follow {
+            starts: self.starts.map(|day| day.0),
             ends_on_goal: self.ends_on_goal,
             from_week: self.from_week,
-        })
+        }
     }
 }
 
