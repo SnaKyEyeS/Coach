@@ -179,19 +179,34 @@ pub fn worlds_directory(
     program: Option<&Path>,
 ) -> Option<(PathBuf, WorldsFrom)> {
     let given = |path: &PathBuf| !path.as_os_str().is_empty();
-    let packaged = || {
-        let prefix = program?.parent()?.parent()?;
-        ["share/coach/worlds", "Resources/worlds"]
-            .into_iter()
-            .map(|worlds| prefix.join(worlds))
-            .find(|worlds| worlds.is_dir())
-    };
     let given = named
         .filter(given)
         .or_else(|| variable.map(PathBuf::from).filter(given));
     given
         .map(|path| (path, WorldsFrom::Launch))
-        .or_else(|| Some((packaged()?, WorldsFrom::App)))
+        .or_else(|| Some((packaged(program, "worlds")?, WorldsFrom::App)))
+}
+
+/// Names the folder of the workouts that come with the app, for a run from a clone.
+pub const STARTERS_VARIABLE: &str = "COACH_STARTERS_DIR";
+
+/// Where the workouts that come with the app are: `$COACH_STARTERS_DIR` (`variable`),
+/// else `share/coach/workouts` or `Resources/workouts`, found as the worlds are.
+#[must_use]
+pub fn starters_directory(variable: Option<OsString>, program: Option<&Path>) -> Option<PathBuf> {
+    variable
+        .map(PathBuf::from)
+        .filter(|path| !path.as_os_str().is_empty())
+        .or_else(|| packaged(program, "workouts"))
+}
+
+/// The folder `name` that is installed with the program, if it is there.
+fn packaged(program: Option<&Path>, name: &str) -> Option<PathBuf> {
+    let prefix = program?.parent()?.parent()?;
+    ["share/coach", "Resources"]
+        .into_iter()
+        .map(|data| prefix.join(data).join(name))
+        .find(|folder| folder.is_dir())
 }
 
 /// The path without `.`, `..` and a slash at the end. Links are not followed: a
@@ -440,6 +455,24 @@ mod tests {
             assert_eq!(worlds_directory(named, variable, program), Some(expected));
         }
         assert_eq!(worlds_directory(None, None, None), None);
+    }
+
+    #[test]
+    fn the_starter_workouts_are_where_they_are_named_and_else_where_they_are_installed() {
+        let prefix = tempfile::tempdir().unwrap();
+        let program = prefix.path().join("bin/coach-host");
+        let program = Some(program.as_path());
+        let found = |variable: &str| starters_directory(Some(variable.into()), program);
+        assert_eq!(starters_directory(None, program), None);
+        assert_eq!(found("/variable"), Some("/variable".into()));
+        for installed in ["share/coach/workouts", "Resources/workouts"] {
+            let folder = prefix.path().join(installed);
+            fs::create_dir_all(&folder).unwrap();
+            assert_eq!(starters_directory(None, program), Some(folder.clone()));
+            assert_eq!(found(""), Some(folder.clone()));
+            assert_eq!(found("/variable"), Some("/variable".into()));
+            fs::remove_dir(folder).unwrap();
+        }
     }
 
     #[test]

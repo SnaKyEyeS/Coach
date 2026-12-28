@@ -1,0 +1,10 @@
+{
+  "format": "coach-workout",
+  "version": 1,
+  "name": "Recovery spin",
+  "description": "Thirty very easy minutes, legs only.",
+  "tags": ["recovery"],
+  "steps": [
+    {"duration_s": 1800, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Easy, high cadence, nothing more"}
+  ]
+}

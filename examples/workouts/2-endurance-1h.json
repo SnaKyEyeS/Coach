@@ -1,0 +1,12 @@
+{
+  "format": "coach-workout",
+  "version": 1,
+  "name": "Endurance, 1 h",
+  "description": "An hour of steady Zone 2.",
+  "tags": ["endurance"],
+  "steps": [
+    {"duration_s": 600, "target": {"type": "ramp", "from": 50, "to": 65, "unit": "percent_ftp"}, "cue": "Warm-up"},
+    {"duration_s": 2700, "target": {"type": "steady", "value": 68, "unit": "percent_ftp"}, "cue": "Endurance"},
+    {"duration_s": 300, "target": {"type": "steady", "value": 55, "unit": "percent_ftp"}, "cue": "Cool-down"}
+  ]
+}

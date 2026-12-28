@@ -616,3 +616,20 @@ Append here: date, author, decision, why.
   width, so the names keep their place (the devices' card, until then at most 1090 wide, is
   as wide as the others, and its heading is above it); which was open is not remembered, the
   entry always opens Settings.
+- 28.12, owner: a few starter workouts come with the app, so that a fresh install has
+  something to ride. Engineering, the same day:
+  - Six files in the workout format (`examples/workouts/`), targets in per cent of FTP, read
+    at run time from the folder the launcher names or the installed one, as the worlds are.
+    Both packages carry them.
+  - They are put into the library once for each data directory, whether it is empty or
+    not, except those whose name a workout there already has (owner, the same day; at first
+    only an empty library was to get them). From then on they are ordinary workouts and a
+    deleted one does not come back. That it happened is
+    a row of the database's `setting` table that is no setting and on no screen: it lives and
+    is backed up with the library it speaks of, and needs no migration.
+  - With no folder, or one file that cannot be read, none is put in and nothing is marked:
+    they come at a later start.
+  - They are listed under "Starter workouts": those of no plan that the app itself made.
+    The core now says each workout's heading. The demo gets its starters when the app first
+    starts on the example data, after the plan: four of the six have the name of one of the
+    plan's workouts, so two are added.

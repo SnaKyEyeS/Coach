@@ -1,6 +1,6 @@
 extends Screen
 ## The library in its plain form: every workout with what it amounts to, under
-## the plan it belongs to, and "Ride" on each. The arrows move from one "Ride"
+## its group (a plan, the rider's own, the starters), and "Ride" on each. The arrows move from one "Ride"
 ## to the next and Enter takes it.
 
 ## The widest the list gets (design pixels).
@@ -58,14 +58,13 @@ func compose() -> Control:
 		column.add_child(UI.paragraph("There are no workouts yet. Your coach can make them with you.", "Muted"))
 		column.add_child(UI.hbox(0, [UI.button("Ask your coach", "Primary",
 			func() -> void: shell.go("home", {"coach": true}), Tokens.BAR_BUTTON)]))
-	# The core lists the rider's own first, then each plan's.
+	# The core puts them in order and says what each group is called.
 	var heading := ""
 	var first: Button = null
 	for workout in workouts:
-		var under := workout.plan.name if workout.plan else "Your own"
-		if under != heading:
-			heading = under
-			column.add_child(UI.margin(UI.caps(under), 0, 12, 0, 0))
+		if workout.group_text != heading:
+			heading = workout.group_text
+			column.add_child(UI.margin(UI.caps(heading), 0, 12, 0, 0))
 		var row := _row(workout)
 		column.add_child(row)
 		if not first:

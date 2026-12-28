@@ -94,6 +94,16 @@ what the app gets at its start (`godot/world/README.md`). A world is
 (`coach-app-core/src/worlds.rs`) and builds the road as the renderer does: what is felt is
 what is seen. Nine worlds. See `godot/world/README.md` for the budgets and checks.
 
+## Starter workouts
+
+`examples/workouts/`: files in the workout format, targets in per cent of FTP. The library
+is given them once in the life of the data (`coach-app-core/src/starters.rs`), each unless
+a workout there has its name already; the store marks that it happened, in the database
+beside the library. Who starts the app names
+the folder (`$COACH_STARTERS_DIR`, as `./coach` does), else the one that is installed with
+it is taken (`coach-host/src/place.rs`). Without the folder the log says so and nothing is
+marked.
+
 ## The coach
 
 - `coach-mcp`: tools over the application (`src/tools/`). Reading is free. Changes are
