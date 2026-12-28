@@ -43,12 +43,16 @@ pub struct FollowDialog {
     pub ends_on_goal: bool,
     /// Whether that can be chosen.
     pub can_end_on_goal: bool,
-    /// What the choice says, or why it cannot be made: "End on Sat 3 Apr 2027, the day of
-    /// the goal".
-    pub end_on_goal_text: String,
+    /// What the choice says, or why it cannot be made: "So that it ends on the goal, Sat 3
+    /// Apr 2027". None without a goal with a date.
+    pub end_on_goal_text: Option<String>,
     /// The weeks before the first that are not placed: "Weeks 1 to 3 are left out."
     pub left_out_text: Option<String>,
-    /// "On 3 days another followed plan has a session too." None if on none.
+    /// What goes on the calendar: "25 sessions go on the calendar, from Mon 28 Dec to Sun
+    /// 3 Apr."
+    pub places_text: String,
+    /// The days on which another followed plan has a session too: "Another followed plan
+    /// has a session on Mon 28 Dec and Wed 30 Dec too." None if on none.
     pub shared_days_text: Option<String>,
     /// What happens at intervals.icu, if the calendar is mirrored there.
     pub mirror_text: Option<String>,
@@ -137,13 +141,14 @@ fn chosen(plan: &Plan, today: Date, wish: Wish) -> Result<Start> {
     Ok(start)
 }
 
-/// How many days of the following another followed plan has a session on, too.
-fn shared_days(
+/// The days the sessions that are placed fall on, each session with its day: those that
+/// have no entry yet.
+fn placed(
     reader: &Reader<'_>,
     today: Date,
     record: &Record<Plan>,
     start: Start,
-) -> Result<usize> {
+) -> Result<Vec<Date>> {
     let sessions = reader.plan_sessions_of(record.id)?;
     // What has an entry already gets none.
     let there: BTreeSet<Id<PlanSession>> = reader
@@ -152,20 +157,22 @@ fn shared_days(
         .filter(|row| row.data.moved_from.unwrap_or(row.data.date) >= start.starts)
         .filter_map(|row| row.data.slot)
         .collect();
-    let days: BTreeSet<Date> = place(&sessions, start.starts, start.from_week, today)
+    Ok(place(&sessions, start.starts, start.from_week, today)
         .into_iter()
         .filter(|(_, session)| !there.contains(&session.id))
         .map(|(date, _)| date)
-        .collect();
-    let (Some(first), Some(last)) = (days.first(), days.last()) else {
-        return Ok(0);
+        .collect())
+}
+
+/// The days of these on which another followed plan has a session, too.
+fn shared_days(reader: &Reader<'_>, id: Id<Plan>, days: &[Date]) -> Result<Vec<Date>> {
+    let (Some(first), Some(last)) = (days.iter().min(), days.iter().max()) else {
+        return Ok(Vec::new());
     };
     let followed: BTreeSet<Id<Plan>> = reader
         .all::<Plan>()?
         .into_iter()
-        .filter(|other| {
-            other.id != record.id && matches!(other.data.standing, Standing::Followed { .. })
-        })
+        .filter(|other| other.id != id && matches!(other.data.standing, Standing::Followed { .. }))
         .map(|other| other.id)
         .collect();
     let shared: BTreeSet<Date> = reader
@@ -178,7 +185,43 @@ fn shared_days(
         })
         .map(|row| row.data.date)
         .collect();
-    Ok(shared.len())
+    Ok(shared.into_iter().collect())
+}
+
+/// How many of the shared days are named; the others are counted.
+const NAMED_DAYS: usize = 3;
+
+fn shared_days_text(shared: &[Date]) -> Option<String> {
+    let named: Vec<String> = shared
+        .iter()
+        .take(NAMED_DAYS)
+        .map(|date| day(*date))
+        .collect();
+    let rest = shared.len() - named.len();
+    let mut days = named.join(", ");
+    if rest > 0 {
+        days = format!("{days} and {}", count(rest, "more day", "more days"));
+    } else if let Some((head, last)) = days.rsplit_once(", ") {
+        days = format!("{head} and {last}");
+    }
+    (!shared.is_empty()).then(|| format!("Another followed plan has a session on {days} too."))
+}
+
+fn places_text(days: &[Date]) -> String {
+    let (Some(first), Some(last)) = (days.iter().min(), days.iter().max()) else {
+        return "Nothing goes on the calendar.".to_owned();
+    };
+    let sessions = count(days.len(), "session", "sessions");
+    let go = if days.len() == 1 { "goes" } else { "go" };
+    if first == last {
+        format!("{sessions} {go} on the calendar, on {}.", day(*first))
+    } else {
+        format!(
+            "{sessions} {go} on the calendar, from {} to {}.",
+            day(*first),
+            day(*last)
+        )
+    }
 }
 
 fn left_out_text(from_week: u16) -> Option<String> {
@@ -198,12 +241,17 @@ fn dialog(core: &Core, reader: &Reader<'_>, id: Id<Plan>, wish: Wish) -> Result<
     let today = core.today();
     let start = chosen(plan, today, wish)?;
     let goal = plan.goal.as_ref().and_then(|goal| goal.date);
-    let can_end_on_goal = goal.is_some_and(|goal| ending_on(plan.weeks, goal, today, 1).is_some());
-    let end_on_goal_text = match goal {
-        None => "The plan has no goal with a date to end on.".to_owned(),
-        Some(_) if !can_end_on_goal => "The week of the goal is over.".to_owned(),
-        Some(goal) => format!("End on {}, the day of the goal", day_of_year(goal)),
-    };
+    // Ending on a goal that is the very Monday the last week begins on would start too late.
+    let can_end_on_goal = goal.is_some_and(|goal| {
+        ending_on(plan.weeks, goal, today, 1).is_some_and(|start| start.starts < goal)
+    });
+    let end_on_goal_text = goal.map(|goal| {
+        if can_end_on_goal {
+            format!("So that it ends on the goal, {}", day_of_year(goal))
+        } else {
+            "It is too late to end on the goal.".to_owned()
+        }
+    });
     let this = monday_of(today);
     let mut mondays: BTreeSet<Date> = (0..MONDAYS)
         .map(|week| this.saturating_add((week * 7).days()))
@@ -224,12 +272,15 @@ fn dialog(core: &Core, reader: &Reader<'_>, id: Id<Plan>, wish: Wish) -> Result<
             is_chosen: week == start.from_week,
         })
         .collect();
-    let shared = shared_days(reader, today, &record, start)?;
-    let shared_days_text = (shared > 0).then(|| {
-        format!(
-            "On {} another followed plan has a session too.",
-            count(shared, "day", "days")
-        )
+    let days = placed(reader, today, &record, start)?;
+    let shared = shared_days(reader, id, &days)?;
+    // What the store would refuse is said before anything can be confirmed.
+    let refusal = goal.filter(|goal| *goal <= start.starts).map(|goal| {
+        coach_store::Error::GoalNotAfterStart {
+            goal,
+            starts: start.starts,
+        }
+        .to_string()
     });
     let follow = Command::FollowPlan {
         id,
@@ -254,7 +305,8 @@ fn dialog(core: &Core, reader: &Reader<'_>, id: Id<Plan>, wish: Wish) -> Result<
         can_end_on_goal,
         end_on_goal_text,
         left_out_text: left_out_text(start.from_week),
-        shared_days_text,
+        places_text: places_text(&days),
+        shared_days_text: shared_days_text(&shared),
         mirror_text: core
             .sync
             .mirrors()
@@ -263,7 +315,8 @@ fn dialog(core: &Core, reader: &Reader<'_>, id: Id<Plan>, wish: Wish) -> Result<
             Action::Follow,
             format!("Follow from {}", day(start.starts)),
             follow,
-        ),
+        )
+        .unless(refusal),
     })
 }
 

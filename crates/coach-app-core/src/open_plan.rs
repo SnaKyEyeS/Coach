@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use coach_core::model::{
     Id, LibraryWorkout, Plan, PlanDay, PlanSession, PlannedSession, PlannedWorkout, Record,
@@ -21,12 +22,11 @@ use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::plan::{
-    self, PlanProgress, Stands, WeekSum, date_in, goal_day_text, hours_text, numbers, week_sums,
-    weeks_text,
+    self, PlanProgress, Stands, WeekSum, date_in, hours_text, numbers, week_sums, weeks_text,
 };
 use crate::preview::WorkoutPreview;
 use crate::reply::{Reply, Watch};
-use crate::view::format::{day, days, whole};
+use crate::view::format::{day, days as days_text, length, whole};
 use crate::wire::Span;
 
 /// The plan that is open.
@@ -43,11 +43,9 @@ pub struct OpenedPlan {
     pub id: Id<Plan>,
     /// Its name.
     pub name: String,
-    /// What stands at the head: the goal's name, or without one the plan's.
-    pub title_text: String,
-    /// The goal's day, and how far off it is: "Sat 3 Apr 2027 · in 101 days".
-    pub goal_text: Option<String>,
-    /// The goal's day and which week it is: "Sat 3 Apr 2027 · in 101 days · Week 3 of 17".
+    /// What stands under its name: where it stands and its goal, "Following · week 3 of 17 ·
+    /// Gran Fondo · Sat 3 Apr 2027 · in 101 days"; one that is not followed says its length
+    /// too: "Not followed · 8 weeks · 5 to 8 h a week · no goal date".
     pub facts_text: String,
     /// It is on the calendar.
     pub is_followed: bool,
@@ -75,8 +73,6 @@ pub struct OpenedPlan {
     pub highest_load: f64,
     /// Which of the weeks is now, from 0; none unless the plan runs.
     pub current_week: Option<usize>,
-    /// "Week 3 of 17", while the plan runs.
-    pub week_text: Option<String>,
     /// The weeks a session can be moved to.
     pub move_weeks: Vec<MoveWeek>,
     /// The days a session can be moved to.
@@ -153,15 +149,13 @@ pub struct MoveDay {
 pub struct ShownWeek {
     /// Which, from 1.
     pub week: u16,
-    /// "This week", or "Week 15".
-    pub title_text: String,
-    /// The week, its phase and what that is for, in a line: "This week · Restart: Back to
-    /// riding."
-    pub head_text: String,
-    /// The phase it is of; none between two.
-    pub phase_name: Option<String>,
-    /// What that is for.
-    pub phase_notes: Option<String>,
+    /// The week, with its days if it has dates: "Week 3 · 21 Dec to 27 Dec", "Week 6".
+    pub heading_text: String,
+    /// What is planned in it and, once ridden in, what was done: "2 h 20 of 7 h 20 · load
+    /// 123", "7 h 20 · load 308". None for a week without a length.
+    pub totals_text: Option<String>,
+    /// Its phase and what that is for: "Restart: Back to riding."
+    pub about_text: Option<String>,
     /// Its seven days, Monday first.
     pub days: Vec<PlanWeekDay>,
 }
@@ -210,6 +204,8 @@ pub struct PlanSessionItem {
     pub workout: Option<Arc<WorkoutPreview>>,
     /// Its length and load in a line: "1 h 10 · estimated load 72".
     pub facts_text: String,
+    /// Its load as a card names it: "Est. load 72".
+    pub load_label: Option<String>,
     /// The entry of the calendar that stands for it, with what can be done with that.
     pub card: Option<Box<CalendarCard>>,
     /// Why it has no entry, or where else it is: "Not on the calendar", "In the calendar on
@@ -262,20 +258,29 @@ fn monday_in(plan: &Plan, week: u16) -> Option<Date> {
     }
 }
 
-/// The load of the rides of each week of the plan that has dates.
-fn done_loads(reader: &Reader<'_>, plan: &Plan) -> Result<BTreeMap<Date, f64>> {
+/// What was ridden in a week.
+#[derive(Debug, Clone, Copy, Default)]
+struct Done {
+    load: f64,
+    time: Duration,
+}
+
+/// What was ridden in each week of the plan that has dates, by its Monday.
+fn done_weeks(reader: &Reader<'_>, plan: &Plan) -> Result<BTreeMap<Date, Done>> {
     let mondays: Vec<Date> = (1..=plan.weeks)
         .filter_map(|week| monday_in(plan, week))
         .collect();
     let (Some(first), Some(last)) = (mondays.first(), mondays.last()) else {
         return Ok(BTreeMap::new());
     };
-    let mut loads = BTreeMap::new();
+    let mut weeks: BTreeMap<Date, Done> = BTreeMap::new();
     for ride in reader.rides_between(*first, last.saturating_add(6.days()))? {
-        *loads.entry(monday(ride.data.facts.date)).or_insert(0.0) +=
-            ride.data.facts.load.unwrap_or(0.0);
+        let facts = &ride.data.facts;
+        let week = weeks.entry(monday(facts.date)).or_default();
+        week.load += facts.load.unwrap_or(0.0);
+        week.time += Duration::from_secs(facts.timer_s.into());
     }
-    Ok(loads)
+    Ok(weeks)
 }
 
 fn phase_of(plan: &Plan, week: u16) -> Option<&coach_core::model::Phase> {
@@ -293,7 +298,7 @@ fn phase_span(plan: &Plan, phase: &coach_core::model::Phase) -> PhaseSpan {
     let dates = monday_in(plan, from)
         .zip(monday_in(plan, phase.last_week))
         .filter(|_| from <= phase.last_week)
-        .map(|(first, last)| days(first, last.saturating_add(6.days())));
+        .map(|(first, last)| days_text(first, last.saturating_add(6.days())));
     let span_text = dates.unwrap_or_else(|| {
         if phase.first_week == phase.last_week {
             format!("Week {}", phase.first_week)
@@ -383,6 +388,10 @@ fn item(
         notes: session.notes.clone(),
         duration: numbers.duration,
         load: numbers.load,
+        load_label: numbers
+            .load_text
+            .as_ref()
+            .map(|load| format!("Est. load {load}")),
         load_text: numbers.load_text,
         workout,
         facts_text: facts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
@@ -420,7 +429,7 @@ pub(crate) fn opened(
         .map(|(slot, _)| *slot)
         .collect();
     let sums = week_sums(core, &rider, plan, &sessions, &skipped);
-    let done = done_loads(reader, plan)?;
+    let done = done_weeks(reader, plan)?;
     let current = match stands {
         Stands::Running(week) => Some(week),
         _ => None,
@@ -430,7 +439,7 @@ pub(crate) fn opened(
         .map(|(week, sum)| {
             let monday = monday_in(plan, week);
             let monday_text = monday.map(|monday| monday.strftime("%-d %b").to_string());
-            let done_load = monday.and_then(|monday| done.get(&monday).copied());
+            let done_load = monday.and_then(|monday| done.get(&monday).map(|done| done.load));
             plan_week(week, sum, monday, monday_text, done_load, current)
         })
         .collect();
@@ -446,26 +455,34 @@ pub(crate) fn opened(
         .filter(|record| record.data.week == week)
         .map(|record| item(core, reader, &rider, plan, record, entries.get(&record.id)))
         .collect::<Result<Vec<_>>>()?;
-    let shown = shown_week(plan, week, stands, today, items);
-    let week_text = stands.progress(plan.weeks).map(|progress| progress.text);
-    let goal_day = plan.goal.as_ref().and_then(|goal| goal.date);
-    let goal_text = goal_day.map(|date| goal_day_text(today, date));
-    let facts = [goal_text.as_deref(), week_text.as_deref()];
-    let title_text = plan
-        .goal
-        .as_ref()
-        .map_or_else(|| plan.name.clone(), |goal| goal.name.clone());
+    let shown_done = monday_in(plan, week).and_then(|monday| done.get(&monday).copied());
+    let shown = shown_week(
+        plan,
+        week,
+        today,
+        items,
+        &sums[usize::from(week) - 1],
+        shown_done,
+    );
+    let hours_text = hours_text(&sums);
+    let length = (!stands.is_followed()).then(|| (weeks_text(plan.weeks), hours_text.clone()));
+    let (weeks_said, hours_said) = length.map_or((None, None), |(w, h)| (Some(w), h));
+    let goal = plan::goal_line(today, plan).unwrap_or_else(|| "no goal date".to_owned());
+    let facts = [
+        Some(stands.text(plan.weeks)),
+        weeks_said,
+        hours_said,
+        Some(goal),
+    ];
     Ok(OpenedPlan {
         id: record.id,
         name: plan.name.clone(),
-        title_text,
         facts_text: facts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
-        goal_text,
         is_followed: stands.is_followed(),
-        state_text: stands.text(),
+        state_text: stands.text(plan.weeks),
         progress: stands.progress(plan.weeks),
         weeks_text: weeks_text(plan.weeks),
-        hours_text: hours_text(&sums),
+        hours_text,
         notes_start_text: plan.notes.lines().next().unwrap_or_default().to_owned(),
         notes: plan.notes.clone(),
         offers: plan::offers(core, reader, record)?,
@@ -495,7 +512,6 @@ pub(crate) fn opened(
         weeks,
         highest_load,
         current_week: current.map(|week| usize::from(week) - 1),
-        week_text,
         week: shown,
     })
 }
@@ -535,12 +551,33 @@ fn plan_week(
     }
 }
 
+/// "2 h 20 of 7 h 20 · load 123", or what is planned alone before anything was ridden.
+fn totals_text(sum: &WeekSum, done: Option<Done>) -> Option<String> {
+    let planned = (!sum.time.is_zero()).then(|| length(sum.time));
+    match done.filter(|done| !done.time.is_zero()) {
+        Some(done) => {
+            let of = planned.map_or_else(String::new, |planned| format!(" of {planned}"));
+            Some(format!(
+                "{}{of} · load {}",
+                length(done.time),
+                whole(done.load)
+            ))
+        }
+        // Sessions that only say how long they are have no load to tell.
+        None => planned.map(|planned| match sum.load {
+            load if load > 0.0 => format!("{planned} · load {}", whole(load)),
+            _ => planned,
+        }),
+    }
+}
+
 fn shown_week(
     plan: &Plan,
     week: u16,
-    stands: Stands,
     today: Date,
     mut items: Vec<PlanSessionItem>,
+    sum: &WeekSum,
+    done: Option<Done>,
 ) -> ShownWeek {
     let first = monday_in(plan, week);
     let days = PlanDay::ALL
@@ -564,21 +601,21 @@ fn shown_week(
         })
         .collect();
     let phase = phase_of(plan, week);
-    let title_text = if stands == Stands::Running(week) {
-        "This week".to_owned()
-    } else {
-        format!("Week {week}")
+    let heading_text = match first {
+        Some(first) => format!(
+            "Week {week} · {}",
+            days_text(first, first.saturating_add(6.days()))
+        ),
+        None => format!("Week {week}"),
     };
-    let of_phase = phase.map(|phase| match &*phase.notes {
-        "" => format!(" · {}", phase.name),
-        notes => format!(" · {}: {notes}", phase.name),
-    });
     ShownWeek {
         week,
-        head_text: format!("{title_text}{}", of_phase.unwrap_or_default()),
-        title_text,
-        phase_name: phase.map(|phase| phase.name.clone()),
-        phase_notes: phase.map(|phase| phase.notes.clone()),
+        heading_text,
+        totals_text: totals_text(sum, done),
+        about_text: phase.map(|phase| match &*phase.notes {
+            "" => phase.name.clone(),
+            notes => format!("{}: {notes}", phase.name),
+        }),
         days,
     }
 }

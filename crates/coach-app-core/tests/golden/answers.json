@@ -234,7 +234,7 @@
   "follow": {
     "follow": {
       "can_end_on_goal": true,
-      "end_on_goal_text": "End on Sat 3 Apr 2027, the day of the goal",
+      "end_on_goal_text": "So that it ends on the goal, Sat 3 Apr 2027",
       "ends_on_goal": false,
       "from_week": 1,
       "left_out_text": null,
@@ -272,8 +272,9 @@
         "label": "Follow from Mon 28 Dec",
         "refused_text": null
       },
+      "places_text": "81 sessions go on the calendar, from Tue 29 Dec to Thu 22 Apr.",
       "plan": "01a29e96-9b40-7000-8000-000000000008",
-      "shared_days_text": "On 66 days another followed plan has a session too.",
+      "shared_days_text": "Another followed plan has a session on Tue 29 Dec, Wed 30 Dec, Thu 31 Dec and 63 more days too.",
       "starts_date": "2026-12-28",
       "title_text": "Follow \"Ronde van Vlaanderen 160 km (copy)\"",
       "weeks": [

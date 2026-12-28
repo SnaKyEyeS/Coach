@@ -25,10 +25,12 @@ use crate::wire::Span;
 /// The plans.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PlanState {
-    /// Every plan, in the order they were made.
+    /// Every plan, the followed ones first, else in the order they were made.
     pub plans: Arc<[PlanRow]>,
     /// The goals of the followed plans that are not over, the nearest first.
     pub goals: Vec<GoalLine>,
+    /// What stands over them: "Goal", or "Goals".
+    pub goals_title_text: String,
 }
 
 /// A plan in the list.
@@ -52,8 +54,8 @@ pub struct PlanRow {
     pub shape: Vec<f64>,
     /// It is on the calendar.
     pub is_followed: bool,
-    /// Where it stands: "Not followed", "Followed", "Begins Mon 4 Jan", "Finished" or
-    /// "Stopped after week 5".
+    /// Where it stands: "Not followed", "Following · week 3 of 17", "Begins Mon 4 Jan",
+    /// "Finished" or "Stopped after week 5".
     pub state_text: String,
     /// How far along it is, while it runs.
     pub progress: Option<PlanProgress>,
@@ -83,6 +85,8 @@ pub struct GoalLine {
     pub plan: Id<Plan>,
     /// The name of the goal.
     pub name: String,
+    /// The name of its plan, if that is not the goal's name.
+    pub plan_text: Option<String>,
     /// Its day.
     pub goal_date: Date,
     /// That in words: "Sat 3 Apr 2027".
@@ -134,12 +138,12 @@ impl Stands {
         matches!(self, Self::Begins(_) | Self::Running(_) | Self::Finished)
     }
 
-    pub(crate) fn text(self) -> String {
+    pub(crate) fn text(self, weeks: u16) -> String {
         match self {
             Self::NotFollowed => "Not followed".to_owned(),
             Self::Stopped(week) => format!("Stopped after week {week}"),
             Self::Begins(starts) => format!("Begins {}", day(starts)),
-            Self::Running(_) => "Followed".to_owned(),
+            Self::Running(week) => format!("Following · week {week} of {weeks}"),
             Self::Finished => "Finished".to_owned(),
         }
     }
@@ -278,7 +282,7 @@ pub(crate) fn goal_day_text(today: Date, date: Date) -> String {
 }
 
 /// The goal of a plan in a line.
-fn goal_line(today: Date, plan: &Plan) -> Option<String> {
+pub(crate) fn goal_line(today: Date, plan: &Plan) -> Option<String> {
     let goal = plan.goal.as_ref()?;
     Some(match goal.date {
         Some(date) => format!("{} · {}", goal.name, goal_day_text(today, date)),
@@ -344,16 +348,16 @@ pub(crate) fn offers(
             ends_on_goal: false,
             from_week: None,
         };
-        Offer::new(Action::Follow, "Follow", ask)
+        Offer::new(Action::Follow, "Follow…", ask)
     };
     Ok(vec![
         following,
-        Offer::to_ask(Action::Rename, "Rename"),
         Offer::new(
             Action::Duplicate,
             "Duplicate",
             Command::DuplicatePlan { id, name: None },
         ),
+        Offer::to_ask(Action::Rename, "Rename"),
         Offer::new(Action::Export, "Export", Command::ExportPlan { id }),
         Offer::new(Action::Delete, "Delete", Command::DeletePlan { id }).asking(format!(
             "Delete the plan \"{name}\"? Its workouts and the sessions that were not ridden go \
@@ -380,7 +384,7 @@ fn row(core: &Core, reader: &Reader<'_>, rider: &Rider, record: &Record<Plan>) -
         hours_text: hours_text(&sums),
         shape: shape(&sums),
         is_followed: stands.is_followed(),
-        state_text: stands.text(),
+        state_text: stands.text(plan.weeks),
         progress: stands.progress(plan.weeks),
         file_name: file_name(&plan.name),
         offers,
@@ -400,6 +404,7 @@ fn goals(today: Date, plans: &[Record<Plan>]) -> Vec<GoalLine> {
             Some(GoalLine {
                 plan: record.id,
                 name: goal.name.clone(),
+                plan_text: (plan.name != goal.name).then(|| plan.name.clone()),
                 goal_date: date,
                 goal_date_text: day_of_year(date),
                 days_to_goal: days_between(today, date),
@@ -420,8 +425,13 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<PlanState> {
         .iter()
         .map(|record| row(core, reader, &rider, record))
         .collect::<Result<Vec<_>>>()?;
+    let goals = goals(rider.today, &plans);
+    // The followed ones first, each in the order they were made.
+    let mut rows = rows;
+    rows.sort_by_key(|row| !row.is_followed);
     Ok(PlanState {
-        goals: goals(rider.today, &plans),
+        goals_title_text: if goals.len() > 1 { "Goals" } else { "Goal" }.to_owned(),
+        goals,
         plans: rows.into(),
     })
 }
@@ -530,12 +540,20 @@ mod tests {
                 Stands::Begins(date(2027, 1, 4)),
                 "Begins Mon 4 Jan",
             ),
-            (date(2027, 1, 4), Stands::Running(2), "Followed"),
-            (date(2027, 1, 17), Stands::Running(3), "Followed"),
+            (
+                date(2027, 1, 4),
+                Stands::Running(2),
+                "Following · week 2 of 3",
+            ),
+            (
+                date(2027, 1, 17),
+                Stands::Running(3),
+                "Following · week 3 of 3",
+            ),
             (date(2027, 1, 18), Stands::Finished, "Finished"),
         ] {
             assert_eq!(Stands::of(&plan, today), stands);
-            assert_eq!(stands.text(), text);
+            assert_eq!(stands.text(3), text);
         }
         assert_eq!(
             Stands::Running(2).progress(3).map(|p| (p.text, p.week)),

@@ -154,6 +154,7 @@ const ONLY_INFORM: &[&str] = &[
     "facts_text",
     "finish_text",
     "goal_text",
+    "goals_title_text",
     "head_text",
     "heading_text",
     "headline_text",
@@ -182,6 +183,7 @@ const ONLY_INFORM: &[&str] = &[
     "target_text",
     "unfinished_text",
     "title_text",
+    "totals_text",
     "week_text",
     "written_text",
 ];

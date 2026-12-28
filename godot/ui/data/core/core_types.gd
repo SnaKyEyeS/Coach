@@ -3046,6 +3046,11 @@ class GoalLine:
 		get:
 			return raw["name"]
 
+	## The name of its plan, if that is not the goal's name. A text, or null.
+	var plan_text: Variant:
+		get:
+			return raw["plan_text"]
+
 	## Its day. A day, "2026-12-25".
 	var goal_date: String:
 		get:
@@ -5009,17 +5014,9 @@ class OpenedPlan:
 		get:
 			return raw["name"]
 
-	## What stands at the head: the goal's name, or without one the plan's.
-	var title_text: String:
-		get:
-			return raw["title_text"]
-
-	## The goal's day, and how far off it is: "Sat 3 Apr 2027 · in 101 days". A text, or null.
-	var goal_text: Variant:
-		get:
-			return raw["goal_text"]
-
-	## The goal's day and which week it is: "Sat 3 Apr 2027 · in 101 days · Week 3 of 17".
+	## What stands under its name: where it stands and its goal, "Following · week 3 of 17 · Gran
+	## Fondo · Sat 3 Apr 2027 · in 101 days"; one that is not followed says its length too: "Not
+	## followed · 8 weeks · 5 to 8 h a week · no goal date".
 	var facts_text: String:
 		get:
 			return raw["facts_text"]
@@ -5099,11 +5096,6 @@ class OpenedPlan:
 		get:
 			var value: Variant = raw["current_week"]
 			return null if value == null else int(value)
-
-	## "Week 3 of 17", while the plan runs. A text, or null.
-	var week_text: Variant:
-		get:
-			return raw["week_text"]
 
 	## The weeks a session can be moved to.
 	var move_weeks: Array[MoveWeek]:
@@ -5333,8 +5325,8 @@ class PlanRow:
 		get:
 			return raw["is_followed"]
 
-	## Where it stands: "Not followed", "Followed", "Begins Mon 4 Jan", "Finished" or "Stopped after
-	## week 5".
+	## Where it stands: "Not followed", "Following · week 3 of 17", "Begins Mon 4 Jan", "Finished"
+	## or "Stopped after week 5".
 	var state_text: String:
 		get:
 			return raw["state_text"]
@@ -5415,6 +5407,11 @@ class PlanSessionItem:
 		get:
 			return raw["facts_text"]
 
+	## Its load as a card names it: "Est. load 72". A text, or null.
+	var load_label: Variant:
+		get:
+			return raw["load_label"]
+
 	## The entry of the calendar that stands for it, with what can be done with that. May be null.
 	var card: CalendarCard:
 		get:
@@ -5440,7 +5437,7 @@ class PlanSessionItem:
 class PlanState:
 	extends Read
 
-	## Every plan, in the order they were made.
+	## Every plan, the followed ones first, else in the order they were made.
 	var plans: Array[PlanRow]:
 		get:
 			var all: Array[PlanRow] = []
@@ -5455,6 +5452,11 @@ class PlanState:
 			for one: Dictionary in raw["goals"]:
 				all.append(GoalLine.new(one))
 			return all
+
+	## What stands over them: "Goal", or "Goals".
+	var goals_title_text: String:
+		get:
+			return raw["goals_title_text"]
 
 
 ## A week of a plan.
@@ -8516,25 +8518,21 @@ class ShownWeek:
 		get:
 			return int(raw["week"])
 
-	## "This week", or "Week 15".
-	var title_text: String:
+	## The week, with its days if it has dates: "Week 3 · 21 Dec to 27 Dec", "Week 6".
+	var heading_text: String:
 		get:
-			return raw["title_text"]
+			return raw["heading_text"]
 
-	## The week, its phase and what that is for, in a line: "This week · Restart: Back to riding."
-	var head_text: String:
+	## What is planned in it and, once ridden in, what was done: "2 h 20 of 7 h 20 · load 123", "7 h
+	## 20 · load 308". None for a week without a length. A text, or null.
+	var totals_text: Variant:
 		get:
-			return raw["head_text"]
+			return raw["totals_text"]
 
-	## The phase it is of; none between two. A text, or null.
-	var phase_name: Variant:
+	## Its phase and what that is for: "Restart: Back to riding." A text, or null.
+	var about_text: Variant:
 		get:
-			return raw["phase_name"]
-
-	## What that is for. A text, or null.
-	var phase_notes: Variant:
-		get:
-			return raw["phase_notes"]
+			return raw["about_text"]
 
 	## Its seven days, Monday first.
 	var days: Array[PlanWeekDay]:

@@ -413,9 +413,10 @@ async fn the_plan_and_any_week_of_it_have_their_lines() {
     send(&bench, &json!({"open_plan": {"id": row["id"]}})).await;
     let plan = area(&bench, "open_plan")["plan"].clone();
     let text = |name: &str| plan[name].as_str().unwrap().to_owned();
-    assert_eq!(
-        plan["facts_text"],
-        format!("{} · {}", text("goal_text"), text("week_text"))
+    let facts = text("facts_text");
+    assert!(
+        facts.starts_with(&format!("{} · ", text("state_text"))),
+        "{facts}"
     );
     assert!(text("notes").starts_with(&text("notes_start_text")));
     assert!(!text("notes_start_text").contains('\n') && !text("notes_start_text").is_empty());
@@ -430,11 +431,13 @@ async fn the_plan_and_any_week_of_it_have_their_lines() {
         );
     }
     let shown = plan["week"].clone();
-    let (phase, notes) = (
-        shown["phase_name"].as_str().unwrap(),
-        shown["phase_notes"].as_str().unwrap(),
+    let [heading, about] = ["heading_text", "about_text"].map(|n| shown[n].as_str().unwrap());
+    let monday = weeks[2]["monday_text"].as_str().unwrap();
+    assert!(
+        heading.starts_with(&format!("Week 3 · {monday} to ")),
+        "{heading}"
     );
-    assert_eq!(shown["head_text"], format!("This week · {phase}: {notes}"));
+    assert!(about.starts_with("Restart: "), "{about}");
     for day in shown["days"].as_array().unwrap() {
         let is_empty = day["sessions"].as_array().unwrap().is_empty();
         assert_eq!(
@@ -446,8 +449,10 @@ async fn the_plan_and_any_week_of_it_have_their_lines() {
     let last = weeks.last().unwrap();
     send(&bench, &last["open"]["command"]).await;
     let far = area(&bench, "open_plan")["plan"]["week"].clone();
-    assert_eq!(far["title_text"], last["label"]);
-    let head = far["head_text"].as_str().unwrap();
-    assert!(head.starts_with(last["label"].as_str().unwrap()), "{head}");
+    let heading = far["heading_text"].as_str().unwrap();
+    assert!(
+        heading.starts_with(last["label"].as_str().unwrap()),
+        "{heading}"
+    );
     bench.app.close().await;
 }

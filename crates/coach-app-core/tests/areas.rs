@@ -1387,10 +1387,9 @@ async fn nothing_is_left_for_the_interface_to_word() {
     let plan = app.plan().latest().plans[0].id;
     let plan = app.plan_overview(plan).await.unwrap();
     assert_eq!(
-        plan.goal_text.as_deref(),
-        Some("Sat 3 Apr 2027 · in 102 days")
+        plan.facts_text,
+        "Following · week 3 of 17 · We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days"
     );
-    assert_eq!(plan.week_text.as_deref(), Some("Week 3 of 17"));
     let system = app.system().latest();
     assert_eq!(system.coach_status, "Not looked at yet.");
     assert_eq!(app.sync().latest().account_text, "Not connected");

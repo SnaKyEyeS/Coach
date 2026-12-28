@@ -183,19 +183,25 @@ async fn a_plan_can_be_stopped_followed_exported_and_deleted() {
     let bench = demo().await;
     let plan = area(&bench, "plan");
     let card = &list(&plan, "plans")[0];
+    let id = card["id"].clone();
+    // A plan that is not followed goes down the list.
+    let of = |plans: &serde_json::Value| {
+        let mut rows = list(plans, "plans").iter();
+        rows.find(|row| row["id"] == id).unwrap().clone()
+    };
     assert_eq!(
         actions(card),
-        ["open", "stop", "rename", "duplicate", "export", "delete"]
+        ["open", "stop", "duplicate", "rename", "export", "delete"]
     );
     let answer = press(&bench, offer(card, "export")).await;
     assert!(matches!(answer, Answer::Text(_)), "{answer:?}");
     assert!(asks(offer(card, "stop")).contains("What was ridden stays."));
     press(&bench, offer(card, "stop")).await;
     let stopped = area(&bench, "plan");
-    let card = &list(&stopped, "plans")[0];
+    let card = &of(&stopped);
     assert_eq!(
         actions(card),
-        ["open", "follow", "rename", "duplicate", "export", "delete"]
+        ["open", "follow", "duplicate", "rename", "export", "delete"]
     );
     // Following is chosen in a dialog, which has the offer that does it.
     let Answer::Follow(dialog) = press(&bench, offer(card, "follow")).await else {
@@ -204,7 +210,7 @@ async fn a_plan_can_be_stopped_followed_exported_and_deleted() {
     let follow = serde_json::to_value(dialog.offer).unwrap();
     press(&bench, &follow).await;
     let followed = area(&bench, "plan");
-    let card = &list(&followed, "plans")[0];
+    let card = &of(&followed);
     // What goes with it, and what stays.
     let question = asks(offer(card, "delete"));
     assert!(

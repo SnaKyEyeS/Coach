@@ -12700,9 +12700,8 @@
       "open_plan": {
         "plan": {
           "current_week": 2,
-          "facts_text": "Sat 3 Apr 2027 · in 102 days · Week 3 of 17",
+          "facts_text": "Following · week 3 of 17 · We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
           "file_name": "Ronde van Vlaanderen 160 km.json",
-          "goal_text": "Sat 3 Apr 2027 · in 102 days",
           "highest_load": 482.0,
           "hours_text": "2 h 30 to 10 h 07 a week",
           "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
@@ -12755,16 +12754,6 @@
             },
             {
               "about_text": null,
-              "action": "rename",
-              "command": null,
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "Rename",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
               "action": "duplicate",
               "command": {
                 "duplicate_plan": {
@@ -12776,6 +12765,16 @@
               "is_advised": false,
               "is_chosen": false,
               "label": "Duplicate",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "rename",
+              "command": null,
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Rename",
               "refused_text": null
             }
           ],
@@ -12808,9 +12807,9 @@
             "text": "Week 3 of 17",
             "week": 3
           },
-          "state_text": "Followed",
-          "title_text": "We Ride Flanders 160 km",
+          "state_text": "Following · week 3 of 17",
           "week": {
+            "about_text": "Restart: Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
             "days": [
               {
                 "date": "2026-12-21",
@@ -12865,7 +12864,7 @@
                         }
                       ],
                       "description": "3 × 10 min at 183–193 W with 5 min easy between",
-                      "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 7 · Done",
+                      "facts_text": "Tue 22 Dec 2026 · 11 min 40 s · load 7 · Done",
                       "is_imported": false,
                       "load_label": "Load 7",
                       "moved_from": null,
@@ -12878,8 +12877,8 @@
                         "distance_m": 5256.636751556909,
                         "distance_text": "5.3 km",
                         "duration": {
-                          "s": 701.0,
-                          "text": "11 min 41 s"
+                          "s": 700.0,
+                          "text": "11 min 40 s"
                         },
                         "load": 7.098389553073736,
                         "load_text": "7",
@@ -12931,6 +12930,7 @@
                     "facts_text": "1 h 05 · estimated load 64",
                     "id": "01a29e96-9b40-7000-8000-000000000005",
                     "load": 64.33225153560105,
+                    "load_label": "Est. load 64",
                     "load_text": "64",
                     "notes": "",
                     "offers": [
@@ -13215,6 +13215,7 @@
                     "facts_text": "1 h 15 · estimated load 52",
                     "id": "01a29e96-9b40-7000-8000-000000000006",
                     "load": 52.39283191262981,
+                    "load_label": "Est. load 52",
                     "load_text": "52",
                     "notes": "",
                     "offers": [
@@ -13377,13 +13378,10 @@
                 "weekday_text": "Wednesday"
               }
             ],
-            "head_text": "This week · Restart: Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
-            "phase_name": "Restart",
-            "phase_notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
-            "title_text": "This week",
+            "heading_text": "Week 3 · 21 Dec to 27 Dec",
+            "totals_text": "20 min 25 s of 7 h 20 · load 11",
             "week": 3
           },
-          "week_text": "Week 3 of 17",
           "weeks": [
             {
               "done_load": 182.0,
@@ -13482,7 +13480,7 @@
     }
   },
   "plan, after the ride": {
-    "revision": 5,
+    "revision": 6,
     "state": {
       "plan": {
         "goals": [
@@ -13507,6 +13505,7 @@
               "refused_text": null
             },
             "plan": "01a29e96-9b40-7000-8000-000000000007",
+            "plan_text": null,
             "week_text": "Week 1 of 6"
           },
           {
@@ -13530,9 +13529,11 @@
               "refused_text": null
             },
             "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "plan_text": "Ronde van Vlaanderen 160 km",
             "week_text": "Week 3 of 17"
           }
         ],
+        "goals_title_text": "Goals",
         "plans": [
           {
             "file_name": "Ronde van Vlaanderen 160 km.json",
@@ -13572,12 +13573,17 @@
               },
               {
                 "about_text": null,
-                "action": "rename",
-                "command": null,
+                "action": "duplicate",
+                "command": {
+                  "duplicate_plan": {
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+                    "name": null
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Rename",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13592,7 +13598,7 @@
               0.6714489809206572,
               0.6935211585013977
             ],
-            "state_text": "Followed",
+            "state_text": "Following · week 3 of 17",
             "weeks": 17,
             "weeks_text": "17 weeks"
           },
@@ -13634,12 +13640,17 @@
               },
               {
                 "about_text": null,
-                "action": "rename",
-                "command": null,
+                "action": "duplicate",
+                "command": {
+                  "duplicate_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000007",
+                    "name": null
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Rename",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13654,7 +13665,7 @@
               0.0,
               0.0
             ],
-            "state_text": "Followed",
+            "state_text": "Following · week 1 of 6",
             "weeks": 6,
             "weeks_text": "6 weeks"
           },
@@ -13694,17 +13705,22 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Follow",
+                "label": "Follow…",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "rename",
-                "command": null,
+                "action": "duplicate",
+                "command": {
+                  "duplicate_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "name": null
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Rename",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13723,7 +13739,7 @@
     }
   },
   "plan, before the ride": {
-    "revision": 4,
+    "revision": 5,
     "state": {
       "plan": {
         "goals": [
@@ -13748,6 +13764,7 @@
               "refused_text": null
             },
             "plan": "01a29e96-9b40-7000-8000-000000000007",
+            "plan_text": null,
             "week_text": "Week 1 of 6"
           },
           {
@@ -13771,9 +13788,11 @@
               "refused_text": null
             },
             "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "plan_text": "Ronde van Vlaanderen 160 km",
             "week_text": "Week 3 of 17"
           }
         ],
+        "goals_title_text": "Goals",
         "plans": [
           {
             "file_name": "Ronde van Vlaanderen 160 km.json",
@@ -13813,12 +13832,17 @@
               },
               {
                 "about_text": null,
-                "action": "rename",
-                "command": null,
+                "action": "duplicate",
+                "command": {
+                  "duplicate_plan": {
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+                    "name": null
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Rename",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13833,7 +13857,7 @@
               0.6714489809206572,
               0.6935211585013977
             ],
-            "state_text": "Followed",
+            "state_text": "Following · week 3 of 17",
             "weeks": 17,
             "weeks_text": "17 weeks"
           },
@@ -13875,12 +13899,17 @@
               },
               {
                 "about_text": null,
-                "action": "rename",
-                "command": null,
+                "action": "duplicate",
+                "command": {
+                  "duplicate_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000007",
+                    "name": null
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Rename",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13895,7 +13924,7 @@
               0.0,
               0.0
             ],
-            "state_text": "Followed",
+            "state_text": "Following · week 1 of 6",
             "weeks": 6,
             "weeks_text": "6 weeks"
           },
@@ -13935,17 +13964,22 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Follow",
+                "label": "Follow…",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "rename",
-                "command": null,
+                "action": "duplicate",
+                "command": {
+                  "duplicate_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "name": null
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Rename",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13964,16 +13998,17 @@
     }
   },
   "plan, empty": {
-    "revision": 1,
+    "revision": 2,
     "state": {
       "plan": {
         "goals": [],
+        "goals_title_text": "Goal",
         "plans": []
       }
     }
   },
   "plan, in the ride": {
-    "revision": 4,
+    "revision": 5,
     "state": {
       "plan": {
         "goals": [
@@ -13998,6 +14033,7 @@
               "refused_text": null
             },
             "plan": "01a29e96-9b40-7000-8000-000000000007",
+            "plan_text": null,
             "week_text": "Week 1 of 6"
           },
           {
@@ -14021,9 +14057,11 @@
               "refused_text": null
             },
             "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+            "plan_text": "Ronde van Vlaanderen 160 km",
             "week_text": "Week 3 of 17"
           }
         ],
+        "goals_title_text": "Goals",
         "plans": [
           {
             "file_name": "Ronde van Vlaanderen 160 km.json",
@@ -14063,12 +14101,17 @@
               },
               {
                 "about_text": null,
-                "action": "rename",
-                "command": null,
+                "action": "duplicate",
+                "command": {
+                  "duplicate_plan": {
+                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+                    "name": null
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Rename",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -14083,7 +14126,7 @@
               0.6714489809206572,
               0.6935211585013977
             ],
-            "state_text": "Followed",
+            "state_text": "Following · week 3 of 17",
             "weeks": 17,
             "weeks_text": "17 weeks"
           },
@@ -14125,12 +14168,17 @@
               },
               {
                 "about_text": null,
-                "action": "rename",
-                "command": null,
+                "action": "duplicate",
+                "command": {
+                  "duplicate_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000007",
+                    "name": null
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Rename",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -14145,7 +14193,7 @@
               0.0,
               0.0
             ],
-            "state_text": "Followed",
+            "state_text": "Following · week 1 of 6",
             "weeks": 6,
             "weeks_text": "6 weeks"
           },
@@ -14185,17 +14233,22 @@
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Follow",
+                "label": "Follow…",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "rename",
-                "command": null,
+                "action": "duplicate",
+                "command": {
+                  "duplicate_plan": {
+                    "id": "01a29e96-9b40-7000-8000-000000000008",
+                    "name": null
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Rename",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],

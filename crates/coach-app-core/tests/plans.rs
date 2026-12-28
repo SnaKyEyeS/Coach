@@ -168,19 +168,25 @@ async fn an_imported_plan_is_listed_and_not_followed() {
         .collect();
     assert_eq!(
         actions,
-        ["open", "follow", "rename", "duplicate", "export", "delete"]
+        ["open", "follow", "duplicate", "rename", "export", "delete"]
     );
     // Neither on the calendar nor among the goals.
     assert!(entries(&bench).is_empty());
     assert_eq!(area(&bench, "plan")["goals"], json!([]));
+    assert_eq!(area(&bench, "plan")["goals_title_text"], "Goal");
 
     let opened = open(&bench, plan).await;
     assert_eq!(opened["is_followed"], false);
     assert_eq!(opened["current_week"], Value::Null);
-    assert_eq!(opened["week_text"], Value::Null);
+    assert_eq!(
+        opened["facts_text"],
+        "Not followed · 3 weeks · 30 min to 2 h a week · Short day · Sun 17 Jan 2027 · in 26 days"
+    );
     assert_eq!(opened["weeks"][0]["monday_date"], Value::Null);
     assert_eq!(opened["phases"][0]["span_text"], "Weeks 1 to 2");
-    assert_eq!(opened["week"]["title_text"], "Week 1");
+    assert_eq!(opened["week"]["heading_text"], "Week 1");
+    assert_eq!(opened["week"]["totals_text"], "1 h 00");
+    assert_eq!(opened["week"]["about_text"], "Only");
     let tuesday = &opened["week"]["days"][1];
     assert_eq!(
         (&tuesday["weekday_text"], &tuesday["date"]),
@@ -188,6 +194,10 @@ async fn an_imported_plan_is_listed_and_not_followed() {
     );
     assert_eq!(tuesday["sessions"][0]["card"], Value::Null);
     assert_eq!(tuesday["sessions"][0]["calendar_text"], Value::Null);
+    let load = tuesday["sessions"][0]["load_text"]
+        .as_str()
+        .map(|load| format!("Est. load {load}"));
+    assert_eq!(tuesday["sessions"][0]["load_label"], json!(load));
     assert_eq!(opened["week"]["days"][0]["empty_text"], "Rest");
     bench.app.close().await;
 }
@@ -200,6 +210,14 @@ async fn the_dialog_says_what_following_would_be() {
     assert_eq!(usual["from_week"], 1);
     assert_eq!(usual["left_out_text"], Value::Null);
     assert_eq!(usual["shared_days_text"], Value::Null);
+    assert_eq!(
+        usual["places_text"],
+        "3 sessions go on the calendar, from Tue 29 Dec to Sun 17 Jan."
+    );
+    assert_eq!(
+        usual["end_on_goal_text"],
+        "So that it ends on the goal, Sun 17 Jan 2027"
+    );
     assert_eq!(usual["mirror_text"], Value::Null);
     assert_eq!(usual["can_end_on_goal"], true);
     let mondays = usual["mondays"].as_array().unwrap();
@@ -251,9 +269,32 @@ async fn what_cannot_be_followed_is_refused() {
     refused(&bench, preview(past, true, 1), "week of the goal is over").await;
     let told = dialog(&bench, past, json!({})).await;
     assert_eq!(told["can_end_on_goal"], false);
-    assert_eq!(told["end_on_goal_text"], "The week of the goal is over.");
+    assert_eq!(
+        told["end_on_goal_text"],
+        "It is too late to end on the goal."
+    );
+    // The store would refuse it, and the dialog says so before anything is confirmed.
+    assert_eq!(
+        told["offer"]["refused_text"],
+        "The goal's day, Tue 1 Dec 2026, is not after Mon 28 Dec 2026: change the goal first, \
+         or begin earlier."
+    );
+    refused(
+        &bench,
+        json!({"follow_plan": {"id": past, "starts": "2026-12-28", "from_week": 1}}),
+        "is not after",
+    )
+    .await;
+    // A goal on the Monday the last week would begin on cannot be ended on.
+    let monday = import(&bench, &short("Monday", Some("2026-12-21"))).await;
+    let told = dialog(&bench, monday, json!({})).await;
+    assert_eq!(told["can_end_on_goal"], false);
     let without = import(&bench, &short("Open ended", None)).await;
     refused(&bench, preview(without, true, 1), "no goal with a date").await;
+    assert_eq!(
+        dialog(&bench, without, json!({})).await["end_on_goal_text"],
+        Value::Null
+    );
 
     follow(&bench, plan, NEXT_MONDAY).await;
     refused(&bench, preview(plan, false, 1), "followed already").await;
@@ -276,7 +317,7 @@ async fn days_shared_with_another_followed_plan_are_counted_once() {
     follow(&bench, plan, NEXT_MONDAY).await;
     assert_eq!(
         shared().await,
-        "On 3 days another followed plan has a session too."
+        "Another followed plan has a session on Tue 29 Dec, Tue 5 Jan and Sun 17 Jan too."
     );
     // What is skipped or done is no longer in the way.
     let first = entries(&bench)[0].id;
@@ -285,7 +326,7 @@ async fn days_shared_with_another_followed_plan_are_counted_once() {
     mark_done(&bench, second).await;
     assert_eq!(
         shared().await,
-        "On 1 day another followed plan has a session too."
+        "Another followed plan has a session on Sun 17 Jan too."
     );
     bench.app.close().await;
 }
@@ -296,7 +337,7 @@ async fn a_stopped_plan_offers_to_go_on_where_it_was_stopped() {
     follow(&bench, plan, THIS_MONDAY).await;
     mark_done(&bench, entries(&bench)[0].id).await;
     let listed = row(&bench, plan);
-    assert_eq!(listed["state_text"], "Followed");
+    assert_eq!(listed["state_text"], "Following · week 1 of 3");
     assert_eq!(listed["progress"]["text"], "Week 1 of 3");
     let stop = listed["offers"][1].clone();
     assert_eq!(
@@ -356,6 +397,8 @@ async fn several_plans_are_followed_at_once_and_the_nearest_goal_leads() {
         .iter()
         .map(|goal| (&goal["plan"], &goal["goal_date_text"]))
         .collect();
+    assert_eq!(area(&bench, "plan")["goals_title_text"], "Goals");
+    assert_eq!(goals[0]["plan_text"], "Sooner");
     assert_eq!(
         told,
         [
@@ -382,12 +425,16 @@ async fn a_session_is_moved_replaced_and_removed_by_hand() {
     .await;
     follow(&bench, plan, THIS_MONDAY).await;
     let opened = open(&bench, plan).await;
-    assert_eq!(opened["week"]["title_text"], "This week");
+    assert_eq!(opened["week"]["heading_text"], "Week 1 · 21 Dec to 27 Dec");
+    assert_eq!(
+        opened["facts_text"],
+        "Following · week 1 of 3 · Short day · Sun 17 Jan 2027 · in 26 days"
+    );
     assert_eq!(opened["move_weeks"][1]["label"], "Week 2 · 28 Dec");
     refused(&bench, json!({"open_plan_week": {"week": 9}}), "not a week").await;
     done(&bench, json!({"open_plan_week": {"week": 2}})).await;
     let week = area(&bench, "open_plan")["plan"]["week"].clone();
-    assert_eq!(week["title_text"], "Week 2");
+    assert_eq!(week["heading_text"], "Week 2 · 28 Dec to 3 Jan");
 
     let [first, second, third] = sessions(&bench, plan).try_into().unwrap();
     let to = |id: Id<PlanSession>, week: u16, day: &str| json!({"move_plan_session": {"id": id, "week": week, "weekday": day}});
@@ -741,4 +788,23 @@ async fn a_new_plan_is_put_on_the_calendar_only_if_that_is_said() {
     assert!(entries(&bench).is_empty());
     assert_eq!(card(&bench, made)["plans"].as_array().unwrap().len(), 1);
     app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_followed_plans_lead_the_list() {
+    let (bench, first) = with_short().await;
+    let second = import(&bench, &short("Second", None)).await;
+    let third = import(&bench, &short("Third", None)).await;
+    let listed = || {
+        let rows = area(&bench, "plan")["plans"].clone();
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(listed(), [json!(first), json!(second), json!(third)]);
+    follow(&bench, third, NEXT_MONDAY).await;
+    assert_eq!(listed(), [json!(third), json!(first), json!(second)]);
+    bench.app.close().await;
 }
