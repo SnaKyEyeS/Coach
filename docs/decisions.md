@@ -548,8 +548,7 @@ Append here: date, author, decision, why.
     prints warnings about the second graphics card and draws all the same.
 - 27.12 and 28.12, engineering, simulated only: **with virtual gears the weight of the trainer's
   flywheel is learned, and never asked for; what is learned can only make an order smaller** (issue
-  35; issue 34 stays open). Reviewed independently twice under the load rule. Each review found that
-  the form before it brought a new blow on light wheels after a stop. This is the third form; the third found no new kind of blow.
+  35; issue 34 stays open). Reviewed independently three times under the load rule. The first two found that the form before them brought a new blow on light wheels after a stop. This is the third form; the third found no new kind of blow.
   - What is learned is a bound: a wheel that gained speed got its energy from the legs, so it
     weighs no more than that energy allows (`coach-core/src/flywheel.rs`). It needs the power and
     the told speed, and neither the brake nor the real gear. On simulated trainers of 5 to 20 kg
@@ -560,7 +559,7 @@ Append here: date, author, decision, why.
     of a start is smaller for it where a true speed is told, and the load comes a little later on
     every trainer.
   - It is used for one thing: how fast the wheel may be until the next order. The faster that is,
-    the less an order asks for at the speed of the wheel and above it. So in any state, for any weight, right or wrong, and whatever the legs do next, no order is larger there than it would have been without. But for one case, an easier gear, by some watts and within the bound. A statement of the rider's was removed because a wrong one was worse than none, and
+    the less an order asks for at the speed of the wheel and above it. So in any state, for any weight, right or wrong, and whatever the legs do next, no order is larger there than it would have been without. (One case was open, an easier gear: cured, see the next entry.) A statement of the rider's was removed because a wrong one was worse than none, and
     this must not be.
   - **What was given up: a light wheel that has stood is not believed any sooner for its weight.** It
     was, in the first two forms, for the load to be back sooner after a stop. Then all depended on how
@@ -599,3 +598,15 @@ Append here: date, author, decision, why.
     the engine's time.
   - A folder of worlds that the rider has typed and that holds none is said under the setting, by
     the core (`SettingItem.problem_text`).
+- 28.12, engineering, simulated only, reviewed independently the same day: **an order is held to the
+  one that there would be with nothing known of the flywheel's weight** (virtual gears), at the
+  speed of the wheel and at the highest that any wheel is taken to have. Before, a wheel that may
+  be faster could bring a larger order where the road has less wind than the rider has already, as
+  after a shift to an easier gear: up to 69 W more, within the bound on a rising load.
+  - Weighed and not taken: only one more speed at which the bound is looked at. It closes the case
+    in rides as well, but for 7 of 320,000 random ones (9 W at most: a step of the wind is worth
+    some newtons at 29 m/s, where it is looked at). But it holds case by case, and not where an
+    order is under way with less wind than the trainer has (seen in random states, in no ride).
+    Holding the one order to the other needs no such cases.
+  - It can only take slope from an order. It holds order by order, from the speed that the wheel is taken to have up to 25 m/s; a later order of the ride can still be larger. Where nothing is known of the weight, on a wheel of 62 kg
+    and with real gears, nothing changes.
