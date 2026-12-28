@@ -1,8 +1,8 @@
 class_name Logo
 extends TextureRect
 ## The app's mark, a berg profile and a wheel, without the tile its icon has,
-## where the name stood. The name is still its tooltip and what a screen reader
-## says. On the light theme the wheel is drawn in the text's colour and the two
+## where the name stood. It is a drawing only: the button around it in the top
+## bar has the name. On the light theme the wheel is drawn in the text's colour and the two
 ## pale slices a shade deeper, or they would fade into the bar.
 
 ## The file's own text, from which it is drawn.
@@ -34,6 +34,4 @@ func _init(side: int) -> void:
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	custom_minimum_size = Vector2(side, side)
-	tooltip_text = "Coach"
-	accessibility_name = "Coach"
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_IGNORE

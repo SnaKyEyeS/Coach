@@ -3,7 +3,7 @@ extends TestCase
 ## on the recorded one (`recorded/race_saved.jsonl`).
 
 const SummaryPage := preload("res://ui/screens/ride/summary_page.gd")
-const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
+const SessionPopover := preload("res://ui/components/session_popover.gd")
 const HomeScreen := preload("res://ui/screens/home/home_screen.gd")
 const Jersey := preload("res://ui/components/jersey.gd")
 

@@ -9,11 +9,18 @@ func _mark(stage: Stage) -> Logo:
 	return found[0]
 
 
-func test_the_mark_is_called_coach() -> void:
+func test_the_mark_is_the_button_home() -> void:
 	var stage := await open()
 	var mark := _mark(stage)
-	equal([mark.accessibility_name, mark.tooltip_text], ["Coach", "Coach"], "its name")
+	var button := mark.get_parent().get_parent() as Button
+	equal([button.accessibility_name, button.tooltip_text], ["Home", "Home"], "its name")
 	check(mark.is_visible_in_tree() and mark.size.y <= Tokens.BAR_BUTTON, "in the bar's height: %s" % mark.size)
+	check(button.focus_mode == Control.FOCUS_ALL, "reached by the keyboard")
+	stage.shell.go("plans")
+	await stage.frames()
+	(_mark(stage).get_parent().get_parent() as Button).pressed.emit()
+	await stage.frames()
+	equal(stage.shell.screen_name, "home", "it goes home")
 	check(stage.find_text("Coach", stage.shell.get(&"_top")) == null, "the word is gone")
 
 

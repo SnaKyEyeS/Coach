@@ -18,7 +18,7 @@ func test_the_coach_s_tool_line_is_the_label_as_it_comes() -> void:
 
 func test_the_intensity_of_a_ride_is_the_core_s_text() -> void:
 	var stage := await open()
-	var Popover_ := load("res://ui/screens/home/session_popover.gd") as GDScript
+	var Popover_ := load("res://ui/components/session_popover.gd") as GDScript
 	var review: Dictionary = stage.core.object("review")
 	var ride: Dictionary = review.open if review.get("open") else stage.fixture._data.reviews.values()[0]
 	ride = ride.duplicate(true)

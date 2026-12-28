@@ -6,6 +6,9 @@ extends PanelContainer
 signal chosen(screen: String)
 signal ride_wanted
 
+## The width of the button around the mark.
+const MARK_BUTTON := 44.0
+
 var ride_button: Button
 
 const PAGES := [
@@ -18,7 +21,7 @@ const PAGES := [
 
 func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	theme_type_variation = "Bare"
-	var brand := Logo.new(30)
+	var brand := _brand()
 	var pages := UI.hbox(4)
 	for page in PAGES:
 		var id: String = page[0]
@@ -43,6 +46,21 @@ func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	var margin := UI.margin(row, 24, 6)
 	margin.custom_minimum_size.y = Tokens.TOP_BAR - 1
 	add_child(UI.vbox(0, [margin, UI.rule()]))
+
+
+## The mark, which is the way home: first in the bar and first under Tab.
+func _brand() -> Button:
+	var button := UI.button("", "Nav", func() -> void: chosen.emit("home"), Tokens.BAR_BUTTON)
+	button.custom_minimum_size.x = MARK_BUTTON
+	button.tooltip_text = "Home"
+	button.accessibility_name = "Home"
+	button.set_meta("focus_key", "home")
+	var mark := CenterContainer.new()
+	mark.add_child(Logo.new(30))
+	mark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(mark)
+	return button
 
 
 ## The screens without an entry of their own that stand under this one.

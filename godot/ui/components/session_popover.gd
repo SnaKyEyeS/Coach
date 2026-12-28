@@ -8,7 +8,7 @@ signal command_wanted(command: Variant)
 signal coach_wanted(title: String)
 signal upload_answered(id: String, send: bool)
 
-const Self := preload("res://ui/screens/home/session_popover.gd")
+const Self := preload("res://ui/components/session_popover.gd")
 const RaceCard := preload("res://ui/screens/ride/race_card.gd")
 
 ## The chart's height follows the window's, between these: what is left over

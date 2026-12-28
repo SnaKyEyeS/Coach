@@ -6,7 +6,7 @@ const CalendarView := preload("res://ui/screens/home/calendar_view.gd")
 const SideColumn := preload("res://ui/screens/home/side_column.gd")
 const CoachPanel := preload("res://ui/screens/home/coach_panel.gd")
 const PlannedPopup := preload("res://ui/components/planned_popup.gd")
-const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
+const SessionPopover := preload("res://ui/components/session_popover.gd")
 
 const SIDE_WIDTH := 360
 const COACH_WIDTH := 380

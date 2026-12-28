@@ -2,7 +2,7 @@ extends RefCounted
 ## The pop-up of a past ride for a page that does not keep one itself: asks for
 ## the ride, fills the pop-up as the core answers, and lets it go when closed.
 
-const SessionPopover := preload("res://ui/screens/home/session_popover.gd")
+const SessionPopover := preload("res://ui/components/session_popover.gd")
 
 
 static func open(shell: Shell, core: CoreProxy, id: String) -> void:
