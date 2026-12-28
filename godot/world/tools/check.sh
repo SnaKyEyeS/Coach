@@ -4,7 +4,8 @@
 # the gate (`./check`). GODOT names the engine, else godot/engine.sh finds one. Every check is run, also after one has failed.
 # Not here, for they need a window or a renderer: check_fades.gd, contract_test.py,
 # embed-test/, count_riders.gd, rider_shots.gd. Not here, for they take minutes:
-# check_camera.gd and check_ground.gd (run them after a change to a route or a world).
+# check_camera.gd, check_ground.gd and check_gantries.gd with --planted, which
+# scatters every world (run them after a change to a route or a world).
 here="$(cd "$(dirname "$0")/.." && pwd)"
 . "$here/../engine.sh"
 GODOT="$(godot_engine)" || exit 2

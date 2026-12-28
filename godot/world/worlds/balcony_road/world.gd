@@ -208,7 +208,7 @@ func update(s: float, _canopy: float) -> void:
 	for m in _rider_parts:
 		m.set_shader_parameter("dim", dark * 0.6)
 	if _birds:
-		_time = Time.get_ticks_msec() / 1000.0
+		_time = minutes * 60.0
 		for i in _birds.get_child_count():
 			var bird: Node3D = _birds.get_child(i)
 			# Its circle is that of its place among the three of its home, 14 to 22 m

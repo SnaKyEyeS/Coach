@@ -6,6 +6,10 @@ extends RefCounted
 
 var id := ""
 var route_override := ""  ## a route file from outside, instead of the world's
+## The ride's minutes, set by the view before every update(). What update() moves
+## with time goes by this and never by the machine's clock: a still of one moment
+## of a ride (this and where the rider is) then shows it in the same place.
+var minutes := 0.0
 
 
 ## The directory this whole thing lives in, wherever a host has put it.
@@ -217,7 +221,7 @@ func extras(_root: Node3D, _p: Planting) -> void:
 	pass
 
 
-## Called every frame with the rider's distance.
+## Called every frame with the rider's distance, `minutes` set.
 func update(_s: float, _canopy: float) -> void:
 	pass
 
