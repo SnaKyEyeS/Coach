@@ -103,9 +103,14 @@ impl Flywheel {
         self.most
     }
 
-    /// The least that it is to be taken for, in kg, if it has shown that it is lighter than the usual one: how
-    /// fast it can gain speed, and how soon it stops. None as long as the usual figure can be true, and then
-    /// nothing is to be done that is not done for the trainer that was measured.
+    /// The least that it is to be taken for, in kg, if it has shown that it is lighter than the usual one. None as
+    /// long as the usual figure can be true, and then nothing is to be done that is not done for the trainer that was
+    /// measured.
+    ///
+    /// **It is good for one thing: how fast the wheel can be until the next order**, so that this one asks for less. It is
+    /// a bound from one side, so nothing may be made of it that could make an order larger. Twice something was: that a
+    /// light wheel stands sooner, so that its zeros are true. Then the load was there with the first turns after a stop,
+    /// and how fast those are nobody knows.
     #[must_use]
     pub fn lighter(&self) -> Option<f64> {
         let most = self.most.filter(|most| *most < self.assumed);
