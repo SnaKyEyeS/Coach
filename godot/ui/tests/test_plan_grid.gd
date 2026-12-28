@@ -289,6 +289,19 @@ func test_a_new_plan_opens_its_empty_grid() -> void:
 	equal(stage.shell.screen.find_children("Add", "Button", true, false).size(), 56, "a plus a day")
 
 
+## A row is as tall as its fullest day; the outline of an empty one is the whole
+## of it, as a drop's is.
+func test_an_empty_days_plus_is_outlined_as_the_whole_day() -> void:
+	var stage := await _at()
+	var seen := 0
+	for cell: Control in stage.shell.screen.find_children("Day *", "Control", true, false):
+		var add := cell.find_child("Add", true, false) as Control
+		if add:
+			seen += 1
+			equal(add.get_global_rect(), cell.get_global_rect(), str(cell.name))
+	check(seen > 0, "there are empty days")
+
+
 func test_the_last_change_is_undone() -> void:
 	var stage := await _at()
 	var grid := _grid(stage).duplicate(true)

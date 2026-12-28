@@ -36,6 +36,8 @@ func _init(of_week: int, of_day: Dictionary) -> void:
 		_box.add_child(tile)
 	if of_day.sessions.is_empty() and of_day.accepts:
 		add = _plus()
+		# The whole day, so that its outline is the one a drop draws.
+		add.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_box.add_child(add)
 
 
