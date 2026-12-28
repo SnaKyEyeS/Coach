@@ -19,6 +19,7 @@ const SCREENS := {
 	"workouts": "res://ui/screens/workouts/workouts_screen.gd",
 	"plans": "res://ui/screens/plans/plans_screen.gd",
 	"plan": "res://ui/screens/plan/plan_screen.gd",
+	"workout_editor": "res://ui/screens/workout_editor/workout_editor_screen.gd",
 }
 ## The pages under the top bar's "Settings" are listed in `SettingsPage.PAGES`.
 ## Screens without the top bar and the device bar.
@@ -129,6 +130,9 @@ func go(to: String, args := {}) -> void:
 	elif to == "recover":
 		to = "home"
 	close_popover()
+	# A ride takes the screen whatever is on it; what is not saved waits in the core.
+	if screen and to != screen_name and to != "ride" and screen.holds_back(go.bind(to, args)):
+		return
 	if screen and screen_name == "ride" and to != "ride":
 		screen.leaving()
 	going.emit(to)
@@ -273,7 +277,8 @@ func request_close() -> void:
 		return
 	var stage: Variant = core.content("ride")
 	if not is_ready_for_commands() or not (stage is String and stage in ["starting", "riding"]):
-		close_wanted.emit()
+		if not (screen and is_ready_for_commands() and screen.holds_back(func() -> void: close_wanted.emit())):
+			close_wanted.emit()
 		return
 	close_popover()
 	closing_box = CloseQuestion.new(core, _is_finished())
@@ -297,12 +302,12 @@ func _drop_close_question() -> void:
 		was.queue_free()
 
 
-## Hangs `content` as a menu under the right end of `under`, `width` wide.
-func drop_menu(content: Control, under: Control, width: float) -> Popover:
+## Hangs `content` as a menu whose top right corner is at `corner`, a point of
+## the window's layout.
+func open_menu(content: Control, corner: Vector2, width := 210.0) -> void:
 	var layer := Popover.new(content, width)
-	layer.drop_from(under.get_global_rect().end - _layers.global_position + Vector2(0, 2))
+	layer.drop_from(corner - _layers.global_position + Vector2(0, 4))
 	open_popover(layer)
-	return layer
 
 
 ## Who has the keyboard now has it again when the pop-up has gone, or those

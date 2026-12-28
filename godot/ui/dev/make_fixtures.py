@@ -1010,6 +1010,8 @@ def quick_start(data, kind, label, title, facts, note, ride, choose, world=None,
 def quick_starts(data, advised=None, first=False):
     """A free ride, a race and a workout; `first` is what a first start offers."""
     free_world = "flemish_sky" if first else "hairpins"
+    # With no history the race is on the same flat world as the free ride.
+    race_world = "flemish_sky" if first else "holloway"
 
     def ride(kind, label, what, place, action):
         command = {"choose": {"ride": what, "place": place}}
@@ -1025,10 +1027,11 @@ def quick_starts(data, advised=None, first=False):
                     "A flat one to start" if first else "Last ridden Wed 23 Dec",
                     ride("free", "Ride", "free", {"world": free_world}, "ride_free"),
                     other("change_place", "Change…", "free", free_world), world=free_world),
-        quick_start(data, "race", "Race", "The Holloway", "10.9 km · 1 lap · 11 riders",
+        quick_start(data, "race", "Race", "Flemish Sky" if first else "The Holloway",
+                    "15.2 km · 1 lap · 11 riders" if first else "10.9 km · 1 lap · 11 riders",
                     None if first else "Saved race",
-                    ride("race", "Race", "race", {"world": "holloway"}, "ride_race"),
-                    other("new_race", "New race…", "race", "holloway"), world="holloway"),
+                    ride("race", "Race", "race", {"world": race_world}, "ride_race"),
+                    other("new_race", "New race…", "race", race_world), world=race_world),
         quick_start(data, "workout", "Workout", "Sweet spot 3 × 10", "1 h 05" if first else "1 h 05 · load 66",
                     "Targets need your FTP" if first else "Last ridden Mon 21 Dec",
                     ride("workout", "Ride", sweet, "numbers", "ride"),

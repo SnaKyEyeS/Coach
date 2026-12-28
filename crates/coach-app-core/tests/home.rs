@@ -152,6 +152,10 @@ async fn without_history_the_tiles_offer_the_flattest_world_and_the_library() {
     assert_eq!(free.facts_text, free.preview.as_ref().unwrap().facts_text);
     let race = tile(&state, QuickKind::Race);
     assert_eq!(race.title, "The Round Hill");
+    assert_eq!(
+        command(race.ride.as_ref().unwrap())["choose"]["place"],
+        command(free.ride.as_ref().unwrap())["choose"]["place"]
+    );
     assert_eq!(race.facts_text, "1.9 km · 2 laps · 11 riders");
     assert_eq!(race.note_text, None);
     let workout = tile(&state, QuickKind::Workout);

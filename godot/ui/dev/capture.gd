@@ -132,6 +132,11 @@ var _shots := {
 	"rider": ["mockup", "ready", _page.bind("rider")],
 	"rider-golden": ["golden:after the ride", "ready", _page.bind("rider")],
 	"workouts": ["mockup", "ready", _workouts],
+	"workouts-menu": ["mockup", "ready", _workouts.bind(true)],
+	"workout-editor": ["mockup", "ready", _editor.bind("sweet spot")],
+	"workout-editor-repeat": ["mockup", "ready", _editor.bind("repeat chosen")],
+	"workout-editor-problem": ["mockup", "ready", _editor.bind("problem")],
+	"workout-editor-empty": ["mockup", "ready", _editor.bind("empty")],
 	"b2-riding": ["replay:ride", "ready", _over.bind("flemish_sky", "")],
 	"b2-controls": ["replay:ride", "ready", _over.bind("holloway", "controls")],
 	"b2-zone-time": ["replay:ride", "ready", _over.bind("larch_climb", "time")],
@@ -517,8 +522,8 @@ func _home(stage: Stage, layout: String) -> void:
 	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
 	_give_pictures(home.quick_starts.filter(func(start: Dictionary) -> bool: return start.preview != null)
 		.map(func(start: Dictionary) -> Dictionary:
-			start.id = "holloway" if start.kind == "race" else (
-				"flemish_sky" if layout == "first" else "hairpins")
+			start.id = "flemish_sky" if layout == "first" else (
+				"holloway" if start.kind == "race" else "hairpins")
 			return start))
 	for start: Dictionary in home.quick_starts:
 		start.erase("id")
@@ -761,14 +766,24 @@ func _coach(stage: Stage, state: String) -> void:
 
 
 ## The library of the core's example states.
-func _workouts(stage: Stage) -> void:
-	var states: Dictionary = JSON.parse_string(
-		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/states.json"))
-	for name_of: String in states:
-		if states[name_of].state.has("library") and not states[name_of].state.library.workouts.is_empty():
-			stage.fixture.set_area("library", states[name_of].state.library)
-			break
+func _workouts(stage: Stage, menu := false) -> void:
+	stage.fixture.set_area("library", _editor_pages().library.state.library)
 	stage.shell.go("workouts")
+	if menu:
+		await stage.frames(4)
+		var mores := stage.shell.screen.find_children("More", "Button", true, false)
+		(mores[mini(2, mores.size() - 1)] as Button).pressed.emit()
+
+
+## One of the core's whole pages of the workout editor, by its name in the
+## examples.
+func _editor(stage: Stage, which: String) -> void:
+	stage.fixture.set_area("workout_editor", _editor_pages()[which].state.workout_editor)
+	stage.shell.go("workout_editor")
+
+
+func _editor_pages() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
 
 
 ## The menu of "Ride" over the coach's panel.

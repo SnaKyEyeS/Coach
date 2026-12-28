@@ -77,16 +77,21 @@ pub enum Action {
     TakeUpAgain,
     /// Put a workout in the calendar. The day is to be asked for: `schedule`.
     Schedule,
-    /// Change its text. The text is to be asked for: `edit_log_entry`.
+    /// Change it. A text is to be asked for: `edit_log_entry`; a workout is opened in the
+    /// editor.
     Edit,
+    /// Make a copy of it.
+    Duplicate,
+    /// Make a repeat of a step.
+    Group,
+    /// Put the steps of a repeat in its place.
+    Ungroup,
     /// Delete it for good.
     Delete,
     /// Put a plan's sessions on the calendar. What to choose is asked for: `preview_follow`.
     Follow,
     /// Take them off again.
     Stop,
-    /// Make a copy.
-    Duplicate,
     /// Have it as a file.
     Export,
     /// Put a notice away.
@@ -187,9 +192,9 @@ pub enum Action {
     Add,
     /// Let chance decide anew.
     Shuffle,
-    /// End the ride and keep it.
+    /// Keep it: a ride that ends, a workout that was made.
     Save,
-    /// End the ride and delete it.
+    /// Leave it behind: a ride that ends, a draft.
     Discard,
 }
 

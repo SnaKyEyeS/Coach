@@ -2,13 +2,13 @@
 
 use core::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::json;
 use crate::units::Rpm;
 
 /// What the numbers of a [`Target`] mean.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PowerUnit {
     /// Percent of FTP: 100.0 is FTP. Percent rather than a fraction because

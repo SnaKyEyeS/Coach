@@ -252,3 +252,46 @@ async fn an_interrupted_ride_holds_its_session_until_it_is_saved() {
     app.stop_plan(ridden.plan).await.unwrap();
     app.close().await;
 }
+
+/// Today's session chosen on the home page is the ride of it, as from the calendar: the
+/// same command, and what would take the session away is refused.
+#[tokio::test(start_paused = true)]
+async fn a_session_ridden_from_the_home_page_is_held_like_any_other() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    common::follow_example(app).await;
+    let state = common::home(app).await;
+    let today = &state.today.as_ref().unwrap().sessions[0];
+    let id = today.id;
+    let command = today.offer.as_ref().unwrap().command.clone().unwrap();
+    let calendar = serde_json::to_value(&*app.calendar().latest()).unwrap();
+    let offered = serde_json::Value::from(command.clone());
+    assert!(holds(&calendar, &offered), "not the calendar's: {offered}");
+
+    let command = serde_json::from_value(offered).unwrap();
+    app.dispatch(command).await.unwrap();
+    let mut preparation = app.preparation();
+    preparation.until(|state| state.can_start).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(120)).await;
+
+    let refused = app.delete_session(id).await.expect_err("ridden");
+    assert_eq!(refused.to_string(), RIDDEN);
+    app.act(RideAction::Save);
+    let end = bench.end().await;
+    assert_eq!(entry(app, id).ride, end.ride);
+    app.close().await;
+}
+
+/// Whether `part` is somewhere in `whole`.
+fn holds(whole: &serde_json::Value, part: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    whole == part
+        || match whole {
+            Value::Array(all) => all.iter().any(|one| holds(one, part)),
+            Value::Object(all) => all.values().any(|one| holds(one, part)),
+            _ => false,
+        }
+}

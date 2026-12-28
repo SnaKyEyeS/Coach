@@ -48,6 +48,12 @@ func escape() -> void:
 	pass
 
 
+## Whether leaving has to wait, as for what is not saved: the screen then asks,
+## and calls `then` if the rider goes.
+func holds_back(_then: Callable) -> bool:
+	return false
+
+
 ## A control for the right end of the top bar.
 func top_bar_extra() -> Control:
 	return null

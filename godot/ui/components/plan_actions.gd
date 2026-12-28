@@ -35,7 +35,7 @@ func menu(button: Control, plan: Dictionary) -> void:
 		entry.tooltip_text = "" if offer.refused_text == null else str(offer.refused_text)
 		entry.set_meta("focus_key", "menu " + offer.action)
 		entries.add_child(entry)
-	shell.drop_menu(entries, button, MENU_WIDTH)
+	shell.open_menu(entries, button.get_global_rect().end, MENU_WIDTH)
 
 
 ## Does what an offer of `plan` says, asking first where it has to.

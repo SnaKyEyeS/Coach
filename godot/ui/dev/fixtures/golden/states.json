@@ -12748,26 +12748,34 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
+                "action": "edit",
+                "command": {
+                  "open_workout_editor": {
+                    "of": {
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                    }
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Put in the calendar",
+                "label": "Edit",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "duplicate",
                 "command": {
-                  "delete_workout": {
-                    "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                  "open_workout_editor": {
+                    "of": {
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                    }
                   }
                 },
-                "confirm_text": "Delete the workout \"Endurance\"? Sessions with it stay in the calendar.",
+                "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -12922,26 +12930,34 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
+                "action": "edit",
+                "command": {
+                  "open_workout_editor": {
+                    "of": {
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b13f90ee02"
+                    }
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Put in the calendar",
+                "label": "Edit",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "duplicate",
                 "command": {
-                  "delete_workout": {
-                    "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02"
+                  "open_workout_editor": {
+                    "of": {
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b13f90ee02"
+                    }
                   }
                 },
-                "confirm_text": "Delete the workout \"Endurance with tempo\"? Sessions with it stay in the calendar.",
+                "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13097,26 +13113,34 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
+                "action": "edit",
+                "command": {
+                  "open_workout_editor": {
+                    "of": {
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b25056cc90"
+                    }
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Put in the calendar",
+                "label": "Edit",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "duplicate",
                 "command": {
-                  "delete_workout": {
-                    "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90"
+                  "open_workout_editor": {
+                    "of": {
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b25056cc90"
+                    }
                   }
                 },
-                "confirm_text": "Delete the workout \"Sweet spot 3 × 10\"? Sessions with it stay in the calendar.",
+                "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13342,26 +13366,34 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
+                "action": "edit",
+                "command": {
+                  "open_workout_editor": {
+                    "of": {
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                    }
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Put in the calendar",
+                "label": "Edit",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "duplicate",
                 "command": {
-                  "delete_workout": {
-                    "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                  "open_workout_editor": {
+                    "of": {
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                    }
                   }
                 },
-                "confirm_text": "Delete the workout \"Endurance\"? Sessions with it stay in the calendar.",
+                "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13516,26 +13548,34 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
+                "action": "edit",
+                "command": {
+                  "open_workout_editor": {
+                    "of": {
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b13f90ee02"
+                    }
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Put in the calendar",
+                "label": "Edit",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "duplicate",
                 "command": {
-                  "delete_workout": {
-                    "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02"
+                  "open_workout_editor": {
+                    "of": {
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b13f90ee02"
+                    }
                   }
                 },
-                "confirm_text": "Delete the workout \"Endurance with tempo\"? Sessions with it stay in the calendar.",
+                "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13691,26 +13731,34 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
+                "action": "edit",
+                "command": {
+                  "open_workout_editor": {
+                    "of": {
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b25056cc90"
+                    }
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Put in the calendar",
+                "label": "Edit",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "duplicate",
                 "command": {
-                  "delete_workout": {
-                    "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90"
+                  "open_workout_editor": {
+                    "of": {
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b25056cc90"
+                    }
                   }
                 },
-                "confirm_text": "Delete the workout \"Sweet spot 3 × 10\"? Sessions with it stay in the calendar.",
+                "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -13947,26 +13995,34 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
+                "action": "edit",
+                "command": {
+                  "open_workout_editor": {
+                    "of": {
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                    }
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Put in the calendar",
+                "label": "Edit",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "duplicate",
                 "command": {
-                  "delete_workout": {
-                    "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                  "open_workout_editor": {
+                    "of": {
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
+                    }
                   }
                 },
-                "confirm_text": "Delete the workout \"Endurance\"? Sessions with it stay in the calendar.",
+                "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -14121,26 +14177,34 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
+                "action": "edit",
+                "command": {
+                  "open_workout_editor": {
+                    "of": {
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b13f90ee02"
+                    }
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Put in the calendar",
+                "label": "Edit",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "duplicate",
                 "command": {
-                  "delete_workout": {
-                    "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02"
+                  "open_workout_editor": {
+                    "of": {
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b13f90ee02"
+                    }
                   }
                 },
-                "confirm_text": "Delete the workout \"Endurance with tempo\"? Sessions with it stay in the calendar.",
+                "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -14296,26 +14360,34 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
+                "action": "edit",
+                "command": {
+                  "open_workout_editor": {
+                    "of": {
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b25056cc90"
+                    }
+                  }
+                },
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Put in the calendar",
+                "label": "Edit",
                 "refused_text": null
               },
               {
                 "about_text": null,
-                "action": "delete",
+                "action": "duplicate",
                 "command": {
-                  "delete_workout": {
-                    "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90"
+                  "open_workout_editor": {
+                    "of": {
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b25056cc90"
+                    }
                   }
                 },
-                "confirm_text": "Delete the workout \"Sweet spot 3 × 10\"? Sessions with it stay in the calendar.",
+                "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Delete",
+                "label": "Duplicate",
                 "refused_text": null
               }
             ],
@@ -16112,7 +16184,7 @@
                             "id": "01a29e96-9b40-7000-8000-000000000005"
                           }
                         },
-                        "confirm_text": "Remove the session \"Sweet spot 3 × 10\" from the plan?",
+                        "confirm_text": "Remove the session \"Sweet spot 3 × 10\" from the plan? Those still to come are taken off intervals.icu too.",
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
@@ -16398,7 +16470,7 @@
                             "id": "01a29e96-9b40-7000-8000-000000000006"
                           }
                         },
-                        "confirm_text": "Remove the session \"Endurance\" from the plan?",
+                        "confirm_text": "Remove the session \"Endurance\" from the plan? Those still to come are taken off intervals.icu too.",
                         "is_advised": false,
                         "is_chosen": false,
                         "label": "Remove",
@@ -16530,7 +16602,7 @@
               }
             ],
             "heading_text": "Week 3 · 21 Dec to 27 Dec",
-            "totals_text": "20 min 26 s of 7 h 20 · load 18",
+            "totals_text": "20 min 27 s of 7 h 20 · load 18",
             "week": 3
           },
           "weeks": [
@@ -29608,8 +29680,6 @@
             "form_kind": "choice",
             "group": "coach",
             "help": "Deleting always asks you: a session, a workout, a plan or its goal. So do the rider profile and the settings. Whatever is not covered here comes as a proposal that you accept or decline.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
@@ -29662,7 +29732,6 @@
                 "refused_text": null
               }
             ],
-            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -29678,15 +29747,12 @@
             "form_kind": "toggle",
             "group": "coach",
             "help": "The coach can read power, heart rate and the step of the workout while you ride.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
             "max": null,
             "min": null,
             "options": [],
-            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -29702,15 +29768,12 @@
             "form_kind": "toggle",
             "group": "ride",
             "help": "The timer stops when the legs do and goes on with them.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
             "max": null,
             "min": null,
             "options": [],
-            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,
@@ -29750,8 +29813,6 @@
             "form_kind": "choice",
             "group": "coach",
             "help": "Deleting always asks you: a session, a workout, a plan or its goal. So do the rider profile and the settings. Whatever is not covered here comes as a proposal that you accept or decline.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
@@ -29804,7 +29865,6 @@
                 "refused_text": null
               }
             ],
-            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -29820,15 +29880,12 @@
             "form_kind": "toggle",
             "group": "coach",
             "help": "The coach can read power, heart rate and the step of the workout while you ride.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
             "max": null,
             "min": null,
             "options": [],
-            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -29844,15 +29901,12 @@
             "form_kind": "toggle",
             "group": "ride",
             "help": "The timer stops when the legs do and goes on with them.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
             "max": null,
             "min": null,
             "options": [],
-            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,
@@ -29892,8 +29946,6 @@
             "form_kind": "choice",
             "group": "coach",
             "help": "Deleting always asks you: a session, a workout, a plan or its goal. So do the rider profile and the settings. Whatever is not covered here comes as a proposal that you accept or decline.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
@@ -29946,7 +29998,6 @@
                 "refused_text": null
               }
             ],
-            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -29962,15 +30013,12 @@
             "form_kind": "toggle",
             "group": "coach",
             "help": "The coach can read power, heart rate and the step of the workout while you ride.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
             "max": null,
             "min": null,
             "options": [],
-            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -29986,15 +30034,12 @@
             "form_kind": "toggle",
             "group": "ride",
             "help": "The timer stops when the legs do and goes on with them.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
             "max": null,
             "min": null,
             "options": [],
-            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,
@@ -30034,8 +30079,6 @@
             "form_kind": "choice",
             "group": "coach",
             "help": "Deleting always asks you: a session, a workout, a plan or its goal. So do the rider profile and the settings. Whatever is not covered here comes as a proposal that you accept or decline.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "coach.freedom",
             "label": "What the coach may change without asking",
@@ -30088,7 +30131,6 @@
                 "refused_text": null
               }
             ],
-            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -30104,15 +30146,12 @@
             "form_kind": "toggle",
             "group": "coach",
             "help": "The coach can read power, heart rate and the step of the workout while you ride.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "coach.sees_live_ride",
             "label": "Let the coach follow the ride",
             "max": null,
             "min": null,
             "options": [],
-            "problem_text": null,
             "section": "Coach",
             "unavailable": null,
             "unavailable_text": null,
@@ -30128,15 +30167,12 @@
             "form_kind": "toggle",
             "group": "ride",
             "help": "The timer stops when the legs do and goes on with them.",
-            "in_use": null,
-            "in_use_text": null,
             "is_set": false,
             "key": "ride.auto_pause",
             "label": "Pause when you stop pedalling",
             "max": null,
             "min": null,
             "options": [],
-            "problem_text": null,
             "section": "Riding",
             "unavailable": null,
             "unavailable_text": null,
@@ -30724,6 +30760,622 @@
       }
     }
   },
+  "workout_editor, after the ride": {
+    "revision": 1,
+    "state": {
+      "workout_editor": {
+        "editor": null
+      }
+    }
+  },
+  "workout_editor, before the ride": {
+    "revision": 1,
+    "state": {
+      "workout_editor": {
+        "editor": null
+      }
+    }
+  },
+  "workout_editor, empty": {
+    "revision": 1,
+    "state": {
+      "workout_editor": {
+        "editor": null
+      }
+    }
+  },
+  "workout_editor, in the ride": {
+    "revision": 1,
+    "state": {
+      "workout_editor": {
+        "editor": null
+      }
+    }
+  },
+  "workout_editor, open": {
+    "revision": 4,
+    "state": {
+      "workout_editor": {
+        "editor": {
+          "adds": [
+            {
+              "about_text": null,
+              "action": "add",
+              "command": {
+                "change_workout_draft": {
+                  "change": {
+                    "add": "warm_up"
+                  }
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Warm-up",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "add",
+              "command": {
+                "change_workout_draft": {
+                  "change": {
+                    "add": "steady"
+                  }
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Steady",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "add",
+              "command": {
+                "change_workout_draft": {
+                  "change": {
+                    "add": "ramp"
+                  }
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Ramp",
+              "refused_text": null
+            }
+          ],
+          "cancel": {
+            "about_text": null,
+            "action": "discard",
+            "command": {
+              "close_workout_editor": null
+            },
+            "confirm_text": "Leave without saving your changes?",
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Cancel",
+            "refused_text": null
+          },
+          "chosen": {
+            "about_text": "in all 3 repeats",
+            "id": 3,
+            "kind": "step",
+            "offers": [
+              {
+                "about_text": null,
+                "action": "duplicate",
+                "command": {
+                  "change_workout_draft": {
+                    "change": {
+                      "duplicate": 3
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Duplicate step",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "remove",
+                "command": {
+                  "change_workout_draft": {
+                    "change": {
+                      "remove": 3
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Remove",
+                "refused_text": null
+              }
+            ],
+            "repeat": null,
+            "step": {
+              "cadence": [],
+              "cadence_offer": {
+                "about_text": null,
+                "action": "add",
+                "command": {
+                  "change_workout_draft": {
+                    "change": {
+                      "step": {
+                        "change": "add_cadence",
+                        "id": 3
+                      }
+                    }
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "+ Cadence",
+                "refused_text": null
+              },
+              "cadence_problem_text": null,
+              "cue": "Sweet spot",
+              "cue_problem_text": null,
+              "kind": "range",
+              "kinds": [
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "step": {
+                          "change": {
+                            "kind": "steady"
+                          },
+                          "id": 3
+                        }
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Steady",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "step": {
+                          "change": {
+                            "kind": "range"
+                          },
+                          "id": 3
+                        }
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": true,
+                  "label": "Range",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "step": {
+                          "change": {
+                            "kind": "ramp"
+                          },
+                          "id": 3
+                        }
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Ramp",
+                  "refused_text": null
+                }
+              ],
+              "length_problem_text": null,
+              "minutes": {
+                "by": 1.0,
+                "max": 360.0,
+                "min": 0.0,
+                "unit": "min",
+                "value": 12.0,
+                "value_text": "12"
+              },
+              "other_text": "183–193 W at FTP 210 W",
+              "seconds": {
+                "by": 5.0,
+                "max": 59.0,
+                "min": 0.0,
+                "unit": "s",
+                "value": 0.0,
+                "value_text": "00"
+              },
+              "target_problem_text": null,
+              "units": [
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "step": {
+                          "change": {
+                            "unit": "percent_ftp"
+                          },
+                          "id": 3
+                        }
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": true,
+                  "label": "% FTP",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "choose",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "step": {
+                          "change": {
+                            "unit": "watts"
+                          },
+                          "id": 3
+                        }
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "W",
+                  "refused_text": null
+                }
+              ],
+              "values": [
+                {
+                  "by": 1.0,
+                  "max": 200.0,
+                  "min": 0.0,
+                  "unit": "%",
+                  "value": 87.0,
+                  "value_text": "87"
+                },
+                {
+                  "by": 1.0,
+                  "max": 200.0,
+                  "min": 0.0,
+                  "unit": "%",
+                  "value": 92.0,
+                  "value_text": "92"
+                }
+              ]
+            },
+            "title_text": "Step 2"
+          },
+          "description": "Hard but steady.",
+          "drag": {
+            "edge": "length",
+            "id": 3,
+            "text": "12 min  (+2 min, in all 3)"
+          },
+          "duration": {
+            "s": 4260.0,
+            "text": "1 h 11"
+          },
+          "empty_text": null,
+          "facts_text": "1 h 11 · estimated load 73",
+          "head_problem_text": null,
+          "is_changed": true,
+          "is_incomplete": false,
+          "is_name_wrong": false,
+          "list_problem_text": null,
+          "name": "Sweet spot 3 × 10",
+          "overtaken_text": null,
+          "rows": [
+            {
+              "cadence_text": null,
+              "closes": 0,
+              "cue": "Warm-up",
+              "depth": 0,
+              "id": 1,
+              "is_chosen": false,
+              "is_free": false,
+              "is_length_wrong": false,
+              "is_target_wrong": false,
+              "is_wrong": false,
+              "kind": "step",
+              "length_text": "12 min",
+              "name_text": "“Warm-up”",
+              "offers": [
+                {
+                  "about_text": null,
+                  "action": "duplicate",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "duplicate": 1
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Duplicate",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "group",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "group": 1
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Repeat it",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "remove",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "remove": 1
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Remove",
+                  "refused_text": null
+                }
+              ],
+              "parent_id": null,
+              "target_text": "50 → 70 %",
+              "zone": 2
+            },
+            {
+              "cadence_text": null,
+              "closes": 0,
+              "cue": "",
+              "depth": 0,
+              "id": 2,
+              "is_chosen": false,
+              "is_free": false,
+              "is_length_wrong": false,
+              "is_target_wrong": false,
+              "is_wrong": false,
+              "kind": "repeat",
+              "length_text": "3 ×",
+              "name_text": "the 3 × repeat",
+              "offers": [
+                {
+                  "about_text": null,
+                  "action": "duplicate",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "duplicate": 2
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Duplicate",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "ungroup",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "ungroup": 2
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Ungroup",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "remove",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "remove": 2
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Remove",
+                  "refused_text": null
+                }
+              ],
+              "parent_id": null,
+              "target_text": "repeat · 51 min in all",
+              "zone": null
+            },
+            {
+              "cadence_text": null,
+              "closes": 0,
+              "cue": "Sweet spot",
+              "depth": 1,
+              "id": 3,
+              "is_chosen": true,
+              "is_free": false,
+              "is_length_wrong": false,
+              "is_target_wrong": false,
+              "is_wrong": false,
+              "kind": "step",
+              "length_text": "12 min",
+              "name_text": "“Sweet spot”",
+              "offers": [
+                {
+                  "about_text": null,
+                  "action": "duplicate",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "duplicate": 3
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Duplicate",
+                  "refused_text": null
+                },
+                {
+                  "about_text": null,
+                  "action": "remove",
+                  "command": {
+                    "change_workout_draft": {
+                      "change": {
+                        "remove": 3
+                      }
+                    }
+                  },
+                  "confirm_text": null,
+                  "is_advised": false,
+                  "is_chosen": false,
+                  "label": "Remove",
+                  "refused_text": null
+                }
+              ],
+              "parent_id": 2,
+              "target_text": "87–92 %",
+              "zone": 3
+            }
+          ],
+          "save": {
+            "about_text": null,
+            "action": "save",
+            "command": {
+              "save_workout_draft": null
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Save",
+            "refused_text": null
+          },
+          "sentence_text": "3 × 12 min at 183–193 W with 5 min easy between",
+          "shape": {
+            "blocks": [
+              {
+                "block": {
+                  "has_height": true,
+                  "is_free": false,
+                  "left": 0.0,
+                  "left_height": 0.48076922,
+                  "right": 0.15,
+                  "right_height": 0.6730769,
+                  "zone": 2
+                },
+                "id": 1,
+                "is_chosen": false,
+                "is_first": true,
+                "is_ramp": true
+              },
+              {
+                "block": {
+                  "has_height": true,
+                  "is_free": false,
+                  "left": 0.15,
+                  "left_height": 0.8605769,
+                  "right": 0.3,
+                  "right_height": 0.8605769,
+                  "zone": 3
+                },
+                "id": 3,
+                "is_chosen": true,
+                "is_first": true,
+                "is_ramp": false
+              },
+              {
+                "block": {
+                  "has_height": true,
+                  "is_free": false,
+                  "left": 0.3,
+                  "left_height": 0.52884614,
+                  "right": 0.3625,
+                  "right_height": 0.52884614,
+                  "zone": 1
+                },
+                "id": 4,
+                "is_chosen": false,
+                "is_first": true,
+                "is_ramp": false
+              }
+            ],
+            "brackets": [
+              {
+                "depth": 0,
+                "id": 2,
+                "is_chosen": false,
+                "left": 0.15,
+                "right": 0.7875,
+                "text": "3 ×"
+              }
+            ],
+            "ftp_height": 0.96153843,
+            "marks": [],
+            "ticks": [
+              {
+                "place": 0.0,
+                "text": "0 min"
+              },
+              {
+                "place": 0.125,
+                "text": "10"
+              },
+              {
+                "place": 0.25,
+                "text": "20"
+              }
+            ]
+          },
+          "tags": [
+            "sweet spot"
+          ]
+        }
+      }
+    }
+  },
   "worlds, after the ride": {
     "revision": 2,
     "state": {
@@ -30737,7 +31389,7 @@
           "The Climb says that it is 5000 m long, and its route is 498 m.",
           "/home/rider/coach/worlds/leads_out: world.json: the route is not the name of a file"
         ],
-        "quality": "full",
+        "quality": "medium",
         "worlds": [
           {
             "ascent_m": 36.990585830295,
@@ -30788,7 +31440,7 @@
           "The Climb says that it is 5000 m long, and its route is 498 m.",
           "/home/rider/coach/worlds/leads_out: world.json: the route is not the name of a file"
         ],
-        "quality": "full",
+        "quality": "medium",
         "worlds": [
           {
             "ascent_m": 36.990585830295,
@@ -30839,7 +31491,7 @@
           "The Climb says that it is 5000 m long, and its route is 498 m.",
           "/home/rider/coach/worlds/leads_out: world.json: the route is not the name of a file"
         ],
-        "quality": "full",
+        "quality": "medium",
         "worlds": [
           {
             "ascent_m": 36.990585830295,
@@ -30890,7 +31542,7 @@
           "The Climb says that it is 5000 m long, and its route is 498 m.",
           "/home/rider/coach/worlds/leads_out: world.json: the route is not the name of a file"
         ],
-        "quality": "full",
+        "quality": "medium",
         "worlds": [
           {
             "ascent_m": 36.990585830295,

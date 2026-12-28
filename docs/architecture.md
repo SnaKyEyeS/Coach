@@ -57,7 +57,8 @@ Areas: `calendar`, `coach_notes`, `devices`, `readings`, `fitness`, `launch`, `l
 `notices`, `home`, `plan`, `open_plan`, `preparation`, `race_setup`, `proposals`, `review`,
 `ride`, `ride_setup`, `ride_stage`, `ride_review`, `chosen_route`, `route_picker`,
 `found_routes`, `route_map`, `ride_road`, `ride_curve`, `live_ride`, `ride_race`,
-`race_field`, `strava_post`, `rider`, `gearing`, `settings`, `sync`, `system`, `worlds`.
+`race_field`, `strava_post`, `rider`, `gearing`, `settings`, `sync`, `system`, `worlds`,
+`workout_editor`.
 
 - What the rider can do stands in a state as an **offer**: a label, a ready command, why
   not, what to ask first. A client does not work it out.
@@ -76,7 +77,7 @@ Godot 4.7, GDScript. `godot/README.md` has its layout and rules.
 | `godot/core/core_client.gd` | The connection to the host |
 | `godot/ui/data/` | The `Core` autoload, the `Screen` base, formatting, the chat |
 | `godot/ui/shell.gd` | Navigation; `SCREENS` lists the screens |
-| `godot/ui/screens/` | `home` (the page the app opens on, and the coach panel), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
+| `godot/ui/screens/` | `home` (the page the app opens on, and the coach panel), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `workout_editor`, `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
 | `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles) |
 | `godot/ui/dev/` | Fixtures, recordings, capture, the stand-in `claude` |
 | `godot/ui/tests/` | Headless tests; `tests/real/` against the real host |
@@ -93,6 +94,16 @@ what the app gets at its start (`godot/world/README.md`). A world is
 `core/` is shared by all. The core reads `world.json` and `route.json`
 (`coach-app-core/src/worlds.rs`) and builds the road as the renderer does: what is felt is
 what is seen. Nine worlds. See `godot/world/README.md` for the budgets and checks.
+
+## Workouts made by hand
+
+The editor's working copy is in the core (`coach-app-core/src/workout_editor/`), not in the
+interface and not in the store: `open_workout_editor` makes it (new, of a workout of the
+library, or a copy of one), `change_workout_draft` carries what the hand did, and nothing of
+the library changes until `save_workout_draft`. The tree with its numbered nodes, the
+presets behind "Add" and the snapping are in `coach-core/src/workout/draft.rs`; what is
+wrong is the format's own check, told node by node. A session of the calendar holds its own
+copy of its workout, so saving changes none that is planned.
 
 ## Starter workouts
 

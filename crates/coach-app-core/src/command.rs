@@ -32,6 +32,7 @@ use crate::ride::{RideAction, RideTrace};
 use crate::settings::Zoom;
 use crate::sync::{DifferenceAction, Secret, Settled};
 use crate::wire::Stored;
+use crate::workout_editor::{DraftChange, EditorOpen};
 
 /// Where an interrupted ride goes on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -183,6 +184,16 @@ pub enum Command {
     DeleteWorkout {
         id: Id<LibraryWorkout>,
     },
+    // A workout made by hand.
+    OpenWorkoutEditor {
+        of: EditorOpen,
+    },
+    ChangeWorkoutDraft {
+        change: DraftChange,
+    },
+    SaveWorkoutDraft,
+    SaveWorkoutDraftAsCopy,
+    CloseWorkoutEditor,
     DeleteCourse {
         id: Id<CourseInfo>,
     },
@@ -644,6 +655,13 @@ impl App {
                 self.answer(self.schedule(workout, date), Answer::MadeSession)
             }
             C::DeleteWorkout { id } => self.answer(self.delete_workout(id), done),
+            C::OpenWorkoutEditor { of } => self.answer(self.open_workout_editor(of), done),
+            C::ChangeWorkoutDraft { change } => {
+                self.answer(self.change_workout_draft(change), done)
+            }
+            C::SaveWorkoutDraft => self.answer(self.save_workout_draft(), done),
+            C::SaveWorkoutDraftAsCopy => self.answer(self.save_workout_draft_as_copy(), done),
+            C::CloseWorkoutEditor => self.answer(self.close_workout_editor(), done),
             C::DeleteCourse { id } => self.answer(self.delete_course(id), done),
             C::OpenPlan { id } => self.answer(self.open_plan(id), done),
             C::ClosePlan => self.answer(self.close_plan(), done),

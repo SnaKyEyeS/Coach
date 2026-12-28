@@ -46,7 +46,7 @@ use crate::worlds::WorldsFrom;
 use crate::{
     calendar, coach, devices, fitness, found, ftp_test, gearing, home, launch, library, maps,
     open_plan, plan, prepare, proposals, race_setup, review, ride, rider, settings, starters,
-    strava_post, sync, worlds,
+    strava_post, sync, workout_editor, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -163,6 +163,7 @@ pub(crate) struct Core {
     pub(crate) trainer: Arc<tokio::sync::Mutex<()>>,
     pub(crate) search: Mutex<Option<tokio::task::AbortHandle>>,
     pub(crate) previews: Mutex<library::PreviewCache>,
+    pub(crate) editor: Mutex<Option<workout_editor::Session>>,
     pub(crate) replays: Mutex<review::ReplayCache>,
     pub(crate) worlds: Mutex<worlds::Catalogue>,
     pub(crate) maps: Mutex<maps::Maps>,
@@ -316,6 +317,10 @@ impl Core {
                 }),
                 Err(error) => self.notice(error.to_string()),
             }
+        }
+        // The watts of the draft are at the rider's FTP.
+        if is_any(&[Profile]) {
+            self.show_editor();
         }
         if is_any(&[Library, Courses, Profile, Calendar]) {
             self.show(&states.library, |reader| library::load(self, reader));
@@ -514,6 +519,7 @@ impl App {
             trainer: Arc::default(),
             search: Mutex::default(),
             previews: Mutex::default(),
+            editor: Mutex::default(),
             replays: Mutex::default(),
             worlds: Mutex::default(),
             maps: Mutex::default(),

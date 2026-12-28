@@ -757,3 +757,27 @@ Append here: date, author, decision, why.
   - `choose` can name the place, so that a quick start is one command. The ride prepared so is the
     same as by `choose` and `choose_place`, which a test holds to.
   - A day of the home's week with several sessions opens the calendar.
+- 28.12, owner: a workout is made and changed by hand, in an editor as drawn: the shape
+  across the page, its edges pulled; the steps as rows, dragged; the fields of the chosen
+  one. "New workout" beside "Import…", "Edit" and "Duplicate" in a workout's menu. Any
+  workout is edited in place. A repeat inside a repeat is shown and its steps edited, but
+  not made by hand in this round. Engineering, the same day:
+  - The working copy is the core's (area `workout_editor`); the interface draws it and
+    sends what the hand did. Steps and repeats are named by numbers that last as long as
+    the draft.
+  - A length pulled or stepped from the shape snaps to 30 s under 10 min and to a minute
+    from there on; a target to whole per cent, or 5 W. Typed values are taken as typed and
+    the format's check says what is wrong.
+  - The five presets and Intervals (4 times 4 min at 105 % and 3 min at 55 %) are data in
+    `coach-core`.
+  - A new or duplicated workout is saved as the rider's own; an edited one stays whose it
+    was, with its plan and code. Saving over one that changed or was deleted meanwhile is
+    refused and a copy offered. There is no undo of a save.
+  - A draft with changes is asked about before it is left or replaced. What is only missing
+    (a name, a step) is said quietly; a warning is for what was entered wrong.
+  - A range or a ramp made of one value opens around it (3 % or 5 W each way, a ramp 10 %
+    or 20 W); ends typed equal are kept and listed as one figure.
+  - A session in the calendar holds a copy of its workout, so an edit changes none that is
+    planned. Whether to ask about the sessions of a plan waits for the plans in weeks.
+  - Left out of the menu: "Put in the calendar", which the interface has no way to ask a
+    day for, and "Export…", which does not exist.

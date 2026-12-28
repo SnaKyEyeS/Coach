@@ -53,6 +53,18 @@ func test_devices_and_settings_buttons_are_where_they_are_drawn() -> void:
 		await _sweep(stage, stage.shell, "settings")
 
 
+func test_the_workout_editor_buttons_are_where_they_are_drawn() -> void:
+	var pages: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
+	for zoom in ZOOMS:
+		for which: String in ["sweet spot", "repeat chosen", "problem"]:
+			var stage := await _open_at(zoom)
+			stage.fixture.set_area("workout_editor", pages[which].state.workout_editor)
+			stage.shell.go("workout_editor")
+			await stage.frames(6)
+			await _sweep(stage, stage.shell.screen, "editor, " + which)
+
+
 func test_home_popovers_by_pointer_and_escape() -> void:
 	for zoom in ZOOMS:
 		var stage := await _open_at(zoom, "calendar")
