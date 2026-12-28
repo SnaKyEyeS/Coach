@@ -239,6 +239,8 @@ def same_ids(pages):
     is in both has the list's identifier everywhere."""
     listed = {plan_["name"]: plan_["id"] for plan_ in pages["plan, several"]["plans"]}
     for name, state in pages.items():
+        if name.startswith("plan_grid, ") and state["grid"]["name"] in listed and name != "plan_grid, empty":
+            pages[name] = json.loads(json.dumps(state).replace(state["grid"]["id"], listed[state["grid"]["name"]]))
         if name.startswith("open_plan, ") and state["plan"]["name"] in listed:
             said = json.dumps(state).replace(state["plan"]["id"], listed[state["plan"]["name"]])
             pages[name] = json.loads(said)
@@ -258,6 +260,10 @@ def open_plans(pages):
         weeks.setdefault(plan_["id"], {})[str(plan_["week"]["week"])] = plan_["week"]
     return {"plans": plans, "weeks": weeks,
             "stopped": {"plan": pages["plan, stopped"], "open": pages["open_plan, stopped"]["plan"]},
+            "grids": {state["grid"]["id"]: state["grid"] for name, state in pages.items()
+                      if name.startswith("plan_grid, ") and name != "plan_grid, empty"},
+            "empty_grid": pages["plan_grid, empty"]["grid"],
+            "library": pages["library, with the grids"],
             "follow": json.loads((HERE / "fixtures" / "golden" / "follow.json").read_text())}
 
 

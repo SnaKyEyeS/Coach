@@ -45,8 +45,8 @@ use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
     calendar, coach, devices, fitness, found, ftp_test, gearing, home, launch, library, maps,
-    open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, rider, settings, starters,
-    strava_post, sync, workout_editor, worlds,
+    open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, rider, settings,
+    starters, strava_post, sync, workout_editor, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has

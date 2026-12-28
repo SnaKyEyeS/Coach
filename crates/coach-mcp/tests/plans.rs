@@ -503,7 +503,11 @@ async fn a_plan_made_by_hand_is_stored_as_the_coach_s_tools_store_it() {
     for (week, weekday, session) in [
         (1, PlanDay::Tuesday, NewSession::Workout(easy)),
         (2, PlanDay::Friday, plain),
-        (2, PlanDay::Sunday, NewSession::Test(coach_core::model::PlannedTest::Ftp)),
+        (
+            2,
+            PlanDay::Sunday,
+            NewSession::Test(coach_core::model::PlannedTest::Ftp),
+        ),
     ] {
         let change = PlanEdit::Add {
             week,

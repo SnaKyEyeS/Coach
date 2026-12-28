@@ -14,7 +14,6 @@ use coach_sync::platform::PlatformError;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::plan_grid::PlanEdit;
 use crate::app::App;
 use crate::calendar::Week;
 use crate::coach::CoachCall;
@@ -24,6 +23,7 @@ use crate::fitness::FitnessState;
 use crate::follow::FollowDialog;
 use crate::library::{FileImport, WorkoutCheck};
 use crate::maps::MapLook;
+use crate::plan_grid::PlanEdit;
 use crate::prepare::{Place, PowerSource, RideChoice, RideOverrides};
 use crate::proposals::Proposed;
 use crate::race_setup::{AttackChange, BotChange, RaceMark};

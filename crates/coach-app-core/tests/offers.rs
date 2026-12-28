@@ -194,7 +194,15 @@ async fn a_plan_can_be_stopped_followed_exported_and_deleted() {
     };
     assert_eq!(
         actions(card),
-        ["open", "stop", "duplicate", "rename", "export", "delete"]
+        [
+            "open",
+            "stop",
+            "edit",
+            "duplicate",
+            "rename",
+            "export",
+            "delete"
+        ]
     );
     let answer = press(&bench, offer(card, "export")).await;
     assert!(matches!(answer, Answer::Text(_)), "{answer:?}");
@@ -204,7 +212,15 @@ async fn a_plan_can_be_stopped_followed_exported_and_deleted() {
     let card = &of(&stopped);
     assert_eq!(
         actions(card),
-        ["open", "follow", "duplicate", "rename", "export", "delete"]
+        [
+            "open",
+            "follow",
+            "edit",
+            "duplicate",
+            "rename",
+            "export",
+            "delete"
+        ]
     );
     // Following is chosen in a dialog, which has the offer that does it.
     let Answer::Follow(dialog) = press(&bench, offer(card, "follow")).await else {

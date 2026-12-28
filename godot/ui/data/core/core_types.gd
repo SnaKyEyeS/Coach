@@ -108,6 +108,13 @@ static func open_plan(core: Node) -> OpenPlanState:
 	return null if from.is_empty() else OpenPlanState.new(from)
 
 
+## The plan that is being edited.
+## Null before the core has said it.
+static func plan_grid(core: Node) -> PlanGridState:
+	var from: Dictionary = core.object("plan_grid")
+	return null if from.is_empty() else PlanGridState.new(from)
+
+
 ## Before the ride.
 ## Null before the core has said it.
 static func preparation(core: Node) -> PreparationState:
@@ -3460,6 +3467,192 @@ class GoalLine:
 			return Offer.new(raw["open"])
 
 
+## A day of the grid.
+class GridDay:
+	extends Read
+
+	## Which. A word of `PlanDay`.
+	var weekday: String:
+		get:
+			return raw["weekday"]
+
+	## "Friday".
+	var weekday_text: String:
+		get:
+			return raw["weekday_text"]
+
+	## "Friday, week 5".
+	var place_text: String:
+		get:
+			return raw["place_text"]
+
+	## Sessions can be put on it: not a day that is gone of a followed plan.
+	var accepts: bool:
+		get:
+			return raw["accepts"]
+
+	## "Add to Friday, week 5".
+	var add_text: String:
+		get:
+			return raw["add_text"]
+
+	## "Move to Friday, week 5".
+	var move_text: String:
+		get:
+			return raw["move_text"]
+
+	## The plan's sessions of this day.
+	var sessions: Array[GridSession]:
+		get:
+			var all: Array[GridSession] = []
+			for one: Dictionary in raw["sessions"]:
+				all.append(GridSession.new(one))
+			return all
+
+
+## A phase, as each of its weeks has it.
+class GridPhase:
+	extends Read
+
+	## Its name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## What it is for.
+	var notes: String:
+		get:
+			return raw["notes"]
+
+	## Its first week, from 1.
+	var first_week: int:
+		get:
+			return int(raw["first_week"])
+
+	## Its last.
+	var last_week: int:
+		get:
+			return int(raw["last_week"])
+
+	## How many weeks it has.
+	var weeks: int:
+		get:
+			return int(raw["weeks"])
+
+	## That in words: "4 weeks".
+	var weeks_text: String:
+		get:
+			return raw["weeks_text"]
+
+	## Its place among the phases, from 0.
+	var index: int:
+		get:
+			return int(raw["index"])
+
+
+## A session in the grid.
+class GridSession:
+	extends Read
+
+	## Which.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## Its name.
+	var title: String:
+		get:
+			return raw["title"]
+
+	## Its length. May be null.
+	var length: Span:
+		get:
+			var value: Variant = raw["length"]
+			return Span.new(value) if value is Dictionary else null
+
+	## The strip of its workout; empty without steps.
+	var blocks: Array[Block]:
+		get:
+			var all: Array[Block] = []
+			for one: Dictionary in raw["blocks"]:
+				all.append(Block.new(one))
+			return all
+
+	## It is an FTP test.
+	var is_test: bool:
+		get:
+			return raw["is_test"]
+
+	## It was ridden: it stays as it is.
+	var is_ridden: bool:
+		get:
+			return raw["is_ridden"]
+
+	## Why it cannot be moved or changed, if it cannot. A text, or null.
+	var refused_text: Variant:
+		get:
+			return raw["refused_text"]
+
+	## Takes it out of the plan; it asks where entries leave the calendar.
+	var remove: Offer:
+		get:
+			return Offer.new(raw["remove"])
+
+
+## A week of the grid.
+class GridWeek:
+	extends Read
+
+	## Which, from 1.
+	var week: int:
+		get:
+			return int(raw["week"])
+
+	## "Week 3".
+	var label: String:
+		get:
+			return raw["label"]
+
+	## The load planned in it.
+	var load: float:
+		get:
+			return raw["load"]
+
+	## That in words: "250".
+	var load_text: String:
+		get:
+			return raw["load_text"]
+
+	## The load ridden in its days.
+	var done_load: float:
+		get:
+			return raw["done_load"]
+
+	## The time of its sessions: "5 h 45". None without any. A text, or null.
+	var hours_text: Variant:
+		get:
+			return raw["hours_text"]
+
+	## It is the week it is.
+	var is_current: bool:
+		get:
+			return raw["is_current"]
+
+	## The phase it is in. May be null.
+	var phase: GridPhase:
+		get:
+			var value: Variant = raw["phase"]
+			return GridPhase.new(value) if value is Dictionary else null
+
+	## Its seven days, Monday first.
+	var days: Array[GridDay]:
+		get:
+			var all: Array[GridDay] = []
+			for one: Dictionary in raw["days"]:
+				all.append(GridDay.new(one))
+			return all
+
+
 ## Heart-rate zones.
 class HeartRateZones:
 	extends Read
@@ -3749,6 +3942,21 @@ class Landmark:
 	var y: float:
 		get:
 			return raw["y"]
+
+
+## The last change made by hand.
+class LastChange:
+	extends Read
+
+	## What it was: "Removed Endurance".
+	var text: String:
+		get:
+			return raw["text"]
+
+	## Takes it back.
+	var offer: Offer:
+		get:
+			return Offer.new(raw["offer"])
 
 
 ## The latest ride.
@@ -5912,6 +6120,84 @@ class PhaseSpan:
 	var span_text: String:
 		get:
 			return raw["span_text"]
+
+
+## A plan as a grid of its weeks and their days.
+class PlanGrid:
+	extends Read
+
+	## Which.
+	var id: String:
+		get:
+			return raw["id"]
+
+	## Its name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## What stands beside it, as on the opened plan.
+	var facts_text: String:
+		get:
+			return raw["facts_text"]
+
+	## It is on the calendar.
+	var is_followed: bool:
+		get:
+			return raw["is_followed"]
+
+	## What can be done with the plan as a whole.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
+
+	## What to call its file when it is exported.
+	var file_name: String:
+		get:
+			return raw["file_name"]
+
+	## The highest load of a week, planned or done: where its bar reaches the top.
+	var highest_load: float:
+		get:
+			return raw["highest_load"]
+
+	## Its weeks, from week 1.
+	var weeks: Array[GridWeek]:
+		get:
+			var all: Array[GridWeek] = []
+			for one: Dictionary in raw["weeks"]:
+				all.append(GridWeek.new(one))
+			return all
+
+	## Adds a week after the last.
+	var add_week: Offer:
+		get:
+			return Offer.new(raw["add_week"])
+
+	## Takes the last week away, with its sessions.
+	var remove_week: Offer:
+		get:
+			return Offer.new(raw["remove_week"])
+
+	## The last change made here, if it can be taken back. May be null.
+	var last_change: LastChange:
+		get:
+			var value: Variant = raw["last_change"]
+			return LastChange.new(value) if value is Dictionary else null
+
+
+## The plan that is being edited.
+class PlanGridState:
+	extends Read
+
+	## It; none if none is. May be null.
+	var grid: PlanGrid:
+		get:
+			var value: Variant = raw["grid"]
+			return PlanGrid.new(value) if value is Dictionary else null
 
 
 ## A plan by its name.

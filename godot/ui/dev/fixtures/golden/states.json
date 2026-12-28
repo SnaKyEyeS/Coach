@@ -12726,7 +12726,7 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
@@ -12780,8 +12780,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -12899,7 +12899,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance"
             ]
@@ -12908,7 +12908,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -12962,8 +12962,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -13081,7 +13081,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance",
               "tempo"
@@ -13091,7 +13091,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -13145,8 +13145,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -13264,7 +13264,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "sweet spot"
             ]
@@ -13344,7 +13344,7 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
@@ -13398,8 +13398,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -13517,7 +13517,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance"
             ]
@@ -13526,7 +13526,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -13580,8 +13580,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -13699,7 +13699,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance",
               "tempo"
@@ -13709,7 +13709,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -13763,8 +13763,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -13882,7 +13882,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "sweet spot"
             ]
@@ -13973,7 +13973,7 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
@@ -14027,8 +14027,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -14146,7 +14146,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance"
             ]
@@ -14155,7 +14155,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -14209,8 +14209,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -14328,7 +14328,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance",
               "tempo"
@@ -14338,7 +14338,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -14392,8 +14392,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -14511,7 +14511,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "sweet spot"
             ]
@@ -15979,6 +15979,16 @@
             },
             {
               "about_text": null,
+              "action": "edit",
+              "command": null,
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Edit plan",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
               "action": "duplicate",
               "command": {
                 "duplicate_plan": {
@@ -15990,16 +16000,6 @@
               "is_advised": false,
               "is_chosen": false,
               "label": "Duplicate",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "rename",
-              "command": null,
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "Rename",
               "refused_text": null
             }
           ],
@@ -16602,7 +16602,7 @@
               }
             ],
             "heading_text": "Week 3 · 21 Dec to 27 Dec",
-            "totals_text": "20 min 27 s of 7 h 20 · load 18",
+            "totals_text": "20 min 25 s of 7 h 20 · load 18",
             "week": 3
           },
           "weeks": [
@@ -16796,17 +16796,12 @@
               },
               {
                 "about_text": null,
-                "action": "duplicate",
-                "command": {
-                  "duplicate_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-                    "name": null
-                  }
-                },
+                "action": "edit",
+                "command": null,
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Duplicate",
+                "label": "Edit plan",
                 "refused_text": null
               }
             ],
@@ -16863,17 +16858,12 @@
               },
               {
                 "about_text": null,
-                "action": "duplicate",
-                "command": {
-                  "duplicate_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000007",
-                    "name": null
-                  }
-                },
+                "action": "edit",
+                "command": null,
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Duplicate",
+                "label": "Edit plan",
                 "refused_text": null
               }
             ],
@@ -16933,17 +16923,12 @@
               },
               {
                 "about_text": null,
-                "action": "duplicate",
-                "command": {
-                  "duplicate_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000008",
-                    "name": null
-                  }
-                },
+                "action": "edit",
+                "command": null,
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Duplicate",
+                "label": "Edit plan",
                 "refused_text": null
               }
             ],
@@ -17055,17 +17040,12 @@
               },
               {
                 "about_text": null,
-                "action": "duplicate",
-                "command": {
-                  "duplicate_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-                    "name": null
-                  }
-                },
+                "action": "edit",
+                "command": null,
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Duplicate",
+                "label": "Edit plan",
                 "refused_text": null
               }
             ],
@@ -17122,17 +17102,12 @@
               },
               {
                 "about_text": null,
-                "action": "duplicate",
-                "command": {
-                  "duplicate_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000007",
-                    "name": null
-                  }
-                },
+                "action": "edit",
+                "command": null,
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Duplicate",
+                "label": "Edit plan",
                 "refused_text": null
               }
             ],
@@ -17192,17 +17167,12 @@
               },
               {
                 "about_text": null,
-                "action": "duplicate",
-                "command": {
-                  "duplicate_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000008",
-                    "name": null
-                  }
-                },
+                "action": "edit",
+                "command": null,
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Duplicate",
+                "label": "Edit plan",
                 "refused_text": null
               }
             ],
@@ -17324,17 +17294,12 @@
               },
               {
                 "about_text": null,
-                "action": "duplicate",
-                "command": {
-                  "duplicate_plan": {
-                    "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
-                    "name": null
-                  }
-                },
+                "action": "edit",
+                "command": null,
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Duplicate",
+                "label": "Edit plan",
                 "refused_text": null
               }
             ],
@@ -17391,17 +17356,12 @@
               },
               {
                 "about_text": null,
-                "action": "duplicate",
-                "command": {
-                  "duplicate_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000007",
-                    "name": null
-                  }
-                },
+                "action": "edit",
+                "command": null,
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Duplicate",
+                "label": "Edit plan",
                 "refused_text": null
               }
             ],
@@ -17461,17 +17421,12 @@
               },
               {
                 "about_text": null,
-                "action": "duplicate",
-                "command": {
-                  "duplicate_plan": {
-                    "id": "01a29e96-9b40-7000-8000-000000000008",
-                    "name": null
-                  }
-                },
+                "action": "edit",
+                "command": null,
                 "confirm_text": null,
                 "is_advised": false,
                 "is_chosen": false,
-                "label": "Duplicate",
+                "label": "Edit plan",
                 "refused_text": null
               }
             ],
@@ -17486,6 +17441,632 @@
             "weeks_text": "17 weeks"
           }
         ]
+      }
+    }
+  },
+  "plan_grid, after the ride": {
+    "revision": 1,
+    "state": {
+      "plan_grid": {
+        "grid": null
+      }
+    }
+  },
+  "plan_grid, before the ride": {
+    "revision": 1,
+    "state": {
+      "plan_grid": {
+        "grid": null
+      }
+    }
+  },
+  "plan_grid, empty": {
+    "revision": 1,
+    "state": {
+      "plan_grid": {
+        "grid": null
+      }
+    }
+  },
+  "plan_grid, in the ride": {
+    "revision": 1,
+    "state": {
+      "plan_grid": {
+        "grid": null
+      }
+    }
+  },
+  "plan_grid, open": {
+    "revision": 3,
+    "state": {
+      "plan_grid": {
+        "grid": {
+          "add_week": {
+            "about_text": null,
+            "action": "add",
+            "command": {
+              "edit_plan": {
+                "change": "add_week",
+                "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Add a week",
+            "refused_text": null
+          },
+          "facts_text": "Following · week 3 of 18 · We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days",
+          "file_name": "Ronde van Vlaanderen 160 km.json",
+          "highest_load": 482.0,
+          "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+          "is_followed": true,
+          "last_change": {
+            "offer": {
+              "about_text": null,
+              "action": "undo",
+              "command": {
+                "undo_plan_edit": {
+                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Undo",
+              "refused_text": null
+            },
+            "text": "Added week 18"
+          },
+          "name": "Ronde van Vlaanderen 160 km",
+          "offers": [
+            {
+              "about_text": null,
+              "action": "stop",
+              "command": {
+                "stop_plan": {
+                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                }
+              },
+              "confirm_text": "Stop following \"Ronde van Vlaanderen 160 km\"? Its 75 sessions that were not ridden leave the calendar. What was ridden stays. Those still to come are taken off intervals.icu too.",
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Stop following",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "duplicate",
+              "command": {
+                "duplicate_plan": {
+                  "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+                  "name": null
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Duplicate",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "rename",
+              "command": null,
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Rename",
+              "refused_text": null
+            }
+          ],
+          "remove_week": {
+            "about_text": null,
+            "action": "remove",
+            "command": {
+              "edit_plan": {
+                "change": "remove_last_week",
+                "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Remove week 18",
+            "refused_text": null
+          },
+          "weeks": [
+            {
+              "days": [
+                {
+                  "accepts": false,
+                  "add_text": "Add to Monday, week 1",
+                  "move_text": "Move to Monday, week 1",
+                  "place_text": "Monday, week 1",
+                  "sessions": [],
+                  "weekday": "monday",
+                  "weekday_text": "Monday"
+                },
+                {
+                  "accepts": false,
+                  "add_text": "Add to Tuesday, week 1",
+                  "move_text": "Move to Tuesday, week 1",
+                  "place_text": "Tuesday, week 1",
+                  "sessions": [
+                    {
+                      "blocks": [
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.0,
+                          "left_height": 0.5,
+                          "right": 0.24,
+                          "right_height": 0.7,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.24,
+                          "left_height": 0.8952381,
+                          "right": 0.44,
+                          "right_height": 0.8952381,
+                          "zone": 3
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.44,
+                          "left_height": 0.552381,
+                          "right": 0.53999996,
+                          "right_height": 0.552381,
+                          "zone": 1
+                        }
+                      ],
+                      "id": "01a29e96-9b40-7000-8000-000000000010",
+                      "is_ridden": true,
+                      "is_test": false,
+                      "length": {
+                        "s": 3000.0,
+                        "text": "50 min"
+                      },
+                      "refused_text": "It has been ridden: it stays where it is.",
+                      "remove": {
+                        "about_text": null,
+                        "action": "remove",
+                        "command": {
+                          "edit_plan": {
+                            "change": {
+                              "remove": "01a29e96-9b40-7000-8000-000000000010"
+                            },
+                            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Remove",
+                        "refused_text": "It has been ridden: it stays where it is."
+                      },
+                      "title": "Sweet spot 2 × 10"
+                    }
+                  ],
+                  "weekday": "tuesday",
+                  "weekday_text": "Tuesday"
+                },
+                {
+                  "accepts": false,
+                  "add_text": "Add to Wednesday, week 1",
+                  "move_text": "Move to Wednesday, week 1",
+                  "place_text": "Wednesday, week 1",
+                  "sessions": [
+                    {
+                      "blocks": [
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.0,
+                          "left_height": 0.5,
+                          "right": 0.13333333,
+                          "right_height": 0.7,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.13333333,
+                          "left_height": 0.6595238,
+                          "right": 0.93333334,
+                          "right_height": 0.6595238,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.93333334,
+                          "left_height": 0.6,
+                          "right": 1.0,
+                          "right_height": 0.45238096,
+                          "zone": 1
+                        }
+                      ],
+                      "id": "01a29e96-9b40-7000-8000-000000000012",
+                      "is_ridden": true,
+                      "is_test": false,
+                      "length": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "refused_text": "It has been ridden: it stays where it is.",
+                      "remove": {
+                        "about_text": null,
+                        "action": "remove",
+                        "command": {
+                          "edit_plan": {
+                            "change": {
+                              "remove": "01a29e96-9b40-7000-8000-000000000012"
+                            },
+                            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Remove",
+                        "refused_text": "It has been ridden: it stays where it is."
+                      },
+                      "title": "Endurance"
+                    }
+                  ],
+                  "weekday": "wednesday",
+                  "weekday_text": "Wednesday"
+                }
+              ],
+              "done_load": 182.0,
+              "hours_text": "4 h 05",
+              "is_current": false,
+              "label": "Week 1",
+              "load": 182.0,
+              "load_text": "182",
+              "phase": {
+                "first_week": 1,
+                "index": 0,
+                "last_week": 4,
+                "name": "Restart",
+                "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
+                "weeks": 4,
+                "weeks_text": "4 weeks"
+              },
+              "week": 1
+            },
+            {
+              "days": [
+                {
+                  "accepts": false,
+                  "add_text": "Add to Monday, week 2",
+                  "move_text": "Move to Monday, week 2",
+                  "place_text": "Monday, week 2",
+                  "sessions": [],
+                  "weekday": "monday",
+                  "weekday_text": "Monday"
+                },
+                {
+                  "accepts": false,
+                  "add_text": "Add to Tuesday, week 2",
+                  "move_text": "Move to Tuesday, week 2",
+                  "place_text": "Tuesday, week 2",
+                  "sessions": [
+                    {
+                      "blocks": [
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.0,
+                          "left_height": 0.5,
+                          "right": 0.18461539,
+                          "right_height": 0.7,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.18461539,
+                          "left_height": 0.8952381,
+                          "right": 0.33846155,
+                          "right_height": 0.8952381,
+                          "zone": 3
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.33846155,
+                          "left_height": 0.552381,
+                          "right": 0.41538462,
+                          "right_height": 0.552381,
+                          "zone": 1
+                        }
+                      ],
+                      "id": "01a29e96-9b40-7000-8000-000000000013",
+                      "is_ridden": true,
+                      "is_test": false,
+                      "length": {
+                        "s": 3900.0,
+                        "text": "1 h 05"
+                      },
+                      "refused_text": "It has been ridden: it stays where it is.",
+                      "remove": {
+                        "about_text": null,
+                        "action": "remove",
+                        "command": {
+                          "edit_plan": {
+                            "change": {
+                              "remove": "01a29e96-9b40-7000-8000-000000000013"
+                            },
+                            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                          }
+                        },
+                        "confirm_text": null,
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Remove",
+                        "refused_text": "It has been ridden: it stays where it is."
+                      },
+                      "title": "Sweet spot 3 × 10"
+                    }
+                  ],
+                  "weekday": "tuesday",
+                  "weekday_text": "Tuesday"
+                },
+                {
+                  "accepts": false,
+                  "add_text": "Add to Wednesday, week 2",
+                  "move_text": "Move to Wednesday, week 2",
+                  "place_text": "Wednesday, week 2",
+                  "sessions": [
+                    {
+                      "blocks": [
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.0,
+                          "left_height": 0.5,
+                          "right": 0.13333333,
+                          "right_height": 0.7,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.13333333,
+                          "left_height": 0.6595238,
+                          "right": 0.93333334,
+                          "right_height": 0.6595238,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.93333334,
+                          "left_height": 0.6,
+                          "right": 1.0,
+                          "right_height": 0.45238096,
+                          "zone": 1
+                        }
+                      ],
+                      "id": "01a29e96-9b40-7000-8000-000000000014",
+                      "is_ridden": false,
+                      "is_test": false,
+                      "length": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "refused_text": null,
+                      "remove": {
+                        "about_text": null,
+                        "action": "remove",
+                        "command": {
+                          "edit_plan": {
+                            "change": {
+                              "remove": "01a29e96-9b40-7000-8000-000000000014"
+                            },
+                            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                          }
+                        },
+                        "confirm_text": "Remove the session \"Endurance\" from the plan and the calendar? Those still to come are taken off intervals.icu too.",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Remove",
+                        "refused_text": null
+                      },
+                      "title": "Endurance"
+                    }
+                  ],
+                  "weekday": "wednesday",
+                  "weekday_text": "Wednesday"
+                }
+              ],
+              "done_load": 290.0,
+              "hours_text": "7 h 05",
+              "is_current": false,
+              "label": "Week 2",
+              "load": 324.0,
+              "load_text": "324",
+              "phase": {
+                "first_week": 1,
+                "index": 0,
+                "last_week": 4,
+                "name": "Restart",
+                "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
+                "weeks": 4,
+                "weeks_text": "4 weeks"
+              },
+              "week": 2
+            },
+            {
+              "days": [
+                {
+                  "accepts": false,
+                  "add_text": "Add to Monday, week 3",
+                  "move_text": "Move to Monday, week 3",
+                  "place_text": "Monday, week 3",
+                  "sessions": [],
+                  "weekday": "monday",
+                  "weekday_text": "Monday"
+                },
+                {
+                  "accepts": true,
+                  "add_text": "Add to Tuesday, week 3",
+                  "move_text": "Move to Tuesday, week 3",
+                  "place_text": "Tuesday, week 3",
+                  "sessions": [
+                    {
+                      "blocks": [
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.0,
+                          "left_height": 0.5,
+                          "right": 0.18461539,
+                          "right_height": 0.7,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.18461539,
+                          "left_height": 0.8952381,
+                          "right": 0.33846155,
+                          "right_height": 0.8952381,
+                          "zone": 3
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.33846155,
+                          "left_height": 0.552381,
+                          "right": 0.41538462,
+                          "right_height": 0.552381,
+                          "zone": 1
+                        }
+                      ],
+                      "id": "01a29e96-9b40-7000-8000-000000000005",
+                      "is_ridden": false,
+                      "is_test": false,
+                      "length": {
+                        "s": 3900.0,
+                        "text": "1 h 05"
+                      },
+                      "refused_text": null,
+                      "remove": {
+                        "about_text": null,
+                        "action": "remove",
+                        "command": {
+                          "edit_plan": {
+                            "change": {
+                              "remove": "01a29e96-9b40-7000-8000-000000000005"
+                            },
+                            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                          }
+                        },
+                        "confirm_text": "Remove the session \"Sweet spot 3 × 10\" from the plan and the calendar? Those still to come are taken off intervals.icu too.",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Remove",
+                        "refused_text": null
+                      },
+                      "title": "Sweet spot 3 × 10"
+                    }
+                  ],
+                  "weekday": "tuesday",
+                  "weekday_text": "Tuesday"
+                },
+                {
+                  "accepts": true,
+                  "add_text": "Add to Wednesday, week 3",
+                  "move_text": "Move to Wednesday, week 3",
+                  "place_text": "Wednesday, week 3",
+                  "sessions": [
+                    {
+                      "blocks": [
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.0,
+                          "left_height": 0.5,
+                          "right": 0.13333333,
+                          "right_height": 0.7,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.13333333,
+                          "left_height": 0.6595238,
+                          "right": 0.93333334,
+                          "right_height": 0.6595238,
+                          "zone": 2
+                        },
+                        {
+                          "has_height": true,
+                          "is_free": false,
+                          "left": 0.93333334,
+                          "left_height": 0.6,
+                          "right": 1.0,
+                          "right_height": 0.45238096,
+                          "zone": 1
+                        }
+                      ],
+                      "id": "01a29e96-9b40-7000-8000-000000000006",
+                      "is_ridden": false,
+                      "is_test": false,
+                      "length": {
+                        "s": 4500.0,
+                        "text": "1 h 15"
+                      },
+                      "refused_text": null,
+                      "remove": {
+                        "about_text": null,
+                        "action": "remove",
+                        "command": {
+                          "edit_plan": {
+                            "change": {
+                              "remove": "01a29e96-9b40-7000-8000-000000000006"
+                            },
+                            "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf"
+                          }
+                        },
+                        "confirm_text": "Remove the session \"Endurance\" from the plan and the calendar? Those still to come are taken off intervals.icu too.",
+                        "is_advised": false,
+                        "is_chosen": false,
+                        "label": "Remove",
+                        "refused_text": null
+                      },
+                      "title": "Endurance"
+                    }
+                  ],
+                  "weekday": "wednesday",
+                  "weekday_text": "Wednesday"
+                }
+              ],
+              "done_load": 18.0,
+              "hours_text": "7 h 20",
+              "is_current": true,
+              "label": "Week 3",
+              "load": 335.0,
+              "load_text": "335",
+              "phase": {
+                "first_week": 1,
+                "index": 0,
+                "last_week": 4,
+                "name": "Restart",
+                "notes": "Back to riding 4 times a week, mostly Zone 2. One sweet-spot session a week. FTP test at the end.",
+                "weeks": 4,
+                "weeks_text": "4 weeks"
+              },
+              "week": 3
+            }
+          ]
+        }
       }
     }
   },

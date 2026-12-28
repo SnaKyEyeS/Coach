@@ -58,8 +58,8 @@ use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
     calendar, coach, devices, fitness, found, gearing, home, launch, library, maps, notices,
-    open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, rider, route_preview, settings,
-    strava_post, sync, system, workout_editor, worlds,
+    open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, rider, route_preview,
+    settings, strava_post, sync, system, workout_editor, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.

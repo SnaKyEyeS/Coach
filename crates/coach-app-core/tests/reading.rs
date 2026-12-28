@@ -137,6 +137,7 @@ const TABLES: [&str; 2] = ["DeviceReading", "FigureLine"];
 /// by, such as how many there are of something, is not put here but gets its number.
 const ONLY_INFORM: &[&str] = &[
     "about_text",
+    "add_text",
     "applies_text",
     "attribution_text",
     "backup_text",
@@ -156,6 +157,7 @@ const ONLY_INFORM: &[&str] = &[
     "goal_text",
     "goals_title_text",
     "head_text",
+    "move_text",
     "heading_text",
     "headline_text",
     "hours_text",

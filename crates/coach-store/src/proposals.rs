@@ -322,10 +322,11 @@ impl Writer<'_> {
     /// Whatever carrying one of them out gives; none is then to be kept.
     pub fn change_by_hand(&mut self, changes: &[Change]) -> Result<HandChange, Error> {
         let outer = self.reversal.replace(Vec::new());
-        let created: Result<Vec<_>, Error> = changes.iter().try_fold(Vec::new(), |mut all, change| {
-            all.extend(self.apply(Source::User, change)?);
-            Ok(all)
-        });
+        let created: Result<Vec<_>, Error> =
+            changes.iter().try_fold(Vec::new(), |mut all, change| {
+                all.extend(self.apply(Source::User, change)?);
+                Ok(all)
+            });
         let reversal = std::mem::replace(&mut self.reversal, outer).unwrap_or_default();
         Ok(HandChange {
             created: created?,

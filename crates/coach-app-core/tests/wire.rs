@@ -18,6 +18,7 @@ use coach_app_core::CourseChoice;
 use coach_app_core::command::{Answer, CarryOnFrom, Command, Failure, FailureKind};
 use coach_app_core::devices::DeviceUse;
 use coach_app_core::ftp_test::FtpProtocol;
+use coach_app_core::plan_grid::{NewSession, PlanEdit};
 use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideOverrides};
 use coach_app_core::proposals::ProposalCard;
 use coach_app_core::race_setup::{AttackChange, BotChange};
@@ -157,6 +158,26 @@ fn commands() -> Vec<Command> {
         C::SaveWorkoutDraftAsCopy,
         C::CloseWorkoutEditor,
         C::DeleteCourse { id: id("course") },
+        C::CreatePlan {
+            name: "Spring".to_owned(),
+            weeks: 8,
+            goal: "Gran Fondo".to_owned(),
+            goal_date: "3 Apr 2027".to_owned(),
+        },
+        C::OpenPlanGrid { id: id("plan") },
+        C::ClosePlanGrid,
+        C::EditPlan {
+            id: id("plan"),
+            change: PlanEdit::Add {
+                week: 3,
+                weekday: PlanDay::Friday,
+                session: NewSession::Plain {
+                    title: "Long ride".to_owned(),
+                    length: "2 h 30".to_owned(),
+                },
+            },
+        },
+        C::UndoPlanEdit { id: id("plan") },
         C::OpenPlan { id: id("plan") },
         C::ClosePlan,
         C::OpenPlanWeek { week: 15 },
@@ -766,6 +787,18 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let mut open_plan = round_trip(&app.snapshot(Area::OpenPlan));
     shorten(&mut open_plan);
     ask(Command::ClosePlan).await;
+    // Its grid, one change made.
+    let grid_of = app.plan().latest().plans[0].id;
+    ask(Command::OpenPlanGrid { id: grid_of }).await;
+    ask(Command::EditPlan {
+        id: grid_of,
+        change: PlanEdit::AddWeek,
+    })
+    .await;
+    let mut plan_grid = round_trip(&app.snapshot(Area::PlanGrid));
+    shorten(&mut plan_grid);
+    ask(Command::UndoPlanEdit { id: grid_of }).await;
+    ask(Command::ClosePlanGrid).await;
     // A workout of the library in the editor, a step of a repeat pulled by its edge.
     let workouts = app.library().latest().workouts.clone();
     let sweet = workouts
@@ -927,6 +960,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     states.insert("race_setup, in a world".to_owned(), race);
     states.insert("chosen_route, a world".to_owned(), chosen_route);
     states.insert("open_plan, open".to_owned(), open_plan);
+    states.insert("plan_grid, open".to_owned(), plan_grid);
     states.insert("workout_editor, open".to_owned(), editor);
     states.insert("found_routes, some".to_owned(), found_routes);
     states.insert("launch, after a crash in a workout".to_owned(), crashed);

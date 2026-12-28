@@ -21,8 +21,9 @@ use crate::open_plan::{self, OpenedPlan, day_name, with_workout};
 use crate::plan;
 use crate::reply::{Reply, Watch};
 use crate::ride::write_sparing;
-use crate::view::format::{count, length, whole};
+use crate::view::format::{count, length};
 use crate::view::strip::Block;
+use crate::wire::Span;
 
 /// How many changes can be taken back.
 const MOST_KEPT: usize = 100;
@@ -58,12 +59,12 @@ pub struct PlanGrid {
     /// Takes the last week away, with its sessions.
     pub remove_week: Offer,
     /// The last change made here, if it can be taken back.
-    pub undo: Option<GridUndo>,
+    pub last_change: Option<LastChange>,
 }
 
 /// The last change made by hand.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct GridUndo {
+pub struct LastChange {
     /// What it was: "Removed Endurance".
     pub text: String,
     /// Takes it back.
@@ -85,8 +86,6 @@ pub struct GridWeek {
     pub done_load: f64,
     /// The time of its sessions: "5 h 45". None without any.
     pub hours_text: Option<String>,
-    /// "load 250".
-    pub sum_text: String,
     /// It is the week it is.
     pub is_current: bool,
     /// The phase it is in.
@@ -106,8 +105,10 @@ pub struct GridPhase {
     pub first_week: u16,
     /// Its last.
     pub last_week: u16,
-    /// Its length in words: "4 weeks".
-    pub length_text: String,
+    /// How many weeks it has.
+    pub weeks: u16,
+    /// That in words: "4 weeks".
+    pub weeks_text: String,
     /// Its place among the phases, from 0.
     pub index: usize,
 }
@@ -138,8 +139,8 @@ pub struct GridSession {
     pub id: Id<PlanSession>,
     /// Its name.
     pub title: String,
-    /// Its length: "1 h 05".
-    pub length_text: Option<String>,
+    /// Its length.
+    pub length: Option<Span>,
     /// The strip of its workout; empty without steps.
     pub blocks: Arc<[Block]>,
     /// It is an FTP test.
@@ -236,7 +237,9 @@ fn typed_length(text: &str) -> Option<u32> {
         Some((hours, "")) => number(hours)?.checked_mul(3600)?,
         Some((hours, minutes)) => {
             let minutes = number(minutes).filter(|minutes| *minutes < 60)?;
-            number(hours)?.checked_mul(3600)?.checked_add(minutes * 60)?
+            number(hours)?
+                .checked_mul(3600)?
+                .checked_add(minutes * 60)?
         }
         None => number(text)?.checked_mul(60)?,
     };
@@ -270,7 +273,7 @@ fn accepts(plan: &Plan, week: u16, day: PlanDay, today: Date) -> bool {
     }
 }
 
-fn open_offer(id: Id<Plan>) -> Offer {
+fn undo_offer(id: Id<Plan>) -> Offer {
     Offer::new(Action::Undo, "Undo", Command::UndoPlanEdit { id })
 }
 
@@ -300,7 +303,11 @@ fn week_offers(
     let entries = reader.entries_by_session(id)?;
     let going = in_it
         .iter()
-        .filter(|s| entries.get(&s.id).is_some_and(|row| row.data.status != SessionStatus::Done))
+        .filter(|s| {
+            entries
+                .get(&s.id)
+                .is_some_and(|row| row.data.status != SessionStatus::Done)
+        })
         .count();
     let remove = Offer::new(
         Action::Remove,
@@ -338,9 +345,11 @@ fn grid(core: &Core, reader: &Reader<'_>, id: Id<Plan>) -> Result<Option<PlanGri
         .iter()
         .map(|week| {
             let number = week.week;
-            let phase = plan.phases.iter().enumerate().find(|(_, phase)| {
-                (phase.first_week..=phase.last_week).contains(&number)
-            });
+            let phase = plan
+                .phases
+                .iter()
+                .enumerate()
+                .find(|(_, phase)| (phase.first_week..=phase.last_week).contains(&number));
             let days = PlanDay::ALL
                 .into_iter()
                 .map(|day| {
@@ -380,7 +389,7 @@ fn grid(core: &Core, reader: &Reader<'_>, id: Id<Plan>) -> Result<Option<PlanGri
                             GridSession {
                                 id: item.id,
                                 title: item.title.clone(),
-                                length_text: item.duration.as_ref().map(|span| span.text.clone()),
+                                length: item.duration.clone(),
                                 blocks: item
                                     .workout
                                     .as_ref()
@@ -412,14 +421,14 @@ fn grid(core: &Core, reader: &Reader<'_>, id: Id<Plan>) -> Result<Option<PlanGri
                 load_text: week.planned_load_text.clone(),
                 done_load: week.done_load,
                 hours_text: (week.planned_time.s > 0.0).then(|| length(week.planned_time.time())),
-                sum_text: format!("load {}", whole(week.planned_load)),
                 is_current: week.is_current,
                 phase: phase.map(|(index, phase)| GridPhase {
                     name: phase.name.clone(),
                     notes: phase.notes.clone(),
                     first_week: phase.first_week,
                     last_week: phase.last_week,
-                    length_text: plan::weeks_text(phase.last_week - phase.first_week + 1),
+                    weeks: phase.last_week - phase.first_week + 1,
+                    weeks_text: plan::weeks_text(phase.last_week - phase.first_week + 1),
                     index,
                 }),
                 days,
@@ -427,13 +436,13 @@ fn grid(core: &Core, reader: &Reader<'_>, id: Id<Plan>) -> Result<Option<PlanGri
         })
         .collect();
     let (add_week, remove_week) = week_offers(core, reader, id, plan)?;
-    let undo = lock(&core.hand_edits)
+    let last_change = lock(&core.hand_edits)
         .iter()
         .rev()
         .find(|kept| kept.plan == id)
-        .map(|kept| GridUndo {
+        .map(|kept| LastChange {
             text: kept.text.clone(),
-            offer: open_offer(id),
+            offer: undo_offer(id),
         });
     Ok(Some(PlanGrid {
         id,
@@ -450,7 +459,7 @@ fn grid(core: &Core, reader: &Reader<'_>, id: Id<Plan>) -> Result<Option<PlanGri
         weeks,
         add_week,
         remove_week,
-        undo,
+        last_change,
     }))
 }
 
@@ -473,7 +482,12 @@ fn publish(core: &Core, id: Id<Plan>) {
 }
 
 /// The changes of the store that an edit amounts to, and what to call it.
-fn changes(core: &Core, reader: &Reader<'_>, id: Id<Plan>, edit: &PlanEdit) -> Result<(Vec<Change>, String)> {
+fn changes(
+    core: &Core,
+    reader: &Reader<'_>,
+    id: Id<Plan>,
+    edit: &PlanEdit,
+) -> Result<(Vec<Change>, String)> {
     let plan = reader.get(id)?.data;
     let today = core.rider(reader)?.today;
     let session = |of: Id<PlanSession>| -> Result<PlanSession> {
@@ -481,12 +495,16 @@ fn changes(core: &Core, reader: &Reader<'_>, id: Id<Plan>, edit: &PlanEdit) -> R
         if found.plan == id {
             Ok(found)
         } else {
-            Err(AppError::Conflict("That session is of another plan.".to_owned()))
+            Err(AppError::Conflict(
+                "That session is of another plan.".to_owned(),
+            ))
         }
     };
     let allowed = |week: u16, day: PlanDay| -> Result<()> {
         if !(1..=plan.weeks).contains(&week) {
-            return Err(AppError::Conflict("That is not a week of the plan.".to_owned()));
+            return Err(AppError::Conflict(
+                "That is not a week of the plan.".to_owned(),
+            ));
         }
         if accepts(&plan, week, day, today) {
             Ok(())
@@ -616,7 +634,9 @@ fn changes(core: &Core, reader: &Reader<'_>, id: Id<Plan>, edit: &PlanEdit) -> R
         } => {
             let (first, last) = (*first_week, *last_week);
             if first < 1 || first > last || last > plan.weeks {
-                return Err(AppError::Conflict("Those are not weeks of the plan.".to_owned()));
+                return Err(AppError::Conflict(
+                    "Those are not weeks of the plan.".to_owned(),
+                ));
             }
             let name = name.trim();
             let mut phases = Vec::new();
@@ -664,7 +684,10 @@ fn changes(core: &Core, reader: &Reader<'_>, id: Id<Plan>, edit: &PlanEdit) -> R
             if name == plan.name {
                 return Ok((Vec::new(), String::new()));
             }
-            (vec![of_plan(Plan { name, ..plan })], "Renamed the plan".to_owned())
+            (
+                vec![of_plan(Plan { name, ..plan })],
+                "Renamed the plan".to_owned(),
+            )
         }
     })
 }

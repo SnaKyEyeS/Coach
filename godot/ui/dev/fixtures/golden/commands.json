@@ -111,6 +111,7 @@
     }
   },
   "close_plan": "close_plan",
+  "close_plan_grid": "close_plan_grid",
   "close_ride": "close_ride",
   "close_route_map": "close_route_map",
   "close_routes": "close_routes",
@@ -131,6 +132,14 @@
     "connect_intervals": {
       "api_key": "the-key",
       "athlete_id": "i12345"
+    }
+  },
+  "create_plan": {
+    "create_plan": {
+      "goal": "Gran Fondo",
+      "goal_date": "3 Apr 2027",
+      "name": "Spring",
+      "weeks": 8
     }
   },
   "decline": {
@@ -190,6 +199,23 @@
     "edit_log_entry": {
       "id": "01a29eb2-1280-7e33-8659-3673124fc84e",
       "text": "Slept well."
+    }
+  },
+  "edit_plan": {
+    "edit_plan": {
+      "change": {
+        "add": {
+          "session": {
+            "plain": {
+              "length": "2 h 30",
+              "title": "Long ride"
+            }
+          },
+          "week": 3,
+          "weekday": "friday"
+        }
+      },
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
     }
   },
   "edit_race_attack": {
@@ -305,6 +331,11 @@
   },
   "open_plan": {
     "open_plan": {
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
+    }
+  },
+  "open_plan_grid": {
+    "open_plan_grid": {
       "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
     }
   },
@@ -586,6 +617,11 @@
   "undo": {
     "undo": {
       "id": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
+    }
+  },
+  "undo_plan_edit": {
+    "undo_plan_edit": {
+      "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
     }
   },
   "use_device": {

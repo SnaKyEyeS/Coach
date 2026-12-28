@@ -141,11 +141,14 @@ async fn a_new_plan_is_an_empty_grid() {
     assert_eq!(grid["weeks"].as_array().unwrap().len(), 8);
     assert_eq!(grid["weeks"][0]["days"].as_array().unwrap().len(), 7);
     assert_eq!(grid["weeks"][0]["hours_text"], Value::Null);
-    assert_eq!(grid["weeks"][0]["sum_text"], "load 0");
-    assert_eq!(grid["undo"], Value::Null);
+    assert_eq!(grid["weeks"][0]["load_text"], "0");
+    assert_eq!(grid["last_change"], Value::Null);
     assert_eq!(day(&bench, 5, 4)["add_text"], "Add to Friday, week 5");
     let goal = stored(&bench, plan).0.goal.unwrap();
-    assert_eq!((goal.name.as_str(), goal.date), ("Gran Fondo", Some(date(2027, 4, 3))));
+    assert_eq!(
+        (goal.name.as_str(), goal.date),
+        ("Gran Fondo", Some(date(2027, 4, 3)))
+    );
 
     for (name, weeks, goal, when, why) in [
         (" ", 8, "", "", "name"),
@@ -173,10 +176,13 @@ async fn sessions_are_added_moved_changed_and_taken_out_and_each_is_taken_back()
     states.push(stored(&bench, plan));
     assert_eq!(titles(&bench, 1, 1), ["Easy"]);
     let tile = session(&bench, 1, 1);
-    assert_eq!(tile["length_text"], "1 h 00");
+    assert_eq!(tile["length"]["text"], "1 h 00");
     assert!(!tile["blocks"].as_array().unwrap().is_empty());
     assert_eq!(grid(&bench)["weeks"][0]["hours_text"], "1 h 00");
-    assert_eq!(grid(&bench)["undo"]["text"], "Added Easy to Tuesday, week 1");
+    assert_eq!(
+        grid(&bench)["last_change"]["text"],
+        "Added Easy to Tuesday, week 1"
+    );
 
     let plain = json!({"plain": {"title": "Long ride", "length": "2 h 30"}});
     edit(&bench, plan, add(1, "tuesday", plain)).await;
@@ -187,13 +193,26 @@ async fn sessions_are_added_moved_changed_and_taken_out_and_each_is_taken_back()
     assert_eq!(session(&bench, 2, 4)["is_test"], true);
 
     let id = session(&bench, 1, 1)["id"].clone();
-    edit(&bench, plan, json!({"move": {"session": id, "week": 2, "weekday": "monday"}})).await;
+    edit(
+        &bench,
+        plan,
+        json!({"move": {"session": id, "week": 2, "weekday": "monday"}}),
+    )
+    .await;
     states.push(stored(&bench, plan));
     assert_eq!(titles(&bench, 2, 0), ["Easy"]);
-    assert_eq!(grid(&bench)["undo"]["text"], "Moved Easy to Monday, week 2");
+    assert_eq!(
+        grid(&bench)["last_change"]["text"],
+        "Moved Easy to Monday, week 2"
+    );
 
     // The name that was the workout's follows the new one.
-    edit(&bench, plan, json!({"set_workout": {"session": id, "workout": other}})).await;
+    edit(
+        &bench,
+        plan,
+        json!({"set_workout": {"session": id, "workout": other}}),
+    )
+    .await;
     states.push(stored(&bench, plan));
     assert_eq!(titles(&bench, 2, 0), ["Other"]);
 
@@ -204,7 +223,7 @@ async fn sessions_are_added_moved_changed_and_taken_out_and_each_is_taken_back()
         undo(&bench, plan).await;
         assert_eq!(&stored(&bench, plan), state);
     }
-    assert_eq!(grid(&bench)["undo"], Value::Null);
+    assert_eq!(grid(&bench)["last_change"], Value::Null);
     let command = json!({"undo_plan_edit": {"id": plan}});
     refused(&bench, command, "nothing to undo").await;
 }
@@ -267,22 +286,34 @@ async fn what_cannot_be_done_is_refused_and_changes_nothing() {
     let theirs = session(&bench, 1, 0)["id"].clone();
     done(&bench, json!({"open_plan_grid": {"id": plan}})).await;
     let before = stored(&bench, plan);
-    assert_eq!(grid(&bench)["remove_week"]["refused_text"], "A plan has at least one week.");
+    assert_eq!(
+        grid(&bench)["remove_week"]["refused_text"],
+        "A plan has at least one week."
+    );
     let plain = json!({"plain": {"title": "Ride", "length": "soon"}});
     for (change, why) in [
         (add(2, "monday", json!({"test": "ftp"})), "not a week"),
         (add(1, "monday", plain), "Give a length"),
-        (add(1, "monday", json!({"plain": {"title": " ", "length": "1 h"}})), "title"),
+        (
+            add(
+                1,
+                "monday",
+                json!({"plain": {"title": " ", "length": "1 h"}}),
+            ),
+            "title",
+        ),
         (json!("remove_last_week"), "weeks"),
         (json!({"remove": theirs}), "another plan"),
-        (json!({"name_phase": {"first_week": 1, "last_week": 2, "name": "x", "notes": ""}}),
-            "not weeks"),
+        (
+            json!({"name_phase": {"first_week": 1, "last_week": 2, "name": "x", "notes": ""}}),
+            "not weeks",
+        ),
     ] {
         let command = json!({"edit_plan": {"id": plan, "change": change}});
         refused(&bench, command, why).await;
     }
     assert_eq!(stored(&bench, plan), before);
-    assert_eq!(grid(&bench)["undo"], Value::Null);
+    assert_eq!(grid(&bench)["last_change"], Value::Null);
 }
 
 #[tokio::test(start_paused = true)]
@@ -307,7 +338,12 @@ async fn a_followed_plan_s_calendar_follows_the_hand() {
         remove["confirm_text"],
         "Remove the session \"Easy\" from the plan and the calendar?"
     );
-    edit(&bench, plan, json!({"move": {"session": id, "week": 2, "weekday": "monday"}})).await;
+    edit(
+        &bench,
+        plan,
+        json!({"move": {"session": id, "week": 2, "weekday": "monday"}}),
+    )
+    .await;
     assert_eq!(days(&bench), [(date(2026, 12, 28), "Easy".to_owned())]);
     edit(&bench, plan, json!({"remove": id})).await;
     assert!(days(&bench).is_empty());
