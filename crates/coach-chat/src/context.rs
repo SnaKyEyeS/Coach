@@ -57,8 +57,8 @@ pub(crate) fn today_line(today: Date) -> String {
 pub(crate) fn look_request(ride: Id<Ride>, title: &str, date: Date) -> String {
     let shown = Shown::Ride(Some((title.to_owned(), date)));
     format!(
-        "The app asks you, not the rider: he has just finished a ride and nobody is reading \
-         yet. Look at it with your tools and note it with add_log_entry, then answer him in two \
+        "The app asks you, not the rider: the rider has just finished a ride and nobody is reading \
+         yet. Look at it with your tools and note it with add_log_entry, then answer the rider in two \
          or three plain sentences and nothing else: how it went and whether anything changes.\n\
          {}Its id is {ride}.\n",
         looking_at(&shown)

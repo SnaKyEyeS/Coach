@@ -294,7 +294,7 @@ async fn freedom_applies_at_once_but_never_to_figures_and_settings() {
     let own = json!({"reason": "r", "changes": [{"set_setting": {"key": "coach.freedom", "value": "plan"}}]});
     assert_eq!(
         bench.call("propose", own).await.error(),
-        "changes[0]: coach.freedom: only the rider changes how the coach may act; tell him that \
+        "changes[0]: coach.freedom: only the rider changes how the coach may act; tell the rider that \
          it is in the settings"
     );
 }

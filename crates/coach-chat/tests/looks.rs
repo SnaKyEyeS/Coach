@@ -125,6 +125,37 @@ async fn a_note_written_during_a_look_is_not_said_beside_it() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn home_says_the_latest_look_that_was_made_and_never_a_failure() {
+    let failure = || {
+        let limit = Failure::new(FailureKind::UsageLimit, "You have reached the limit.");
+        vec![TurnEvent::Failed(limit)]
+    };
+    let backend = ScriptedBackend::new()
+        .events(Duration::from_millis(5), failure())
+        .events(Duration::from_millis(5), answered("Good ride."))
+        .events(Duration::from_millis(5), failure());
+    let mut bench = Bench::new(backend).await;
+    let note = LogEntry {
+        date: bench.app.day_now(),
+        text: "Said before the rides.".to_owned(),
+        links: Vec::new(),
+    };
+    bench.app.add_log_entry(Source::Coach, note).await.unwrap();
+    let line = |bench: &Bench| bench.app.home().latest().coach.line.clone().unwrap().text;
+    // What was shown before stays: first the note, then the look that was made.
+    for (ride, said) in ["Said before the rides.", "Good ride.", "Good ride."]
+        .into_iter()
+        .enumerate()
+    {
+        bench.advance(Duration::from_secs(3600));
+        bench.save_ride(ride).await;
+        bench.turn().await;
+        assert_eq!(line(&bench), said);
+    }
+    bench.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn nothing_is_looked_at_with_the_setting_off() {
     let mut bench = Bench::new(ScriptedBackend::new()).await;
     let off = SettingValue::Bool(false);

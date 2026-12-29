@@ -131,7 +131,7 @@ impl Standing {
                 "applied",
                 "carried out without asking",
                 "The rider lets you make this kind of change without asking: it is done. The \
-                 app tells him, and he can undo it. Say what you changed.",
+                 app tells the rider, who can undo it. Say what you changed.",
             ),
             ProposalStatus::Accepted => {
                 Self::new("accepted", "carried out", "The rider accepted: it is done.")
@@ -144,7 +144,7 @@ impl Standing {
                 let next = if card.answer.is_empty() {
                     "Do not propose it again unasked."
                 } else {
-                    "If what he said asks for something else, propose that; do not propose \
+                    "If what the rider said asks for something else, propose that; do not propose \
                      the same again unasked."
                 };
                 Self::new(
@@ -159,7 +159,7 @@ impl Standing {
                     format!("closed before the rider answered, {why}: nothing was changed"),
                     format!(
                         "It was closed before the rider answered, {why}: nothing was changed. \
-                         He has not said no."
+                         The rider has not said no."
                     ),
                 ),
                 None => Self::new(

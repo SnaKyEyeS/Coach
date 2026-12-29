@@ -342,9 +342,9 @@ pub(crate) fn all() -> &'static [Tool] {
             label: "Studying a ride",
             done: "Studied a ride",
             description: "One ride in detail: figures, the efforts against the plan, time in \
-                          zones, and what the rider says: his effort (1 very easy to 10 \
+                          zones, and what the rider says: their effort (1 very easy to 10 \
                           maximal), how it felt (from best to worst: Strong, Good, Normal, \
-                          Poor, Weak) and his note. With \
+                          Poor, Weak) and their note. With \
                           series_points, power, heart rate, cadence and target over time, \
                           averaged over step_s seconds.",
             writes: false,
@@ -466,7 +466,7 @@ pub(crate) fn all() -> &'static [Tool] {
             label: "Looking at the proposals",
             done: "Looked at the proposals",
             description: "Proposals that wait for the rider, and recent ones with their outcome \
-                          and his comment.",
+                          and the rider's comment.",
             writes: false,
             schema: nothing,
             run: tool!(proposals::list_proposals),
@@ -496,8 +496,8 @@ pub(crate) fn all() -> &'static [Tool] {
             label: "Proposing a change (waiting for you)",
             done: "Proposed a change",
             description: "Put one proposal to the rider: a reason in a sentence or two and a list \
-                          of changes, all applied or none. The call returns when he has answered: \
-                          accepted, declined (with any comment), applied (he lets you make this \
+                          of changes, all applied or none. The call returns when the rider has answered: \
+                          accepted, declined (with any comment), applied (the rider lets you make this \
                           kind without asking) or pending (see list_proposals). Always asked: \
                           what removes something, follow_plan, stop_plan, set_profile, \
                           set_setting. Each change is an object with one field.\n\
@@ -553,7 +553,7 @@ pub(crate) fn all() -> &'static [Tool] {
             description: "A dated note in your own coaching log: what was decided and why. No \
                           approval needed. At most 2000 characters, not about a future day. The first paragraph of your latest note is what the \
                           rider reads on the home screen for two weeks: make it one or two plain \
-                          sentences to him (what went well, or what changes next), without \
+                          sentences to the rider (what went well, or what changes next), without \
                           headings or lists. After an empty line, write what you want to \
                           remember.",
             writes: true,
