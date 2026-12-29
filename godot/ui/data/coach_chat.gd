@@ -10,6 +10,8 @@ signal changed
 signal word_changed
 
 const SERVICE := "chat"
+## Said in one conversation while the coach answers in another.
+const ELSEWHERE := "Your coach is still answering in another conversation."
 ## Said where an answer was under way and will not come.
 const LOST := "The answer was lost. Ask again."
 
@@ -66,10 +68,26 @@ var signing_in := {}
 var sign_in_said := ""
 ## The code the rider has typed and not sent.
 var code_draft := ""
+## The proposal whose card shows the field to answer it in words, or "".
+var answer_open := ""
+## What is typed in such fields, by proposal.
+var answer_drafts := {}
+## Proposals declined with words since this conversation came up: each keeps its
+## line there, wherever its card stood.
+var answered := {}
+## The conversations there are, the latest first, as last told.
+var conversations: Array = []
+## Whether they have been told at all.
+var has_conversations := false
 
 var _core: CoreProxy
 ## The id of the conversation, or "" for one not begun.
 var _conversation := ""
+## The conversation whose answer is under way while `is_busy`, or "" if that is
+## not known yet.
+var _answering := ""
+## A conversation asked for only to learn whether it is still being answered.
+var _probing := ""
 var _listed := false
 ## Proposals that were there when the message under way was sent.
 var _before := {}
@@ -191,6 +209,7 @@ func ask(text: String) -> bool:
 		_before[str(proposal.id)] = true
 	turns.append({"who": "rider", "text": text, "pending": true})
 	is_busy = true
+	_answering = _conversation
 	_holed = false
 	_asked_since_open = true
 	var message := {"text": text}
@@ -209,6 +228,60 @@ func ask(text: String) -> bool:
 	return true
 
 
+## The conversation shown, or "" for one not begun.
+func shown_conversation() -> String:
+	return _conversation
+
+
+## The conversation being answered while `is_busy`, or "".
+func answering_conversation() -> String:
+	return _answering if is_busy else ""
+
+
+## Whether the answer under way is in another conversation than the one shown.
+func answers_elsewhere() -> bool:
+	return is_busy and not _answering.is_empty() and _answering != _conversation
+
+
+## Asks for the conversations there are.
+func list_conversations() -> void:
+	if is_available():
+		_tell("list")
+
+
+## Shows another conversation. An answer under way goes on in its own.
+func open(id: String) -> void:
+	if id == _conversation or not is_available():
+		return
+	_conversation = id
+	turns = []
+	retrying = ""
+	_cut = false
+	answer_open = ""
+	answered = {}
+	_reopen()
+	changed.emit()
+
+
+func delete(id: String) -> void:
+	_tell({"delete": {"conversation": id}})
+
+
+## Shows the field to answer a proposal in words, or "" for none.
+func open_answer(id: String) -> void:
+	answer_open = id
+	changed.emit()
+
+
+## Declines a proposal with why, which the coach is told.
+func decline_with(id: String, words: String) -> void:
+	answer_open = ""
+	answer_drafts.erase(id)
+	answered[id] = true
+	_core.act("decline", {"id": id, "note": words})
+	changed.emit()
+
+
 ## Stops the answer under way.
 func stop() -> void:
 	if is_busy:
@@ -224,7 +297,7 @@ func start_anew() -> void:
 ## The proposals the coach has made with the answer under way: they wait for the
 ## rider while the coach waits for him.
 func proposals_under_way() -> Array:
-	if not is_busy:
+	if not is_busy or answers_elsewhere():
 		return []
 	return _proposals().filter(func(p: Dictionary) -> bool:
 		return str(p.get("source", "")) == "coach" and not _before.has(str(p.id)))
@@ -286,13 +359,26 @@ func _on_area(area: String) -> void:
 		_ask_previews_again()
 	if area != "proposals":
 		return
+	_place_proposals()
 	changed.emit()
+
+
+## A proposal made while the answer is written stands where it was made: what is
+## said after it comes under it.
+func _place_proposals() -> void:
+	if turns.is_empty() or not turns[-1].get("live", false):
+		return
+	var blocks: Array = turns[-1].blocks
+	for proposal: Dictionary in proposals_under_way():
+		var id := str(proposal.id)
+		if not blocks.any(func(block: Dictionary) -> bool: return block.get("proposal", "") == id):
+			blocks.append({"proposal": id})
 
 
 func _on_connection(now: String) -> void:
 	if now == "ready":
 		_on_area("proposals")
-		if not _conversation.is_empty():
+		if not _conversation.is_empty() or answers_elsewhere():
 			_on_missed()
 		elif not _listed and _core.services().has(SERVICE):
 			_tell("list")
@@ -311,11 +397,18 @@ func _on_connection(now: String) -> void:
 
 
 func _on_missed() -> void:
-	if _conversation.is_empty():
-		_tell("list")
-	else:
-		_holed = true
+	var elsewhere := answers_elsewhere()
+	if elsewhere:
+		_probing = _answering
+		_tell({"open": {"conversation": _answering}})
+	if not _conversation.is_empty():
+		_holed = _holed or not elsewhere
 		_reopen()
+		return
+	if elsewhere:
+		# Back to the one not begun.
+		_tell("new")
+	_tell("list")
 
 
 func _reopen() -> void:
@@ -366,6 +459,10 @@ func _on_event(service: String, event: Variant) -> void:
 				_ended(str(body.outcome))
 				if str(body.outcome) != "cancelled" and not is_shown:
 					_has_unread = true
+			elif is_busy and str(body.get("conversation", "")) == _answering:
+				_give_up()
+				if str(body.outcome) != "cancelled":
+					_has_unread = true
 		"preview":
 			previews[str(body.proposal)] = body
 		"applied":
@@ -392,6 +489,8 @@ func _is_ours(body: Dictionary) -> bool:
 
 
 func _conversations(lines: Array) -> void:
+	conversations = lines
+	has_conversations = true
 	if _listed or not _conversation.is_empty() or is_busy:
 		return
 	_listed = true
@@ -407,12 +506,30 @@ func _conversations(lines: Array) -> void:
 func _opened(body: Dictionary) -> void:
 	var id: Variant = body.get("conversation")
 	var messages: Array = body.get("messages", [])
-	_conversation = str(id) if id != null else ""
+	var opened := str(id) if id != null else ""
+	if not _probing.is_empty() and opened == _probing and opened != _conversation:
+		_probing = ""
+		if not body.get("answering", false):
+			_give_up()
+		return
+	if opened != _conversation and not _conversation.is_empty():
+		answered = {}
+	_conversation = opened
+	# The answer under way is in the one just begun for it.
+	if is_busy and _answering.is_empty():
+		_answering = opened
+	var elsewhere := answers_elsewhere()
 	# One begun by the message just sent: what is shown stays.
-	if is_busy and messages.is_empty():
+	if is_busy and messages.is_empty() and not elsewhere:
 		return
 	# Asked before the message that is now waited for: it says how things were.
 	if is_busy and _asked_since_open:
+		return
+	if elsewhere:
+		turns = []
+		for message in messages:
+			turns.append(_turn_of(message))
+		_remember_word()
 		return
 	var was_waiting := is_busy
 	var live: Dictionary = turns[-1] if not turns.is_empty() and turns[-1].get("live", false) else {}
@@ -424,6 +541,12 @@ func _opened(body: Dictionary) -> void:
 	var answering: Variant = body.get("answering")
 	if answering != null:
 		is_busy = answering
+		if answering:
+			# What was written of the answer before is not here any more.
+			_holed = _holed or live.is_empty()
+			_answering = opened
+		else:
+			_answering = ""
 	elif is_busy and not turns.is_empty() and turns[-1].who != "rider":
 		is_busy = false
 	var is_open: bool = turns.is_empty() or turns[-1].who == "rider"
@@ -480,6 +603,7 @@ func _message(message: Dictionary) -> void:
 
 func _live() -> Dictionary:
 	is_busy = true
+	_answering = _conversation
 	if turns.is_empty() or not turns[-1].get("live", false):
 		turns.append({"who": "coach", "blocks": [], "live": true})
 	return turns[-1]
@@ -501,6 +625,7 @@ func _tool(body: Dictionary) -> void:
 
 func _give_up() -> void:
 	is_busy = false
+	_answering = ""
 	retrying = ""
 	for turn in turns:
 		turn.erase("live")
@@ -518,7 +643,9 @@ func _announced(id: String) -> void:
 	if not is_shown:
 		_has_unread = true
 	if is_busy:
-		_live().blocks.append({"proposal": id})
+		# One of another conversation is read there.
+		if not answers_elsewhere():
+			_live().blocks.append({"proposal": id})
 	else:
 		turns.append({"who": "coach", "blocks": [{"proposal": id}]})
 
@@ -538,6 +665,9 @@ func _trouble(trouble: Dictionary) -> void:
 	var message := str(trouble.text)
 	if kind == "not_installed" or kind == "not_logged_in":
 		status = {"state": "not_installed" if kind == "not_installed" else "not_signed_in", "text": message}
+	# What went wrong in another conversation is kept and read there.
+	if answers_elsewhere() and not kind in ["not_installed", "not_logged_in", "busy"]:
+		return
 	# A turn that failed has said so in a message already.
 	if turns.is_empty() or turns[-1].who != "app" or turns[-1].text != message:
 		turns.append({"who": "app", "text": message})

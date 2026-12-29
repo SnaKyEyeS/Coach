@@ -104,6 +104,11 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	chat.looking_at = _looking_at
 	coach_panel = CoachPanel.new(core, chat)
 	coach_panel.closed.connect(toggle_coach.bind(false))
+	coach_panel.view_changed.connect(_show_coach)
+	coach_panel.menu_wanted.connect(func(content: Control, corner: Vector2) -> void:
+		open_menu(content, corner))
+	coach_panel.menu_done.connect(close_popover)
+	coach_panel.command_wanted.connect(carry_out)
 	chat.changed.connect(_show_coach_state)
 	_side = CoachSide.new(coach_panel)
 	_body = _side.page
@@ -265,6 +270,7 @@ func _fit_editor() -> void:
 ## as for a ride in its pop-up.
 func ask_coach(prefill := "", about := {}) -> void:
 	chat.prefill(prefill, about)
+	coach_panel.show_view("talk")
 	toggle_coach(true)
 
 
@@ -277,7 +283,8 @@ func toggle_coach(open: bool) -> void:
 
 func _show_coach() -> void:
 	var shown := coach_open and not _is_full()
-	chat.is_shown = shown
+	# What comes while another of its pages is up is not yet read.
+	chat.is_shown = shown and coach_panel.view == "talk"
 	_side.show_pane(shown)
 	_show_coach_state()
 
@@ -896,6 +903,9 @@ func _input(event: InputEvent) -> void:
 	elif key.keycode == KEY_C and not key.alt_pressed and not key.meta_pressed \
 			and popover == null and editor_dialog == null and _top_bar != null and not _is_typing():
 		if not key.echo:
+			# Opened by its key, it shows the conversation.
+			if not coach_open:
+				coach_panel.show_view("talk")
 			toggle_coach(not coach_open)
 	elif _step_beside_drawer(key):
 		pass
@@ -920,7 +930,7 @@ func _is_in_drawer() -> bool:
 func _step_beside_drawer(key: InputEventKey) -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus == null or popover != null or editor_dialog != null or closing_box != null \
-			or not chat.is_shown or focus is TextEdit:
+			or not coach_open or _is_full() or focus is TextEdit:
 		return false
 	for way: Array in [["ui_focus_next", &"find_next_valid_focus"], ["ui_focus_prev", &"find_prev_valid_focus"]]:
 		if not key.is_action_pressed(way[0], true, true):

@@ -43,7 +43,7 @@ func _compose() -> void:
 		# Inside the button: a ring around it would be cut off by the menu.
 		button.add_theme_stylebox_override("focus",
 			ThemeBuilder.box(Color.TRANSPARENT, Tokens.c("accent"), 6, 2))
-		if offer.action == CoreTypes.Action.DELETE:
+		if offer.action == CoreTypes.Action.DELETE and first:
 			add_child(UI.rule())
 		add_child(button)
 		if not first:

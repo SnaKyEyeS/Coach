@@ -347,7 +347,7 @@ func test_coach_panel_streams_and_offers_a_proposal() -> void:
 	var texts := stage.texts()
 	check(texts.contains("Monday") and not texts.contains("**"), "the answer as rich text")
 	check(texts.contains("Reading your calendar"), "the tool line")
-	check(texts.contains("PROPOSED CHANGES"), "the proposal")
+	check(texts.contains("Answer…"), "the proposal")
 	check(stage.press("Apply"), "Apply")
 	await stage.frames()
 	equal(stage.fixture.sent[-1].keys()[0], "accept", "accepted")
@@ -498,7 +498,7 @@ func test_a_proposal_waits_while_the_coach_waits() -> void:
 	var stage := await _asked("waiting")
 	var texts := stage.texts()
 	check(texts.contains("Waiting for your answer"), "the tool line says who is waited for")
-	check(texts.contains("PROPOSED CHANGES") and texts.contains("Decline"), "with its answers")
+	check(texts.contains("Answer…") and texts.contains("Decline"), "with its answers")
 
 
 func test_a_change_made_freely_can_be_undone() -> void:
