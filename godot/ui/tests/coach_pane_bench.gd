@@ -73,6 +73,16 @@ func _end(stage: Stage, outcome := "answered") -> void:
 	await stage.frames(4)
 
 
+## Leaves no change of the coach's waiting, which lights the button's dot by
+## itself.
+func _none_waits(stage: Stage) -> void:
+	var proposals: Dictionary = stage.fixture.object_of("proposals").duplicate(true)
+	proposals.pending = proposals.pending.filter(
+		func(p: Dictionary) -> bool: return str(p.get("source", "")) != "coach")
+	stage.fixture.set_area("proposals", proposals)
+	await stage.frames(4)
+
+
 ## A quiet coach: a turn that stays until the test ends it.
 func _working(stage: Stage, question := "How was my week?") -> void:
 	stage.fixture.chat().delay = 0.0

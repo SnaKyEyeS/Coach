@@ -1,8 +1,8 @@
 extends TestCase
 ## The top bar's "Settings" and the pages under it, which switch by their title.
 
-const NAMES := ["General", "Rider", "Devices"]
-const IDS := ["settings", "rider", "devices"]
+const NAMES := ["General", "Rider", "Devices", "Coach"]
+const IDS := ["settings", "rider", "devices", "coach_settings"]
 
 
 func _bar(stage: Stage) -> Array:
@@ -77,13 +77,13 @@ func test_the_titles_are_reached_and_pressed_by_the_keyboard() -> void:
 	var stage := await open()
 	await _go(stage, "settings")
 	var order: Array = []
-	for i in 10:
+	for i in 11:
 		stage.key(KEY_TAB)
 		await stage.frames(1)
 		var focus := stage.gui_get_focus_owner()
 		order.append(str(focus.get_meta("focus_key", "")))
 	equal(order, ["home", "Calendar", "Plans", "Workouts", "Settings", "coach", "ride menu",
-		"title settings", "title rider", "title devices"], "the bar, then the names")
+		"title settings", "title rider", "title devices", "title coach_settings"], "the bar, then the names")
 	for id: String in ["devices", "rider", "settings"]:
 		_title(stage, id).grab_focus()
 		stage.key(KEY_ENTER)
@@ -129,7 +129,7 @@ func test_the_names_and_the_column_stay_in_place() -> void:
 			var switch_line := _titles(stage)[0].get_parent().get_parent() as Control
 			var column := switch_line.get_parent().get_child(1) as Control
 			columns.append([column.global_position, column.size.x])
-		for i in [1, 2]:
+		for i in [1, 2, 3]:
 			equal(names[i], names[0], "%s: the names on %s" % [window, IDS[i]])
 			equal(columns[i], columns[0], "%s: the column of %s" % [window, IDS[i]])
 		var left := (names[0][0] as Rect2).position.x
@@ -187,3 +187,42 @@ func test_one_two_and_five_names() -> void:
 	var narrow := await _switch(five, 400)
 	check(_lines(narrow) > 1, "in less room they go on to the next line")
 	narrow.get_parent().queue_free()
+
+
+## What is on a page: the settings by their keys, and the words.
+func _keys_on(stage: Stage) -> Array:
+	return stage.shell.screen.find_children("*", "Control", true, false).filter(
+		func(node: Node) -> bool: return node.has_meta("setting")) \
+		.map(func(node: Node) -> String: return str(node.get_meta("setting")))
+
+
+func test_the_coach_s_page_has_every_row_of_the_coach_and_general_none() -> void:
+	var stage := await open()
+	var coach: Array = stage.fixture.object_of("settings").items.filter(
+		func(item: Dictionary) -> bool: return str(item.section) == "Coach") \
+		.map(func(item: Dictionary) -> String: return str(item.key))
+	equal(coach, ["coach.freedom", "coach.sees_live_ride", "coach.looks_at_rides", "coach.model", "coach.effort"],
+		"what the core has, in its order")
+	await _go(stage, "coach_settings")
+	equal(_keys_on(stage), coach, "each, in order")
+	for words: String in ["Check again", "Open the coach",
+			"Uses your Claude Code sign-in. No account is stored here."]:
+		check(stage.texts().contains(words), "with " + words)
+	await _go(stage, "settings")
+	equal(_keys_on(stage).filter(func(key: String) -> bool: return key.begins_with("coach.")), [], "none")
+	for words: String in ["Check again", "Open the coach", "Claude"]:
+		check(not stage.texts().contains(words), "nothing of " + words)
+	for kept: String in ["interface.theme", "interface.zoom", "sync.rides", "ride.power_source"]:
+		check(_keys_on(stage).has(kept), "General keeps " + kept)
+
+
+func test_the_four_names_fit_the_narrowest_window() -> void:
+	for zoom: int in [100, 150]:
+		var stage := await open(Vector2i(960, 600))
+		stage.fixture.set_setting("interface.zoom", zoom)
+		await stage.frames(6)
+		await _go(stage, "coach_settings")
+		var room := stage.shell.screen.get_global_rect()
+		for name_of: Button in _titles(stage):
+			check(room.encloses(name_of.get_global_rect()), "%s at %d %%: %s in %s"
+				% [name_of.text, zoom, name_of.get_global_rect(), room])

@@ -104,6 +104,11 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	chat.looking_at = _looking_at
 	coach_panel = CoachPanel.new(core, chat)
 	coach_panel.closed.connect(toggle_coach.bind(false))
+	coach_panel.view_changed.connect(_show_coach)
+	coach_panel.menu_wanted.connect(func(content: Control, corner: Vector2) -> void:
+		open_menu(content, corner))
+	coach_panel.menu_done.connect(close_popover)
+	coach_panel.command_wanted.connect(carry_out)
 	chat.changed.connect(_show_coach_state)
 	_side = CoachSide.new(coach_panel)
 	_body = _side.page
@@ -176,8 +181,6 @@ func go(to: String, args := {}) -> void:
 	if screen and screen_name == "ride" and to != "ride":
 		screen.leaving()
 	going.emit(to)
-	if screen and (to != screen_name or args != _args):
-		chat.drop_prefill()
 	screen_name = to
 	_args = args
 	if to != "ride":
@@ -259,13 +262,27 @@ func _fit_editor() -> void:
 	editor_dialog.fit(said if notices.visible else 0.0, size.y - status.position.y if status.visible else 0.0)
 
 
-## Opens the coach's drawer over the page that is shown, with `prefill` put in
-## the field for the rider to go on from, unless he has words of his own there.
-## `about` is what it asks about where the page does not say it: {"page", "id"},
-## as for a ride in its pop-up.
-func ask_coach(prefill := "", about := {}) -> void:
-	chat.prefill(prefill, about)
+## Opens the coach's drawer over the page that is shown. `about` is what is asked
+## about where the page does not say it: {"page", "id"}, as for a ride in its
+## pop-up. It holds until a message is sent, another page is shown or the drawer is
+## closed.
+func ask_coach(about := {}) -> void:
+	coach_panel.show_view("talk")
 	toggle_coach(true)
+	# After the drawer has said where it stands.
+	if not about.is_empty():
+		chat.ask_about(about)
+
+
+## A command of the chat's that the core offered beside a ride: to ask about it,
+## which opens the drawer on the conversation, or to have it looked at again.
+func coach_command(command: Dictionary) -> void:
+	if command.has("open"):
+		close_popover()
+		chat.open(str(command.open.conversation), command)
+		ask_coach()
+	else:
+		chat.carry_out(command)
 
 
 func toggle_coach(open: bool) -> void:
@@ -277,14 +294,21 @@ func toggle_coach(open: bool) -> void:
 
 func _show_coach() -> void:
 	var shown := coach_open and not _is_full()
-	chat.is_shown = shown
+	# What comes while another of its pages is up is not yet read.
+	chat.is_shown = shown and coach_panel.view == "talk"
 	_side.show_pane(shown)
 	_show_coach_state()
+	_tell_looking()
+
+
+## Tells the chat what is beside the drawer, or that it is closed.
+func _tell_looking() -> void:
+	chat.look_at(_looking_at() if coach_open and not _is_full() else null)
 
 
 func _show_coach_state() -> void:
 	if _top_bar:
-		_top_bar.show_coach(coach_open, chat.is_busy, chat.has_unread())
+		_top_bar.show_coach(coach_open, chat.is_working(), chat.has_unread())
 
 
 ## How long the drawer slides; 0 at once.
@@ -294,6 +318,9 @@ func set_slide(seconds: float) -> void:
 
 ## The page the rider has open, for the core to say what it shows.
 func _looking_at() -> Dictionary:
+	# A ride's pop-up lies over the page.
+	if popover and popover.has_meta("ride"):
+		return {"page": "ride", "id": str(popover.get_meta("ride"))}
 	var here := {"page": screen_name}
 	var stage: Variant = core.content("ride")
 	if screen_name == "ride" and stage is Dictionary and stage.has("over") and stage.over.get("ride") != null:
@@ -399,7 +426,7 @@ func refresh_chrome() -> void:
 	_top_bar = null
 	_notices_column.set_width(_notices_width())
 	if not full:
-		_top_bar = TopBar.new(screen_name, screen.top_bar_extra(), is_ready_for_commands())
+		_top_bar = TopBar.new(screen_name, is_ready_for_commands())
 		_top_bar.chosen.connect(func(to: String) -> void: go(to))
 		_top_bar.ride_wanted.connect(open_ride_menu)
 		_top_bar.coach_wanted.connect(func() -> void: toggle_coach(not coach_open))
@@ -485,6 +512,7 @@ func open_popover(layer: Popover) -> void:
 	popover = layer
 	layer.close_requested.connect(close_popover)
 	_layers.add_child(layer)
+	_tell_looking()
 
 
 func close_popover() -> void:
@@ -496,6 +524,7 @@ func close_popover() -> void:
 		was.queue_free()
 		# Once the page has been made anew, if it is, and no other pop-up came.
 		_give_back.call_deferred()
+		_tell_looking.call_deferred()
 
 
 func _give_back() -> void:
@@ -753,9 +782,6 @@ func _on_failure(message: String) -> void:
 
 func _on_changed(area: String) -> void:
 	match area:
-		"calendar":
-			# The month in the top bar is the calendar's.
-			refresh_chrome()
 		"preparation":
 			if _has_ride_menu():
 				_renew_ride_menu()
@@ -895,6 +921,9 @@ func _input(event: InputEvent) -> void:
 	elif key.keycode == KEY_C and not key.alt_pressed and not key.meta_pressed \
 			and popover == null and editor_dialog == null and _top_bar != null and not _is_typing():
 		if not key.echo:
+			# Opened by its key, it shows the conversation.
+			if not coach_open:
+				coach_panel.show_view("talk")
 			toggle_coach(not coach_open)
 	elif _step_beside_drawer(key):
 		pass
@@ -919,7 +948,7 @@ func _is_in_drawer() -> bool:
 func _step_beside_drawer(key: InputEventKey) -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus == null or popover != null or editor_dialog != null or closing_box != null \
-			or not chat.is_shown or focus is TextEdit:
+			or not coach_open or _is_full() or focus is TextEdit:
 		return false
 	for way: Array in [["ui_focus_next", &"find_next_valid_focus"], ["ui_focus_prev", &"find_prev_valid_focus"]]:
 		if not key.is_action_pressed(way[0], true, true):

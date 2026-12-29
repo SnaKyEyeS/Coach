@@ -39,7 +39,7 @@ func test_with_a_plan_today_leads() -> void:
 			"GOALS", "in 101 days", "LAST RIDE", "Endurance, Zone 2", "Load 57", "129 W",
 			"FREE RIDE", "The Hairpins", "RACE", "The Holloway", "WORKOUT", "Sweet spot 3 × 10",
 			"THIS WEEK", "2 h 20 of 6 h 00 planned · load 123", "Fri 25 · Today", "Rest",
-			"COACH", "so Friday goes to 3 × 12", "1 proposed change ›", "Ask your coach…"]:
+			"COACH", "so Friday goes to " + Markdown.tie("3 × 12"), "1 proposed change ›", "Ask your coach…"]:
 		check(texts.contains(wanted), wanted)
 	check(not texts.contains("FTP test") and not texts.contains("No plan"), "nothing of the other layouts")
 	equal(_primaries(stage), ["today " + stage.core.object("home").today.sessions[0].id],
@@ -124,7 +124,7 @@ func test_without_a_plan_the_coach_and_the_plans_are_near() -> void:
 	check(stage.press("Ask the coach for a plan"), "asked")
 	await stage.frames(4)
 	equal(stage.shell.coach_open, true, "the panel opens")
-	equal(stage.shell.chat.draft, "Plan a new goal", "with the question begun")
+	equal(stage.shell.chat.draft, "", "with nothing written for him")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(4)
 	equal(stage.shell.coach_open, false, "Escape closes it")
@@ -341,13 +341,12 @@ func test_coach_panel_streams_and_offers_a_proposal() -> void:
 	stage.fixture.chat().delay = 0.0
 	stage.press("Ask your coach…")
 	await stage.frames()
-	check(stage.texts().contains("3 × 10 went as planned"), "the panel opens the last conversation")
+	check(stage.texts().contains(Markdown.tie("3 × 10") + " went as planned"), "the panel opens the last conversation")
 	stage.shell.chat.ask("I can't ride on Friday.")
 	await stage.frames()
 	var texts := stage.texts()
 	check(texts.contains("Monday") and not texts.contains("**"), "the answer as rich text")
-	check(texts.contains("Reading your calendar"), "the tool line")
-	check(texts.contains("PROPOSED CHANGES"), "the proposal")
+	check(texts.contains("Answer…"), "the proposal")
 	check(stage.press("Apply"), "Apply")
 	await stage.frames()
 	equal(stage.fixture.sent[-1].keys()[0], "accept", "accepted")
@@ -486,7 +485,7 @@ func test_signing_in_from_the_panel() -> void:
 
 func test_an_answer_can_be_stopped() -> void:
 	var stage := await _asked("quiet")
-	check(stage.texts().contains("Connecting to your coach…") or stage.texts().contains("Thinking…"), "it waits")
+	check(stage.texts().contains("Starting"), "it waits")
 	check(stage.press("Stop"), "Stop")
 	await stage.frames()
 	equal(stage.fixture.chat().commands[-1], "cancel", "cancel is told")
@@ -497,8 +496,8 @@ func test_an_answer_can_be_stopped() -> void:
 func test_a_proposal_waits_while_the_coach_waits() -> void:
 	var stage := await _asked("waiting")
 	var texts := stage.texts()
-	check(texts.contains("Waiting for your answer"), "the tool line says who is waited for")
-	check(texts.contains("PROPOSED CHANGES") and texts.contains("Decline"), "with its answers")
+	check(texts.contains("Waiting for your answer"), "the line says who is waited for")
+	check(texts.contains("Answer…") and texts.contains("Decline"), "with its answers")
 
 
 func test_a_change_made_freely_can_be_undone() -> void:
@@ -516,7 +515,7 @@ func test_a_failure_is_said_once_and_can_be_retried() -> void:
 	stage.fixture.chat().script_name = "answer"
 	check(stage.press("Send again"), "Send again")
 	await stage.frames(4)
-	check(stage.texts().contains("Reading your calendar"), "it answers")
+	check(stage.texts().contains("Monday"), "it answers")
 
 
 func test_missed_events_are_made_good_by_reading_again() -> void:
@@ -529,12 +528,12 @@ func test_missed_events_are_made_good_by_reading_again() -> void:
 	check(not stage.shell.chat.is_busy, "nothing is left waiting")
 
 
-func test_a_tool_that_waits_says_so_and_then_how_it_ended() -> void:
+func test_the_line_says_he_waits_and_goes_when_the_answer_is_there() -> void:
 	var stage := await _asked("waiting")
-	check(stage.texts().contains("Proposing a change · Waiting for your answer"), "as it waits")
+	check(stage.texts().contains("Waiting for your answer"), "as it waits")
 	stage = await _asked("answer")
-	check(stage.texts().contains("Proposed a change") and not stage.texts().contains("Waiting for your"),
-		"once it has returned")
+	check(not stage.texts().contains("Waiting for your") and not stage.texts().contains("Proposed a change"),
+		"nothing of it once answered")
 
 
 func test_a_limit_says_when_and_a_fault_of_the_service_can_be_tried_again() -> void:

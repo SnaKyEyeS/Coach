@@ -268,7 +268,7 @@ fn back_to_version_9(root: &TempDir) {
              DROP TABLE plan_session;
              UPDATE plan SET data = json_set(json_remove(data, '$.weeks', '$.standing'),
                                              '$.is_archived', json('false'));
-             DELETE FROM migration WHERE version = 10;",
+             DELETE FROM migration WHERE version >= 10;",
         )
         .unwrap();
 }

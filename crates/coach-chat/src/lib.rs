@@ -22,10 +22,12 @@ mod scripted;
 mod service;
 
 pub use backend::{
-    ChatBackend, Failure, FailureKind, Quota, Remedy, SignIn, SignInStep, Start, Status, Turn,
-    TurnEvent, Usage,
+    ChatBackend, Failure, FailureKind, Quota, Remedy, Said, SignIn, SignInStep, Start, Status,
+    Turn, TurnEvent, Usage,
 };
 pub use claude::{ClaudeCodeBackend, ClaudeConfig};
 pub use digest::digest;
 pub use scripted::{ScriptStep, ScriptedBackend, Sent};
-pub use service::{CallState, Chat, ChatCommand, ChatEvent, TurnOutcome, start};
+pub use service::{
+    CallState, Chat, ChatCommand, ChatEvent, Suggestion, TurnOutcome, Working, start,
+};

@@ -9,12 +9,12 @@ use coach_core::model::settings::{self, SettingValue};
 use coach_core::model::{
     BestPower, Bike, Change, Conversation, CourseInfo, Decision, Device, DeviceRole, Draft,
     EntityLink, Fallen, FileSession, Follow, Former, Gearing, GoalEvent, HeartRateZones, Id,
-    JournalStamp, KeptAttack, KeptBot, LastRace, LibraryWorkout, LogEntry, Message,
+    JournalStamp, KeptAttack, KeptBot, LastRace, LibraryWorkout, LogEntry, LookState, Message,
     PendingOperation, Phase, Plan, PlanDay, PlanFile, PlanSession, PlanWorkout, PlannedSession,
     PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, Proposal, ProposalStatus, RaceFacts,
-    Reversal, Ride, RideAnnotations, RideBar, RideFacts, RideOrigin, SessionStatus, SettingChange,
-    Sex, Source, Speaker, Standing, SyncOperation, SyncState, Told, ToldAnnotations, WorkoutOrigin,
-    WorkoutRef, ZoneBasis,
+    Reversal, Ride, RideAnnotations, RideBar, RideFacts, RideLook, RideOrigin, SessionStatus,
+    SettingChange, Sex, Source, Speaker, Standing, SyncOperation, SyncState, Told, ToldAnnotations,
+    WorkoutOrigin, WorkoutRef, ZoneBasis,
 };
 use coach_core::race::plan::{Attack, AttackStart, Style};
 use coach_core::race::presets::{FieldLevel, Preset, Temper};
@@ -398,6 +398,13 @@ fn ride(origin: RideOrigin, directory: &str) -> Ride {
             course: Some(id("course")),
             world: Some("holloway".to_owned()),
         },
+        look: (origin == RideOrigin::App).then(|| RideLook {
+            retried: true,
+            state: LookState::Ready,
+            text: "A steady ride.".to_owned(),
+            at: now(),
+            conversation: Some(id("conversation")),
+        }),
     }
 }
 
@@ -543,6 +550,7 @@ fn proposal(status: ProposalStatus) -> Proposal {
         }],
         status,
         decision: (status != ProposalStatus::Pending).then(|| Decision {
+            told: status == ProposalStatus::Declined,
             at: now(),
             note: "Fine.".to_owned(),
             closed_because: "A newer one took its place.".to_owned(),
@@ -692,8 +700,11 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
         put(writer, name, Coach, proposal(status))?;
     }
     let conversation = Conversation {
+        taken_up: true,
         title: "How was my week?".to_owned(),
         backend_session: Some("a session of the chat".to_owned()),
+        ride: Some(id("ride")),
+        told: Some("Today is Thursday 2026-12-24.\n".to_owned()),
     };
     put(writer, "conversation", User, conversation)?;
     for (name, speaker) in [
@@ -706,6 +717,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
             speaker,
             text: "Words.\nMore words.".to_owned(),
             proposals: vec![id("proposal")],
+            looked: Some("Looked at your calendar".to_owned()),
         };
         put(writer, name, User, message)?;
     }

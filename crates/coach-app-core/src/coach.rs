@@ -13,9 +13,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use coach_core::model::{
-    Conversation, EntityLink, Id, LogEntry, Message, Proposal, Source, Speaker,
+    Conversation, EntityLink, Id, LogEntry, Message, Proposal, Ride, Source, Speaker,
 };
-use coach_store::Reader;
+use coach_store::{Reader, Writer};
 use jiff::civil::Date;
 use jiff::{Timestamp, ToSpan as _};
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core};
 use crate::command::Command;
 use crate::error::{AppError, Result};
+use crate::look;
 use crate::offer::{Action, Offer};
 use crate::proposals::{self, ProposalCard};
 use crate::reply::{Reply, Watch};
@@ -151,11 +152,23 @@ fn latest_change(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> 
 }
 
 /// What the coach says today: what he has just changed without asking, or else
-/// the start of his latest note.
+/// the latest of what he has said: a note of the coaching log, or his look at a ride. A
+/// look in whose course he wrote a note is the later of the two, so the same is not said
+/// twice.
 pub(crate) fn line(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {
     if let Some(change) = latest_change(core, reader)? {
         return Ok(Some(change));
     }
+    let note = latest_note(core, reader)?;
+    let look = look::line(core, reader)?;
+    Ok(match (note, look) {
+        (Some(note), Some(look)) if look.at_unix_ms < note.at_unix_ms => Some(note),
+        (note, look) => look.or(note),
+    })
+}
+
+/// His latest note, if it is recent.
+fn latest_note(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {
     let now = core.now();
     let today = now.date();
     let around = ABOUT_DAYS.days();
@@ -179,7 +192,7 @@ pub(crate) fn line(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>
 }
 
 /// At most so many characters: whole sentences if there are any, else whole words.
-fn shortened(text: &str, most: usize) -> String {
+pub(crate) fn shortened(text: &str, most: usize) -> String {
     let Some((end, _)) = text.char_indices().nth(most) else {
         return text.to_owned();
     };
@@ -215,6 +228,8 @@ pub struct CoachNote {
     pub day: String,
     /// The same.
     pub about_text: String,
+    /// That day as a heading in a list: "Tue 22 Dec", with the year if it is not this one.
+    pub heading_text: String,
     /// Who wrote it.
     pub source: Source,
     /// That in words: "Your coach".
@@ -237,6 +252,7 @@ const NOTES: usize = 100;
 pub(crate) fn notes(core: &Core, reader: &Reader<'_>) -> Result<CoachNotes> {
     let mut all = reader.all::<LogEntry>()?;
     all.sort_by_key(|note| std::cmp::Reverse((note.data.date, note.created_at)));
+    let today = core.today();
     let older = all.len().saturating_sub(NOTES);
     Ok(CoachNotes {
         notes: all
@@ -247,6 +263,7 @@ pub(crate) fn notes(core: &Core, reader: &Reader<'_>) -> Result<CoachNotes> {
                 date: note.data.date,
                 day: day_of_year(note.data.date),
                 about_text: day_of_year(note.data.date),
+                heading_text: short_day(note.data.date, today),
                 written_text: core.moment_text(note.created_at.as_millisecond()),
                 offers: vec![
                     Offer::to_ask(Action::Edit, "Edit"),
@@ -291,8 +308,19 @@ pub struct ConversationLine {
     pub started_unix_ms: i64,
     /// That in words: "Tue 22 Dec, 18:41".
     pub started_text: String,
+    /// The heading it stands under in a list: "This week" or "Earlier".
+    pub group_text: String,
+    /// The day it was begun: "Tue 22 Dec", with the year if it is not this one.
+    pub day_text: String,
+    /// What to ask before it is deleted.
+    pub delete_confirm_text: String,
     /// What the chat backend needs to take it up again.
     pub backend_session: Option<String>,
+    /// The ride it was begun for, if the app began it: the coach's look at that ride.
+    pub ride: Option<Id<Ride>>,
+    /// Whether it is the rider's own, on which the drawer may open by itself: not a look's,
+    /// or one he has written in or opened to ask about the ride.
+    pub riders_own: bool,
 }
 
 /// A message of a conversation.
@@ -306,6 +334,8 @@ pub struct MessageLine {
     pub text: String,
     /// The proposals made with it.
     pub proposals: Vec<Id<Proposal>>,
+    /// Of an answer of the coach: what he looked at for it, in one short sentence.
+    pub looked_text: Option<String>,
     /// When.
     pub at_unix_ms: i64,
     /// That in words: "Tue 22 Dec, 18:41".
@@ -437,6 +467,16 @@ impl App {
                     day(entry.date)
                 )));
             }
+            // None about a ride that was deleted meanwhile.
+            for link in &entry.links {
+                if let EntityLink::Ride(_) = link
+                    && !core.store.read(|reader| reader.exists(link))?
+                {
+                    return Err(AppError::Invalid(
+                        "The ride is not there any more.".to_owned(),
+                    ));
+                }
+            }
             let record = core.store.write(|writer| writer.insert(source, entry))?;
             Ok(record.id)
         })
@@ -449,6 +489,9 @@ impl App {
             let conversation = Conversation {
                 title,
                 backend_session: None,
+                ride: None,
+                told: None,
+                taken_up: false,
             };
             let record = core
                 .store
@@ -475,8 +518,31 @@ impl App {
                 Speaker::Coach => Source::Coach,
                 Speaker::App => Source::App,
             };
-            let record = core.store.write(|writer| writer.insert(source, message))?;
+            let record = core.store.write(|writer| {
+                // A look's conversation is the rider's once he writes in it.
+                if message.speaker == Speaker::Rider {
+                    take_up(writer, message.conversation)?;
+                }
+                writer.insert(source, message)
+            })?;
             Ok(message_line(core, record))
+        })
+    }
+
+    /// Notes that the rider has opened a look's conversation to ask about its ride: it is
+    /// his from then on.
+    pub fn take_up_conversation(&self, id: Id<Conversation>) -> Reply<()> {
+        self.submit(move |core| Ok(core.store.write(|writer| take_up(writer, id))?))
+    }
+
+    /// The conversation in which a proposal was made, if the chat made it in one.
+    pub fn conversation_of_proposal(&self, id: Id<Proposal>) -> Reply<Option<Id<Conversation>>> {
+        self.submit(move |core| {
+            let messages = core.store.read(|reader| reader.all::<Message>())?;
+            let holds = messages
+                .into_iter()
+                .find(|message| message.data.proposals.contains(&id));
+            Ok(holds.map(|message| message.data.conversation))
         })
     }
 
@@ -485,15 +551,34 @@ impl App {
         self.submit(|core| {
             let mut all = core.store.read(|reader| reader.all::<Conversation>())?;
             all.reverse();
+            let now = core.now();
+            let today = now.date();
+            // Weeks begin on Monday.
+            let back = i64::from(today.weekday().to_monday_zero_offset());
+            let monday = today.saturating_sub(back.days());
             Ok(all
                 .into_iter()
-                .map(|record| ConversationLine {
-                    id: record.id,
-                    title: record.data.title,
-                    started_at_unix_ms: record.created_at.as_millisecond(),
-                    started_unix_ms: record.created_at.as_millisecond(),
-                    started_text: core.moment_text(record.created_at.as_millisecond()),
-                    backend_session: record.data.backend_session,
+                .map(|record| {
+                    let at = record.created_at.as_millisecond();
+                    let started = record.created_at.to_zoned(now.time_zone().clone()).date();
+                    let group = if started >= monday {
+                        "This week"
+                    } else {
+                        "Earlier"
+                    };
+                    ConversationLine {
+                        id: record.id,
+                        title: record.data.title,
+                        started_at_unix_ms: at,
+                        started_unix_ms: at,
+                        started_text: core.moment_text(at),
+                        group_text: group.to_owned(),
+                        day_text: short_day(started, today),
+                        delete_confirm_text: "Delete this conversation?".to_owned(),
+                        backend_session: record.data.backend_session,
+                        ride: record.data.ride,
+                        riders_own: record.data.ride.is_none() || record.data.taken_up,
+                    }
                 })
                 .collect())
         })
@@ -518,6 +603,47 @@ impl App {
     pub fn delete_conversation(&self, id: Id<Conversation>) -> Reply<()> {
         self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
     }
+
+    /// Notes what the coach was told of the rider in a conversation.
+    pub fn set_told(&self, id: Id<Conversation>, told: String) -> Reply<()> {
+        self.submit(move |core| {
+            core.store
+                .write(|writer| writer.edit(id, |conversation| conversation.told = Some(told)))?;
+            Ok(())
+        })
+    }
+
+    /// What the coach was last told of the rider in a conversation.
+    pub fn told(&self, id: Id<Conversation>) -> Reply<Option<String>> {
+        self.submit(move |core| Ok(core.store.read(|reader| reader.get(id))?.data.told))
+    }
+
+    /// What day it is, where the rider is.
+    #[must_use]
+    pub fn day_now(&self) -> Date {
+        self.core().today()
+    }
+}
+
+/// Makes a look's conversation the rider's; of another, nothing.
+fn take_up(
+    writer: &mut Writer<'_>,
+    id: Id<Conversation>,
+) -> std::result::Result<(), coach_store::Error> {
+    let conversation = writer.get(id)?.data;
+    if conversation.ride.is_some() && !conversation.taken_up {
+        writer.edit(id, |conversation| conversation.taken_up = true)?;
+    }
+    Ok(())
+}
+
+/// A day in a list: "Tue 22 Dec", with the year if it is not this one.
+fn short_day(date: Date, today: Date) -> String {
+    if date.year() == today.year() {
+        day(date)
+    } else {
+        day_of_year(date)
+    }
 }
 
 fn message_line(core: &Core, record: coach_core::model::Record<Message>) -> MessageLine {
@@ -526,6 +652,7 @@ fn message_line(core: &Core, record: coach_core::model::Record<Message>) -> Mess
         speaker: record.data.speaker,
         text: record.data.text,
         proposals: record.data.proposals,
+        looked_text: record.data.looked,
         at_unix_ms: record.created_at.as_millisecond(),
         said_text: core.moment_text(record.created_at.as_millisecond()),
     }

@@ -10,6 +10,7 @@ const PAGES := [
 	["settings", "General", "res://ui/screens/settings/settings_screen.gd"],
 	["rider", "Rider", "res://ui/screens/rider/rider_screen.gd"],
 	["devices", "Devices", "res://ui/screens/devices/devices_screen.gd"],
+	["coach_settings", "Coach", "res://ui/screens/settings/coach_settings_screen.gd"],
 ]
 
 

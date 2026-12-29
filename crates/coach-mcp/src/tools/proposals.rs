@@ -131,7 +131,7 @@ impl Standing {
                 "applied",
                 "carried out without asking",
                 "The rider lets you make this kind of change without asking: it is done. The \
-                 app tells him, and he can undo it. Say what you changed.",
+                 app tells the rider, who can undo it. Say what you changed.",
             ),
             ProposalStatus::Accepted => {
                 Self::new("accepted", "carried out", "The rider accepted: it is done.")
@@ -141,10 +141,16 @@ impl Standing {
                     "" => String::new(),
                     answer => format!(": {answer}"),
                 };
+                let next = if card.answer.is_empty() {
+                    "Do not propose it again unasked."
+                } else {
+                    "If what the rider said asks for something else, propose that; do not propose \
+                     the same again unasked."
+                };
                 Self::new(
                     "declined",
                     format!("declined by the rider{comment}"),
-                    "The rider said no: nothing was changed. Do not propose it again unasked.",
+                    format!("The rider said no: nothing was changed. {next}"),
                 )
             }
             ProposalStatus::Expired => match &card.closed_because {
@@ -153,7 +159,7 @@ impl Standing {
                     format!("closed before the rider answered, {why}: nothing was changed"),
                     format!(
                         "It was closed before the rider answered, {why}: nothing was changed. \
-                         He has not said no."
+                         The rider has not said no."
                     ),
                 ),
                 None => Self::new(
@@ -284,6 +290,10 @@ fn answer_wait(call: &Call) -> Duration {
 
 /// Waits until the rider has decided, the time is up or nobody waits any more.
 async fn decided(call: &Call, id: Id<Proposal>) -> Option<ProposalCard> {
+    // Nobody is looking: it stays where pending proposals are shown.
+    if call.app.coach_is_unattended() {
+        return None;
+    }
     let is_open = |state: &ProposalsState| {
         state
             .find(id)
@@ -369,6 +379,12 @@ async fn put(call: Call, mut draft: Draft) -> Result<Done, ToolError> {
     } else {
         None
     };
+    // What he said to it reaches the coach with this answer.
+    if let Some(card) = &waited
+        && !card.answer.is_empty()
+    {
+        call.app.answers_were_told(vec![id]).await?;
+    }
     // As it is now, also when nobody waited to the end.
     let card = waited.or_else(|| call.app.proposals().latest().find(id).cloned());
     let card = card.ok_or_else(|| {

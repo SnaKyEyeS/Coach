@@ -1,13 +1,15 @@
 class_name TopBar
 extends PanelContainer
-## The mark, the pages, whatever the page puts at the right end, the coach, and
-## the way into a ride. It spans the window, whatever the page's width, and wraps
+## The mark, the pages, the coach, and the way into a ride; a page's own controls
+## are on the page. It spans the window, whatever the page's width, and wraps
 ## onto a second line when the window is too narrow.
 
 signal chosen(screen: String)
 signal ride_wanted
 signal coach_wanted
 
+## The room at each side of a page's name, as `ThemeBuilder` pads it.
+const NAV_SIDE := 14
 ## The width of the coach's button: its word fits it in both of its letters.
 const COACH_BUTTON := 74.0
 ## The mark on the outline of the coach's button, at its top right corner: how
@@ -39,7 +41,7 @@ const PAGES := [
 ]
 
 
-func _init(current: String, extra: Control = null, can_ride := true) -> void:
+func _init(current: String, can_ride := true) -> void:
 	theme_type_variation = "Bare"
 	var brand := _brand(current == "home" or current in _under("home"))
 	var pages := UI.hbox(4)
@@ -49,6 +51,9 @@ func _init(current: String, extra: Control = null, can_ride := true) -> void:
 		var button := UI.button(page[1], "NavCurrent" if here else "Nav",
 			func() -> void: chosen.emit(id), Tokens.BAR_BUTTON)
 		button.set_meta("page", id)
+		# As wide lit as not, in the heavier letters of the current page.
+		button.custom_minimum_size.x = ceilf(Fonts.face("medium").get_string_size(page[1],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, Tokens.size("body")).x) + 2 * NAV_SIDE
 		pages.add_child(button)
 	brand.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pages.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -57,9 +62,6 @@ func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	var row := UI.flow(28, [start])
 	# What wraps onto a line of its own stays at the window's right end.
 	row.alignment = FlowContainer.ALIGNMENT_END
-	if extra:
-		extra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(extra)
 	coach_button = UI.button("Coach", "", func() -> void: coach_wanted.emit(), Tokens.BAR_BUTTON)
 	coach_button.set_meta("focus_key", "coach")
 	# As wide in each of its states.

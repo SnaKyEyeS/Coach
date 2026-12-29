@@ -62,7 +62,7 @@ func test_the_top_bar_opens_it_over_every_page_whose_place_stays() -> void:
 func test_it_stays_open_with_its_draft_and_place_from_page_to_page() -> void:
 	var stage := await open()
 	stage.fixture.chat().delay = 0.0
-	stage.shell.ask_coach("About Friday")
+	stage.shell.ask_coach()
 	await stage.frames(5)
 	var panel := stage.shell.coach_panel
 	for i in 8:
@@ -114,6 +114,10 @@ func test_a_click_on_the_page_leaves_it_open() -> void:
 
 func test_closing_does_not_stop_the_coach_and_the_button_says_how_it_stands() -> void:
 	var stage := await open()
+	# Without the change that waits in the mock-up, which keeps the dot.
+	var proposals: Dictionary = stage.fixture.object_of("proposals").duplicate(true)
+	proposals.pending = []
+	stage.fixture.set_area("proposals", proposals)
 	var coach := stage.fixture.chat()
 	coach.delay = 0.0
 	coach.script_name = "quiet"
@@ -218,14 +222,18 @@ func test_a_ride_asked_about_from_its_pop_up_is_told_once() -> void:
 	stage.fixture.chat().delay = 0.0
 	stage.shell.go("calendar")
 	await stage.frames(4)
-	stage.shell.ask_coach("About my ride: ", {"page": "ride", "id": "abc"})
+	stage.shell.ask_coach({"page": "ride", "id": "abc"})
 	await stage.frames(4)
 	stage.shell.chat.ask("About my ride: how was it?")
 	await stage.frames(3)
 	stage.shell.chat.ask("And now?")
 	await stage.frames(3)
+	# The core pins what was asked about; the interface says where the rider is.
+	equal(stage.fixture.chat().commands.filter(
+		func(c: Variant) -> bool: return c is Dictionary and c.has("ask_about")),
+		[{"ask_about": {"subject": {"page": "ride", "id": "abc"}}}], "asked about once")
 	equal(_sends(stage).map(func(s: Dictionary) -> Dictionary: return s.at),
-		[{"page": "ride", "id": "abc"}, {"page": "calendar"}], "the ride, then the page")
+		[{"page": "calendar"}, {"page": "calendar"}], "the page")
 
 
 func test_in_a_narrow_window_it_stays_inside() -> void:

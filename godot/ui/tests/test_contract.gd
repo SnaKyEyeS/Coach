@@ -22,12 +22,15 @@ const DECLARED := {
 	"retry_at_unix_ms": "coach-chat/src/backend.rs",
 	"backup_text": "coach-app-core/src/system.rs",
 	"not_listed_text": "coach-app-core/src/coach/preview.rs",
+	"day_text": "coach-app-core/src/coach.rs",
+	"delete_confirm_text": "coach-app-core/src/coach.rs",
+	"riders_own": "coach-app-core/src/coach.rs",
 }
 ## Not the core's states: what the chat service tells, a command's result, and
 ## the interface's own dictionaries.
 const NOT_STATES := ["area", "compact", "integer", "number", "ok", "conversation", "failed", "live",
 	"message", "messages", "sent", "speaker", "tool", "url", "summary", "sessions", "waiting", "waiting_text",
-	"retry_text", "is_home", "picker", "move", "answering"]
+	"retry_text", "is_home", "picker", "move", "answering", "edit_here", "looked", "working", "looked_text"]
 
 
 static func _crates() -> String:

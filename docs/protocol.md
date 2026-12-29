@@ -203,6 +203,8 @@ Beside the app the host runs services, which define their own messages. The host
 |---|---|---|
 | `chat`, the coach | `ChatCommand` in `crates/coach-chat/src/service.rs` | `ChatEvent`, same file |
 
+The chat also tells what the coach is doing (`working`, and `opened.working`) and what may be asked from the page that is open (`suggestions`). A client with the coach's pane sends `{"looking":{"at":{"page":"calendar"}}}` when it opens and at each change of page, and `{"looking":{}}` when it closes. The commands in the ride's `coach_look` are commands of the chat.
+
 ### A service that fails
 
 One that does not start, or stops working, is in the area `system` (`unavailable`) with a sentence for the rider. The host starts it again by itself after 1, 5 and 30 seconds, then waits to be asked:

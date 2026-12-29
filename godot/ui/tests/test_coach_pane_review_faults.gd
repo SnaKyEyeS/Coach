@@ -70,30 +70,13 @@ func test_asking_for_a_plan_from_home_keeps_an_earlier_draft() -> void:
 	check(_field(stage).text.contains(HALF), "the draft is kept: " + _field(stage).text)
 
 
-func test_a_prefill_nobody_touched_follows_to_the_next_plan() -> void:
-	var stage := await open()
-	var first := _plan_id(stage, "Base, 8 weeks")
-	var other := _plan_id(stage, "Ronde van Vlaanderen 160 km")
-	await _go(stage, "plan_grid", {"open": first})
-	(_named(stage, "Ask") as Button).pressed.emit()
-	await _drawer(stage, false)
-	stage.fixture.set_area("plan_grid", {"grid": null})
-	await _go(stage, "plan", {"open": {"open_plan": {"id": other}}})
-	(_named(stage, "Ask") as Button).pressed.emit()
-	await stage.frames(6)
-	check(_field(stage).text.contains("Ronde"), "the draft names the plan asked about: " + _field(stage).text)
-
-
 func test_a_ride_asked_about_and_then_dropped_is_not_told_with_another_question() -> void:
 	var stage := await open()
 	stage.fixture.chat().delay = 0.0
 	await _ask_from_pop_up(stage)
 	check(stage.press("Ask the coach about this ride"), "the button")
 	await stage.frames(6)
-	# He wipes the prefill, closes the drawer and asks something else later.
-	var field := _field(stage)
-	field.text = ""
-	field.text_changed.emit("")
+	# He closes the drawer without asking and asks something else later.
 	await _drawer(stage, false)
 	await _drawer(stage)
 	await _enter_in_field(stage, "what should i eat")

@@ -103,6 +103,14 @@ func _contrast(a: Color, b: Color) -> float:
 func test_markdown() -> void:
 	equal(Markdown.to_bbcode("A **b** c"), "A [b]b[/b] c", "bold")
 	equal(Markdown.to_bbcode("- one\n- two\n\nend"), "[ul]one\ntwo[/ul]\n\nend", "list")
-	equal(Markdown.to_bbcode("1. one"), "[ol type=1]one[/ol]", "numbered")
+	equal(Markdown.to_bbcode("1. one"), "[ul bullet=1.]one[/ul]", "numbered")
+	equal(Markdown.to_bbcode("3. c\n4. d\n\n5. e"), "[ul bullet=3.]c[/ul]\n[ul bullet=4.]d[/ul]\n\n[ul bullet=5.]e[/ul]",
+		"numbers are those written")
+	equal(Markdown.to_bbcode("- a\n  - b\n  - c\n- d"), "[ul]a\n[ul]b\nc[/ul]\nd[/ul]", "one level inside")
+	equal(Markdown.to_bbcode("1. a\n   - b\n2. c"), "[ul bullet=1.]a\n[ul]b[/ul][/ul]\n[ul bullet=2.]c[/ul]",
+		"bullets under a number")
+	equal(Markdown.to_bbcode("- a\n\t1. b\n    - deeper"), "[ul]a\n[ul bullet=1.]b[/ul]\n[ul]deeper[/ul][/ul]",
+		"tabs, and no third level")
+	equal(Markdown.to_bbcode("  - alone"), "[ul]alone[/ul]", "indented with nothing over it")
 	equal(Markdown.to_bbcode("half **b"), "half **b", "unfinished mark")
 	equal(Markdown.to_bbcode("[x]"), "[lb]x]", "brackets")

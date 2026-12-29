@@ -20,7 +20,7 @@ use crate::ftp_test::FtpProtocol;
 use crate::offer::{Action, Offer};
 use crate::reply::Reply;
 use crate::view::format::day;
-use crate::{ftp_test, measure, proposals, review};
+use crate::{ftp_test, look, measure, proposals, review};
 
 /// Said of a ride that is shorter than [`coach_record::SHORTEST_RIDE`].
 const NOTHING_KEPT: &str = "Nothing was ridden, so nothing was saved.";
@@ -74,6 +74,9 @@ pub(super) fn bring_home(
             match take_in(core, dir, Some(context)) {
                 Ok(ride) => {
                     end.ride = Some(ride);
+                    if let Err(error) = look::ride_saved(core, ride) {
+                        core.notice(error.to_string());
+                    }
                     core.looks().review = Some(review::Open {
                         id: ride,
                         is_new: true,
@@ -169,6 +172,9 @@ pub(crate) fn keep(core: &Arc<Core>, dir: &RideDir) -> Result<Id<Ride>> {
         Err(error) => return Err(AppError::Ride(error.to_string())),
     }
     let id = take_in(core, dir, RideContext::of(dir).as_ref())?;
+    if let Err(error) = look::ride_saved(core, id) {
+        core.notice(error.to_string());
+    }
     make_file(core, id, dir);
     Ok(id)
 }

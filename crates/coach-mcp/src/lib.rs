@@ -30,7 +30,7 @@ pub use brief::brief;
 pub use http::{Endpoint, Handle, serve};
 pub use redact::without_addresses;
 pub use server::serve_stream;
-pub use tools::{Standing, ToolInfo, ToolState, tool_label, tools};
+pub use tools::{Standing, ToolInfo, ToolState, tool_label, tool_seen, tools};
 
 /// The name the server goes by: Claude Code calls its tools
 /// `mcp__coach__<tool>`.

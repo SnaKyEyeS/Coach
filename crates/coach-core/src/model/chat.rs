@@ -3,7 +3,7 @@
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use super::{EntityLink, Id, LINE, NOTE, Proposal};
+use super::{EntityLink, Id, LINE, NOTE, Proposal, Ride};
 use crate::problem::{Report, Validate};
 
 /// A dated note in the coaching log. Who wrote it is the record's
@@ -47,6 +47,17 @@ pub struct Conversation {
     /// What the chat backend needs to take it up again, if it can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend_session: Option<String>,
+    /// The ride it was begun for, by the app: the coach's look at it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ride: Option<Id<Ride>>,
+    /// The account of the rider that the coach was last given in it, so that it is given
+    /// again only when it says something else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<String>,
+    /// Of one the app began for a look: the rider has written in it, or opened it to ask
+    /// about the ride. It is his from then on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub taken_up: bool,
 }
 
 impl Validate for Conversation {
@@ -54,6 +65,9 @@ impl Validate for Conversation {
         report.title("title", &self.title, LINE);
         if let Some(session) = &self.backend_session {
             report.title("backend_session", session, LINE);
+        }
+        if let Some(told) = &self.told {
+            report.text("told", told, NOTE);
         }
     }
 }
@@ -83,6 +97,9 @@ pub struct Message {
     /// The proposals made with it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proposals: Vec<Id<Proposal>>,
+    /// Of an answer of the coach: what he looked at for it, in one short sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looked: Option<String>,
 }
 
 impl Validate for Message {
@@ -95,6 +112,9 @@ impl Validate for Message {
             "text",
             "must not be empty",
         );
+        if let Some(looked) = &self.looked {
+            report.title("looked", looked, LINE);
+        }
     }
 }
 

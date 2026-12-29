@@ -387,7 +387,7 @@ async fn one(
             // How far the coach may act is the rider's alone to set.
             if key.starts_with("coach.") {
                 return Err(ToolError::new(format!(
-                    "{key}: only the rider changes how the coach may act; tell him that it is in \
+                    "{key}: only the rider changes how the coach may act; tell the rider that it is in \
                      the settings"
                 )));
             }

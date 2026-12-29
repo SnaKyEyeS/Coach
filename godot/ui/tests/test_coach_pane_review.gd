@@ -8,9 +8,9 @@ func _ways_in(stage: Stage) -> Array:
 	var week := {"open": {"open_plan": {"id": base}}}
 	return [
 		["plans", {}, "AskForPlan", ""],
-		["plan", week, "Ask", "About my plan “Base, 8 weeks”: "],
-		["plan_grid", {"open": base}, "Ask", "About my plan “Base, 8 weeks”: "],
-		["settings", {}, "Open the coach", ""],
+		["plan", week, "Ask", ""],
+		["plan_grid", {"open": base}, "Ask", ""],
+		["coach_settings", {}, "Open the coach", ""],
 	]
 
 
@@ -136,6 +136,7 @@ func test_what_is_dropped_where_the_drawer_was_goes_to_the_day_seen_there() -> v
 
 func test_closed_while_it_works_the_answer_and_one_dot_wait() -> void:
 	var stage := await open()
+	await _none_waits(stage)
 	await _working(stage)
 	await _drawer(stage, false)
 	await _go(stage, "workouts")

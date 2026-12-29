@@ -90,7 +90,7 @@ func test_what_the_coach_proposes_for_the_plan_is_answered_there() -> void:
 	equal(about.size(), 1, "one of the sample is about this plan")
 	equal(stage.shell.screen.find_children("*", "PanelContainer", true, false).filter(
 		func(node: Node) -> bool: return node is ProposalPanel).size(), about.size(), "only those about the plan")
-	check(stage.press("Apply") or stage.press("Accept"), "answered here")
+	check(stage.press("Apply"), "answered here")
 	await stage.frames(3)
 	check("accept" in _sent(stage), "sent")
 
@@ -129,7 +129,10 @@ func test_asking_for_a_change_opens_the_coach() -> void:
 	await stage.frames(6)
 	equal(stage.shell.screen_name, "plan", "still on the plan")
 	check(stage.shell.coach_open, "the panel")
-	check(stage.shell.chat.draft.contains("Ronde van Vlaanderen"), "what it is about")
+	equal(stage.shell.chat.draft, "", "nothing written for him")
+	var looking: Array = stage.fixture.chat().commands.filter(
+		func(c: Variant) -> bool: return c is Dictionary and c.has("looking"))
+	equal(looking[-1].looking, {"at": {"page": "plan"}}, "the page is told")
 
 
 func test_the_notes_can_be_read_in_full() -> void:
