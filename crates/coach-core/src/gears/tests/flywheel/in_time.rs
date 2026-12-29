@@ -10,6 +10,7 @@ use super::*;
 
 mod figures;
 mod held;
+mod second;
 
 /// In seconds.
 const STEP: f64 = 0.01;
@@ -118,6 +119,8 @@ impl Before {
 enum Code {
     Now,
     Before,
+    /// Nothing is ever known of the wheel by this ride.
+    Nothing,
 }
 
 // ---- A ride ----------------------------------------------------------------------------
@@ -174,6 +177,24 @@ enum Pedals {
     OneLeg(f64),
     /// The same by whole turns.
     OneLegTurns(f64),
+    /// The mean of the last turn at any moment, and in the first one of what there is of it: never 0 while he pushes.
+    LastTurn,
+    /// The last whole turn, from one place of the crank to the same again: he begins anywhere in it.
+    FromAnywhere,
+    /// The same, and the rest before he began counts as a part of the turn.
+    WithTheRest,
+}
+
+/// Who tells the cadence.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Cadence {
+    /// The pedals, with their power.
+    Pedals,
+    Nobody,
+    /// Another sensor, so many seconds after the pedals' readings, of so many seconds before that.
+    Another(f64, f64),
+    /// The pedals, but of the last whole turn, while the power is what [`Pedals`] says.
+    ByTurns,
 }
 
 #[derive(Debug, Clone)]
@@ -185,6 +206,8 @@ struct Trip {
     lag: f64,
     speed: Tells,
     pedals: Tells,
+    /// The pedals tell when a turn has ended and not by the clock, and every two seconds if none does.
+    by_the_turn: bool,
     /// Orders come once a second, so many seconds after it began; and are answered after so many.
     orders: f64,
     answers: f64,
@@ -197,10 +220,17 @@ struct Trip {
     shows: f64,
     standing: Standing,
     meter: Pedals,
+    cadence: Cadence,
+    /// From so many seconds on until then the pedals are gone, and the trainer tells what its brake takes.
+    stands_in: Option<(f64, f64)>,
+    /// By such a share his push rises and falls in every stroke.
+    strokes: f64,
     /// Between two moments the trainer's motor pushes the wheel with so many newtons.
     motor: Option<(f64, f64, f64)>,
     /// From so many seconds on until then the told speed is so much more, in m/s.
     jumps: Vec<(f64, f64, f64)>,
+    /// Between two moments the trainer goes on telling the speed that it had at the first.
+    freezes: Vec<(f64, f64)>,
     does: Vec<(f64, Do)>,
     seconds: f64,
     seed: u64,
@@ -217,6 +247,7 @@ impl Trip {
             lag: 0.7,
             speed: EACH_SECOND,
             pedals: EACH_SECOND,
+            by_the_turn: false,
             orders: 0.1,
             answers: 0.05,
             late: 0.0,
@@ -226,8 +257,12 @@ impl Trip {
             shows: 1.0,
             standing: Standing::Zero,
             meter: Pedals::Mean,
+            cadence: Cadence::Pedals,
+            stands_in: None,
+            strokes: 0.0,
             motor: None,
             jumps: vec![],
+            freezes: vec![],
             does: vec![],
             seconds: 0.0,
             seed: 1,
@@ -258,6 +293,11 @@ struct Came {
     /// a speed from that of the wheel to 25 m/s; and how many times as heavy the wheel is thought to be.
     more: f64,
     heavier: f64,
+    /// The same by how much more than with nothing known, and than with the wheel's true weight known.
+    over_nothing: f64,
+    over_truth: f64,
+    /// Ten times a second: the watts that the brake takes of him.
+    takes: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -302,10 +342,15 @@ fn ridden(
     let (mut turn_sum, mut turn_began, mut turn_told) = (0.0, 0.0, None::<(f64, f64, f64)>);
     let mut speeds: Vec<f64> = Vec::new();
     let mut powers: Vec<(f64, f64)> = Vec::new();
+    // What he has given and turned by each moment since he began to push, for a mean of the last turn.
+    let mut since_he_pushes: Vec<(f64, f64)> = Vec::new();
+    let mut cadences: Vec<f64> = Vec::new();
+    let mut other_cadence: Option<(f64, f64)> = None;
     let mut held: Vec<SimulationParameters> = Vec::new();
     let mut felt: Vec<f64> = Vec::new();
     let (mut gone, mut free) = (0.0, 0.0);
     let mut last_told = 0.0;
+    let mut last_pedals = 0.0;
     let mut cadence_told = None;
     let mut next = |tells: &Tells, number: u64| {
         let late = chance.between(0.0, tells.jitter.max(1e-9));
@@ -349,8 +394,13 @@ fn ridden(
         let drives;
         if pushes && legs <= 0.0 {
             // The next turn of the pedals that measure whole ones begins with him.
-            turns = turns.ceil();
-            (turn_sum, turn_began) = (0.0, time);
+            if !matches!(trip.meter, Pedals::FromAnywhere | Pedals::WithTheRest) {
+                turns = turns.ceil();
+            }
+            if trip.meter != Pedals::WithTheRest {
+                (turn_sum, turn_began) = (0.0, time);
+            }
+            since_he_pushes.clear();
         }
         if pushes {
             if legs < wheel - 0.01 {
@@ -373,7 +423,8 @@ fn ridden(
         }
         let push = if drives {
             let strongest = 120.0 * core::f64::consts::TAU / trip.development;
-            (gives / wheel.max(0.4)).min(strongest)
+            let stroke = (turns * 2.0 * core::f64::consts::TAU).cos();
+            (gives / wheel.max(0.4)).min(strongest) * (1.0 - trip.strokes * stroke)
         } else {
             0.0
         };
@@ -398,17 +449,26 @@ fn ridden(
         turns += legs / trip.development * STEP;
         (sum, sums) = (sum + counted, sums + 1);
         turn_sum += counted * STEP;
-        if turns.floor() > whole_turns {
+        let has_turned = turns.floor() > whole_turns;
+        if has_turned {
             let long = (time - turn_began).max(STEP);
             turn_told = Some((turn_sum / long, 60.0 / long, time));
             (turn_sum, turn_began) = (0.0, time);
         }
+        let (gave, _) = since_he_pushes.last().copied().unwrap_or_default();
+        if pushes {
+            since_he_pushes.push((gave + counted * STEP, turns));
+        }
+        cadences.push(legs / trip.development * 60.0);
         smoothed += (wheel - smoothed) * (STEP / trip.smooth.max(STEP)).min(1.0);
         speeds.push(smoothed);
         // ---- What he meets.
         let watts = |road: &SimulationParameters| trip.gain * force(road, wheel, 80.0) * wheel;
         let takes = if drives { brake * wheel } else { 0.0 };
         held.push(has);
+        if tick % 10 == 0 {
+            came.takes.push(takes);
+        }
         felt.push(brake * wheel);
         let times = gears.status().gear.ratio() * 2.136 / trip.development;
         let bicycle = of.mass * 9.81 * (f64::from(slope) / 100.0 + of.rolling_resistance)
@@ -455,7 +515,10 @@ fn ridden(
             let is_dropped = speed_next.1;
             speed_no += 1;
             speed_next = next(&trip.speed, speed_no);
-            let speed = speeds[tick.saturating_sub((trip.late * 100.0) as usize)];
+            let mut frozen = trip.freezes.iter();
+            let frozen = frozen.find(|(from, to)| (*from..*to).contains(&time));
+            let of = frozen.map_or(tick, |(from, _)| (from * 100.0) as usize);
+            let speed = speeds[of.min(tick).saturating_sub((trip.late * 100.0) as usize)];
             let off = trip
                 .jumps
                 .iter()
@@ -477,7 +540,12 @@ fn ridden(
                 }
             }
         }
+        if trip.by_the_turn {
+            let is_due = has_turned || time - last_pedals >= 2.0;
+            pedal_next.0 = if is_due { time } else { f64::INFINITY };
+        }
         if time >= pedal_next.0 {
+            last_pedals = time;
             let is_dropped = pedal_next.1;
             pedal_no += 1;
             pedal_next = next(&trip.pedals, pedal_no);
@@ -487,16 +555,52 @@ fn ridden(
             } else {
                 (sum / f64::from(sums.max(1)), legs / trip.development * 60.0)
             };
+            let of_last_turn = || {
+                let of_now = turn_told.filter(|(.., at)| time - at < 2.0);
+                of_now.map_or((0.0, 0.0), |(watts, rpm, _)| (watts, rpm))
+            };
+            let (watts, rpm) = match trip.meter {
+                Pedals::FromAnywhere | Pedals::WithTheRest => of_last_turn(),
+                Pedals::LastTurn if pushes => {
+                    let all = since_he_pushes.as_slice();
+                    let (gave, turned) = all.last().copied().unwrap_or_default();
+                    let first = all.partition_point(|(_, turns)| *turns < turned - 1.0);
+                    let long = (all.len() - first).max(1) as f64 * STEP;
+                    let before = first.checked_sub(1).map_or(0.0, |before| all[before].0);
+                    ((gave - before) / long, rpm)
+                }
+                Pedals::LastTurn => (0.0, 0.0),
+                _ => (watts, rpm),
+            };
+            let rpm = if trip.cadence == Cadence::ByTurns {
+                of_last_turn().1
+            } else {
+                rpm
+            };
+            let is_gone = trip
+                .stands_in
+                .is_some_and(|(from, to)| (from..to).contains(&time));
+            let watts = if is_gone { brake * wheel } else { watts };
             (sum, sums) = (0.0, 0);
             powers.push((watts, rpm));
             let late = (trip.power_late / trip.pedals.every).round() as usize;
             let (watts, rpm) = powers[powers.len().saturating_sub(1 + late)];
+            if let Cadence::Another(after, late) = trip.cadence {
+                let of = tick.saturating_sub((late * 100.0) as usize);
+                other_cadence = Some((time + after, cadences[of]));
+            }
             if !is_dropped {
-                cadence_told = Some(rpm);
-                gears.cadence(Rpm(rpm.round() as f32), now);
+                if matches!(trip.cadence, Cadence::Pedals | Cadence::ByTurns) {
+                    cadence_told = Some(rpm);
+                    gears.cadence(Rpm(rpm.round() as f32), now);
+                }
                 gears.effort(Watts::rounded(trip.shows * watts), now);
                 gears.power(Watts::rounded(trip.shows * watts), now);
             }
+        }
+        if let Some((_, rpm)) = other_cadence.take_if(|(at, _)| *at <= time) {
+            cadence_told = Some(rpm);
+            gears.cadence(Rpm(rpm.round() as f32), now);
         }
         if let Some((_, order)) = under_way.take_if(|(at, _)| *at <= time) {
             gears.road_taken();
@@ -510,7 +614,7 @@ fn ridden(
         before.push(power, now);
         if code != Code::Now {
             let mut known = Flywheel::new(&figures);
-            if let Some(most) = before.most {
+            if let Some(most) = before.most.filter(|_| code == Code::Before) {
                 known = Flywheel::shown(&figures, most);
             }
             gears.flywheel = known;
@@ -528,7 +632,8 @@ fn ridden(
         }
         let on = Riding {
             load,
-            is_light: begun || cadence_told.is_none_or(|rpm| rpm <= 0.0),
+            is_light: begun
+                || (trip.cadence != Cadence::Nobody && cadence_told.is_none_or(|rpm| rpm <= 0.0)),
             is_pending: under_way.is_some(),
         };
         let other = (compares && code == Code::Now).then(|| {
@@ -541,11 +646,28 @@ fn ridden(
             let legs = other.legs.cadence(now).map(|rpm| other.wheel_speed(rpm));
             (order, other.wheel_that_runs(now).max(legs.unwrap_or(0.0)))
         });
+        let others = compares.then(|| {
+            [None, Some(trip.flywheel)].map(|known| {
+                let mut other = gears.clone();
+                other.flywheel = known.map_or_else(
+                    || Flywheel::new(&figures),
+                    |most| Flywheel::shown(&figures, most),
+                );
+                other.road(on, now)
+            })
+        });
         let order = gears.road(on, now);
         if let Some((other, runs)) = other {
             for part in 0..=12 {
                 let speed = runs + (25.0 - runs).max(0.0) * f64::from(part) / 12.0;
                 let steps = a_step(80.0) + 0.0051 * speed.powi(2);
+                if let Some([nothing, truth]) = others {
+                    let more = |than: &SimulationParameters| {
+                        (force(&order, speed, 80.0) - force(than, speed, 80.0) - steps) * speed
+                    };
+                    came.over_nothing = came.over_nothing.max(more(&nothing));
+                    came.over_truth = came.over_truth.max(more(&truth));
+                }
                 let more = force(&order, speed, 80.0) - force(&other, speed, 80.0) - steps;
                 came.more = came.more.max(more * speed);
             }
@@ -574,6 +696,7 @@ fn ridden(
     came.shown = match code {
         Code::Now => gears.flywheel.at_most(),
         Code::Before => before.most,
+        Code::Nothing => None,
     };
     came
 }

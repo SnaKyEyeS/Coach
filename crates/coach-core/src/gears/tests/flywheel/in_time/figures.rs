@@ -3,7 +3,7 @@
 use super::*;
 use crate::flywheel::remembered;
 
-fn read(name: &str, or: f64) -> f64 {
+pub(super) fn read(name: &str, or: f64) -> f64 {
     let read = std::env::var(name).ok();
     read.and_then(|read| read.parse().ok()).unwrap_or(or)
 }
@@ -89,6 +89,9 @@ pub(super) fn odd(mut trip: Trip, which: usize, chance: &mut Chance) -> Trip {
             trip.motor = Some((at, at + 20.0, chance.between(5.0, 40.0)));
         }
         _ => {}
+    }
+    if which >= ODD.len() {
+        return super::second::odd(trip, which - ODD.len(), chance);
     }
     trip
 }
@@ -210,7 +213,7 @@ fn what_differs_by_what_is_wrong() {
         read("FIRST", 0.0) as u64,
     );
     let only = read("ODD", -1.0);
-    for (which, name) in ODD.iter().enumerate() {
+    for (which, name) in ODD.iter().chain(&super::second::MORE).enumerate() {
         if only >= 0.0 && only as usize != which {
             continue;
         }
@@ -304,6 +307,9 @@ fn what_differs_by_what_is_wrong() {
                     4 => b.heavier,
                     5 => b.more,
                     6 => a.shown.unwrap_or(99.0) - b.shown.unwrap_or(99.0),
+                    8 => {
+                        a.shown.map_or(99.0, |kg| kg).min(62.0) - b.shown.unwrap_or(99.0).min(62.0)
+                    }
                     7 => b.shown.unwrap_or(99.0) - a.shown.unwrap_or(99.0),
                     _ => b.order - a.order,
                 }
@@ -366,7 +372,7 @@ fn how_close_what_is_shown_is() {
     let only = std::env::var("ONLY").unwrap_or_default();
     let wheels = std::env::var("KGS").unwrap_or("4,20,62".to_owned());
     for kg in wheels.split(',').filter_map(|kg| kg.parse::<f64>().ok()) {
-        for (which, name) in ODD.iter().enumerate() {
+        for (which, name) in ODD.iter().chain(&super::second::MORE).enumerate() {
             if !name.contains(&only) {
                 continue;
             }
