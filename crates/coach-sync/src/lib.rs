@@ -9,6 +9,7 @@ pub mod platform;
 pub mod queue;
 pub mod ride;
 pub mod route;
+pub mod secret;
 pub mod strava;
 pub mod tiles;
 mod xml;

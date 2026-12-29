@@ -156,7 +156,8 @@ async fn a_ride_in_a_world_is_made_ready_and_nothing_is_said_of_it_before() {
     assert_eq!(made["title"], "The Round Hill · Two short ones");
     let text = made["description"].as_str().unwrap();
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines[0], "Indoor ride at Muziekberg, Flemish Ardennes");
+    // The world is laid at a real place, which is not named.
+    assert_eq!(lines[0], "Indoor ride");
     assert!(
         lines[1].starts_with("2:3") && lines[1].contains(" km · "),
         "{text}"
@@ -227,7 +228,7 @@ async fn a_ride_in_a_world_is_made_ready_and_nothing_is_said_of_it_before() {
         (&made["map"], &made["altitudes_m"]),
         (&Value::Null, &Value::Null)
     );
-    assert_eq!(made["notes"].as_array().unwrap().len(), 2);
+    assert_eq!(made["notes"], json!([]));
 
     // Nothing waits to be sent, and nobody has said that it is there.
     let entity = EntityLink::Ride(id);
@@ -294,15 +295,8 @@ async fn it_is_asked_after_the_ride_and_not_again() {
     assert_eq!(review(&bench)["id"], json!(next));
     assert_eq!(review(&bench)["publication_question"], Value::Null);
     assert_eq!(review(&bench)["publication_state"], "declined");
-    // Nor if he does not want to be asked. There is no "always": he does the last step.
+    // Nor if he does not want to be asked.
     let setting = |value: &str| SettingValue::Text(value.to_owned());
-    assert!(
-        bench
-            .app
-            .set_setting("strava.publish", setting("always"))
-            .await
-            .is_err()
-    );
     bench
         .app
         .set_setting("strava.publish", setting("never"))

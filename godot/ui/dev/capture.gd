@@ -832,15 +832,17 @@ func _planned(stage: Stage) -> void:
 			break
 
 
-## A ride the core asks about, with a sprint besides the plan.
+## A ride not yet sent, with a sprint besides the plan.
 func _popover_upload(stage: Stage) -> void:
 	await _popover(stage)
 	await stage.frames()
 	var review: Dictionary = stage.fixture.object_of("review").duplicate(true)
-	review.open.merge({"asks_to_upload": true, "upload": "not_sent", "upload_text": null,
+	var cases: Dictionary = Stage.Fixture.read("mockup.json").row_cases
+	review.open.merge({"services": [cases.intervals_icu.asks, cases.strava["not sent"]],
 		"unplanned_efforts": [{"name": "Sprint", "start_s": 3300.0, "ridden": {"s": 22.0, "text": "0:22"},
 			"target_w": 105.0, "average_power_w": 512.0, "max_power_w": 724.0,
-			"max_heart_rate": 171.0, "average_cadence": 104.0}]}, true)
+			"max_heart_rate": 171.0, "average_cadence": 104.0, "head_text": "Sprint · 0:22",
+			"average_power_text": "512 W", "max_power_text": "max 724 W", "facts_text": "171 bpm · 104 rpm"}]}, true)
 	stage.fixture.set_area("review", review)
 
 
@@ -848,7 +850,11 @@ func _popover_upload(stage: Stage) -> void:
 func _strava_post(stage: Stage) -> void:
 	await _popover(stage)
 	await stage.frames()
-	stage.press("Prepare for Strava")
+	var review: Dictionary = stage.fixture.object_of("review").duplicate(true)
+	review.open.services = [Stage.Fixture.read("mockup.json").row_cases.strava["no link"]]
+	stage.fixture.set_area("review", review)
+	await stage.frames()
+	stage.press("Prepare…")
 
 
 func _recover(stage: Stage, sure: bool) -> void:

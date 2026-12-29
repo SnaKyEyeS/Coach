@@ -19,11 +19,13 @@ use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header};
 use coach_record::recover::finalise;
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
-    ActivityContent, ActivitySource, AnnotationTarget, Annotations, PlatformError, RemoteActivity,
-    RemoteSession, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload, SyncTarget,
+    ActivityContent, ActivitySource, AnnotationTarget, Annotations, PlatformError, Pushed,
+    RemoteActivity, RemoteSession, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload,
+    SyncTarget,
 };
 use coach_sync::queue::{AnnotationStatus, Difference, Halt, RunReport, SyncQueue, SyncStatus};
-use coach_sync::strava::Strava;
+use coach_sync::secret::Secret;
+use coach_sync::strava::{Application, Setup, Strava, TokenKeeper, Tokens};
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
 use jiff::tz::TimeZone;
@@ -133,7 +135,7 @@ impl SyncTarget for Fake {
         Ok(format!("<p>{}</p>", session.notes))
     }
 
-    fn push_ride(&self, ride: &RideUpload<'_>) -> Result<SentRide, PlatformError> {
+    fn push_ride(&self, ride: &RideUpload<'_>) -> Result<Pushed, PlatformError> {
         self.serve(format!("ride {}", ride.name), || {
             let mut rides = self.rides.lock().unwrap();
             let was_known = rides.iter().any(|known| known.file == ride.file);
@@ -149,10 +151,10 @@ impl SyncTarget for Fake {
                     session: ride.session.map(str::to_owned),
                 });
             }
-            Ok(SentRide {
+            Ok(Pushed::Arrived(SentRide {
                 id: Some("r1".to_owned()),
                 was_known,
-            })
+            }))
         })
     }
 
@@ -914,24 +916,6 @@ fn a_ride_without_a_file_is_refused() {
 }
 
 #[test]
-fn strava_says_what_to_do_instead() {
-    let bench = Bench::new();
-    let ride = bench.ride();
-    let strava = SyncQueue::new(bench.store.clone(), Arc::new(Strava));
-    strava.send_ride(ride.id).unwrap();
-    strava.run().unwrap();
-    assert!(matches!(
-        strava.status(EntityLink::Ride(ride.id)).unwrap(),
-        SyncStatus::Refused { reason } if reason.contains("strava.com")
-    ));
-    // Each platform has states of its own.
-    assert_eq!(
-        bench.queue.status(EntityLink::Ride(ride.id)).unwrap(),
-        SyncStatus::NotSent
-    );
-}
-
-#[test]
 fn the_same_on_both_sides_is_no_difference() {
     let bench = Bench::new();
     bench.synced();
@@ -1365,6 +1349,7 @@ impl Bench {
             last_sync: None,
             told: None,
             pending: None,
+            upload: None,
             last_error: None,
         };
         self.store.write(|w| w.set_sync_state(state)).unwrap();
@@ -1924,12 +1909,41 @@ fn a_refusal_is_of_how_it_felt_and_not_of_the_ride() {
     ));
 }
 
+struct NoKeeper;
+
+impl TokenKeeper for NoKeeper {
+    fn keep(&self, _: &Tokens) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn refused(&self) {}
+}
+
+/// A link that is asked nothing.
+fn linked_strava() -> Strava {
+    let application = Application::new("1", &Secret::new("s")).unwrap();
+    let tokens = Tokens {
+        access: Secret::new("a"),
+        expires_at: 0,
+        refresh: Secret::new("r"),
+    };
+    Strava::new(
+        Setup::default(),
+        application,
+        tokens,
+        false,
+        Arc::new(NoKeeper),
+        Arc::new(|| 0),
+    )
+}
+
 #[test]
 fn strava_is_told_nothing_of_how_it_felt() {
     let bench = Bench::new();
     let ride = bench.ride();
-    let queue = SyncQueue::new(bench.store.clone(), Arc::new(Strava));
-    assert!(Strava.annotation_target().is_none());
+    let strava = Arc::new(linked_strava());
+    assert!(strava.annotation_target().is_none());
+    let queue = SyncQueue::new(bench.store.clone(), strava);
     // Also of a ride that is there.
     queue.came_from_there(ride.id, "1").unwrap();
     assert!(!bench.rate(&ride, felt(2, 6)));

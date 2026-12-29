@@ -77,6 +77,7 @@ pub(super) fn bring_home(
                     if let Err(error) = look::ride_saved(core, ride) {
                         core.notice(error.to_string());
                     }
+                    save_by_rule(core, ride);
                     core.looks().review = Some(review::Open {
                         id: ride,
                         is_new: true,
@@ -175,6 +176,7 @@ pub(crate) fn keep(core: &Arc<Core>, dir: &RideDir) -> Result<Id<Ride>> {
     if let Err(error) = look::ride_saved(core, id) {
         core.notice(error.to_string());
     }
+    save_by_rule(core, id);
     make_file(core, id, dir);
     Ok(id)
 }
@@ -220,6 +222,15 @@ fn note_context(core: &Core, id: Id<Ride>, context: &RideContext) -> Result<()> 
         Ok(())
     })?;
     Ok(())
+}
+
+/// A ride has just been saved: whether it goes to Strava by the rule is decided now, and
+/// never when its file is made later. Strava is sent a file of its own, made from the
+/// recording.
+fn save_by_rule(core: &Core, id: Id<Ride>) {
+    if let Err(error) = crate::strava::ride_saved(core, id) {
+        core.notice(error.to_string());
+    }
 }
 
 /// The FIT file of a ride is there: what waits for it can begin.

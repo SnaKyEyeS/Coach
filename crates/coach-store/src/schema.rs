@@ -115,6 +115,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("schema/0011_looks.sql"),
         step: None,
     },
+    Migration {
+        name: "rides sent to Strava",
+        sql: include_str!("schema/0012_strava_uploads.sql"),
+        step: None,
+    },
 ];
 
 /// How many migrations the database has had.

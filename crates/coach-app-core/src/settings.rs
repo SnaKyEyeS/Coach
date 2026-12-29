@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use coach_core::model::Source;
 use coach_core::model::settings::{
-    ChoiceOption, MIRROR_CALENDAR, Setting, SettingKind, SettingSpec, SettingType, SettingValue,
+    ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue,
     ZOOM,
 };
 use coach_store::Reader;
@@ -19,6 +19,18 @@ use crate::sync;
 
 /// How much one press of Ctrl + changes the zoom, in percent points.
 const ZOOM_STEP: i64 = 10;
+
+/// What can be chosen of rides and Strava without a link.
+const WITHOUT_LINK: [ChoiceOption; 2] = [
+    ChoiceOption {
+        value: "ask",
+        label: "Ask after each ride",
+    },
+    ChoiceOption {
+        value: "never",
+        label: "Never",
+    },
+];
 
 /// Every setting with its value.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -182,14 +194,14 @@ fn value_text(kind: SettingKind, value: &SettingValue) -> String {
 }
 
 /// The values of a choice, each to be pressed.
-pub(crate) fn options(spec: &SettingSpec, chosen: &SettingValue) -> Vec<Offer> {
-    let SettingKind::Choice { options, .. } = spec.kind else {
+fn options(key: &str, kind: SettingKind, chosen: &SettingValue) -> Vec<Offer> {
+    let SettingKind::Choice { options, .. } = kind else {
         return Vec::new();
     };
     let option = |option: &ChoiceOption| {
         let value = SettingValue::Text(option.value.to_owned());
         let is_chosen = value == *chosen;
-        let key = spec.key.to_owned();
+        let key = key.to_owned();
         let set = Command::SetSetting { key, value };
         Offer {
             is_chosen,
@@ -211,13 +223,33 @@ impl SettingsState {
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
     let confirm = sync::confirm_mirror(core, reader)?;
+    let is_linked = core.strava.is_linked();
     let items = reader
         .settings()?
         .into_iter()
         .map(|state| {
             let key = state.spec.key;
             let (value, is_set) = sync::wish(core, key).unwrap_or((state.value, state.is_set));
-            let kind = state.spec.kind;
+            let mut kind = state.spec.kind;
+            let is_publish = key == STRAVA_PUBLISH.spec.key;
+            let value = match &value {
+                // Without a link nothing is sent by itself: "always" asks, as "ask" does.
+                SettingValue::Text(rule) if is_publish && !is_linked && rule == "always" => {
+                    SettingValue::Text("ask".to_owned())
+                }
+                _ => value,
+            };
+            let help = if is_publish && is_linked {
+                ""
+            } else {
+                state.spec.help
+            };
+            if let SettingKind::Choice { options, .. } = &mut kind
+                && is_publish
+                && !is_linked
+            {
+                *options = &WITHOUT_LINK;
+            }
             let (form_kind, min, max, unit) = match kind {
                 SettingKind::Toggle { .. } => (FormKind::Toggle, None, None, ""),
                 SettingKind::Integer { min, max, unit, .. } => {
@@ -233,7 +265,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
             let confirm = confirm.clone().filter(|_| key == MIRROR_CALENDAR.spec.key);
             SettingItem {
                 form_kind,
-                options: options(state.spec, &value),
+                options: options(state.spec.key, kind, &value),
                 min,
                 max,
                 unit: unit.to_owned(),
@@ -244,8 +276,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 group: state.spec.group().to_owned(),
                 section: state.spec.section().to_owned(),
                 label: state.spec.label.to_owned(),
-                help: state.spec.help.to_owned(),
-                form: state.spec.kind.into(),
+                help: help.to_owned(),
+                form: kind.into(),
                 default: state.spec.default_value(),
                 value,
                 is_set,

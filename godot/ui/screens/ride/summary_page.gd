@@ -6,9 +6,10 @@ const SessionPopover := preload("res://ui/components/session_popover.gd")
 const RaceCard := preload("res://ui/screens/ride/race_card.gd")
 
 signal done
-signal upload_answered(id: String, send: bool)
 ## An offer's command, to be sent as it is.
 signal command_wanted(command: Variant)
+## A page to be opened in the browser.
+signal open_wanted(url: String)
 signal coach_wanted
 ## A command of the chat's beside the coach's look at the ride.
 signal coach_command(command: Dictionary)
@@ -16,8 +17,7 @@ signal fit_wanted(id: String)
 signal proposal_answered(id: String, accept: bool)
 
 const RIGHT_WIDTH := 360
-## Under this height (design pixels) the chart is lower and the Strava question
-## stands with the other ways out.
+## Under this height (design pixels) the chart is lower.
 const LOW := 660.0
 ## The chart's height. In a low window it takes what is left while the page fits,
 ## down to the least; where the page scrolls anyway it is given more to be read.
@@ -35,7 +35,6 @@ var _look: Control
 ## The columns with the margin around them.
 var _content: Control
 var _narrow := false
-var _asks_below := false
 
 
 ## `end` is how the ride ended; `proposals` those that wait and came of it.
@@ -49,10 +48,6 @@ func _init(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, n
 	columns.vertical = narrow
 	columns.add_theme_constant_override("separation", 24)
 	_narrow = narrow
-	# A low window has the Strava question with the other ways out, under the
-	# ride. Not beside a race's card, which needs that height: there the right
-	# column has the room.
-	_asks_below = low and (narrow or not ride.get("race") is Dictionary)
 	_main = _left(end, ride, low)
 	columns.add_child(UI.expand(_main))
 	var right := _right(end, ride, proposals, has_fit, low)
@@ -99,6 +94,7 @@ func give() -> void:
 
 func _left(end: Dictionary, ride: Dictionary, low: bool) -> Control:
 	var box := UI.vbox(10 if low else 18, [_head(end, ride)])
+	box.name = "Ridden"
 	_troubles(box, end)
 	if ride.get("race") is Dictionary:
 		box.add_child(RaceCard.card(ride.race, SessionPopover.world_of(ride)))
@@ -120,7 +116,6 @@ func _left(end: Dictionary, ride: Dictionary, low: bool) -> Control:
 	if not ride.get("unplanned_efforts", []).is_empty():
 		box.add_child(parts._unplanned(ride.unplanned_efforts))
 	parts.free()
-	box.add_child(_ways(ride, low))
 	return box
 
 
@@ -159,35 +154,16 @@ func _troubles(box: Control, end: Dictionary) -> void:
 		box.add_child(UI.paragraph(str(problem), ""))
 
 
-## Where one can go from the ride.
-func _ways(ride: Dictionary, low: bool) -> Control:
-	var ways := UI.flow(10)
-	ways.name = "Ways"
-	var page := Format.text(ride, "upload_page")
-	var open := UI.button("Open in intervals.icu", "", func() -> void: OS.shell_open(page))
-	open.disabled = page.is_empty()
-	if page.is_empty():
-		open.tooltip_text = "This ride is not on intervals.icu."
-	open.set_meta("focus_key", "ride page")
-	ways.add_child(open)
-	if not CoachLookCard.asks(ride):
-		var coach := UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit())
-		coach.set_meta("focus_key", "ride coach")
-		ways.add_child(coach)
-	for button: Control in ways.get_children():
-		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if _asks_below and ride.get("publication_question") is Dictionary:
-		# In one line with them, so that the page fits a low window.
-		ways.add_child(_publication(ride.publication_question, true))
-	return ways
-
-
 func _right(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, low: bool) -> Control:
 	var box := UI.vbox(10 if low else 12)
 	var look := CoachLookCard.card(ride, func(command: Dictionary) -> void: coach_command.emit(command))
 	if look:
 		_look = look
 		box.add_child(look)
+	if not CoachLookCard.asks(ride):
+		var coach := UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit())
+		coach.set_meta("focus_key", "ride coach")
+		box.add_child(coach)
 	var rating := RideRating.new(ride)
 	if rating.is_empty():
 		rating.free()
@@ -199,48 +175,30 @@ func _right(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, 
 		var card := ProposalPanel.new(proposal, "profile")
 		card.answered.connect(func(id: String, accept: bool) -> void: proposal_answered.emit(id, accept))
 		box.add_child(card)
-	if not _asks_below and ride.get("publication_question") is Dictionary:
-		box.add_child(UI.panel("Card", _publication(ride.publication_question)))
+	var local: Variant = ride.get("local_row")
 	if has_fit:
 		box.add_child(UI.label("The FIT file has been made.", ""))
 	else:
-		for offer: Dictionary in end.get("offers", []):
-			if offer.action == CoreTypes.Action.MAKE_FILE:
-				var id := str(end.ride)
-				var make := UI.button(str(offer.label), "", func() -> void: fit_wanted.emit(id))
-				make.set_meta("focus_key", "make file")
-				box.add_child(make)
-	box.add_child(UI.paragraph(Format.text(ride, "saved_text"), "SmallMuted"))
-	if UploadLine.says_something(ride):
-		var upload := UploadLine.new(ride)
-		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
-		box.add_child(upload)
-	var button := UI.button("Done", "Primary", func() -> void: done.emit(), Tokens.TARGET if low else Tokens.TARGET_LARGE)
+		# The core offers it on the ride, or on how it ended.
+		var offers: Array = end.get("offers", []).filter(
+			func(offer: Dictionary) -> bool: return offer.action == CoreTypes.Action.MAKE_FILE)
+		if offers.is_empty() and local is Dictionary and local.get("offer") is Dictionary:
+			offers = [local.offer]
+		for offer: Dictionary in offers:
+			var id := Format.text(end, "ride", Format.text(ride, "id"))
+			var make := UI.button(str(offer.label), "", func() -> void: fit_wanted.emit(id))
+			make.set_meta("focus_key", "make file")
+			box.add_child(make)
+	var felt := Format.text(ride, "annotation_text")
+	if felt:
+		box.add_child(UI.paragraph(felt, "SmallMuted", 1.4))
+	var button := UI.button("Done", "Primary", func() -> void: done.emit())
 	button.set_meta("focus_key", "done")
 	button.ready.connect(func() -> void: button.grab_focus(true))
-	var foot := StickyFoot.new(button)
+	var rows := ServiceRows.new(ride.get("services", []), local, button)
+	rows.command_wanted.connect(func(command: Variant) -> void: command_wanted.emit(command))
+	rows.open_wanted.connect(func(url: String) -> void: open_wanted.emit(url))
+	var foot := StickyFoot.new(rows)
 	foot.name = "Foot"
 	box.add_child(foot)
-	return box
-
-
-## What the core asks about Strava, in its words. "No" is marked as chosen
-## already, and can still be said: that ends the question. `in_a_line` puts the
-## words and the buttons side by side.
-func _publication(question: Dictionary, in_a_line := false) -> Control:
-	var buttons := UI.hbox(10)
-	var words := UI.label(str(question.text))
-	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var box := UI.vbox(8, [UI.hbox(10, [words, buttons])] if in_a_line else [words, buttons])
-	box.name = "Publish"
-	for offer: Dictionary in question.offers:
-		var button := UI.button(str(offer.label), "NavCurrent" if offer.is_chosen else "",
-			func() -> void: command_wanted.emit(offer.command))
-		button.disabled = offer.refused_text != null
-		button.set_meta("focus_key", "strava " + str(offer.action))
-		buttons.add_child(button)
-	for offer: Dictionary in question.offers:
-		for said: Variant in [offer.about_text, offer.refused_text]:
-			if said != null:
-				box.add_child(UI.paragraph(str(said), "SmallMuted", 1.4))
 	return box

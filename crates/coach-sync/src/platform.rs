@@ -35,6 +35,10 @@ pub enum PlatformError {
     /// It understood and does not want it. Trying again is no use.
     #[error("{0}")]
     Refused(String),
+    /// It takes nothing from this account for now, and will by itself once what it asks
+    /// of the account's owner is in order. The credentials stand.
+    #[error("nothing is taken from this account for now")]
+    Suspended,
     /// It has a fault of its own.
     #[error("the server has a fault (status {0})")]
     ServerFault(u16),
@@ -60,6 +64,18 @@ pub struct RideUpload<'a> {
     pub file: &'a [u8],
     /// The platform's identifier of the session it fulfilled, if that is there.
     pub session: Option<&'a str>,
+    /// It was ridden in a virtual world.
+    pub is_virtual: bool,
+}
+
+/// How far a ride that was handed over has come.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pushed {
+    /// It is there.
+    Arrived(SentRide),
+    /// The platform has the file and is still working on it: it is asked about under this
+    /// name ([`SyncTarget::ride_underway`]), and never sent again.
+    Underway(String),
 }
 
 /// A ride that has arrived.
@@ -181,7 +197,19 @@ pub trait SyncTarget: Send + Sync {
     ///
     /// # Errors
     /// [`PlatformError`].
-    fn push_ride(&self, ride: &RideUpload<'_>) -> Result<SentRide, PlatformError>;
+    fn push_ride(&self, ride: &RideUpload<'_>) -> Result<Pushed, PlatformError>;
+
+    /// Asks what became of a ride that [`push_ride`](Self::push_ride) said is underway.
+    /// May wait a while for it.
+    ///
+    /// # Errors
+    /// [`PlatformError`]; one that does not pass by itself means that the platform has given
+    /// the file up.
+    fn ride_underway(&self, _upload: &str) -> Result<Pushed, PlatformError> {
+        Err(PlatformError::NotSupported(
+            "nothing is ever underway there",
+        ))
+    }
 
     /// The text a planned session is sent with. Kept as a hash, it tells later whether
     /// what is there is still that.

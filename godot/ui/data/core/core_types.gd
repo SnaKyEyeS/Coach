@@ -233,6 +233,13 @@ static func race_field(core: Node) -> RaceFieldState:
 	return null if from.is_empty() else RaceFieldState.new(from)
 
 
+## The link to Strava, for Settings.
+## Null before the core has said it.
+static func strava(core: Node) -> StravaState:
+	var from: Dictionary = core.object("strava")
+	return null if from.is_empty() else StravaState.new(from)
+
+
 ## The ride that is made ready for Strava.
 ## Null before the core has said it.
 static func strava_post(core: Node) -> StravaPostState:
@@ -384,8 +391,14 @@ class Action:
 	const UPLOAD := "upload"
 	## Keep it here, and do not send it.
 	const KEEP_HERE := "keep_here"
-	## Make it ready for Strava.
+	## Send it to Strava, or make it ready for it.
 	const PUBLISH := "publish"
+	## Link to another service. What is needed is to be asked for: `link_strava`.
+	const LINK := "link"
+	## End that link.
+	const UNLINK := "unlink"
+	## Call off what is waited for.
+	const CALL_OFF := "call_off"
 	## Make the file that is missing.
 	const MAKE_FILE := "make_file"
 	## Take it into the app.
@@ -739,6 +752,18 @@ class KindWord:
 	const COURSE := "course"
 
 
+## How the link stands.
+class LinkState:
+	## There is none.
+	const NOT_LINKED := "not_linked"
+	## The rider is to agree in his browser.
+	const SIGNING_IN := "signing_in"
+	## Rides can be sent.
+	const LINKED := "linked"
+	## There is one that Strava no longer accepts.
+	const REFUSED := "refused"
+
+
 ## Where a look stands, for the rider.
 class LookWord:
 	## It is being made: "Looking at your ride".
@@ -1019,6 +1044,18 @@ class RowKind:
 	const REPEAT := "repeat"
 
 
+## How the ride stands there, for the colour or the mark of the row.
+class RowStatus:
+	## Nothing is under way.
+	const NONE := "none"
+	## It is on its way.
+	const WORKING := "working"
+	## It is there.
+	const GOOD := "good"
+	## It is not going by itself.
+	const TROUBLE := "trouble"
+
+
 ## Where a search for devices stands, in a word.
 class SearchState:
 	## None is going on.
@@ -1027,6 +1064,16 @@ class SearchState:
 	const SEARCHING := "searching"
 	## It could not be done.
 	const FAILED := "failed"
+
+
+## Which service a row is about.
+class ServiceId:
+	## intervals.icu.
+	const INTERVALS_ICU := "intervals_icu"
+	## Strava.
+	const STRAVA := "strava"
+	## This computer.
+	const LOCAL := "local"
 
 
 ## Who decides on the virtual gear.
@@ -8437,11 +8484,18 @@ class RideReview:
 		get:
 			return raw["publication_text"]
 
-	## Whether it can be sent there without him: never yet. He makes it ready with the offer to
-	## publish, and uploads it himself. Old: read `RideReview.offers`.
+	## Whether the app can send it there now that he presses the offer to: Strava is linked. Without
+	## a link he makes it ready with that offer, and uploads it himself. Old: read
+	## `RideReview.offers`.
 	var can_publish: bool:
 		get:
 			return raw["can_publish"]
+
+	## Its page on Strava ("View on Strava"), to open in the browser; none before the app has sent
+	## it. A text, or null.
+	var publication_url: Variant:
+		get:
+			return raw["publication_url"]
 
 	## What to ask him about it now that it has been saved; none once he has answered or gone on, or
 	## if he does not want to be asked. May be null.
@@ -8508,6 +8562,20 @@ class RideReview:
 			for one: Dictionary in raw["offers"]:
 				all.append(Offer.new(one))
 			return all
+
+	## Where it stands with each service it goes to: intervals.icu, then Strava. One that rides
+	## never go to has no row.
+	var services: Array[ServiceRow]:
+		get:
+			var all: Array[ServiceRow] = []
+			for one: Dictionary in raw["services"]:
+				all.append(ServiceRow.new(one))
+			return all
+
+	## The same of this computer, for the summary after a ride.
+	var local_row: ServiceRow:
+		get:
+			return ServiceRow.new(raw["local_row"])
 
 
 ## The ride that is open, or why it cannot be shown.
@@ -9549,6 +9617,47 @@ class ServiceFailure:
 			return raw["text"]
 
 
+## Where a ride stands with one service.
+class ServiceRow:
+	extends Read
+
+	## Which. A word of `ServiceId`.
+	var service: String:
+		get:
+			return raw["service"]
+
+	## Its name on the screen.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## How it stands, in a word. A word of `RowStatus`.
+	var status: String:
+		get:
+			return raw["status"]
+
+	## That in words: "Sent".
+	var state_text: String:
+		get:
+			return raw["state_text"]
+
+	## What can be done about it; none with nothing to do, or with a page to open. May be null.
+	var offer: Offer:
+		get:
+			var value: Variant = raw["offer"]
+			return Offer.new(value) if value is Dictionary else null
+
+	## The words of the link to a page; none if there is none. A text, or null.
+	var link_text: Variant:
+		get:
+			return raw["link_text"]
+
+	## The page to open in the rider's browser. A text, or null.
+	var link_url: Variant:
+		get:
+			return raw["link_url"]
+
+
 ## A setting as the screen shows it.
 class SettingItem:
 	extends Read
@@ -10094,6 +10203,80 @@ class StravaPostState:
 		get:
 			var value: Variant = raw["post"]
 			return StravaPost.new(value) if value is Dictionary else null
+
+
+## The link to Strava, for Settings.
+class StravaState:
+	extends Read
+
+	## How it stands. A word of `LinkState`.
+	var link: String:
+		get:
+			return raw["link"]
+
+	## That in words: "Linked".
+	var link_text: String:
+		get:
+			return raw["link_text"]
+
+	## What is in the way, in a sentence or two; none if nothing is. A text, or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
+
+	## While signing in: the page to open in the rider's browser. A text, or null.
+	var sign_in_url: Variant:
+		get:
+			return raw["sign_in_url"]
+
+	## What the link would do, in a line; none unless not linked. A text, or null.
+	var intro: Variant:
+		get:
+			return raw["intro"]
+
+	## While signing in: the words for opening `sign_in_url` once more. A text, or null.
+	var open_again: Variant:
+		get:
+			return raw["open_again"]
+
+	## The heading of how to set it up; none unless not linked, as for the three below. A text, or
+	## null.
+	var help_title: Variant:
+		get:
+			return raw["help_title"]
+
+	## The steps, in order; empty unless not linked.
+	var help_steps: Array:
+		get:
+			return raw["help_steps"]
+
+	## What else to know. A text, or null.
+	var help_note: Variant:
+		get:
+			return raw["help_note"]
+
+	## The words for opening `application_url`. A text, or null.
+	var application_text: Variant:
+		get:
+			return raw["application_text"]
+
+	## Where the two codes are found, to open in the browser; none once linked. A text, or null.
+	var application_url: Variant:
+		get:
+			return raw["application_url"]
+
+	## Where it is decided who sees a ride, in a line; none unless linked. A text, or null.
+	var visibility_note: Variant:
+		get:
+			return raw["visibility_note"]
+
+	## What can be done. To link, the two codes are asked for: `link_strava`.
+	var offers: Array[Offer]:
+		get:
+			var all: Array[Offer] = []
+			for one: Dictionary in raw["offers"]:
+				all.append(Offer.new(one))
+			return all
 
 
 ## A day of the strip.

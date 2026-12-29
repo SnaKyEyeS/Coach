@@ -1,6 +1,6 @@
 extends RealCase
-## A ride made ready for Strava by a real core: asked once it is saved, and from
-## the calendar afterwards. Nothing is opened or sent anywhere.
+## A ride made ready for Strava by a real core, without a link: from the summary
+## once it is saved, and seen from the calendar afterwards. Nothing is opened or sent anywhere.
 
 
 func _post() -> Dictionary:
@@ -34,13 +34,13 @@ func test_after_a_ride_and_from_the_calendar() -> void:
 	press("End ride")
 	await stage.frames(3)
 	press("save")
-	if not await until(func() -> bool: return says("Publish to Strava?"), "asked once it is saved", 30.0):
+	if not await until(func() -> bool: return stage.find_text("Prepare…") != null, "offered once it is saved", 30.0):
 		return
 	# Still there after the screen has settled.
 	await get_tree().create_timer(2.0).timeout
-	check(says("Publish to Strava?"), "and it stays")
+	check(says("Not linked") and not says("Publish to Strava?"), "a row, and no question")
 	var id := str(_ride().id)
-	press("Prepare for Strava")
+	press("Prepare…")
 	if not await until(func() -> bool: return says("Ready for Strava"), "the post", 20.0):
 		return
 	var post := _post()
@@ -55,8 +55,9 @@ func test_after_a_ride_and_from_the_calendar() -> void:
 	await until(func() -> bool: return str(_ride().get("publication_state")) == "published", "on the ride too", 10.0)
 	stage.key(KEY_ESCAPE)
 	await until(func() -> bool: return _post().is_empty(), "closed at the core", 10.0)
+	# The ride's own file, for the import below.
+	var file := str(post.file_path)
 	await stage.frames(5)
-	check(not says("Publish to Strava?"), "nothing left to ask")
 	await until(func() -> bool: return stage.find_text("Done") != null, "the summary", 20.0)
 	press("Done")
 	if not await until(func() -> bool: return stage.shell.screen_name == "home", "the home page", 20.0):
@@ -70,14 +71,14 @@ func test_after_a_ride_and_from_the_calendar() -> void:
 	if not await until(func() -> bool: return not cards.call().is_empty(), "the ride's card", 10.0):
 		return
 	cards.call()[0].pressed.emit()
-	if not await until(func() -> bool: return stage.find_text("Prepare for Strava") != null, "offered again", 20.0):
+	# By hand and without a link: it is said to be there, and can be made ready again.
+	if not await until(func() -> bool: return stage.find_text("Prepare…") != null, "offered again", 20.0):
 		return
-	check(says("Published to Strava"), "and where it stands")
-	press("Prepare for Strava")
+	check(says("Sent"), "and where it stands")
+	press("Prepare…")
 	await until(func() -> bool: return says("Ready for Strava"), "the post again", 20.0)
 	equal(_chosen(), "It is on Strava", "as he said")
 	# The ride's own file, a workout and something else, imported together.
-	var file := str(_post().file_path)
 	stage.shell.close_popover()
 	var zwo := data.path_join("short.zwo")
 	FileAccess.open(zwo, FileAccess.WRITE).store_string("<workout_file><name>Short one</name><sportType>bike</sportType>"

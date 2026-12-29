@@ -41,6 +41,7 @@
       "send": true
     }
   },
+  "cancel_strava_sign_in": "cancel_strava_sign_in",
   "carry_on": {
     "carry_on": {
       "directory": "2026-12-22T17-00-00Z",
@@ -292,6 +293,12 @@
       "id": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
     }
   },
+  "link_strava": {
+    "link_strava": {
+      "client_id": "41234",
+      "client_secret": "0000000000000000000000000000000000000000"
+    }
+  },
   "make_fit_file": {
     "make_fit_file": {
       "id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
@@ -509,6 +516,11 @@
     }
   },
   "search_devices": "search_devices",
+  "send_to_strava": {
+    "send_to_strava": {
+      "ride_id": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
   "set_bike": {
     "set_bike": {
       "bike": {
@@ -601,6 +613,7 @@
     }
   },
   "shuffle_race": "shuffle_race",
+  "sign_in_strava": "sign_in_strava",
   "skip_session": {
     "skip_session": {
       "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"
@@ -629,6 +642,7 @@
       "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
     }
   },
+  "unlink_strava": "unlink_strava",
   "use_device": {
     "use_device": {
       "address": "00:11:22:33:44:55",

@@ -763,6 +763,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
                 attempts: 2,
                 not_before: Some(now()),
             }),
+            upload: Some("123".to_owned()),
             last_error: Some("Not now.".to_owned()),
         };
         put(writer, &format!("sync {index}"), App, state)?;

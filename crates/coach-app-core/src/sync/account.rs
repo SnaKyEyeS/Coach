@@ -2,10 +2,7 @@
 //! go what the rider wants sent there: he said that of this account and of no other.
 
 use std::collections::BTreeSet;
-use std::fmt;
-use std::fs;
-use std::io::{self, Write as _};
-use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -17,53 +14,17 @@ use coach_store::Area;
 use coach_sync::intervals_icu::{Account, IntervalsIcu};
 use coach_sync::platform::RiderSource as _;
 use coach_sync::queue::SyncQueue;
+use coach_sync::secret::Secret;
 use serde::{Deserialize, Serialize};
 
 use super::{Client, NO_ACCOUNT, ask};
 use crate::app::{App, Core};
 use crate::error::{AppError, Result};
+use crate::private_file;
 use crate::reply::Reply;
 
 /// The file with the account, in the data directory.
 const ACCOUNT_FILE: &str = "intervals-icu.json";
-
-/// A text that must not be shown: a key.
-#[derive(Clone, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
-pub struct Secret(String);
-
-impl<'de> Deserialize<'de> for Secret {
-    /// Says what is wrong without repeating it, as the usual message would: that
-    /// message ends in logs.
-    fn deserialize<D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> std::result::Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Given {
-            Text(String),
-            Other(serde::de::IgnoredAny),
-        }
-        match Given::deserialize(deserializer)? {
-            Given::Text(text) => Ok(Self(text)),
-            Given::Other(_) => Err(serde::de::Error::custom("a secret is a text")),
-        }
-    }
-}
-
-impl Secret {
-    /// Keeps a text from being shown.
-    #[must_use]
-    pub fn new(text: impl Into<String>) -> Self {
-        Self(text.into())
-    }
-}
-
-impl fmt::Debug for Secret {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Secret")
-    }
-}
 
 /// The account as it is kept.
 #[derive(Serialize, Deserialize)]
@@ -219,44 +180,15 @@ fn failed(source: io::Error) -> AppError {
 
 /// Keeps the account where only this user can read it, from the first byte on.
 fn keep(core: &Core, kept: &Kept) -> Result<()> {
-    let path = account_path(core);
-    let next = path.with_extension("tmp");
-    let write = || -> io::Result<()> {
-        // One left by a crash may have other permissions.
-        match fs::remove_file(&next) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&next)?;
-        file.write_all(&serde_json::to_vec(kept)?)?;
-        file.sync_all()?;
-        fs::rename(&next, &path)
-    };
-    write().map_err(failed)
+    private_file::write(&account_path(core), kept).map_err(failed)
 }
 
 fn kept(core: &Core) -> Result<Option<Kept>> {
-    let path = account_path(core);
-    let bytes = match fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(failed(error)),
-    };
-    let mode = fs::metadata(&path).map_err(failed)?.permissions().mode();
-    if mode & 0o077 != 0 {
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(failed)?;
-    }
-    // What is wrong with it is not repeated: it may be the key.
-    let unreadable = |_| failed(io::Error::new(io::ErrorKind::InvalidData, "it is damaged"));
-    serde_json::from_slice(&bytes).map(Some).map_err(unreadable)
+    private_file::read(&account_path(core)).map_err(failed)
 }
 
 fn client(core: &Core, kept: &Kept) -> Result<Client> {
-    let account = Account::new(&kept.athlete_id, &kept.api_key.0)
+    let account = Account::new(&kept.athlete_id, kept.api_key.reveal())
         .map_err(|error| AppError::Account(error.to_string()))?;
     let platform = match &core.options.intervals_server {
         Some(server) => IntervalsIcu::at(server, &account),
@@ -273,7 +205,7 @@ fn client(core: &Core, kept: &Kept) -> Result<Client> {
 /// Takes the account up again.
 pub(crate) fn open(core: &Core) {
     // One that was being written when the app stopped has a key in it.
-    let _ = fs::remove_file(account_path(core).with_extension("tmp"));
+    let _ = private_file::remove(&private_file::next_path(&account_path(core)));
     let taken_up = kept(core).and_then(|kept| {
         let Some(kept) = kept else { return Ok(()) };
         core.sync
@@ -353,35 +285,10 @@ impl App {
     pub fn disconnect_intervals(&self) -> Reply<()> {
         self.submit(|core| {
             leave(core)?;
-            match fs::remove_file(account_path(core)) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                    return Err(failed(error));
-                }
-                _ => {}
-            }
+            private_file::remove(&account_path(core)).map_err(failed)?;
             core.sync.use_client(None, Wishes::default());
             core.touch(&[Area::Sync, Area::Settings]);
             Ok(())
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_secret_is_not_repeated() -> std::result::Result<(), serde_json::Error> {
-        let secret: Secret = serde_json::from_str("\"12345\"")?;
-        assert_eq!(secret, Secret::new("12345"));
-        assert_eq!(format!("{secret:?}"), "Secret");
-        for wrong in ["12345", "[\"12345\"]", "{\"key\": \"12345\"}", "null"] {
-            let error = serde_json::from_str::<Secret>(wrong).map_err(|error| error.to_string());
-            assert!(
-                error.is_err_and(|error| !error.contains("12345")),
-                "{wrong}"
-            );
-        }
-        Ok(())
     }
 }

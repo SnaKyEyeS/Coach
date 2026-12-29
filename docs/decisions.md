@@ -1125,3 +1125,77 @@ Append here: date, author, decision, why.
     tenth lighter, and that is seen now; of several turns between two readings one is told; and pedals that tell the mean since a turn began say less of a rising power
     than was given. To leave out a start in which the wheel gained speed before the told turn can have begun was tried as well: next to nothing changes on 62 kg (107
     of 1,000 rides for 109 where it is most) and 4 kg are known in 286 of 300 for 300.
+- 2026-12-29, owner: the app uploads rides to Strava itself, when linked.
+  - Upload only: nothing is read from Strava beyond what the sign-in and an upload answer.
+  - To link, the rider types the two codes of a Strava API application and signs in once. No
+    relay and no secret shipped with the app; the application need not be his own.
+  - One setting, "Send rides to Strava": ask after each ride (default), always, never. "Who
+    sees them": as set on Strava (default), followers, only you.
+  - "Send" sends at once, with the title and description the app writes. Without a link the
+    upload by hand stays as it was.
+  - Nothing from Strava reaches the coach.
+  - A ride shows a row for each service, with its state and at most one thing to do. A linked
+    rider is not asked a question about Strava.
+- 2026-12-29, the agent: how the upload is built.
+  - A real target of the sync queue. An upload still being processed is kept by its number and
+    asked about later; it is never sent twice. A duplicate counts as sent.
+  - The identifier sent with a file is the ride's, without the app's name.
+  - No `trainer` flag, which would take the map away; a ride in a world says `VirtualRide`.
+  - Secrets are kept as intervals.icu's key is: a file of the data directory that only the
+    user can read. It is not encrypted and not in a keyring.
+  - Access tokens go in a header. The refresh and revoke requests carry their secrets in the
+    body of a form, as the protocol has it; none is ever in an address.
+  - A new refresh token is written before the old one is forgotten. One cut cannot be closed:
+    if the app dies after Strava has answered and before the file is written, and Strava has
+    voided the old token by then, the rider signs in again.
+  - Store version 12: a sync state can keep an upload's number, and the Strava setting takes
+    a new value.
+  - **Not verified against the real service**: the sign-in and its redirect to `localhost`,
+    the shape of the tokens and whether refresh tokens change, the upload's answers and its
+    duplicate rule, whether `visibility` and `sport_type` are honoured on an upload, the
+    answers for a lapsed subscription and for the rate limit, and the address to use in 2027.
+- 2026-12-29, owner: one real sign-in and one real upload are allowed, run by hand.
+- 2026-12-29, the agent: that run is `crates/coach-app-core/tests/real_strava.rs`, ignored and
+  refusing to start without `COACH_REAL_STRAVA=1`, which `./check` unsets. It is beside the app
+  rather than the client, as the ride it uploads is recorded and written by the app's own code.
+- 2026-12-29, owner: after a ride, the services stand in rows at the foot of the right column:
+  intervals.icu, Strava, and the ride as it is kept here ("Local", "Saved") with "Done".
+  A rider with a linked account is not asked and has no "Do not publish": not pressing is not
+  sending. The Strava account has a card of its own in General, under intervals.icu's.
+- 2026-12-29, the agent: the interface of the automatic upload.
+  - The rows are one component (`ServiceRows`), in the summary and in a ride's pop-up in the
+    calendar. It draws the core's `services` and `local_row`; a row has its offer or its
+    page, never both, and its columns do not change with its state. It takes the place of
+    the line about intervals.icu, the Strava question and their buttons.
+  - The sign-in page is opened by the shell, once for each sign-in, whatever page is up.
+  - The Client secret is sent once, and its field is then thrown away for a new one, so that
+    undo cannot bring it back.
+  - The card is as high as what it holds, so its height changes with the link; nothing
+    stands under it in its column. Without a link it also holds the core's setting of whether
+    to be asked, which makes that the tallest state.
+- 2026-12-29, the agent: seen on the real service. The sign-in's `localhost` address and an
+  upload work, with positions and without. A virtual ride keeps the file's climb; one without
+  positions shows no profile and no climbed metres. `visibility` sent with an upload is in
+  Strava's reference and is ignored by the service: the ride was seen by followers. A second
+  request to change it was refused ("Record Not Found").
+- 2026-12-29, owner: the setting "Who sees them" is gone, and the card says that this is set
+  on Strava: a promise that does not hold does not ship.
+- 2026-12-29, owner: positions stay (worlds laid at a real place with them, imported routes
+  without), but the words do not name the real place a world is shaped on.
+- 2026-12-29, the agent: an independent try-out of the upload found nine faults, against the
+  stand-in; each has its test (`tests/strava_tryout.rs`). Cured:
+  - Whether a ride goes by "Always" is decided when it is saved. A FIT file made later, by
+    hand or at a start, sends nothing.
+  - "Never" or "Ask" withdraws whatever waits by the rule, tried or not. One that did arrive
+    is answered as a duplicate if it is sent again.
+  - Unlinking, or linking another account, puts "Always" back to "Ask after each ride".
+  - A wait after a limit is at least a minute, for every platform.
+  - A ride counts as sent for the account it went to, known by the athlete's number. What the
+    rider marked by hand holds for every account.
+  - An upload that Strava has not finished after a day is given up; "Try again" asks about
+    the same upload.
+  - A rider whom "Unlink" could not tell Strava of is told to remove the app there.
+  - Only the answer with this sign-in's `state` ends a sign-in; anything else gets 404.
+  - What the token address says of a refusal is not repeated, only its status.
+  - Also: a whole next content of `strava.json` is moved into place, closing waits for a
+    renewal under way, and a request to the listener has five seconds in all.
