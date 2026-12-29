@@ -25,6 +25,7 @@ func _init(coach: CoreTypes.CoachSlot, chat: CoachChat, stacked: bool) -> void:
 	elif chat:
 		# Before there is a line of the core, the last thing said here.
 		said = chat.last_word()
+	said = Markdown.tie(said)
 	var words := Parts.line(said.get_slice("\n", 0).replace("**", ""))
 	words.tooltip_text = said.replace("**", "")
 	words.mouse_filter = Control.MOUSE_FILTER_PASS

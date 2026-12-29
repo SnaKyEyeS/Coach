@@ -49,11 +49,11 @@ func _sideways(grid: Control, content: Control) -> ScrollContainer:
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
 	scroll.set_meta("scroll_key", "sideways")
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(content)
+	ShownRings.on(scroll)
 	return scroll
 
 

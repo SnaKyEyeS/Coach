@@ -172,10 +172,10 @@ static func rule(vertical := false, token := "line") -> ColorRect:
 
 static func scroll(child: Control, horizontal := false) -> ScrollContainer:
 	var node := ScrollContainer.new()
-	node.follow_focus = true
 	node.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if horizontal else ScrollContainer.SCROLL_MODE_DISABLED
 	child.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	node.add_child(child)
+	ShownRings.on(node)
 	return node
 
 

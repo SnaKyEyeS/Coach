@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::backend::{ChatBackend, EVENTS, Pending, Start, Status, Turn, TurnEvent, Usage};
+use crate::backend::{ChatBackend, EVENTS, Pending, Said, Start, Status, Turn, TurnEvent, Usage};
 
 /// An event and how long it takes to come.
 #[derive(Debug, Clone)]
@@ -24,6 +24,8 @@ pub struct ScriptStep {
 pub enum Sent {
     /// [`ChatBackend::start`].
     Start(Start),
+    /// [`ChatBackend::prepare`].
+    Prepare,
     /// [`ChatBackend::send`].
     Message(String),
     /// [`ChatBackend::shutdown`].
@@ -117,7 +119,12 @@ impl ChatBackend for ScriptedBackend {
         self.note(Sent::Start(start));
     }
 
-    fn send(&mut self, text: String) -> Turn {
+    fn prepare(&mut self) {
+        self.note(Sent::Prepare);
+    }
+
+    fn send(&mut self, said: Said) -> Turn {
+        let text = said.text;
         let steps = self.turns.pop_front().unwrap_or_else(|| Self::echo(&text));
         self.note(Sent::Message(text));
         let (sender, events) = mpsc::channel(EVENTS);

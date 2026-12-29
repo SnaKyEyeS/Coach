@@ -154,8 +154,9 @@ func _summary(end: Dictionary, ride: Dictionary) -> Control:
 	summary.command_wanted.connect(shell.carry_out)
 	summary.proposal_answered.connect(func(id: String, accept: bool) -> void:
 		core.act("accept" if accept else "decline", {"id": id} if accept else {"id": id, "note": ""}))
-	summary.coach_wanted.connect(func(title: String) -> void:
-		shell.ask_coach("About my ride “%s”: " % title))
+	summary.coach_wanted.connect(func() -> void:
+		shell.ask_coach({"page": "ride", "id": str(end.ride)}))
+	summary.coach_command.connect(shell.coach_command)
 	return summary
 
 

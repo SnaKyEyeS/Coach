@@ -49,9 +49,10 @@ func test_a_question_follows_words_that_grow_unannounced() -> void:
 	_buttons_inside(stage, "grown")
 
 
-## The controls under `under` whose ring would be cut by a box that clips them.
-func _cut(under: Control) -> PackedStringArray:
-	var cut := PackedStringArray()
+## The controls under `under` whose ring would be cut by a box that clips them,
+## as {control: what cuts it}.
+func _cut_of(under: Control) -> Dictionary:
+	var cut := {}
 	for control: Control in under.find_children("*", "Control", true, false):
 		if control.focus_mode != Control.FOCUS_ALL or not control.is_visible_in_tree() \
 				or not (control is LineEdit or control is Button or control is CheckBox):
@@ -68,9 +69,25 @@ func _cut(under: Control) -> PackedStringArray:
 				var room := above.get_global_rect().grow(0.5)
 				# What is scrolled out of sight is not cut by this.
 				if room.encloses(rect) and not room.encloses(around):
-					cut.append("%s %s by %s %s" % [control.name, around, above.get_class(), room])
+					cut[control] = "%s %s by %s %s" % [control.name, around, above.get_class(), room]
 			above = above.get_parent() as Control
 	return cut
+
+
+func _cut(under: Control) -> PackedStringArray:
+	return PackedStringArray(_cut_of(under).values())
+
+
+## At the edge of a page that scrolls, the ring is whole once its control has the
+## keyboard: the page brings both into view.
+func _cut_with_the_keyboard(stage: Stage, under: Control) -> PackedStringArray:
+	var still := PackedStringArray()
+	for control: Control in _cut_of(under):
+		control.grab_focus()
+		await stage.frames(4)
+		if _cut_of(under).has(control):
+			still.append(_cut_of(under)[control])
+	return still
 
 
 func test_no_ring_is_cut_in_a_pop_up() -> void:
@@ -110,7 +127,7 @@ func test_no_ring_is_cut_on_a_page() -> void:
 	for screen: String in ["home", "calendar", "plans", "workouts", "settings", "rider", "devices"]:
 		stage.shell.go(screen)
 		await stage.frames(8)
-		equal(_cut(stage.shell.screen), PackedStringArray(), screen)
+		equal(await _cut_with_the_keyboard(stage, stage.shell.screen), PackedStringArray(), screen)
 	var pages: Dictionary = JSON.parse_string(
 		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/editor.json"))
 	stage.fixture.set_area("workout_editor", {"editor": pages["sweet spot"].state.workout_editor.editor})

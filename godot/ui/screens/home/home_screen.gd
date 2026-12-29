@@ -16,8 +16,6 @@ const PlannedPopup := preload("res://ui/components/planned_popup.gd")
 const RidePopup := preload("res://ui/components/ride_popup.gd")
 
 const SIDE_WIDTH := 360
-## What the field of the coach is filled with from "Ask the coach for a plan".
-const PLAN_PROMPT := "Plan a new goal"
 ## Below this height of the page the pictures give their room.
 const SHORT := 600.0
 ## Below this height a day with nothing planned says its goals in the heading,
@@ -386,4 +384,4 @@ func open_ride(id: String) -> void:
 
 
 func ask_for_plan() -> void:
-	shell.ask_coach(PLAN_PROMPT)
+	shell.ask_coach()

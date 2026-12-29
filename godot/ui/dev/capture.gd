@@ -86,6 +86,7 @@ var _shots := {
 	"devices-held": ["mockup", "ready", _devices.bind("held")],
 	"settings": ["mockup", "ready", _settings.bind("connected")],
 	"settings-no-account": ["mockup", "ready", _settings.bind("not_connected")],
+	"settings-coach": ["mockup", "ready", _page.bind("coach_settings")],
 	"settings-gearing": ["mockup", "ready", _gearing],
 	"settings-title-focus": ["mockup", "ready", _title_focus],
 	"home-connecting": ["mockup", "connecting", _nothing],
@@ -860,7 +861,7 @@ func _recover(stage: Stage, sure: bool) -> void:
 func _rider_applied(stage: Stage) -> void:
 	stage.shell.go("rider")
 	await stage.frames()
-	stage.press("Accept")
+	stage.press("Apply")
 
 
 ## The coach panel in one of its states.

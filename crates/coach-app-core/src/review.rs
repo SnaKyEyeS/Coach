@@ -25,6 +25,7 @@ use crate::context::RideContext;
 use crate::efforts::{Effort, StepSecond, UnplannedEffort, of_ride, on_target, unplanned};
 use crate::error::{AppError, Result};
 use crate::ftp_test::{self, FtpProtocol, FtpResult, TestStretch};
+use crate::look::{self, CoachLook};
 use crate::offer::{Action, Offer};
 use crate::prepare::RidePage;
 use crate::preview::{ZoneTime, zone_times};
@@ -319,6 +320,9 @@ pub struct RideReview {
     /// What to ask him about it now that it has been saved; none once he has answered or gone
     /// on, or if he does not want to be asked.
     pub publication_question: Option<PublicationQuestion>,
+    /// The coach's look at it, which he takes by himself; none if the setting is off, the
+    /// ride was not recorded here or nothing was ever tried.
+    pub coach_look: Option<CoachLook>,
     /// The line under its name: when, where, and how it met the plan: "Mon 21 Dec 2026,
     /// 17:31 to 18:36 · indoor · done as planned".
     pub facts_text: String,
@@ -1068,6 +1072,7 @@ pub(crate) fn review(
     let upload_page = upload_state.as_ref().and_then(sync::page_of);
     Ok(RideReview {
         when_text: when.clone(),
+        coach_look: look::shown(reader, record)?,
         figure_list: figure_list(&figures),
         fit_file,
         upload_state: TransferWord::from(&upload),
@@ -1296,7 +1301,9 @@ impl App {
             let ride = core.store.read(|reader| reader.get(id))?;
             RideContext::delete(&core.store.ride_dir(&ride.data))
                 .map_err(|error| AppError::Ride(error.to_string()))?;
-            Ok(core.store.delete_ride(id)?)
+            core.store.delete_ride(id)?;
+            core.deleted.send_modify(|count| *count += 1);
+            Ok(())
         })
     }
 

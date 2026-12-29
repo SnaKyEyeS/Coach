@@ -963,3 +963,81 @@ Append here: date, author, decision, why.
     the same on every page.
   - The row costs about 43 design pixels: in a window 720 high two weeks show whole, as
     before, and less of the third.
+
+- 2026-12-29, the owner: the coach looks at a ride by itself after it is saved, at the cost
+  of one answer of the rider's subscription for each ride. On by default, with a setting.
+- 2026-12-29, the agent: how a look runs.
+  - A turn of the chat like another, one at a time. The rider's message has the priority:
+    a look that runs is cut short and made again a minute after his last turn. One ride waits,
+    the latest saved. Stop during a look, in its own conversation, ends it for good.
+    (Refined the same day: see "how looks hold to what the rider did" below.)
+  - Its conversation is marked with the ride. The request the app writes is not kept as a
+    message: a line of the app stands in its place.
+  - The answer kept with the ride is the longest text between two tool calls, its first
+    paragraph, at most 300 characters.
+  - Its proposals do not wait, and no change of it is carried out by itself. While it runs,
+    one made by another client of the tools does neither: the app does not tell the two apart.
+    An approximation. A look takes a proposal into its conversation only if it called a tool
+    that proposes.
+- 2026-12-29, the agent: the account of the rider goes with a message whenever it differs from
+  the one the conversation last had, and today's date with every message.
+- 2026-12-29, the agent: the child of Claude Code is started when the pane opens, and told
+  nothing until the rider sends. That starting it spends nothing of the subscription is
+  unverified with the real program.
+- 2026-12-29, the agent: the coach's drawer, from the drawings the owner chose.
+  - A proposal says why first and can be answered in words, which declines it with them; the
+    card then is one line. "Apply" is the word on every proposal.
+  - "Coach", "Earlier" and "Notes" stand in the head, switched as Settings' pages are.
+  - Another conversation can be read while the coach answers: nothing is stopped or asked.
+    Sending and a new conversation wait until the answer is over.
+  - What is typed in an answer is capped at 200 characters, as much as the coach is told of
+    it again later.
+  - Numbered lists keep the numbers written, and a list holds one level of lists.
+- 2026-12-29, the agent: how the drawer and the pages show it.
+  - While he works, one line in the thread; the button's waving dots stand for work in any
+    conversation, a look included; its single dot for what waits or has come unread in the
+    conversation shown.
+  - A ride's card offers "Ask about this ride" once the look is made; until then, and after
+    a failure, the page keeps what it had.
+  - The buttons that ask about a plan or a ride put nothing in the field any more: the page,
+    or the ride, goes with the message and decides what is suggested.
+  - "New" stands in the head of the conversation alone.
+
+- 2026-12-29, the agent: how looks hold to what the rider did, after an independent try-out.
+  A look spends no answer the rider would not expect and says nothing untrue of its state.
+  - A look that failed is tried by itself once more, at the next start; then only when the
+    rider asks. At a start, a look that is pending and will not be made becomes a failed one.
+  - "Within a day" counts from when the ride ended, wherever a look can begin: a ride saved
+    later has none. The request to the coach says when the ride ended.
+  - Switching looks off, deleting the ride, or deleting the conversation of a look that waits
+    or runs gives the look up. A ride that is gone gets no note.
+  - In a look the coach only proposes, whatever his freedom.
+  - A message of the rider's goes first in every conversation, the look's own too; the look is
+    made again after it.
+  - Words answering a proposal that nobody waits for are sent as the rider's message in the
+    conversation it was made in. Words the coach has not been given any other way go with
+    the next message of any conversation, once.
+  - The drawer opens by itself on a look's conversation only once the rider has written in it
+    or asked about its ride.
+  - What the drawer was opened to ask about goes with the next message, whatever page is open.
+- 2026-12-29, owner: the coach's settings have their own page under "Settings", "Coach", last
+  of the names. General keeps nothing of the coach. It holds how the coach stands, then what
+  it may do, then its model and effort, in one card of the same width as General's.
+- 2026-12-29, the agent: the interface after the try-out.
+  - "Done" after a ride is held at the foot of the window where the page goes on beneath; a
+    control that takes the keyboard there is scrolled clear of it, with its ring.
+  - A ride's card keeps the room of a usual look while it is written, so nothing moves as it
+    arrives. In a race's low window that may push what stands under it below the fold.
+  - The button's dots wave only while the coach works. One still dot: a change that waits,
+    an answer the coach waits for, or one not read. A look that changed nothing lights none.
+  - A look can be written over and has no Stop. An answer in words takes 500 characters.
+  - The coach's card stands under "How was it?" in a ride's pop-up.
+- 2026-12-29, the agent: the coach tried with the real service, on the demo data.
+  - Two tests that only run when asked for (`real_claude`, ignored): a conversation that
+    proposes a change which is declined, and a look at a ride. Both passed once, on the
+    owner's word for a few real answers: the look took 11 s and six tools, the conversation
+    7 s. The date told to the coach was right. That is one run, not a measure.
+  - Seen in that run: each tool takes a tenth of a second and the coach then thinks for
+    seconds, during which the working line was empty. It now says "Thinking" between two
+    tools and before the first word, and is empty only while the answer is being written.
+  - Still not verified: that starting the coach when the pane opens spends nothing.

@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use coach_chat::{
-    ChatBackend, ClaudeCodeBackend, ClaudeConfig, FailureKind, Remedy, SignIn, SignInStep, Start,
-    Status, Turn, TurnEvent,
+    ChatBackend, ClaudeCodeBackend, ClaudeConfig, FailureKind, Remedy, Said, SignIn, SignInStep,
+    Start, Status, Turn, TurnEvent,
 };
 use coach_mcp::Endpoint;
 use tempfile::TempDir;
@@ -89,10 +89,17 @@ fn failure(events: &[TurnEvent]) -> Option<FailureKind> {
     }
 }
 
+/// A message as the service gives it: what a child that remembers nothing needs too.
+fn said(text: &str) -> Said {
+    Said {
+        text: text.to_owned(),
+        if_forgotten: Some("FTP 210 W.".to_owned()),
+    }
+}
+
 fn start(session: Option<&str>) -> Start {
     Start {
         session: session.map(str::to_owned),
-        digest: "FTP 210 W.".to_owned(),
         model: String::new(),
         effort: String::new(),
     }
@@ -103,12 +110,12 @@ async fn a_turn_is_answered_by_a_child_that_stays() {
     let bench = Bench::new();
     let mut backend = bench.backend();
     backend.start(start(None));
-    let events = finish(backend.send("Hi".to_owned())).await;
+    let events = finish(backend.send(said("Hi"))).await;
     assert_eq!(events[0], TurnEvent::Session("session-1".to_owned()));
     assert_eq!(text(&events), "Hello.");
     assert!(matches!(events.last(), Some(TurnEvent::Ended(usage)) if usage.output_tokens == 3));
 
-    let events = finish(backend.send("fake:tool".to_owned())).await;
+    let events = finish(backend.send(said("fake:tool"))).await;
     assert_eq!(text(&events), "Looking.Done.");
     let tool = "get_calendar".to_owned();
     let call = "t1".to_owned();
@@ -123,7 +130,7 @@ async fn a_turn_is_answered_by_a_child_that_stays() {
     }));
     assert_eq!(bench.starts(), 1);
 
-    // The digest is told once, with the first message.
+    // What it cannot remember is told once, with the first message.
     let input = bench.file("input.txt");
     let lines: Vec<&str> = input.lines().collect();
     assert!(lines[0].contains("FTP 210 W.") && lines[0].contains("Hi"));
@@ -135,7 +142,7 @@ async fn a_turn_is_answered_by_a_child_that_stays() {
 async fn the_child_is_given_nothing_but_our_tools() {
     let bench = Bench::new();
     let mut backend = bench.backend();
-    finish(backend.send("Hi".to_owned())).await;
+    finish(backend.send(said("Hi"))).await;
 
     let arguments = bench.file("args.txt");
     let lines: Vec<&str> = arguments.lines().collect();
@@ -202,10 +209,10 @@ async fn the_child_is_given_nothing_but_our_tools() {
 async fn a_child_that_dies_is_reported_and_the_next_turn_resumes() {
     let bench = Bench::new();
     let mut backend = bench.backend();
-    let events = finish(backend.send("fake:die".to_owned())).await;
+    let events = finish(backend.send(said("fake:die"))).await;
     assert_eq!(text(&events), "Half an");
     assert_eq!(failure(&events), Some(FailureKind::Stopped));
-    let events = finish(backend.send("again".to_owned())).await;
+    let events = finish(backend.send(said("again"))).await;
     assert_eq!(text(&events), "Hello.");
     assert_eq!(bench.starts(), 2);
     assert!(bench.file("args.txt").contains("--resume\nsession-1"));
@@ -217,9 +224,9 @@ async fn a_silent_child_is_stopped() {
     // The next one has to start and to answer within that, too.
     bench.config.silence_limit = Duration::from_secs(3);
     let mut backend = bench.backend();
-    let events = finish(backend.send("fake:silent".to_owned())).await;
+    let events = finish(backend.send(said("fake:silent"))).await;
     assert_eq!(failure(&events), Some(FailureKind::Stalled));
-    let events = finish(backend.send("again".to_owned())).await;
+    let events = finish(backend.send(said("again"))).await;
     assert_eq!(text(&events), "Hello.");
 }
 
@@ -227,7 +234,7 @@ async fn a_silent_child_is_stopped() {
 async fn garbage_is_passed_over() {
     let bench = Bench::new();
     let mut backend = bench.backend();
-    let events = finish(backend.send("fake:garbage".to_owned())).await;
+    let events = finish(backend.send(said("fake:garbage"))).await;
     assert_eq!(text(&events), "still fine");
     assert!(matches!(events.last(), Some(TurnEvent::Ended(_))));
 }
@@ -236,7 +243,7 @@ async fn garbage_is_passed_over() {
 async fn a_turn_is_cancelled_and_the_child_goes_on() {
     let bench = Bench::new();
     let mut backend = bench.backend();
-    let mut turn = backend.send("fake:wait".to_owned());
+    let mut turn = backend.send(said("fake:wait"));
     loop {
         if matches!(turn.events.recv().await, Some(TurnEvent::Text(_))) {
             break;
@@ -244,7 +251,7 @@ async fn a_turn_is_cancelled_and_the_child_goes_on() {
     }
     turn.cancel.cancel();
     assert_eq!(finish(turn).await, [TurnEvent::Cancelled]);
-    let events = finish(backend.send("again".to_owned())).await;
+    let events = finish(backend.send(said("again"))).await;
     assert_eq!(text(&events), "Hello.");
     assert_eq!(bench.starts(), 1);
 }
@@ -254,11 +261,11 @@ async fn a_child_deaf_to_the_interrupt_is_killed() {
     let mut bench = Bench::new();
     bench.config.interrupt_limit = Duration::from_millis(300);
     let mut backend = bench.backend();
-    let mut turn = backend.send("fake:deaf".to_owned());
+    let mut turn = backend.send(said("fake:deaf"));
     while !matches!(turn.events.recv().await, Some(TurnEvent::Text(_))) {}
     turn.cancel.cancel();
     assert_eq!(finish(turn).await, [TurnEvent::Cancelled]);
-    let events = finish(backend.send("again".to_owned())).await;
+    let events = finish(backend.send(said("again"))).await;
     assert_eq!(text(&events), "Hello.");
     assert_eq!(bench.starts(), 2);
 }
@@ -267,7 +274,7 @@ async fn a_child_deaf_to_the_interrupt_is_killed() {
 async fn a_child_with_a_shell_is_stopped_before_it_answers() {
     let bench = Bench::new();
     let mut backend = bench.backend();
-    let events = finish(backend.send("fake:shell".to_owned())).await;
+    let events = finish(backend.send(said("fake:shell"))).await;
     assert_eq!(failure(&events), Some(FailureKind::NotIsolated));
     assert_eq!(text(&events), "");
 }
@@ -276,7 +283,7 @@ async fn a_child_with_a_shell_is_stopped_before_it_answers() {
 async fn no_login_and_no_claude_are_told_to_the_rider() {
     let bench = Bench::new();
     let mut backend = bench.backend();
-    let events = finish(backend.send("fake:logged-out".to_owned())).await;
+    let events = finish(backend.send(said("fake:logged-out"))).await;
     assert_eq!(failure(&events), Some(FailureKind::NotLoggedIn));
     assert_eq!(
         backend.status().await,
@@ -300,7 +307,7 @@ async fn no_login_and_no_claude_are_told_to_the_rider() {
         kind(backend.status().await),
         Some(FailureKind::NotInstalled)
     );
-    let events = finish(backend.send("Hi".to_owned())).await;
+    let events = finish(backend.send(said("Hi"))).await;
     assert_eq!(failure(&events), Some(FailureKind::NotInstalled));
 }
 
@@ -309,7 +316,7 @@ async fn a_conversation_that_cannot_be_resumed_goes_on_afresh() {
     let bench = Bench::new();
     let mut backend = bench.backend();
     backend.start(start(Some("gone")));
-    let events = finish(backend.send("Hi".to_owned())).await;
+    let events = finish(backend.send(said("Hi"))).await;
     assert_eq!(events[0], TurnEvent::Session("session-1".to_owned()));
     assert_eq!(text(&events), "Hello.");
     // Told anew what it cannot remember.
@@ -321,12 +328,19 @@ async fn a_conversation_that_cannot_be_resumed_goes_on_afresh() {
 async fn another_conversation_has_another_child() {
     let bench = Bench::new();
     let mut backend = bench.backend();
-    finish(backend.send("Hi".to_owned())).await;
+    finish(backend.send(said("Hi"))).await;
     backend.start(start(Some("earlier")));
-    let events = finish(backend.send("Hi".to_owned())).await;
+    let events = finish(backend.send(said("Hi"))).await;
     assert_eq!(events[0], TurnEvent::Session("earlier".to_owned()));
-    // It remembers: no digest.
-    assert!(!bench.file("input.txt").contains("FTP 210 W."));
+    // It remembers: nothing is told again.
+    assert!(
+        !bench
+            .file("input.txt")
+            .lines()
+            .last()
+            .unwrap()
+            .contains("FTP 210 W.")
+    );
     assert_eq!(bench.starts(), 2);
 }
 
@@ -342,7 +356,7 @@ async fn what_the_service_refuses_is_told_in_words_with_what_to_do() {
         ("fake:long-wait", FailureKind::UsageLimit, Remedy::Wait),
     ];
     for (word, kind, remedy) in cases {
-        let events = finish(backend.send(word.to_owned())).await;
+        let events = finish(backend.send(said(word))).await;
         let Some(TurnEvent::Failed(failure)) = events.last() else {
             panic!("{word}: {events:?}")
         };
@@ -363,13 +377,13 @@ async fn a_turn_without_end_is_ended_and_noise_is_no_sign_of_life() {
     let mut bench = Bench::new();
     bench.config.turn_limit = Duration::from_secs(1);
     let mut backend = bench.backend();
-    let events = finish(backend.send("fake:endless".to_owned())).await;
+    let events = finish(backend.send(said("fake:endless"))).await;
     assert_eq!(failure(&events), Some(FailureKind::Stalled));
 
     bench.config.turn_limit = Duration::from_secs(600);
     bench.config.silence_limit = Duration::from_millis(500);
     let mut backend = bench.backend();
-    let events = finish(backend.send("fake:noise".to_owned())).await;
+    let events = finish(backend.send(said("fake:noise"))).await;
     assert_eq!(failure(&events), Some(FailureKind::Stalled));
 }
 
@@ -381,7 +395,7 @@ async fn the_rider_s_model_is_the_one_run() {
         model: "opus".to_owned(),
         ..start(None)
     });
-    finish(backend.send("Hi".to_owned())).await;
+    finish(backend.send(said("Hi"))).await;
     let given = bench.file("args.txt");
     assert!(given.contains("--model\nopus"), "{given}");
     // What he has not chosen is the usual one.
@@ -392,13 +406,13 @@ async fn the_rider_s_model_is_the_one_run() {
 async fn the_rider_s_effort_is_told_and_the_conversation_goes_on() {
     let bench = Bench::new();
     let mut backend = bench.backend();
-    finish(backend.send("Hi".to_owned())).await;
+    finish(backend.send(said("Hi"))).await;
     // Another effort is another child that takes the same conversation up.
     backend.start(Start {
         effort: "xhigh".to_owned(),
         ..start(Some("session-1"))
     });
-    let events = finish(backend.send("Think harder".to_owned())).await;
+    let events = finish(backend.send(said("Think harder"))).await;
     assert_eq!(failure(&events), None);
     let given = bench.file("args.txt");
     assert!(given.contains("--effort\nxhigh"), "{given}");
@@ -414,7 +428,7 @@ async fn a_claude_code_that_does_not_know_the_effort_says_so() {
             effort: "fake:unknown".to_owned(),
             ..start(session)
         });
-        let events = finish(backend.send("Hi".to_owned())).await;
+        let events = finish(backend.send(said("Hi"))).await;
         assert_eq!(failure(&events), Some(FailureKind::Outdated));
         let Some(TurnEvent::Failed(failure)) = events.last() else {
             panic!("{events:?}");
@@ -498,4 +512,70 @@ async fn a_sign_in_is_given_up_or_runs_out_of_time() {
 async fn a_turn_has_an_end_well_before_two_hours() {
     let bench = Bench::new();
     assert!(bench.config.turn_limit <= Duration::from_secs(3600));
+}
+
+/// Until the child has said, on its way up, that it runs.
+async fn started(bench: &Bench, starts: usize) {
+    let path = bench.directory.path().join("workspace/starts.txt");
+    for _ in 0..600 {
+        if std::fs::read_to_string(&path).is_ok_and(|text| text.lines().count() >= starts) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("no child was started");
+}
+
+#[tokio::test]
+async fn a_child_made_ready_is_told_nothing_until_a_message_is_sent() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    backend.start(start(None));
+    backend.prepare();
+    started(&bench, 1).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let input = bench.directory.path().join("workspace/input.txt");
+    assert!(
+        std::fs::read_to_string(&input)
+            .unwrap_or_default()
+            .is_empty()
+    );
+
+    // The same conversation again: the child that waits answers.
+    backend.start(start(None));
+    backend.prepare();
+    let events = finish(backend.send(said("Hi"))).await;
+    assert_eq!(text(&events), "Hello.");
+    assert_eq!(bench.starts(), 1);
+    assert_eq!(bench.file("input.txt").lines().count(), 1);
+    backend.shutdown().await;
+}
+
+#[tokio::test]
+async fn another_conversation_takes_the_place_of_the_child_that_waits() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    backend.start(start(None));
+    backend.prepare();
+    started(&bench, 1).await;
+    backend.start(start(Some("earlier")));
+    let events = finish(backend.send(said("Hi"))).await;
+    assert_eq!(events[0], TurnEvent::Session("earlier".to_owned()));
+    assert_eq!(bench.starts(), 2);
+    assert!(!bench.file("input.txt").contains("FTP 210 W."));
+    backend.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_child_that_waited_for_a_lost_session_goes_on_afresh() {
+    let bench = Bench::new();
+    let mut backend = bench.backend();
+    backend.start(start(Some("gone")));
+    backend.prepare();
+    started(&bench, 1).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let events = finish(backend.send(said("Hi"))).await;
+    assert_eq!(text(&events), "Hello.");
+    assert!(bench.file("input.txt").contains("FTP 210 W."));
+    backend.shutdown().await;
 }

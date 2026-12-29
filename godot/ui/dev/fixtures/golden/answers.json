@@ -415,6 +415,7 @@
         }
       ],
       "can_publish": false,
+      "coach_look": null,
       "effort_offers": [
         {
           "about_text": null,

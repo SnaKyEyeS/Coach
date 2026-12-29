@@ -77,7 +77,7 @@ Godot 4.7, GDScript. `godot/README.md` has its layout and rules.
 | `godot/core/core_client.gd` | The connection to the host |
 | `godot/ui/data/` | The `Core` autoload, the `Screen` base, formatting, the chat |
 | `godot/ui/shell.gd` | Navigation; `SCREENS` lists the screens |
-| `godot/ui/screens/` | `home` (the page the app opens on), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `workout_editor` (a dialog, not a page), `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
+| `godot/ui/screens/` | `home` (the page the app opens on), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `workout_editor` (a dialog, not a page), `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (its General and Coach pages); `rider`, `devices` and `settings` are under one entry of the top bar, "Settings", switched by the page's title |
 | `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles); `page_column.gd`, the column every page stands in |
 | `godot/ui/dev/` | Fixtures, recordings, capture, the stand-in `claude` |
 | `godot/ui/tests/` | Headless tests; `tests/real/` against the real host |
@@ -128,6 +128,10 @@ marked.
 - `coach-chat`: one long-lived `claude -p` subprocess with only the app's tools, on the
   login that Claude Code has. The app stores no account. Conversations and the coaching
   log are in the store.
+- A look: once a ride is saved, the chat has the coach look at it in a conversation of its
+  own (`coach-app-core/src/look.rs` says which rides, `coach-chat/src/service.rs` runs it).
+  Nobody is there, so he only proposes. The rider's message goes first; a ride under way, the
+  setting, and a deleted ride or conversation stop it. Where it stands is kept with the ride.
 - The coach's drawer (`ui/components/coach_panel.gd`, placed by `coach_side.gd`) is the
   shell's: one of it, over the right edge of whichever page is shown, between the two bars,
   opened by "Coach" in the top bar, C, or a page's "Ask" button, and not shown during a ride.
@@ -135,6 +139,18 @@ marked.
   says whether an answer is being made or something waits unread (`coach_chat.gd`).
   Tab and the arrows do not go to what lies more than half under it. While something is
   carried over the page it is out of the way, and comes back when that is put down.
+- Its head names three pages, switched as the pages under a title are (`title_switch.gd`):
+  the conversation, the earlier ones (`coach_earlier.gd`: the chat's `list`, with the
+  headings and days the core gives; a row's "…" deletes after asking) and the coach's notes
+  (`coach_notes.gd`: the `coach_notes` area, changed or deleted by the rider). The page shown
+  stays while the drawer is closed; C and the "Ask" buttons show the conversation. What
+  comes while another page is up stays marked unread.
+- A proposal's card in the drawer gives the coach's reason before the changes, and can be
+  answered in words: that declines it with them as its note, which the coach is told (by
+  the tool that waits for the answer, else with the rider's next message). The card then
+  is one line, the core's `closed_text`.
+- Opening another conversation does not stop an answer under way: it goes on in its own,
+  and the interface keeps track of where (`coach_chat.gd`).
 - The chat says, with a conversation it shows, whether it is answering in it
   (`ChatEvent::Opened`'s `answering`); an interface that reads it again goes by that. An
   answer whose core process ended is said to be lost.
@@ -142,6 +158,32 @@ marked.
   and the id of a ride). The core says what that page shows (`coach-app-core/src/open_page.rs`)
   and the chat tells the child one line of it, with every message: "The rider is looking
   at: the Calendar, December 2026." Nothing of the data is copied there; the tools read it.
+- What he knows of the rider is one account (`coach-chat/src/digest.rs`) in the same block
+  as the page: today's date goes with every message, the account only when it differs from
+  the one the conversation last had (kept with the conversation, so a resumed one gets it
+  too). The block is data, never instructions, but for one: the app's own request to look at
+  a ride, which begins "The app asks you".
+- While he works the chat says what he does (`ChatEvent::Working`), and keeps with each
+  answer what he looked at (`Message::looked`). The words are the core's.
+- With the pane open the interface says which page it is over (`ChatCommand::Looking`):
+  the core answers with what may be asked there (`ChatEvent::Suggestions`), and has the
+  child of Claude Code started, if he can be talked to. Nothing is written to the child
+  before the rider sends.
+- **A look at a ride.** When the app saves a ride of five minutes or more that it recorded,
+  and the setting `coach.looks_at_rides` is on, the chat runs a turn of its own for it, in
+  a conversation of its own, and the answer's first paragraph is kept with the ride
+  (`coach-app-core/src/look.rs`). One turn runs at a time: the rider's message comes first
+  and the look waits, one ride at most, the latest. A proposal made in a look does not
+  wait for an answer. Nothing of it runs during a ride. A failure is said on the ride's page
+  and nowhere else. A look cut short by the app's end is made at the next start, for the
+  latest ride only and within a day.
+- The drawer draws what the chat tells of the conversation it shows: one working line that
+  changes in place, the line of what was looked at over an answer, the suggestions as chips
+  above the field. Work in another conversation is said by the top bar's button alone. A
+  look under way holds nothing up: the rider can go elsewhere and send.
+- Beside a saved ride (the page after it, and its pop-up later) the card "Your coach" draws
+  the ride's `coach_look` (`ui/components/coach_look_card.gd`). Where it offers to ask, it
+  is the one way to; its commands are the chat's, and asking opens the drawer.
 - In the host they are one service (`coach-host/src/coach.rs`). A service speaks to
   clients by **events**; one that dies is started again.
 

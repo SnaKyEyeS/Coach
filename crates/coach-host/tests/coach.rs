@@ -31,7 +31,7 @@ type Pending<T> = std::pin::Pin<Box<dyn Future<Output = T> + Send>>;
 impl ChatBackend for Broken {
     fn start(&mut self, _: Start) {}
 
-    fn send(&mut self, _: String) -> Turn {
+    fn send(&mut self, _: coach_chat::Said) -> Turn {
         panic!("a defect, on purpose")
     }
 

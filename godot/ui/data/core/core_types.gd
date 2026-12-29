@@ -739,6 +739,16 @@ class KindWord:
 	const COURSE := "course"
 
 
+## Where a look stands, for the rider.
+class LookWord:
+	## It is being made: "Looking at your ride".
+	const WRITING := "writing"
+	## See the text.
+	const READY := "ready"
+	## It was not made.
+	const FAILED := "failed"
+
+
 ## What a `RaceMark` is.
 class MarkKind:
 	## A lap begins.
@@ -1979,6 +1989,38 @@ class CoachLine:
 			return all
 
 
+## The coach's look at a ride, on the page of the ride.
+class CoachLook:
+	extends Read
+
+	## Where it stands. A word of `LookWord`.
+	var state: String:
+		get:
+			return raw["state"]
+
+	## What he says of it, one short paragraph; only when ready. A text, or null.
+	var text: Variant:
+		get:
+			return raw["text"]
+
+	## That it was not made, in one quiet sentence; only then. A text, or null.
+	var problem_text: Variant:
+		get:
+			return raw["problem_text"]
+
+	## To have it made after all, a command of the chat; only when it was not. A dictionary, or
+	## null.
+	var retry: Variant:
+		get:
+			return raw["retry"]
+
+	## To ask more about it: opens the conversation in which it is made, a command of the chat. None
+	## if there is no such conversation. A dictionary, or null.
+	var ask: Variant:
+		get:
+			return raw["ask"]
+
+
 ## A note of the coaching log.
 class CoachNote:
 	extends Read
@@ -2002,6 +2044,11 @@ class CoachNote:
 	var about_text: String:
 		get:
 			return raw["about_text"]
+
+	## That day as a heading in a list: "Tue 22 Dec", with the year if it is not this one.
+	var heading_text: String:
+		get:
+			return raw["heading_text"]
 
 	## Who wrote it. A word of `Source`.
 	var source: String:
@@ -6832,7 +6879,7 @@ class ProposalCard:
 				all.append(ZoneRange.new(one))
 			return all
 
-	## What those are, which depends on what became of the proposal: "Zones if you accept". None
+	## What those are, which depends on what became of the proposal: "Zones if you apply it". None
 	## without any. A text, or null.
 	var power_zones_after_text: Variant:
 		get:
@@ -6854,6 +6901,12 @@ class ProposalCard:
 	var status_text: String:
 		get:
 			return raw["status_text"]
+
+	## What is left to show of one he declined with words, in one line: "Declined · Not Saturday".
+	## None of any other. A text, or null.
+	var closed_text: Variant:
+		get:
+			return raw["closed_text"]
 
 	## What it is about, each once.
 	var topics: Array:
@@ -8396,6 +8449,13 @@ class RideReview:
 		get:
 			var value: Variant = raw["publication_question"]
 			return PublicationQuestion.new(value) if value is Dictionary else null
+
+	## The coach's look at it, which he takes by himself; none if the setting is off, the ride was
+	## not recorded here or nothing was ever tried. May be null.
+	var coach_look: CoachLook:
+		get:
+			var value: Variant = raw["coach_look"]
+			return CoachLook.new(value) if value is Dictionary else null
 
 	## The line under its name: when, where, and how it met the plan: "Mon 21 Dec 2026, 17:31 to
 	## 18:36 · indoor · done as planned".

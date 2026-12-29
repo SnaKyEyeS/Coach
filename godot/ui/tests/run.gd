@@ -4,6 +4,8 @@ extends Node
 ## mistake cannot hang it. Exit code 0 only if everything passed.
 ## `-- --only=NAME` runs the files whose name contains NAME; `--dir=` another
 ## directory of tests and `--limit=` the seconds one may take (`real-tests.sh`).
+## A method named `open_…` is a finding that is not cured: it fails, and runs only
+## with COACH_OPEN=1. Once cured it is renamed to `test_…`.
 
 const LIMIT := 30.0
 
@@ -57,7 +59,8 @@ func _ready() -> void:
 			failed += 1
 			continue
 		for method in script.get_script_method_list():
-			if not method.name.begins_with("test_"):
+			var prefix := "open_" if OS.get_environment("COACH_OPEN") == "1" else "test_"
+			if not method.name.begins_with(prefix):
 				continue
 			var test: TestCase = script.new()
 			add_child(test)

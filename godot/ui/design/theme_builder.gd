@@ -313,6 +313,13 @@ static func _inputs(theme: Theme) -> void:
 	theme.set_color("selection_color", "LineEdit", Color(Tokens.c("accent"), 0.35))
 	theme.set_font_size("font_size", "LineEdit", Tokens.size("input"))
 	theme.set_font_size("font_size", "Message", Tokens.size("body"))
+	# A field of several lines, as a note's.
+	theme.set_stylebox("normal", "TextEdit", pad(box(Tokens.c("bg"), Tokens.c("line_strong")), 10, 8))
+	theme.set_stylebox("focus", "TextEdit", focus_ring(8))
+	theme.set_color("font_color", "TextEdit", Tokens.c("text"))
+	theme.set_color("caret_color", "TextEdit", Tokens.c("text"))
+	theme.set_color("selection_color", "TextEdit", Color(Tokens.c("accent"), 0.35))
+	theme.set_font_size("font_size", "TextEdit", Tokens.size("body"))
 	theme.set_font("normal_font", "RichTextLabel", Fonts.face("regular"))
 	theme.set_font("bold_font", "RichTextLabel", Fonts.face("semibold"))
 	theme.set_font("mono_font", "RichTextLabel", Fonts.face("mono"))

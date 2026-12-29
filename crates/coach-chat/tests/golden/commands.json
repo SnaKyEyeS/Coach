@@ -1,4 +1,18 @@
 {
+  "answer": {
+    "answer": {
+      "proposal": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f",
+      "words": "Not Saturday."
+    }
+  },
+  "ask_about": {
+    "ask_about": {
+      "subject": {
+        "id": "01a29e96-9b40-7000-8000-ffffffffffff",
+        "page": "ride"
+      }
+    }
+  },
   "cancel": "cancel",
   "cancel_sign_in": "cancel_sign_in",
   "check_status": "check_status",
@@ -8,9 +22,23 @@
     }
   },
   "list": "list",
+  "look_again": {
+    "look_again": {
+      "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
+  "looking": {
+    "looking": {
+      "at": {
+        "id": "01a29e96-9b40-7000-8000-ffffffffffff",
+        "page": "ride"
+      }
+    }
+  },
   "new": "new",
   "open": {
     "open": {
+      "asked": true,
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194"
     }
   },

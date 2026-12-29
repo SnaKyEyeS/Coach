@@ -49,7 +49,7 @@ pub(super) async fn get_live_ride(call: Call) -> Result<Done, ToolError> {
     let is_allowed = call.app.settings().latest().get(&COACH_SEES_LIVE_RIDE);
     if is_allowed != Some(true) {
         return Err(ToolError::new(
-            "The rider has not turned on live following, so the ride cannot be seen. He can \
+            "The rider has not turned on live following, so the ride cannot be seen. The rider can \
              allow it in the settings, under \"Let the coach follow the ride\".",
         ));
     }

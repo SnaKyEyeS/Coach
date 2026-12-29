@@ -96,7 +96,7 @@ pub struct ProposalCard {
     /// [`RiderState::power_zones`](crate::rider::RiderState::power_zones); empty if it changes
     /// none.
     pub power_zones_after: Vec<ZoneRange>,
-    /// What those are, which depends on what became of the proposal: "Zones if you accept".
+    /// What those are, which depends on what became of the proposal: "Zones if you apply it".
     /// None without any.
     pub power_zones_after_text: Option<String>,
     /// When it is no longer worth deciding on.
@@ -105,6 +105,9 @@ pub struct ProposalCard {
     pub status: ProposalStatus,
     /// That in a sentence: "Declined. Nothing changed."
     pub status_text: String,
+    /// What is left to show of one he declined with words, in one line:
+    /// "Declined · Not Saturday". None of any other.
+    pub closed_text: Option<String>,
     /// What it is about, each once.
     pub topics: Vec<ProposalTopic>,
     /// The plans it concerns: those it makes, changes or removes, and those whose sessions
@@ -344,7 +347,7 @@ pub(crate) fn card(
         (ProposalStatus::Pending, _) => vec![
             Offer {
                 refused_text: ridden.clone(),
-                ..Offer::new(Action::Accept, "Accept", Command::Accept { id: record.id })
+                ..Offer::new(Action::Accept, "Apply", Command::Accept { id: record.id })
             },
             Offer::new(
                 Action::Decline,
@@ -393,7 +396,7 @@ pub(crate) fn card(
         power_zones_after_text: (!power_zones_after.is_empty()).then(|| {
             let is_in_force = *status == ProposalStatus::Accepted && undone_at.is_none();
             match status {
-                ProposalStatus::Pending => "Zones if you accept",
+                ProposalStatus::Pending => "Zones if you apply it",
                 _ if is_in_force => "Zones with the new FTP",
                 _ => "Zones it would have given",
             }
@@ -408,6 +411,7 @@ pub(crate) fn card(
         expires_at_unix_ms: draft.expires_at.map(|at| at.as_millisecond()),
         status: *status,
         status_text: status_text(*status, decision.as_ref()),
+        closed_text: closed_text(*status, decision.as_ref()),
         topics,
         plans,
         answer: decision
@@ -468,6 +472,13 @@ fn status_text(status: ProposalStatus, decision: Option<&Decision>) -> String {
         ProposalStatus::Expired if because.is_empty() => "Expired.".to_owned(),
         ProposalStatus::Expired => format!("Closed: {because}. Nothing changed."),
     }
+}
+
+/// The one line that stands for a proposal declined with words.
+fn closed_text(status: ProposalStatus, decision: Option<&Decision>) -> Option<String> {
+    let words: Vec<&str> = decision?.note.split_whitespace().collect();
+    (status == ProposalStatus::Declined && !words.is_empty())
+        .then(|| format!("Declined · {}", words.join(" ")))
 }
 
 /// The zones that would follow from a new FTP; empty if none is among the changes.
@@ -1001,6 +1012,35 @@ impl App {
         })
     }
 
+    /// The coach's proposals that the rider declined with words which the coach has not
+    /// been given.
+    pub fn untold_answers(&self) -> Reply<Vec<Id<Proposal>>> {
+        self.submit(|core| {
+            let all = core.store.read(|reader| reader.all::<Proposal>())?;
+            let is_untold = |record: &Record<Proposal>| {
+                let decision = record.data.decision.as_ref();
+                record.source == Source::Coach
+                    && record.data.status == ProposalStatus::Declined
+                    && decision.is_some_and(|d| !d.note.is_empty() && !d.told)
+            };
+            let untold = all.into_iter().filter(is_untold);
+            Ok(untold.map(|record| record.id).collect())
+        })
+    }
+
+    /// Notes that the coach has been given what the rider said to these.
+    pub fn answers_were_told(&self, ids: Vec<Id<Proposal>>) -> Reply<()> {
+        self.submit(move |core| {
+            core.store.write(|writer| {
+                for id in ids {
+                    writer.answer_was_told(id)?;
+                }
+                Ok(())
+            })?;
+            Ok(())
+        })
+    }
+
     /// Takes back what an accepted proposal has changed, all of it or nothing. Refused,
     /// with the reason, if something of it has changed since.
     pub fn undo(&self, id: Id<Proposal>) -> Reply<()> {
@@ -1037,7 +1077,8 @@ impl App {
             }
             let proposal = core.store.write(|writer| {
                 let freedom = writer.setting(&COACH_FREEDOM)?;
-                let mut asks = false;
+                // In a look nobody is there: he only proposes, whatever the freedom.
+                let mut asks = core.unattended.load(std::sync::atomic::Ordering::Relaxed);
                 for change in &draft.changes {
                     asks |= !is_free(writer, change, &freedom)?;
                 }

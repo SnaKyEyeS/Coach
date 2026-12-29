@@ -103,7 +103,7 @@ func test_another_page_lets_the_ride_go_first() -> void:
 
 func test_the_proposal_and_the_coach() -> void:
 	var stage := await _at(Vector2i(1280, 720), "light")
-	check(stage.press("Accept") or stage.press("Apply"), "the proposal")
+	check(stage.press("Apply"), "the proposal")
 	await stage.frames(3)
 	equal(_sent(stage, "accept").size(), 1, "accepted")
 	check(stage.press("Ask the coach about this ride"), "asked")

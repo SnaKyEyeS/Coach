@@ -15,7 +15,7 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const AREAS := ["calendar", "chosen_route", "devices", "fitness", "gearing", "home", "launch", "library", "live_ride", "notices", "open_plan", "plan", "plan_grid",
+const AREAS := ["calendar", "chosen_route", "coach_notes", "devices", "fitness", "gearing", "home", "launch", "library", "live_ride", "notices", "open_plan", "plan", "plan_grid",
 	"preparation", "proposals", "readings", "review", "ride", "ride_review", "ride_setup", "rider", "route_map", "route_picker", "settings",
 	"strava_post", "sync", "system", "workout_editor", "worlds"]
 
@@ -274,7 +274,10 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 		"zoom":
 			_zoom(arguments.zoom)
 		"accept", "decline":
-			_answer_proposal(str(arguments.id), "accepted" if name_of == "accept" else "declined")
+			_answer_proposal(str(arguments.id), "accepted" if name_of == "accept" else "declined",
+				str(arguments.get("note", "")))
+		"edit_log_entry", "delete_log_entry":
+			_change_note(str(arguments.id), arguments.get("text"))
 		"undo":
 			_undo_proposal(str(arguments.id))
 		"carry_on", "save_unfinished", "discard_unfinished":
@@ -831,13 +834,27 @@ func _import_workout(path: String) -> Dictionary:
 		"text": "Imported the workout “%s”." % workout.name}}
 
 
-func _answer_proposal(id: String, how: String) -> void:
+## A note of the coach's gets another text, or goes if `text` is null.
+func _change_note(id: String, text: Variant) -> void:
+	var state: Dictionary = _content.coach_notes.duplicate(true)
+	for note in state.notes.duplicate():
+		if str(note.id) == id:
+			if text == null:
+				state.notes.erase(note)
+			else:
+				note.text = text
+	set_area("coach_notes", state)
+
+
+func _answer_proposal(id: String, how: String, words := "") -> void:
 	var proposals: Dictionary = _content.proposals.duplicate(true)
 	for proposal in proposals.pending.duplicate():
 		if str(proposal.id) == id:
 			proposals.pending.erase(proposal)
 			proposal.status = how
 			proposal.status_text = "Applied." if how == "accepted" else "Declined."
+			proposal.answer = words
+			proposal.closed_text = "Declined · " + words if words else null
 			proposal.can_undo = how == "accepted"
 			proposal.offers = [_plain_offer("undo", "Undo", {"undo": {"id": id}})] if proposal.can_undo else []
 			proposals.recent.push_front(proposal)
@@ -1061,6 +1078,19 @@ class FixtureChat extends Node:
 	var readiness := "ready"
 	## Every command told, for tests.
 	var commands: Array = []
+	## The conversations `list` tells; tests put more in.
+	var conversations: Array = [{"id": ID, "riders_own": true, "title": "This week", "started_at_unix_ms": 1797957000000,
+		"started_unix_ms": 1797957000000, "started_text": "Tue 22 Dec, 18:41", "group_text": "This week",
+		"day_text": "Tue 22 Dec", "delete_confirm_text": "Delete this conversation?", "backend_session": null}]
+	## The conversation an answer's words are sent in; "" while the coach waits
+	## for them.
+	var answers_in := ""
+	## The messages of those, by id; one without has the coach's note.
+	var messages := {}
+	## Whether `open` says the conversation "ID" is being answered; tests set it,
+	## and the end of a turn unsets it.
+	var is_answering := false
+	var _shown := ID
 
 	var _core: Node
 	var _run := 0
@@ -1088,20 +1118,49 @@ class FixtureChat extends Node:
 					"text": "The coach is ready." if state == "ready" else str(FAILURES[readiness]),
 					"version": "2.1.357 (Claude Code)" if state == "ready" else null}})
 			"list":
-				_say.call_deferred({"conversations": [{"id": ID, "title": "This week",
-					"started_at_unix_ms": 1797957000000, "backend_session": null}]})
+				_say.call_deferred({"conversations": conversations.duplicate(true)})
 			"open":
-				_say.call_deferred({"opened": {"conversation": ID, "messages": [_message("coach", NOTE)],
-					"answering": false}})
+				_shown = str(command.open.conversation)
+				_say.call_deferred({"opened": {"conversation": _shown,
+					"messages": messages.get(_shown, [_message("coach", NOTE)]),
+					"answering": is_answering and _shown == ID}})
+			"delete":
+				var gone := str(command.delete.conversation)
+				conversations = conversations.filter(func(c: Dictionary) -> bool: return str(c.id) != gone)
+				if gone == _shown:
+					_say.call_deferred({"opened": {"conversation": null, "messages": [], "answering": false}})
+				_say.call_deferred({"conversations": conversations.duplicate(true)})
 			"new":
 				_say.call_deferred({"opened": {"conversation": null, "messages": [], "answering": false}})
 			"send":
 				_answer(str(command.send.text))
+			"answer":
+				_take_answer.call_deferred(command.answer)
 			"preview":
 				_say.call_deferred({"preview": _preview(str(command.preview.proposal))})
 			"cancel":
 				_run += 1
 				_say({"turn_ended": {"conversation": ID, "outcome": "cancelled", "usage": null}})
+
+	## As the chat takes an answer in words: refused with `fail_with` of the core.
+	func _take_answer(answer: Dictionary) -> void:
+		var id := str(answer.proposal)
+		var refused := str(_core.get("fail_with"))
+		if refused:
+			_core.set("fail_with", "")
+			_say({"trouble": {"kind": "busy", "text": refused, "retry_unix_ms": null, "retry_text": null,
+				"offers": []}})
+			_say({"answered": {"proposal": id, "taken": false, "conversation": null}})
+			return
+		_core.call("_apply", "decline", {"id": id, "note": str(answer.words)})
+		_say({"answered": {"proposal": id, "taken": true,
+			"conversation": null if answers_in.is_empty() else answers_in}})
+		if answers_in.is_empty():
+			return
+		if answers_in != _shown:
+			told({"open": {"conversation": answers_in}})
+		_say.call_deferred({"message": {"conversation": answers_in,
+			"message": _message("rider", str(answer.words))}})
 
 	func _preview(id: String) -> Dictionary:
 		var load_of := func(count: int, seconds: int, text: String, load_: int) -> Dictionary:
@@ -1123,7 +1182,12 @@ class FixtureChat extends Node:
 			"sessions_not_listed": 0, "not_listed_text": null}
 
 	func _say(event: Dictionary) -> void:
+		if event.has("turn_ended"):
+			is_answering = false
 		_core.emit_signal("event", "chat", event)
+
+	static func _working(text: String, waits := false) -> Dictionary:
+		return {"working": {"conversation": ID, "working": {"text": text, "waits": waits}}}
 
 	static func offer_of(action: String, label: String) -> Dictionary:
 		return {"action": action, "label": label, "command": null, "about_text": null, "confirm_text": null,
@@ -1141,7 +1205,8 @@ class FixtureChat extends Node:
 
 	func _answer(text: String) -> void:
 		var run := _run
-		var events: Array = [{"message": {"conversation": ID, "message": _message("rider", text)}}]
+		var events: Array = [{"message": {"conversation": ID, "message": _message("rider", text)}},
+			_working("Starting")]
 		var tool := func(name_of: String, call: String, state: String, label: String, waiting: Variant = null) -> Dictionary:
 			return {"tool": {"conversation": ID, "call": call, "tool": name_of, "state": state, "text": label,
 				"waiting_text": waiting}}
@@ -1151,11 +1216,14 @@ class FixtureChat extends Node:
 			events.append({"turn_ended": {"conversation": ID, "outcome": "failed", "usage": null}})
 		elif script_name != "quiet":
 			events.append(tool.call("get_calendar", "c1", "running", "Reading your calendar"))
+			events.append(_working("Reading your calendar"))
 			events.append(tool.call("get_calendar", "c1", "done", "Reading your calendar"))
+			events.append(_working(""))
 			var words := ANSWER.split(" ")
 			for i in words.size():
 				events.append({"text": {"conversation": ID, "text": words[i] + (" " if i < words.size() - 1 else "")}})
 			events.append(tool.call("propose", "p1", "waiting", "Proposing a change", "Waiting for your answer"))
+			events.append(_working("Waiting for your answer", true))
 			if script_name == "free":
 				events.append(func() -> void: _apply_freely())
 			if script_name != "waiting":

@@ -3,8 +3,10 @@
 //!
 //! # Life cycle
 //!
-//! - Nothing runs until the first message. Then the child is started, with the
-//!   conversation's session if there is one to resume.
+//! - The child is started when the pane of the coach opens ([`prepare`](ChatBackend::prepare)),
+//!   or else with the first message, with the conversation's session if there is one to
+//!   resume. Starting it writes nothing to it, so nothing is asked of Claude before the
+//!   rider says something.
 //! - It stays between turns. Another conversation, a failure or
 //!   [`shutdown`](ChatBackend::shutdown) ends it; the next message starts another.
 //! - A session that cannot be resumed (another account, gone from Claude Code's
@@ -40,7 +42,7 @@ use coach_mcp::Endpoint;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::backend::{ChatBackend, EVENTS, Pending, SignIn, Start, Status, Turn};
+use crate::backend::{ChatBackend, EVENTS, Pending, Said, SignIn, Start, Status, Turn};
 
 /// How the child is run.
 #[derive(Debug, Clone)]
@@ -108,7 +110,7 @@ pub struct ClaudeCodeBackend {
 }
 
 impl ClaudeCodeBackend {
-    /// A backend that starts its child with the first message.
+    /// A backend that starts no child before it is asked to prepare or to answer.
     #[must_use]
     pub fn new(config: ClaudeConfig) -> Self {
         Self {
@@ -125,24 +127,37 @@ impl ChatBackend for ClaudeCodeBackend {
         *self.next.lock().unwrap_or_else(PoisonError::into_inner) = Some(start);
     }
 
-    fn send(&mut self, text: String) -> Turn {
+    fn prepare(&mut self) {
+        let config = Arc::clone(&self.config);
+        let state = Arc::clone(&self.state);
+        let next = Arc::clone(&self.next);
+        tokio::spawn(async move {
+            let mut state = state.lock().await;
+            // Taken with the state held: whoever comes first starts it.
+            let start = next.lock().unwrap_or_else(PoisonError::into_inner).take();
+            if let Some(start) = start {
+                state.begin(start).await;
+            }
+            // What is wrong is said when a message is sent.
+            let _ = state.ready(&config);
+        });
+    }
+
+    fn send(&mut self, said: Said) -> Turn {
         let (sender, events) = mpsc::channel(EVENTS);
         let cancel = CancellationToken::new();
         self.running = cancel.clone();
         let config = Arc::clone(&self.config);
         let state = Arc::clone(&self.state);
-        let next = self
-            .next
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        let next = Arc::clone(&self.next);
         let cancelled = cancel.clone();
         tokio::spawn(async move {
             let mut state = state.lock().await;
-            if let Some(start) = next {
+            let start = next.lock().unwrap_or_else(PoisonError::into_inner).take();
+            if let Some(start) = start {
                 state.begin(start).await;
             }
-            let last = state.turn(&config, &text, &cancelled, &sender).await;
+            let last = state.turn(&config, &said, &cancelled, &sender).await;
             let _ = sender.send(last).await;
         });
         Turn { events, cancel }

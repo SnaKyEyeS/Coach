@@ -9,8 +9,10 @@ signal chosen(id: String)
 
 
 ## Each entry begins with its id and its name; what follows is not read.
-func _init(entries: Array, current: String) -> void:
-	add_theme_constant_override("h_separation", 24)
+## `size` names the type where a page's title is too large, as in a drawer's
+## head; `gap` is between the names.
+func _init(entries: Array, current: String, size := "", gap := 24) -> void:
+	add_theme_constant_override("h_separation", gap)
 	add_theme_constant_override("v_separation", 8)
 	for entry: Array in entries:
 		var id: String = entry[0]
@@ -20,4 +22,6 @@ func _init(entries: Array, current: String) -> void:
 					chosen.emit(id), 0)
 		# The top bar may have a button of the same words.
 		button.set_meta("focus_key", "title " + id)
+		if size:
+			button.add_theme_font_size_override("font_size", Tokens.size(size))
 		add_child(button)

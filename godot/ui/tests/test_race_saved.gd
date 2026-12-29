@@ -107,11 +107,21 @@ func test_twenty_one_riders_need_no_scrolling() -> void:
 	for window: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720)]:
 		await _saved(func(replay: ReplayCore) -> void: RaceStates.saved_riders(replay, 20), window)
 		var page := _stage.shell.screen.find_child("Summary", true, false) as SummaryPage
-		check(not page.get_v_scroll_bar().visible, "%s: the page is whole: %s" % [window, page.size])
+		# The riders and the ride are seen at once; the coach's card, with the room
+		# it keeps, may push what follows it further down. "Done" stays in sight.
+		var sides := page.find_child("Ways", true, false).get_parent() as Control
+		var shown := Rect2(sides.global_position, Vector2(sides.size.x, sides.get_combined_minimum_size().y))
+		check(shown.position.y >= page.global_position.y and shown.end.y <= page.get_global_rect().end.y + 0.5,
+			"%s: the ride's side is whole: %s in %s" % [window, shown, page.get_global_rect()])
+		check(page.get_global_rect().encloses(_stage.find_text("Done").get_global_rect()), "%s: Done" % window)
 		var layer := await _pop_up(window, 20)
 		var scroll := layer.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
-		check(not scroll.get_v_scroll_bar().visible, "%s: the pop-up is whole: %s in %s"
-			% [window, layer.panel_rect(), layer.size])
+		# The riders and the ride; the coach's look at it may be further down.
+		var card := layer.find_child("CoachLook", true, false) as Control
+		var content := scroll.get_child(0) as Control
+		var below := card.size.y + 20.0 if card else 0.0
+		check(content.size.y - below <= scroll.size.y + 0.5, "%s: the pop-up is whole: %s in %s"
+			% [window, content.size, scroll.size])
 		equal(_lines(layer.find_child("RaceCard", true, false)).size(), 21, "everybody")
 
 
