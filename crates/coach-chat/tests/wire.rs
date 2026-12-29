@@ -12,6 +12,7 @@ use coach_app_core::coach::{
     ConversationLine, MessageLine, PlanOutline, PreviewPhase, PreviewSession, PreviewWeek,
     ProposalPreview, SessionChange, WeekLoad,
 };
+use coach_app_core::open_page::OpenPage;
 use coach_app_core::wire::Span;
 use coach_chat::{
     CallState, ChatCommand, ChatEvent, Failure, FailureKind, Quota, Remedy, Status, TurnOutcome,
@@ -134,6 +135,10 @@ fn every_command_can_be_sent() {
             ChatCommand::New,
             ChatCommand::Send {
                 text: "Can I move Thursday?".to_owned(),
+                at: Some(OpenPage {
+                    page: "calendar".to_owned(),
+                    id: None,
+                }),
             },
             ChatCommand::Cancel,
             ChatCommand::Delete {
@@ -188,6 +193,7 @@ fn every_event_can_be_sent() {
             ChatEvent::Opened {
                 conversation: Some(conversation),
                 messages: vec![message.clone()],
+                answering: false,
             },
             ChatEvent::Message {
                 conversation,

@@ -11,6 +11,9 @@ const RidePopup := preload("res://ui/components/ride_popup.gd")
 const SIDE_WIDTH := 340
 ## Under this height (design pixels) the bars are lower.
 const LOW := 660.0
+## Between the days of the open week, and inside a day's rectangle.
+const DAY_GAP := 4
+const DAY_PAD := 4
 
 var _actions: PlanActions
 ## A plan has been shown: if there is none any more, it is gone.
@@ -55,6 +58,10 @@ func escape() -> void:
 	shell.go("plans")
 
 
+func page_width() -> String:
+	return "wide"
+
+
 func compose() -> Control:
 	var back := UI.button("‹ Plans", "Back", func() -> void: shell.go("plans"))
 	back.set_meta("focus_key", "back")
@@ -91,7 +98,7 @@ func _head(plan: Dictionary) -> Control:
 	title.clip_text = true
 	# As wide as the name, and no wider than there is room for.
 	title.custom_minimum_size.x = minf(Draw.width(str(plan.name), Tokens.size("h1"), "medium") + 2.0,
-		maxf(size.x * 0.45, 200.0))
+		maxf(column_width() * 0.45, 200.0))
 	var more := UI.button("…", "Quiet", Callable(), Tokens.BAR_BUTTON)
 	more.name = "More"
 	more.tooltip_text = "What can be done with this plan"
@@ -137,25 +144,22 @@ func _bar_takes(plan: Dictionary, bar: SeasonBars.WeekBar) -> void:
 
 
 ## A day of the open week takes the sessions the core says.
-func _day_takes(plan: Dictionary, day: Dictionary, column: Control) -> void:
+func _day_takes(plan: Dictionary, day: Dictionary, column: Control, frame: Control, rest: Control) -> void:
 	var number := int(plan.week.week)
 	var days: Array = plan.weeks[number - 1].drop_days
 	var weekday := str(day.weekday)
-	var place := DragMove.Target.new(column)
-	place.is_free = day.sessions.is_empty()
-	# Under the date and "Rest".
-	place.head = 38.0 if place.is_free else 0.0
+	var takes_it := weekday in days
+	# No function of a place may name the place: the two would hold each other.
 	var is_origin := func(data: Dictionary) -> bool:
 		return data.week == number and data.weekday == weekday
-	var takes := func(data: Dictionary) -> bool:
-		return weekday in days and not is_origin.call(data)
-	place.is_origin = is_origin
-	place.takes = takes
+	var place := _drag.day_target(column, takes_it, is_origin, func(data: Dictionary) -> Dictionary:
+		return {"move_plan_session": {"id": data.id, "week": number, "weekday": weekday}})
+	place.frame = frame
+	place.rest = rest
+	place.is_sole = day.sessions.size() == 1
 	var holds := Format.text(day, "holds_text")
-	place.above = func(data: Dictionary) -> String: return holds if takes.call(data) else ""
-	place.drop = func(data: Dictionary) -> Dictionary:
-		return {"move_plan_session": {"id": data.id, "week": number, "weekday": weekday}}
-	_drag.target(place)
+	place.above = func(data: Dictionary) -> String:
+		return holds if takes_it and not is_origin.call(data) else ""
 
 
 ## The open week: its name and totals, what it is for, then its days.
@@ -169,35 +173,45 @@ func _week(plan: Dictionary) -> Control:
 		var said := UI.label(totals, "SmallMuted")
 		said.size_flags_vertical = Control.SIZE_SHRINK_END
 		head.add_child(said)
-	head.add_child(UI.spacer())
-	head.add_child(UndoLine.new(shell))
 	var box := UI.vbox(6, [head])
 	var about := Format.text(week, "about_text")
 	if about:
 		var words := UI.paragraph(about, "Muted")
 		words.name = "AboutWeek"
 		box.add_child(words)
-	var row := UI.hbox(8)
+	var row := UI.hbox(DAY_GAP)
 	row.name = "Days"
 	# Room to drop on in a week of rest.
 	row.custom_minimum_size.y = 150
 	for day: Dictionary in week.days:
 		var date := Format.text(day, "date_text")
-		var column := UI.vbox(6, [UI.label(date if date else str(day.weekday_text), "TinyMuted")])
+		var inside := UI.vbox(6)
+		var cards: Array = []
 		for session: Dictionary in day.sessions:
 			var card := _session(plan, session)
-			column.add_child(card)
-			_drag.lift(card, str(session.id), {"move": "plan", "week": int(session.week),
-				"weekday": str(session.weekday)} if session.is_draggable else {})
+			inside.add_child(card)
+			cards.append([card, str(session.id), {"move": "plan", "week": int(session.week),
+				"weekday": str(session.weekday)} if session.is_draggable else {}])
 			var where := Format.text(session, "calendar_text")
 			if where:
-				column.add_child(UI.paragraph(where, "TinyMuted", 1.3))
+				inside.add_child(UI.paragraph(where, "TinyMuted", 1.3))
 		var empty := Format.text(day, "empty_text")
+		var rest: Label = null
 		if empty:
-			column.add_child(UI.label(empty, "TinyMuted"))
+			rest = UI.label(empty, "TinyMuted")
+			inside.add_child(rest)
+		# Every day of the row has the same rectangle under its name, which holds
+		# what it has and is what takes a session.
+		var frame := UI.panel("Bare", inside)
+		frame.name = "Frame"
+		frame.add_theme_stylebox_override("panel", ThemeBuilder.pad(StyleBoxEmpty.new(), DAY_PAD, DAY_PAD))
+		frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var column := UI.vbox(6, [UI.label(date if date else str(day.weekday_text), "TinyMuted"), frame])
 		column.custom_minimum_size.x = 60
 		row.add_child(UI.expand(column))
-		_day_takes(plan, day, column)
+		for one: Array in cards:
+			_drag.lift(one[0], one[1], one[2], frame)
+		_day_takes(plan, day, column, frame, rest)
 	box.add_child(UI.margin(row, 0, 4, 0, 0))
 	return box
 
@@ -211,20 +225,18 @@ func _session(plan: Dictionary, session: Dictionary) -> SessionCard:
 			"numbers": {"duration": session.duration}, "load_label": session.load_label,
 			"blocks": [] if session.workout == null else session.workout.blocks,
 			"ride": null, "session": session.id})
-		made.pressed.connect(_about.bind(plan, session))
+		made.pressed.connect(_about.bind(session))
 		return made
 	var made := SessionCard.new(card)
 	if card.get("ride") != null:
 		made.pressed.connect(func() -> void: RidePopup.open(shell, core, str(card.ride)))
 	else:
-		var date := Format.text(session, "calendar_date")
-		made.pressed.connect(func() -> void:
-			PlannedPopup.open(shell, core, card, date, {"plan": plan, "session": session}))
+		made.pressed.connect(func() -> void: PlannedPopup.open(shell, card))
 	return made
 
 
 ## What the plan says of a session, to be read.
-func _about(plan: Dictionary, session: Dictionary) -> void:
+func _about(session: Dictionary) -> void:
 	var close := UI.icon_button("×", "Close", func() -> void: shell.close_popover(), 22)
 	var title := UI.paragraph(str(session.title), "Title", 1.2)
 	var box := UI.vbox(12, [UI.hbox(16, [UI.expand(title), close]), UI.label(str(session.facts_text), "Muted")])
@@ -235,16 +247,6 @@ func _about(plan: Dictionary, session: Dictionary) -> void:
 	if workout != null:
 		box.add_child(ProfileView.new(workout.blocks, 110, 1.0, 1.0, str(workout.sentence)))
 		box.add_child(UI.paragraph(str(workout.sentence), "SmallMuted", 1.4))
-	if session.is_draggable:
-		var places := PlanMove.new(plan, session)
-		places.visible = false
-		places.chosen.connect(func(command: Dictionary) -> void:
-			shell.close_popover()
-			shell.carry_out(command))
-		var move := UI.button("Move to", "", func() -> void: places.visible = not places.visible)
-		move.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		box.add_child(move)
-		box.add_child(places)
 	shell.open_popover(Popover.new(box, 620.0))
 
 
@@ -301,9 +303,8 @@ func _follow_button(plan: Dictionary) -> Button:
 func _ask_button(plan_name: String, is_followed: bool) -> Button:
 	var ask := UI.button("Ask the coach to change this plan", "Primary" if is_followed else "",
 		func() -> void:
-			if shell.chat.draft.is_empty():
-				shell.chat.draft = "About my plan “%s”: " % plan_name
-			shell.go("home", {"coach": true}), Tokens.TARGET_LARGE)
+			shell.ask_coach("About my plan “%s”: " % plan_name),
+		Tokens.TARGET_LARGE)
 	ask.name = "Ask"
 	ask.set_meta("focus_key", "ask the coach")
 	return ask

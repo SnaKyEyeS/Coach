@@ -372,7 +372,7 @@ func _coach(items: Array) -> Control:
 	var before: Array = [UI.hbox(10, [dot, UI.expand(UI.paragraph(said, "", 1.4))]),
 		UI.paragraph("Uses your Claude Code sign-in. No account is stored here.", "SmallMuted", 1.45)]
 	var buttons: Array = [UI.button("Check again", "", func() -> void: shell.chat.check()),
-		UI.button("Open the coach", "", func() -> void: shell.go("home", {"coach": true}))]
+		UI.button("Open the coach", "", func() -> void: shell.ask_coach())]
 	if broken:
 		buttons.push_front(UI.button("Start it again", "Primary", func() -> void: shell.chat.restart()))
 	before.append(UI.flow(10, buttons))

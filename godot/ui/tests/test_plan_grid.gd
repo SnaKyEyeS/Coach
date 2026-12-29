@@ -191,19 +191,10 @@ func test_a_session_s_menu_by_the_keyboard() -> void:
 	tile.grab_focus()
 	stage.key(KEY_ENTER)
 	await stage.frames(5)
-	for words: String in ["Change workout", "Move to…", "Add another here", "Remove"]:
+	for words: String in ["Change workout", "Add another here", "Remove"]:
 		check(stage.find_text(words) != null, "offers " + words)
-	check(stage.press("Move to…"), "move")
-	await stage.frames(5)
-	(stage.shell.popover.find_child("Week", true, false) as OptionButton).selected = 2
+	check(stage.find_text("Move to…") == null, "a session is moved by dragging it")
 	var from := stage.fixture.sent.size()
-	check(stage.press("Move"), "go")
-	await stage.frames(5)
-	equal(_changes(stage, from)[0].move.week, 3, "to week 3")
-	tile = _cell(stage, cell.week, cell.day.weekday).find_children("Session *", "Button", true, false)[0]
-	tile.pressed.emit()
-	await stage.frames(5)
-	from = stage.fixture.sent.size()
 	check(stage.press("Remove"), "remove")
 	await stage.frames(5)
 	equal(_changes(stage, from), [{"remove": id}], "no question for a plan that is not followed")
@@ -278,7 +269,7 @@ func test_a_new_plan_opens_its_empty_grid() -> void:
 	await stage.frames(6)
 	check(stage.press("New plan"), "new")
 	await stage.frames(5)
-	(stage.shell.popover.find_child("PlanName", true, false) as LineEdit).text = "Spring build"
+	_type(stage, "PlanName", "Spring build")
 	var from := stage.fixture.sent.size()
 	check(stage.press("Create"), "create")
 	await stage.frames(10)
@@ -287,6 +278,63 @@ func test_a_new_plan_opens_its_empty_grid() -> void:
 	equal(stage.shell.screen_name, "plan_grid", "its grid")
 	equal(stage.shell.screen.find_children("Session *", "Button", true, false).size(), 0, "empty")
 	equal(stage.shell.screen.find_children("Add", "Button", true, false).size(), 56, "a plus a day")
+
+
+## A row is as tall as its fullest day; the outline of an empty one is the whole
+## of it, as a drop's is.
+func test_an_empty_days_plus_is_outlined_as_the_whole_day() -> void:
+	var stage := await _at()
+	var seen := 0
+	for cell: Control in stage.shell.screen.find_children("Day *", "Control", true, false):
+		var add := cell.find_child("Add", true, false) as Control
+		if add:
+			seen += 1
+			equal(add.get_global_rect(), cell.get_global_rect(), str(cell.name))
+	check(seen > 0, "there are empty days")
+
+
+## As typing does: the field says that it changed.
+func _type(stage: Stage, field: String, text: String) -> void:
+	var line := stage.shell.popover.find_child(field, true, false) as LineEdit
+	line.text = text
+	line.text_changed.emit(text)
+
+
+func test_a_new_plan_is_not_offered_until_what_it_needs_is_filled() -> void:
+	var stage := await open(Vector2i(1280, 720), "mockup", "ready", "light")
+	stage.shell.go("plans")
+	await stage.frames(6)
+	stage.press("New plan")
+	await stage.frames(5)
+	var create := stage.shell.popover.find_child("Create", true, false) as Button
+	var problem := stage.shell.popover.find_child("Problem", true, false) as Label
+	check(create.disabled, "no name yet")
+	_type(stage, "PlanName", "Test")
+	check(not create.disabled, "a name is enough")
+	_type(stage, "GoalDate", "3 Apr 2027")
+	check(create.disabled, "a date wants the goal's name")
+	_type(stage, "Goal", "RVV")
+	check(not create.disabled, "both")
+	_type(stage, "GoalDate", "")
+	check(not create.disabled, "a goal needs no date")
+	for change: Callable in [
+		func() -> void: _type(stage, "PlanName", "Test 2"),
+		func() -> void: _type(stage, "Goal", "RVV 160"),
+		func() -> void: _type(stage, "GoalDate", "4 Apr 2027"),
+		func() -> void: (stage.shell.popover.find_child("Length", true, false) as Stepper).stepped.emit(1),
+	]:
+		stage.fixture.fail_with = "The plan's name is too long."
+		create.pressed.emit()
+		await stage.frames(4)
+		check(problem.visible and problem.text == "The plan's name is too long.", "the refusal is said")
+		change.call()
+		check(not problem.visible, "and goes when a field changes")
+	# The answer comes after the rider has typed on.
+	stage.fixture.fail_with = "The plan's name is too long."
+	create.pressed.emit()
+	_type(stage, "PlanName", "Test 3")
+	await stage.frames(4)
+	check(not problem.visible, "a refusal of what is no longer there is not said")
 
 
 func test_the_last_change_is_undone() -> void:
@@ -326,8 +374,8 @@ func test_seventeen_weeks_scroll_under_their_bars() -> void:
 	await stage.frames(2)
 
 
-## "Edit plan" keeps out of the place where a move of the week is said.
-func test_edit_plan_leaves_the_undo_line_its_place() -> void:
+## What a move of the week did is said in the bar at the foot.
+func test_the_line_of_a_move_is_under_the_plan_s_page() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(960, 720)]:
 		var stage := await open(window, "mockup", "ready", "light")
 		stage.shell.go("plan", {"open": {"open_plan": {"id": _plan_id(stage, BASE)}}})
@@ -336,8 +384,7 @@ func test_edit_plan_leaves_the_undo_line_its_place() -> void:
 			func(day: Dictionary) -> bool: return not day.sessions.is_empty())[0].sessions[0].id)
 		stage.shell.carry_out({"move_plan_session": {"id": id, "week": 1, "weekday": "friday"}})
 		await stage.frames(8)
-		var line := _node(stage, "UndoLine")
-		check(line.find_child("Undo", true, false) != null, "the move is said")
-		var edit := stage.find_text("Edit plan")
-		check(edit != null and not edit.get_global_rect().intersects(line.get_global_rect()),
-			"beside it at %d" % window.x)
+		var line: Control = stage.shell.status.message
+		check(stage.find_text("Undo", line) != null, "the move is said")
+		check(line.get_global_rect().position.y >= stage.shell.screen.get_global_rect().end.y - 0.5,
+			"under the page, so over nothing of it, at %d" % window.x)

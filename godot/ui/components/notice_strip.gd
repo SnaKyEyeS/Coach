@@ -2,7 +2,8 @@ class_name NoticeStrip
 extends MarginContainer
 ## What the rider should know, on whatever screen he is: the core's notices and
 ## the interface's own, the urgent ones first. Every urgent one is shown; of the
-## others the newest two, the rest as each is put away.
+## others the newest two, the rest as each is put away. It lies over the page
+## (see `Shell`): what only passes goes to the bar at the foot instead.
 
 signal dismissed(key: Variant)
 
@@ -12,6 +13,7 @@ const OTHERS := 2
 
 func _init() -> void:
 	name = "Notices"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for side in ["left", "right"]:
 		add_theme_constant_override("margin_" + side, 24)
 	visible = false
@@ -31,7 +33,10 @@ func show_entries(entries: Array) -> void:
 		list.add_child(_row(entry))
 	if others.size() > OTHERS:
 		list.add_child(UI.label("%d more" % (others.size() - OTHERS), "SmallMuted"))
-	add_child(UI.margin(list, 0, 8, 0, 0))
+	var margin := UI.margin(list, 0, 8, 0, 0)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(margin)
 
 
 func _row(entry: Dictionary) -> Control:

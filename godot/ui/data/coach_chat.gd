@@ -10,6 +10,8 @@ signal changed
 signal word_changed
 
 const SERVICE := "chat"
+## Said where an answer was under way and will not come.
+const LOST := "The answer was lost. Ask again."
 
 ## Turns, oldest first:
 ##   {"who": "rider", "text", "pending"?}
@@ -28,6 +30,31 @@ var is_checking := false
 var retrying := ""
 ## What the rider has typed and not sent; kept when the panel closes.
 var draft := ""
+## Says which page the rider has open, as {"page", "id"?}: it goes with each
+## message, for the coach to be told.
+var looking_at := Callable()
+## Whether the conversation is on the screen: what comes then is read.
+var is_shown := false:
+	set(value):
+		# Also as it goes: what came while it was up has been seen.
+		if value or is_shown:
+			_has_unread = false
+			for id: String in _waiting():
+				_seen_waiting[id] = true
+		is_shown = value
+var _has_unread := false
+## What a page put in the field for the rider, and what it is about where the
+## page he is on does not say it, as {"page", "id"}; both until it is sent.
+var _prefill := ""
+var _about := {}
+## Whether the answer under way was cut off with the core, and is still to be said.
+var _cut := false
+## Whether the coach had stopped working when last looked.
+var _was_broken := false
+## Whether a message was sent since the conversation was last asked for.
+var _asked_since_open := false
+## The changes of the coach's that waited when the conversation was last shown.
+var _seen_waiting := {}
 ## What a waiting proposal would do, by its id, as the chat tells it.
 var previews := {}
 ## The previews the rider has unfolded.
@@ -60,6 +87,19 @@ func _init(core: CoreProxy) -> void:
 	core.changed.connect(_on_area)
 	core.connection_changed.connect(_on_connection)
 	_on_connection(core.status())
+
+
+## Whether an answer, or a change that waits, has come and has not been shown.
+func has_unread() -> bool:
+	if is_shown:
+		return false
+	return _has_unread or _waiting().any(func(id: String) -> bool: return not _seen_waiting.has(id))
+
+
+func _waiting() -> Array:
+	return Array(_core.object("proposals").get("pending", [])).filter(
+		func(p: Dictionary) -> bool: return str(p.get("source", "")) == "coach").map(
+		func(p: Dictionary) -> String: return str(p.id))
 
 
 ## Whether there is a chat to talk to.
@@ -121,19 +161,52 @@ func check() -> void:
 	changed.emit()
 
 
-func ask(text: String) -> void:
+## Puts `text` in the field for the rider: only where he has typed nothing of
+## his own, so an empty field or one that holds what a page put there before.
+func prefill(text: String, about := {}) -> void:
+	if text.is_empty() or not (draft.is_empty() or draft == _prefill):
+		return
+	draft = text
+	_prefill = text
+	_about = about
+
+
+## The rider has gone elsewhere: what a page put in the field goes, if he has
+## not touched it.
+func drop_prefill() -> void:
+	if not _prefill.is_empty() and draft == _prefill:
+		draft = ""
+		_prefill = ""
+		_about = {}
+		changed.emit()
+
+
+## Sends what the rider says; false if it cannot be sent now.
+func ask(text: String) -> bool:
 	text = text.strip_edges()
 	if text.is_empty() or is_busy or not is_available():
-		return
+		return false
 	_before = {}
 	for proposal in _proposals():
 		_before[str(proposal.id)] = true
 	turns.append({"who": "rider", "text": text, "pending": true})
 	is_busy = true
 	_holed = false
-	draft = ""
+	_asked_since_open = true
+	var message := {"text": text}
+	# What a page put there names its subject only while it is still in it.
+	if not _about.is_empty() and text.begins_with(_prefill.strip_edges()):
+		message.at = _about
+	elif looking_at.is_valid():
+		message.at = looking_at.call()
+	_prefill = ""
+	_about = {}
+	# Sending a question again leaves what is being written.
+	if draft.strip_edges() == text:
+		draft = ""
 	changed.emit()
-	_tell({"send": {"text": text}})
+	_tell({"send": message})
+	return true
 
 
 ## Stops the answer under way.
@@ -200,8 +273,11 @@ func _proposals() -> Array:
 func _on_area(area: String) -> void:
 	# A service that failed and the choice of model are said in the panel.
 	if area == "system" or area == "settings":
+		if not broken().is_empty() and not _was_broken and not is_shown:
+			_has_unread = true
+		_was_broken = not broken().is_empty()
 		# Nothing more comes of an answer that was under way.
-		if not broken().is_empty():
+		if _was_broken:
 			signing_in = {}
 			if is_busy:
 				_give_up()
@@ -220,6 +296,14 @@ func _on_connection(now: String) -> void:
 			_on_missed()
 		elif not _listed and _core.services().has(SERVICE):
 			_tell("list")
+	elif now in ["ended", "gave_up"] and is_busy:
+		# The process that was answering is gone, and the answer with it.
+		_give_up()
+		_cut = true
+		turns.append({"who": "note", "text": LOST})
+		if not is_shown:
+			_has_unread = true
+		changed.emit()
 	elif is_busy:
 		# Whether the answer goes on is asked once the connection is back.
 		_holed = true
@@ -231,7 +315,12 @@ func _on_missed() -> void:
 		_tell("list")
 	else:
 		_holed = true
-		_tell({"open": {"conversation": _conversation}})
+		_reopen()
+
+
+func _reopen() -> void:
+	_asked_since_open = false
+	_tell({"open": {"conversation": _conversation}})
 
 
 func _on_event(service: String, event: Variant) -> void:
@@ -275,6 +364,8 @@ func _on_event(service: String, event: Variant) -> void:
 		"turn_ended":
 			if _is_ours(body):
 				_ended(str(body.outcome))
+				if str(body.outcome) != "cancelled" and not is_shown:
+					_has_unread = true
 		"preview":
 			previews[str(body.proposal)] = body
 		"applied":
@@ -310,7 +401,7 @@ func _conversations(lines: Array) -> void:
 			latest = line
 	if not latest.is_empty():
 		_conversation = str(latest.id)
-		_tell({"open": {"conversation": _conversation}})
+		_reopen()
 
 
 func _opened(body: Dictionary) -> void:
@@ -320,17 +411,33 @@ func _opened(body: Dictionary) -> void:
 	# One begun by the message just sent: what is shown stays.
 	if is_busy and messages.is_empty():
 		return
+	# Asked before the message that is now waited for: it says how things were.
+	if is_busy and _asked_since_open:
+		return
+	var was_waiting := is_busy
 	var live: Dictionary = turns[-1] if not turns.is_empty() and turns[-1].get("live", false) else {}
 	turns = []
 	for message in messages:
 		turns.append(_turn_of(message))
-	if is_busy:
-		# Read again in the middle of an answer: is it over by now?
-		if not turns.is_empty() and turns[-1].who != "rider":
-			is_busy = false
-			retrying = ""
-		elif not live.is_empty():
-			turns.append(live)
+	# The chat says whether it is answering; without that, an answer or a word of
+	# the app at the end says that it is over.
+	var answering: Variant = body.get("answering")
+	if answering != null:
+		is_busy = answering
+	elif is_busy and not turns.is_empty() and turns[-1].who != "rider":
+		is_busy = false
+	var is_open: bool = turns.is_empty() or turns[-1].who == "rider"
+	if not is_busy:
+		retrying = ""
+	elif is_open and not live.is_empty():
+		turns.append(live)
+	# What ended while nothing was heard of it has come, or never will.
+	if _cut or (was_waiting and not is_busy):
+		if is_open and not is_busy:
+			turns.append({"who": "note", "text": LOST})
+		if not is_shown:
+			_has_unread = true
+	_cut = false
 	_remember_word()
 
 
@@ -408,6 +515,8 @@ func _ended(outcome: String) -> void:
 
 ## A change the coach made in the freedom the rider gave him.
 func _announced(id: String) -> void:
+	if not is_shown:
+		_has_unread = true
 	if is_busy:
 		_live().blocks.append({"proposal": id})
 	else:
@@ -416,6 +525,8 @@ func _announced(id: String) -> void:
 
 func _trouble(trouble: Dictionary) -> void:
 	is_checking = false
+	if not is_shown:
+		_has_unread = true
 	# A coach that has stopped is said once, by the core's own sentence.
 	if not broken().is_empty():
 		_give_up()

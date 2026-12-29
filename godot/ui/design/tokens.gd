@@ -30,7 +30,7 @@ const DARK := {
 	"accent": "88c0d0", "accent_hover": "a9d6e2", "on_accent": "1b1e24",
 	"good": "a3be8c", "warning": "ebcb8b", "bad": "bf616a", "bad_text": "d9848d",
 	"heart": "e0899a", "power": "ebcb8b", "scrim": "000000a6",
-	"surface_float": "212121f0", "done_swatch": "2c3038",
+	"surface_float": "212121f0", "done_swatch": "2c3038", "drawer_shadow": "00000038",
 	"world_top": "3d5560", "world_mid": "56705f", "world_low": "2b3529",
 	"on_zone": "1b1e24", "world_edge": "ffffff14",
 }
@@ -43,7 +43,7 @@ const LIGHT := {
 	"accent": "3f5f86", "accent_hover": "34517a", "on_accent": "ffffff",
 	"good": "4d6638", "warning": "7a5712", "bad": "ae4750", "bad_text": "9f3b45",
 	"heart": "a5335e", "power": "7a5712", "scrim": "2e344073",
-	"surface_float": "eceff4f0", "done_swatch": "dfe4ec",
+	"surface_float": "eceff4f0", "done_swatch": "dfe4ec", "drawer_shadow": "2e344018",
 	"world_top": "b7ccd6", "world_mid": "a9c0a4", "world_low": "8fa282",
 	"on_zone": "2e3440", "world_edge": "ccd3de",
 }
@@ -81,17 +81,41 @@ const BAR_BUTTON := 32
 ## small box within one of these.
 const PADDING := {"card": 16, "roomy": 18, "dialog": 20, "inset": 12}
 const STATUS_BAR := 44
-## Below this logical width the side column of the home screen moves above the
-## calendar and the coach panel takes the whole page.
+## Below this logical width a screen's side column moves above or under the rest.
 const NARROW := 1100
 ## Below this the two columns of the other screens become one.
 const ONE_COLUMN := 960
 ## The calendar scrolls sideways rather than get narrower than this.
 const CALENDAR_MIN := 760
+## The widest a page's content gets (`Screen.page_width`): a card that asks one
+## thing, a list, a page of columns, and the home page.
+## Below these a page fills the window; the ride and the editor always do.
+const PAGE := {"narrow": 720, "regular": 900, "wide": 1280, "broad": 1684}
+## The tallest a page whose pictures take the room gets, so that they keep their
+## shape in a high window; it then stands at the top.
+const PAGE_TALL := 1000
+## The most a workout's picture grows on the home page, for one of its shape to be
+## read and no more.
+const PROFILE_MAX := 240
+## The margin at each side of a page, outside its named width.
+const PAGE_SIDE := 24
+## The width of the coach's drawer, which lies over the screen's right edge.
+const COACH_WIDTH := 380
+## How far its faint shadow reaches past its left edge, and how far of that is
+## shifted to the left.
+const DRAWER_SHADOW := 5
+const DRAWER_SHADOW_SHIFT := 2
+## The time a wave takes over the dots of the coach's button.
+const WAVE_S := 1.1
 ## The sizes of the interface that the layouts are made for, in percent.
 const ZOOM_RANGE := Vector2i(80, 175)
 
 static var dark := true
+
+
+## The room a column of this name takes: its content and the page's margins.
+static func page_column(named: String) -> float:
+	return PAGE[named] + 2.0 * PAGE_SIDE
 
 
 static func c(name: String) -> Color:

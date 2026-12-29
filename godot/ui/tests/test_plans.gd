@@ -284,8 +284,8 @@ func test_an_empty_list_says_what_a_plan_is_and_offers_the_coach() -> void:
 	check(stage.shell.screen.find_child("NoPlan", true, false) != null, "what a plan is")
 	check(stage.press("Ask the coach for a plan"), "the coach")
 	await stage.frames(6)
-	equal(stage.shell.screen_name, "home", "at the coach")
-	check(stage.shell.screen.get("coach_open") == true, "the panel")
+	equal(stage.shell.screen_name, "plans", "still on the plans")
+	check(stage.shell.coach_open, "the panel")
 
 
 func test_the_calendar_page_lists_every_followed_plan_s_goal() -> void:

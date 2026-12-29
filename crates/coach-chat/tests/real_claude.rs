@@ -71,6 +71,7 @@ async fn the_coach_reads_the_calendar_and_proposes_a_change_that_is_declined() {
         text: "Look at my calendar for the next seven days and propose one small change: move \
                one planned session by a day. Then answer in two sentences."
             .to_owned(),
+        at: None,
     });
     let mut tools = Vec::new();
     let outcome = loop {

@@ -3,8 +3,6 @@ extends Screen
 ## its group (a plan, the rider's own, the starters), and "Ride" on each. The arrows move from one "Ride"
 ## to the next and Enter takes it.
 
-## The widest the list gets (design pixels).
-const WIDTH := 900
 ## The command for an empty workout: nothing of the core offers it.
 const NEW := {"open_workout_editor": {"of": "new"}}
 ## Below this width the profile gives its room to the name.
@@ -35,12 +33,16 @@ func escape() -> void:
 	shell.go("home")
 
 
+func page_width() -> String:
+	return "regular"
+
+
 func compose() -> Control:
 	var bring := UI.button("Import…", "", ask_for_file, Tokens.BAR_BUTTON)
 	bring.name = "Import"
 	bring.disabled = not shell.is_ready_for_commands() or shell.imports.is_running()
 	bring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var make := UI.button("New workout", "", func() -> void: open_editor(NEW), Tokens.BAR_BUTTON)
+	var make := UI.button("New workout", "", func() -> void: shell.open_editor(NEW), Tokens.BAR_BUTTON)
 	make.name = "New"
 	make.disabled = not shell.is_ready_for_commands()
 	make.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -58,7 +60,7 @@ func compose() -> Control:
 		# Not a dead end: the coach is who makes them.
 		column.add_child(UI.paragraph("No workouts yet. Your coach can make them with you.", "Muted"))
 		column.add_child(UI.hbox(0, [UI.button("Ask your coach", "Primary",
-			func() -> void: shell.go("home", {"coach": true}), Tokens.BAR_BUTTON)]))
+			func() -> void: shell.ask_coach(), Tokens.BAR_BUTTON)]))
 	# The core puts them in order and says what each group is called.
 	var heading := ""
 	var first: Button = null
@@ -72,35 +74,9 @@ func compose() -> Control:
 			first = row.find_child("Ride", true, false) as Button
 	if first:
 		_take_keyboard.call_deferred(first)
-	column.custom_minimum_size.x = minf(WIDTH, maxf(size.x - 48.0, 0.0))
-	column.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var scroll := UI.scroll(UI.margin(column, 24, 20))
 	scroll.set_meta("scroll_key", "workouts")
 	return scroll
-
-
-## Opens the editor with a command of the core, and goes to it. A draft with
-## changes that waits there is asked about first, as on leaving it.
-func open_editor(command: Variant) -> void:
-	var state := CoreTypes.workout_editor(core)
-	if state and state.editor and state.editor.is_changed:
-		var to := shell
-		LeaveQuestion.ask(to, str(state.editor.cancel.confirm_text), _open.bind(command),
-			func() -> void: to.go("workout_editor"))
-		return
-	_open(command)
-
-
-func _open(command: Variant) -> void:
-	var from := shell
-	var result: Dictionary = await core.send(command)
-	if not is_instance_valid(from):
-		return
-	if result.get("ok", false):
-		from.go("workout_editor")
-	else:
-		var failure: Dictionary = result.get("failure", {})
-		from.core.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 
 
 ## What else can be done with a workout; "Ride" is on its row.
@@ -112,7 +88,7 @@ func _menu(workout: CoreTypes.WorkoutCard, at: Vector2) -> void:
 	menu.picked.connect(func(command: Variant) -> void:
 		shell.close_popover()
 		if command is Dictionary and command.has("open_workout_editor"):
-			open_editor(command)
+			shell.open_editor(command)
 		else:
 			shell.carry_out(command))
 	shell.open_menu(menu, at)

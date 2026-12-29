@@ -5,7 +5,7 @@ class_name ThemeBuilder
 ## Label variations: Caps, Muted, Small, SmallMuted, Tiny, TinyMuted, Soft,
 ## Lead, Subtitle, Title, H2, H1, Accent.
 ## Button variations: (plain Button is the secondary button), Primary, Quiet, OnMap,
-## Nav, NavCurrent, PageTitle, PageTitleCurrent, Pill, Segment, SegmentOn, Field,
+## Nav, NavCurrent, CoachOpen, PageTitle, PageTitleCurrent, Pill, Segment, SegmentOn, Field,
 ## Back, Entry, EntryWarning.
 ## Panel variations: Card, CardAccent, Well, Bubble, Panel, Modal, Banner, Float,
 ## PlanBox, PlanBoxFollowed.
@@ -120,7 +120,11 @@ static func _buttons(theme: Theme) -> void:
 	_button(theme, "Nav", {"radius": 6, "hover": wash, "pressed": press}, muted, text, 14)
 	_button(theme, "NavCurrent", {"radius": 6, "normal": Tokens.c("card_head"),
 		"hover": Tokens.c("card_head")}, text, text, 14, "medium")
+	# The coach's button while his drawer is open: held down.
+	_button(theme, "CoachOpen", {"normal": Tokens.c("card_head"), "hover": Tokens.c("card_head"),
+		"pressed": Tokens.c("card_head")}, text, text, 16, "medium")
 	_page_titles(theme)
+	_mark_buttons(theme, wash, press)
 	# A step in the editor's list: flat, the chosen one marked.
 	_button(theme, "StepRow", {"radius": 6, "hover": wash, "pressed": press}, text, text, 0)
 	_button(theme, "StepRowChosen", {"radius": 6, "edge": Tokens.c("accent"), "normal": Tokens.c("card_head"),
@@ -158,6 +162,22 @@ static func _buttons(theme: Theme) -> void:
 		(theme.get_stylebox(state, "ChoiceChosen") as StyleBoxFlat).set_border_width_all(2)
 
 
+## The button around the app's mark: its fill and its rings have the outline of
+## the mark, which is the button's size.
+static func _mark_buttons(theme: Theme, wash: Color, press: Color) -> void:
+	var radius := Logo.corner(Tokens.BAR_BUTTON)
+	for type: String in ["Mark", "MarkCurrent"]:
+		var current := type == "MarkCurrent"
+		var looks := {"radius": radius, "hover": wash, "pressed": press}
+		if current:
+			looks = {"radius": radius, "normal": Tokens.c("card_head")}
+		_button(theme, type, looks, Tokens.c("text"), Tokens.c("text"), 0)
+		# No gap: the ring's inner edge is the outline itself.
+		var ring := box(Color.TRANSPARENT, Tokens.c("accent"), radius + 2, 2)
+		ring.set_expand_margin_all(2)
+		theme.set_stylebox("focus", type, ring)
+
+
 ## The names that stand as a page's title and switch between pages: no box, only
 ## a line under the current one.
 static func _page_titles(theme: Theme) -> void:
@@ -193,10 +213,15 @@ static func _panels(theme: Theme) -> void:
 		"Well": [Tokens.c("bg"), Tokens.c("line_strong"), 10, inset, inset],
 		"Effort": [clear, Tokens.c("line_modal"), 8, inset, inset - 2],
 		"Bubble": [Tokens.c("card_head"), clear, 12, inset, inset - 2],
-		"SidePanel": [Tokens.c("panel"), Tokens.c("line"), 10, 1, 1],
+		"SidePanel": [Tokens.c("panel"), Tokens.c("line"), 0, 1, 1],
 		"Row": [clear, Tokens.c("line"), 8, 14, 9],
 		"Menu": [Tokens.c("panel"), Tokens.c("line_modal"), 10, 10, 10],
 		"Modal": [Tokens.c("panel"), Tokens.c("line_modal"), 12, dialog, dialog],
+		# The same two around a `Popover`, which keeps `Popover.RING` of the
+		# padding inside what scrolls.
+		"PopMenu": [Tokens.c("panel"), Tokens.c("line_modal"), 10, 10 - Popover.RING, 10 - Popover.RING],
+		"PopModal": [Tokens.c("panel"), Tokens.c("line_modal"), 12, dialog - Popover.RING,
+			dialog - Popover.RING],
 		"Banner": [Tokens.c("card_head"), Tokens.c("line_strong"), 8, inset, inset - 2],
 		"Float": [Tokens.c("surface_float"), Tokens.c("line"), 12, 0, 0],
 		"Bare": [clear, clear, 0, 0, 0],
@@ -219,6 +244,14 @@ static func _panels(theme: Theme) -> void:
 		var p: Array = panels[name]
 		theme.set_type_variation(name, "PanelContainer")
 		theme.set_stylebox("panel", name, pad(box(p[0], p[1], p[2]), p[3], p[4]))
+	# The coach's drawer: a line at its left edge and a short, faint shadow.
+	var drawer := theme.get_stylebox("panel", "SidePanel") as StyleBoxFlat
+	drawer.set_border_width_all(0)
+	drawer.border_width_left = 1
+	drawer.content_margin_right = 0
+	drawer.shadow_color = Tokens.c("drawer_shadow")
+	drawer.shadow_size = Tokens.DRAWER_SHADOW
+	drawer.shadow_offset = Vector2(-Tokens.DRAWER_SHADOW_SHIFT, 0)
 
 
 ## Radio buttons and check boxes: the engine's marks are made for one dark grey

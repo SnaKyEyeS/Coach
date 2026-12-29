@@ -54,6 +54,7 @@
   },
   "opened": {
     "opened": {
+      "answering": false,
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
       "messages": [
         {

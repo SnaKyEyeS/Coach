@@ -77,8 +77,8 @@ Godot 4.7, GDScript. `godot/README.md` has its layout and rules.
 | `godot/core/core_client.gd` | The connection to the host |
 | `godot/ui/data/` | The `Core` autoload, the `Screen` base, formatting, the chat |
 | `godot/ui/shell.gd` | Navigation; `SCREENS` lists the screens |
-| `godot/ui/screens/` | `home` (the page the app opens on, and the coach panel), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `workout_editor`, `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
-| `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles) |
+| `godot/ui/screens/` | `home` (the page the app opens on), `calendar`, `start` (before a ride, races), `ride`, `recover`, `workouts`, `workout_editor` (a dialog, not a page), `plans` (the list), `plan` (one plan), `ftp`, `rider`, `devices`, `settings` (the last three under one entry of the top bar, "Settings", switched by their title) |
+| `godot/ui/components/` | Reusable controls and pop-ups (pickers, maps, profiles); `page_column.gd`, the column every page stands in |
 | `godot/ui/dev/` | Fixtures, recordings, capture, the stand-in `claude` |
 | `godot/ui/tests/` | Headless tests; `tests/real/` against the real host |
 
@@ -99,7 +99,8 @@ what is seen. Nine worlds. See `godot/world/README.md` for the budgets and check
 
 The editor's working copy is in the core (`coach-app-core/src/workout_editor/`), not in the
 interface and not in the store: `open_workout_editor` makes it (new, of a workout of the
-library, or a copy of one), `change_workout_draft` carries what the hand did, and nothing of
+library, or a copy of one), the interface shows it in a dialog over the page it was asked from,
+`change_workout_draft` carries what the hand did, and nothing of
 the library changes until `save_workout_draft`. The tree with its numbered nodes, the
 presets behind "Add" and the snapping are in `coach-core/src/workout/draft.rs`; what is
 wrong is the format's own check, told node by node. A session of the calendar holds its own
@@ -127,6 +128,20 @@ marked.
 - `coach-chat`: one long-lived `claude -p` subprocess with only the app's tools, on the
   login that Claude Code has. The app stores no account. Conversations and the coaching
   log are in the store.
+- The coach's drawer (`ui/components/coach_panel.gd`, placed by `coach_side.gd`) is the
+  shell's: one of it, over the right edge of whichever page is shown, between the two bars,
+  opened by "Coach" in the top bar, C, or a page's "Ask" button, and not shown during a ride.
+  It never changes the page's layout and is not modal. Closing it stops nothing; the button
+  says whether an answer is being made or something waits unread (`coach_chat.gd`).
+  Tab and the arrows do not go to what lies more than half under it. While something is
+  carried over the page it is out of the way, and comes back when that is put down.
+- The chat says, with a conversation it shows, whether it is answering in it
+  (`ChatEvent::Opened`'s `answering`); an interface that reads it again goes by that. An
+  answer whose core process ended is said to be lost.
+- Each message says which page it was sent from (`ChatCommand::Send`'s `at`: a page name,
+  and the id of a ride). The core says what that page shows (`coach-app-core/src/open_page.rs`)
+  and the chat tells the child one line of it, with every message: "The rider is looking
+  at: the Calendar, December 2026." Nothing of the data is copied there; the tools read it.
 - In the host they are one service (`coach-host/src/coach.rs`). A service speaks to
   clients by **events**; one that dies is started again.
 

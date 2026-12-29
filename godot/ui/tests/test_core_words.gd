@@ -5,7 +5,7 @@ extends TestCase
 
 func test_the_coach_s_tool_line_is_the_label_as_it_comes() -> void:
 	var stage := await open()
-	var panel := load("res://ui/screens/home/coach_panel.gd") as GDScript
+	var panel := load("res://ui/components/coach_panel.gd") as GDScript
 	var made: Control = panel.new(stage.core, stage.shell.chat)
 	var line: Control = made._tool({"tool": "propose", "label": "A label (waiting for you)", "done": true})
 	var words := ""
@@ -61,7 +61,7 @@ func test_the_month_shown_survives_leaving_the_calendar() -> void:
 
 func test_a_conversation_that_is_too_long_offers_a_new_one() -> void:
 	var stage := await open()
-	var panel := load("res://ui/screens/home/coach_panel.gd") as GDScript
+	var panel := load("res://ui/components/coach_panel.gd") as GDScript
 	var made: Control = panel.new(stage.core, stage.shell.chat)
 	var shown: Control = made._failure({"who": "app", "text": "Too many tool calls.", "kind": "too_much",
 		"offers": [stage.fixture._chat.offer_of("begin_anew", "Start a new conversation")]}, true)

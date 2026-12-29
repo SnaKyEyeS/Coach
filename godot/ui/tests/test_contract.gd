@@ -27,7 +27,7 @@ const DECLARED := {
 ## the interface's own dictionaries.
 const NOT_STATES := ["area", "compact", "integer", "number", "ok", "conversation", "failed", "live",
 	"message", "messages", "sent", "speaker", "tool", "url", "summary", "sessions", "waiting", "waiting_text",
-	"retry_text", "is_home", "picker", "move"]
+	"retry_text", "is_home", "picker", "move", "answering"]
 
 
 static func _crates() -> String:
@@ -98,9 +98,9 @@ func test_every_screen_is_made_over_every_golden_phase() -> void:
 		stage.shell.go("home")
 		await stage.frames(2)
 		if stage.shell.screen_name == "home":
-			stage.shell.screen.toggle_coach(true)
+			stage.shell.toggle_coach(true)
 			await stage.frames(3)
-			stage.shell.screen.toggle_coach(false)
+			stage.shell.toggle_coach(false)
 			var open: Variant = stage.core.object("review").get("open")
 			if open:
 				stage.shell.screen.open_ride(str(open.id))
@@ -112,7 +112,7 @@ func test_every_screen_is_made_over_every_golden_phase() -> void:
 				for day: Dictionary in week.days:
 					for card: Dictionary in day.cards:
 						if card.get("session") != null and card.status != "done":
-							PlannedPopup.open(stage.shell, stage.core, card, str(day.date))
+							PlannedPopup.open(stage.shell, card)
 							await stage.frames(2)
 							stage.shell.close_popover()
 		check(stage.shell.screen != null, phase)

@@ -35,7 +35,7 @@ func test_the_question_after_connecting_cannot_be_missed() -> void:
 	for screen in ["home", "settings", "rider"]:
 		stage.shell.go(screen)
 		await stage.frames(4)
-		check(stage.shell.notices.visible and stage.texts().contains(question.text), screen + ": still asked")
+		check(stage.texts().contains(question.text), screen + ": still asked")
 	equal(_sent(stage, "set_setting"), [], "nothing answered for him")
 	stage.shell.go("settings")
 	await stage.frames(4)

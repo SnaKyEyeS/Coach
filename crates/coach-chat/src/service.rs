@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use coach_app_core::App;
 use coach_app_core::coach::{ConversationLine, MessageLine, ProposalPreview, free_change_notice};
 use coach_app_core::offer::Offer;
+use coach_app_core::open_page::OpenPage;
 use coach_app_core::proposals::{ProposalCard, ProposalsState};
 use coach_app_core::system::CoachState;
 use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL};
@@ -80,6 +81,9 @@ pub enum ChatCommand {
     Send {
         /// What.
         text: String,
+        /// The page he has open, for the coach to be told; none says nothing of it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<OpenPage>,
     },
     /// Stop the answer that is under way.
     Cancel,
@@ -142,6 +146,9 @@ pub enum ChatEvent {
         conversation: Option<Id<Conversation>>,
         /// What was said so far.
         messages: Vec<MessageLine>,
+        /// Whether an answer is being made in it: an interface that reads it again
+        /// takes this for how it stands.
+        answering: bool,
     },
     /// A message is complete and kept. It replaces the text shown so far of the
     /// answer under way, if it is the coach's.
@@ -539,16 +546,21 @@ impl Service {
                 match self.app.conversation_messages(conversation).await {
                     Ok(messages) => {
                         self.current = Some(conversation);
+                        let answering = self
+                            .turn
+                            .as_ref()
+                            .is_some_and(|turn| turn.conversation == conversation);
                         self.tell(ChatEvent::Opened {
                             conversation: self.current,
                             messages,
+                            answering,
                         });
                     }
                     Err(error) => self.fail(FailureKind::Storage, error),
                 }
             }
             ChatCommand::New => self.begin_anew(),
-            ChatCommand::Send { text } => self.send(text).await,
+            ChatCommand::Send { text, at } => self.send(text, at).await,
             ChatCommand::Cancel => {
                 if let Some(running) = &self.turn {
                     running.turn.cancel.cancel();
@@ -640,6 +652,7 @@ impl Service {
         self.tell(ChatEvent::Opened {
             conversation: None,
             messages: Vec::new(),
+            answering: false,
         });
     }
 
@@ -658,6 +671,7 @@ impl Service {
         self.tell(ChatEvent::Opened {
             conversation: self.current,
             messages: Vec::new(),
+            answering: false,
         });
         Ok(conversation)
     }
@@ -697,7 +711,7 @@ impl Service {
         }
     }
 
-    async fn send(&mut self, text: String) {
+    async fn send(&mut self, text: String, at: Option<OpenPage>) {
         if self.turn.is_some() {
             self.fail(FailureKind::Busy, "The coach is still answering.");
             return;
@@ -730,9 +744,17 @@ impl Service {
             // Not sent either: what cannot be kept is not said.
             Err(error) => return self.fail(FailureKind::Storage, error),
         }
-        let said = match self.news(conversation).await {
-            Some(news) => context::with(&news, &text),
-            None => text,
+        // Where he is goes with every message, what is new only when it is.
+        let mut told = match &at {
+            Some(open) => self.app.shown(open).await,
+            None => None,
+        }
+        .map_or_else(String::new, |shown| context::looking_at(&shown));
+        told.extend(self.news(conversation).await);
+        let said = if told.is_empty() {
+            text
+        } else {
+            context::with(&told, &text)
         };
         self.turn = Some(Running {
             conversation,

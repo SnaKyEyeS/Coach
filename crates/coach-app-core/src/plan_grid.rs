@@ -9,6 +9,7 @@ use coach_core::model::{
     Change, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlanDay, PlanFile, PlanSession,
     PlannedTest, PlannedWorkout, SessionStatus, Standing, date_of,
 };
+use coach_core::problem::{Problems, Validate as _};
 use coach_store::{HandChange, Reader};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -371,13 +372,12 @@ fn grid(core: &Core, reader: &Reader<'_>, id: Id<Plan>) -> Result<Option<PlanGri
                         .filter(|item| item.week == number && item.weekday == day);
                     let sessions = of_day
                         .map(|item| {
-                            let is_ridden = item.offers.iter().any(|offer| {
-                                offer.action == Action::Move && offer.refused_text.is_some()
-                            });
                             let refused_text = item
                                 .offers
                                 .iter()
                                 .find_map(|offer| offer.refused_text.clone());
+                            // A plan's session is refused for one reason: it was ridden.
+                            let is_ridden = refused_text.is_some();
                             let going = entries
                                 .get(&item.id)
                                 .is_some_and(|row| row.data.status != SessionStatus::Done);
@@ -707,7 +707,10 @@ fn changes(
 
 /// What is asked of a new plan.
 fn new_plan(name: &str, weeks: u16, goal: &str, goal_date: &str) -> Result<PlanFile> {
-    let (goal, day) = (goal.trim(), goal_date.trim());
+    let (name, goal, day) = (name.trim(), goal.trim(), goal_date.trim());
+    if name.is_empty() {
+        return Err(AppError::Invalid("Give the plan a name.".to_owned()));
+    }
     let date = match day {
         "" => None,
         day => Some(typed_date(day).ok_or_else(|| {
@@ -717,10 +720,10 @@ fn new_plan(name: &str, weeks: u16, goal: &str, goal_date: &str) -> Result<PlanF
     if goal.is_empty() && date.is_some() {
         return Err(AppError::Invalid("Name the goal of that date.".to_owned()));
     }
-    Ok(PlanFile {
+    let file = PlanFile {
         format: Default::default(),
         version: Default::default(),
-        name: name.trim().to_owned(),
+        name: name.to_owned(),
         goal: (!goal.is_empty()).then(|| GoalEvent {
             name: goal.to_owned(),
             date,
@@ -731,7 +734,21 @@ fn new_plan(name: &str, weeks: u16, goal: &str, goal_date: &str) -> Result<PlanF
         notes: String::new(),
         workouts: Vec::new(),
         sessions: Vec::new(),
-    })
+    };
+    file.validate()
+        .map_err(|problems| AppError::Invalid(of_the_dialog(&problems)))?;
+    Ok(file)
+}
+
+/// What is wrong with a new plan, in the words of the fields the rider filled.
+fn of_the_dialog(problems: &Problems) -> String {
+    let said = problems.all().iter().map(|problem| match &*problem.path {
+        "name" => "The plan's name is too long.".to_owned(),
+        "goal.name" => "The goal's name is too long.".to_owned(),
+        "weeks" => "Choose how many weeks the plan has.".to_owned(),
+        _ => format!("{problem}."),
+    });
+    said.collect::<Vec<_>>().join(" ")
 }
 
 impl App {

@@ -123,11 +123,11 @@ func test_without_a_plan_the_coach_and_the_plans_are_near() -> void:
 	var stage := await _home("none")
 	check(stage.press("Ask the coach for a plan"), "asked")
 	await stage.frames(4)
-	equal(stage.shell.screen.get(&"coach_open"), true, "the panel opens")
+	equal(stage.shell.coach_open, true, "the panel opens")
 	equal(stage.shell.chat.draft, "Plan a new goal", "with the question begun")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(4)
-	equal(stage.shell.screen.get(&"coach_open"), false, "Escape closes it")
+	equal(stage.shell.coach_open, false, "Escape closes it")
 	check(stage.press("Plans"), "the plans")
 	await stage.frames(4)
 	equal(stage.shell.screen_name, "plans", "there")
@@ -150,12 +150,81 @@ func test_a_first_start_welcomes_with_three_steps() -> void:
 		equal(stage.shell.screen_name, case[1], case[0])
 
 
-func test_a_rest_day_says_so_and_shows_tomorrow() -> void:
-	var stage := await _home("rest")
+func test_a_rest_day_is_a_strip_and_the_ways_into_a_ride_lead() -> void:
+	var stage := await _home("rest", Vector2i(1600, 1000))
 	var texts := stage.texts()
-	for wanted in ["Nothing planned today", "A rest day in your plan.", "TOMORROW", "Sweet spot 3 × 12"]:
+	for wanted in ["TODAY", "Nothing planned today", "Rest day",
+			"Tomorrow: Sweet spot 3 × 12 · 1 h 10", "All plans", "GOALS"]:
 		check(texts.contains(wanted), wanted)
 	equal(_primaries(stage), [], "nothing is filled")
+	var strip := stage.shell.screen.find_child("TodayStrip", true, false) as Control
+	check(strip.size.y < 60.0, "a line: %d" % strip.size.y)
+	var tile := stage.shell.screen.find_child("Tile free", true, false) as Control
+	check(tile.size.y > 300.0, "the pictures have the space: %d" % tile.size.y)
+
+
+func test_a_low_window_says_the_goals_in_the_heading_of_a_rest_day() -> void:
+	var stage := await open(Vector2i(1280, 720))
+	stage.fixture.show_home("rest")
+	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
+	home.goals_line_text = "Week 3 of 17 · Hill climb in 39 days · Ronde in 101 days"
+	home.last_ride.trace = null
+	stage.fixture.set_area("home", home)
+	await stage.frames(6)
+	var texts := stage.texts()
+	check(texts.contains("Hill climb in 39 days"), "the line")
+	check(not texts.contains("GOALS"), "not twice")
+	await _press(stage, "all plans")
+	equal(stage.shell.screen_name, "plans", "the way to them")
+
+
+func test_a_low_window_says_the_goals_in_the_heading_beside_a_session() -> void:
+	var stage := await open(Vector2i(1280, 720))
+	stage.fixture.show_home("plan")
+	await stage.frames(6)
+	var texts := stage.texts()
+	var line := str(stage.core.object("home").goals_line_text)
+	check(texts.contains(line) and not texts.contains("GOALS"), "in the heading: " + line)
+	check(_button(stage, "all plans") != null, "with the way to the plans")
+
+
+func test_the_last_ride_has_its_chart_and_can_be_ridden_again() -> void:
+	for layout in ["plan", "rest", "none"]:
+		var stage := await _home(layout)
+		check(stage.shell.screen.find_child("RideTrace", true, false) != null, "a chart, " + layout)
+		var offer: Dictionary = stage.core.object("home").last_ride.again
+		await _press(stage, "ride again")
+		equal(stage.fixture.sent[-1], offer.command, "the core's command, " + layout)
+		equal(stage.shell.screen_name, "start", "and its page")
+
+
+func test_a_ride_without_a_trace_or_a_way_again_has_neither() -> void:
+	var stage := await _home()
+	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
+	var card := stage.shell.screen.find_child("Last ride", true, false) as Control
+	var high := card.get_combined_minimum_size().y
+	home.last_ride.trace = null
+	home.last_ride.again = null
+	stage.fixture.set_area("home", home)
+	await stage.frames(6)
+	check(stage.shell.screen.find_child("RideTrace", true, false) == null, "no chart")
+	check(_button(stage, "ride again") == null, "no button")
+	check(_button(stage, "last ride") != null, "it can be opened")
+	card = stage.shell.screen.find_child("Last ride", true, false) as Control
+	check(card.get_combined_minimum_size().y < high, "and the card is shorter")
+
+
+func test_a_skipped_session_says_so_in_the_strip() -> void:
+	var stage := await _home()
+	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
+	home.week.days[4].status_text = "Skipped"
+	home.week.days[4].facts_text = "1 h 10"
+	stage.fixture.set_area("home", home)
+	await stage.frames(6)
+	var day := _button(stage, "day 2026-12-25")
+	var said := stage.find_text("Skipped", day) as Label
+	check(said != null, "said on its day")
+	equal(said.get_theme_color("font_color"), Tokens.c("warning"), "as the calendar says it")
 
 
 func test_two_sessions_each_have_their_button() -> void:
@@ -203,10 +272,21 @@ func test_the_week_the_last_ride_and_the_goals_open_what_they_show() -> void:
 	equal(stage.shell.screen_name, "plans", "all of them")
 
 
-func test_a_day_with_two_leads_to_the_calendar() -> void:
+func test_a_day_with_two_opens_both_in_one_pop_up() -> void:
 	var stage := await _home("two")
+	var cards: Array = stage.core.object("home").week.days[4].calendar_day.cards
 	await _press(stage, "day 2026-12-25")
-	equal(stage.shell.screen_name, "calendar", "where both can be seen")
+	equal(stage.shell.screen_name, "home", "no other page")
+	var popup := stage.shell.popover
+	check(popup != null and stage.find_text("Friday 25 December", popup) != null, "the day's pop-up")
+	for card: Dictionary in cards:
+		check(stage.find_text(str(card.title), popup) != null, "lists " + str(card.title))
+		check(_button(stage, "ride " + str(card.session)) != null, "with its Ride")
+		check(_button(stage, "skip " + str(card.session)) != null, "and Skip")
+	check(stage.find_text("Move", popup) == null, "nothing to move it with")
+	await _press(stage, "skip " + str(cards[1].session))
+	equal(stage.fixture.sent[-1], {"skip_session": {"id": cards[1].session}}, "that one")
+	check(stage.shell.popover == null, "and closed")
 
 
 func test_the_coach_s_change_is_undone_from_the_row() -> void:
@@ -274,7 +354,7 @@ func test_coach_panel_streams_and_offers_a_proposal() -> void:
 	check(stage.texts().contains("Applied."), "and says so")
 	stage.key(KEY_ESCAPE)
 	await stage.frames()
-	check(stage.texts().contains("THIS WEEK"), "Escape gives the page back")
+	check(not stage.shell.coach_open, "Escape closes it")
 
 
 ## The panel open, with the coach playing `script`, and a question asked.
@@ -352,7 +432,9 @@ func test_a_coach_that_stops_is_said_once() -> void:
 	var stage := await _asked("waiting")
 	stage.fixture.coach_stops()
 	await stage.frames(6)
-	equal(stage.texts().count("chat stopped unexpectedly"), 1, "once in the panel")
+	var said := stage.shell.coach_panel.find_children("*", "Label", true, false).filter(
+		func(n: Label) -> bool: return n.is_visible_in_tree() and n.text.contains("chat stopped unexpectedly"))
+	equal(said.size(), 1, "once in the panel")
 	check(not stage.shell.chat.is_busy, "no answer is waited for")
 	check(stage.find_text("Send again") == null, "sending again would not help")
 	check((stage.find_text("→") as BaseButton).disabled, "nothing can be sent")
@@ -478,3 +560,19 @@ func test_the_mark_leads_home_from_every_page() -> void:
 func test_the_app_opens_on_the_home_page() -> void:
 	var stage := await open(Vector2i(1280, 720))
 	equal(stage.shell.screen_name, "home", "what is shown first")
+
+
+func test_each_of_two_in_the_pop_up_has_its_own_figures_and_profile() -> void:
+	var stage := await _home("two")
+	var day: Dictionary = stage.core.object("home").week.days[4]
+	await _press(stage, "day 2026-12-25")
+	var popup := stage.shell.popover
+	var shown := popup.find_children("*", "ProfileView", true, false)
+	equal(shown.size(), 2, "a profile each")
+	for i in 2:
+		check(stage.find_text(str(day.entries[i].facts_text), popup) != null, "says " + day.entries[i].facts_text)
+		check(stage.find_text(str(day.entries[i].plan_name), popup) != null, "of " + day.entries[i].plan_name)
+		equal((shown[i] as ProfileView).blocks.size(), day.calendar_day.cards[i].blocks.size(), "its own profile")
+		check(stage.find_text(str(day.calendar_day.cards[i].facts_text), popup) == null, "without the date")
+	check(day.entries[0].facts_text != day.entries[1].facts_text, "two different sessions")
+	check(day.calendar_day.cards[0].blocks.size() != day.calendar_day.cards[1].blocks.size(), "and shapes")

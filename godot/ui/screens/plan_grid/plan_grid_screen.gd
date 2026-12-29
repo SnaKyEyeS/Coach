@@ -80,6 +80,10 @@ func _grid() -> Variant:
 	return grid if grid is Dictionary and str(grid.id) == str(args.get("open", "")) else null
 
 
+func page_width() -> String:
+	return "wide"
+
+
 func compose() -> Control:
 	_scroll = null
 	var grid: Variant = _grid()
@@ -119,9 +123,8 @@ func _head(grid: Dictionary) -> Control:
 	more.pressed.connect(func() -> void: _actions.menu(more, menu_of))
 	var line := UI.hbox(10, [back, field, more, UI.expand(_said(grid))])
 	var ask := UI.button("Ask the coach to change this plan", "", func() -> void:
-		if shell.chat.draft.is_empty():
-			shell.chat.draft = "About my plan “%s”: " % grid.name
-		shell.go("home", {"coach": true}), Tokens.BAR_BUTTON)
+		shell.ask_coach("About my plan “%s”: " % grid.name),
+		Tokens.BAR_BUTTON)
 	ask.name = "Ask"
 	ask.set_meta("focus_key", "ask the coach")
 	line.add_child(ask)
@@ -311,9 +314,6 @@ func _session_menu(tile: DayCell.Tile, week: int, day: Dictionary) -> void:
 	var refused: Variant = session.refused_text
 	_entry(box, "Change workout", refused, func() -> void:
 		shell.open_popover(Popover.new(Popups.Change.new(shell, plan, session), Popups.WIDTH)))
-	_entry(box, "Move to…", refused, func() -> void:
-		shell.open_popover(Popover.new(Popups.Move.new(shell, plan, session, _grid().weeks, week,
-			str(day.weekday)), Popups.WIDTH)))
 	if day.accepts:
 		_entry(box, "Add another here", null, _add.bind(week, day))
 	box.add_child(UI.rule())

@@ -21,7 +21,30 @@ func test_the_mark_is_the_button_home() -> void:
 	(_mark(stage).get_parent().get_parent() as Button).pressed.emit()
 	await stage.frames()
 	equal(stage.shell.screen_name, "home", "it goes home")
-	check(stage.find_text("Coach", stage.shell.get(&"_top")) == null, "the word is gone")
+	equal(button.text if is_instance_valid(button) else "", "", "the mark has no word")
+
+
+## What lights the button, in each of its states, has the mark's own outline.
+func test_the_highlight_is_the_marks_own_outline() -> void:
+	for theme_name in ["dark", "light"]:
+		var stage := await open(Vector2i(1440, 900), "mockup", "ready", theme_name)
+		for screen in ["home", "plans"]:
+			stage.shell.go(screen)
+			await stage.frames(4)
+			var mark := _mark(stage)
+			var button := mark.get_parent().get_parent() as Button
+			equal(button.get_global_rect(), mark.get_global_rect(), "%s, %s: the button is the mark" % [theme_name, screen])
+			equal(mark.size.x, mark.size.y, "square")
+			var radius := Logo.corner(mark.size.x)
+			for state in ["normal", "hover", "pressed", "hover_pressed"]:
+				var box := button.get_theme_stylebox(state) as StyleBoxFlat
+				equal([box.corner_radius_top_left, box.expand_margin_left], [radius, 0.0],
+					"%s, %s: %s" % [theme_name, screen, state])
+			var ring := button.get_theme_stylebox("focus") as StyleBoxFlat
+			equal([ring.corner_radius_top_left - int(ring.expand_margin_left), ring.expand_margin_left],
+				[radius, float(ring.border_width_left)], "%s, %s: the ring starts at the outline" % [theme_name, screen])
+			var current := button.get_theme_stylebox("normal") as StyleBoxFlat
+			equal(current.draw_center, screen == "home", "lit on the home page only")
 
 
 ## The colour drawn at a place of the file, given in its 128 units.

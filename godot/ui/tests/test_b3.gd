@@ -1,7 +1,6 @@
 extends TestCase
 ## The road where the workout would be (B3), on what a real core said.
 
-const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const Rail := preload("res://ui/screens/ride/b2/rail.gd")
 const Graph := preload("res://ui/screens/ride/b2/graph.gd")
 const RoadGraph := preload("res://ui/screens/ride/b2/road_graph.gd")
@@ -17,7 +16,9 @@ func _replay(scene: String) -> Stage:
 
 
 func _piece(stage: Stage, name_of: StringName) -> Control:
-	return (stage.shell.screen as RideScreen).layout.get(name_of) as Control
+	# Not by the screen's script: preloading it before other pages are made
+	# leaves the engine with scripts it cannot free at exit.
+	return (stage.shell.screen.get(&"layout") as Object).get(name_of) as Control
 
 
 ## The recorded ride moved, as the core would say it on the whole lap.

@@ -795,7 +795,7 @@ pub(crate) fn by_step(ride: &Replayed) -> Vec<StepSecond<'_>> {
         .collect()
 }
 
-fn sampled(
+pub(crate) fn sampled(
     seconds: &[&Second],
     step: usize,
     pick: impl Fn(&Second) -> Option<f64>,
@@ -1240,6 +1240,14 @@ impl App {
     /// A ride in full without opening it, its series in at most `points` values.
     pub fn ride_review(&self, id: Id<Ride>, points: usize) -> Reply<RideReview> {
         self.submit(move |core| read(core, id, points))
+    }
+
+    /// What a ride is called, and its day.
+    pub(crate) fn ride_name(&self, id: Id<Ride>) -> Reply<(String, Date)> {
+        self.submit(move |core| {
+            let ride = core.store.read(|reader| reader.get(id))?.data;
+            Ok((ride.title().to_owned(), ride.facts.date))
+        })
     }
 
     /// The rides from one day to another, both included, oldest first.

@@ -825,3 +825,90 @@ Append here: date, author, decision, why.
     as dragging does there; on the calendar and the home page it moves the day only.
   - The Undo of the grid and the one after a drag each take back only the change they name;
     taking one back tells the other the new revisions, so that it still can be.
+
+- 2026-12-28, owner: no passing message may move any other element.
+  Engineering, the same day:
+  - Such messages (a world being prepared, a command that failed, the connection, the core's
+    notices that are not urgent, what a move did) are one line in the bar at the foot, cut
+    where it does not fit and whole as its tooltip. The bar is as tall with it as without.
+  - Urgent notices have to be read whole: they lie over the page, as does everything where
+    there is no bar at the foot (the ride, a low window). What a move did, with its Undo,
+    is said there on every page: no page keeps a place of its own for it.
+- 2026-12-28, the agent: a day of a plan's week has one rectangle, the same height for every
+  day of the row, with "Rest" inside; a drop outlines that very rectangle.
+
+- 2026-12-28, the agent: one system for the width of a page.
+  - Every screen names how wide its content gets: `narrow` 720, `regular` 900, `wide` 1280,
+    `broad` 1684 (design pixels, so they follow the zoom; the page's margins come on top),
+    or `fill`. Below its width a page fills the window as before.
+  - Fill: the ride and the workout editor. Regular: Workouts. Narrow: the unfinished ride.
+    Broad: the home page in every state (the owner: it is the home, its layout may be wider).
+    Wide: every other page, the plan's grid too.
+  - The column is centred in the window. The coach's drawer lies over it and moves nothing.
+  - The two bars keep their full width; their contents stand in the wide column, or in the
+    page's where that is wider (the home page), and are never narrower than the page.
+  - The home page and the page before a ride grow no taller than 1000, so that their
+    pictures keep their shape in a high window.
+
+- 2026-12-28, owner and agent: the workout editor is a dialog, not a page (the owner).
+  - It opens over the page it was asked from and closes to it, with that page as it was.
+  - Its size is fixed, 1200 by 640 design pixels; in a smaller window it takes all the room.
+    The device bar stays in sight, and a notice above the page stays clear of the box.
+  - Cancel, Save, the cross, Escape and a click beside it: the ways that drop changes ask
+    first. It names no page width, and the ride alone fills the window now.
+
+- 2026-12-28, owner: the coach is asked from anywhere in the app and answers in a pane that
+  slides in from the right over the page, which stays as it is. It can be closed while the
+  coach is working. The Calendar has its own way to it. The coach is told where it was asked
+  from, briefly.
+  Engineering, the same day:
+  - One drawer, the shell's, so that conversation, draft and scroll are the same everywhere;
+    the Home page has none of its own. "Coach" in the top bar, and C. Not during a ride,
+    as before. It closes by its cross, that button, or Escape from inside it.
+  - 380 design pixels wide (it follows the zoom) over the page at every window size; no
+    layout knows of it. A line and a short, faint shadow at its edge.
+  - The "Coach" button is outlined, held down while the drawer is open, and holds its word
+    only. At its top right corner, on the outline: three dots that move as a wave while an
+    answer is made, else one dot for what is unread. The button never changes size. The app
+    has no setting for reduced motion, so none is asked.
+  - "Unread" is what has not been on the screen, so the interface keeps it, not the core.
+    An error, a lost answer and a coach that stopped count.
+  - The keyboard stays with the drawer after its own buttons and after Enter. Tab and the
+    arrows pass over what is more than half under it.
+  - While something is carried over the page the drawer is out of the way, so that every
+    place to put it down can be reached.
+  - What a page puts in the field never replaces words the rider typed. While he has not
+    touched it, the next page's takes its place and it goes when he moves to another page.
+    A ride is named with the message only while what was put there for it is still in it.
+  - The page and the id of a ride travel with the message; the interface words nothing. One
+    line, at most 150 characters, not kept with the conversation. A ride asked about from
+    its pop-up is named with that one message, as the pop-up closes.
+
+- 2026-12-28, owner: the home page on a day with nothing planned, the week's strip, moving a
+  session and the last ride.
+  - With nothing planned, today is a short line and the three quick starts are large. In a low
+    window the goals go into the heading line.
+  - A day of the strip opens a pop-up, with one session or several alike. A skipped session says
+    so there, as on the calendar.
+  - There is one way to move a session: dragging it, also in the strip. "Move" and "Move to" are
+    gone everywhere, and with them the way to move one by the keyboard.
+  - The last ride has a small chart of power and heart rate, "Open" and "Ride it again".
+  Engineering, the same day:
+  - The core has a layout of its own for such a day (`rest`).
+  - The chart's points are made from the ride's recording, at most 120, and kept in memory for
+    the latest ride only, so the recording is read once a run; nothing new is stored.
+    It is read on a thread of its own, the card keeping the chart's room, since a long ride
+    takes a few tenths of a second to read in a debug build.
+  - "Ride it again" is the `choose` of the quick starts. It is not offered for a ride recorded
+    elsewhere, an FTP test, a workout that the library no longer holds as it was ridden, or a
+    road or world that is gone. A race is the race as it is saved now.
+  - Where the last ride has a chart it is higher than the week, and the goals stand beside it,
+    so in a low window they stay out of the heading then.
+  - With a session today, a low window says the goals in the heading where there is a last
+    ride, whose chart needs their room.
+
+- 2026-12-29, the agent: the home page with a session, in a tall window.
+  - A workout's picture grows to 240 design pixels at most and the block around today no
+    further than that asks; from 900 high the quick starts are large and take the rest.
+  - The page still stops growing at 1000, so that its pictures keep their shape.
+  - A drop outlines the whole day it landed on: on the home page, the calendar and a plan.

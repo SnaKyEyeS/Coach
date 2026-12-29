@@ -73,12 +73,7 @@ func test_a_planned_card_opens_its_session() -> void:
 	check(stage.shell.popover == null, "and closed")
 	planned.call().pressed.emit()
 	await stage.frames()
-	stage.press("Move")
-	await stage.frames()
-	var days := stage.shell.popover.find_child("Days", true, false)
-	(days.get_child(2) as Button).pressed.emit()
-	await stage.frames()
-	equal(stage.fixture.sent[-1].move_session.to, Dates.add_days(stage.core.object("calendar").today, 2), "to that day")
+	check(stage.find_text("Move", stage.shell.popover) == null, "a session is moved by dragging it")
 
 
 func test_month_navigation_asks_the_core() -> void:
@@ -100,7 +95,7 @@ func test_the_calendar_stands_alone_and_escape_goes_home() -> void:
 	equal(stage.shell.screen_name, "home", "Escape goes home")
 
 
-func test_the_coach_is_asked_about_a_ride_on_the_home_page() -> void:
+func test_the_coach_is_asked_about_a_ride_from_the_calendar() -> void:
 	var stage := await _calendar()
 	var card: SessionCard = stage.shell.find_children("*", "BaseButton", true, false).filter(
 		func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).card.get("ride") != null)[0]
@@ -109,8 +104,9 @@ func test_the_coach_is_asked_about_a_ride_on_the_home_page() -> void:
 	check(stage.press("Ask your coach about this ride") or stage.press("Ask the coach about this ride"),
 		"the pop-up's way to the coach")
 	await stage.frames(6)
-	equal(stage.shell.screen_name, "home", "there")
-	equal(stage.shell.screen.get(&"coach_open"), true, "with the panel open")
+	equal(stage.shell.screen_name, "calendar", "still on the calendar")
+	check(stage.shell.popover == null, "the pop-up is out of the way")
+	equal(stage.shell.coach_open, true, "with the panel open")
 	check(stage.shell.chat.draft.contains("About my ride"), "and the question begun")
 
 

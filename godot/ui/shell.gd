@@ -12,6 +12,7 @@ signal close_wanted
 ## Another session is outlined as the one that was moved, or none any more.
 signal moved_changed
 
+const EditorDialog := preload("res://ui/screens/workout_editor/editor_dialog.gd")
 const SCREENS := {
 	"home": "res://ui/screens/home/home_screen.gd",
 	"calendar": "res://ui/screens/calendar/calendar_screen.gd",
@@ -22,7 +23,6 @@ const SCREENS := {
 	"plans": "res://ui/screens/plans/plans_screen.gd",
 	"plan": "res://ui/screens/plan/plan_screen.gd",
 	"plan_grid": "res://ui/screens/plan_grid/plan_grid_screen.gd",
-	"workout_editor": "res://ui/screens/workout_editor/workout_editor_screen.gd",
 }
 ## The pages under the top bar's "Settings" are listed in `SettingsPage.PAGES`.
 ## Screens without the top bar and the device bar.
@@ -39,6 +39,13 @@ var chat: CoachChat
 var screen: Screen
 var screen_name := ""
 var popover: Popover
+## The workout editor over the screen, while it is open.
+var editor_dialog: EditorDialog
+## Who had the keyboard before the editor.
+var _before_editor: KeptFocus.Held
+## Whether the rider has the coach's drawer open. It is not shown over a ride.
+var coach_open := false
+var coach_panel: CoachPanel
 ## What the core said of the last move, while its undo line is up; else empty.
 var moved := {}
 var _moved_timer := Timer.new()
@@ -66,13 +73,18 @@ var _slot: WorldSlot
 var _args := {}
 var _back := ColorRect.new()
 var _top := VBoxContainer.new()
+## The bar at the foot, where passing messages are said.
+var status := DeviceStatus.new()
+## What must be read whole, and everything where there is no bar at the foot.
+## It lies over the page: no message moves anything.
 var notices := NoticeStrip.new()
-var _banner := VBoxContainer.new()
-var _body := MarginContainer.new()
-## What is being got ready behind the screens, in a line above the device bar.
-var _preparing := Label.new()
-var _preparing_box := MarginContainer.new()
-var _foot := VBoxContainer.new()
+var _over := Control.new()
+## The column the floating messages stand in.
+var _notices_column := PageColumn.new(notices, "wide")
+var _side: CoachSide
+var _body: MarginContainer
+## What is being got ready behind the screens.
+var _preparing := ""
 var _layers := Control.new()
 var _failure := ""
 ## The core's process ended while a ride was on, and whether that is still to say.
@@ -89,35 +101,46 @@ var _short := false
 func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	core = with_core
 	chat = with_chat
+	chat.looking_at = _looking_at
+	coach_panel = CoachPanel.new(core, chat)
+	coach_panel.closed.connect(toggle_coach.bind(false))
+	chat.changed.connect(_show_coach_state)
+	_side = CoachSide.new(coach_panel)
+	_body = _side.page
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_back)
-	_preparing.theme_type_variation = "SmallMuted"
-	_preparing.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_preparing_box.add_theme_constant_override("margin_left", 24)
-	_preparing_box.add_theme_constant_override("margin_bottom", 6)
-	_preparing_box.add_child(_preparing)
-	_preparing_box.visible = false
-	var column := UI.vbox(0, [_top, notices, _banner, _body, _preparing_box, _foot])
+	var column := UI.vbox(0, [_top, _side, status])
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_side.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(column)
+	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_over.add_child(_notices_column)
+	add_child(_over)
+	_side.item_rect_changed.connect(_place_notices)
+	notices.minimum_size_changed.connect(_place_notices)
+	resized.connect(_place_notices)
 	_layers.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layers.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_layers)
+	for part: Control in [_side, status]:
+		part.item_rect_changed.connect(_fit_editor, CONNECT_DEFERRED)
 
 
 func _ready() -> void:
 	core.changed.connect(_on_changed)
 	core.connection_changed.connect(_on_connection)
-	core.trouble_changed.connect(_refresh_banner)
+	core.trouble_changed.connect(_refresh_notices)
 	core.failed.connect(_on_failure)
 	core.sent.connect(forget_move)
+	moved_changed.connect(_refresh_notices)
 	_moved_timer.wait_time = MOVE_SAID_S
 	_moved_timer.one_shot = true
 	_moved_timer.timeout.connect(forget_move)
 	add_child(_moved_timer)
 	notices.dismissed.connect(_dismiss)
+	status.message.dismissed.connect(_dismiss)
 	DisplayServer.set_system_theme_change_callback(_apply_theme)
 	resized.connect(_on_resized)
 	get_viewport().gui_focus_changed.connect(KeptFocus.took_keyboard)
@@ -147,9 +170,14 @@ func go(to: String, args := {}) -> void:
 	# A ride takes the screen whatever is on it; what is not saved waits in the core.
 	if screen and to != screen_name and to != "ride" and screen.holds_back(go.bind(to, args)):
 		return
+	if editor_dialog and to != "ride" and editor_dialog.editor.holds_back(go.bind(to, args)):
+		return
+	_drop_editor()
 	if screen and screen_name == "ride" and to != "ride":
 		screen.leaving()
 	going.emit(to)
+	if screen and (to != screen_name or args != _args):
+		chat.drop_prefill()
 	screen_name = to
 	_args = args
 	if to != "ride":
@@ -162,6 +190,115 @@ func go(to: String, args := {}) -> void:
 	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_child(screen)
 	refresh_chrome()
+
+
+## Sends a command of the core that makes a draft of a workout, and opens the
+## editor over the screen. A draft with changes that waits there is asked about
+## first, as on leaving it.
+func open_editor(command: Variant) -> void:
+	var state := CoreTypes.workout_editor(core)
+	if state and state.editor and state.editor.is_changed:
+		LeaveQuestion.ask(self, str(state.editor.cancel.confirm_text), _make_draft.bind(command), show_editor)
+		return
+	_make_draft(command)
+
+
+func _make_draft(command: Variant) -> void:
+	var from := screen
+	var proxy := core
+	var result: Dictionary = await proxy.send(command)
+	if not result.get("ok", false):
+		var failure: Dictionary = result.get("failure", {})
+		proxy.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
+	elif screen == from:
+		show_editor()
+
+
+## The editor, over the screen, with the draft the core has.
+func show_editor() -> void:
+	if editor_dialog:
+		return
+	# Who had the keyboard has it again after: also under a menu just closed.
+	_before_editor = _opener if _opener else KeptFocus.mark(self)
+	_opener = null
+	close_popover()
+	get_viewport().gui_release_focus()
+	editor_dialog = EditorDialog.new(self)
+	_layers.add_child(editor_dialog)
+	_layers.move_child(editor_dialog, 0)
+	_fit_editor()
+
+
+## Takes the editor away; what becomes of the draft is the editor's business.
+func close_editor() -> void:
+	if not editor_dialog:
+		return
+	close_popover()
+	_drop_editor()
+	_give_back_after_editor.call_deferred()
+
+
+func _drop_editor() -> void:
+	if editor_dialog:
+		var was := editor_dialog
+		editor_dialog = null
+		_layers.remove_child(was)
+		was.queue_free()
+
+
+func _give_back_after_editor() -> void:
+	if not editor_dialog and popover == null:
+		KeptFocus.give_back(self, _before_editor)
+
+
+## The editor leaves the device bar in sight, and what lies over the page's top.
+func _fit_editor() -> void:
+	if not editor_dialog:
+		return
+	var said := _notices_column.position.y + notices.get_combined_minimum_size().y
+	editor_dialog.fit(said if notices.visible else 0.0, size.y - status.position.y if status.visible else 0.0)
+
+
+## Opens the coach's drawer over the page that is shown, with `prefill` put in
+## the field for the rider to go on from, unless he has words of his own there.
+## `about` is what it asks about where the page does not say it: {"page", "id"},
+## as for a ride in its pop-up.
+func ask_coach(prefill := "", about := {}) -> void:
+	chat.prefill(prefill, about)
+	toggle_coach(true)
+
+
+func toggle_coach(open: bool) -> void:
+	coach_open = open
+	_show_coach()
+	if open and not _is_full():
+		coach_panel.opened()
+
+
+func _show_coach() -> void:
+	var shown := coach_open and not _is_full()
+	chat.is_shown = shown
+	_side.show_pane(shown)
+	_show_coach_state()
+
+
+func _show_coach_state() -> void:
+	if _top_bar:
+		_top_bar.show_coach(coach_open, chat.is_busy, chat.has_unread())
+
+
+## How long the drawer slides; 0 at once.
+func set_slide(seconds: float) -> void:
+	_side.slide_s = seconds
+
+
+## The page the rider has open, for the core to say what it shows.
+func _looking_at() -> Dictionary:
+	var here := {"page": screen_name}
+	var stage: Variant = core.content("ride")
+	if screen_name == "ride" and stage is Dictionary and stage.has("over") and stage.over.get("ride") != null:
+		here.id = str(stage.over.ride)
+	return here
 
 
 ## Asks for `choice` to be ridden and shows the screen before the ride.
@@ -220,7 +357,7 @@ func _has_ride_menu() -> bool:
 ## Whether a letter typed now is for a text and not a shortcut.
 func _is_typing() -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
-	return focus is LineEdit or focus is TextEdit
+	return focus is LineEdit or focus is TextEdit or focus != null and focus.has_meta("takes_text")
 
 
 ## The world of the ride, behind everything but the plain background. It stays
@@ -259,29 +396,33 @@ func refresh_chrome() -> void:
 		return
 	var full := _is_full()
 	UI.clear(_top)
-	UI.clear(_foot)
 	_top_bar = null
-	_preparing_box.visible = not _preparing.text.is_empty() and not full
+	_notices_column.set_width(_bar_width())
 	if not full:
-		# A plan's week has its own place for the line of a move.
-		var line: UndoLine = null if screen_name == "plan" else UndoLine.new(self)
-		var extra := screen.top_bar_extra()
-		if line and extra:
-			extra = UI.hbox(16, [line, extra])
-		_top_bar = TopBar.new(screen_name, extra if extra else line, is_ready_for_commands())
+		_top_bar = TopBar.new(screen_name, screen.top_bar_extra(), is_ready_for_commands(),
+				_bar_width())
 		_top_bar.chosen.connect(func(to: String) -> void: go(to))
 		_top_bar.ride_wanted.connect(open_ride_menu)
+		_top_bar.coach_wanted.connect(func() -> void: toggle_coach(not coach_open))
 		_top.add_child(_top_bar)
-		_add_status()
-	_refresh_banner()
+	_show_status()
+	_show_coach()
 	_refresh_notices()
 
 
-func _add_status() -> void:
+## The column of what stands around the page: the page's own if that is wider than
+## `wide`, so that it is never narrower than the page; else `wide`, so that it
+## does not move from page to page.
+func _bar_width() -> String:
+	var named := screen.page_width()
+	return named if Tokens.PAGE.get(named, 0) > Tokens.PAGE.wide else "wide"
+
+
+func _show_status() -> void:
 	_short = size.y < SHORT
-	if not _short:
-		_foot.add_child(DeviceStatus.new(CoreTypes.devices(core), core.object("sync"),
-			is_ready_for_commands()))
+	status.visible = not _short and not _is_full()
+	if status.visible:
+		status.show_state(CoreTypes.devices(core), core.object("sync"), is_ready_for_commands(), _bar_width())
 
 
 func _on_resized() -> void:
@@ -296,7 +437,9 @@ func request_close() -> void:
 		return
 	var stage: Variant = core.content("ride")
 	if not is_ready_for_commands() or not (stage is String and stage in ["starting", "riding"]):
-		if not (screen and is_ready_for_commands() and screen.holds_back(func() -> void: close_wanted.emit())):
+		var then := func() -> void: close_wanted.emit()
+		if not (is_ready_for_commands() and (screen and screen.holds_back(then)
+				or editor_dialog and editor_dialog.editor.holds_back(then))):
 			close_wanted.emit()
 		return
 	close_popover()
@@ -434,10 +577,10 @@ func _post_content(post: Dictionary, when: String) -> StravaPostView:
 	return view
 
 
-## `text` empty takes the line away. Not over a ride.
+## What is being got ready; "" takes it away. Not said over a ride.
 func say_preparing(text: String) -> void:
-	_preparing.text = text
-	_preparing_box.visible = not text.is_empty() and not _is_full()
+	_preparing = text
+	_refresh_notices()
 
 
 ## Whether the core can be asked for anything now.
@@ -445,10 +588,9 @@ func is_ready_for_commands() -> bool:
 	return core.status() == "ready"
 
 
-## How the core is away, above the screen; the ride screen says it itself while
-## a ride is on it.
-func _refresh_banner() -> void:
-	UI.clear(_banner)
+## How the core is away, or ""; the ride screen says it itself while a ride is
+## on it.
+func _connection_words() -> String:
 	var text := ""
 	match core.status():
 		"connecting":
@@ -464,39 +606,62 @@ func _refresh_banner() -> void:
 		"version_mismatch":
 			text = "Two versions of Coach are running. Restart it."
 	# The ride screen says itself how the core is away; only the button is added.
-	if screen_name == "ride" and screen.get(&"overlay") and core.status() != "gave_up":
+	if screen_name == "ride" and screen != null and screen.get(&"overlay") and core.status() != "gave_up":
 		text = ""
 	match core.build_trouble():
 		"older_ride":
 			text = "An older Coach is running your ride. It is replaced afterwards."
 		"old_window":
 			text = "Close Coach and open it again."
-	if text.is_empty():
-		return
-	var label := UI.paragraph(text, "", 1.3)
-	var banner := UI.panel("Banner", label)
-	_banner.add_child(UI.margin(banner, 24, 10, 24, 0))
+	return text
 
 
-## The notice strip: the interface's own, then the core's, and a command that
-## has just failed.
+## Every message there is. What must be read whole, the urgent notices, lies over
+## the page; the rest passes through the bar at the foot, the first of it shown:
+## what has just failed, then how the core is away, the question, the core's
+## notices and what is being got ready. What a move did comes after a failure,
+## with its undo. Without the bar all of it lies over the page.
 func _refresh_notices() -> void:
-	var entries: Array = []
+	var urgent: Array = []
+	var passing: Array = []
+	if _failure:
+		passing.append({"key": "failure", "urgent": false, "text": _failure})
+	if not moved.is_empty():
+		var command: Variant = moved.undo.command
+		passing.append({"key": null, "urgent": false, "text": str(moved.text),
+			"actions": [[str(moved.undo.label), "Link", carry_out.bind(command)]]})
+	var away := _connection_words()
+	if away:
+		passing.append({"key": null, "urgent": false, "text": away})
 	if _died_note:
-		entries.append({"key": "died", "urgent": true, "text": DIED})
+		urgent.append({"key": "died", "urgent": true, "text": DIED})
 	var question := _question()
 	if not question.is_empty():
-		entries.append({"key": null, "urgent": true, "text": "%s %s" % [question.text, question.rides],
+		passing.append({"key": null, "urgent": true, "text": "%s %s" % [question.text, question.rides],
 			"actions": _answers(question).map(func(offer: Dictionary) -> Array:
 				return [str(offer.label), "Primary" if offer.is_advised else "",
 					_answer_question.bind(offer.command)])})
 	var listed: Array = core.object("notices").get("notices", []).duplicate()
 	listed.reverse()
 	for notice in listed:
-		entries.append({"key": int(notice.id), "urgent": bool(notice.is_urgent), "text": str(notice.text)})
-	if _failure:
-		entries.push_front({"key": "failure", "urgent": false, "text": _failure})
-	notices.show_entries(entries)
+		var entry := {"key": int(notice.id), "urgent": bool(notice.is_urgent), "text": str(notice.text)}
+		(urgent if entry.urgent else passing).append(entry)
+	if _preparing and not _is_full():
+		passing.append({"key": null, "urgent": false, "text": _preparing})
+	if status.visible:
+		notices.show_entries(urgent)
+		status.message.show_entries(passing)
+	else:
+		notices.show_entries(urgent + passing)
+		status.message.show_entries([])
+	_place_notices()
+
+
+## Under the top bar, as wide as the window, as tall as its words ask.
+func _place_notices() -> void:
+	_notices_column.position = Vector2(0, _side.position.y)
+	_notices_column.size = Vector2(_over.size.x, 0)
+	_fit_editor.call_deferred()
 
 
 ## What the core asks after an account is connected, or {}. Nothing is sent there
@@ -606,9 +771,7 @@ func _on_changed(area: String) -> void:
 		"devices", "sync":
 			if area == "sync":
 				_follow_question()
-			if not _is_full():
-				UI.clear(_foot)
-				_add_status()
+			_show_status()
 		"ride":
 			if closing_box:
 				_follow_close()
@@ -660,7 +823,13 @@ func _apply_theme() -> void:
 	theme = ThemeBuilder.build()
 	_back.color = Tokens.c("bg")
 	RenderingServer.set_default_clear_color(Tokens.c("bg"))
+	# The dialog is made anew with the screen; the draft is the core's.
+	var editing := editor_dialog != null
+	_drop_editor()
+	coach_panel.restyle()
 	go(screen_name, _args)
+	if editing:
+		show_editor()
 
 
 func zoom_percent() -> int:
@@ -704,24 +873,91 @@ func _input(event: InputEvent) -> void:
 			KeptFocus.leave_field(line)
 		elif popover:
 			close_popover()
+		elif editor_dialog:
+			editor_dialog.editor.escape()
+		elif coach_open and not _is_full() and _is_in_drawer():
+			toggle_coach(false)
 		elif screen:
 			screen.escape()
-	elif screen_name == "ride" and screen.handle_key(key):
+	# The ride says itself what its keys do under its questions.
+	elif editor_dialog and popover == null and editor_dialog.editor.handle_key(key):
+		pass
+	elif screen and editor_dialog == null and (screen_name == "ride" or popover == null) \
+			and screen.handle_key(key):
 		pass
 	elif key.keycode == KEY_R and not key.alt_pressed and not key.meta_pressed \
-			and (_has_ride_menu() or popover == null and _top_bar != null and not _is_typing()):
+			and (_has_ride_menu() or popover == null and editor_dialog == null and _top_bar != null
+				and not _is_typing()):
 		if not key.echo:
 			if _has_ride_menu():
 				close_popover()
 			else:
 				open_ride_menu(true)
+	elif key.keycode == KEY_C and not key.alt_pressed and not key.meta_pressed \
+			and popover == null and editor_dialog == null and _top_bar != null and not _is_typing():
+		if not key.echo:
+			toggle_coach(not coach_open)
+	elif _step_beside_drawer(key):
+		pass
 	elif key.keycode == KEY_TAB and get_viewport().gui_get_focus_owner() == null:
-		var first := _first_focusable(closing_box if closing_box else (popover if popover else self))
+		var above: Control = closing_box if closing_box else (popover if popover else editor_dialog)
+		var first := _first_focusable(above if above else self)
 		if first:
 			first.grab_focus()
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+func _is_in_drawer() -> bool:
+	var focus := get_viewport().gui_get_focus_owner()
+	return focus != null and coach_panel.is_ancestor_of(focus)
+
+
+## Moves the keyboard as Tab or an arrow would, but never onto what of the page
+## lies more than half under the coach's drawer: it cannot be seen there. False
+## if the key is none of those or nothing lies over the page.
+func _step_beside_drawer(key: InputEventKey) -> bool:
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or popover != null or editor_dialog != null or closing_box != null \
+			or not chat.is_shown or focus is TextEdit:
+		return false
+	for way: Array in [["ui_focus_next", &"find_next_valid_focus"], ["ui_focus_prev", &"find_prev_valid_focus"]]:
+		if not key.is_action_pressed(way[0], true, true):
+			continue
+		var next := focus.call(way[1]) as Control
+		for i in 1000:
+			if next == null or next == focus or not _is_under_drawer(next):
+				break
+			next = next.call(way[1]) as Control
+		if next != null and not _is_under_drawer(next):
+			next.grab_focus()
+		return true
+	# In a field and on a slider the arrows are its own.
+	if focus is LineEdit or focus is Range:
+		return false
+	for way: Array in [["ui_left", SIDE_LEFT], ["ui_right", SIDE_RIGHT], ["ui_up", SIDE_TOP], ["ui_down", SIDE_BOTTOM]]:
+		if key.is_action_pressed(way[0], true, true):
+			var next := focus.find_valid_focus_neighbor(way[1])
+			return next != null and _is_under_drawer(next)
+	return false
+
+
+func _is_under_drawer(control: Control) -> bool:
+	if not _body.is_ancestor_of(control):
+		return false
+	var rect := control.get_global_rect()
+	return rect.intersection(coach_panel.get_global_rect()).get_area() > rect.get_area() / 2.0
+
+
+## While something of the app's is carried over a page, the drawer is out of the
+## way: every place it could be put down can be reached.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_BEGIN and is_inside_tree():
+		if get_viewport().gui_get_drag_data() is Dictionary:
+			_side.set_aside(true)
+	elif what == NOTIFICATION_DRAG_END:
+		_side.set_aside(false)
 
 
 func _first_focusable(under: Node) -> Control:

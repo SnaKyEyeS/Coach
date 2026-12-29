@@ -14,6 +14,11 @@ signal closed
 
 ## The least room left above and below; a taller content scrolls.
 const EDGE := 12.0
+## The room around the content, inside what scrolls and so would cut it, for the
+## ring of what has the keyboard and for the outlines of fields at the content's
+## edge (`ThemeBuilder.focus_ring` reaches this far). The box's padding is this
+## much smaller, so the content stands where it did.
+const RING := 4
 ## The meta by which a content asks to be another width than the pop-up's; 0
 ## for the pop-up's own.
 const WIDTH := "popover_width"
@@ -41,10 +46,12 @@ func _init(content: Control, width := 960.0) -> void:
 	_scrim.pressed.connect(func() -> void: close_requested.emit())
 	_scrim.name = "Scrim"
 	add_child(_scrim)
-	_panel.theme_type_variation = "Modal"
+	_panel.theme_type_variation = "PopModal"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
 	_gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "top", "right", "bottom"]:
+		_gutter.add_theme_constant_override("margin_" + side, RING)
 	_scroll.add_child(_gutter)
 	_add(content)
 	_panel.add_child(_scroll)
@@ -114,7 +121,7 @@ func _input(event: InputEvent) -> void:
 ## Hangs it as a menu whose top right corner is at `corner`.
 func drop_from(corner: Vector2) -> void:
 	_corner = corner
-	_panel.theme_type_variation = "Menu"
+	_panel.theme_type_variation = "PopMenu"
 	for state in ["normal", "hover", "pressed"]:
 		_scrim.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 
@@ -137,11 +144,18 @@ func set_content(content: Control) -> void:
 func _add(content: Control) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.minimum_size_changed.connect(_place)
+	# A text that wraps anew may change the least height without saying so in
+	# time; what is laid out taller says it always, and the box follows.
+	content.resized.connect(_place_later)
 	_gutter.add_child(content)
 
 
 func panel_rect() -> Rect2:
 	return _panel.get_rect()
+
+
+func _place_later() -> void:
+	_place.call_deferred()
 
 
 func _place() -> void:
@@ -151,7 +165,7 @@ func _place() -> void:
 	var asked: float = content.get_meta(WIDTH, 0.0)
 	var wide := minf(asked if asked > 0.0 else _width, size.x * 0.94)
 	var padding := _panel.get_theme_stylebox("panel").get_minimum_size().y
-	var tall := content.get_combined_minimum_size().y + padding
+	var tall := content.get_combined_minimum_size().y + 2 * RING + padding
 	var high := minf(tall, size.y - 2.0 * EDGE)
 	_panel.position = ((size - Vector2(wide, high)) / 2.0).round()
 	if _corner != Vector2.INF:
@@ -159,4 +173,4 @@ func _place() -> void:
 		_panel.position = Vector2(clampf(_corner.x - wide, EDGE, maxf(EDGE, size.x - wide - EDGE)),
 			_corner.y).round()
 	_panel.size = Vector2(wide, high)
-	_gutter.add_theme_constant_override("margin_right", 14 if tall > _panel.size.y else 0)
+	_gutter.add_theme_constant_override("margin_right", RING + (14 if tall > _panel.size.y else 0))

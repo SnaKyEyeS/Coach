@@ -19,7 +19,11 @@ func layout_key() -> String:
 ## Of the window, not of this page: a card wider than the window would hold the
 ## page at its own width for good.
 func _width() -> float:
-	return minf(720.0, get_viewport_rect().size.x - 48.0)
+	return minf(Tokens.PAGE.narrow, get_viewport_rect().size.x - 48.0)
+
+
+func page_width() -> String:
+	return "narrow"
 
 
 func compose() -> Control:

@@ -5,6 +5,9 @@ extends TextureRect
 ## bar has the name. On the light theme the wheel is drawn in the text's colour and the two
 ## pale slices a shade deeper, or they would fade into the bar.
 
+## The corner of the rounded square that clips the drawing, as a share of its
+## side: the file's `rx` over its side.
+const CORNER := 26.0 / 112.0
 ## The file's own text, from which it is drawn.
 const MARK := preload("res://ui/design/logo/mark.svg")
 ## It is drawn this many times its file's size and scaled down, which keeps its
@@ -17,6 +20,11 @@ const PALE_SAND := "#e6d3a3"
 ## Those two on a light ground.
 const DEEP_GREY := "#959fb2"
 const DEEP_SAND := "#d6b866"
+
+
+## The corner of the mark's outline when it is `side` wide.
+static func corner(side: float) -> int:
+	return roundi(side * CORNER)
 
 
 func _init(side: int) -> void:

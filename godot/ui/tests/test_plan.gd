@@ -127,8 +127,8 @@ func test_asking_for_a_change_opens_the_coach() -> void:
 	var stage := await _at()
 	check(stage.press("Ask the coach to change this plan"), "asked")
 	await stage.frames(6)
-	equal(stage.shell.screen_name, "home", "at the coach")
-	check(stage.shell.screen.get("coach_open") == true, "the panel")
+	equal(stage.shell.screen_name, "plan", "still on the plan")
+	check(stage.shell.coach_open, "the panel")
 	check(stage.shell.chat.draft.contains("Ronde van Vlaanderen"), "what it is about")
 
 
@@ -142,7 +142,7 @@ func test_the_notes_can_be_read_in_full() -> void:
 func test_a_planned_card_opens_the_calendar_s_pop_up() -> void:
 	var stage := await _at()
 	var cards := _cards(stage).filter(func(node: SessionCard) -> bool:
-		return node.card.get("ride") == null and "move" in node.card.get("actions", []))
+		return node.card.get("ride") == null and "skip" in node.card.get("actions", []))
 	check(not cards.is_empty(), "a session still to do")
 	if cards.is_empty():
 		return

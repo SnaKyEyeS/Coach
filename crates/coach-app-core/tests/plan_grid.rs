@@ -151,13 +151,23 @@ async fn a_new_plan_is_an_empty_grid() {
     );
 
     for (name, weeks, goal, when, why) in [
-        (" ", 8, "", "", "name"),
-        ("x", 0, "", "", "weeks"),
+        (" ", 8, "", "", "Give the plan a name."),
+        ("x", 0, "", "", "Choose how many weeks"),
         ("x", 8, "", "3 Apr 2027", "Name the goal"),
         ("x", 8, "y", "April", "Give the date"),
     ] {
         let command = json!({"create_plan": {"name": name, "weeks": weeks,
             "goal": goal, "goal_date": when}});
+        refused(&bench, command, why).await;
+    }
+    // What the store would refuse is said of the field, never as `field: reason`.
+    let long = "n".repeat(201);
+    for (name, goal, why) in [
+        (long.as_str(), "", "The plan's name is too long."),
+        ("x", long.as_str(), "The goal's name is too long."),
+    ] {
+        let command =
+            json!({"create_plan": {"name": name, "weeks": 8, "goal": goal, "goal_date": ""}});
         refused(&bench, command, why).await;
     }
     done(&bench, json!("close_plan_grid")).await;

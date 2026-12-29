@@ -1091,9 +1091,10 @@ class FixtureChat extends Node:
 				_say.call_deferred({"conversations": [{"id": ID, "title": "This week",
 					"started_at_unix_ms": 1797957000000, "backend_session": null}]})
 			"open":
-				_say.call_deferred({"opened": {"conversation": ID, "messages": [_message("coach", NOTE)]}})
+				_say.call_deferred({"opened": {"conversation": ID, "messages": [_message("coach", NOTE)],
+					"answering": false}})
 			"new":
-				_say.call_deferred({"opened": {"conversation": null, "messages": []}})
+				_say.call_deferred({"opened": {"conversation": null, "messages": [], "answering": false}})
 			"send":
 				_answer(str(command.send.text))
 			"preview":

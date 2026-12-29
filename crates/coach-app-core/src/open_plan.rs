@@ -74,8 +74,6 @@ pub struct OpenedPlan {
     pub highest_load: f64,
     /// Which of the weeks is now, from 0; none unless the plan runs.
     pub current_week: Option<usize>,
-    /// The weeks a session can be moved to.
-    pub move_weeks: Vec<MoveWeek>,
     /// The days a session can be moved to.
     pub move_days: Vec<MoveDay>,
     /// The week that is shown.
@@ -132,22 +130,11 @@ pub struct PlanWeek {
     pub hold_text: String,
 }
 
-/// A week to move a session to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MoveWeek {
-    /// Which, from 1.
-    pub week: u16,
-    /// "Week 3", with its Monday if it has one: "Week 3 · 21 Dec".
-    pub label: String,
-}
-
 /// A day to move a session to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MoveDay {
     /// Which.
     pub weekday: PlanDay,
-    /// "Tuesday".
-    pub label: String,
     /// What the bar of a week that takes this day adds for a session of it held there:
     /// "drop to move to its Tuesday".
     pub bar_text: String,
@@ -398,7 +385,6 @@ pub(crate) fn item(
         calendar_date: entry.map(|row| row.data.date),
         calendar_text,
         offers: vec![
-            Offer::to_ask(Action::Move, "Move").unless(ridden),
             Offer::to_ask(Action::ChooseWorkout, "Replace workout").unless(ridden),
             Offer::new(Action::Remove, "Remove", Command::RemovePlanSession { id })
                 .asking(asked(
@@ -497,21 +483,10 @@ pub(crate) fn opened(
             .iter()
             .map(|phase| phase_span(plan, phase))
             .collect(),
-        move_weeks: weeks
-            .iter()
-            .map(|week| MoveWeek {
-                week: week.week,
-                label: match &week.monday_text {
-                    Some(monday) => format!("{} · {monday}", week.label),
-                    None => week.label.clone(),
-                },
-            })
-            .collect(),
         move_days: PlanDay::ALL
             .into_iter()
             .map(|day| MoveDay {
                 weekday: day,
-                label: day_name(day).to_owned(),
                 bar_text: format!("drop to move to its {}", day_name(day)),
             })
             .collect(),

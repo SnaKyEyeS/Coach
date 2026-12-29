@@ -9,7 +9,7 @@ use std::io::BufReader;
 use std::sync::Arc;
 
 use coach_core::course::Course;
-use coach_core::model::{CourseInfo, Record};
+use coach_core::model::{CourseInfo, LibraryWorkout, Record};
 use coach_core::model::{LastRace, Ride, RideOrigin};
 use coach_core::workout::Workout;
 use coach_record::journal::JournalReader;
@@ -361,6 +361,43 @@ fn workout(core: &Core, rider: &Rider, chosen: Option<Chosen>) -> QuickStart {
         ride: ride.map(|ride| choosing(Action::Ride, "Ride", ride, &place)),
         choose: Offer::to_ask(Action::ChooseWorkout, "Library…"),
     }
+}
+
+/// The offer that rides again what a ride was: the workout if the library still holds it, the
+/// road or world if it is still there, and for a race the race as it is saved now. None for a
+/// ride of elsewhere, an FTP test, or what cannot be chosen any more.
+pub(super) fn again(core: &Core, ride: &Ride) -> Result<Option<Offer>> {
+    if ride.origin != RideOrigin::App {
+        return Ok(None);
+    }
+    let dir = core.store.ride_dir(ride);
+    let Some(context) = RideContext::of(&dir) else {
+        return Ok(None);
+    };
+    let Some(place) = place_of(core, &context)? else {
+        return Ok(None);
+    };
+    let facts = &ride.facts;
+    let (action, choice) = if facts.race.is_some() || (facts.workout.is_none() && was_race(&dir)) {
+        if core.store.read(|reader| reader.last_race())?.is_none() {
+            return Ok(None);
+        }
+        (Action::RideRace, RideChoice::Race)
+    } else if let Some(workout) = &context.workout {
+        if FtpProtocol::of(workout).is_some() {
+            return Ok(None);
+        }
+        let library = core.store.read(|reader| reader.all::<LibraryWorkout>())?;
+        match library.iter().find(|kept| kept.data.workout == *workout) {
+            Some(kept) => (Action::Ride, RideChoice::Workout(kept.id)),
+            None => return Ok(None),
+        }
+    } else if facts.workout.is_some() {
+        return Ok(None);
+    } else {
+        (Action::RideFree, RideChoice::Free)
+    };
+    Ok(Some(choosing(action, "Ride it again", choice, &place)))
 }
 
 /// The three quick starts. Without a plan the button of the kind ridden last leads.

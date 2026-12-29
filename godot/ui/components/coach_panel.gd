@@ -1,6 +1,9 @@
+class_name CoachPanel
 extends PanelContainer
-## The conversation with the coach beside the calendar. Text streams into the
-## last answer without remaking the rest.
+## The conversation with the coach, in the drawer over whichever page is shown.
+## There is one of it for as long as the window is, so what is typed and how far
+## it is scrolled stay. Text streams into the last answer without remaking the
+## rest; while it is not shown it follows nothing.
 
 signal closed
 
@@ -62,6 +65,8 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 	# It has the keyboard as the panel opens and keeps its draft: Escape is for
 	# the panel.
 	_input.set_meta("escape_passes", true)
+	# The words after Enter are for the coach too.
+	_input.keep_editing_on_text_submit = true
 	_input.text_changed.connect(func(text: String) -> void: chat.draft = text)
 	_input.text_submitted.connect(func(_text: String) -> void: _submit())
 	UI.expand(_input)
@@ -78,10 +83,8 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 
 func _ready() -> void:
 	_chat.changed.connect(_update)
-	_chat.check()
-	_update()
-	_input.grab_focus.call_deferred(true)
-	_input.set_deferred("caret_column", _input.text.length())
+	_core.connection_changed.connect(func(_status: String) -> void: _update())
+	visibility_changed.connect(_update)
 
 
 func _exit_tree() -> void:
@@ -89,15 +92,52 @@ func _exit_tree() -> void:
 		_chat.changed.disconnect(_update)
 
 
+## The rider has asked for it: it looks whether the coach can be talked to, shows
+## what is to be sent and takes the keyboard.
+func opened() -> void:
+	_input.text = _chat.draft
+	_chat.check()
+	_update()
+	_input.grab_focus.call_deferred(true)
+	_input.set_deferred("caret_column", _input.text.length())
+
+
+## Made anew in the colours of the theme.
+func restyle() -> void:
+	_shape = ""
+	_update()
+
+
 func _submit() -> void:
-	if _send.disabled or _input.text.strip_edges().is_empty():
-		return
-	var text := _input.text
-	_input.clear()
-	_chat.ask(text)
+	# What cannot be sent now stays where it is.
+	if not _send.disabled and _chat.ask(_input.text):
+		_input.clear()
 
 
+## Brings it up to the chat. A button of its own that has the keyboard may go
+## with this, or be made anew: the field then has it, so that Escape and typed
+## letters stay the drawer's.
 func _update() -> void:
+	if not is_visible_in_tree():
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var had_keyboard := focus != null and is_ancestor_of(focus)
+	_draw_chat()
+	if had_keyboard:
+		_keep_keyboard()
+
+
+func _keep_keyboard() -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or (is_ancestor_of(focus) and not focus.is_visible_in_tree()):
+		_input.grab_focus(true)
+		_input.edit()
+
+
+func _draw_chat() -> void:
+	# A page may have taken back what it put there.
+	if _input.text != _chat.draft:
+		_input.text = _chat.draft
 	_send.visible = not _chat.is_busy
 	_stop.visible = _chat.is_busy
 	_send.disabled = not _chat.is_available() or _chat.readiness() == "unavailable" \
@@ -106,10 +146,17 @@ func _update() -> void:
 	var shape := _shape_now()
 	var last := _live_text()
 	if shape == _shape and _streaming and last != "":
-		_streaming.text = Markdown.to_bbcode(last.strip_edges())
+		var said := Markdown.to_bbcode(last.strip_edges())
+		if said == _streaming.text:
+			return
+		_streaming.text = said
 	elif shape != _shape:
 		_shape = shape
+		var held := KeptFocus.hold(self)
 		_rebuild()
+		KeptFocus.give_back(self, held)
+	else:
+		return
 	_at_end = true
 	_follow.call_deferred()
 

@@ -71,6 +71,11 @@ func _on_changed(area: String) -> void:
 		queue_refresh()
 
 
+## The ride takes the window; the page after it is a page like the others.
+func page_width() -> String:
+	return "wide" if shows_chrome else "fill"
+
+
 func compose() -> Control:
 	var stage: Variant = core.content("ride")
 	var set_up: Variant = core.object("ride_setup").get("ride")
@@ -150,8 +155,7 @@ func _summary(end: Dictionary, ride: Dictionary) -> Control:
 	summary.proposal_answered.connect(func(id: String, accept: bool) -> void:
 		core.act("accept" if accept else "decline", {"id": id} if accept else {"id": id, "note": ""}))
 	summary.coach_wanted.connect(func(title: String) -> void:
-		shell.chat.draft = "About my ride “%s”: " % title
-		shell.go("home", {"coach": true}))
+		shell.ask_coach("About my ride “%s”: " % title))
 	return summary
 
 

@@ -43,6 +43,15 @@ func _exit_tree() -> void:
 	StreetMap.close(core)
 
 
+func page_width() -> String:
+	return "wide"
+
+
+## In a high window the race's pictures keep their shape.
+func page_height() -> float:
+	return Tokens.PAGE_TALL
+
+
 func compose() -> Control:
 	var preparation := core.object("preparation")
 	if preparation.is_empty():
@@ -84,7 +93,7 @@ func compose() -> Control:
 		# the window, and its profile in sight.
 		if is_race:
 			left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-			left.custom_minimum_size.y = size.y - 32.0
+			left.custom_minimum_size.y = minf(size.y, Tokens.PAGE_TALL) - 32.0
 	var page := UI.margin(columns, 24, 16 if is_race else 24)
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var scroll := UI.scroll(page)
