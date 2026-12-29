@@ -1,6 +1,8 @@
 extends TestCase
 ## Before the ride and the rider profile.
 
+const StravaData := preload("res://ui/tests/strava_data.gd")
+
 
 func test_start_shows_the_choice_and_sends_the_options() -> void:
 	var stage := await open()
@@ -100,17 +102,21 @@ func test_the_interrupted_ride_draws_the_core_s_offers() -> void:
 	equal(stage.fixture.sent[-1].keys()[0], "save_unfinished", "sent as it is")
 
 
-func test_the_question_after_a_ride_is_answered() -> void:
+func test_a_ride_just_saved_is_sent_from_its_row() -> void:
 	var stage := await open()
 	stage.fixture.start_ride(false)
 	stage.fixture.hold()
 	await stage.frames(4)
 	stage.fixture.send({"act": {"action": "save"}})
 	await stage.frames(8)
-	check(stage.texts().contains("Send this ride to intervals.icu?"), "asked")
-	check(stage.press("Send to intervals.icu"), "Send it")
+	var said: Dictionary = stage.fixture.object_of("ride_review").duplicate(true)
+	var id := str(said.ride.id)
+	said.ride.services = [StravaData.intervals_cases(id).asks]
+	stage.fixture.set_area("ride_review", said)
+	await stage.frames(8)
+	check(stage.press("Send"), "its row")
 	await stage.frames(4)
-	check(stage.texts().contains("Waiting to be sent"), "where it stands")
+	equal(stage.fixture.sent[-1], {"answer_upload": {"id": id, "send": true}}, "sent")
 	check(stage.press("Done"), "done")
 	await stage.frames(4)
 	equal(stage.shell.screen_name, "home", "home")

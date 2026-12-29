@@ -109,7 +109,7 @@ func test_twenty_one_riders_need_no_scrolling() -> void:
 		var page := _stage.shell.screen.find_child("Summary", true, false) as SummaryPage
 		# The riders and the ride are seen at once; the coach's card, with the room
 		# it keeps, may push what follows it further down. "Done" stays in sight.
-		var sides := page.find_child("Ways", true, false).get_parent() as Control
+		var sides := page.find_child("Ridden", true, false) as Control
 		var shown := Rect2(sides.global_position, Vector2(sides.size.x, sides.get_combined_minimum_size().y))
 		check(shown.position.y >= page.global_position.y and shown.end.y <= page.get_global_rect().end.y + 0.5,
 			"%s: the ride's side is whole: %s in %s" % [window, shown, page.get_global_rect()])

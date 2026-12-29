@@ -56,6 +56,8 @@ var _opener_screen := ""
 var imports := ImportRun.new()
 ## The pop-up of the ride made ready for Strava, while it is up.
 var _post: Popover
+## The sign-in page that was opened for the rider, while the core waits for him.
+var _sign_in_opened := ""
 ## How its words are copied, and its folder and page opened; tests stand in.
 var copy_text := DisplayServer.clipboard_set
 var open_outside := OS.shell_open
@@ -154,6 +156,7 @@ func _ready() -> void:
 	_apply_theme()
 	_follow_ride()
 	_follow_post()
+	_follow_sign_in()
 
 
 func setting(key: String, otherwise: Variant) -> Variant:
@@ -605,6 +608,20 @@ func _post_content(post: Dictionary, when: String) -> StravaPostView:
 	return view
 
 
+## A sign-in of Strava's is opened in the browser once, when the core asks for
+## it, whichever page is up.
+func _follow_sign_in() -> void:
+	var account := core.object("strava")
+	# An area that is not there says nothing of the sign-in.
+	if account.is_empty():
+		return
+	var url := Format.text(account, "sign_in_url")
+	if url != _sign_in_opened:
+		_sign_in_opened = url
+		if url:
+			open_outside.call(url)
+
+
 ## What is being got ready; "" takes it away. Not said over a ride.
 func say_preparing(text: String) -> void:
 	_preparing = text
@@ -789,6 +806,8 @@ func _on_changed(area: String) -> void:
 			_on_notices()
 		"strava_post":
 			_follow_post()
+		"strava":
+			_follow_sign_in()
 		"settings":
 			_apply_zoom()
 			if _wanted_dark() != Tokens.dark:

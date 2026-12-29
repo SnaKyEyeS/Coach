@@ -17,7 +17,7 @@ signal events_missed()
 const DIR := "res://ui/dev/fixtures/"
 const AREAS := ["calendar", "chosen_route", "coach_notes", "devices", "fitness", "gearing", "home", "launch", "library", "live_ride", "notices", "open_plan", "plan", "plan_grid",
 	"preparation", "proposals", "readings", "review", "ride", "ride_review", "ride_setup", "rider", "route_map", "route_picker", "settings",
-	"strava_post", "sync", "system", "workout_editor", "worlds"]
+	"strava", "strava_post", "sync", "system", "workout_editor", "worlds"]
 
 ## The core's words for what a ride not yet begun refuses.
 const NOT_STARTED := "Pedal to start the ride first."

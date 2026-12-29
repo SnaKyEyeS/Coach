@@ -1050,3 +1050,17 @@ Append here: date, author, decision, why.
   - Devices has no "Esc ×" beside the names; all the pages under "Settings" have the same head.
   - A field's focus ring lies on its own edge, not around it, so a field that has the keyboard
     is as high as the button beside it.
+- 2026-12-29, owner: after a ride, the services stand in rows at the foot of the right column:
+  intervals.icu, Strava, and the ride as it is kept here ("Local", "Saved") with "Done".
+  A rider with a linked account is not asked and has no "Do not publish": not pressing is not
+  sending. The Strava account has a card of its own in General, under intervals.icu's.
+- 2026-12-29, the agent: the interface of the automatic upload.
+  - The rows are one component (`ServiceRows`), in the summary and in a ride's pop-up in the
+    calendar. It draws the core's `services` and `local_row`; a row has its offer or its
+    page, never both, and its columns do not change with its state. It takes the place of
+    the line about intervals.icu, the Strava question and their buttons.
+  - The sign-in page is opened by the shell, once for each sign-in, whatever page is up.
+  - The Client secret is sent once, and its field is then thrown away for a new one, so that
+    undo cannot bring it back.
+  - The card has one height in every state. Without a link it also holds the core's setting
+    of whether to be asked, which makes that the tallest state.

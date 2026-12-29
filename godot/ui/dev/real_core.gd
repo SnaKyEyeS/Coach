@@ -193,11 +193,11 @@ func _popovers() -> void:
 	cards.call(true)[-1].pressed.emit()
 	if await _until("the ride in the popover", func() -> bool: return _stage.find_text("Ask the coach about this ride") != null):
 		await _shot("popover")
-		var prepare := _stage.find_text("Prepare for Strava") as Button
+		var prepare := _stage.find_text("Prepare…") as Button
 		if not prepare or prepare.disabled:
-			_log("publishing is not available, and the popover says why: %s" % _says("Strava"))
+			_log("publishing by hand is not offered for this ride")
 		else:
-			_press("Prepare for Strava")
+			_press("Prepare…")
 			await _until("the post", func() -> bool: return _says("Ready for Strava"))
 			await _shot("strava-post")
 	_stage.key(KEY_ESCAPE)
@@ -315,11 +315,6 @@ func _interrupted() -> void:
 		await _stage.frames(5)
 		_press("Save ride")
 		await _until("saved", func() -> bool: return _says("Ride saved"), 30.0)
-		if account and await _until("the question after the ride", func() -> bool: return _stage.find_text("Not this one") != null):
-			await _shot("saved-question")
-			_press("Not this one")
-			await _until("declined", func() -> bool: return _stage.find_text("Send it") == null)
-			await _shot("saved-declined")
 		await _until("the summary", func() -> bool: return _stage.find_text("Done") != null, 20.0)
 		_press("Done")
 		await _until("the calendar", func() -> bool: return _stage.shell.screen_name == "home")
@@ -366,12 +361,12 @@ func _cards(ridden: bool) -> Array:
 ## The ride saved last is sent from its popover; without a network it waits.
 func _upload_from_popover() -> void:
 	_cards(true)[-1].pressed.emit()
-	if not await _until("the popover asks", func() -> bool: return _stage.find_text("Send it") != null):
+	if not await _until("the popover offers to send", func() -> bool: return _stage.find_text("Send") != null):
 		_stage.key(KEY_ESCAPE)
 		return
 	await _shot("popover-question")
-	_press("Send it")
-	await _until("it waits to be sent", func() -> bool: return _stage.find_text("Send it") == null)
+	_press("Send")
+	await _until("it waits to be sent", func() -> bool: return _stage.find_text("Send") == null)
 	await _wait(3.0)
 	await _shot("popover-waiting")
 	_stage.key(KEY_ESCAPE)

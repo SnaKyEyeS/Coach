@@ -8,7 +8,8 @@ signal command_wanted(command: Variant)
 signal coach_wanted
 ## A command of the chat's beside the coach's look at the ride.
 signal coach_command(command: Dictionary)
-signal upload_answered(id: String, send: bool)
+## A page to be opened in the browser.
+signal open_wanted(url: String)
 
 const Self := preload("res://ui/components/session_popover.gd")
 const RaceCard := preload("res://ui/screens/ride/race_card.gd")
@@ -27,6 +28,8 @@ const TWO_COLUMNS_FROM := 1100.0
 const OTHERS_TWO_COLUMNS := 590.0
 const TWO_COLUMNS_WIDE := 1240.0
 const RIGHT_WIDTH := 340.0
+## The service rows' width, as at the foot of the summary.
+const SERVICES_WIDE := 470.0
 
 ## What the rider says of the ride; none if the core offers nothing.
 var _rating: RideRating
@@ -107,11 +110,12 @@ func _init(ride: Dictionary) -> void:
 	# a race's pop-up, where the riders and the ride are to be seen at once.
 	if look and _columns == null:
 		asked.add_child(look)
-	if UploadLine.says_something(ride):
-		var upload := UploadLine.new(ride)
-		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
-		asked.add_child(upload)
-	asked.add_child(_actions(ride))
+	var felt := Format.text(ride, "annotation_text")
+	if felt:
+		asked.add_child(UI.paragraph(felt, "SmallMuted", 1.4))
+	var below := _below(ride)
+	if below:
+		asked.add_child(below)
 	if look and _columns != null:
 		asked.add_child(look)
 
@@ -264,36 +268,26 @@ func _unplanned(efforts: Array) -> Control:
 	return UI.vbox(10, [UI.caps("Besides the plan"), grid])
 
 
-func _actions(ride: Dictionary) -> Control:
-	var open := UI.button("Open in intervals.icu", "")
-	open.set_meta("focus_key", "ride page")
-	var page := Format.text(ride, "upload_page")
-	open.disabled = page.is_empty()
-	if page:
-		open.pressed.connect(func() -> void: OS.shell_open(page))
-	else:
-		open.tooltip_text = "This ride is not on intervals.icu."
-	var row := UI.flow(10, [open])
+## Where the ride stands with the services, and the way to ask about it; null
+## where there is neither.
+func _below(ride: Dictionary) -> Control:
+	var parts: Array = []
+	var services: Array = ride.get("services", [])
+	if not services.is_empty():
+		var rows := ServiceRows.new(services)
+		# As wide as in the summary; a race's right column gives what it has.
+		if _columns == null:
+			rows.custom_minimum_size.x = SERVICES_WIDE
+			rows.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		rows.command_wanted.connect(func(command: Variant) -> void: command_wanted.emit(command))
+		rows.open_wanted.connect(func(url: String) -> void: open_wanted.emit(url))
+		parts.append(rows)
 	if not CoachLookCard.asks(ride):
 		var coach := UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit())
 		coach.set_meta("focus_key", "ride coach")
-		row.add_child(coach)
-	# How far publishing is, or why it cannot be: said where it is read.
-	var words := str(ride.publication_text)
-	for offer: Dictionary in ride.get("offers", []):
-		if offer.action != CoreTypes.Action.PUBLISH:
-			continue
-		var prepare := UI.button(str(offer.label), "", func() -> void: command_wanted.emit(offer.command))
-		prepare.disabled = offer.refused_text != null
-		prepare.set_meta("focus_key", "ride publish")
-		row.add_child(prepare)
-		row.move_child(prepare, 1)
-		# Until it is on its way there, what preparing does is what is to say.
-		if offer.refused_text != null:
-			words = str(offer.refused_text)
-		elif offer.about_text != null and str(ride.publication_state) in ["open", "declined"]:
-			words = str(offer.about_text)
-	return UI.vbox(8, [row, UI.paragraph(words, "SmallMuted", 1.4)])
+		coach.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		parts.append(coach)
+	return null if parts.is_empty() else UI.vbox(8, parts)
 
 
 ## A figure with its unit on the same baseline.

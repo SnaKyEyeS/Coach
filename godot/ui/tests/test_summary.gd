@@ -2,6 +2,8 @@ extends TestCase
 ## The page after a saved ride: the ride as `ride_review` has it, what the rider
 ## says of it, and the way on.
 
+const StravaData := preload("res://ui/tests/strava_data.gd")
+
 const RIDE := "01a29e96-9b40-7000-8000-000000000003"
 
 
@@ -10,17 +12,13 @@ static func offer(action: String, label: String, command: Variant, chosen := fal
 		"refused_text": null, "is_advised": false, "is_chosen": chosen}
 
 
-## The fixtures' ride of 15 December, rated, with a question about Strava.
+## The fixtures' ride of 15 December, rated, with the rows of the services.
 static func rated_ride() -> Dictionary:
 	var said: Dictionary = Stage.Fixture.read("mockup.json").reviews[RIDE]
 	var ride: Dictionary = (said.get("open", said) as Dictionary).duplicate(true)
 	ride.feel_offers[1].is_chosen = true
 	ride.effort_offers[5].is_chosen = true
-	ride.publication_question = {"text": "Publish to Strava?", "offers": [
-		offer("keep_here", "Do not publish", {"note_publication": {"ride_id": RIDE, "is_published": false}}, true),
-		offer("publish", "Prepare for Strava", {"prepare_strava_post": {"ride_id": RIDE}})]}
-	ride.saved_text = "Saved on this computer · 18:35"
-	return ride
+	return StravaData.with_rows(ride)
 
 
 ## The stage at the end of that ride, the first pending proposal come of it.
@@ -47,7 +45,7 @@ func test_the_ride_is_shown_with_what_was_planned_and_the_bars() -> void:
 	var stage := await _at()
 	var ride := rated_ride()
 	for words: String in ["Ride saved", ride.title, ride.facts_text, ride.planned.text, "Good",
-			"Effort, 1 (very easy) to 10 (maximal)", "Publish to Strava?", "Saved on this computer · 18:35"]:
+			"Effort, 1 (very easy) to 10 (maximal)", "intervals.icu", "Strava", "Local", "Saved"]:
 		check(stage.texts().contains(words), "it shows %s" % words)
 	check(stage.shell.find_child("Summary", true, false) != null, "the page")
 	check(stage.find_text("Workouts") != null, "with the top bar")
@@ -56,14 +54,12 @@ func test_the_ride_is_shown_with_what_was_planned_and_the_bars() -> void:
 func test_it_says_where_how_it_felt_stands_as_the_core_words_it() -> void:
 	var stage := await open()
 	var ride := rated_ride()
-	ride.asks_to_upload = false
-	ride.upload_text = "Uploaded to intervals.icu · 18:36"
 	ride.annotation_state = "kept"
 	ride.annotation_text = "intervals.icu has another feel (Poor) for this ride, which is kept there"
 	stage.fixture.set_area("ride_review", {"stage": "open", "ride": ride, "problem_text": null})
 	stage.fixture.set_area("ride", {"over": {"title": "Ride saved", "ride": RIDE, "problems": [], "offers": []}})
 	await stage.frames(10)
-	for words: String in [ride.upload_text, ride.annotation_text]:
+	for words: String in [ride.annotation_text]:
 		check(stage.texts().contains(words), "it shows %s" % words)
 
 
@@ -129,7 +125,7 @@ func test_rows_the_state_does_not_have_are_left_out() -> void:
 func _ended(said: String) -> Stage:
 	var stage := await open(Vector2i(1280, 720))
 	var saved: Dictionary = Stage.Fixture.read("mockup.json")[said]
-	var ride: Dictionary = saved.ride_review.ride
+	var ride: Dictionary = StravaData.with_rows(saved.ride_review.ride)
 	if saved.has("proposals"):
 		stage.fixture.set_area("proposals", saved.proposals)
 	stage.fixture.set_area("ride_review", saved.ride_review)
@@ -147,7 +143,7 @@ func _chart_height(page: ScrollContainer) -> float:
 func test_a_saved_ride_fits_a_low_window() -> void:
 	var stage := await _ended("after_ride")
 	var page := stage.shell.find_child("Summary", true, false) as ScrollContainer
-	check(stage.texts().contains("Publish to Strava?"), "with its question")
+	check(stage.find_text("Done") != null, "with its rows")
 	check(not page.get_v_scroll_bar().visible, "no scrolling: %s of %s" % [
 		(page.get_child(0) as Control).size.y, page.size.y])
 	check(_chart_height(page) >= 70.0, "the chart keeps its least: %s" % _chart_height(page))

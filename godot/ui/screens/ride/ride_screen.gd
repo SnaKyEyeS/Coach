@@ -98,13 +98,10 @@ func compose() -> Control:
 	if over_and_saved:
 		return _summary(stage.over, _saved_ride(stage.over))
 	if stage is Dictionary and stage.has("over"):
-		var saved := SavedView.new(stage.over, last_setup, last_live, _saved_ride(stage.over),
+		var saved := SavedView.new(stage.over, last_setup, last_live,
 			_fit_made == str(stage.over.get("ride")))
 		saved.done.connect(_leave)
 		saved.fit_wanted.connect(_make_fit)
-		saved.upload_answered.connect(func(id: String, send: bool) -> void:
-			core.act("answer_upload", {"id": id, "send": send}))
-		saved.command_wanted.connect(shell.carry_out)
 		return saved
 	if last_setup.is_empty():
 		var text := "Starting the ride…" if core.status() == "ready" else "Connecting…"
@@ -149,9 +146,8 @@ func _summary(end: Dictionary, ride: Dictionary) -> Control:
 		size.x < Tokens.NARROW, size.y < SummaryPage.LOW)
 	summary.done.connect(_leave)
 	summary.fit_wanted.connect(_make_fit)
-	summary.upload_answered.connect(func(id: String, send: bool) -> void:
-		core.act("answer_upload", {"id": id, "send": send}))
 	summary.command_wanted.connect(shell.carry_out)
+	summary.open_wanted.connect(func(url: String) -> void: shell.open_outside.call(url))
 	summary.proposal_answered.connect(func(id: String, accept: bool) -> void:
 		core.act("accept" if accept else "decline", {"id": id} if accept else {"id": id, "note": ""}))
 	summary.coach_wanted.connect(func() -> void:

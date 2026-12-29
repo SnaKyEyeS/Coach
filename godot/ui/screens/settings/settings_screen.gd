@@ -1,8 +1,8 @@
-extends "res://ui/screens/settings/setting_rows.gd"
+extends "res://ui/screens/settings/strava_card.gd"
 ## The settings, made from the core's schema: a setting it adds appears here by
-## itself, in the card of its group. Beside them the intervals.icu account and
-## where the data is; the coach's have their own page. Reads `settings`, `sync`
-## and `system`.
+## itself, in the card of its group. Beside them the intervals.icu account, the
+## Strava account and where the data is; the coach's have their own page. Reads
+## `settings`, `sync`, `system` and `strava`.
 ## Provisional: the mock-up is not yet reviewed.
 
 ## The sections that stand in the left column, in this order. A setting stands in
@@ -17,7 +17,7 @@ var _key := LineEdit.new()
 
 
 func watched() -> Array[String]:
-	return ["settings", "sync", "system", "gearing"]
+	return ["settings", "sync", "system", "gearing", "strava"]
 
 
 func layout_key() -> String:
@@ -51,13 +51,17 @@ func compose() -> Control:
 	if items.is_empty():
 		return page(UI.label("Waiting for the settings…", "Muted"))
 	var cards := {}
+	var strava: Array = []
 	for item in items:
+		if Format.text(item, "group") == GROUP:
+			strava.append(item)
+			continue
 		var card := str(item.section)
 		if not cards.has(card):
 			cards[card] = []
 		cards[card].append(item)
 	var left: Array = []
-	var right: Array = [_intervals(cards.get(INTERVALS, []))]
+	var right: Array = [_intervals(cards.get(INTERVALS, [])), _strava(strava)]
 	for name_of in LEFT:
 		var after: Array = [_gearing()] if name_of == "Riding" else []
 		left.append(_card(name_of, cards.get(name_of, []), [], after))
