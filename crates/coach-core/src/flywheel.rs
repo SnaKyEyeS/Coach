@@ -322,6 +322,27 @@ mod tests {
         }
     }
 
+    /// Pedals say 0 W in his first turn while the wheel is told to move, so what he gave counts from the next order on.
+    /// The gain began a second before that, and the orders come a moment after the readings: a second and a tenth.
+    /// Nothing of it counts then, and the next gain may be minutes away. A wheel of 5 kg.
+    #[test]
+    #[ignore = "open (issue 91): it shows nothing as soon as an order comes a moment after its readings"]
+    fn a_start_teaches_whenever_the_orders_come_after_the_readings() {
+        for after in [0, 50, 100, 300] {
+            let mut flywheel = Flywheel::new(&TrainerFigures::default());
+            let starts = [(0.0, 0), (0.0, 0), (1.3, 0), (7.95, 180), (7.7, 37)];
+            for (second, (speed, watts)) in (1..).zip(starts) {
+                flywheel.turn(MetresPerSecond(speed), Instant(second * 1000));
+                flywheel.push(Some(Watts(watts)), Instant(second * 1000 + after));
+            }
+            let found = flywheel.at_most();
+            assert!(
+                found.is_some_and(|most| (5.0..9.0).contains(&most)),
+                "{after} ms: {found:?}"
+            );
+        }
+    }
+
     /// One that weighs as much as the usual one, or more, stays the usual one: nothing is done that was not
     /// done before.
     #[test]

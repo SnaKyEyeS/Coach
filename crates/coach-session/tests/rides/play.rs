@@ -85,6 +85,8 @@ pub struct Trip {
     pub then: Vec<(f64, (f64, f64))>,
     /// What earlier rides have shown the trainer's flywheel to weigh at most, in kg, right or wrong.
     pub remembers: Option<f64>,
+    /// So many seconds he stands on the trainer with the ride open before he starts it.
+    pub waits: f64,
 }
 pub fn plant(flywheel: f64) -> RoadPlantConfig {
     RoadPlantConfig {
@@ -118,6 +120,7 @@ impl Trip {
             by_the_turn: false,
             then: vec![],
             remembers: None,
+            waits: 1.0,
         }
     }
     pub fn act(mut self, at: f64, what: Do) -> Self {
@@ -374,7 +377,7 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
     let mut begun = Instant::now();
     let (mut rests, mut soft): (bool, Option<f64>) = (ride.standing, None);
     if ride.standing {
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        tokio::time::sleep(Duration::from_secs_f64(ride.waits)).await;
         begun = Instant::now();
         session.send(RideCommand::Start);
         rests = false;
