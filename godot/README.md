@@ -65,7 +65,8 @@ that has a type is typed (an untyped `var x := ...` is a parse error).
   (`Tokens.PAGE_TALL`). The two bars stand outside the column: their contents span the
   window, with `Tokens.BAR_SIDE` at each end, the same on every page. The messages that
   lie over the page's top stand in the `wide` column, or in the page's own where that is
-  wider (the home page, which is `broad`).
+  wider (the home page, which is `broad`). The top bar holds the app's own things only:
+  a page's controls are on the page, in its first row (`UI.page_heading`).
 - Widths: below 1100 design px (`Tokens.NARROW`) the home page's parts go under
   each other; below 960 (`ONE_COLUMN`) its quick
   starts stack; the calendar keeps 760 and scrolls sideways; below 560 high the
