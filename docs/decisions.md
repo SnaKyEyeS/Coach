@@ -1050,3 +1050,21 @@ Append here: date, author, decision, why.
   - Devices has no "Esc ×" beside the names; all the pages under "Settings" have the same head.
   - A field's focus ring lies on its own edge, not around it, so a field that has the keyboard
     is as high as the button beside it.
+- 2026-12-29, the agent: what a comparison found is asked again before it counts.
+  A comparison reads both sides, waits for the platform, and only then notes what it found. An
+  answer of the rider's given in between was undone by that: a kept session was withdrawn and
+  called "in sync" until the next run sent it, and the answered difference was shown again, where
+  a second answer could withdraw what the first had noted or make a proposal. Now:
+  - One place, the queue's `still_asked`, says what of a difference is still to be asked, with
+    what is known of the session then.
+  - The comparison's end holds back only that, and the page is given only that, inside one write
+    of the store. An answer falls before that write, and is known to it, or after the page has
+    what the write found, and takes its difference off.
+  - An answer to a difference that is not open any more does nothing: the rider is told that it
+    is not there any more.
+  - With nothing said in between, what is sent is as before.
+  - A comparison that ends after mirroring was turned off leaves nothing on the page.
+  Found by reading and shown in tests; never seen with the real service, and not verified there.
+  Three older faults of the same family are open (issue 136): an answer names the session and not
+  what was shown of it; the comparison still forgets what is gone on both sides in a write of its
+  own; and a newer question can be taken off the page with the answered one.
