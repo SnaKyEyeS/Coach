@@ -941,3 +941,12 @@ Append here: date, author, decision, why.
     away less than a tenth of the blows.
   - Tests: `gears/tests/flywheel/short_stops.rs` holds every later form against today, for the size of an
     order and for the time until the load is there.
+- 2026-12-29, the agent: the coach's drawer, from the drawings the owner chose.
+  - A proposal says why first and can be answered in words, which declines it with them; the
+    card then is one line. "Apply" is the word on every proposal.
+  - "Coach", "Earlier" and "Notes" stand in the head, switched as Settings' pages are.
+  - Another conversation can be read while the coach answers: nothing is stopped or asked.
+    Sending and a new conversation wait until the answer is over.
+  - What is typed in an answer is capped at 200 characters, as much as the coach is told of
+    it again later.
+  - Numbered lists keep the numbers written, and a list holds one level of lists.

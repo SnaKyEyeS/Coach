@@ -135,6 +135,18 @@ marked.
   says whether an answer is being made or something waits unread (`coach_chat.gd`).
   Tab and the arrows do not go to what lies more than half under it. While something is
   carried over the page it is out of the way, and comes back when that is put down.
+- Its head names three pages, switched as the pages under a title are (`title_switch.gd`):
+  the conversation, the earlier ones (`coach_earlier.gd`: the chat's `list`, with the
+  headings and days the core gives; a row's "…" deletes after asking) and the coach's notes
+  (`coach_notes.gd`: the `coach_notes` area, changed or deleted by the rider). The page shown
+  stays while the drawer is closed; C and the "Ask" buttons show the conversation. What
+  comes while another page is up stays marked unread.
+- A proposal's card in the drawer gives the coach's reason before the changes, and can be
+  answered in words: that declines it with them as its note, which the coach is told (by
+  the tool that waits for the answer, else with the rider's next message). The card then
+  is one line, the core's `closed_text`.
+- Opening another conversation does not stop an answer under way: it goes on in its own,
+  and the interface keeps track of where (`coach_chat.gd`).
 - The chat says, with a conversation it shows, whether it is answering in it
   (`ChatEvent::Opened`'s `answering`); an interface that reads it again goes by that. An
   answer whose core process ended is said to be lost.
