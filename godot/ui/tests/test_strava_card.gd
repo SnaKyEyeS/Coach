@@ -104,7 +104,7 @@ func test_each_state_says_the_core_s_words() -> void:
 	for words: String in [said.intro, "Client ID", "Client secret", "Link", said.help_title,
 			"Send rides to Strava", "Never", "Without a link, you upload the file yourself."]:
 		check(stage.texts().contains(words), "not linked: " + words)
-	check(not stage.texts().contains("Who sees them"), "no visibility without a link")
+	check(not stage.texts().contains("Who sees"), "nothing of who sees a ride without a link")
 	await _say(stage, "signing in")
 	said = StravaStates.account("signing in")
 	for words: String in [said.link_text, "Cancel", said.open_again]:
@@ -112,14 +112,15 @@ func test_each_state_says_the_core_s_words() -> void:
 	check(not _secret(stage).editable, "the fields wait")
 	check(_button(stage, "strava help") == null, "nothing to set up while he signs in")
 	await _say(stage, "linked")
-	for words: String in ["Linked", "Unlink", "Who sees them", "As set on Strava", "Followers", "Only you", "Always"]:
+	said = StravaStates.account("linked")
+	for words: String in ["Linked", "Unlink", said.visibility_note, "Always"]:
 		check(stage.texts().contains(words), "linked: " + words)
 	check(_secret(stage) == null, "no codes once linked")
 	for state: String in ["denied", "ended", "refused"]:
 		await _say(stage, state)
 		var says := _card(stage).find_child("StravaSays", true, false) as Label
 		equal(says.text, StravaStates.account(state).problem_text, state + ": the trouble in its sentence")
-	for words: String in ["Link again", "Unlink", "Who sees them"]:
+	for words: String in ["Link again", "Unlink"]:
 		check(stage.texts().contains(words), "refused: " + words)
 
 
@@ -235,7 +236,10 @@ func test_the_settings_stand_in_the_card_alone() -> void:
 	check(_card(stage).is_ancestor_of(rows[0]), "in the card")
 	var account: Dictionary = stage.fixture.object_of("strava")
 	check(stage.texts().contains(account.visibility_note), "and where it is decided who sees a ride")
-	check(stage.press("Always"), "chosen")
+	var always := (rows[0] as Node).find_children("*", "Button", true, false).filter(
+		func(one: Button) -> bool: return one.text == "Always")
+	equal(always.size(), 1, "one Always in the row")
+	(always[0] as Button).pressed.emit()
 	await stage.frames(3)
 	equal(_sent(stage, "set_setting"), [{"key": "strava.publish", "value": "always"}], "the offer's command")
 
