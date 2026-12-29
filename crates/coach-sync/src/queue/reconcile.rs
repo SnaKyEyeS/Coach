@@ -314,6 +314,24 @@ impl SyncQueue {
         })
     }
 
+    /// Whether what a comparison found of a session that is here still calls for the
+    /// rider's word, with what is known of it by now: the question of
+    /// [`is_different_there`](Self::is_different_there), of what was there then.
+    pub(super) fn is_still_asked(
+        &self,
+        state: &SyncState,
+        ours: &PlannedSession,
+        found: &Difference,
+    ) -> bool {
+        let theirs = match found {
+            Difference::DeletedThere { .. } => None,
+            Difference::ChangedThere { theirs, .. }
+            | Difference::DeletedHere { theirs, .. }
+            | Difference::ChangedBoth { theirs, .. } => Some(theirs.clone()),
+        };
+        self.is_different_there(state, Some(ours), theirs)
+    }
+
     /// Whether a session is no longer what it was when both sides last agreed, so that
     /// the rider has to say what becomes of it. Asked right before it is replaced by ours
     /// or, without one, deleted.

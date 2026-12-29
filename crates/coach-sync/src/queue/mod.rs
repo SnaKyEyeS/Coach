@@ -397,6 +397,10 @@ impl SyncQueue {
     /// different there: what waits of those is held back, too, until the rider has
     /// decided.
     ///
+    /// The differences were found before the platform had answered, and the rider may
+    /// have spoken since. So each session is held only if it still has to be asked about
+    /// with what is known of it now: what he has said to send stays noted.
+    ///
     /// # Errors
     /// [`coach_store::Error`].
     pub fn send_calendar_but(
@@ -405,7 +409,7 @@ impl SyncQueue {
         last: Date,
         differences: &[Difference],
     ) -> Result<usize, coach_store::Error> {
-        let is_held = |id| differences.iter().any(|d| d.session() == id);
+        let found = |id| differences.iter().find(|d| d.session() == id);
         self.store.write(|writer| {
             for record in writer.sync_waiting(self.key())? {
                 if is_back(writer, &record.data)? {
@@ -418,7 +422,9 @@ impl SyncQueue {
                     continue;
                 }
                 let mut state = self.state(writer, EntityLink::Session(session.id))?;
-                if is_held(session.id) {
+                if found(session.id)
+                    .is_some_and(|found| self.is_still_asked(&state, &session.data, found))
+                {
                     if state.pending.take().is_some() {
                         state.last_error = None;
                         writer.set_sync_state(state)?;
@@ -430,7 +436,7 @@ impl SyncQueue {
                     count += 1;
                 }
             }
-            Ok(count + self.delete_there(writer, is_held)?)
+            Ok(count + self.delete_there(writer, |id| found(id).is_some())?)
         })
     }
 

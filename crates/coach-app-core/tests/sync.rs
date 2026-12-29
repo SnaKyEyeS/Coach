@@ -9,7 +9,7 @@ use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt as _;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use coach_app_core::command::{Answer, Command, Failure, FailureKind};
@@ -28,6 +28,7 @@ use coach_core::model::{
 };
 use common::{Bench, TODAY, clock, options};
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 
 const KEY: &str = "not-a-real-key";
 
@@ -48,7 +49,12 @@ struct Behaviour {
     activity: Mutex<serde_json::Map<String, Value>>,
     /// What each change of it was sent.
     changes: Mutex<Vec<Value>>,
+    /// Holds the next listing of the calendar: see [`Server::hold_listing`].
+    gate: Mutex<Option<Gate>>,
 }
+
+/// Says that a request has come, and keeps its answer until it is let go.
+type Gate = (oneshot::Sender<()>, mpsc::Receiver<()>);
 
 impl Behaviour {
     /// What it says to a request that is as it should be.
@@ -89,7 +95,13 @@ impl Behaviour {
         let mut events = self.events.lock().unwrap();
         let known = events.iter().position(|event| event["id"] == json!(id));
         match (method, id, known) {
-            ("GET", None, _) => (200, json(events.clone().into())),
+            ("GET", None, _) => {
+                if let Some((arrived, release)) = self.gate.lock().unwrap().take() {
+                    arrived.send(()).unwrap();
+                    release.recv().unwrap();
+                }
+                (200, json(events.clone().into()))
+            }
             ("POST", ..) => {
                 let mut event: Value = serde_json::from_slice(body).unwrap();
                 event["id"] = number.into();
@@ -141,6 +153,15 @@ impl Server {
     fn edit(&self, title: &str, change: impl FnOnce(&mut Value)) {
         let mut events = self.behaviour.events.lock().unwrap();
         change(events.iter_mut().find(|e| e["name"] == title).unwrap());
+    }
+
+    /// Keeps the answer to the next listing of the calendar, which is what a comparison
+    /// waits for. The first tells that it was asked; sending on the second lets it go.
+    fn hold_listing(&self) -> (oneshot::Receiver<()>, mpsc::Sender<()>) {
+        let (arrived, asked) = oneshot::channel();
+        let (let_go, release) = mpsc::channel();
+        *self.behaviour.gate.lock().unwrap() = Some((arrived, release));
+        (asked, let_go)
     }
 
     fn requests(&self, beginning: &str) -> usize {
@@ -1276,6 +1297,50 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     })
     .await;
     assert_eq!(server.requests("PUT"), 1);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_kept_while_the_sides_are_compared_is_never_called_in_sync_unsent() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let ours = app.calendar().latest().next.clone().unwrap();
+    server.edit(&ours.title, |event| event["name"] = "Theirs".into());
+    app.sync_now().await.unwrap();
+    let changed = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChanged).cloned();
+    let shown = changed(&*until(app, |s| changed(s).is_some() && !s.is_busy).await).unwrap();
+
+    // The next comparison is under way when he says to keep his.
+    let (asked, let_go) = server.hold_listing();
+    app.sync_now().await.unwrap();
+    asked.await.unwrap();
+    app.settle_difference(&*shown.id, DifferenceAction::KeepMine)
+        .await
+        .unwrap();
+    let state = until(app, |s| s.is_busy && s.waiting == 1).await;
+    assert_ne!(state.status, "in sync");
+    assert_eq!(server.requests("PUT"), 0);
+    let_go.send(()).unwrap();
+
+    // Sent by the run that was under way, and not called in sync a moment before.
+    until(app, |s| {
+        let is_sent = server.requests("PUT") == 1;
+        assert!(s.status != "in sync" || is_sent, "in sync, unsent: {s:?}");
+        !s.is_busy
+    })
+    .await;
+    assert_eq!(server.requests("PUT"), 1);
+    until(app, |s| {
+        s.differences.is_empty() && s.status == "in sync" && !s.is_busy
+    })
+    .await;
+    assert_eq!(server.requests("PUT"), 1);
+    server.edit(&ours.title, |_| {});
     app.close().await;
 }
 
