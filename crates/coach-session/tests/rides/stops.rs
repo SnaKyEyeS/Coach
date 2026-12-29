@@ -35,7 +35,7 @@ const EACH: u32 = 8;
 
 /// One of them: on -7 to 5 %, in any gear from the easiest to the hardest, and off again at 60 to 150 rpm with 250 to
 /// 700 W. Neighbours have nothing in common.
-fn stop(
+pub(super) fn stop(
     number: u32,
     flywheel: f64,
     meter: Option<Speedometer>,

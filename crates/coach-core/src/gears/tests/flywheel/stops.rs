@@ -11,21 +11,23 @@ use super::*;
 /// One stop of one person on one trainer.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Stop {
-    flywheel: f64,
-    slope: f32,
+    pub(super) flywheel: f64,
+    pub(super) slope: f32,
     /// Gears above the easiest.
-    gear: i8,
-    development: f64,
+    pub(super) gear: i8,
+    pub(super) development: f64,
     /// Seconds by which the speed is told late; none if it is not told.
-    late: Option<usize>,
+    pub(super) late: Option<usize>,
+    /// Seconds for which the wheel stands at first, with the trainer telling so.
+    pub(super) stands: u32,
     /// Seconds that he rides before it, and that it lasts. Whether he pauses the ride as well.
-    rides: u32,
-    long: u32,
-    pauses: bool,
+    pub(super) rides: u32,
+    pub(super) long: u32,
+    pub(super) pauses: bool,
     /// The cadence that he goes off with, up to so many watts, so many twentieths of a second after a reading.
-    rpm: f64,
-    strongest: f64,
-    moment: u32,
+    pub(super) rpm: f64,
+    pub(super) strongest: f64,
+    pub(super) moment: u32,
 }
 
 /// What is known of the wheel in it.
@@ -49,8 +51,49 @@ const TICKS: u32 = 20;
 pub(super) fn most(
     stop: Stop,
     known: Known,
-    mut see: impl FnMut(&VirtualGears, Riding, Instant),
+    see: impl FnMut(&VirtualGears, Riding, Instant),
 ) -> f64 {
+    ridden(stop, known, see, |_| {}).most
+}
+
+/// How it is at a moment.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Moment {
+    pub(super) at: f64,
+    /// Seconds since he goes on.
+    pub(super) since: f64,
+    pub(super) speed: f64,
+    pub(super) rpm: f64,
+    pub(super) power: f64,
+    /// Watts of the road that the trainer has, of the one before, and of the whole road.
+    pub(super) takes: f64,
+    pub(super) took: f64,
+    pub(super) whole: f64,
+}
+
+/// What came of a stop.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Came {
+    /// The most that an order brings until the next one, in watts.
+    pub(super) most: f64,
+    /// Seconds until he has nine tenths of what the road takes, or of what he can give.
+    pub(super) whole: f64,
+    /// The longest time that he pushes against less than a third of that.
+    pub(super) gone: f64,
+}
+
+/// The same, and what else came of it. It shows the gears before every order, and how it is twenty times a second.
+pub(super) fn ridden(
+    stop: Stop,
+    known: Known,
+    mut see: impl FnMut(&VirtualGears, Riding, Instant),
+    mut look: impl FnMut(Moment),
+) -> Came {
+    let mut came = Came {
+        whole: 12.0,
+        ..Came::default()
+    };
+    let mut gone = 0.0;
     let mut trainer = trainer();
     if let Known::Remembered(most) = known {
         trainer.shown_flywheel = Some(most);
@@ -69,14 +112,15 @@ pub(super) fn most(
     gears.begin(load, MetresPerSecond(0.0), Instant(0));
     gears.shift(-30);
     gears.shift(stop.gear);
-    let from = stop.rides * TICKS;
+    let begins = stop.stands * TICKS;
+    let from = begins + stop.rides * TICKS;
     let until = from + stop.long * TICKS;
     let goes_on = until + stop.moment;
     let (mut has, mut had) = (SimulationParameters::default(), None);
     let (mut speeds, mut given, mut largest) = (vec![], 0.0, 0.0_f64);
     let mut paused = false;
     for tick in 1..=goes_on + 12 * TICKS {
-        let rests = (from..goes_on).contains(&tick);
+        let rests = tick < begins || (from..goes_on).contains(&tick);
         let turns = f64::from(plant.speed().0) / stop.development * 60.0;
         let (rpm, strongest) = if tick < goes_on {
             (82.0, 300.0)
@@ -96,11 +140,37 @@ pub(super) fn most(
         };
         plant.advance(TICK);
         given += plant.power().as_f64() / f64::from(TICKS);
-        if let Some(before) = had.filter(|_| tick >= goes_on) {
-            let speed = f64::from(plant.speed().0);
-            let more = force(&has, speed, 80.0) - force(&before, speed, 80.0);
-            largest = largest.max(more * speed);
+        let speed = f64::from(plant.speed().0);
+        let watts = |road: &SimulationParameters| force(road, speed, 80.0) * speed;
+        let whole = {
+            let of = riding();
+            let times = gears.status().gear.ratio() * 2.136 / stop.development;
+            let wind = 0.5 * of.drag_area * of.air_density * (times * speed).powi(2);
+            let rolls = of.mass * 9.81 * (f64::from(stop.slope) / 100.0 + of.rolling_resistance);
+            ((rolls + wind) * times * speed).max(0.0)
+        };
+        if tick >= goes_on {
+            largest = largest.max(had.map_or(0.0, |had| watts(&has) - watts(&had)));
+            let since = f64::from(tick - goes_on) * TICK;
+            let could = whole.min(strongest);
+            if since > 0.3 && speed > 3.0 && could > 40.0 && watts(&has) >= 0.9 * could {
+                came.whole = came.whole.min(since);
+            }
+            let could = whole.min(plant.power().as_f64());
+            let is_little = could > 40.0 && watts(&has) < 0.33 * could;
+            gone = if is_little { gone + TICK } else { 0.0 };
+            came.gone = came.gone.max(gone);
         }
+        look(Moment {
+            at: f64::from(tick) * TICK,
+            since: (f64::from(tick) - f64::from(goes_on)) * TICK,
+            speed,
+            rpm: turns,
+            power: plant.power().as_f64(),
+            takes: watts(&has),
+            took: had.map_or(0.0, |had| watts(&had)),
+            whole,
+        });
         let now = Instant(u64::from(tick) * 50);
         if tick % TICKS == 0 {
             speeds.push(plant.speed());
@@ -115,6 +185,11 @@ pub(super) fn most(
         }
         // An order is worked out a moment after the readings.
         if tick % TICKS != 2 {
+            continue;
+        }
+        if tick < begins {
+            gears.let_go();
+            gears.roll_on(now);
             continue;
         }
         if known == Known::Nothing {
@@ -143,7 +218,10 @@ pub(super) fn most(
         had = Some(core::mem::replace(&mut has, road));
         plant.simulate(road);
     }
-    largest
+    Came {
+        most: largest,
+        ..came
+    }
 }
 
 /// Every gear on every slope from -7 to 5 %, and what else can differ as it comes, always the same.
@@ -163,6 +241,7 @@ pub(super) fn stops(
             gear,
             development: [7.5, 5.1, 9.545, 10.7][(n * 3 % 4) as usize],
             late,
+            stands: 0,
             rides: if is_known { 50 } else { 5 + n % 5 },
             long,
             pauses: n % 3 > 0,

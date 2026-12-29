@@ -919,3 +919,25 @@ Append here: date, author, decision, why.
     closing question's scrim are such.
   - The coach's drawer and the bar at the foot are made once and had kept the lines of the
     theme they were made in.
+
+- 2026-12-29, engineering, simulated only, no trainer: **short stops on light flywheels: the cause is
+  found, and nothing in the program is changed** (issue 89; the same cause as issue 91).
+  - An order of his first turns is made for the speed at which it arrives. On 3 to 10 kg the wheel is far
+    beyond that by the next order, and what would reckon with it is the flywheel's weight, which is
+    often not known although a start has shown it. Two reasons are of the program: a start counts only
+    if what he gave is known within a second, and it is known a moment later; and with a small
+    chainring a true speed is refused in the first turns, for it is held against the cadence of the
+    reading before. The third is a ride that begins as soon as it is opened. Figures in
+    `load-safety.md`, "Open".
+  - Weighed, and left for the owner: to cure the two. Above 85 W in 5,726 stops of 907,200 for
+    7,110, and in no cell of the comparison more often. But nine tenths of the load come later,
+    by 0.3 s at most on average of a cell and by up to 11 s in single stops; small orders grow by up to 14 W in
+    19 of 2,268 cells; rides on light wheels without a stop change, too; and a usual wheel is taken for a
+    lighter one a little more often where a sensor is off. The rule for this piece of work was: never
+    worse, in either direction. So it is a trade, not a cure.
+  - Weighed and not taken: the weight from how the wheel runs out while he rests. It is known before he goes
+    on, and helps where the ride began at once (614 to 411 of 108,000). But it needs what the brake makes
+    at most, which is not known of any trainer but one. And one speed that jumps, counted at once: it takes
+    away less than a tenth of the blows.
+  - Tests: `gears/tests/flywheel/short_stops.rs` holds every later form against today, for the size of an
+    order and for the time until the load is there.
