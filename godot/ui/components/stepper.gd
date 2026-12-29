@@ -161,6 +161,4 @@ func _ring(left: int, right: int) -> StyleBoxFlat:
 
 
 func _line() -> ColorRect:
-	var line := UI.rule(true)
-	line.color = Tokens.c("line_strong")
-	return line
+	return UI.rule(true, "line_strong")

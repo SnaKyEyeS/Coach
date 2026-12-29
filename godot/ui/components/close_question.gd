@@ -20,8 +20,7 @@ func _init(core: CoreProxy, finished: bool) -> void:
 	_core = core
 	is_finished = finished
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Tokens.c("scrim")
+	var dim := TokenRect.new("scrim")
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	_centre.set_anchors_preset(Control.PRESET_FULL_RECT)

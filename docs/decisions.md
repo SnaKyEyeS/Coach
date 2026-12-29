@@ -912,3 +912,10 @@ Append here: date, author, decision, why.
     further than that asks; from 900 high the quick starts are large and take the rest.
   - The page still stops growing at 1000, so that its pictures keep their shape.
   - A drop outlines the whole day it landed on: on the home page, the calendar and a plan.
+
+- 2026-12-29, the agent: a colour painted on something that stays through a change of theme
+  is named by its token, not copied.
+  - `TokenRect` takes its colour again when the theme changes; the rules of `UI.rule` and the
+    closing question's scrim are such.
+  - The coach's drawer and the bar at the foot are made once and had kept the lines of the
+    theme they were made in.
