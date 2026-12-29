@@ -1,5 +1,6 @@
 //! What comes into Coach and what goes out.
 
+pub use hash::content_mark;
 pub mod fit;
 pub mod format;
 mod hash;

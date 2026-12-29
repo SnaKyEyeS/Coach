@@ -493,9 +493,18 @@ impl SyncQueue {
                     Some(now) => asked.push(now),
                     // Gone there, and deleted here since: there is nothing left to do.
                     None => {
-                        if matches!(found, Difference::DeletedThere { .. })
-                            && !writer.exists(&EntityLink::Session(found.session()))?
-                        {
+                        let link = EntityLink::Session(found.session());
+                        let is_to_forget = match found {
+                            Difference::DeletedThere { .. } => true,
+                            // The rider may have asked, meanwhile, for it to be deleted.
+                            Difference::Over { .. } => {
+                                let state = writer.sync_state(self.key(), link)?;
+                                let pending = state.and_then(|state| state.data.pending);
+                                pending.is_none_or(|due| due.operation != SyncOperation::Remove)
+                            }
+                            _ => false,
+                        };
+                        if is_to_forget && !writer.exists(&link)? {
                             self.forget(writer, found.session())?;
                         }
                     }

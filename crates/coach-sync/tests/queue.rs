@@ -1144,7 +1144,11 @@ fn only_what_the_rider_was_told_of_is_replaced() {
 fn what_was_deleted_there() {
     let bench = Bench::new();
     let id = bench.synced();
-    let deleted = [Difference::DeletedThere { session: id }];
+    let remote_id = Some(bench.fake.only().id);
+    let deleted = [Difference::DeletedThere {
+        session: id,
+        remote_id,
+    }];
     bench.fake.sessions.lock().unwrap().clear();
     assert_eq!(bench.differences(), deleted);
     // Also when it is changed here: it does not come back by itself.
@@ -2399,8 +2403,6 @@ impl SessionSource for Meanwhile<'_> {
 /// Deleted here, changed there and shown; then gone there, too, and the rider says to
 /// leave it there while that is being found out.
 #[test]
-#[ignore = "issue 136: the comparison deletes what is known of the session a second time, fails \
-            with `NotFound`, and nothing of the calendar is sent before the next one"]
 fn a_word_on_what_is_gone_there_does_not_stop_the_comparison() {
     let bench = Bench::new();
     let id = bench.synced();
@@ -2417,7 +2419,229 @@ fn a_word_on_what_is_gone_there_does_not_stop_the_comparison() {
         act: Mutex::new(Some(Box::new(act))),
     };
     let found = bench.queue.compare(&source, FIRST, LAST);
-    assert_eq!(found.expect("compared all the same"), []);
-    bench.noted(&[]);
+    bench.noted(&found.expect("compared all the same"));
     assert!(bench.is_waiting(other));
+}
+
+/// Deleted here and gone there as it was looked; the deletion here is undone while the
+/// platform is still answering. It was deleted there, and that is asked: it is not
+/// forgotten and sent as new.
+#[test]
+fn what_is_taken_back_here_while_it_is_found_gone_there_is_asked_about() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    let removal = bench.propose_away(id);
+    let remote_id = Some(bench.fake.only().id);
+    bench.fake.sessions.lock().unwrap().clear();
+    let act = || {
+        bench.store.write(|w| w.undo(removal)).unwrap();
+    };
+    let source = Meanwhile {
+        fake: &bench.fake,
+        act: Mutex::new(Some(Box::new(act))),
+    };
+    let found = bench.queue.compare(&source, FIRST, LAST).unwrap();
+    let mut asked = Vec::new();
+    bench
+        .queue
+        .send_calendar_telling(FIRST, LAST, &found, |still| asked = still)
+        .unwrap();
+    let gone = Difference::DeletedThere {
+        session: id,
+        remote_id,
+    };
+    assert_eq!(asked, [gone]);
+    assert!(!bench.is_waiting(id));
+}
+
+// ---- Reading of issue 136's cure: what is gone or over ---------------------------------
+
+const BEFORE: Date = date(2026, 12, 20);
+
+impl Bench {
+    /// Both halves of a comparison, with something done while the platform is answering;
+    /// returns what was found and what is asked of it.
+    fn compared_while<'a>(
+        &'a self,
+        act: impl FnOnce() + Send + 'a,
+    ) -> (Vec<Difference>, Vec<Difference>) {
+        let source = Meanwhile {
+            fake: &self.fake,
+            act: Mutex::new(Some(Box::new(act))),
+        };
+        let found = self.queue.compare(&source, FIRST, LAST).unwrap();
+        let mut asked = Vec::new();
+        self.queue
+            .send_calendar_telling(FIRST, LAST, &found, |still| asked = still)
+            .unwrap();
+        (found, asked)
+    }
+
+    fn states(&self) -> Vec<Record<SyncState>> {
+        self.store.read(|r| r.all::<SyncState>()).unwrap()
+    }
+}
+
+/// Deleted here, and moved there to a day that is over.
+#[test]
+fn what_is_over_is_neither_asked_nor_deleted_there() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.store.write(|w| w.delete(id)).unwrap();
+    bench.fake.edit(|s| s.date = BEFORE);
+    let over = Difference::Over { session: id };
+    // The comparison alone forgets nothing.
+    let known = bench.states();
+    assert_eq!(bench.compared(), std::slice::from_ref(&over));
+    assert_eq!(bench.states(), known);
+    // It is no question, so there is no answer to it.
+    assert!(!bench.queue.keep_ours(&over).unwrap());
+    assert!(!bench.queue.take_theirs(&over).unwrap());
+    assert_eq!(bench.states(), known);
+    assert_eq!(bench.differences(), []);
+    assert_eq!(bench.states(), []);
+    assert_eq!(bench.run(), RunReport::default());
+    assert_eq!(bench.fake.only().date, BEFORE);
+}
+
+/// The same, taken back here before that is noted: it is not forgotten, and what is there
+/// is asked about and not replaced.
+#[test]
+fn what_is_over_there_and_taken_back_here_is_asked_about() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    let removal = bench.propose_away(id);
+    bench.fake.edit(|s| s.date = BEFORE);
+    let (found, asked) = bench.compared_while(|| {
+        bench.store.write(|w| w.undo(removal)).unwrap();
+    });
+    assert_eq!(found, [Difference::Over { session: id }]);
+    assert_eq!(asked, []);
+    assert_eq!(bench.states().len(), 1);
+    bench.run();
+    assert_eq!(bench.fake.only().date, BEFORE);
+    let differences = bench.differences();
+    assert!(
+        matches!(&differences[..], [Difference::ChangedThere { theirs, .. }] if theirs.date == BEFORE)
+    );
+    bench.run();
+    assert_eq!(bench.fake.only().date, BEFORE);
+}
+
+/// Taken back here and changed here as well, while it is found gone or over there.
+#[test]
+fn what_is_taken_back_and_changed_here_replaces_nothing_there() {
+    for is_gone in [true, false] {
+        let bench = Bench::new();
+        let id = bench.synced();
+        let removal = bench.propose_away(id);
+        if is_gone {
+            bench.fake.sessions.lock().unwrap().clear();
+        } else {
+            bench.fake.edit(|s| s.date = BEFORE);
+        }
+        let there = bench.fake.sessions.lock().unwrap().clone();
+        bench.compared_while(|| {
+            bench.store.write(|w| w.undo(removal)).unwrap();
+            bench.edit(id, |s| s.title = "Ours by now".to_owned());
+        });
+        bench.run();
+        assert_eq!(*bench.fake.sessions.lock().unwrap(), there);
+        let differences = bench.differences();
+        assert_eq!(differences.len(), 1, "{is_gone}: {differences:?}");
+        bench.run();
+        assert_eq!(*bench.fake.sessions.lock().unwrap(), there);
+    }
+}
+
+/// A comparison that fails half-way forgets nothing of what it had found gone.
+#[test]
+fn a_comparison_that_fails_forgets_nothing() {
+    struct Failing<'a>(&'a Fake, AtomicI64);
+    impl SessionSource for Failing<'_> {
+        fn sessions(&self, _: Date, _: Date) -> Result<Vec<RemoteSession>, PlatformError> {
+            Ok(Vec::new())
+        }
+
+        fn session(&self, id: &str) -> Result<Option<RemoteSession>, PlatformError> {
+            match self.1.fetch_add(1, Ordering::Relaxed) {
+                0 => self.0.session(id).map(|_| None),
+                _ => Err(PlatformError::Offline("cut".to_owned())),
+            }
+        }
+    }
+    let bench = Bench::new();
+    let ids = ["One", "Two"].map(|title| bench.plan(title, DAY));
+    for id in ids {
+        bench.queue.send_session(id).unwrap();
+    }
+    assert_eq!(bench.run().done, 2);
+    for id in ids {
+        bench.store.write(|w| w.delete(id)).unwrap();
+    }
+    let known = bench.states();
+    let source = Failing(&bench.fake, AtomicI64::new(0));
+    assert!(bench.queue.reconcile(&source, FIRST, LAST).is_err());
+    assert_eq!(bench.states(), known);
+    assert_eq!(bench.fake.sessions.lock().unwrap().len(), 2);
+}
+
+/// He says to delete it there too, while the comparison finds it on a day that is over by
+/// then: it was today's when it was shown, and midnight has passed.
+#[test]
+fn a_word_to_delete_what_is_over_by_then_is_not_lost() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.store.write(|w| w.delete(id)).unwrap();
+    bench.fake.edit(|s| {
+        s.title = "Theirs".to_owned();
+        s.date = FIRST;
+    });
+    let shown = bench.differences();
+    assert_eq!(shown.len(), 1);
+    let source = Meanwhile {
+        fake: &bench.fake,
+        act: Mutex::new(Some(Box::new(|| {
+            assert!(bench.queue.keep_ours(&shown[0]).unwrap());
+        }))),
+    };
+    let next_day = FIRST.tomorrow().unwrap();
+    let found = bench.queue.compare(&source, next_day, LAST).unwrap();
+    bench
+        .queue
+        .send_calendar_but(next_day, LAST, &found)
+        .unwrap();
+    bench.run();
+    assert!(
+        bench.fake.sessions.lock().unwrap().is_empty(),
+        "he was told that it is done, and it is still there"
+    );
+}
+
+/// What is gone there is not asked about, and forgotten, also if he answers meanwhile what
+/// was asked of it before.
+#[test]
+fn a_word_on_what_is_gone_there_leaves_nothing_to_ask() {
+    for keeps in [None, Some(true), Some(false)] {
+        let bench = Bench::new();
+        let id = bench.synced();
+        bench.store.write(|w| w.delete(id)).unwrap();
+        bench.fake.edit(|s| s.title = "Theirs".to_owned());
+        let shown = bench.differences();
+        let remote_id = Some(bench.fake.only().id);
+        bench.fake.sessions.lock().unwrap().clear();
+        let (found, asked) = bench.compared_while(|| match keeps {
+            Some(true) => assert!(bench.queue.keep_ours(&shown[0]).unwrap()),
+            Some(false) => assert!(bench.queue.take_theirs(&shown[0]).unwrap()),
+            None => {}
+        });
+        let gone = Difference::DeletedThere {
+            session: id,
+            remote_id,
+        };
+        assert_eq!(found, [gone]);
+        assert_eq!(asked, [], "{keeps:?}");
+        assert_eq!(bench.states(), [], "{keeps:?}");
+        assert_eq!(bench.run(), RunReport::default());
+    }
 }
