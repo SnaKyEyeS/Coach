@@ -7,6 +7,8 @@
 //! its own line ([`quoted`]).
 
 use coach_app_core::open_page::Shown;
+use coach_core::model::{Id, Ride};
+use jiff::civil::Date;
 
 /// Longest name in the line of where the rider is.
 const NAMED: usize = 60;
@@ -43,6 +45,30 @@ pub(crate) fn looking_at(shown: &Shown) -> String {
         Shown::Settings => "the Settings page".to_owned(),
     };
     format!("The rider is looking at: {what}.\n")
+}
+
+/// The day it is, which the coach is told with every message.
+pub(crate) fn today_line(today: Date) -> String {
+    format!("Today is {} {today}.\n", today.strftime("%A"))
+}
+
+/// The app's own request for a look at a ride that has just ended. It is the first line of
+/// its context block, where nothing of the rider's data can stand (see the system prompt).
+pub(crate) fn look_request(ride: Id<Ride>, title: &str, date: Date) -> String {
+    let shown = Shown::Ride(Some((title.to_owned(), date)));
+    format!(
+        "The app asks you, not the rider: he has just finished a ride and nobody is reading \
+         yet. Look at it with your tools and note it with add_log_entry, then answer him in two \
+         or three plain sentences and nothing else: how it went and whether anything changes.\n\
+         {}Its id is {ride}.\n",
+        looking_at(&shown)
+    )
+}
+
+/// A message of the app's own: its context and no words of the rider.
+pub(crate) fn alone(context: &str) -> String {
+    let context = plain(context);
+    format!("<context from the app, not said by the rider>\n{context}</context>\n")
 }
 
 /// The message as the child gets it: the context, then what the rider said.

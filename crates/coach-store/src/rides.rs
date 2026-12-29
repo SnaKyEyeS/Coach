@@ -13,7 +13,7 @@ use std::time::Duration;
 use coach_core::metrics::{CURVE_SECONDS, best_averages};
 use coach_core::model::{
     BestPower, Id, JournalStamp, RaceFacts, Record, Ride, RideAnnotations, RideBar, RideFacts,
-    RideOrigin, SessionStatus, Source,
+    RideLook, RideOrigin, SessionStatus, Source,
 };
 use coach_record::Ride as RecordedRide;
 use coach_record::store::{RideDir, RideStore};
@@ -135,6 +135,7 @@ impl Store {
                         title: note.and_then(|note| note.title),
                         ..RideAnnotations::default()
                     },
+                    look: None,
                 };
                 return writer.create_as(id, source, ride);
             };
@@ -182,6 +183,22 @@ impl Writer<'_> {
     ) -> Result<Record<Ride>, Error> {
         let ride = Ride {
             annotations,
+            ..self.get(id)?.data
+        };
+        self.replace(id, ride, None)
+    }
+
+    /// Replaces the coach's look at a ride.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`], [`Error::Invalid`], or another [`Error`].
+    pub fn set_ride_look(
+        &mut self,
+        id: Id<Ride>,
+        look: Option<RideLook>,
+    ) -> Result<Record<Ride>, Error> {
+        let ride = Ride {
+            look,
             ..self.get(id)?.data
         };
         self.replace(id, ride, None)

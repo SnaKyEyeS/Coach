@@ -388,6 +388,15 @@ pub static COACH_SEES_LIVE_RIDE: Setting<bool> = Setting::toggle(
     false,
 );
 
+/// Whether the coach looks at a ride by himself once it is saved. It costs an answer of
+/// the rider's subscription for each ride.
+pub static COACH_LOOKS_AT_RIDES: Setting<bool> = Setting::toggle(
+    "coach.looks_at_rides",
+    "After a ride, your coach looks at it",
+    "Uses your Claude subscription.",
+    true,
+);
+
 /// How long a tool of the coach waits for the rider's answer to a proposal
 /// before it tells the coach that it is still pending.
 pub static COACH_ANSWER_WAIT: Setting<i64> = Setting::integer(
@@ -615,6 +624,7 @@ pub static ZOOM: Setting<i64> = Setting::integer("interface.zoom", "Zoom", "", 1
 pub static ALL: &[&SettingSpec] = &[
     &COACH_FREEDOM.spec,
     &COACH_SEES_LIVE_RIDE.spec,
+    &COACH_LOOKS_AT_RIDES.spec,
     &AUTO_PAUSE.spec,
     &POWER_SOURCE.spec,
     &POWER_MATCHING.spec,

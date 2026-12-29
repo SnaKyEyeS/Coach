@@ -690,7 +690,17 @@ async fn the_rider_talks_with_the_coach() {
         }
     }
     assert!(is_shown);
-    assert_eq!(kinds, ["connection", "status", "opened", "message", "text"]);
+    assert_eq!(
+        kinds,
+        [
+            "connection",
+            "status",
+            "opened",
+            "message",
+            "working",
+            "text"
+        ]
+    );
 
     // The answer is finished and kept though nobody waits for it any more.
     drop(raw);

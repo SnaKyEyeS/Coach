@@ -415,6 +415,7 @@
         }
       ],
       "can_publish": false,
+      "coach_look": null,
       "effort_offers": [
         {
           "about_text": null,
@@ -1589,7 +1590,7 @@
           ]
         }
       },
-      "id": "01a29e96-9b40-7000-8000-000000000015",
+      "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
       "revision": 1,
       "source": "coach"
     }

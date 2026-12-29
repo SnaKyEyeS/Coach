@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use coach_app_core::{App, Result};
 use jiff::ToSpan as _;
 
-use crate::context::quoted;
+use crate::context::{quoted, today_line};
 
 /// Rides told of, the latest.
 const RIDES: usize = 5;
@@ -19,14 +19,14 @@ const LOG_LINE: usize = 300;
 /// Longest name of a plan, goal, session or ride.
 const NAME: usize = 100;
 
-/// A short account of the rider, the plan, the last rides and the coaching log.
+/// The day and a short account of the rider, the plan, the last rides and the coaching log.
 ///
 /// # Errors
 /// If the data cannot be read.
 pub async fn digest(app: &App) -> Result<String> {
     let calendar = app.calendar().latest();
-    let today = calendar.today;
-    let mut text = format!("Today is {} {today}.\n", today.strftime("%A"));
+    let today = app.day_now();
+    let mut text = today_line(today);
 
     let rider = app.rider().latest();
     text += "\nRider:\n";

@@ -1,0 +1,6 @@
+-- New, all optional: of a message what the coach looked at for it (`looked`); of a
+-- conversation the ride it was begun for (`ride`) and what the coach was last told of
+-- the rider in it (`told`); of a ride the coach's look at it (`look`).
+--
+-- Nothing is rewritten. The version keeps away an app that does not know them: it would
+-- lose them in the next row it writes.

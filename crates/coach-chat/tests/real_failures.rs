@@ -194,7 +194,7 @@ async fn every_failure_of_the_real_child_ends_in_words() {
     let with_key = wrapper(root.path(), "keyed", &api, Some("sk-ant-not-a-key"));
 
     let mut backend = ClaudeCodeBackend::new(config(root.path().join("none"), ours()));
-    let events = finish(backend.send("Hi".to_owned())).await;
+    let events = finish(backend.send("Hi".into())).await;
     assert_eq!(report("not installed", &events), FailureKind::NotInstalled);
 
     let without = wrapper(root.path(), "unsigned", &api, None);
@@ -205,7 +205,7 @@ async fn every_failure_of_the_real_child_ends_in_words() {
         status,
         Status::Unavailable(failure) if failure.kind == FailureKind::NotLoggedIn
     ));
-    let events = finish(backend.send("Hi".to_owned())).await;
+    let events = finish(backend.send("Hi".into())).await;
     assert_eq!(report("not signed in", &events), FailureKind::NotLoggedIn);
     backend.shutdown().await;
 
@@ -222,14 +222,14 @@ async fn every_failure_of_the_real_child_ends_in_words() {
     for (case, kind) in cases {
         *mode.lock().unwrap() = case;
         let mut backend = ClaudeCodeBackend::new(config(with_key.clone(), ours()));
-        let events = finish(backend.send("Hi".to_owned())).await;
+        let events = finish(backend.send("Hi".into())).await;
         assert_eq!(report(case, &events), kind, "{events:?}");
         backend.shutdown().await;
     }
 
     *mode.lock().unwrap() = "half";
     let mut backend = ClaudeCodeBackend::new(config(with_key.clone(), ours()));
-    let mut turn = backend.send("Hi".to_owned());
+    let mut turn = backend.send("Hi".into());
     while !matches!(turn.events.recv().await, Some(TurnEvent::Text(_))) {}
     let pid = std::fs::read_to_string(root.path().join("keyed.pid")).unwrap();
     let killed = std::process::Command::new("kill")
@@ -246,7 +246,7 @@ async fn every_failure_of_the_real_child_ends_in_words() {
         ..ours()
     };
     let mut backend = ClaudeCodeBackend::new(config(with_key, refused));
-    let events = finish(backend.send("Hi".to_owned())).await;
+    let events = finish(backend.send("Hi".into())).await;
     assert_eq!(report("our server refuses", &events), FailureKind::NoTools);
     backend.shutdown().await;
 }

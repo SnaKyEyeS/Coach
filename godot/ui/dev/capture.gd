@@ -860,7 +860,7 @@ func _recover(stage: Stage, sure: bool) -> void:
 func _rider_applied(stage: Stage) -> void:
 	stage.shell.go("rider")
 	await stage.frames()
-	stage.press("Accept")
+	stage.press("Apply")
 
 
 ## The coach panel in one of its states.

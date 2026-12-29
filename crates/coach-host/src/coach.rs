@@ -250,7 +250,13 @@ async fn pass_on(
             } if message.speaker == Speaker::Rider => {
                 set(&watched.open_turn, Some(*conversation));
             }
-            ChatEvent::Text { .. } | ChatEvent::ToolStarted { .. } | ChatEvent::Retrying { .. } => {
+            // A look at a ride has no words of the rider's before it.
+            ChatEvent::Working {
+                working: Some(_), ..
+            }
+            | ChatEvent::Text { .. }
+            | ChatEvent::ToolStarted { .. }
+            | ChatEvent::Retrying { .. } => {
                 watched.is_answering.store(true, Ordering::Relaxed);
             }
             ChatEvent::TurnEnded { .. } => {

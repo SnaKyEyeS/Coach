@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::ClaudeConfig;
 use super::protocol::{Reading, interrupt_line, qualified, user_line};
-use crate::backend::{Failure, FailureKind, Start, Status, TurnEvent};
+use crate::backend::{Failure, FailureKind, Said, Start, Status, TurnEvent};
 use crate::context;
 
 /// How long a child has to end once its input is closed.
@@ -40,7 +40,10 @@ const PASSED_ON: [&str; 8] = [
 /// What the chat coach is told beyond the brief.
 const PANEL: &str = "\n\nYou answer in a narrow chat panel: keep it short, without headings or \
                      tables. A call that proposes something waits until the rider has answered, so \
-                     say what you propose before you call it. Your context may name the \
+                     say what you propose before you call it. A context block whose first line \
+                     begins \"The app asks you\" is the app's own request, made when a ride \
+                     has ended and nobody reads yet: do what it says; a proposal then returns \
+                     at once as pending, for the rider to answer later. Your context may name the \
                      account's e-mail address: never repeat it, and never write it anywhere.";
 
 struct Running {
@@ -51,6 +54,13 @@ struct Running {
     refusal: JoinHandle<bool>,
     /// It has shown what it can use, in an earlier turn.
     is_checked: bool,
+    /// It was started to resume a session.
+    resumes: bool,
+    /// A message has been written to it.
+    is_used: bool,
+    /// It has no memory of the conversation: it was not started to resume it and has not
+    /// yet named a session of its own.
+    is_forgetful: bool,
 }
 
 /// The conversation and its child.
@@ -58,13 +68,10 @@ struct Running {
 pub(super) struct State {
     child: Option<Running>,
     session: Option<String>,
-    digest: String,
     /// The rider's choice; empty for the configured one.
     model: String,
     /// The same for the effort.
     effort: String,
-    /// The child has not been told the digest it needs.
-    needs_digest: bool,
 }
 
 /// The file that tells the child of the app's server.
@@ -229,6 +236,9 @@ fn spawn(
         lines: BufReader::new(stdout).lines(),
         refusal: tokio::spawn(refuses(stderr)),
         is_checked: false,
+        resumes: session.is_some(),
+        is_used: false,
+        is_forgetful: session.is_none(),
     })
 }
 
@@ -257,11 +267,17 @@ enum Attempt {
 }
 
 impl State {
-    /// Another conversation: the child knows the one before.
+    /// Another conversation: the child knows the one before. One that was started for
+    /// just this and has not been spoken to is kept.
     pub(super) async fn begin(&mut self, start: Start) {
-        self.stop().await;
+        let is_unused = self.child.as_ref().is_some_and(|child| !child.is_used);
+        let is_same = self.session == start.session
+            && self.model == start.model
+            && self.effort == start.effort;
+        if !(is_unused && is_same) {
+            self.stop().await;
+        }
         self.session = start.session;
-        self.digest = start.digest;
         self.model = start.model;
         self.effort = start.effort;
     }
@@ -284,15 +300,15 @@ impl State {
     pub(super) async fn turn(
         &mut self,
         config: &ClaudeConfig,
-        text: &str,
+        said: &Said,
         cancel: &CancellationToken,
         events: &mpsc::Sender<TurnEvent>,
     ) -> TurnEvent {
-        match self.attempt(config, text, cancel, events).await {
+        match self.attempt(config, said, cancel, events).await {
             Attempt::Over(last) => last,
             Attempt::SessionLost => {
                 self.session = None;
-                match self.attempt(config, text, cancel, events).await {
+                match self.attempt(config, said, cancel, events).await {
                     Attempt::Over(last) => last,
                     Attempt::SessionLost => TurnEvent::Failed(stopped(None)),
                 }
@@ -305,7 +321,7 @@ impl State {
     async fn attempt(
         &mut self,
         config: &ClaudeConfig,
-        text: &str,
+        said: &Said,
         cancel: &CancellationToken,
         events: &mpsc::Sender<TurnEvent>,
     ) -> Attempt {
@@ -316,21 +332,27 @@ impl State {
             Ok(is_resuming) => is_resuming,
             Err(failure) => return Attempt::Over(TurnEvent::Failed(failure)),
         };
-        self.give(text).await;
+        self.give(said).await;
         let mut turn = Turn::new(config, cancel);
         turn.reading.is_checked = self.child.as_ref().is_some_and(|child| child.is_checked);
         let ending = self.listen(&mut turn, events).await;
         self.conclude(ending, &turn, is_resuming).await
     }
 
-    /// Starts a child if none runs. Says whether it was started to resume a session:
-    /// a failure before its first word would then be the session's.
-    fn ready(&mut self, config: &ClaudeConfig) -> Result<bool, Failure> {
-        if self.child.is_some() {
-            return Ok(false);
+    /// Starts a child if none runs. Says whether it was started to resume a session and
+    /// has not answered yet: a failure before its first word would then be the session's.
+    pub(super) fn ready(&mut self, config: &ClaudeConfig) -> Result<bool, Failure> {
+        if let Some(running) = self.child.as_mut() {
+            if running.is_used {
+                return Ok(false);
+            }
+            // One that waited may have gone meanwhile: another takes its place.
+            if matches!(running.child.try_wait(), Ok(None)) {
+                return Ok(running.resumes);
+            }
+            self.child = None;
         }
         let is_resuming = self.session.is_some();
-        self.needs_digest = !is_resuming;
         self.child = Some(spawn(
             config,
             (&self.model, &self.effort),
@@ -339,18 +361,19 @@ impl State {
         Ok(is_resuming)
     }
 
-    /// Hands the child the message, after the digest if it has not been told it.
-    async fn give(&mut self, text: &str) {
-        let message = if self.needs_digest && !self.digest.is_empty() {
-            context::with(&self.digest, text)
-        } else {
-            text.to_owned()
+    /// Hands the child the message, after what it has forgotten if it has.
+    async fn give(&mut self, said: &Said) {
+        let Some(child) = self.child.as_mut() else {
+            return;
         };
-        if let Some(child) = self.child.as_mut() {
-            // If it is gone, the end of its output tells; if it does not read, the
-            // silence does.
-            let _ = timeout(PATIENCE, child.write(&user_line(&message))).await;
-        }
+        child.is_used = true;
+        let message = match &said.if_forgotten {
+            Some(forgotten) if child.is_forgetful => context::with(forgotten, &said.text),
+            _ => said.text.clone(),
+        };
+        // If it is gone, the end of its output tells; if it does not read, the
+        // silence does.
+        let _ = timeout(PATIENCE, child.write(&user_line(&message))).await;
     }
 
     /// Reads what the child says and passes it on, until the turn or the child is
@@ -389,7 +412,9 @@ impl State {
             for event in events_of_line {
                 if let TurnEvent::Session(session) = &event {
                     self.session = Some(session.clone());
-                    self.needs_digest = false;
+                    if let Some(child) = self.child.as_mut() {
+                        child.is_forgetful = false;
+                    }
                 }
                 if event.is_last() {
                     return Ending::Said { event, was_begun };

@@ -133,6 +133,8 @@ fn every_kind_of_record_is_kept_changed_and_deleted() {
     let conversation = |session: Option<&str>| Conversation {
         title: "This week".to_owned(),
         backend_session: session.map(str::to_owned),
+        ride: None,
+        told: None,
     };
     lives(&bench, conversation(None), conversation(Some("abc")));
     let state = |remote_id: Option<&str>| SyncState {
@@ -322,6 +324,8 @@ fn a_conversation_keeps_its_order_and_goes_with_its_messages() {
     let conversation = Conversation {
         title: "Knee".to_owned(),
         backend_session: None,
+        ride: None,
+        told: None,
     };
     let id = store
         .write(|w| w.insert(Source::User, conversation))
@@ -332,6 +336,7 @@ fn a_conversation_keeps_its_order_and_goes_with_its_messages() {
         speaker,
         text,
         proposals: Vec::new(),
+        looked: None,
     };
     store
         .write(|w| {

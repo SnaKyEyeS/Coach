@@ -133,6 +133,7 @@ pub mod gearing;
 pub mod home;
 pub mod launch;
 pub mod library;
+pub mod look;
 pub mod maps;
 mod measure;
 pub mod notices;

@@ -90,7 +90,7 @@ func test_what_the_coach_proposes_for_the_plan_is_answered_there() -> void:
 	equal(about.size(), 1, "one of the sample is about this plan")
 	equal(stage.shell.screen.find_children("*", "PanelContainer", true, false).filter(
 		func(node: Node) -> bool: return node is ProposalPanel).size(), about.size(), "only those about the plan")
-	check(stage.press("Apply") or stage.press("Accept"), "answered here")
+	check(stage.press("Apply"), "answered here")
 	await stage.frames(3)
 	check("accept" in _sent(stage), "sent")
 

@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use coach_core::model::{
-    Conversation, EntityLink, Id, LogEntry, Message, Proposal, Source, Speaker,
+    Conversation, EntityLink, Id, LogEntry, Message, Proposal, Ride, Source, Speaker,
 };
 use coach_store::Reader;
 use jiff::civil::Date;
@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core};
 use crate::command::Command;
 use crate::error::{AppError, Result};
+use crate::look;
 use crate::offer::{Action, Offer};
 use crate::proposals::{self, ProposalCard};
 use crate::reply::{Reply, Watch};
@@ -151,11 +152,23 @@ fn latest_change(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> 
 }
 
 /// What the coach says today: what he has just changed without asking, or else
-/// the start of his latest note.
+/// the latest of what he has said: a note of the coaching log, or his look at a ride. A
+/// look in whose course he wrote a note is the later of the two, so the same is not said
+/// twice.
 pub(crate) fn line(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {
     if let Some(change) = latest_change(core, reader)? {
         return Ok(Some(change));
     }
+    let note = latest_note(core, reader)?;
+    let look = look::line(core, reader)?;
+    Ok(match (note, look) {
+        (Some(note), Some(look)) if look.at_unix_ms < note.at_unix_ms => Some(note),
+        (note, look) => look.or(note),
+    })
+}
+
+/// His latest note, if it is recent.
+fn latest_note(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {
     let now = core.now();
     let today = now.date();
     let around = ABOUT_DAYS.days();
@@ -179,7 +192,7 @@ pub(crate) fn line(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>
 }
 
 /// At most so many characters: whole sentences if there are any, else whole words.
-fn shortened(text: &str, most: usize) -> String {
+pub(crate) fn shortened(text: &str, most: usize) -> String {
     let Some((end, _)) = text.char_indices().nth(most) else {
         return text.to_owned();
     };
@@ -293,6 +306,8 @@ pub struct ConversationLine {
     pub started_text: String,
     /// What the chat backend needs to take it up again.
     pub backend_session: Option<String>,
+    /// The ride it was begun for, if the app began it: the coach's look at that ride.
+    pub ride: Option<Id<Ride>>,
 }
 
 /// A message of a conversation.
@@ -306,6 +321,8 @@ pub struct MessageLine {
     pub text: String,
     /// The proposals made with it.
     pub proposals: Vec<Id<Proposal>>,
+    /// Of an answer of the coach: what he looked at for it, in one short sentence.
+    pub looked_text: Option<String>,
     /// When.
     pub at_unix_ms: i64,
     /// That in words: "Tue 22 Dec, 18:41".
@@ -449,6 +466,8 @@ impl App {
             let conversation = Conversation {
                 title,
                 backend_session: None,
+                ride: None,
+                told: None,
             };
             let record = core
                 .store
@@ -494,6 +513,7 @@ impl App {
                     started_unix_ms: record.created_at.as_millisecond(),
                     started_text: core.moment_text(record.created_at.as_millisecond()),
                     backend_session: record.data.backend_session,
+                    ride: record.data.ride,
                 })
                 .collect())
         })
@@ -518,6 +538,26 @@ impl App {
     pub fn delete_conversation(&self, id: Id<Conversation>) -> Reply<()> {
         self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
     }
+
+    /// Notes what the coach was told of the rider in a conversation.
+    pub fn set_told(&self, id: Id<Conversation>, told: String) -> Reply<()> {
+        self.submit(move |core| {
+            core.store
+                .write(|writer| writer.edit(id, |conversation| conversation.told = Some(told)))?;
+            Ok(())
+        })
+    }
+
+    /// What the coach was last told of the rider in a conversation.
+    pub fn told(&self, id: Id<Conversation>) -> Reply<Option<String>> {
+        self.submit(move |core| Ok(core.store.read(|reader| reader.get(id))?.data.told))
+    }
+
+    /// What day it is, where the rider is.
+    #[must_use]
+    pub fn day_now(&self) -> Date {
+        self.core().today()
+    }
 }
 
 fn message_line(core: &Core, record: coach_core::model::Record<Message>) -> MessageLine {
@@ -526,6 +566,7 @@ fn message_line(core: &Core, record: coach_core::model::Record<Message>) -> Mess
         speaker: record.data.speaker,
         text: record.data.text,
         proposals: record.data.proposals,
+        looked_text: record.data.looked,
         at_unix_ms: record.created_at.as_millisecond(),
         said_text: core.moment_text(record.created_at.as_millisecond()),
     }

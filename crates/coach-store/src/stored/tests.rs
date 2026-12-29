@@ -186,11 +186,9 @@ fn the_data_of_every_version_is_read_whole() {
             .iter()
             .map(|row| row.id.clone())
             .collect();
-        assert_eq!(
-            told,
-            [settings::WORLDS_QUALITY.spec.key],
-            "version {version}"
-        );
+        // Data written since version 11 began has the new name.
+        let old_name = (version <= 10).then_some(settings::WORLDS_QUALITY.spec.key);
+        assert_eq!(told, Vec::from_iter(old_name), "version {version}");
         // And every setting that was set is one still, or was moved by a migration, or is
         // no setting any more.
         let connection = Connection::open(&database).unwrap();
