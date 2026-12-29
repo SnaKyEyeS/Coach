@@ -97,7 +97,7 @@ func test_c_opens_it_and_escape_closes_it_from_inside_only() -> void:
 	_field(stage).release_focus()
 	stage.key(KEY_ESCAPE)
 	await stage.frames(4)
-	equal(stage.shell.screen_name, "home", "from the page, Escape is the page's")
+	equal(stage.shell.screen_name, "calendar", "from the page, Escape is the page's, which stays")
 	check(_field(stage) != null, "and the drawer stays")
 
 
@@ -264,6 +264,51 @@ func test_it_gives_way_to_a_ride_and_comes_back() -> void:
 	stage.key(KEY_C)
 	await stage.frames(3)
 	check(stage.shell.coach_open and _field(stage) == null, "C does nothing there")
+
+
+## What is seen of a control: its own rectangle and what its look, at rest and
+## with the keyboard, reaches beyond it.
+func _seen(control: Control) -> Rect2:
+	var seen := control.get_global_rect()
+	for state in ["normal", "focus"]:
+		var box := control.get_theme_stylebox(state) as StyleBoxFlat
+		# A button's ring is for the keyboard alone, around it.
+		if box == null or state == "focus" and control is Button:
+			continue
+		seen = seen.merge(control.get_global_rect().grow_individual(box.expand_margin_left,
+			box.expand_margin_top, box.expand_margin_right, box.expand_margin_bottom))
+	return seen
+
+
+func _are_level(field: Control, button: Control, how: String) -> void:
+	equal([_seen(field).position.y, _seen(field).size.y], [_seen(button).position.y, _seen(button).size.y],
+		how + ": top and height")
+
+
+func test_a_field_and_its_button_are_level() -> void:
+	for look: String in ["dark", "light"]:
+		for zoom: int in [Tokens.ZOOM_RANGE.x, 100, 150, Tokens.ZOOM_RANGE.y]:
+			var stage := await open(Vector2i(1440, 900), "mockup", "ready", look)
+			stage.fixture.set_setting("interface.zoom", zoom)
+			await stage.frames(4)
+			stage.shell.ask_coach()
+			await stage.frames(10)
+			var how := "%s at %d %%" % [look, zoom]
+			var field := _field(stage)
+			check(field.has_focus(), how + ": the field has the keyboard")
+			_are_level(field, field.get_parent().get_child(1), how)
+			var answer: Array = stage.shell.coach_panel.find_children("*", "Button", true, false).filter(
+				func(node: Node) -> bool: return (node as Button).text == "Answer…")
+			check(not answer.is_empty(), how + ": a proposal to answer")
+			if not answer.is_empty():
+				(answer[0] as Button).pressed.emit()
+				await stage.frames(10)
+				var given: Array = stage.shell.coach_panel.find_children("*", "LineEdit", true, false).filter(
+					func(node: Node) -> bool: return node.has_meta("answer_of"))
+				check(given.size() == 1, how + ": its field")
+				if given.size() == 1:
+					_are_level(given[0], given[0].get_parent().get_child(1), how + ", the answer")
+			close()
 
 
 ## Passing messages stay readable: the drawer ends above the bar they are said in.

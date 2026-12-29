@@ -36,10 +36,6 @@ func _exit_tree() -> void:
 	shell.imports.forget()
 
 
-func escape() -> void:
-	shell.go("home")
-
-
 func page_width() -> String:
 	return "wide"
 
