@@ -1800,8 +1800,8 @@ async fn an_answer_that_comes_after_the_first_was_sent_is_refused() {
 /// The page showed one thing when he pressed, and another is asked by the time that
 /// arrives. An answer names the session and not what was shown of it.
 #[tokio::test(start_paused = true)]
-#[ignore = "issue 121, and older: an answer to what is not shown any more counts for what is \
-            shown now, so theirs is replaced though he has not seen it"]
+#[ignore = "issue 136: an answer to what is not shown any more counts for what is shown now, \
+            so theirs is replaced though he has not seen it"]
 async fn an_answer_to_what_the_page_showed_before_does_not_replace_what_is_there_now() {
     let server = Server::new();
     let (bench, id) = differing(&server, Differ::ChangedThere).await;
@@ -1908,7 +1908,7 @@ async fn steps_left_there_that_changed_while_it_was_noted_are_asked_about_in_the
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "issue 121: whatever is asked of the session by now is taken off the page with the \
+#[ignore = "issue 136: whatever is asked of the session by now is taken off the page with the \
             answered difference, and comes back only with the next comparison, within an hour"]
 async fn steps_left_there_that_changed_while_it_was_noted_are_asked_about_soon() {
     let (how, soon) = (Differ::TextChangedThere, Duration::from_secs(60));
@@ -1916,8 +1916,6 @@ async fn steps_left_there_that_changed_while_it_was_noted_are_asked_about_soon()
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "issue 121: the comparison that was under way puts its differences back on the page, \
-            where they stay until mirroring is turned on again or the app is started anew"]
 async fn a_mirror_turned_off_while_the_sides_are_compared_leaves_nothing_to_ask() {
     let server = Server::new();
     let (bench, _) = differing(&server, Differ::ChangedThere).await;

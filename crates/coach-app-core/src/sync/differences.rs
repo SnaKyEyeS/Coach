@@ -200,7 +200,8 @@ pub(super) fn compare(
         // Inside the write, so that an answer of the rider's falls before it or after.
         let tell = |asked| {
             let mut seen = lock(&core.sync.seen);
-            if core.sync.is_current(client) {
+            // Asked under the lock: mirroring turned off clears `seen` after its wish is set.
+            if core.sync.is_current(client) && core.sync.wishes().mirrors() {
                 seen.session_problem = None;
                 seen.sessions = asked;
             }
@@ -210,10 +211,12 @@ pub(super) fn compare(
             .send_calendar_telling(first, last, &found, tell);
         noted.map(drop).map_err(NotCompared::Store)
     });
-    if let Err(error) = &noted
-        && core.sync.is_current(client)
-    {
-        lock(&core.sync.seen).session_problem = Some(error.to_string());
+    if let Err(error) = &noted {
+        // `seen` first, then ask: another account's fresh one must not be given this.
+        let mut seen = lock(&core.sync.seen);
+        if core.sync.is_current(client) {
+            seen.session_problem = Some(error.to_string());
+        }
     }
     noted
 }

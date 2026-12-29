@@ -2385,7 +2385,7 @@ impl SessionSource for Meanwhile<'_> {
 /// Deleted here, changed there and shown; then gone there, too, and the rider says to
 /// leave it there while that is being found out.
 #[test]
-#[ignore = "issue 121: the comparison deletes what is known of the session a second time, fails \
+#[ignore = "issue 136: the comparison deletes what is known of the session a second time, fails \
             with `NotFound`, and nothing of the calendar is sent before the next one"]
 fn a_word_on_what_is_gone_there_does_not_stop_the_comparison() {
     let bench = Bench::new();
