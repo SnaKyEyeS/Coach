@@ -65,6 +65,8 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 	# It has the keyboard as the panel opens and keeps its draft: Escape is for
 	# the panel.
 	_input.set_meta("escape_passes", true)
+	# The words after Enter are for the coach too.
+	_input.keep_editing_on_text_submit = true
 	_input.text_changed.connect(func(text: String) -> void: chat.draft = text)
 	_input.text_submitted.connect(func(_text: String) -> void: _submit())
 	UI.expand(_input)
@@ -107,16 +109,35 @@ func restyle() -> void:
 
 
 func _submit() -> void:
-	if _send.disabled or _input.text.strip_edges().is_empty():
-		return
-	var text := _input.text
-	_input.clear()
-	_chat.ask(text)
+	# What cannot be sent now stays where it is.
+	if not _send.disabled and _chat.ask(_input.text):
+		_input.clear()
 
 
+## Brings it up to the chat. A button of its own that has the keyboard may go
+## with this, or be made anew: the field then has it, so that Escape and typed
+## letters stay the drawer's.
 func _update() -> void:
 	if not is_visible_in_tree():
 		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var had_keyboard := focus != null and is_ancestor_of(focus)
+	_draw_chat()
+	if had_keyboard:
+		_keep_keyboard()
+
+
+func _keep_keyboard() -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or (is_ancestor_of(focus) and not focus.is_visible_in_tree()):
+		_input.grab_focus(true)
+		_input.edit()
+
+
+func _draw_chat() -> void:
+	# A page may have taken back what it put there.
+	if _input.text != _chat.draft:
+		_input.text = _chat.draft
 	_send.visible = not _chat.is_busy
 	_stop.visible = _chat.is_busy
 	_send.disabled = not _chat.is_available() or _chat.readiness() == "unavailable" \

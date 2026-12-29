@@ -872,6 +872,14 @@ Append here: date, author, decision, why.
     answer is made, else one dot for what is unread. The button never changes size. The app
     has no setting for reduced motion, so none is asked.
   - "Unread" is what has not been on the screen, so the interface keeps it, not the core.
+    An error, a lost answer and a coach that stopped count.
+  - The keyboard stays with the drawer after its own buttons and after Enter. Tab and the
+    arrows pass over what is more than half under it.
+  - While something is carried over the page the drawer is out of the way, so that every
+    place to put it down can be reached.
+  - What a page puts in the field never replaces words the rider typed. While he has not
+    touched it, the next page's takes its place and it goes when he moves to another page.
+    A ride is named with the message only while what was put there for it is still in it.
   - The page and the id of a ride travel with the message; the interface words nothing. One
     line, at most 150 characters, not kept with the conversation. A ride asked about from
     its pop-up is named with that one message, as the pop-up closes.

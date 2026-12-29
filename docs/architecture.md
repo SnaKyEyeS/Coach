@@ -133,6 +133,11 @@ marked.
   opened by "Coach" in the top bar, C, or a page's "Ask" button, and not shown during a ride.
   It never changes the page's layout and is not modal. Closing it stops nothing; the button
   says whether an answer is being made or something waits unread (`coach_chat.gd`).
+  Tab and the arrows do not go to what lies more than half under it. While something is
+  carried over the page it is out of the way, and comes back when that is put down.
+- The chat says, with a conversation it shows, whether it is answering in it
+  (`ChatEvent::Opened`'s `answering`); an interface that reads it again goes by that. An
+  answer whose core process ended is said to be lost.
 - Each message says which page it was sent from (`ChatCommand::Send`'s `at`: a page name,
   and the id of a ride). The core says what that page shows (`coach-app-core/src/open_page.rs`)
   and the chat tells the child one line of it, with every message: "The rider is looking

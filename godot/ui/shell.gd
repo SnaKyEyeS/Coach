@@ -46,9 +46,6 @@ var _before_editor: KeptFocus.Held
 ## Whether the rider has the coach's drawer open. It is not shown over a ride.
 var coach_open := false
 var coach_panel: CoachPanel
-## The ride that was asked about from its pop-up, until it is sent or another
-## page is shown; else empty.
-var _about := {}
 ## What the core said of the last move, while its undo line is up; else empty.
 var moved := {}
 var _moved_timer := Timer.new()
@@ -179,7 +176,8 @@ func go(to: String, args := {}) -> void:
 	if screen and screen_name == "ride" and to != "ride":
 		screen.leaving()
 	going.emit(to)
-	_about = {}
+	if screen and (to != screen_name or args != _args):
+		chat.drop_prefill()
 	screen_name = to
 	_args = args
 	if to != "ride":
@@ -261,13 +259,12 @@ func _fit_editor() -> void:
 	editor_dialog.fit(said if notices.visible else 0.0, size.y - status.position.y if status.visible else 0.0)
 
 
-## Opens the coach's drawer over the page that is shown, with `draft` as what is
-## to be sent if it is not empty. `about` is what is asked about where the page
-## does not say it: {"page", "id"}, as for a ride in its pop-up.
-func ask_coach(draft := "", about := {}) -> void:
-	if not draft.is_empty():
-		chat.draft = draft
-	_about = about
+## Opens the coach's drawer over the page that is shown, with `prefill` put in
+## the field for the rider to go on from, unless he has words of his own there.
+## `about` is what it asks about where the page does not say it: {"page", "id"},
+## as for a ride in its pop-up.
+func ask_coach(prefill := "", about := {}) -> void:
+	chat.prefill(prefill, about)
 	toggle_coach(true)
 
 
@@ -297,11 +294,6 @@ func set_slide(seconds: float) -> void:
 
 ## The page the rider has open, for the core to say what it shows.
 func _looking_at() -> Dictionary:
-	if not _about.is_empty():
-		# Said once: with what follows he is where he is.
-		var about := _about
-		_about = {}
-		return about
 	var here := {"page": screen_name}
 	var stage: Variant = core.content("ride")
 	if screen_name == "ride" and stage is Dictionary and stage.has("over") and stage.over.get("ride") != null:
@@ -905,6 +897,8 @@ func _input(event: InputEvent) -> void:
 			and popover == null and editor_dialog == null and _top_bar != null and not _is_typing():
 		if not key.echo:
 			toggle_coach(not coach_open)
+	elif _step_beside_drawer(key):
+		pass
 	elif key.keycode == KEY_TAB and get_viewport().gui_get_focus_owner() == null:
 		var above: Control = closing_box if closing_box else (popover if popover else editor_dialog)
 		var first := _first_focusable(above if above else self)
@@ -918,6 +912,52 @@ func _input(event: InputEvent) -> void:
 func _is_in_drawer() -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
 	return focus != null and coach_panel.is_ancestor_of(focus)
+
+
+## Moves the keyboard as Tab or an arrow would, but never onto what of the page
+## lies more than half under the coach's drawer: it cannot be seen there. False
+## if the key is none of those or nothing lies over the page.
+func _step_beside_drawer(key: InputEventKey) -> bool:
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or popover != null or editor_dialog != null or closing_box != null \
+			or not chat.is_shown or focus is TextEdit:
+		return false
+	for way: Array in [["ui_focus_next", &"find_next_valid_focus"], ["ui_focus_prev", &"find_prev_valid_focus"]]:
+		if not key.is_action_pressed(way[0], true, true):
+			continue
+		var next := focus.call(way[1]) as Control
+		for i in 1000:
+			if next == null or next == focus or not _is_under_drawer(next):
+				break
+			next = next.call(way[1]) as Control
+		if next != null and not _is_under_drawer(next):
+			next.grab_focus()
+		return true
+	# In a field and on a slider the arrows are its own.
+	if focus is LineEdit or focus is Range:
+		return false
+	for way: Array in [["ui_left", SIDE_LEFT], ["ui_right", SIDE_RIGHT], ["ui_up", SIDE_TOP], ["ui_down", SIDE_BOTTOM]]:
+		if key.is_action_pressed(way[0], true, true):
+			var next := focus.find_valid_focus_neighbor(way[1])
+			return next != null and _is_under_drawer(next)
+	return false
+
+
+func _is_under_drawer(control: Control) -> bool:
+	if not _body.is_ancestor_of(control):
+		return false
+	var rect := control.get_global_rect()
+	return rect.intersection(coach_panel.get_global_rect()).get_area() > rect.get_area() / 2.0
+
+
+## While something of the app's is carried over a page, the drawer is out of the
+## way: every place it could be put down can be reached.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_BEGIN and is_inside_tree():
+		if get_viewport().gui_get_drag_data() is Dictionary:
+			_side.set_aside(true)
+	elif what == NOTIFICATION_DRAG_END:
+		_side.set_aside(false)
 
 
 func _first_focusable(under: Node) -> Control:

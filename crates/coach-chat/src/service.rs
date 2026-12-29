@@ -146,6 +146,9 @@ pub enum ChatEvent {
         conversation: Option<Id<Conversation>>,
         /// What was said so far.
         messages: Vec<MessageLine>,
+        /// Whether an answer is being made in it: an interface that reads it again
+        /// takes this for how it stands.
+        answering: bool,
     },
     /// A message is complete and kept. It replaces the text shown so far of the
     /// answer under way, if it is the coach's.
@@ -543,9 +546,14 @@ impl Service {
                 match self.app.conversation_messages(conversation).await {
                     Ok(messages) => {
                         self.current = Some(conversation);
+                        let answering = self
+                            .turn
+                            .as_ref()
+                            .is_some_and(|turn| turn.conversation == conversation);
                         self.tell(ChatEvent::Opened {
                             conversation: self.current,
                             messages,
+                            answering,
                         });
                     }
                     Err(error) => self.fail(FailureKind::Storage, error),
@@ -644,6 +652,7 @@ impl Service {
         self.tell(ChatEvent::Opened {
             conversation: None,
             messages: Vec::new(),
+            answering: false,
         });
     }
 
@@ -662,6 +671,7 @@ impl Service {
         self.tell(ChatEvent::Opened {
             conversation: self.current,
             messages: Vec::new(),
+            answering: false,
         });
         Ok(conversation)
     }
