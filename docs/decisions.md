@@ -552,7 +552,7 @@ Append here: date, author, decision, why.
   - What is learned is a bound: a wheel that gained speed got its energy from the legs, so it
     weighs no more than that energy allows (`coach-core/src/flywheel.rs`). It needs the power and
     the told speed, and neither the brake nor the real gear. On simulated trainers of 5 to 20 kg
-    it is mostly there within five seconds of a brisk start, and on the lightest wheels often never, at 1.2 to 2.5 times the true weight; one of
+    it is mostly there within five seconds of a brisk start, and on the lightest wheels often never (until 29.12, see the entry on the times of the readings), at 1.2 to 2.5 times the true weight; one of
     50 kg or more is not told from 62.
   - Before that, and wherever it does not say that the wheel is lighter, the usual 62 kg stand and
     every order is the one of before. To begin with a light wheel instead was measured: no order
@@ -950,3 +950,32 @@ Append here: date, author, decision, why.
   - Where the top bar wraps, what goes to the next line (the page's controls, "Coach",
     "Ride") stays at the right.
   - This replaces what the entry of 2026-12-28 on the width of a page says of the two bars.
+
+- 2026-12-29, engineering, simulated only, no trainer, **awaiting its independent review under the load rule**: **what a
+  ride teaches of the trainer's flywheel is reckoned by the times of the readings** (virtual gears; issues 89 and 91). It takes
+  the place of the cure that the entry of the same day on short stops left to the owner, which widened two tolerances: that one
+  was reviewed independently and dropped, for it worked only where an order comes within half a second of a reading, and took a
+  usual wheel for a lighter one three to five times as often with pedals that count whole turns.
+  - Every reading counts with the time at which it was heard. A gain of speed over one to eight seconds is held against the most
+    that he can have given in that very stretch, wherever the sensors are apart by up to two seconds. So nothing hangs on the
+    moment of the second at which the ride works its orders out, nor on how often a trainer tells its speed: one that does so
+    twice a second or more taught nothing at all before.
+  - A speed is held against the cadence of the moment that it is of, on both sides of it. What can never be true still
+    teaches nothing.
+  - What the meter cannot have told teaches nothing: a first turn of pedals that count whole ones until it has ended, a turn that
+    was never ended, a reading that is missing. When such a turn is told its energy is known, and a turn may have been
+    given up to twice as hard in a part of it as on average. That a meter counts turns it shows itself, by saying 0 W while the
+    wheel gains speed; nobody is asked.
+  - Above 85 W in 5,379 short stops of 907,200 for 7,110, and in none of the 2,268 cells more often; a usual wheel of 62 kg is told
+    the same in all of them, and is taken for a lighter one less often than before with every kind of sensor that tells
+    once a second.
+  - **Not never worse.** An order that is smaller now leaves more for the next one, so single orders are larger: 182 above 85 W
+    in 616,000 whole rides, for 677 that are smaller or gone. With pedals that count turns a light wheel is sometimes taken
+    for a heavier one than before. The load comes later after a stop on light wheels, by up to 0.6 s on average of a cell.
+    Figures in `load-safety.md`, "Open".
+  - Weighed and not taken: to pass over all rides with pedals that count turns once a turn is shorter than a second, for of
+    several turns between two readings only the last is told. That would be exact, and such pedals would teach next to nothing of
+    a light wheel (reasoned, not tried). To take all of a long turn's energy for given at one moment: a usual wheel is hardly ever taken for a lighter one then,
+    and light ones for so much heavier that the blows after short stops are 3 % more.
+  - Tests: `gears/tests/flywheel/in_time/held.rs` rides the learning of before and that of now side by side, on a stage of the
+    independent review; `flywheel.rs` has the sensors at moments and rates of their own.

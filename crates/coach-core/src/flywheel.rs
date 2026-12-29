@@ -833,14 +833,16 @@ mod tests {
         }
     }
 
-    /// A turn that he does not end is told to nobody, and what the wheel has gained in it says nothing.
+    /// A turn that he does not end is told to nobody, the first or the one after it, and what the wheel has gained in it says
+    /// nothing. (The pedals tell of the turn before for two seconds more.)
     #[test]
     fn a_turn_that_never_ends_teaches_nothing() {
-        for ends in [5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5] {
+        for ends in (55..90).map(|tenths| f64::from(tenths) / 10.0) {
             for speeds in moments(25).chain(moments(100)) {
                 for powers in moments(100) {
                     let rides = Rides {
                         mass: 62.0,
+                        then: 380.0,
                         ends,
                         ..START
                     };
@@ -851,6 +853,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// He turns the cranks once, stamps, and stops before they have come round again. When the pedals tell of the first turn the
+    /// wheel has its speed from the second one, of which they never tell: it is none of 28 kg.
+    #[test]
+    fn a_stamp_after_the_last_turn_that_was_told_teaches_nothing() {
+        let mut flywheel = Flywheel::new(&TrainerFigures::default());
+        let speeds = [0.0, 0.0, 0.0, 0.8, 1.6, 2.4, 5.4, 5.4, 5.3, 5.2, 5.1, 5.0];
+        for (second, speed) in (1..).zip(speeds) {
+            let at = Instant(second * 1000);
+            let (watts, rpm) = if matches!(second, 7 | 8) {
+                (100, 20.0)
+            } else {
+                (0, 0.0)
+            };
+            flywheel.turn(MetresPerSecond(speed), false, at);
+            flywheel.push(Watts(watts), at);
+            flywheel.pedal(Rpm(rpm), 0.0, at);
+            flywheel.learn();
+        }
+        assert_eq!(flywheel.at_most(), None);
     }
 
     /// A reading of the meter is missing: what he gave meanwhile is known to nobody, and may have been a stamp.
