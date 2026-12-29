@@ -154,9 +154,8 @@ static func spacer() -> Control:
 	return node
 
 
-static func rule(vertical := false) -> ColorRect:
-	var node := ColorRect.new()
-	node.color = Tokens.c("line")
+static func rule(vertical := false, token := "line") -> ColorRect:
+	var node := TokenRect.new(token)
 	node.custom_minimum_size = Vector2(1, 0) if vertical else Vector2(0, 1)
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return node
