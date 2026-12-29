@@ -104,21 +104,6 @@ func test_the_drawer_moves_no_column() -> void:
 				"%s at %s: in the middle of the window" % [id, window])
 
 
-func test_the_bars_stand_in_a_column_no_narrower_than_the_page() -> void:
-	var stage := await open(WIDE)
-	# The home page is broader than the rest; a list keeps the bars at `wide`.
-	for at: Array in [["home", "broad"], ["workouts", "wide"], ["plans", "wide"], ["home", "broad"]]:
-		await _go(stage, at[0])
-		var columns := stage.shell.find_children("PageColumn", "Container", true, false).filter(
-			func(node: Node) -> bool:
-				return not stage.shell.screen.is_ancestor_of(node) and node.is_visible_in_tree())
-		check(columns.size() >= 2, "the top bar and the device bar")
-		for column: PageColumn in columns:
-			if (column.get_child(0) as Control).visible:
-				equal(column.width_name, at[1], at[0] + ": their width")
-				_is_placed(column, at[0] + ": a bar")
-
-
 func test_the_page_after_a_ride_is_a_column() -> void:
 	var stage := await open(WIDE)
 	var said: Dictionary = Stage.Fixture.read("mockup.json").after_ride
@@ -142,22 +127,41 @@ func test_the_pictures_keep_their_shape_in_a_high_window() -> void:
 			"%s is no taller: %s" % [id, content.size.y])
 
 
-## "Coach" and "Ride" stand at the right end of the bar's column, at any width.
-func test_the_bar_s_buttons_end_the_column() -> void:
-	for window: Vector2i in [Vector2i(1280, 720), Vector2i(2560, 1440)]:
-		for id: String in ["home", "workouts", "plans"]:
+## Both bars span the window whatever the page: the mark and the first device
+## stand at the bar's margin from its left edge, "Ride" and the sync's words at
+## the same from its right edge.
+func test_the_bars_span_the_window_on_every_page() -> void:
+	for window: Vector2i in [Vector2i(1000, 900), Vector2i(1280, 900), Vector2i(1920, 1080),
+			Vector2i(2560, 1440), Vector2i(3440, 1440)]:
+		for zoom: int in [100, 150]:
 			var stage := await open(window)
-			await _go(stage, id)
-			var bar := stage.shell.find_children("*", "PanelContainer", true, false).filter(
-				func(node: Node) -> bool: return node is TopBar)[0] as TopBar
-			var column := bar.find_children("PageColumn", "Container", true, false)[0] as PageColumn
-			var content := column.get_child(0) as Control
-			var ride := bar.ride_button.get_global_rect()
-			var coach := bar.coach_button.get_global_rect()
-			check(absf(ride.end.x - (content.get_global_rect().end.x - 24.0)) <= 1.0,
-				"%s at %s: Ride ends the column: %s %s" % [id, window, ride, content.get_global_rect()])
-			check(coach.end.x <= ride.position.x and coach.position.x > content.get_global_rect().position.x,
-				"%s at %s: Coach before it" % [id, window])
+			stage.fixture.set_setting("interface.zoom", zoom)
+			var seen := {}
+			for id: String in ["home", "calendar", "workouts", "plans", "plan", "settings"]:
+				await _go(stage, id)
+				_is_spanned(stage, "%s at %s, %d %%" % [id, window, zoom], seen)
+
+
+## The bars' ends are at their margins, and as they were on the pages in `seen`.
+func _is_spanned(stage: Stage, what: String, seen: Dictionary) -> void:
+	var bar := stage.shell.get(&"_top_bar") as TopBar
+	var row := bar.ride_button.get_parent() as Control
+	var mark := (row.get_child(0).get_child(0) as Control).get_global_rect()
+	var ride := bar.ride_button.get_global_rect()
+	var coach := bar.coach_button.get_global_rect()
+	var devices := (stage.shell.status.get(&"_row") as Control).get_child(0) as Control
+	var sync := stage.shell.status.get(&"_sync") as Control
+	var right := stage.shell.size.x - Tokens.BAR_SIDE
+	equal(mark.position.x, float(Tokens.BAR_SIDE), what + ": the mark")
+	equal(devices.get_global_rect().position.x, float(Tokens.BAR_SIDE), what + ": the first device")
+	equal(ride.end.x, right, what + ": Ride")
+	equal(sync.get_global_rect().end.x, right, what + ": the sync")
+	check(coach.end.x <= ride.position.x, what + ": Coach before Ride")
+	# A page's own controls may make the top bar higher, never narrower.
+	for part: Array in [["the top bar's", row], ["the device bar's", sync.get_parent()]]:
+		var rect := (part[1] as Control).get_global_rect()
+		var across := Vector2(rect.position.x, rect.end.x)
+		equal(across, seen.get_or_add(part[0], across), "%s: %s contents" % [what, part[0]])
 
 
 ## Zoomed in, the home page's wide layout does not keep the page wider than the

@@ -1,9 +1,10 @@
 class_name DeviceStatus
 extends PanelContainer
 ## The bar at the foot of every page: each device by its role with a dot that is
-## full while it is connected, and where the sync stands. Between the two is the
-## room of the passing messages (`message`), which takes no room of its own: the
-## bar is as tall, and the page above it as large, with a message as without.
+## full while it is connected, and where the sync stands, at the two ends of the
+## window. Between the two is the room of the passing messages (`message`), which
+## takes no room of its own: the bar is as tall, and the page above it as large,
+## with a message as without.
 
 class Dot extends Control:
 	var colour: Color
@@ -38,7 +39,6 @@ const GAP := 22
 
 var message := MessageLine.new()
 var _content := MarginContainer.new()
-var _column := PageColumn.new(_content, "wide")
 var _room := Control.new()
 var _row: HFlowContainer
 var _sync: Label
@@ -47,12 +47,12 @@ var _sync: Label
 func _init() -> void:
 	name = "DeviceStatus"
 	theme_type_variation = "Bare"
-	_content.add_theme_constant_override("margin_left", 24)
-	_content.add_theme_constant_override("margin_right", 24)
+	_content.add_theme_constant_override("margin_left", Tokens.BAR_SIDE)
+	_content.add_theme_constant_override("margin_right", Tokens.BAR_SIDE)
 	_content.add_theme_constant_override("margin_top", 6)
 	_content.add_theme_constant_override("margin_bottom", 6)
 	_content.custom_minimum_size.y = Tokens.STATUS_BAR - 1
-	add_child(UI.vbox(0, [UI.rule(), _column]))
+	add_child(UI.vbox(0, [UI.rule(), _content]))
 	_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_room.add_child(message)
 	add_child(_room)
@@ -61,11 +61,8 @@ func _init() -> void:
 	message.minimum_size_changed.connect(_place_later)
 
 
-## Without the core (`is_live` false) no device is shown as connected. `column`
-## is the name of the width the contents stand in (`Tokens.PAGE`).
-func show_state(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := true,
-		column := "wide") -> void:
-	_column.set_width(column)
+## Without the core (`is_live` false) no device is shown as connected.
+func show_state(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live := true) -> void:
 	UI.clear(_content)
 	_row = UI.flow(GAP)
 	# Nothing is said of the devices before the core has.
@@ -98,8 +95,8 @@ func _place() -> void:
 	if not message.visible or not is_instance_valid(_row) or not is_inside_tree():
 		return
 	var origin := _room.get_global_rect().position
-	# The column's edge: a message stays with what the bar holds.
-	var start := _content.get_global_rect().position.x - origin.x + 24.0
+	# No further left than where the devices begin.
+	var start := _content.get_global_rect().position.x - origin.x + Tokens.BAR_SIDE
 	var left := start
 	for child: Control in _row.get_children():
 		if not child.is_queued_for_deletion():

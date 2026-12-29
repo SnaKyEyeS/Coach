@@ -162,14 +162,15 @@ func test_the_line_of_a_move_moves_nothing() -> void:
 		equal(_page(stage), page, "the page, with a move said at %s, %d %%" % window)
 
 
-func test_a_message_in_the_bar_stays_in_the_column_of_a_wide_window() -> void:
+func test_a_message_in_the_bar_lies_between_its_ends_in_a_wide_window() -> void:
 	var stage := await open(Vector2i(2560, 1440))
 	stage.shell.go("calendar")
 	await stage.frames(3)
 	stage.core.failed.emit("The ride could not be sent.")
 	await stage.frames(6)
 	var line := stage.shell.status.message.get_global_rect()
-	var room := Tokens.PAGE.wide as float
-	var left := (stage.shell.size.x - room) / 2.0
-	check(line.size.x > 0.0 and line.position.x >= left - 0.5 and line.end.x <= left + room + 0.5,
-		"%s within %s and %s" % [line, left, left + room])
+	var devices := (stage.shell.status.get(&"_row") as Control).get_children()
+	var last := (devices.back() as Control).get_global_rect().end.x
+	var sync := (stage.shell.status.get(&"_sync") as Control).get_global_rect().position.x
+	check(line.size.x > 0.0 and line.position.x >= last and line.end.x <= sync,
+		"%s between %s and %s" % [line, last, sync])

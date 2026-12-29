@@ -1,7 +1,8 @@
 class_name TopBar
 extends PanelContainer
 ## The mark, the pages, whatever the page puts at the right end, the coach, and
-## the way into a ride. It wraps onto a second line when the window is too narrow.
+## the way into a ride. It spans the window, whatever the page's width, and wraps
+## onto a second line when the window is too narrow.
 
 signal chosen(screen: String)
 signal ride_wanted
@@ -38,8 +39,7 @@ const PAGES := [
 ]
 
 
-func _init(current: String, extra: Control = null, can_ride := true,
-		column := "wide") -> void:
+func _init(current: String, extra: Control = null, can_ride := true) -> void:
 	theme_type_variation = "Bare"
 	var brand := _brand(current == "home" or current in _under("home"))
 	var pages := UI.hbox(4)
@@ -50,10 +50,13 @@ func _init(current: String, extra: Control = null, can_ride := true,
 			func() -> void: chosen.emit(id), Tokens.BAR_BUTTON)
 		button.set_meta("page", id)
 		pages.add_child(button)
-	var row := UI.flow(28, [brand, pages])
-	for child in row.get_children():
-		(child as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UI.expand(pages)
+	brand.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pages.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var start := UI.hbox(28, [brand, pages])
+	UI.expand(start)
+	var row := UI.flow(28, [start])
+	# What wraps onto a line of its own stays at the window's right end.
+	row.alignment = FlowContainer.ALIGNMENT_END
 	if extra:
 		extra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(extra)
@@ -75,9 +78,9 @@ func _init(current: String, extra: Control = null, can_ride := true,
 	ride_button.disabled = not can_ride
 	ride_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ride_button)
-	var margin := UI.margin(row, 24, 6)
+	var margin := UI.margin(row, Tokens.BAR_SIDE, 6)
 	margin.custom_minimum_size.y = Tokens.TOP_BAR - 1
-	add_child(UI.vbox(0, [PageColumn.new(margin, column), UI.rule()]))
+	add_child(UI.vbox(0, [margin, UI.rule()]))
 
 
 ## The coach's button: pressed while his drawer is open. On its outline, three
