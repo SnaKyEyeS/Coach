@@ -256,7 +256,7 @@ func test_escape_in_a_short_field_gives_up_what_was_typed() -> void:
 	equal(_key_of(stage), key, "the place stays")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(5)
-	equal(stage.shell.screen_name, "home", "the second Escape leaves")
+	equal(stage.shell.screen_name, "rider", "the second Escape does not leave")
 
 
 func test_the_race_page_its_riders_and_the_ride_menu_keep_it_too() -> void:
