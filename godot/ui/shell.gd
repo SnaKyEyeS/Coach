@@ -434,10 +434,9 @@ func refresh_chrome() -> void:
 	var full := _is_full()
 	UI.clear(_top)
 	_top_bar = null
-	_notices_column.set_width(_bar_width())
+	_notices_column.set_width(_notices_width())
 	if not full:
-		_top_bar = TopBar.new(screen_name, screen.top_bar_extra(), is_ready_for_commands(),
-				_bar_width())
+		_top_bar = TopBar.new(screen_name, is_ready_for_commands())
 		_top_bar.chosen.connect(func(to: String) -> void: go(to))
 		_top_bar.ride_wanted.connect(open_ride_menu)
 		_top_bar.coach_wanted.connect(func() -> void: toggle_coach(not coach_open))
@@ -447,10 +446,10 @@ func refresh_chrome() -> void:
 	_refresh_notices()
 
 
-## The column of what stands around the page: the page's own if that is wider than
+## The column of the messages over the page: the page's own if that is wider than
 ## `wide`, so that it is never narrower than the page; else `wide`, so that it
 ## does not move from page to page.
-func _bar_width() -> String:
+func _notices_width() -> String:
 	var named := screen.page_width()
 	return named if Tokens.PAGE.get(named, 0) > Tokens.PAGE.wide else "wide"
 
@@ -459,7 +458,7 @@ func _show_status() -> void:
 	_short = size.y < SHORT
 	status.visible = not _short and not _is_full()
 	if status.visible:
-		status.show_state(CoreTypes.devices(core), core.object("sync"), is_ready_for_commands(), _bar_width())
+		status.show_state(CoreTypes.devices(core), core.object("sync"), is_ready_for_commands())
 
 
 func _on_resized() -> void:
@@ -793,9 +792,6 @@ func _on_failure(message: String) -> void:
 
 func _on_changed(area: String) -> void:
 	match area:
-		"calendar":
-			# The month in the top bar is the calendar's.
-			refresh_chrome()
 		"preparation":
 			if _has_ride_menu():
 				_renew_ride_menu()

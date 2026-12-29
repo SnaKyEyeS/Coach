@@ -941,6 +941,29 @@ Append here: date, author, decision, why.
     away less than a tenth of the blows.
   - Tests: `gears/tests/flywheel/short_stops.rs` holds every later form against today, for the size of an
     order and for the time until the load is there.
+
+- 2026-12-29, owner: the top bar and the bar at the foot are not held to the page's column.
+  What stands left in them is at the window's left edge, what stands right at its right edge.
+  Engineering, the same day:
+  - One margin at each end of both bars, 24 design pixels, on every page. The pages keep
+    their columns; the messages over a page's top keep theirs.
+  - Where the top bar wraps, what goes to the next line (the page's controls, "Coach",
+    "Ride") stays at the right.
+  - This replaces what the entry of 2026-12-28 on the width of a page says of the two bars.
+
+- 2026-12-29, owner: the calendar's controls are not in the top bar but in a row of their own
+  on top of the calendar.
+  Engineering, the same day:
+  - The rule for every page: the top bar holds the app's own things (the mark, the pages,
+    "Coach", "Ride"); a page's controls are on the page. The bar takes none from a page.
+  - The calendar's first row, in its column: the two arrows with "Today" between them
+    (the owner's order), then the month. The buttons come first, so that they stay put
+    whatever the month's name.
+  - Each entry of the menu is as wide whether it is the current one or not, so the bar is
+    the same on every page.
+  - The row costs about 43 design pixels: in a window 720 high two weeks show whole, as
+    before, and less of the third.
+
 - 2026-12-29, the owner: the coach looks at a ride by itself after it is saved, at the cost
   of one answer of the rider's subscription for each ride. On by default, with a setting.
 - 2026-12-29, the agent: how a look runs.

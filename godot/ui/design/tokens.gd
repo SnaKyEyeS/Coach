@@ -81,6 +81,8 @@ const BAR_BUTTON := 32
 ## small box within one of these.
 const PADDING := {"card": 16, "roomy": 18, "dialog": 20, "inset": 12}
 const STATUS_BAR := 44
+## The margin at each end of both bars, which span the window whatever the page.
+const BAR_SIDE := 24
 ## Below this logical width a screen's side column moves above or under the rest.
 const NARROW := 1100
 ## Below this the two columns of the other screens become one.
