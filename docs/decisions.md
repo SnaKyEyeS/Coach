@@ -1041,10 +1041,17 @@ Append here: date, author, decision, why.
     seconds, during which the working line was empty. It now says "Thinking" between two
     tools and before the first word, and is empty only while the answer is being written.
   - Still not verified: that starting the coach when the pane opens spends nothing.
-- 2026-12-29, the agent: what the rider says to send while the two sides are compared is sent.
-  A comparison reads both sides, waits for the platform, and only then holds back what it found
-  different. "Keep mine" said in between was withdrawn with it, so the page said "in sync" until
-  the next run sent it a second later. Now each finding is asked about again in the write that
-  holds back, with what is known of the session then: it holds only if the rider still has to be
-  asked. With nothing said in between, what is sent is as before. Found by reading and shown in
-  tests; never seen with the real service, and not verified there.
+- 2026-12-29, the agent: what a comparison found is asked again before it counts.
+  A comparison reads both sides, waits for the platform, and only then notes what it found. An
+  answer of the rider's given in between was undone by that: a kept session was withdrawn and
+  called "in sync" until the next run sent it, and the answered difference was shown again, where
+  a second answer could withdraw what the first had noted or make a proposal. Now:
+  - One place, the queue's `still_asked`, says what of a difference is still to be asked, with
+    what is known of the session then.
+  - The comparison's end holds back only that, and the page is given only that, inside one write
+    of the store. An answer falls before that write, and is known to it, or after the page has
+    what the write found, and takes its difference off.
+  - An answer to a difference that is not open any more does nothing: the rider is told that it
+    is not there any more.
+  - With nothing said in between, what is sent is as before.
+  Found by reading and shown in tests; never seen with the real service, and not verified there.
