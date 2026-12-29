@@ -220,7 +220,10 @@ async fn a_turn_is_told_and_kept() {
     bench.send("Another matter");
     let other = conversation(&bench.turn().await);
     assert_ne!(other, id);
-    bench.chat.command(ChatCommand::Open { conversation: id });
+    bench.chat.command(ChatCommand::Open {
+        conversation: id,
+        asked: false,
+    });
     let ChatEvent::Opened {
         messages,
         answering,
@@ -282,6 +285,7 @@ async fn one_turn_at_a_time_and_it_can_be_cancelled() {
     let shown = conversation(&events_of_first);
     bench.chat.command(ChatCommand::Open {
         conversation: shown,
+        asked: false,
     });
     loop {
         if let ChatEvent::Opened { answering, .. } = bench.next().await {

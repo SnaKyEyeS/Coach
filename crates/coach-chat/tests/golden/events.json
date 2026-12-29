@@ -1,4 +1,11 @@
 {
+  "answered": {
+    "answered": {
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "proposal": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f",
+      "taken": true
+    }
+  },
   "applied": {
     "applied": {
       "changes": [
@@ -26,6 +33,7 @@
         "group_text": "This week",
         "id": "01a29eb2-1280-7488-b9ce-19cdff50d194",
         "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3",
+        "riders_own": true,
         "started_at_unix_ms": 1798000000000,
         "started_text": "Wed 23 Dec, 04:26",
         "started_unix_ms": 1798000000000,

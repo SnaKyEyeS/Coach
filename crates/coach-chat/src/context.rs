@@ -52,15 +52,15 @@ pub(crate) fn today_line(today: Date) -> String {
     format!("Today is {} {today}.\n", today.strftime("%A"))
 }
 
-/// The app's own request for a look at a ride that has just ended. It is the first line of
-/// its context block, where nothing of the rider's data can stand (see the system prompt).
-pub(crate) fn look_request(ride: Id<Ride>, title: &str, date: Date) -> String {
+/// The app's own request for a look at a ride that has ended. It is the first line of its
+/// context block, where nothing of the rider's data can stand (see the system prompt).
+pub(crate) fn look_request(ride: Id<Ride>, title: &str, date: Date, ended: &str) -> String {
     let shown = Shown::Ride(Some((title.to_owned(), date)));
     format!(
-        "The app asks you, not the rider: the rider has just finished a ride and nobody is reading \
-         yet. Look at it with your tools and note it with add_log_entry, then answer the rider in two \
-         or three plain sentences and nothing else: how it went and whether anything changes.\n\
-         {}Its id is {ride}.\n",
+        "The app asks you, not the rider: a ride of the rider's ended on {ended} and nobody is \
+         reading yet. Look at it with your tools and note it with add_log_entry, then answer the \
+         rider in two or three plain sentences and nothing else: how it went and whether \
+         anything changes.\n{}Its id is {ride}.\n",
         looking_at(&shown)
     )
 }

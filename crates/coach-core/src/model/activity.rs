@@ -215,6 +215,10 @@ pub struct RideLook {
     /// The conversation in which it was made, to ask on in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation: Option<Id<Conversation>>,
+    /// It has been tried again, or the rider has asked for it: the app does not try it
+    /// again by itself once it fails.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retried: bool,
 }
 
 /// Where a [`RideLook`] stands.

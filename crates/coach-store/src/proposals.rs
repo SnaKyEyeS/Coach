@@ -160,6 +160,25 @@ impl Writer<'_> {
         self.decide(record, ProposalStatus::Declined, decision)
     }
 
+    /// Notes that the coach has been given what the rider said to a proposal he declined.
+    /// Of one that was not declined, nothing is done.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`], or another [`Error`].
+    pub fn answer_was_told(&mut self, id: Id<Proposal>) -> Result<(), Error> {
+        let record = self.get(id)?;
+        let mut proposal = record.data;
+        let Some(decision) = proposal.decision.as_mut() else {
+            return Ok(());
+        };
+        if proposal.status != ProposalStatus::Declined || decision.told {
+            return Ok(());
+        }
+        decision.told = true;
+        self.replace(record.id, proposal, Some(record.revision))?;
+        Ok(())
+    }
+
     /// Takes changes out of a proposal that nobody has decided on, by their places in its
     /// draft: something else has decided them. The rest stays open. They are kept beside it.
     ///
@@ -605,6 +624,7 @@ impl Writer<'_> {
         Decision {
             at: self.now(),
             note: String::new(),
+            told: false,
             closed_because: String::new(),
             without_asking: false,
             created: Vec::new(),

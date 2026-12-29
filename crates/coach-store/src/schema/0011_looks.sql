@@ -1,6 +1,8 @@
 -- New, all optional: of a message what the coach looked at for it (`looked`); of a
--- conversation the ride it was begun for (`ride`) and what the coach was last told of
--- the rider in it (`told`); of a ride the coach's look at it (`look`).
+-- conversation the ride it was begun for (`ride`), what the coach was last told of the
+-- rider in it (`told`) and whether a look's one has become the rider's (`taken_up`); of a
+-- ride the coach's look at it (`look`), with whether it was tried again (`retried`); of a
+-- proposal's end whether the coach was given the rider's words (`told`).
 --
 -- Nothing is rewritten. The version keeps away an app that does not know them: it would
 -- lose them in the next row it writes.

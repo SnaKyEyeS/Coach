@@ -410,6 +410,9 @@ pub struct Decision {
     /// What the rider said to it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// Whether the coach has been given those words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub told: bool,
     /// Why the app closed it before the rider decided: "replaced by a newer proposal".
     /// Empty if he decided or its time has passed.
     #[serde(default, skip_serializing_if = "String::is_empty")]

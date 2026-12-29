@@ -379,6 +379,12 @@ async fn put(call: Call, mut draft: Draft) -> Result<Done, ToolError> {
     } else {
         None
     };
+    // What he said to it reaches the coach with this answer.
+    if let Some(card) = &waited
+        && !card.answer.is_empty()
+    {
+        call.app.answers_were_told(vec![id]).await?;
+    }
     // As it is now, also when nobody waited to the end.
     let card = waited.or_else(|| call.app.proposals().latest().find(id).cloned());
     let card = card.ok_or_else(|| {

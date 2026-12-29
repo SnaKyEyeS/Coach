@@ -131,6 +131,7 @@ fn every_kind_of_record_is_kept_changed_and_deleted() {
     };
     lives(&bench, note("Slept badly."), note("Slept well."));
     let conversation = |session: Option<&str>| Conversation {
+        taken_up: false,
         title: "This week".to_owned(),
         backend_session: session.map(str::to_owned),
         ride: None,
@@ -322,6 +323,7 @@ fn a_conversation_keeps_its_order_and_goes_with_its_messages() {
     let bench = Bench::new();
     let store = &bench.store;
     let conversation = Conversation {
+        taken_up: false,
         title: "Knee".to_owned(),
         backend_session: None,
         ride: None,

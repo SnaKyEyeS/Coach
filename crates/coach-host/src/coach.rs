@@ -69,7 +69,10 @@ pub fn with_backend(
                 let (chat, told) = coach_chat::start(app.clone(), backend);
                 let taken_up = *shown.lock().unwrap_or_else(PoisonError::into_inner);
                 if let Some(conversation) = taken_up {
-                    chat.command(ChatCommand::Open { conversation });
+                    chat.command(ChatCommand::Open {
+                        conversation,
+                        asked: false,
+                    });
                 }
                 let is_answering = Arc::new(AtomicBool::new(false));
                 let is_stopping = Arc::new(AtomicBool::new(false));
