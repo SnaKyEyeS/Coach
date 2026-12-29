@@ -24,6 +24,7 @@ const DECLARED := {
 	"not_listed_text": "coach-app-core/src/coach/preview.rs",
 	"day_text": "coach-app-core/src/coach.rs",
 	"delete_confirm_text": "coach-app-core/src/coach.rs",
+	"riders_own": "coach-app-core/src/coach.rs",
 }
 ## Not the core's states: what the chat service tells, a command's result, and
 ## the interface's own dictionaries.
