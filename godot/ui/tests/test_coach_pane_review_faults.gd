@@ -204,6 +204,8 @@ func test_a_coach_that_dies_while_closed_is_marked() -> void:
 		"the dots went: something says that no answer comes")
 
 
+## Changed with the cure: the drawer is out of the way while something is
+## carried, so the day under it is one that can be seen and takes the drop.
 func test_no_day_under_the_drawer_is_marked_for_a_drop() -> void:
 	var stage := await open(Vector2i(1000, 700), "mockup", "ready", "light")
 	await _go(stage, "plan_grid", {"open": _plan_id(stage, "Base, 8 weeks")})
@@ -212,8 +214,11 @@ func test_no_day_under_the_drawer_is_marked_for_a_drop() -> void:
 	check(not found.is_empty(), "a day lies under the drawer")
 	await _carry_workout(stage, found[1])
 	await _picture(stage, "drag-over-the-drawer")
-	check(not (found[0] as DayCell).held, "a day under the drawer is not where it would drop")
+	check(not _shown(stage), "the drawer is out of the way while it is carried")
+	check((found[0] as DayCell).held, "the day, now seen, is where it would drop")
 	stage.gui_cancel_drag()
+	await stage.frames(6)
+	check(_shown(stage), "and the drawer is back after")
 
 
 func test_after_a_proposal_is_declined_in_the_drawer_escape_still_belongs_to_it() -> void:

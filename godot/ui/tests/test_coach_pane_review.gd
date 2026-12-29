@@ -114,7 +114,10 @@ func test_a_click_under_the_drawer_presses_nothing_of_the_page() -> void:
 	equal(stage.shell.screen_name, "plan", "and pressed once it is closed")
 
 
-func test_what_is_dropped_on_the_drawer_is_not_dropped_beneath_it() -> void:
+## Changed with the cure of the marked day under the drawer: the drawer is out of
+## the way while something is carried, so nothing can be dropped on it, and the
+## drop goes to the day that is then seen.
+func test_what_is_dropped_where_the_drawer_was_goes_to_the_day_seen_there() -> void:
 	var stage := await open(Vector2i(1000, 700), "mockup", "ready", "light")
 	await _go(stage, "plan_grid", {"open": _plan_id(stage, "Base, 8 weeks")})
 	await _drawer(stage)
@@ -123,16 +126,12 @@ func test_what_is_dropped_on_the_drawer_is_not_dropped_beneath_it() -> void:
 	var sent := stage.fixture.sent.size()
 	await _carry_workout(stage, found[1])
 	check(stage.gui_is_dragging(), "it is carried")
+	check(not _shown(stage), "with the drawer out of the way")
 	await _let_go(stage, found[1])
 	check(not stage.gui_is_dragging(), "and let go")
-	equal(stage.fixture.sent.slice(sent).filter(func(c: Dictionary) -> bool: return c.has("edit_plan")),
-		[], "nothing added to a day that cannot be seen")
-	# Where the day is seen, the same drop adds.
-	await _drawer(stage, false)
-	await _carry_workout(stage, found[1])
-	await _let_go(stage, found[1])
 	equal(stage.fixture.sent.slice(sent).filter(func(c: Dictionary) -> bool: return c.has("edit_plan")).size(),
-		1, "and added once it can")
+		1, "added once, to the day")
+	check(_shown(stage), "and the drawer is back")
 
 
 func test_closed_while_it_works_the_answer_and_one_dot_wait() -> void:
