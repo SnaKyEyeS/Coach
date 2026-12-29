@@ -951,7 +951,7 @@ Append here: date, author, decision, why.
     "Ride") stays at the right.
   - This replaces what the entry of 2026-12-28 on the width of a page says of the two bars.
 
-- 2026-12-29, engineering, simulated only, no trainer, **awaiting its independent review under the load rule**: **what a
+- 2026-12-29, engineering, simulated only, no trainer, **reviewed independently the same day, to land with conditions (the next entry)**: **what a
   ride teaches of the trainer's flywheel is reckoned by the times of the readings** (virtual gears; issues 89 and 91). It takes
   the place of the cure that the entry of the same day on short stops left to the owner, which widened two tolerances: that one
   was reviewed independently and dropped, for it worked only where an order comes within half a second of a reading, and took a
@@ -963,12 +963,13 @@ Append here: date, author, decision, why.
   - A speed is held against the cadence of the moment that it is of, on both sides of it. What can never be true still
     teaches nothing.
   - What the meter cannot have told teaches nothing: a first turn of pedals that count whole ones until it has ended, a turn that
-    was never ended, a reading that is missing. When such a turn is told its energy is known, and a turn may have been
+    was never ended, a reading that is missing (but for what a late sensor lets in just beside the gap, which is open). When such a turn is told its energy is known, and a turn may have been
     given up to twice as hard in a part of it as on average. That a meter counts turns it shows itself, by saying 0 W while the
     wheel gains speed; nobody is asked.
   - Above 85 W in 5,379 short stops of 907,200 for 7,110, and in none of the 2,268 cells more often; a usual wheel of 62 kg is told
-    the same in all of them, and is taken for a lighter one less often than before with every kind of sensor that tells
-    once a second.
+    the same in all of them, and is taken for a lighter one less often than before with nearly every kind of sensor that tells
+    once a second. Not with pedals that count turns and a speed that is told one or two seconds late (72 and 118 of 4,000 rides for 63 and 77), nor with a speed that
+    stands still as he goes off; and not where a speed is told four times a second, which taught nothing before.
   - **Not never worse.** An order that is smaller now leaves more for the next one, so single orders are larger: 182 above 85 W
     in 616,000 whole rides, for 677 that are smaller or gone. With pedals that count turns a light wheel is sometimes taken
     for a heavier one than before. The load comes later after a stop on light wheels, by up to 0.6 s on average of a cell.
@@ -979,6 +980,22 @@ Append here: date, author, decision, why.
     and light ones for so much heavier that the blows after short stops are 3 % more.
   - Tests: `gears/tests/flywheel/in_time/held.rs` rides the learning of before and that of now side by side, on a stage of the
     independent review; `flywheel.rs` has the sensors at moments and rates of their own.
+
+- 2026-12-29, engineering, simulated only, no trainer, **a short second look under the load rule is to come**: the conditions
+  of the independent review of the entry above.
+  - **How often a power meter tells it shows by itself.** One that is heard every 1.6 or 2 s missed a reading each time by the rule of 1.5 s for all, so it taught nearly nothing, and
+    light wheels had more large orders than before the change: above 85 W in 721 of 48,000 rides for 612. Now it is 571. A reading is missing when it is nearer to two of
+    the meter's own times than to one, never within 1.5 s; its own time is the fourth shortest of the last sixteen, and a
+    second until it has told four times. And what such a reading tells of is as long as that time. For a meter that tells once a second nothing changes, to the last figure.
+  - Weighed and not taken for it: the median, which half of the readings lost make wrong and not three quarters; the shortest time, which one early reading makes wrong; and to
+    ask nobody and take every gap up to 2.5 s for usual, which is what a lost reading looks like.
+  - **Left open, both cost time and are no blow** (issue 91): what was given in a gap can teach if a sensor is late, and 62 kg are taken for a lighter
+    wheel more often where a speed is told four times a second. The cure of the first is to begin a stretch two seconds later after a gap and to end it one sooner before one. It follows
+    from how late the sensors may be, and takes from light wheels: with one reading in ten lost 4 kg are known in 228 of 300 rides, for 256 without it and 247 before the entry above.
+    To leave out only the first of these seconds cures half of it and costs 11 of the 256. The second has no one cause: a meter that shows a tenth too little makes a wheel a
+    tenth lighter, and that is seen now; of several turns between two readings one is told; and pedals that tell the mean since a turn began say less of a rising power
+    than was given. To leave out a start in which the wheel gained speed before the told turn can have begun was tried as well: next to nothing changes on 62 kg (107
+    of 1,000 rides for 109 where it is most) and 4 kg are known in 286 of 300 for 300.
 
 - 2026-12-29, owner: the calendar's controls are not in the top bar but in a row of their own
   on top of the calendar.
