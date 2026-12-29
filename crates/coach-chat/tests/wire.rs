@@ -193,6 +193,7 @@ fn every_event_can_be_sent() {
             ChatEvent::Opened {
                 conversation: Some(conversation),
                 messages: vec![message.clone()],
+                answering: false,
             },
             ChatEvent::Message {
                 conversation,

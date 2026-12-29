@@ -221,9 +221,15 @@ async fn a_turn_is_told_and_kept() {
     let other = conversation(&bench.turn().await);
     assert_ne!(other, id);
     bench.chat.command(ChatCommand::Open { conversation: id });
-    let ChatEvent::Opened { messages, .. } = bench.next().await else {
+    let ChatEvent::Opened {
+        messages,
+        answering,
+        ..
+    } = bench.next().await
+    else {
         panic!("not opened")
     };
+    assert!(!answering);
     assert_eq!(messages.len(), 2);
     bench.send("And now?");
     bench.turn().await;
@@ -263,12 +269,23 @@ async fn one_turn_at_a_time_and_it_can_be_cancelled() {
         );
     let mut bench = Bench::new(backend).await;
     bench.send("one");
-    bench.turn().await;
+    let events_of_first = bench.turn().await;
     bench.send("two");
     bench.send("three");
     loop {
         if let ChatEvent::Failed(failure) = bench.next().await {
             assert_eq!(failure.kind, FailureKind::Busy);
+            break;
+        }
+    }
+    // Read again during the answer, the conversation says that one is being made.
+    let shown = conversation(&events_of_first);
+    bench.chat.command(ChatCommand::Open {
+        conversation: shown,
+    });
+    loop {
+        if let ChatEvent::Opened { answering, .. } = bench.next().await {
+            assert!(answering);
             break;
         }
     }
