@@ -248,7 +248,7 @@ fn a_start_teaches_what_a_light_wheel_weighs() {
 }
 
 /// One stop from three seconds before he goes on, five times a second, and what each order is made of:
-/// `WHEEL=4 LONG=8 GEAR=15 SLOPE=-4 SEED=52 cargo test -p coach-core --lib one_stop -- --ignored --nocapture`.
+/// `WHEEL=4 LONG=8 GEAR=15 SLOPE=-4 SEED=0 cargo test -p coach-core --lib one_stop -- --ignored --nocapture`.
 #[test]
 #[ignore = "one stop to look at, second by second"]
 fn one_stop_second_by_second() {
