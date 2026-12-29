@@ -15,8 +15,8 @@ use coach_app_core::coach::{
 use coach_app_core::open_page::OpenPage;
 use coach_app_core::wire::Span;
 use coach_chat::{
-    CallState, ChatCommand, ChatEvent, Failure, FailureKind, Quota, Remedy, Status, TurnOutcome,
-    Usage,
+    CallState, ChatCommand, ChatEvent, Failure, FailureKind, Quota, Remedy, Status, Suggestion,
+    TurnOutcome, Usage, Working,
 };
 use coach_core::model::{Id, Speaker};
 use serde::Serialize;
@@ -141,6 +141,13 @@ fn every_command_can_be_sent() {
                 }),
             },
             ChatCommand::Cancel,
+            ChatCommand::Looking {
+                at: Some(OpenPage {
+                    page: "ride".to_owned(),
+                    id: Some("01a29e96-9b40-7000-8000-ffffffffffff".to_owned()),
+                }),
+            },
+            ChatCommand::LookAgain { ride: id("ride") },
             ChatCommand::Delete {
                 conversation: id("conversation"),
             },
@@ -165,6 +172,7 @@ fn every_event_can_be_sent() {
         speaker: Speaker::Coach,
         text: "Yes: to Friday.".to_owned(),
         proposals: vec![id("proposal")],
+        looked_text: Some("Looked at your calendar and your rides".to_owned()),
         at_unix_ms: 1_798_000_000_000,
         said_text: "Wed 23 Dec, 04:26".to_owned(),
     };
@@ -192,12 +200,27 @@ fn every_event_can_be_sent() {
                 day_text: "Wed 23 Dec".to_owned(),
                 delete_confirm_text: "Delete this conversation?".to_owned(),
                 backend_session: None,
+                ride: Some(id("ride")),
             }]),
             ChatEvent::Opened {
                 conversation: Some(conversation),
                 messages: vec![message.clone()],
-                answering: false,
+                answering: true,
+                working: Some(Working {
+                    text: "Reading your calendar".to_owned(),
+                    waits: false,
+                }),
             },
+            ChatEvent::Working {
+                conversation,
+                working: Some(Working {
+                    text: "Waiting for your answer".to_owned(),
+                    waits: true,
+                }),
+            },
+            ChatEvent::Suggestions(vec![Suggestion {
+                text: "How was my week?".to_owned(),
+            }]),
             ChatEvent::Message {
                 conversation,
                 message,

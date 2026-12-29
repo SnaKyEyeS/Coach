@@ -144,6 +144,25 @@ async fn without_an_answer_in_time_it_stays_pending() {
     assert_eq!(day_of(&bench, &session).await, "2027-02-01");
 }
 
+/// The look at a ride has nobody to answer it: the call returns at once.
+#[tokio::test]
+async fn where_nobody_can_answer_a_proposal_does_not_wait() {
+    let bench = Bench::new().await;
+    let (session, date, _) = next_session(&bench).await;
+    let to = jiff::civil::Date::tomorrow(date.parse().unwrap()).unwrap();
+    bench.app.set_coach_unattended(true);
+    let before = bench.app.proposals().latest().pending.len();
+    let arguments = move_to(&session, &to.to_string());
+    let call = call(&bench.client, "propose", arguments);
+    let told = tokio::time::timeout(Duration::from_secs(10), call)
+        .await
+        .expect("it does not wait");
+    let told = format!("{told:?}");
+    assert!(told.contains("pending"), "{told}");
+    assert_eq!(bench.app.proposals().latest().pending.len(), before + 1);
+    assert_eq!(day_of(&bench, &session).await, date);
+}
+
 #[tokio::test]
 async fn one_that_a_newer_one_replaced_is_not_told_as_left_undecided() {
     let bench = Bench::new().await;

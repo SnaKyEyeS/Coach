@@ -110,6 +110,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("schema/0010_plans_in_weeks.sql"),
         step: Some(plans_in_weeks::run),
     },
+    Migration {
+        name: "what the coach looked at",
+        sql: include_str!("schema/0011_looks.sql"),
+        step: None,
+    },
 ];
 
 /// How many migrations the database has had.

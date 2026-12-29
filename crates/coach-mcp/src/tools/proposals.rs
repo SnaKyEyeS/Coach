@@ -141,10 +141,16 @@ impl Standing {
                     "" => String::new(),
                     answer => format!(": {answer}"),
                 };
+                let next = if card.answer.is_empty() {
+                    "Do not propose it again unasked."
+                } else {
+                    "If what he said asks for something else, propose that; do not propose \
+                     the same again unasked."
+                };
                 Self::new(
                     "declined",
                     format!("declined by the rider{comment}"),
-                    "The rider said no: nothing was changed. Do not propose it again unasked.",
+                    format!("The rider said no: nothing was changed. {next}"),
                 )
             }
             ProposalStatus::Expired => match &card.closed_because {
@@ -284,6 +290,10 @@ fn answer_wait(call: &Call) -> Duration {
 
 /// Waits until the rider has decided, the time is up or nobody waits any more.
 async fn decided(call: &Call, id: Id<Proposal>) -> Option<ProposalCard> {
+    // Nobody is looking: it stays where pending proposals are shown.
+    if call.app.coach_is_unattended() {
+        return None;
+    }
     let is_open = |state: &ProposalsState| {
         state
             .find(id)

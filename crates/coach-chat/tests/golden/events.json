@@ -25,6 +25,7 @@
         "delete_confirm_text": "Delete this conversation?",
         "group_text": "This week",
         "id": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+        "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3",
         "started_at_unix_ms": 1798000000000,
         "started_text": "Wed 23 Dec, 04:26",
         "started_unix_ms": 1798000000000,
@@ -46,6 +47,7 @@
       "message": {
         "at_unix_ms": 1798000000000,
         "id": "01a29eb2-1280-72cf-bb4d-ef80ec7ed39c",
+        "looked_text": "Looked at your calendar and your rides",
         "proposals": [
           "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
         ],
@@ -57,12 +59,13 @@
   },
   "opened": {
     "opened": {
-      "answering": false,
+      "answering": true,
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
       "messages": [
         {
           "at_unix_ms": 1798000000000,
           "id": "01a29eb2-1280-72cf-bb4d-ef80ec7ed39c",
+          "looked_text": "Looked at your calendar and your rides",
           "proposals": [
             "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
           ],
@@ -70,7 +73,11 @@
           "speaker": "coach",
           "text": "Yes: to Friday."
         }
-      ]
+      ],
+      "working": {
+        "text": "Reading your calendar",
+        "waits": false
+      }
     }
   },
   "preview": {
@@ -171,6 +178,13 @@
       }
     }
   },
+  "suggestions": {
+    "suggestions": [
+      {
+        "text": "How was my week?"
+      }
+    ]
+  },
   "text": {
     "text": {
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
@@ -240,6 +254,15 @@
           "used_share": 0.25,
           "window": "five_hour"
         }
+      }
+    }
+  },
+  "working": {
+    "working": {
+      "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",
+      "working": {
+        "text": "Waiting for your answer",
+        "waits": true
       }
     }
   }

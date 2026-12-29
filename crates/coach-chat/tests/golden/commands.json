@@ -8,6 +8,19 @@
     }
   },
   "list": "list",
+  "look_again": {
+    "look_again": {
+      "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
+  "looking": {
+    "looking": {
+      "at": {
+        "id": "01a29e96-9b40-7000-8000-ffffffffffff",
+        "page": "ride"
+      }
+    }
+  },
   "new": "new",
   "open": {
     "open": {

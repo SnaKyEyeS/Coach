@@ -184,6 +184,29 @@ pub fn tool_label(name: &str, state: ToolState) -> String {
     }
 }
 
+/// What the coach looked at when he called the tool of this name, to be said after his
+/// answer: "your calendar". None for a tool that changes something or only helps him to
+/// write.
+#[must_use]
+pub fn tool_seen(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "get_rider" => "your figures",
+        "get_calendar" => "your calendar",
+        "list_rides" => "your rides",
+        "get_ride" => "a ride",
+        "get_fitness" => "your fitness",
+        "get_power_curve" => "your best powers",
+        "list_plans" => "your plans",
+        "get_plan" => "a plan",
+        "list_workouts" => "the workouts",
+        "get_workout" => "a workout",
+        "list_proposals" => "the proposals",
+        "get_coach_log" => "the coaching log",
+        "get_live_ride" => "your ride",
+        _ => return None,
+    })
+}
+
 pub(crate) fn find(name: &str) -> Option<&'static Tool> {
     all().iter().find(|tool| tool.name == name)
 }

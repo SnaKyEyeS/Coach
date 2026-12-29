@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use super::{CourseInfo, Id, LINE, NOTE};
+use super::{Conversation, CourseInfo, Id, LINE, NOTE};
 use crate::metrics::ZONE_COUNT;
 use crate::problem::{Report, Validate};
 
@@ -196,6 +196,39 @@ pub struct Ride {
     /// What the rider added.
     #[serde(default)]
     pub annotations: RideAnnotations,
+    /// What the coach made of it by itself after it was saved; none if it was not asked to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<RideLook>,
+}
+
+/// The coach's look at a ride that he takes by himself once it is saved.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RideLook {
+    /// Where it stands.
+    pub state: LookState,
+    /// What he said of the ride, in one plain paragraph; empty until it is ready.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// When it came to this state.
+    pub at: Timestamp,
+    /// The conversation in which it was made, to ask on in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation: Option<Id<Conversation>>,
+}
+
+/// Where a [`RideLook`] stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LookState {
+    /// It is to be made, or is being made.
+    Pending,
+    /// It is made: see the text.
+    Ready,
+    /// It could not be made.
+    Failed,
+    /// The rider stopped it: it is not tried again by itself.
+    Stopped,
 }
 
 impl Ride {
@@ -222,5 +255,8 @@ impl Validate for Ride {
             report.within("work_kj", self.facts.work_kj, 0.0, 1e6);
         });
         report.field("annotations", |report| self.annotations.check(report));
+        if let Some(look) = &self.look {
+            report.field("look", |report| report.text("text", &look.text, NOTE));
+        }
     }
 }

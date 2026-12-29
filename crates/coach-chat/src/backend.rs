@@ -19,13 +19,39 @@ pub(crate) const EVENTS: usize = 256;
 pub struct Start {
     /// The backend's own name of an earlier conversation, to go on with it.
     pub session: Option<String>,
-    /// What the coach is told when it has no memory of the conversation: for a
-    /// new one, and if the earlier one cannot be taken up.
-    pub digest: String,
     /// The model the rider has chosen, by its short name.
     pub model: String,
     /// How much it is to think, in Claude Code's words.
     pub effort: String,
+}
+
+/// A message for the coach.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Said {
+    /// What it is told: the app's context, if there is some, and the rider's words.
+    pub text: String,
+    /// What it must also be told, ahead of that, if it turns out to have no memory of the
+    /// conversation: the account of the rider that `text` leaves out because it was told
+    /// before. None if `text` has it.
+    pub if_forgotten: Option<String>,
+}
+
+impl From<&str> for Said {
+    fn from(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            if_forgotten: None,
+        }
+    }
+}
+
+impl From<String> for Said {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            if_forgotten: None,
+        }
+    }
 }
 
 /// What a turn yields. The last event of every turn is [`Ended`](Self::Ended),
@@ -298,8 +324,13 @@ pub trait ChatBackend: Send + Sync {
     /// [`send`](Self::send).
     fn start(&mut self, start: Start);
 
-    /// Sends the rider's message.
-    fn send(&mut self, text: String) -> Turn;
+    /// Makes ready what [`start`](Self::start) was last given, so that the next answer
+    /// comes sooner. Nothing is said to the coach, and nothing of the rider's account is
+    /// used.
+    fn prepare(&mut self) {}
+
+    /// Sends a message.
+    fn send(&mut self, said: Said) -> Turn;
 
     /// Looks whether it can be talked to.
     fn status(&mut self) -> Pending<Status>;

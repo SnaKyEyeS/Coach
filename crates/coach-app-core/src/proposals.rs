@@ -96,7 +96,7 @@ pub struct ProposalCard {
     /// [`RiderState::power_zones`](crate::rider::RiderState::power_zones); empty if it changes
     /// none.
     pub power_zones_after: Vec<ZoneRange>,
-    /// What those are, which depends on what became of the proposal: "Zones if you apply".
+    /// What those are, which depends on what became of the proposal: "Zones if you apply it".
     /// None without any.
     pub power_zones_after_text: Option<String>,
     /// When it is no longer worth deciding on.
@@ -396,7 +396,7 @@ pub(crate) fn card(
         power_zones_after_text: (!power_zones_after.is_empty()).then(|| {
             let is_in_force = *status == ProposalStatus::Accepted && undone_at.is_none();
             match status {
-                ProposalStatus::Pending => "Zones if you apply",
+                ProposalStatus::Pending => "Zones if you apply it",
                 _ if is_in_force => "Zones with the new FTP",
                 _ => "Zones it would have given",
             }

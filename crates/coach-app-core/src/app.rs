@@ -16,13 +16,14 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::ops::Deref;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use coach_core::ftp_test::FtpProtocol;
 use coach_core::metrics::PowerZones;
 use coach_core::model::settings::FTP_TEST;
-use coach_core::model::{PlannedSession, Profile, Reversal};
+use coach_core::model::{Id, PlannedSession, Profile, Reversal, Ride};
 use coach_core::workout::Workout;
 use coach_devices::control::ControlSettings;
 use coach_devices::hub::{Debts, DeviceHub, HubOptions};
@@ -33,7 +34,7 @@ use coach_store::{Area, DataDir, Reader, SetAside, Store};
 use jiff::Zoned;
 use jiff::civil::Date;
 use tokio::runtime::{Handle, Runtime};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::spawn_blocking;
 
 use crate::bluetooth::Bluetooth;
@@ -179,6 +180,10 @@ pub(crate) struct Core {
     /// What the home page last said of the trainer.
     pub(crate) home_seen: Mutex<Option<home::TrainerSeen>>,
     pub(crate) sync: sync::Sync,
+    /// The last ride that was saved and is to be looked at by the coach.
+    pub(crate) saved: watch::Sender<Option<Id<Ride>>>,
+    /// Whether the coach works with nobody there to answer him.
+    pub(crate) unattended: AtomicBool,
     touched: Mutex<BTreeSet<Area>>,
     jobs: mpsc::UnboundedSender<Job>,
     handle: Handle,
@@ -561,6 +566,8 @@ impl App {
             tests: Mutex::default(),
             home_seen: Mutex::default(),
             sync: sync::Sync::default(),
+            saved: watch::Sender::new(None),
+            unattended: AtomicBool::new(false),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
             jobs,
             handle: Handle::current(),
