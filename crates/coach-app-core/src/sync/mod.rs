@@ -369,10 +369,7 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
     let mut is_compared = false;
     if mirrors && (is_due || has_changed || client.queue.has_waiting_sessions()?) {
         match differences::compare(core, client, first, last) {
-            Ok(found) => {
-                client.queue.send_calendar_but(first, last, &found)?;
-                is_compared = true;
-            }
+            Ok(()) => is_compared = true,
             Err(error) => {
                 core.sync.calendar_changed.store(true, Ordering::Relaxed);
                 if let NotCompared::Platform(error) = error {

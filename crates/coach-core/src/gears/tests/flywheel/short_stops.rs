@@ -3,8 +3,9 @@
 //!
 //! What is found here was there before the flywheel's weight was learned and is still: an order that is worked out in his
 //! first turns is made for the speed that the wheel has when it arrives. A wheel of 3 to 7 kg is twice as fast by the next
-//! order. Where it is known how light it is that is reckoned with, but **on a light wheel it is often not known**, though
-//! it was set off from a standstill and the speed is true: see `a_start_teaches_what_a_light_wheel_weighs`.
+//! order. Where it is known how light it is that is reckoned with. A start from a standstill shows it
+//! (`a_start_teaches_what_a_light_wheel_weighs`), if the trainer has told for a second that the wheel stands. It is **not
+//! known in a ride that begins as soon as it is opened**, and legs may do more than they have lately: what is left is of these.
 
 use super::easier::Chance;
 use super::stops::{Came, Known, Stop, ridden};
@@ -71,34 +72,34 @@ fn on_every_wheel<T: Send>(of: impl Fn(f64) -> T + Sync) -> Vec<T> {
 /// makes one smaller makes the table anew.
 const WORST: [[[f64; 9]; 3]; 7] = [
     [
-        [156.0, 83.0, 87.0, 94.0, 206.0, 194.0, 77.0, 67.0, 60.0],
+        [72.0, 80.0, 87.0, 94.0, 206.0, 194.0, 67.0, 67.0, 60.0],
         [69.0, 80.0, 61.0, 95.0, 61.0, 60.0, 59.0, 58.0, 58.0],
-        [87.0, 69.0, 76.0, 102.0, 60.0, 60.0, 58.0, 58.0, 58.0],
+        [70.0, 69.0, 76.0, 102.0, 60.0, 60.0, 58.0, 58.0, 58.0],
     ],
     [
-        [189.0, 123.0, 83.0, 92.0, 205.0, 114.0, 84.0, 72.0, 60.0],
+        [146.0, 88.0, 78.0, 92.0, 205.0, 114.0, 84.0, 72.0, 60.0],
         [66.0, 68.0, 63.0, 89.0, 60.0, 60.0, 60.0, 59.0, 57.0],
-        [76.0, 68.0, 78.0, 68.0, 70.0, 60.0, 60.0, 58.0, 57.0],
+        [67.0, 68.0, 78.0, 68.0, 70.0, 60.0, 60.0, 58.0, 57.0],
     ],
     [
-        [135.0, 75.0, 75.0, 75.0, 75.0, 75.0, 75.0, 60.0, 66.0],
+        [77.0, 67.0, 66.0, 64.0, 68.0, 65.0, 64.0, 60.0, 59.0],
         [61.0, 68.0, 74.0, 60.0, 70.0, 60.0, 60.0, 60.0, 59.0],
-        [135.0, 64.0, 63.0, 75.0, 60.0, 60.0, 60.0, 59.0, 60.0],
+        [74.0, 64.0, 63.0, 75.0, 60.0, 60.0, 60.0, 59.0, 60.0],
     ],
     [
-        [235.0, 74.0, 75.0, 75.0, 75.0, 75.0, 75.0, 63.0, 68.0],
+        [65.0, 63.0, 62.0, 66.0, 64.0, 62.0, 66.0, 60.0, 59.0],
         [60.0, 61.0, 64.0, 63.0, 60.0, 60.0, 63.0, 59.0, 59.0],
         [82.0, 60.0, 64.0, 62.0, 67.0, 60.0, 59.0, 59.0, 59.0],
     ],
     [
-        [360.0, 87.0, 86.0, 82.0, 82.0, 68.0, 82.0, 82.0, 133.0],
+        [63.0, 63.0, 63.0, 63.0, 64.0, 63.0, 63.0, 62.0, 56.0],
         [64.0, 62.0, 61.0, 62.0, 61.0, 62.0, 62.0, 61.0, 56.0],
-        [466.0, 63.0, 62.0, 61.0, 61.0, 61.0, 62.0, 56.0, 145.0],
+        [91.0, 63.0, 62.0, 61.0, 61.0, 61.0, 62.0, 56.0, 55.0],
     ],
     [
         [73.0, 67.0, 66.0, 70.0, 65.0, 65.0, 81.0, 73.0, 56.0],
         [63.0, 63.0, 63.0, 63.0, 62.0, 62.0, 63.0, 60.0, 56.0],
-        [203.0, 85.0, 71.0, 72.0, 66.0, 70.0, 63.0, 61.0, 156.0],
+        [63.0, 63.0, 63.0, 64.0, 64.0, 63.0, 63.0, 61.0, 56.0],
     ],
     [
         [81.0, 66.0, 69.0, 69.0, 71.0, 70.0, 66.0, 67.0, 63.0],
@@ -108,17 +109,18 @@ const WORST: [[[f64; 9]; 3]; 7] = [
 ];
 /// Seconds until nine tenths of the load are there, on average over all lengths, counted to 12 at most.
 const WHOLE: [[f64; 3]; 7] = [
-    [8.19, 8.91, 9.37],
-    [8.09, 8.71, 8.75],
-    [8.11, 8.59, 8.67],
-    [7.99, 8.34, 8.50],
-    [7.65, 8.12, 8.21],
-    [7.32, 7.53, 7.63],
+    [8.27, 8.91, 9.37],
+    [8.21, 8.71, 8.76],
+    [8.25, 8.59, 8.69],
+    [8.12, 8.34, 8.51],
+    [7.77, 8.12, 8.30],
+    [7.32, 7.53, 7.75],
     [6.80, 6.84, 6.90],
 ];
 
 /// **No stop of a second to a minute is worse than it was on 2026-12-29, and the load comes no later.** The second half
-/// is there because every cure of the first asks for less, and so costs time.
+/// is there because every cure of the first asks for less, and so costs time. (The table is of the learning by the readings'
+/// own times. That made 44 of its figures smaller and none larger, and the load came up to 0.14 s later on average.)
 #[test]
 fn no_short_stop_is_worse_and_no_load_comes_later() {
     let found = on_every_wheel(|flywheel| {
@@ -206,18 +208,10 @@ fn every_short_stop() {
 }
 
 /// He sets the wheel off from a standstill, which the trainer has told for three seconds, and its speed is true: no
-/// ride could show more plainly how light it is. After half a minute it is known.
-///
-/// It is not for a small chainring on the wheels up to 10 kg, nor for a usual one on those of 3 and 4, for two reasons
-/// that have nothing to do with the wheel:
-///
-/// - In his first turn the pedals say 0 W while the wheel is told to move, so what he gave counts from the next order on.
-///   A stretch may begin a second before that, and between two readings it is a second *and* the moment that an order
-///   comes after its readings: too much by that moment (`flywheel.rs`, `a_start_teaches_whenever_...`).
-/// - A told speed is held against the cadence of a second before. The wheel has run off and is slowing down, so with a
-///   small chainring, whose gear is not known yet, it seems slower than the legs that drive it and is refused.
+/// ride could show more plainly how light it is. After half a minute it is known, in every real gear. (Until what he gave
+/// counted with its own time, and a speed was held against the legs of its own moment, it was not with 34 teeth in front on 3
+/// to 10 kg, nor with 50 on 3 and 4.)
 #[test]
-#[ignore = "open (issues 89 and 91): with 34 teeth in front it is not known on 3 to 10 kg, and on 3 and 4 kg not with 50 either"]
 fn a_start_teaches_what_a_light_wheel_weighs() {
     let mut unknown = Vec::new();
     for flywheel in [3.0, 4.0, 5.0, 7.0, 10.0] {

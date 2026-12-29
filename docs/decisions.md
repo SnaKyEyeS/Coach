@@ -552,7 +552,7 @@ Append here: date, author, decision, why.
   - What is learned is a bound: a wheel that gained speed got its energy from the legs, so it
     weighs no more than that energy allows (`coach-core/src/flywheel.rs`). It needs the power and
     the told speed, and neither the brake nor the real gear. On simulated trainers of 5 to 20 kg
-    it is mostly there within five seconds of a brisk start, and on the lightest wheels often never, at 1.2 to 2.5 times the true weight; one of
+    it is mostly there within five seconds of a brisk start, and on the lightest wheels often never (until 29.12, see the entry on the times of the readings), at 1.2 to 2.5 times the true weight; one of
     50 kg or more is not told from 62.
   - Before that, and wherever it does not say that the wheel is lighter, the usual 62 kg stand and
     every order is the one of before. To begin with a light wheel instead was measured: no order
@@ -1050,6 +1050,81 @@ Append here: date, author, decision, why.
   - Devices has no "Esc ×" beside the names; all the pages under "Settings" have the same head.
   - A field's focus ring lies on its own edge, not around it, so a field that has the keyboard
     is as high as the button beside it.
+- 2026-12-29, the agent: what a comparison found is asked again before it counts.
+  A comparison reads both sides, waits for the platform, and only then notes what it found. An
+  answer of the rider's given in between was undone by that: a kept session was withdrawn and
+  called "in sync" until the next run sent it, and the answered difference was shown again, where
+  a second answer could withdraw what the first had noted or make a proposal. Now:
+  - One place, the queue's `still_asked`, says what of a difference is still to be asked, with
+    what is known of the session then.
+  - The comparison's end holds back only that, and the page is given only that, inside one write
+    of the store. An answer falls before that write, and is known to it, or after the page has
+    what the write found, and takes its difference off.
+  - An answer to a difference that is not open any more does nothing: the rider is told that it
+    is not there any more.
+  - With nothing said in between, what is sent is as before.
+  - A comparison that ends after mirroring was turned off leaves nothing on the page.
+  Found by reading and shown in tests; never seen with the real service, and not verified there.
+  Three older faults of the same family are open (issue 136): an answer names the session and not
+  what was shown of it; the comparison still forgets what is gone on both sides in a write of its
+  own; and a newer question can be taken off the page with the answered one.
+
+- 2026-12-29, engineering, simulated only, no trainer, **reviewed independently twice the same day (the next entry)**: **what a
+  ride teaches of the trainer's flywheel is reckoned by the times of the readings** (virtual gears; issues 89 and 91). It takes
+  the place of the cure that the entry of the same day on short stops left to the owner, which widened two tolerances: that one
+  was reviewed independently and dropped, for it worked only where an order comes within half a second of a reading, and took a
+  usual wheel for a lighter one three to five times as often with pedals that count whole turns.
+  - Every reading counts with the time at which it was heard. A gain of speed over one to eight seconds is held against the most
+    that he can have given in that very stretch, wherever the sensors are apart by up to two seconds. So nothing hangs on the
+    moment of the second at which the ride works its orders out, nor on how often a trainer tells its speed: one that does so
+    twice a second or more taught nothing at all before.
+  - A speed is held against the cadence of the moment that it is of, on both sides of it. What can never be true still
+    teaches nothing.
+  - What the meter cannot have told teaches nothing: a first turn of pedals that count whole ones until it has ended, a turn that
+    was never ended, a reading that is missing (but for what a late sensor lets in just beside the gap, which is open). When such a turn is told its energy is known, and a turn may have been
+    given up to twice as hard in a part of it as on average. That a meter counts turns it shows itself, by saying 0 W while the
+    wheel gains speed; nobody is asked.
+  - Above 85 W in 5,379 short stops of 907,200 for 7,110, and in none of the 2,268 cells more often; a usual wheel of 62 kg is told
+    the same in all of them, and is taken for a lighter one less often than before with nearly every kind of sensor that tells
+    once a second. Not with pedals that count turns and a speed that is told one or two seconds late (72 and 118 of 4,000 rides for 63 and 77), nor with a speed that
+    stands still as he goes off; and not where a speed is told four times a second, which taught nothing before.
+  - **Not never worse.** An order that is smaller now leaves more for the next one, so single orders are larger: 182 above 85 W
+    in 616,000 whole rides, for 677 that are smaller or gone. With pedals that count turns a light wheel is sometimes taken
+    for a heavier one than before. The load comes later after a stop on light wheels, by up to 0.6 s on average of a cell.
+    Figures in `load-safety.md`, "Open".
+  - Weighed and not taken: to pass over all rides with pedals that count turns once a turn is shorter than a second, for of
+    several turns between two readings only the last is told. That would be exact, and such pedals would teach next to nothing of
+    a light wheel (reasoned, not tried). To take all of a long turn's energy for given at one moment: a usual wheel is hardly ever taken for a lighter one then,
+    and light ones for so much heavier that the blows after short stops are 3 % more.
+  - Tests: `gears/tests/flywheel/in_time/held.rs` rides the learning of before and that of now side by side, on a stage of the
+    independent review; `flywheel.rs` has the sensors at moments and rates of their own.
+
+- 2026-12-29, engineering, **all of it simulated, no trainer, no pedals, no legs**: what two independent reviews of the entry above found, and what
+  was made of it. The first gave conditions, one of them in the program; the second looked at the cure and gave conditions for the documents alone. All are met.
+  - **What a rider of a light trainer gains** (3 to 20 kg): of the short stops that bring more than 85 W in one order a quarter to over a third are gone, and nearly
+    half where the trainer tells its speed several times a second. A start shows what the wheel weighs, whatever its moment and its gear. The largest single orders stay as they were.
+  - **What the price is.**
+    - The load comes later on a light trainer, by half a second at most on average and by several seconds in single stops.
+    - In single rides an order is larger than before: about one ride in 5,000, for five or more in which it is gone. With a power that is told every 1.6 or 2 s 5 of 48,000,
+      for 51 gone; the worst on 10 kg, 472 W for 427.
+    - A meter that tells less often while the rider turns than while he rests teaches less than before: above 85 W in 110 of 4,000 rides for 91. None is known. Open, issue 91.
+    - With every third reading of the power lost, always, it is 100 of 4,000 for 87.
+    - On a heavy trainer a power that is told seldom makes a usual wheel seem lighter in some rides (46 to 235 of 4,000; 350 to 1,514 before). Then the load comes later for that ride and
+      up to five more, by about half a second on average and 13 s at most. No order is above the one that there would be in the same state with nothing known.
+  - **How often a power meter tells it shows by itself.** One that is heard every 1.6 or 2 s missed a reading each time by the rule of 1.5 s for all, so it taught nearly nothing, and
+    light wheels had more large orders than before the change: above 85 W in 721 of 48,000 rides for 612. Now it is 571. A reading is missing when it is nearer to two of
+    the meter's own times than to one, never within 1.5 s; its own time is the fourth shortest of the last sixteen, and a
+    second until it has told four times. And what such a reading tells of is as long as that time. For a meter that tells once a second and loses nothing it changes no figure.
+  - Weighed and not taken for it: the median, which half of the readings lost make wrong and not three quarters; the shortest time, which one early reading makes wrong; and to
+    ask nobody and take every gap up to 2.5 s for usual, which is what a lost reading looks like. That it is the fourth of sixteen is a choice, and nothing hangs on it: the second look tried the third and the
+    fifth, and eight, twelve and twenty times, and the large orders stay within one in a hundred.
+  - **Left open, both cost time and are no blow** (issue 91): what was given in a gap can teach if a sensor is late, and 62 kg are taken for a lighter
+    wheel more often where a speed is told four times a second. The cure of the first is to begin a stretch two seconds later after a gap and to end it one sooner before one. It follows
+    from how late the sensors may be, and takes from light wheels: with one reading in ten lost 4 kg are known in 228 of 300 rides, for 256 without it and 247 before the entry above.
+    To leave out only the first of these seconds cures half of it and costs 11 of the 256. The second has no one cause: a meter that shows a tenth too little makes a wheel a
+    tenth lighter, and that is seen now; of several turns between two readings one is told; and pedals that tell the mean since a turn began say less of a rising power
+    than was given. To leave out a start in which the wheel gained speed before the told turn can have begun was tried as well: next to nothing changes on 62 kg (107
+    of 1,000 rides for 109 where it is most) and 4 kg are known in 286 of 300 for 300.
 - 2026-12-29, owner: the app uploads rides to Strava itself, when linked.
   - Upload only: nothing is read from Strava beyond what the sign-in and an upload answer.
   - To link, the rider types the two codes of a Strava API application and signs in once. No

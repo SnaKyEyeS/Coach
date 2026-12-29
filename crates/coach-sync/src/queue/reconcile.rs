@@ -17,6 +17,10 @@
 //!
 //! He settles it with [`SyncQueue::take_theirs`] or [`SyncQueue::keep_ours`].
 //!
+//! What a comparison found is as old as its reading of the two sides.
+//! [`SyncQueue::still_asked`] alone says what of it the rider is still to be asked: what
+//! is held back, what is shown to him and what an answer of his may act on go by it.
+//!
 //! Taken over are the day and the name, or the deletion. The text, in which the steps
 //! are, never is: it comes back in the platform's own way of writing and would lose what
 //! it cannot hold. A text that was changed there is therefore a difference for as long as
@@ -105,6 +109,20 @@ struct Known {
     ours: PlannedSession,
 }
 
+impl Known {
+    /// None if it is not known what is there of it, or what both sides had.
+    fn of(id: Id<PlannedSession>, state: SyncState, ours: PlannedSession) -> Option<Self> {
+        let agreed = state.content_hash.as_deref().and_then(Agreed::parse)?;
+        let remote_id = state.remote_id?;
+        Some(Self {
+            id,
+            remote_id,
+            agreed,
+            ours,
+        })
+    }
+}
+
 /// What is known there of a session that is not here any more.
 struct Orphan {
     id: Id<PlannedSession>,
@@ -115,6 +133,7 @@ impl SyncQueue {
     /// Compares the sessions still to do from one day to another with what the platform
     /// has, and notes what is to be sent: everything that is not among the differences,
     /// which are returned for the rider to settle.
+    /// See [`send_calendar_telling`](Self::send_calendar_telling).
     ///
     /// # Errors
     /// [`ReconcileError`].
@@ -124,9 +143,68 @@ impl SyncQueue {
         first: Date,
         last: Date,
     ) -> Result<Vec<Difference>, ReconcileError> {
-        let differences = self.compare(source, first, last)?;
-        self.send_calendar_but(first, last, &differences)?;
-        Ok(differences)
+        let found = self.compare(source, first, last)?;
+        let mut asked = Vec::new();
+        self.send_calendar_telling(first, last, &found, |still| asked = still)?;
+        Ok(asked)
+    }
+
+    /// What the rider is still to be asked of a difference that was found, with what is
+    /// known now: the difference as it is by now (changed here since, it is changed on
+    /// both sides), or none, if he has answered it or nothing is left of it. Theirs is
+    /// as it was when it was found.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn still_asked(
+        &self,
+        reader: &Reader<'_>,
+        found: &Difference,
+    ) -> Result<Option<Difference>, coach_store::Error> {
+        let id = found.session();
+        let state = reader.sync_state(self.key(), EntityLink::Session(id))?;
+        let Some(state) = state.map(|record| record.data) else {
+            return Ok(None);
+        };
+        let theirs = match found {
+            Difference::DeletedThere { .. } => None,
+            Difference::ChangedThere { theirs, .. }
+            | Difference::DeletedHere { theirs, .. }
+            | Difference::ChangedBoth { theirs, .. } => Some(theirs.clone()),
+        };
+        let Some(record) = reader.find(id)? else {
+            return Ok(theirs.and_then(|theirs| deleted_here(id, &state, theirs)));
+        };
+        if record.data.status != SessionStatus::Planned {
+            return Ok(None);
+        }
+        let known = Known::of(id, state, as_told(reader, record.data)?);
+        Ok(known.and_then(|known| difference(&known, theirs)))
+    }
+
+    /// Whether an answer to this difference still says something: it
+    /// [is still asked](Self::still_asked), and about the same: a session that has come
+    /// back, or one that is gone meanwhile, is another question.
+    ///
+    /// Once an answer has been sent, what both sides agree on is newer than the difference
+    /// it answered, which cannot be told from here: whoever keeps differences drops each
+    /// when it is answered.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn is_open(
+        &self,
+        reader: &Reader<'_>,
+        shown: &Difference,
+    ) -> Result<bool, coach_store::Error> {
+        let question = |difference: &Difference| {
+            (
+                matches!(difference, Difference::DeletedThere { .. }),
+                matches!(difference, Difference::DeletedHere { .. }),
+            )
+        };
+        let now = self.still_asked(reader, shown)?;
+        Ok(now.is_some_and(|now| question(&now) == question(shown)))
     }
 
     /// Compares the sessions still to do from one day to another with what the platform
@@ -169,16 +247,7 @@ impl SyncQueue {
                 (None, None) => None,
             };
             match remote.filter(|remote| remote.date >= first) {
-                Some(theirs) => {
-                    let is_changed_there = is_changed_there(&state.data, &theirs);
-                    if is_changed_there || is_refused(&state.data) {
-                        differences.push(Difference::DeletedHere {
-                            session: id,
-                            theirs,
-                            is_changed_there,
-                        });
-                    }
-                }
+                Some(theirs) => differences.extend(deleted_here(id, &state.data, theirs)),
                 None => self
                     .store
                     .write(|writer| writer.delete::<SyncState>(state.id))?,
@@ -199,16 +268,8 @@ impl SyncQueue {
             let Some(state) = state.map(|record| record.data) else {
                 continue;
             };
-            let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
-            if session.data.status == SessionStatus::Planned
-                && let (Some(remote_id), Some(agreed)) = (state.remote_id, agreed)
-            {
-                known.push(Known {
-                    id: session.id,
-                    remote_id,
-                    agreed,
-                    ours: session.data,
-                });
+            if session.data.status == SessionStatus::Planned {
+                known.extend(Known::of(session.id, state, session.data));
             }
         }
         Ok(known)
@@ -267,21 +328,29 @@ impl SyncQueue {
     /// was deleted here stays there, and is forgotten here. A text that was changed there
     /// stays a difference; if it is the only one, it is left there as it is.
     ///
+    /// False if it is not [open](Self::is_open) any more: then nothing is done.
+    ///
     /// # Errors
     /// [`coach_store::Error`].
-    pub fn take_theirs(&self, difference: &Difference) -> Result<(), coach_store::Error> {
-        self.store.write(|writer| match difference {
-            Difference::DeletedThere { session } => {
-                self.forget(writer, *session)?;
-                writer.delete(*session)
+    pub fn take_theirs(&self, difference: &Difference) -> Result<bool, coach_store::Error> {
+        self.store.write(|writer| {
+            if !self.is_open(writer, difference)? {
+                return Ok(false);
             }
-            Difference::DeletedHere { session, .. } => self.forget(writer, *session),
-            Difference::ChangedThere {
-                session, theirs, ..
+            match difference {
+                Difference::DeletedThere { session } => {
+                    self.forget(writer, *session)?;
+                    writer.delete(*session)?;
+                }
+                Difference::DeletedHere { session, .. } => self.forget(writer, *session)?,
+                Difference::ChangedThere {
+                    session, theirs, ..
+                }
+                | Difference::ChangedBoth {
+                    session, theirs, ..
+                } => self.adopt(writer, *session, theirs)?,
             }
-            | Difference::ChangedBoth {
-                session, theirs, ..
-            } => self.adopt(writer, *session, theirs),
+            Ok(true)
         })
     }
 
@@ -289,17 +358,23 @@ impl SyncQueue {
     /// deleted here. Only what the rider was told of is replaced: if theirs changes once
     /// more before ours arrives, that is another difference.
     ///
+    /// False if it is not [open](Self::is_open) any more: then nothing is done.
+    ///
     /// # Errors
     /// [`coach_store::Error`].
-    pub fn keep_ours(&self, difference: &Difference) -> Result<(), coach_store::Error> {
+    pub fn keep_ours(&self, difference: &Difference) -> Result<bool, coach_store::Error> {
         self.store.write(|writer| {
+            if !self.is_open(writer, difference)? {
+                return Ok(false);
+            }
             let link = EntityLink::Session(difference.session());
             let mut state = self.state(writer, link)?;
             match difference {
                 Difference::DeletedHere { theirs, .. } => {
                     state.remote_id = Some(theirs.id.clone());
                     state.content_hash = Some(Agreed::of_theirs(theirs).to_string());
-                    return enqueue(writer, state, SyncOperation::Remove);
+                    enqueue(writer, state, SyncOperation::Remove)?;
+                    return Ok(true);
                 }
                 Difference::DeletedThere { .. } => {
                     state.remote_id = None;
@@ -310,7 +385,8 @@ impl SyncQueue {
                     state.content_hash = Some(Agreed::of_theirs(theirs).to_string());
                 }
             }
-            enqueue(writer, state, SyncOperation::Push)
+            enqueue(writer, state, SyncOperation::Push)?;
+            Ok(true)
         })
     }
 
@@ -347,7 +423,7 @@ impl SyncQueue {
         }
     }
 
-    fn forget(
+    pub(super) fn forget(
         &self,
         writer: &mut Writer<'_>,
         session: Id<PlannedSession>,
@@ -414,6 +490,26 @@ fn is_changed_there(state: &SyncState, theirs: &RemoteSession) -> bool {
 /// Whether the platform did not do the last thing it was asked.
 fn is_refused(state: &SyncState) -> bool {
     state.pending.is_none() && state.last_error.is_some()
+}
+
+/// What the rider should settle about a session that is not here any more and still
+/// there: none if it can simply be deleted there, or is noted to be.
+fn deleted_here(
+    session: Id<PlannedSession>,
+    state: &SyncState,
+    theirs: RemoteSession,
+) -> Option<Difference> {
+    let is_leaving = state
+        .pending
+        .as_ref()
+        .is_some_and(|pending| pending.operation == SyncOperation::Remove);
+    let is_changed_there = is_changed_there(state, &theirs);
+    let is_asked = !is_leaving && (is_changed_there || is_refused(state));
+    is_asked.then_some(Difference::DeletedHere {
+        session,
+        theirs,
+        is_changed_there,
+    })
 }
 
 /// What the rider should settle about a session that is here.
