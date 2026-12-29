@@ -165,21 +165,24 @@ pub(crate) fn strava(
     is_never: bool,
 ) -> Option<ServiceRow> {
     let service = ServiceId::Strava;
+    let prepare = || Offer {
+        label: "Prepare…".to_owned(),
+        ..strava_post::prepare(id)
+    };
     if let Publication::Wanted(Transfer::Sent { .. }) = publication {
         let row = row(service, RowStatus::Good, "Sent");
-        return Some(row.linking("View on Strava", url));
+        // One that was marked by hand has no page; without a link it can be made ready
+        // again, as it could.
+        return Some(match url {
+            None if !is_linked => row.with(prepare()),
+            url => row.linking("View on Strava", url),
+        });
     }
     if !is_linked {
         if matches!(publication, Publication::NotAvailable(_)) {
             return (!is_never).then(|| row(service, RowStatus::None, "Recorded elsewhere"));
         }
-        return (!is_never).then(|| {
-            let prepare = Offer {
-                label: "Prepare…".to_owned(),
-                ..strava_post::prepare(id)
-            };
-            row(service, RowStatus::None, "Not linked").with(prepare)
-        });
+        return (!is_never).then(|| row(service, RowStatus::None, "Not linked").with(prepare()));
     }
     let not_sent = || {
         let row = row(service, RowStatus::None, "Not sent");

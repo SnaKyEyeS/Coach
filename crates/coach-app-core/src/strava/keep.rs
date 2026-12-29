@@ -97,11 +97,7 @@ impl Keeper {
     }
 
     /// Changes the link with this number; nothing if it is another by now.
-    pub(super) fn change(
-        &self,
-        generation: u64,
-        change: impl FnOnce(&mut Kept),
-    ) -> io::Result<()> {
+    pub(super) fn change(&self, generation: u64, change: impl FnOnce(&mut Kept)) -> io::Result<()> {
         let mut inner = lock(&self.inner);
         if inner.generation != generation {
             return Ok(());

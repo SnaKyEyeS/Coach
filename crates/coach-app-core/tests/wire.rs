@@ -10,6 +10,8 @@
 
 mod common;
 mod examples;
+#[path = "../../coach-sync/tests/strava_stand_in/mod.rs"]
+mod strava_stand_in;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -25,6 +27,7 @@ use coach_app_core::race_setup::{AttackChange, BotChange};
 use coach_app_core::review::Annotation;
 use coach_app_core::ride::{RideAction, RideStage, ShiftingWord};
 use coach_app_core::settings::Zoom;
+use coach_app_core::strava::LinkState;
 use coach_app_core::sync::{DifferenceAction, Secret};
 use coach_app_core::system::CoachConnection;
 use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
@@ -50,6 +53,53 @@ fn id<T>(name: &str) -> Id<T> {
 
 /// One of every command. The match below does not compile if one is missing there;
 /// the count does not add up if one is missing here.
+/// The link to Strava in the states the interface draws: waiting for the browser, linked,
+/// and no longer accepted.
+async fn link_states(
+    app: &coach_app_core::App,
+    ride: Id<Ride>,
+    stand: &strava_stand_in::Stand,
+    states: &mut BTreeMap<String, Value>,
+) {
+    // The stand-in answers in real time, which the simulated clock does not wait for.
+    let until = async |link: LinkState| {
+        for _ in 0..20_000 {
+            if app.strava().latest().link == link {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+            tokio::time::advance(Duration::from_millis(100)).await;
+        }
+        panic!("never: {link:?}");
+    };
+    let mut keep = |example: &str| {
+        let mut json = round_trip(&app.snapshot(Area::Strava));
+        let url = &mut json["state"]["strava"]["sign_in_url"];
+        if url.is_string() {
+            // A new port and state each time.
+            *url = "https://www.strava.com/oauth/authorize?client_id=41234".into();
+        }
+        states.insert(example.to_owned(), json);
+    };
+    let link = Command::LinkStrava {
+        client_id: strava_stand_in::CLIENT_ID.to_owned(),
+        client_secret: strava_stand_in::secret(),
+    };
+    app.dispatch(link).await.unwrap();
+    keep("strava, signing in");
+    let url = app.strava().latest().sign_in_url.clone().unwrap();
+    tokio::task::spawn_blocking(move || strava_stand_in::agree(&url))
+        .await
+        .unwrap();
+    until(LinkState::Linked).await;
+    keep("strava, linked");
+    stand.voids_all();
+    let send = Command::SendToStrava { ride_id: ride };
+    app.dispatch(send).await.unwrap();
+    until(LinkState::Refused).await;
+    keep("strava, refused");
+}
+
 #[expect(clippy::too_many_lines, reason = "one for each command")]
 fn commands() -> Vec<Command> {
     use Command as C;
@@ -119,6 +169,16 @@ fn commands() -> Vec<Command> {
         C::NotePublication {
             ride_id: id("ride"),
             is_published: true,
+        },
+        C::LinkStrava {
+            client_id: "41234".to_owned(),
+            client_secret: Secret::new("0000000000000000000000000000000000000000"),
+        },
+        C::SignInStrava,
+        C::CancelStravaSignIn,
+        C::UnlinkStrava,
+        C::SendToStrava {
+            ride_id: id("ride"),
         },
         C::FitFile { id: id("ride") },
         C::MakeFitFile { id: id("ride") },
@@ -958,6 +1018,8 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let sim = coach_devices::transport::sim::SimTransport::new(3);
     let mut options = common::options(&copy, &sim, common::clock(TODAY.tomorrow().unwrap()));
     options.worlds = Some(copy.path().join("worlds"));
+    let stand = strava_stand_in::Stand::new();
+    options.strava = stand.setup();
     let other = coach_app_core::App::attach(options).unwrap();
     let snapshot = other.snapshot(Area::Launch);
     let mut json = round_trip(&snapshot);
@@ -1045,6 +1107,9 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let mut ride = other.ride();
     ride.until(|stage| !stage.is_active()).await.unwrap();
     keep(Area::RideReview, "ride_review, after a race");
+    let race_ride = other.rides_between(TODAY, TODAY.tomorrow().unwrap()).await;
+    let race_ride = race_ride.unwrap().last().unwrap().id;
+    link_states(&other, race_ride, &stand, &mut states).await;
     other.close().await;
 
     let shown: BTreeSet<String> = states

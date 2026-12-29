@@ -50,8 +50,16 @@ pub enum SignInError {
     Platform(PlatformError),
 }
 
-/// The tokens, and whose account they are for, if that is told.
-pub type SignedIn = (Tokens, Option<String>);
+/// What a sign-in gave.
+#[derive(Debug)]
+pub struct SignedIn {
+    /// The tokens.
+    pub tokens: Tokens,
+    /// Whose account they are for, if that is told.
+    pub athlete_id: Option<String>,
+    /// What was allowed, as the redirect tells it.
+    pub scope: Option<String>,
+}
 
 /// A sign-in that is under way. Dropping it stops listening.
 pub struct SignIn {
@@ -232,7 +240,13 @@ impl SignIn {
         let code = value("code").ok_or(SignInError::Mismatch)?;
         // One that is called off while Strava answers still gives its tokens: the caller
         // knows that it has called, and whether another link would go with them.
-        exchange(&setup, &application, code).map_err(SignInError::Platform)
+        let (tokens, athlete_id) =
+            exchange(&setup, &application, code).map_err(SignInError::Platform)?;
+        Ok(SignedIn {
+            tokens,
+            athlete_id,
+            scope: value("scope").map(str::to_owned),
+        })
     }
 
     /// The values of the first answer.
@@ -268,7 +282,7 @@ fn exchange(
     setup: &Setup,
     application: &Application,
     code: &str,
-) -> Result<SignedIn, PlatformError> {
+) -> Result<(Tokens, Option<String>), PlatformError> {
     setup.servers.allowed()?;
     let http = Http::new(&setup.servers.token, String::new());
     let form = [

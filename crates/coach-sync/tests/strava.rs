@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use coach_sync::platform::{Audience, PlatformError, Pushed, RideUpload, SentRide, SyncTarget as _};
+use coach_sync::platform::{
+    Audience, PlatformError, Pushed, RideUpload, SentRide, SyncTarget as _,
+};
 use coach_sync::secret::Secret;
 use coach_sync::strava::sign_in::{SignIn, SignInError};
 use coach_sync::strava::{
@@ -62,7 +64,7 @@ fn sign_in(stand: &Stand) -> Tokens {
     let sign_in = SignIn::begin(stand.setup(), application()).unwrap();
     let url = sign_in.url().to_owned();
     let browser = std::thread::spawn(move || agree(&url));
-    let (tokens, _) = sign_in.finish(&AtomicBool::new(false)).unwrap();
+    let tokens = sign_in.finish(&AtomicBool::new(false)).unwrap().tokens;
     browser.join().unwrap();
     tokens
 }
@@ -129,7 +131,7 @@ fn a_ride_is_uploaded_and_asked_about_until_it_is_there() {
     let upload = underway(linked.strava.push_ride(&ride("ride-1")).unwrap());
     let started = Instant::now();
     let sent = arrived(linked.strava.ride_underway(&upload).unwrap());
-    assert_eq!(sent.id.as_deref(), Some("7001"));
+    assert_eq!(sent.id.as_deref(), Some("990000007001"));
     assert!(!sent.was_known);
     // Two answers "being processed", and the third; never two questions without a wait.
     assert_eq!(linked.stand.asked("GET /api/v3/uploads/").len(), 3);
@@ -151,8 +153,8 @@ fn a_ride_is_uploaded_and_asked_about_until_it_is_there() {
     assert!(post.text().contains("filename=\"ride-1.fit\""));
     assert!(post.text().contains("not really a FIT file"));
     assert_eq!(
-        activity_page("7001").as_deref(),
-        Some("https://www.strava.com/activities/7001")
+        activity_page("990000007001").as_deref(),
+        Some("https://www.strava.com/activities/990000007001")
     );
     assert_eq!(activity_page("../x"), None);
 }
@@ -173,7 +175,10 @@ fn who_sees_it_and_the_sport_are_said_only_when_there_is_something_to_say() {
         underway(linked.strava.push_ride(&ride).unwrap());
         let post = linked.stand.asked("POST /api/v3/uploads").pop().unwrap();
         assert_eq!(post.field("visibility").as_deref(), Some(word));
-        assert_eq!((post.field("sport_type"), post.field("description")), (None, None));
+        assert_eq!(
+            (post.field("sport_type"), post.field("description")),
+            (None, None)
+        );
     }
 }
 
@@ -182,8 +187,14 @@ fn one_that_takes_long_is_left_for_later_and_not_sent_again() {
     let linked = linked();
     linked.stand.slow(9);
     let upload = underway(linked.strava.push_ride(&ride("ride-1")).unwrap());
-    assert_eq!(underway(linked.strava.ride_underway(&upload).unwrap()), upload);
-    assert_eq!(underway(linked.strava.ride_underway(&upload).unwrap()), upload);
+    assert_eq!(
+        underway(linked.strava.ride_underway(&upload).unwrap()),
+        upload
+    );
+    assert_eq!(
+        underway(linked.strava.ride_underway(&upload).unwrap()),
+        upload
+    );
     arrived(linked.strava.ride_underway(&upload).unwrap());
     assert_eq!(linked.stand.asked("POST /api/v3/uploads").len(), 1);
 }
@@ -197,15 +208,23 @@ fn a_file_that_strava_has_counts_as_sent() {
     // Told when it is asked about.
     let again = underway(linked.strava.push_ride(&ride("ride-1")).unwrap());
     let sent = arrived(linked.strava.ride_underway(&again).unwrap());
-    assert_eq!((sent.id.as_deref(), sent.was_known), (Some("7001"), true));
+    assert_eq!(
+        (sent.id.as_deref(), sent.was_known),
+        (Some("990000007001"), true)
+    );
     assert_eq!(linked.stand.activities(), 1);
     // Told at once, with a link to the activity, or without naming one.
     for (error, id) in [
-        ("ride-1.fit duplicate of <a href='/activities/55'>Ride</a>", Some("55")),
+        (
+            "ride-1.fit duplicate of <a href='/activities/55'>Ride</a>",
+            Some("55"),
+        ),
         ("ride-1.fit duplicate of another", None),
     ] {
         let body = serde_json::json!({"id": 9, "error": error}).to_string();
-        linked.stand.force("POST /api/v3/uploads", answer(400, &body));
+        linked
+            .stand
+            .force("POST /api/v3/uploads", answer(400, &body));
         let sent = arrived(linked.strava.push_ride(&ride("ride-1")).unwrap());
         assert_eq!((sent.id.as_deref(), sent.was_known), (id, true));
     }
@@ -222,7 +241,9 @@ fn a_file_that_is_not_taken_says_why() {
         Err(PlatformError::Refused("The file is empty".to_owned()))
     );
     let body = r#"{"message":"Bad Request","errors":[]}"#;
-    linked.stand.force("POST /api/v3/uploads", answer(400, body));
+    linked
+        .stand
+        .force("POST /api/v3/uploads", answer(400, body));
     assert_eq!(
         linked.strava.push_ride(&ride("ride-2")),
         Err(PlatformError::Refused("Bad Request".to_owned()))
@@ -262,7 +283,10 @@ fn a_refresh_token_that_stays_is_kept_all_the_same() {
         underway(linked.strava.push_ride(&ride(external_id)).unwrap());
     }
     let kept = linked.keeper.kept.lock().unwrap().clone();
-    assert!(kept.iter().all(|t| t.refresh.reveal() == format!("{REFRESH}1")));
+    assert!(
+        kept.iter()
+            .all(|t| t.refresh.reveal() == format!("{REFRESH}1"))
+    );
 }
 
 #[test]
@@ -351,7 +375,11 @@ fn too_many_requests_wait_for_the_window_and_ask_nothing_before() {
                 retry_after: Some(Duration::from_secs(seconds.unsigned_abs())),
             })
         };
-        assert_eq!(linked.strava.push_ride(&ride("ride-1")), limited(wait), "{headers}");
+        assert_eq!(
+            linked.strava.push_ride(&ride("ride-1")),
+            limited(wait),
+            "{headers}"
+        );
         linked.now.store(NOW + wait - 1, Ordering::Relaxed);
         assert_eq!(linked.strava.push_ride(&ride("ride-1")), limited(1));
         assert_eq!(linked.stand.asked("POST /api/v3/uploads").len(), 1);
@@ -363,7 +391,9 @@ fn too_many_requests_wait_for_the_window_and_ask_nothing_before() {
 #[test]
 fn faults_and_silence_are_told_apart() {
     let linked = linked();
-    linked.stand.force("POST /api/v3/uploads", answer(503, "{}"));
+    linked
+        .stand
+        .force("POST /api/v3/uploads", answer(503, "{}"));
     assert_eq!(
         linked.strava.push_ride(&ride("ride-1")),
         Err(PlatformError::ServerFault(503))
@@ -373,7 +403,9 @@ fn faults_and_silence_are_told_apart() {
         linked.strava.push_ride(&ride("ride-1")),
         Err(PlatformError::NoAnswer(_))
     ));
-    linked.stand.force("POST /api/v3/uploads", answer(201, "<html>"));
+    linked
+        .stand
+        .force("POST /api/v3/uploads", answer(201, "<html>"));
     assert!(matches!(
         linked.strava.push_ride(&ride("ride-1")),
         Err(PlatformError::NotUnderstood(_))
@@ -442,7 +474,9 @@ fn nothing_goes_anywhere_but_to_this_computer() {
         expires_at: 0,
         refresh: Secret::new("r"),
     };
-    let refused = Err::<(), _>(PlatformError::Offline("tests do not reach Strava".to_owned()));
+    let refused = Err::<(), _>(PlatformError::Offline(
+        "tests do not reach Strava".to_owned(),
+    ));
     let strava = client(Setup::default(), tokens.clone(), &keeper, &now);
     assert_eq!(strava.push_ride(&ride("ride-1")).map(drop), refused);
     assert_eq!(strava.ride_underway("1").map(drop), {
@@ -470,7 +504,11 @@ fn nothing_goes_anywhere_but_to_this_computer() {
 fn redirect_of(url: &str, further: &str) -> String {
     let query = url.split_once('?').unwrap().1;
     let value = |name| strava_stand_in::value_of(query, name).unwrap();
-    format!("{}?state={}{further}", value("redirect_uri"), value("state"))
+    format!(
+        "{}?state={}{further}",
+        value("redirect_uri"),
+        value("state")
+    )
 }
 
 fn finish_with(stand: &Stand, further: &'static str) -> Result<(), SignInError> {
@@ -495,8 +533,10 @@ fn a_sign_in_asks_for_uploading_and_exchanges_the_code() {
         let url = url.clone();
         move || agree(&url)
     });
-    let (tokens, athlete) = sign_in.finish(&AtomicBool::new(false)).unwrap();
-    assert_eq!(athlete.as_deref(), Some("900"));
+    let signed_in = sign_in.finish(&AtomicBool::new(false)).unwrap();
+    let tokens = signed_in.tokens;
+    assert_eq!(signed_in.athlete_id.as_deref(), Some("900"));
+    assert_eq!(signed_in.scope.as_deref(), Some("read,activity:write"));
     assert_eq!(tokens.access.reveal(), format!("{ACCESS}1"));
     let (status, page) = browser.join().unwrap();
     assert_eq!(status, 200);
@@ -517,10 +557,27 @@ fn what_is_not_the_answer_changes_nothing_and_both_addresses_of_localhost_listen
     let stand = Stand::new();
     let sign_in = SignIn::begin(stand.setup(), application()).unwrap();
     let back = redirect_of(sign_in.url(), &format!("&code={CODE}"));
-    let port = back.split(':').nth(2).unwrap().split('/').next().unwrap().to_owned();
+    let port = back
+        .split(':')
+        .nth(2)
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap()
+        .to_owned();
     let browser = std::thread::spawn(move || {
-        for path in ["/", "/favicon.ico", "/strava", "/strava?x=1", "/other?code=1"] {
-            assert_eq!(browse(&format!("http://127.0.0.1:{port}{path}")).0, 404, "{path}");
+        for path in [
+            "/",
+            "/favicon.ico",
+            "/strava",
+            "/strava?x=1",
+            "/other?code=1",
+        ] {
+            assert_eq!(
+                browse(&format!("http://127.0.0.1:{port}{path}")).0,
+                404,
+                "{path}"
+            );
         }
         // A connection that says nothing holds nothing up.
         let silent = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
@@ -551,7 +608,10 @@ fn what_stands_in_the_way_of_a_sign_in_is_told() {
         finish_with(&stand, "&code=PLANTEDcode&scope=read"),
         Err(SignInError::ScopeMissing)
     );
-    for wrong in ["http://x/strava?code=PLANTEDcode", "?state=other&code=PLANTEDcode"] {
+    for wrong in [
+        "http://x/strava?code=PLANTEDcode",
+        "?state=other&code=PLANTEDcode",
+    ] {
         let sign_in = SignIn::begin(stand.setup(), application()).unwrap();
         let back = redirect_of(sign_in.url(), "");
         let to = back.split('?').next().unwrap();
@@ -596,10 +656,27 @@ fn a_sign_in_can_be_called_off_and_ends_by_itself() {
 
 #[test]
 fn codes_that_cannot_be_codes_are_refused_without_being_repeated() {
-    for (id, code) in [("x", "abc"), ("", "abc"), ("1", ""), ("1", "a b"), ("1", "é")] {
+    for (id, code) in [
+        ("x", "abc"),
+        ("", "abc"),
+        ("1", ""),
+        ("1", "a b"),
+        ("1", "é"),
+    ] {
         let error = Application::new(id, &Secret::new(code)).unwrap_err();
-        assert!(code.is_empty() || !error.to_string().contains(code), "{error}");
+        assert!(
+            code.is_empty() || !error.to_string().contains(code),
+            "{error}"
+        );
     }
+    let empty = |id, code| {
+        Application::new(id, &Secret::new(code))
+            .unwrap_err()
+            .to_string()
+    };
+    assert_eq!(empty(" ", "abc"), "Type the Client ID.");
+    assert_eq!(empty("1", "  "), "Type the Client Secret.");
+    assert_eq!(empty("", ""), "Type the Client ID.");
     let spaced = Application::new(" 12 ", &Secret::new(" abc ")).unwrap();
     assert_eq!(spaced.client_id(), "12");
     assert_eq!(spaced.client_secret().reveal(), "abc");

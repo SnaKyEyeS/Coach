@@ -13078,8 +13078,8 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
-            "id": "01a29e96-9b40-7000-8000-000000000009",
+            "group_text": "Ronde van Vlaanderen 160 km",
+            "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
               {
@@ -13088,7 +13088,7 @@
                 "command": {
                   "choose": {
                     "ride": {
-                      "workout": "01a29e96-9b40-7000-8000-000000000009"
+                      "workout": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
                     }
                   }
                 },
@@ -13104,7 +13104,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "edit": "01a29e96-9b40-7000-8000-000000000009"
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
                     }
                   }
                 },
@@ -13120,7 +13120,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "duplicate": "01a29e96-9b40-7000-8000-000000000009"
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
                     }
                   }
                 },
@@ -13132,8 +13132,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -13251,7 +13251,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance"
             ]
@@ -13260,7 +13260,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -13314,8 +13314,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -13433,7 +13433,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance",
               "tempo"
@@ -13443,7 +13443,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -13497,8 +13497,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -13616,7 +13616,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "sweet spot"
             ]
@@ -13696,8 +13696,8 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
-            "id": "01a29e96-9b40-7000-8000-000000000009",
+            "group_text": "Ronde van Vlaanderen 160 km",
+            "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
               {
@@ -13706,7 +13706,7 @@
                 "command": {
                   "choose": {
                     "ride": {
-                      "workout": "01a29e96-9b40-7000-8000-000000000009"
+                      "workout": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
                     }
                   }
                 },
@@ -13722,7 +13722,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "edit": "01a29e96-9b40-7000-8000-000000000009"
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
                     }
                   }
                 },
@@ -13738,7 +13738,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "duplicate": "01a29e96-9b40-7000-8000-000000000009"
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
                     }
                   }
                 },
@@ -13750,8 +13750,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -13869,7 +13869,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance"
             ]
@@ -13878,7 +13878,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -13932,8 +13932,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -14051,7 +14051,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance",
               "tempo"
@@ -14061,7 +14061,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -14115,8 +14115,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -14234,7 +14234,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "sweet spot"
             ]
@@ -14325,8 +14325,8 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
-            "id": "01a29e96-9b40-7000-8000-000000000009",
+            "group_text": "Ronde van Vlaanderen 160 km",
+            "id": "01a29e96-9b40-74ce-8f75-b9b078406ca6",
             "name": "Endurance",
             "offers": [
               {
@@ -14335,7 +14335,7 @@
                 "command": {
                   "choose": {
                     "ride": {
-                      "workout": "01a29e96-9b40-7000-8000-000000000009"
+                      "workout": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
                     }
                   }
                 },
@@ -14351,7 +14351,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "edit": "01a29e96-9b40-7000-8000-000000000009"
+                      "edit": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
                     }
                   }
                 },
@@ -14367,7 +14367,7 @@
                 "command": {
                   "open_workout_editor": {
                     "of": {
-                      "duplicate": "01a29e96-9b40-7000-8000-000000000009"
+                      "duplicate": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
                     }
                   }
                 },
@@ -14379,8 +14379,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -14498,7 +14498,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance"
             ]
@@ -14507,7 +14507,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b13f90ee02",
             "name": "Endurance with tempo",
             "offers": [
@@ -14561,8 +14561,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -14680,7 +14680,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance",
               "tempo"
@@ -14690,7 +14690,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -14744,8 +14744,8 @@
               }
             ],
             "plan": {
-              "id": "01a29e96-9b40-7000-8000-000000000008",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "id": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -14863,7 +14863,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "sweet spot"
             ]
@@ -23684,6 +23684,15 @@
           ],
           "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
           "is_imported": false,
+          "local_row": {
+            "link_text": null,
+            "link_url": null,
+            "name": "Local",
+            "offer": null,
+            "service": "local",
+            "state_text": "Saved",
+            "status": "good"
+          },
           "note_offer": {
             "about_text": null,
             "action": "write_note",
@@ -23826,10 +23835,11 @@
           },
           "publication_state": "open",
           "publication_text": "Not published to Strava",
+          "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957705000,
+          "saved_at_unix_ms": 1797957710000,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957705000,
+          "saved_unix_ms": 1797957710000,
           "series": {
             "altitude_m": [
               25.0,
@@ -23866,6 +23876,39 @@
             ],
             "time_legend_text": "0:00 – 11:40"
           },
+          "services": [
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "intervals.icu",
+              "offer": null,
+              "service": "intervals_icu",
+              "state_text": "Not connected",
+              "status": "none"
+            },
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "Strava",
+              "offer": {
+                "about_text": "Makes the file and text. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare…",
+                "refused_text": null
+              },
+              "service": "strava",
+              "state_text": "Not linked",
+              "status": "none"
+            }
+          ],
           "started_at": "2026-12-22T17:30:01.25",
           "test": null,
           "test_stretch": null,
@@ -24166,6 +24209,15 @@
           ],
           "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
           "is_imported": false,
+          "local_row": {
+            "link_text": null,
+            "link_url": null,
+            "name": "Local",
+            "offer": null,
+            "service": "local",
+            "state_text": "Saved",
+            "status": "good"
+          },
           "note_offer": {
             "about_text": null,
             "action": "write_note",
@@ -24275,6 +24327,7 @@
           "publication_question": null,
           "publication_state": "open",
           "publication_text": "Not published to Strava",
+          "publication_url": null,
           "race": null,
           "saved_at_unix_ms": 1797957000000,
           "saved_text": "Saved on this computer · 17:30",
@@ -24315,6 +24368,39 @@
             ],
             "time_legend_text": "0:00 – 50:00"
           },
+          "services": [
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "intervals.icu",
+              "offer": null,
+              "service": "intervals_icu",
+              "state_text": "Not connected",
+              "status": "none"
+            },
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "Strava",
+              "offer": {
+                "about_text": "Makes the file and text. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare…",
+                "refused_text": null
+              },
+              "service": "strava",
+              "state_text": "Not linked",
+              "status": "none"
+            }
+          ],
           "started_at": "2026-12-08T17:30:00",
           "test": null,
           "test_stretch": null,
@@ -24570,6 +24656,15 @@
           ],
           "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
           "is_imported": false,
+          "local_row": {
+            "link_text": null,
+            "link_url": null,
+            "name": "Local",
+            "offer": null,
+            "service": "local",
+            "state_text": "Saved",
+            "status": "good"
+          },
           "note_offer": {
             "about_text": null,
             "action": "write_note",
@@ -24685,10 +24780,11 @@
           "publication_question": null,
           "publication_state": "open",
           "publication_text": "Not published to Strava",
+          "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957705000,
+          "saved_at_unix_ms": 1797957710000,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957705000,
+          "saved_unix_ms": 1797957710000,
           "series": {
             "altitude_m": [
               25.0,
@@ -24725,6 +24821,53 @@
             ],
             "time_legend_text": "0:00 – 11:40"
           },
+          "services": [
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "intervals.icu",
+              "offer": {
+                "about_text": null,
+                "action": "upload",
+                "command": {
+                  "answer_upload": {
+                    "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
+                    "send": true
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Send",
+                "refused_text": null
+              },
+              "service": "intervals_icu",
+              "state_text": "Not sent",
+              "status": "none"
+            },
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "Strava",
+              "offer": {
+                "about_text": "Makes the file and text. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare…",
+                "refused_text": null
+              },
+              "service": "strava",
+              "state_text": "Not linked",
+              "status": "none"
+            }
+          ],
           "started_at": "2026-12-22T17:30:01.25",
           "test": null,
           "test_stretch": null,
@@ -25031,6 +25174,15 @@
           ],
           "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
           "is_imported": false,
+          "local_row": {
+            "link_text": null,
+            "link_url": null,
+            "name": "Local",
+            "offer": null,
+            "service": "local",
+            "state_text": "Saved",
+            "status": "good"
+          },
           "note_offer": {
             "about_text": null,
             "action": "write_note",
@@ -25140,6 +25292,7 @@
           "publication_question": null,
           "publication_state": "open",
           "publication_text": "Not published to Strava",
+          "publication_url": null,
           "race": null,
           "saved_at_unix_ms": 1797957000000,
           "saved_text": "Saved on this computer · 17:30",
@@ -25180,6 +25333,39 @@
             ],
             "time_legend_text": "0:00 – 50:00"
           },
+          "services": [
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "intervals.icu",
+              "offer": null,
+              "service": "intervals_icu",
+              "state_text": "Not connected",
+              "status": "none"
+            },
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "Strava",
+              "offer": {
+                "about_text": "Makes the file and text. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare…",
+                "refused_text": null
+              },
+              "service": "strava",
+              "state_text": "Not linked",
+              "status": "none"
+            }
+          ],
           "started_at": "2026-12-08T17:30:00",
           "test": null,
           "test_stretch": null,
@@ -25681,6 +25867,15 @@
           ],
           "id": "01a29e96-9b40-7000-8000-000000000002",
           "is_imported": false,
+          "local_row": {
+            "link_text": null,
+            "link_url": null,
+            "name": "Local",
+            "offer": null,
+            "service": "local",
+            "state_text": "Saved",
+            "status": "good"
+          },
           "note_offer": {
             "about_text": null,
             "action": "write_note",
@@ -25802,6 +25997,7 @@
           },
           "publication_state": "open",
           "publication_text": "Not published to Strava",
+          "publication_url": null,
           "race": {
             "about_text": "Race, not finished",
             "is_finished": false,
@@ -25906,9 +26102,9 @@
             "rank_text": "3rd",
             "setup_text": "11 riders at 90 to 105 % of your FTP · 5.0 km · 250 m neutral before it"
           },
-          "saved_at_unix_ms": 1798043551960,
+          "saved_at_unix_ms": 1798043553000,
           "saved_text": "Saved on this computer · 17:32",
-          "saved_unix_ms": 1798043551960,
+          "saved_unix_ms": 1798043553000,
           "series": {
             "altitude_m": [
               null,
@@ -25945,6 +26141,39 @@
             ],
             "time_legend_text": "0:00 – 2:30"
           },
+          "services": [
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "intervals.icu",
+              "offer": null,
+              "service": "intervals_icu",
+              "state_text": "Sending…",
+              "status": "working"
+            },
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "Strava",
+              "offer": {
+                "about_text": "Makes the file and text. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a29e96-9b40-7000-8000-000000000002"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare…",
+                "refused_text": null
+              },
+              "service": "strava",
+              "state_text": "Not linked",
+              "status": "none"
+            }
+          ],
           "started_at": "2026-12-23T17:30:01.04",
           "test": null,
           "test_stretch": null,
@@ -25955,7 +26184,7 @@
             "waiting": {
               "next_attempt_unix_ms": null,
               "problem": null,
-              "since_unix_ms": 1798043551960
+              "since_unix_ms": 1798043553000
             }
           },
           "upload_page": null,
@@ -25986,27 +26215,27 @@
               "has_height": true,
               "is_free": false,
               "left": 0.0,
-              "left_height": 0.46380952,
+              "left_height": 0.46333334,
               "right": 0.57142854,
-              "right_height": 0.46380952,
+              "right_height": 0.46333334,
               "zone": 1
             },
             {
               "has_height": true,
               "is_free": false,
               "left": 0.57142854,
-              "left_height": 0.5157143,
+              "left_height": 0.5152381,
               "right": 0.68571424,
-              "right_height": 0.5157143,
+              "right_height": 0.5152381,
               "zone": 1
             },
             {
               "has_height": true,
               "is_free": false,
               "left": 0.68571424,
-              "left_height": 0.5790476,
+              "left_height": 0.57857144,
               "right": 0.8,
-              "right_height": 0.5790476,
+              "right_height": 0.57857144,
               "zone": 2
             }
           ],
@@ -26101,7 +26330,7 @@
               ]
             }
           ],
-          "ended_at": "2026-12-22T17:50:41.25",
+          "ended_at": "2026-12-22T17:50:46.25",
           "facts_text": "Tue 22 Dec 2026, 17:41 to 17:50 · indoor",
           "feel_offers": [
             {
@@ -26168,7 +26397,7 @@
               "key": "distance",
               "name": "Distance",
               "text": "3.8 km",
-              "value": 3832.9822739454685
+              "value": 3831.435238263397
             },
             {
               "key": "ascent",
@@ -26179,12 +26408,12 @@
           ],
           "figures": {
             "ascent_m": 3.197442310920451e-14,
-            "average_heart_rate": 116.40190476190476,
-            "average_power_w": 108.35809523809523,
+            "average_heart_rate": 116.4095238095238,
+            "average_power_w": 108.31428571428572,
             "best_20_minutes_w": null,
-            "best_minute_w": 142.65,
-            "cadence_rpm": 87.99783053343323,
-            "distance_m": 3832.9822739454685,
+            "best_minute_w": 142.85,
+            "cadence_rpm": 87.99770999776906,
+            "distance_m": 3831.435238263397,
             "duration": {
               "s": 525.0,
               "text": "8:45"
@@ -26194,33 +26423,33 @@
               "text": "8:55"
             },
             "ftp_w": 210,
-            "intensity": 0.5354780242315001,
+            "intensity": 0.5355538772622647,
             "intensity_text": "54 % of FTP",
-            "load": 4.181577085508537,
+            "load": 4.182761850321905,
             "max_heart_rate": 127.0,
             "max_power_w": 151.0,
             "no_ftp_text": null,
-            "normalized_power_w": 112.45038508861502,
+            "normalized_power_w": 112.46631422507558,
             "on_target": null,
-            "speed_kmh": 26.283307021340356,
-            "temperature_c": 21.50144766671317,
-            "work_kj": 56.888
+            "speed_kmh": 26.272698776663294,
+            "temperature_c": 21.501257186163038,
+            "work_kj": 56.865
           },
           "fit_file": "made",
           "heart_rate_zones": [
             {
-              "share": 0.60380954,
+              "share": 0.60761905,
               "time": {
-                "s": 317.0,
-                "text": "5:17"
+                "s": 319.0,
+                "text": "5:19"
               },
               "zone": 1
             },
             {
-              "share": 0.39619046,
+              "share": 0.39238095,
               "time": {
-                "s": 208.0,
-                "text": "3:28"
+                "s": 206.0,
+                "text": "3:26"
               },
               "zone": 2
             },
@@ -26235,6 +26464,15 @@
           ],
           "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef",
           "is_imported": false,
+          "local_row": {
+            "link_text": null,
+            "link_url": null,
+            "name": "Local",
+            "offer": null,
+            "service": "local",
+            "state_text": "Saved",
+            "status": "good"
+          },
           "note_offer": {
             "about_text": null,
             "action": "write_note",
@@ -26290,18 +26528,18 @@
           "planned": null,
           "power_zones": [
             {
-              "share": 0.6952381,
+              "share": 0.6990476,
               "time": {
-                "s": 365.0,
-                "text": "6:05"
+                "s": 367.0,
+                "text": "6:07"
               },
               "zone": 1
             },
             {
-              "share": 0.30476192,
+              "share": 0.30095237,
               "time": {
-                "s": 160.0,
-                "text": "2:40"
+                "s": 158.0,
+                "text": "2:38"
               },
               "zone": 2
             },
@@ -26358,10 +26596,11 @@
           },
           "publication_state": "open",
           "publication_text": "Not published to Strava",
+          "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797958242000,
-          "saved_text": "Saved on this computer · 17:50",
-          "saved_unix_ms": 1797958242000,
+          "saved_at_unix_ms": 1797958266250,
+          "saved_text": "Saved on this computer · 17:51",
+          "saved_unix_ms": 1797958266250,
           "series": {
             "altitude_m": [
               null,
@@ -26369,8 +26608,8 @@
               25.0
             ],
             "cadence_rpm": [
-              88.02293,
               87.959915,
+              88.02293,
               88.02293
             ],
             "heart_rate": [
@@ -26386,9 +26625,9 @@
             "power_legend_text": "Power, 0–200 W",
             "power_scale_w": 200.0,
             "power_w": [
-              119.0,
-              97.0,
-              88.0
+              116.0,
+              95.0,
+              86.0
             ],
             "step_s": 1,
             "target_w": [
@@ -26398,13 +26637,46 @@
             ],
             "time_legend_text": "0:00 – 8:45"
           },
-          "started_at": "2026-12-22T17:41:46.25",
+          "services": [
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "intervals.icu",
+              "offer": null,
+              "service": "intervals_icu",
+              "state_text": "Not connected",
+              "status": "none"
+            },
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "Strava",
+              "offer": {
+                "about_text": "Makes the file and text. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare…",
+                "refused_text": null
+              },
+              "service": "strava",
+              "state_text": "Not linked",
+              "status": "none"
+            }
+          ],
+          "started_at": "2026-12-22T17:41:51.25",
           "test": {
             "at": {
               "s": 460.0,
               "text": "7:40"
             },
-            "best_w": 142.65,
+            "best_w": 142.85,
             "ftp_w": 107,
             "protocol": "ramp",
             "reasoning": "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W."
@@ -26670,6 +26942,15 @@
           ],
           "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
           "is_imported": false,
+          "local_row": {
+            "link_text": null,
+            "link_url": null,
+            "name": "Local",
+            "offer": null,
+            "service": "local",
+            "state_text": "Saved",
+            "status": "good"
+          },
           "note_offer": {
             "about_text": null,
             "action": "write_note",
@@ -26812,10 +27093,11 @@
           },
           "publication_state": "open",
           "publication_text": "Not published to Strava",
+          "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957705000,
+          "saved_at_unix_ms": 1797957710000,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957705000,
+          "saved_unix_ms": 1797957710000,
           "series": {
             "altitude_m": [
               25.0,
@@ -26852,6 +27134,39 @@
             ],
             "time_legend_text": "0:00 – 11:40"
           },
+          "services": [
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "intervals.icu",
+              "offer": null,
+              "service": "intervals_icu",
+              "state_text": "Not connected",
+              "status": "none"
+            },
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "Strava",
+              "offer": {
+                "about_text": "Makes the file and text. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare…",
+                "refused_text": null
+              },
+              "service": "strava",
+              "state_text": "Not linked",
+              "status": "none"
+            }
+          ],
           "started_at": "2026-12-22T17:30:01.25",
           "test": null,
           "test_stretch": null,
@@ -27154,6 +27469,15 @@
           ],
           "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
           "is_imported": false,
+          "local_row": {
+            "link_text": null,
+            "link_url": null,
+            "name": "Local",
+            "offer": null,
+            "service": "local",
+            "state_text": "Saved",
+            "status": "good"
+          },
           "note_offer": {
             "about_text": null,
             "action": "write_note",
@@ -27263,6 +27587,7 @@
           "publication_question": null,
           "publication_state": "open",
           "publication_text": "Not published to Strava",
+          "publication_url": null,
           "race": null,
           "saved_at_unix_ms": 1797957000000,
           "saved_text": "Saved on this computer · 17:30",
@@ -27303,6 +27628,39 @@
             ],
             "time_legend_text": "0:00 – 50:00"
           },
+          "services": [
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "intervals.icu",
+              "offer": null,
+              "service": "intervals_icu",
+              "state_text": "Not connected",
+              "status": "none"
+            },
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "Strava",
+              "offer": {
+                "about_text": "Makes the file and text. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare…",
+                "refused_text": null
+              },
+              "service": "strava",
+              "state_text": "Not linked",
+              "status": "none"
+            }
+          ],
           "started_at": "2026-12-08T17:30:00",
           "test": null,
           "test_stretch": null,
@@ -27615,6 +27973,15 @@
           ],
           "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
           "is_imported": false,
+          "local_row": {
+            "link_text": null,
+            "link_url": null,
+            "name": "Local",
+            "offer": null,
+            "service": "local",
+            "state_text": "Saved",
+            "status": "good"
+          },
           "note_offer": {
             "about_text": null,
             "action": "write_note",
@@ -27724,6 +28091,7 @@
           "publication_question": null,
           "publication_state": "open",
           "publication_text": "Not published to Strava",
+          "publication_url": null,
           "race": null,
           "saved_at_unix_ms": 1797957000000,
           "saved_text": "Saved on this computer · 17:30",
@@ -27764,6 +28132,39 @@
             ],
             "time_legend_text": "0:00 – 50:00"
           },
+          "services": [
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "intervals.icu",
+              "offer": null,
+              "service": "intervals_icu",
+              "state_text": "Not connected",
+              "status": "none"
+            },
+            {
+              "link_text": null,
+              "link_url": null,
+              "name": "Strava",
+              "offer": {
+                "about_text": "Makes the file and text. You upload it yourself.",
+                "action": "publish",
+                "command": {
+                  "prepare_strava_post": {
+                    "ride_id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Prepare…",
+                "refused_text": null
+              },
+              "service": "strava",
+              "state_text": "Not linked",
+              "status": "none"
+            }
+          ],
           "started_at": "2026-12-08T17:30:00",
           "test": null,
           "test_stretch": null,
@@ -31160,6 +31561,250 @@
             "value_text": "On"
           }
         ]
+      }
+    }
+  },
+  "strava, after the ride": {
+    "revision": 2,
+    "state": {
+      "strava": {
+        "application_text": "Open Strava's API page",
+        "application_url": "https://www.strava.com/settings/api",
+        "help_note": "The application works while your Strava subscription runs.",
+        "help_steps": [
+          "On Strava, Settings > My API Application. Authorization Callback Domain: localhost",
+          "Copy its Client ID and Client Secret into the two fields.",
+          "Press “Link” and sign in in the browser."
+        ],
+        "help_title": "How to set it up",
+        "intro": "Send rides to Strava by itself. Needs a Strava subscription.",
+        "link": "not_linked",
+        "link_text": "Not linked",
+        "offers": [
+          {
+            "about_text": null,
+            "action": "link",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Link",
+            "refused_text": null
+          }
+        ],
+        "open_again": null,
+        "problem_text": null,
+        "sign_in_url": null
+      }
+    }
+  },
+  "strava, before the ride": {
+    "revision": 2,
+    "state": {
+      "strava": {
+        "application_text": "Open Strava's API page",
+        "application_url": "https://www.strava.com/settings/api",
+        "help_note": "The application works while your Strava subscription runs.",
+        "help_steps": [
+          "On Strava, Settings > My API Application. Authorization Callback Domain: localhost",
+          "Copy its Client ID and Client Secret into the two fields.",
+          "Press “Link” and sign in in the browser."
+        ],
+        "help_title": "How to set it up",
+        "intro": "Send rides to Strava by itself. Needs a Strava subscription.",
+        "link": "not_linked",
+        "link_text": "Not linked",
+        "offers": [
+          {
+            "about_text": null,
+            "action": "link",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Link",
+            "refused_text": null
+          }
+        ],
+        "open_again": null,
+        "problem_text": null,
+        "sign_in_url": null
+      }
+    }
+  },
+  "strava, empty": {
+    "revision": 2,
+    "state": {
+      "strava": {
+        "application_text": "Open Strava's API page",
+        "application_url": "https://www.strava.com/settings/api",
+        "help_note": "The application works while your Strava subscription runs.",
+        "help_steps": [
+          "On Strava, Settings > My API Application. Authorization Callback Domain: localhost",
+          "Copy its Client ID and Client Secret into the two fields.",
+          "Press “Link” and sign in in the browser."
+        ],
+        "help_title": "How to set it up",
+        "intro": "Send rides to Strava by itself. Needs a Strava subscription.",
+        "link": "not_linked",
+        "link_text": "Not linked",
+        "offers": [
+          {
+            "about_text": null,
+            "action": "link",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Link",
+            "refused_text": null
+          }
+        ],
+        "open_again": null,
+        "problem_text": null,
+        "sign_in_url": null
+      }
+    }
+  },
+  "strava, in the ride": {
+    "revision": 2,
+    "state": {
+      "strava": {
+        "application_text": "Open Strava's API page",
+        "application_url": "https://www.strava.com/settings/api",
+        "help_note": "The application works while your Strava subscription runs.",
+        "help_steps": [
+          "On Strava, Settings > My API Application. Authorization Callback Domain: localhost",
+          "Copy its Client ID and Client Secret into the two fields.",
+          "Press “Link” and sign in in the browser."
+        ],
+        "help_title": "How to set it up",
+        "intro": "Send rides to Strava by itself. Needs a Strava subscription.",
+        "link": "not_linked",
+        "link_text": "Not linked",
+        "offers": [
+          {
+            "about_text": null,
+            "action": "link",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Link",
+            "refused_text": null
+          }
+        ],
+        "open_again": null,
+        "problem_text": null,
+        "sign_in_url": null
+      }
+    }
+  },
+  "strava, linked": {
+    "revision": 4,
+    "state": {
+      "strava": {
+        "application_text": null,
+        "application_url": null,
+        "help_note": null,
+        "help_steps": [],
+        "help_title": null,
+        "intro": null,
+        "link": "linked",
+        "link_text": "Linked",
+        "offers": [
+          {
+            "about_text": null,
+            "action": "unlink",
+            "command": {
+              "unlink_strava": null
+            },
+            "confirm_text": "Unlink Strava? Rides that are there stay.",
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Unlink",
+            "refused_text": null
+          }
+        ],
+        "open_again": null,
+        "problem_text": null,
+        "sign_in_url": null
+      }
+    }
+  },
+  "strava, refused": {
+    "revision": 5,
+    "state": {
+      "strava": {
+        "application_text": null,
+        "application_url": null,
+        "help_note": null,
+        "help_steps": [],
+        "help_title": null,
+        "intro": null,
+        "link": "refused",
+        "link_text": "Not accepted",
+        "offers": [
+          {
+            "about_text": null,
+            "action": "sign_in",
+            "command": {
+              "sign_in_strava": null
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Link again",
+            "refused_text": null
+          },
+          {
+            "about_text": null,
+            "action": "unlink",
+            "command": {
+              "unlink_strava": null
+            },
+            "confirm_text": "Unlink Strava? Rides that are there stay.",
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Unlink",
+            "refused_text": null
+          }
+        ],
+        "open_again": null,
+        "problem_text": "Strava no longer accepts this link. Link again.",
+        "sign_in_url": null
+      }
+    }
+  },
+  "strava, signing in": {
+    "revision": 3,
+    "state": {
+      "strava": {
+        "application_text": null,
+        "application_url": null,
+        "help_note": null,
+        "help_steps": [],
+        "help_title": null,
+        "intro": null,
+        "link": "signing_in",
+        "link_text": "Finish signing in in your browser…",
+        "offers": [
+          {
+            "about_text": null,
+            "action": "call_off",
+            "command": {
+              "cancel_strava_sign_in": null
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Cancel",
+            "refused_text": null
+          }
+        ],
+        "open_again": "Open the browser again",
+        "problem_text": null,
+        "sign_in_url": "https://www.strava.com/oauth/authorize?client_id=41234"
       }
     }
   },

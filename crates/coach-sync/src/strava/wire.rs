@@ -163,9 +163,8 @@ fn wait_s(answer: &Raw, now: i64) -> i64 {
         return i64::max(said, 1);
     }
     // "200,2000": a quarter hour's and a day's.
-    let second = |name: &str| -> Option<u64> {
-        answer.header(name)?.split(',').nth(1)?.trim().parse().ok()
-    };
+    let second =
+        |name: &str| -> Option<u64> { answer.header(name)?.split(',').nth(1)?.trim().parse().ok() };
     let is_day_full = ["x-ratelimit", "x-readratelimit"].iter().any(|kind| {
         let limit = second(&format!("{kind}-limit"));
         let usage = second(&format!("{kind}-usage"));

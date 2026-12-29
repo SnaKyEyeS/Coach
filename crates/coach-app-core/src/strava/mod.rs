@@ -54,10 +54,18 @@ pub struct StravaState {
     pub problem_text: Option<String>,
     /// While signing in: the page to open in the rider's browser.
     pub sign_in_url: Option<String>,
-    /// The heading of `help_text`; none with it.
+    /// What the link would do, in a line; none unless not linked.
+    pub intro: Option<String>,
+    /// While signing in: the words for opening `sign_in_url` once more.
+    pub open_again: Option<String>,
+    /// The heading of how to set it up; none unless not linked, as for the three below.
     pub help_title: Option<String>,
-    /// What to know before linking; none once linked.
-    pub help_text: Option<String>,
+    /// The steps, in order; empty unless not linked.
+    pub help_steps: Vec<String>,
+    /// What else to know.
+    pub help_note: Option<String>,
+    /// The words for opening `application_url`.
+    pub application_text: Option<String>,
     /// Where the two codes are found, to open in the browser; none once linked.
     pub application_url: Option<String>,
     /// What can be done. To link, the two codes are asked for: `link_strava`.
@@ -165,7 +173,10 @@ struct Posts(Weak<Core>);
 
 impl Composer for Posts {
     fn compose(&self, ride: Id<Ride>) -> std::result::Result<Composed, String> {
-        let core = self.0.upgrade().ok_or_else(|| AppError::Closed.to_string())?;
+        let core = self
+            .0
+            .upgrade()
+            .ok_or_else(|| AppError::Closed.to_string())?;
         let composed = strava_post::compose(&core, ride).map_err(|error| error.to_string())?;
         let audience = core
             .store
@@ -276,7 +287,8 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
     let working = Arc::clone(core);
     let used = client.clone();
     let result = spawn_blocking(move || {
-        used.queue.run_only(|_| working.strava.is_current(used.generation))
+        used.queue
+            .run_only(|_| working.strava.is_current(used.generation))
     })
     .await;
     if !core.strava.is_current(client.generation) {
@@ -313,7 +325,8 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
 /// The rides that wait only because of "always" wait no longer once that is not the rule.
 /// What Strava may have already stays.
 pub(crate) fn apply_rule(core: &Core) -> Result<()> {
-    let (Some(client), Some((generation, kept))) = (core.strava.client(), core.strava.keeper.latest())
+    let (Some(client), Some((generation, kept))) =
+        (core.strava.client(), core.strava.keeper.latest())
     else {
         return Ok(());
     };
@@ -399,7 +412,7 @@ fn discard(core: &Core, application: Application, signed_in: SignedIn) {
     let servers = setup(core).servers;
     core.handle().spawn_blocking(move || {
         // If it does not answer, the tokens are forgotten all the same.
-        let _ = coach_sync::strava::discard(&servers, &application, &signed_in.0);
+        let _ = coach_sync::strava::discard(&servers, &application, &signed_in.tokens);
     });
 }
 
@@ -420,15 +433,17 @@ fn signed_in(
     if !is_wanted {
         // Called off as the browser came back. With a link, taking these back could take
         // that one's access too.
-        if let Ok(tokens) = result
+        if let Ok(signed_in) = result
             && !core.strava.is_linked()
         {
-            discard(core, application.clone(), tokens);
+            discard(core, application.clone(), signed_in);
         }
         return Ok(());
     }
     core.touch(&[Area::Sync, Area::Settings]);
-    let (tokens, athlete_id) = match result {
+    let SignedIn {
+        tokens, athlete_id, ..
+    } = match result {
         Ok(signed_in) => signed_in,
         Err(error) => {
             lock(&core.strava.inner).problem = sign_in_problem(&error);
@@ -515,6 +530,12 @@ fn unlink_offer() -> Offer {
         .asking("Unlink Strava? Rides that are there stay.")
 }
 
+const HELP_STEPS: [&str; 3] = [
+    "On Strava, Settings > My API Application. Authorization Callback Domain: localhost",
+    "Copy its Client ID and Client Secret into the two fields.",
+    "Press “Link” and sign in in the browser.",
+];
+
 pub(crate) fn view(core: &Core) -> StravaState {
     let inner = lock(&core.strava.inner);
     let trouble = inner
@@ -561,12 +582,21 @@ pub(crate) fn view(core: &Core) -> StravaState {
         link_text: link_text.to_owned(),
         problem_text: inner.problem.clone().or(problem),
         sign_in_url: inner.signing.as_ref().map(|signing| signing.url.clone()),
+        intro: is_new
+            .then(|| "Send rides to Strava by itself. Needs a Strava subscription.".to_owned()),
+        open_again: inner
+            .signing
+            .as_ref()
+            .map(|_| "Open the browser again".to_owned()),
         help_title: is_new.then(|| "How to set it up".to_owned()),
-        help_text: is_new.then(|| {
-            "Make an API application on Strava with \"localhost\" as its Authorization \
-             Callback Domain, then type its two codes here."
-                .to_owned()
-        }),
+        help_steps: if is_new {
+            HELP_STEPS.map(str::to_owned).to_vec()
+        } else {
+            Vec::new()
+        },
+        help_note: is_new
+            .then(|| "The application works while your Strava subscription runs.".to_owned()),
+        application_text: is_new.then(|| "Open Strava's API page".to_owned()),
         application_url: is_new.then(|| APPLICATION_PAGE.to_owned()),
         offers,
     }

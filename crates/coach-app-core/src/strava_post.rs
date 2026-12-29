@@ -357,7 +357,11 @@ pub(crate) fn question(reader: &Reader<'_>, id: Id<Ride>) -> Result<Option<Publi
 
 /// Sends a ride with the link there is.
 pub(crate) fn send(id: Id<Ride>, label: &str) -> Offer {
-    Offer::new(Action::Publish, label, Command::SendToStrava { ride_id: id })
+    Offer::new(
+        Action::Publish,
+        label,
+        Command::SendToStrava { ride_id: id },
+    )
 }
 
 /// Makes a ride ready.

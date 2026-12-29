@@ -47,9 +47,9 @@ use jiff::civil::Date;
 
 use crate::http::{Http, Method, Payload, to_json};
 use crate::platform::{
-    ActivitySource, AnnotationTarget, Annotations, FitnessDay, PlatformError, RemoteActivity,
-    Pushed, RemoteRider, RemoteSession, RideUpload, RiderSource, SentRide, SessionRef, SessionSource,
-    SessionUpload, SyncTarget,
+    ActivitySource, AnnotationTarget, Annotations, FitnessDay, PlatformError, Pushed,
+    RemoteActivity, RemoteRider, RemoteSession, RideUpload, RiderSource, SentRide, SessionRef,
+    SessionSource, SessionUpload, SyncTarget,
 };
 
 /// The name under which its sync states are stored.

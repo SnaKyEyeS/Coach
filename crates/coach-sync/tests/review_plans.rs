@@ -14,7 +14,7 @@ use coach_core::model::{
 };
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
-    PlatformError, RemoteSession, Pushed, RideUpload, SessionRef, SessionSource, SessionUpload,
+    PlatformError, Pushed, RemoteSession, RideUpload, SessionRef, SessionSource, SessionUpload,
     SyncTarget,
 };
 use coach_sync::queue::{Difference, SyncQueue};

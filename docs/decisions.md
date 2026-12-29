@@ -1050,3 +1050,32 @@ Append here: date, author, decision, why.
   - Devices has no "Esc ×" beside the names; all the pages under "Settings" have the same head.
   - A field's focus ring lies on its own edge, not around it, so a field that has the keyboard
     is as high as the button beside it.
+- 2026-12-29, owner: the app uploads rides to Strava itself, when linked.
+  - Upload only: nothing is read from Strava beyond what the sign-in and an upload answer.
+  - To link, the rider types the two codes of a Strava API application and signs in once. No
+    relay and no secret shipped with the app; the application need not be his own.
+  - One setting, "Send rides to Strava": ask after each ride (default), always, never. "Who
+    sees them": as set on Strava (default), followers, only you.
+  - "Send" sends at once, with the title and description the app writes. Without a link the
+    upload by hand stays as it was.
+  - Nothing from Strava reaches the coach.
+  - A ride shows a row for each service, with its state and at most one thing to do. A linked
+    rider is not asked a question about Strava.
+- 2026-12-29, the agent: how the upload is built.
+  - A real target of the sync queue. An upload still being processed is kept by its number and
+    asked about later; it is never sent twice. A duplicate counts as sent.
+  - The identifier sent with a file is the ride's, without the app's name.
+  - No `trainer` flag, which would take the map away; a ride in a world says `VirtualRide`.
+  - Secrets are kept as intervals.icu's key is: a file of the data directory that only the
+    user can read. It is not encrypted and not in a keyring.
+  - Access tokens go in a header. The refresh and revoke requests carry their secrets in the
+    body of a form, as the protocol has it; none is ever in an address.
+  - A new refresh token is written before the old one is forgotten. One cut cannot be closed:
+    if the app dies after Strava has answered and before the file is written, and Strava has
+    voided the old token by then, the rider signs in again.
+  - Store version 12: a sync state can keep an upload's number, and the Strava setting takes
+    a new value.
+  - **Not verified against the real service**: the sign-in and its redirect to `localhost`,
+    the shape of the tokens and whether refresh tokens change, the upload's answers and its
+    duplicate rule, whether `visibility` and `sport_type` are honoured on an upload, the
+    answers for a lapsed subscription and for the rate limit, and the address to use in 2027.

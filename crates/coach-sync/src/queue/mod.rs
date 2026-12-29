@@ -632,8 +632,10 @@ impl SyncQueue {
                 }
             };
             // What has only just been handed over is asked about at once.
-            let is_handed_over =
-                matches!((&job.task, &result), (Task::Ride { .. }, Ok(Sent::Underway(_))));
+            let is_handed_over = matches!(
+                (&job.task, &result),
+                (Task::Ride { .. }, Ok(Sent::Underway(_)))
+            );
             let outcome = self.finish(&job, result)?;
             match outcome {
                 Outcome::Done => report.done += 1,

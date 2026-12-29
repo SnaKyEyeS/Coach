@@ -19,8 +19,9 @@ use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header};
 use coach_record::recover::finalise;
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
-    ActivityContent, ActivitySource, AnnotationTarget, Annotations, PlatformError, RemoteActivity,
-    RemoteSession, Pushed, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload, SyncTarget,
+    ActivityContent, ActivitySource, AnnotationTarget, Annotations, PlatformError, Pushed,
+    RemoteActivity, RemoteSession, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload,
+    SyncTarget,
 };
 use coach_sync::queue::{AnnotationStatus, Difference, Halt, RunReport, SyncQueue, SyncStatus};
 use coach_sync::secret::Secret;

@@ -53,9 +53,9 @@ use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 
-pub use coach_sync::secret::Secret;
 use account::Wishes;
 pub(crate) use account::{is_of_account, open, set_wish, wish, wish_unavailable};
+pub use coach_sync::secret::Secret;
 pub use differences::{
     DifferenceAction, DifferenceChoice, DifferenceKind, Settled, SyncDifference,
 };

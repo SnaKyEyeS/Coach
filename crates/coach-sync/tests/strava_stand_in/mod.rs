@@ -49,7 +49,9 @@ impl Request {
             .lines()
             .find_map(|line| {
                 let (field, value) = line.split_once(':')?;
-                field.eq_ignore_ascii_case(name).then(|| value.trim().to_owned())
+                field
+                    .eq_ignore_ascii_case(name)
+                    .then(|| value.trim().to_owned())
             })
             .unwrap_or_default()
     }
@@ -195,7 +197,9 @@ impl Stand {
     }
 
     fn lock(&self) -> MutexGuard<'_, Behaviour> {
-        self.behaviour.lock().unwrap_or_else(PoisonError::into_inner)
+        self.behaviour
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn setup(&self) -> Setup {
@@ -206,6 +210,7 @@ impl Stand {
                 asks: 4,
                 sign_in: Duration::from_secs(30),
             },
+            heard: None,
         }
     }
 
@@ -295,7 +300,10 @@ impl Stand {
         let forced = {
             let mut behaviour = self.lock();
             behaviour.requests.push(request.clone());
-            behaviour.forced.get_mut(&line).and_then(VecDeque::pop_front)
+            behaviour
+                .forced
+                .get_mut(&line)
+                .and_then(VecDeque::pop_front)
         };
         let (status, headers, body) = match forced {
             Some(Forced::Silence) => return,
@@ -396,7 +404,7 @@ impl Stand {
                         None => behaviour.rejects.take(),
                     };
                     let number = behaviour.uploads.len() as u64 + 1;
-                    let activity = error.is_none().then_some(7_000 + number);
+                    let activity = error.is_none().then_some(990_000_007_000 + number);
                     behaviour.uploads.push(Upload {
                         external_id,
                         slow,

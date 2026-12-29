@@ -462,7 +462,8 @@ def core_words(data):
         one["applied_without_asking"] = False
     for one in states["settings"]["items"]:
         one["unavailable"] = None
-        one["section"] = {"interface": "Display", "sync": "intervals.icu", "coach": "Coach"}.get(
+        one["section"] = {"interface": "Display", "sync": "intervals.icu", "coach": "Coach",
+                          "strava": "Strava"}.get(
             one["group"], "Riding")
 
     devices_state = states["devices"]
@@ -547,6 +548,43 @@ def core_words(data):
                    {"from": "step_start", "label": "At the beginning of the step",
                     "text": "\"Sweet spot\" is ridden again from its beginning, 12 min in full. What was "
                             "already ridden of it stays in the ride."}]}
+
+
+def service_row(service, name, status, state_text, offer_=None, link_text=None, link_url=None):
+    return {"service": service, "name": name, "status": status, "state_text": state_text, "offer": offer_,
+            "link_text": link_text, "link_url": link_url}
+
+
+def service_rows(ride, index):
+    """The rows of a ride's pop-up, in turn through what they can say. A row that a service on "Never"
+    would have is left out."""
+    def icu(*args, **kwargs):
+        return service_row("intervals_icu", "intervals.icu", *args, **kwargs)
+
+    def strava(*args, **kwargs):
+        return service_row("strava", "Strava", *args, **kwargs)
+
+    def send(label):
+        return offer("upload", label, {"answer_upload": {"id": ride, "send": True}})
+
+    def post(label):
+        return offer("publish", label, {"send_to_strava": {"ride_id": ride}})
+
+    prepare = offer("publish", "Prepare…", {"prepare_strava_post": {"ride_id": ride}},
+                    about_text="Makes the file and text. You upload it yourself.")
+    sent = icu("good", "Sent", link_text="Open in intervals.icu", link_url="https://intervals.icu/activities/i99")
+    cases = [
+        [icu("none", "Not sent", send("Send")), strava("none", "Not sent", post("Send"))],
+        [icu("working", "Sending…"), strava("working", "Sending…")],
+        [sent, strava("good", "Sent", link_text="View on Strava",
+                      link_url="https://www.strava.com/activities/990000007001")],
+        [icu("trouble", "Refused: the file is empty", send("Try again")),
+         strava("trouble", "Refused: The file is malformed", post("Try again"))],
+        [icu("none", "Not connected"), strava("none", "Not linked", prepare)],
+        [sent],
+    ]
+    return {"services": cases[index % len(cases)], "publication_url": None,
+            "local_row": service_row("local", "Local", "good", "Saved")}
 
 
 def percent_class(gradient):
@@ -859,7 +897,8 @@ def step6(data):
 
     strips = {one["ride"]: one["blocks"] for week in calendar_state["weeks"] for day in week["days"]
               for one in day["cards"] if one["ride"]}
-    for one in data["reviews"].values():
+    for index, one in enumerate(data["reviews"].values()):
+        one.update(service_rows(one["id"], index))
         figures = one["figures"]
         rows = [("duration", "Duration", figures["duration"]["s"], figures["duration"]["text"]),
                 ("distance", "Distance", figures["distance_m"], distance_text(figures["distance_m"])),
@@ -1353,6 +1392,8 @@ def main():
               confirm_text=unfinished["discard_question"]),
     ]
     step6(data)
+    states_golden = json.loads((HERE / "fixtures" / "golden" / "states.json").read_text())
+    data["states"]["strava"] = states_golden["strava, empty"]["state"]["strava"]
     data["states"].update({"strava_post": {"post": None}, "open_plan": {"plan": None},
                            "ride_review": {"stage": "closed", "ride": None, "problem_text": None}})
     data["open_plans"] = open_plans(pages)

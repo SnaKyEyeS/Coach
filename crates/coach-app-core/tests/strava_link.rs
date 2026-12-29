@@ -13,10 +13,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use coach_app_core::App;
 use coach_app_core::command::Command;
 use coach_app_core::ride::RideAction;
 use coach_app_core::wire::Revisions;
-use coach_app_core::App;
 use coach_core::model::{Id, Ride};
 use common::{Bench, TODAY, clock, make_worlds, options};
 use serde_json::{Value, json};
@@ -85,16 +85,21 @@ async fn come_back(app: &App) {
     tokio::task::spawn_blocking(move || agree(&url))
         .await
         .unwrap();
-    until("linked", || strava(app)["link"] != "signing_in").await;
+    until(app, "linked", || strava(app)["link"] != "signing_in").await;
 }
 
-/// Waits, for a while of the app's time, until something holds.
-async fn until(what: &str, holds: impl Fn() -> bool) {
-    for _ in 0..200_000 {
+/// Waits, for a while of the app's time, until something holds. The stand-in answers in real
+/// time, and the clock of a test does not go on by itself while a thread of the app waits for
+/// it: it is put forward here.
+async fn until(app: &App, what: &str, holds: impl Fn() -> bool) {
+    for _ in 0..20_000 {
         if holds() {
+            // The areas are all refreshed by the time a later command is answered.
+            app.close_plan().await.unwrap();
             return;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        std::thread::sleep(Duration::from_millis(1));
+        tokio::time::advance(Duration::from_millis(100)).await;
     }
     panic!("never: {what}");
 }
@@ -170,7 +175,7 @@ fn uploads(stand: &Stand) -> usize {
 }
 
 async fn until_shows(app: &App, state: &str) {
-    until(state, || review(app)["publication_state"] == state).await;
+    until(app, state, || review(app)["publication_state"] == state).await;
 }
 
 /// Everything the interface is told.
@@ -192,7 +197,10 @@ fn assert_secrets_stay_in_their_file(folder: &Path) {
             assert_secrets_stay_in_their_file(&path);
         } else if path.file_name().unwrap() != "strava.json" {
             let bytes = fs::read(&path).unwrap_or_default();
-            assert_no_secret(&path.display().to_string(), &String::from_utf8_lossy(&bytes));
+            assert_no_secret(
+                &path.display().to_string(),
+                &String::from_utf8_lossy(&bytes),
+            );
         }
     }
 }
@@ -205,8 +213,15 @@ async fn linking_takes_the_two_codes_and_a_sign_in() {
     assert_eq!(state["link"], "not_linked");
     assert_eq!(state["link_text"], "Not linked");
     assert_eq!(labels(&state["offers"]), ["Link"]);
-    assert_eq!(state["application_url"], "https://www.strava.com/settings/api");
-    let refused = send(app, &json!({"send_to_strava": {"ride_id": "0198b000-0000-7000-8000-000000000000"}})).await;
+    assert_eq!(
+        state["application_url"],
+        "https://www.strava.com/settings/api"
+    );
+    let refused = send(
+        app,
+        &json!({"send_to_strava": {"ride_id": "0198b000-0000-7000-8000-000000000000"}}),
+    )
+    .await;
     assert_eq!(refused.unwrap_err(), "Strava is not linked.");
     for (id, code) in [("x", CLIENT_SECRET), (CLIENT_ID, "PLANTED secret")] {
         let command = json!({"link_strava": {"client_id": id, "client_secret": code}});
@@ -248,7 +263,11 @@ async fn after_a_ride_send_sends_at_once_with_the_words_of_the_upload_by_hand() 
     assert_eq!(review(app)["publication_url"], Value::Null);
     let shown = row(app, "strava");
     assert_eq!(
-        (&shown["state_text"], &shown["status"], &shown["offer"]["label"]),
+        (
+            &shown["state_text"],
+            &shown["status"],
+            &shown["offer"]["label"]
+        ),
         (&json!("Not sent"), &json!("none"), &json!("Send"))
     );
     assert_eq!(uploads(stand), 0);
@@ -259,7 +278,7 @@ async fn after_a_ride_send_sends_at_once_with_the_words_of_the_upload_by_hand() 
     assert_eq!(shown["publication_text"], "Published to Strava");
     assert_eq!(
         shown["publication_url"],
-        "https://www.strava.com/activities/7001"
+        "https://www.strava.com/activities/990000007001"
     );
     let sent = row(app, "strava");
     assert_eq!(
@@ -269,7 +288,11 @@ async fn after_a_ride_send_sends_at_once_with_the_words_of_the_upload_by_hand() 
     assert_eq!(sent["link_text"], "View on Strava");
     assert_eq!(sent["link_url"], shown["publication_url"]);
     assert_eq!(shown["can_publish"], false);
-    assert!(!labels(&shown["offers"]).iter().any(|l| l.contains("Strava")));
+    assert!(
+        !labels(&shown["offers"])
+            .iter()
+            .any(|l| l.contains("Strava"))
+    );
 
     let post = &stand.asked("POST /api/v3/uploads")[0];
     assert_eq!(post.field("name").as_deref(), by_hand["title"].as_str());
@@ -279,7 +302,10 @@ async fn after_a_ride_send_sends_at_once_with_the_words_of_the_upload_by_hand() 
     );
     assert_eq!(post.field("external_id"), Some(format!("ride-{id}")));
     assert_eq!(post.field("sport_type").as_deref(), Some("VirtualRide"));
-    assert_eq!((post.field("visibility"), post.field("trainer")), (None, None));
+    assert_eq!(
+        (post.field("visibility"), post.field("trainer")),
+        (None, None)
+    );
     let by_hand_file = fs::read(by_hand["file_path"].as_str().unwrap()).unwrap();
     assert!(
         post.body
@@ -324,7 +350,11 @@ async fn always_sends_when_the_ride_is_saved_and_never_offers_nothing() {
     assert_eq!(shown["publication_state"], "open");
     assert_eq!(shown["can_publish"], false);
     assert_eq!(row(app, "strava"), Value::Null);
-    assert!(!labels(&shown["offers"]).iter().any(|l| l.contains("Strava")));
+    assert!(
+        !labels(&shown["offers"])
+            .iter()
+            .any(|l| l.contains("Strava"))
+    );
     pass(Duration::from_secs(600)).await;
     assert_eq!(uploads(stand), 1);
 }
@@ -338,8 +368,8 @@ async fn what_waits_by_the_rule_waits_no_longer_once_the_rule_is_another() {
     // Strava takes nothing for now: the ride waits.
     stand.force("POST /api/v3/uploads", inactive());
     ride(bench).await;
-    until("tried", || uploads(stand) == 1).await;
-    until("told", || strava(app)["problem_text"] != Value::Null).await;
+    until(app, "tried", || uploads(stand) == 1).await;
+    until(app, "told", || strava(app)["problem_text"] != Value::Null).await;
     assert_eq!(
         review(app)["publication_text"],
         "Waiting: Strava takes nothing from the application now"
@@ -363,7 +393,7 @@ async fn an_application_that_is_taken_again_gets_what_waited() {
     setting(app, "strava.publish", "always").await;
     stand.force("POST /api/v3/uploads", inactive());
     ride(bench).await;
-    until("tried", || uploads(stand) == 1).await;
+    until(app, "tried", || uploads(stand) == 1).await;
     until_shows(app, "waiting").await;
     pass(Duration::from_secs(1800)).await;
     assert_eq!(uploads(stand), 1, "not hammered");
@@ -430,10 +460,17 @@ async fn one_that_strava_is_still_at_work_on_is_asked_about_and_never_sent_again
     send(app, &row(app, "strava")["offer"]["command"])
         .await
         .unwrap();
-    until("asked", || stand.asked("GET /api/v3/uploads/").len() == 4).await;
+    until(app, "asked", || {
+        stand.asked("GET /api/v3/uploads/").len() == 4
+    })
+    .await;
     assert_eq!(review(app)["publication_state"], "waiting");
     assert_eq!(review(app)["publication_text"], "Being sent to Strava");
-    assert!(!labels(&review(app)["offers"]).iter().any(|l| l.contains("Send")));
+    assert!(
+        !labels(&review(app)["offers"])
+            .iter()
+            .any(|l| l.contains("Send"))
+    );
 
     // The app stops and starts again: what Strava has is asked about.
     app.close().await;
@@ -454,7 +491,7 @@ async fn a_link_that_is_no_longer_accepted_is_made_again_and_what_waited_goes() 
     setting(app, "strava.publish", "always").await;
     stand.voids_all();
     ride(bench).await;
-    until("refused", || strava(app)["link"] == "refused").await;
+    until(app, "refused", || strava(app)["link"] == "refused").await;
     let state = strava(app);
     assert_eq!(state["link_text"], "Not accepted");
     assert_eq!(
@@ -488,7 +525,10 @@ async fn unlinking_forgets_everything_whether_strava_answers_or_not() {
         press(app, &strava(app)["offers"], "Unlink").await;
         assert_eq!(strava(app)["link"], "not_linked");
         assert!(!app.data_directory().join("strava.json").exists());
-        until("revoked", || !stand.asked("POST /oauth/revoke").is_empty()).await;
+        until(app, "revoked", || {
+            !stand.asked("POST /oauth/revoke").is_empty()
+        })
+        .await;
         assert_secrets_stay_in_their_file(bench.root.path());
         // The way by hand is back.
         ride(bench).await;
@@ -509,10 +549,16 @@ async fn unlinking_while_a_ride_is_on_its_way_brings_nothing_back() {
     stand.voids_access();
     stand.force("POST /oauth/token", Forced::Held);
     ride(bench).await;
-    until("renewing", || stand.asked("POST /oauth/token").len() == 2).await;
+    until(app, "renewing", || {
+        stand.asked("POST /oauth/token").len() == 2
+    })
+    .await;
     send(app, &json!({"unlink_strava": null})).await.unwrap();
     stand.release();
-    until("revoked", || !stand.asked("POST /oauth/revoke").is_empty()).await;
+    until(app, "revoked", || {
+        !stand.asked("POST /oauth/revoke").is_empty()
+    })
+    .await;
     pass(Duration::from_secs(600)).await;
     assert!(!app.data_directory().join("strava.json").exists());
     assert_eq!(uploads(stand), 1, "not sent after");
@@ -537,12 +583,18 @@ async fn a_sign_in_that_is_called_off_links_nothing() {
     tokio::task::spawn_blocking(move || agree(&url))
         .await
         .unwrap();
-    until("exchanging", || !stand.asked("POST /oauth/token").is_empty()).await;
+    until(app, "exchanging", || {
+        !stand.asked("POST /oauth/token").is_empty()
+    })
+    .await;
     send(app, &json!({"cancel_strava_sign_in": null}))
         .await
         .unwrap();
     stand.release();
-    until("taken back", || !stand.asked("POST /oauth/revoke").is_empty()).await;
+    until(app, "taken back", || {
+        !stand.asked("POST /oauth/revoke").is_empty()
+    })
+    .await;
     assert_eq!(strava(app)["link"], "not_linked");
     assert!(!app.data_directory().join("strava.json").exists());
 
@@ -566,7 +618,10 @@ async fn what_stands_in_the_way_of_a_sign_in_is_said() {
         "Uploading was not allowed. Try again and leave it ticked on Strava's page."
     );
     stand.grants(Some("activity:write"));
-    stand.force("POST /oauth/token", answer(400, r#"{"message":"Bad Request"}"#));
+    stand.force(
+        "POST /oauth/token",
+        answer(400, r#"{"message":"Bad Request"}"#),
+    );
     link(app).await;
     assert_eq!(
         strava(app)["problem_text"],
@@ -574,7 +629,10 @@ async fn what_stands_in_the_way_of_a_sign_in_is_said() {
     );
     stand.denies();
     link(app).await;
-    assert_eq!(strava(app)["problem_text"], "You did not allow it in the browser.");
+    assert_eq!(
+        strava(app)["problem_text"],
+        "You did not allow it in the browser."
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -600,7 +658,7 @@ async fn no_secret_reaches_a_state_a_log_a_journal_or_another_file() {
     stand.voids_all();
     send(app, &json!({"close_ride": null})).await.unwrap();
     ride(bench).await;
-    until("refused", || strava(app)["link"] == "refused").await;
+    until(app, "refused", || strava(app)["link"] == "refused").await;
     everything.push_str(&told(app));
     let command: Command = serde_json::from_value(link_command()).unwrap();
     everything.push_str(&format!("{command:?}"));
@@ -624,7 +682,10 @@ async fn the_rows_and_the_settings_of_a_rider_without_a_link() {
     };
     assert_eq!(item("strava.visibility"), None);
     let publish = item("strava.publish").unwrap();
-    assert_eq!(labels(&publish["options"]), ["Ask after each ride", "Never"]);
+    assert_eq!(
+        labels(&publish["options"]),
+        ["Ask after each ride", "Never"]
+    );
     assert_eq!(publish["section"], "Strava");
     ride(bench).await;
     let shown = review(app);
@@ -637,7 +698,7 @@ async fn the_rows_and_the_settings_of_a_rider_without_a_link() {
     assert_eq!(shown["local_row"]["state_text"], "Saved");
     assert_eq!(shown["publication_question"]["text"], "Publish to Strava?");
     setting(app, "strava.publish", "never").await;
-    until("no row", || row(app, "strava") == Value::Null).await;
+    until(app, "no row", || row(app, "strava") == Value::Null).await;
 
     setting(app, "strava.publish", "always").await;
     assert_eq!(item("strava.publish").unwrap()["value"], "ask");

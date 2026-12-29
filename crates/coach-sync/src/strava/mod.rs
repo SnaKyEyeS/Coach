@@ -103,9 +103,12 @@ impl Servers {
     }
 
     /// The tests are built with the feature `no-real-strava`: then nothing but a stand-in
-    /// on this computer can be reached, whatever a test forgets to set.
+    /// on this computer can be reached, whatever a test forgets to set. The one test that
+    /// asks the real service, by hand, is let through by `COACH_REAL_STRAVA=1`, which
+    /// `./check` unsets.
     fn allowed(&self) -> Result<(), PlatformError> {
-        if cfg!(feature = "no-real-strava") && !self.are_local() {
+        let is_by_hand = || std::env::var_os("COACH_REAL_STRAVA").is_some_and(|v| v == "1");
+        if cfg!(feature = "no-real-strava") && !self.are_local() && !is_by_hand() {
             return Err(PlatformError::Offline(
                 "tests do not reach Strava".to_owned(),
             ));
@@ -136,12 +139,15 @@ impl Default for Timing {
 }
 
 /// How Strava is reached.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Setup {
     /// Where it is.
     pub servers: Servers,
     /// How long it is waited for.
     pub timing: Timing,
+    /// Told the status and body of every answer about an upload, for a run by hand that
+    /// shows them. No secret is in one.
+    pub heard: Option<fn(u16, &str)>,
 }
 
 impl Default for Setup {
@@ -149,6 +155,7 @@ impl Default for Setup {
         Self {
             servers: Servers::real(),
             timing: Timing::default(),
+            heard: None,
         }
     }
 }
@@ -163,6 +170,12 @@ pub struct Application {
 /// A code cannot be one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum InvalidApplication {
+    /// No identifier.
+    #[error("Type the Client ID.")]
+    NoId,
+    /// No secret.
+    #[error("Type the Client Secret.")]
+    NoSecret,
     /// The identifier.
     #[error("The Client ID is a number.")]
     Id,
@@ -178,10 +191,16 @@ impl Application {
     /// [`InvalidApplication`].
     pub fn new(client_id: &str, client_secret: &Secret) -> Result<Self, InvalidApplication> {
         let (client_id, client_secret) = (client_id.trim(), client_secret.reveal().trim());
+        if client_id.is_empty() {
+            return Err(InvalidApplication::NoId);
+        }
+        if client_secret.is_empty() {
+            return Err(InvalidApplication::NoSecret);
+        }
         if !wire::is_number(client_id) {
             return Err(InvalidApplication::Id);
         }
-        if client_secret.is_empty() || !client_secret.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        if !client_secret.bytes().all(|b| b.is_ascii_alphanumeric()) {
             return Err(InvalidApplication::Secret);
         }
         Ok(Self {
@@ -406,6 +425,18 @@ impl Strava {
         Ok(state.tokens.access.clone())
     }
 
+    /// Renews the tokens now, whatever the time says.
+    ///
+    /// # Errors
+    /// [`PlatformError`].
+    pub fn renew(&self) -> Result<(), PlatformError> {
+        let current = {
+            let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.tokens.access.clone()
+        };
+        self.access(Some(&current)).map(drop)
+    }
+
     /// A request to the interface, with the token renewed once if it is refused.
     fn ask(
         &self,
@@ -456,6 +487,9 @@ impl Strava {
 
     /// What an answer about an upload says.
     fn upload(&self, answer: &crate::http::Raw) -> Result<Pushed, PlatformError> {
+        if let Some(heard) = self.setup.heard {
+            heard(answer.status, &String::from_utf8_lossy(&answer.body));
+        }
         let upload: Option<wire::Upload> = serde_json::from_slice(&answer.body).ok();
         if let Some(error) = upload.as_ref().and_then(|upload| upload.error.as_deref())
             && !error.is_empty()

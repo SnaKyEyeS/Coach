@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::metrics::{PowerZones, best_averages, mean, power_summary};
+use coach_core::model::settings::STRAVA_PUBLISH;
 use coach_core::model::{
     EntityLink, FEELS, Id, JournalStamp, PlannedSession, Proposal, Record, Ride, RideAnnotations,
     RideOrigin, RiderOn, SyncState, feel_word,
@@ -12,9 +13,8 @@ use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_record::{LapSpan, Ride as Replayed, Second};
 use coach_store::{Reader, Reindex};
-use coach_sync::queue::{AnnotationStatus, SyncStatus};
-use coach_core::model::settings::STRAVA_PUBLISH;
 use coach_sync::platform::PlatformError;
+use coach_sync::queue::{AnnotationStatus, SyncStatus};
 use coach_sync::strava;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::Offset;

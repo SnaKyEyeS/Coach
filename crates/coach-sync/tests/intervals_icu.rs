@@ -20,7 +20,8 @@ use coach_store::{DataDir, Store};
 use coach_sync::intervals_icu::{Account, IntervalsIcu};
 use coach_sync::platform::{
     ActivityContent, ActivitySource as _, AnnotationTarget as _, Annotations, PlatformError,
-    Pushed, RideUpload, RiderSource as _, SentRide, SessionRef, SessionSource as _, SessionUpload, SyncTarget as _,
+    Pushed, RideUpload, RiderSource as _, SentRide, SessionRef, SessionSource as _, SessionUpload,
+    SyncTarget as _,
 };
 use coach_sync::queue::{AnnotationStatus, Halt, RunReport, SyncQueue, SyncStatus};
 use jiff::Timestamp;

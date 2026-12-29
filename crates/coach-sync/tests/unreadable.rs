@@ -8,7 +8,7 @@ use std::sync::Arc;
 use coach_core::model::{EntityLink, PlannedSession, Source, SyncState};
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
-    PlatformError, RemoteSession, Pushed, RideUpload, SessionRef, SessionSource, SessionUpload,
+    PlatformError, Pushed, RemoteSession, RideUpload, SessionRef, SessionSource, SessionUpload,
     SyncTarget,
 };
 use coach_sync::queue::{SyncQueue, SyncStatus};
