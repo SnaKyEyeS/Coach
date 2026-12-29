@@ -742,6 +742,13 @@ impl Wheel {
         !self.is_wrong && !self.is_refused && self.can_have(speed)
     }
 
+    /// Whether a speed that it tells may say something of the wheel afterwards: the wheel can have it, and the trainer was
+    /// not caught telling a wrong one. Not whether it is no slower than the legs, for theirs are those of the reading before.
+    #[must_use]
+    pub(crate) fn may_teach(&self, speed: f64) -> bool {
+        !self.is_wrong && self.can_have(speed)
+    }
+
     /// The speed that the trainer has just told, if that can be true.
     #[must_use]
     pub fn believed(&self, now: Instant) -> Option<f64> {
