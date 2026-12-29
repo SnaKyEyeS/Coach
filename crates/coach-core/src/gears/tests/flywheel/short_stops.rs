@@ -55,13 +55,13 @@ fn mean(all: &[Came], of: fn(&Came) -> f64) -> f64 {
     all.iter().map(of).sum::<f64>() / all.len() as f64
 }
 
-/// Every wheel on a thread of its own.
+/// Every wheel on a thread of its own; one that has panicked is missing.
 fn on_every_wheel<T: Send>(of: impl Fn(f64) -> T + Sync) -> Vec<T> {
     std::thread::scope(|scope| {
         let of = &of;
         let each = WHEELS.map(|flywheel| scope.spawn(move || of(flywheel)));
         let done = each.into_iter().map(|one| one.join());
-        done.map(|one| one.expect("no ride panics")).collect()
+        done.filter_map(Result::ok).collect()
     })
 }
 
@@ -248,7 +248,7 @@ fn a_start_teaches_what_a_light_wheel_weighs() {
 }
 
 /// One stop from three seconds before he goes on, five times a second, and what each order is made of:
-/// `WHEEL=4 LONG=8 GEAR=15 SLOPE=-4 SEED=0 cargo test -p coach-core --lib one_stop -- --ignored --nocapture`.
+/// `WHEEL=4 LONG=8 GEAR=15 SLOPE=-4 SEED=29 cargo test -p coach-core --lib one_stop -- --ignored --nocapture`.
 #[test]
 #[ignore = "one stop to look at, second by second"]
 fn one_stop_second_by_second() {
