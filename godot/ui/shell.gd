@@ -93,8 +93,6 @@ var _died_note := false
 ## Whether the core's question has been put over a screen, and whether it is there now.
 var _asked := false
 var _asking := false
-## What the drawer was opened to ask about, {"page", "id"}, or {}.
-var _asked_of := {}
 ## The highest number of an urgent notice already shown.
 var _urgent_seen := 0
 var _short := false
@@ -112,10 +110,6 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	coach_panel.menu_done.connect(close_popover)
 	coach_panel.command_wanted.connect(carry_out)
 	chat.changed.connect(_show_coach_state)
-	# What was asked about has been said with that message.
-	chat.asked.connect(func() -> void:
-		_asked_of = {}
-		_tell_looking.call_deferred())
 	_side = CoachSide.new(coach_panel)
 	_body = _side.page
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -187,8 +181,6 @@ func go(to: String, args := {}) -> void:
 	if screen and screen_name == "ride" and to != "ride":
 		screen.leaving()
 	going.emit(to)
-	if screen and (to != screen_name or args != _args):
-		_asked_of = {}
 	screen_name = to
 	_args = args
 	if to != "ride":
@@ -275,9 +267,11 @@ func _fit_editor() -> void:
 ## pop-up. It holds until a message is sent, another page is shown or the drawer is
 ## closed.
 func ask_coach(about := {}) -> void:
-	_asked_of = about
 	coach_panel.show_view("talk")
 	toggle_coach(true)
+	# After the drawer has said where it stands.
+	if not about.is_empty():
+		chat.ask_about(about)
 
 
 ## A command of the chat's that the core offered beside a ride: to ask about it,
@@ -285,7 +279,7 @@ func ask_coach(about := {}) -> void:
 func coach_command(command: Dictionary) -> void:
 	if command.has("open"):
 		close_popover()
-		chat.open(str(command.open.conversation))
+		chat.open(str(command.open.conversation), command)
 		ask_coach()
 	else:
 		chat.carry_out(command)
@@ -293,8 +287,6 @@ func coach_command(command: Dictionary) -> void:
 
 func toggle_coach(open: bool) -> void:
 	coach_open = open
-	if not open:
-		_asked_of = {}
 	_show_coach()
 	if open and not _is_full():
 		coach_panel.opened()
@@ -326,8 +318,6 @@ func set_slide(seconds: float) -> void:
 
 ## The page the rider has open, for the core to say what it shows.
 func _looking_at() -> Dictionary:
-	if not _asked_of.is_empty():
-		return _asked_of
 	# A ride's pop-up lies over the page.
 	if popover and popover.has_meta("ride"):
 		return {"page": "ride", "id": str(popover.get_meta("ride"))}

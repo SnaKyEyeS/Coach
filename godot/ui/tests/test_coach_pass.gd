@@ -157,7 +157,10 @@ func test_enter_or_the_arrow_declines_with_the_words_and_leaves_one_line() -> vo
 		else:
 			field.text_submitted.emit(field.text)
 			await stage.frames(6)
-		equal(_sent(stage, "decline"), [{"decline": {"id": PROPOSAL, "note": WHY}}], "declined with why")
+		equal(stage.fixture.chat().commands.filter(
+			func(c: Variant) -> bool: return c is Dictionary and c.has("answer")).map(
+			func(c: Dictionary) -> Array: return [c.answer.proposal, c.answer.words]),
+			[[PROPOSAL, WHY]], "answered with why")
 		var line := stage.find_text("Declined · " + WHY) as Label
 		check(line != null, "one line stays")
 		if line:

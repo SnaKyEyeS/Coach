@@ -51,7 +51,8 @@ func _card_of(stage: Stage) -> Control:
 
 
 func _decline_sent(stage: Stage) -> Array:
-	return stage.fixture.sent.filter(func(c: Dictionary) -> bool: return c.has("decline"))
+	return stage.fixture.chat().commands.filter(
+		func(c: Variant) -> bool: return c is Dictionary and c.has("answer"))
 
 
 func _answering(stage: Stage, words: String) -> LineEdit:
@@ -228,8 +229,9 @@ func test_fifty_conversations_and_a_long_title_stay_in_the_drawer() -> void:
 ## `test_boxes` now lets a ring be cut where a page goes on: whoever has the keyboard
 ## must still be seen whole.
 func test_a_control_at_a_page_s_edge_is_seen_whole_once_it_has_the_keyboard() -> void:
-	var stage := await open(Vector2i(1440, 900))
-	await _go(stage, "settings")
+	# Low enough for the coach's lists to stand at the edge of a page that goes on.
+	var stage := await open(Vector2i(1440, 420))
+	await _go(stage, "coach_settings")
 	for node: Control in stage.shell.screen.find_children("*", "OptionButton", true, false):
 		if not node.is_visible_in_tree():
 			continue

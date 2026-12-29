@@ -45,12 +45,14 @@ func test_escape_leaves_the_devices() -> void:
 func test_settings_are_changed_by_hand() -> void:
 	var stage := await _on("settings")
 	await _click(stage, _button(stage, "interface.theme=light"))
+	await _click(stage, _button(stage, "More: route.smoothing"))
+	stage.shell.go("coach_settings")
+	await stage.frames(5)
 	await _click(stage, _button(stage, "coach.freedom=sessions"))
 	await _click(stage, _button(stage, "coach.sees_live_ride=true"))
-	await _click(stage, _button(stage, "More: route.smoothing"))
 	equal(_commands(stage, "set_setting"), [{"key": "interface.theme", "value": "light"},
-		{"key": "coach.freedom", "value": "sessions"}, {"key": "coach.sees_live_ride", "value": true},
-		{"key": "route.smoothing", "value": 85}], "each as its kind")
+		{"key": "route.smoothing", "value": 85}, {"key": "coach.freedom", "value": "sessions"},
+		{"key": "coach.sees_live_ride", "value": true}], "each as its kind")
 
 
 func test_a_setting_the_core_adds_appears() -> void:
@@ -109,7 +111,7 @@ func test_a_setting_without_help_is_its_label_and_values() -> void:
 
 
 func test_a_long_choice_is_a_list_that_sends_the_core_s_command() -> void:
-	var stage := await _on("settings")
+	var stage := await _on("coach_settings")
 	var lists := {}
 	for list: OptionButton in stage.shell.screen.find_children("*", "OptionButton", true, false):
 		lists[str(list.get_meta("focus_key", ""))] = list

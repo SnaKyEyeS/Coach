@@ -214,3 +214,85 @@ func test_the_coach_stands_under_how_was_it_in_the_ride_s_pop_up() -> void:
 	var card := body.find_child("CoachLook", true, false) as Control
 	check(card.global_position.y >= rating.get_global_rect().end.y, "below")
 	body.queue_free()
+
+
+func _told(stage: Stage, name_of: String) -> Array:
+	return stage.fixture.chat().commands.filter(
+		func(c: Variant) -> bool: return c is Dictionary and c.has(name_of)) \
+		.map(func(c: Dictionary) -> Dictionary: return c[name_of])
+
+
+func test_an_answer_nobody_waits_for_is_shown_where_it_is_sent() -> void:
+	var stage := await _quiet(true)
+	var coach := stage.fixture.chat()
+	coach.answers_in = OTHER
+	coach.script_name = "quiet"
+	coach.messages[OTHER] = [coach._message("app", LOOKED), coach._message("coach", "Ease Saturday?")]
+	await _drawer(stage)
+	(_keyed(stage, "answer " + PROPOSAL) as Button).pressed.emit()
+	await stage.frames(6)
+	var field := _keyed(stage, "answer field " + PROPOSAL) as LineEdit
+	field.text = "I am away"
+	field.text_changed.emit(field.text)
+	field.text_submitted.emit(field.text)
+	await stage.frames(12)
+	var sent := _told(stage, "answer")
+	equal(sent.size(), 1, "one answer")
+	equal([sent[0].proposal, sent[0].words, sent[0].at.page], [PROPOSAL, "I am away", "home"], "as the chat takes it")
+	equal(stage.fixture.sent.filter(func(c: Dictionary) -> bool: return c.has("decline")), [], "no decline of the app's")
+	equal(stage.shell.chat.shown_conversation(), OTHER, "there")
+	var texts := stage.texts()
+	check("Ease Saturday?" in texts and "I am away" in texts, "with the message: %s" % texts)
+	equal(texts.count("I am away"), 1, "once")
+	# The fixture's working line is of its first conversation.
+	await _working_in(stage, false, OTHER)
+	check(stage.shell.coach_panel.find_child("Working", true, false) != null, "and the working line")
+	check(stage.shell.chat.holds(), "it is the rider's turn")
+
+
+func test_asking_about_a_plan_or_a_ride_tells_the_chat_after_the_drawer_opens() -> void:
+	var stage := await _quiet()
+	await _go(stage, "plan", {"open": {"open_plan": {"id": _plan_id(stage, "Base, 8 weeks")}}})
+	(_keyed(stage, "ask the coach") as Button).pressed.emit()
+	await stage.frames(8)
+	var names := stage.fixture.chat().commands.map(
+		func(c: Variant) -> String: return str(c) if c is String else str(c.keys()[0]))
+	check(names.rfind("ask_about") > names.find("looking"), "after: %s" % str(names))
+	equal(_told(stage, "ask_about"), [{"subject": {"page": "plan"}}], "the plan")
+
+
+func test_the_look_s_question_is_sent_as_the_core_gives_it() -> void:
+	var stage := await _quiet()
+	var command := {"open": {"conversation": OTHER, "asked": true}}
+	stage.shell.coach_command(command)
+	await stage.frames(6)
+	stage.shell.coach_command(command)
+	await stage.frames(6)
+	equal(_told(stage, "open").slice(-2), [command.open, command.open], "both times, shown or not")
+
+
+func test_the_drawer_opens_on_the_latest_conversation_the_rider_had_a_part_in() -> void:
+	for own: bool in [true, false]:
+		var stage := await open(Vector2i(1280, 800), "mockup", "connecting")
+		var coach := stage.fixture.chat()
+		var mine: Dictionary = coach.conversations[0].duplicate()
+		mine.riders_own = own
+		var look: Dictionary = mine.duplicate()
+		look.merge({"id": OTHER, "riders_own": false, "started_at_unix_ms": mine.started_at_unix_ms + 1000}, true)
+		coach.conversations = [look, mine]
+		stage.fixture.set_status("ready")
+		await stage.frames(10)
+		equal(stage.shell.chat.shown_conversation(), str(mine.id) if own else "", "his own: %s" % own)
+
+
+func test_a_look_card_that_goes_leaves_the_page() -> void:
+	var stage := await open(Vector2i(1280, 800))
+	Summary.finish(stage)
+	await stage.frames(10)
+	for look: Variant in [{"state": "writing", "text": null, "problem_text": null, "retry": null, "ask": null}, null]:
+		var review: Dictionary = stage.fixture.object_of("ride_review").duplicate(true)
+		review.ride.coach_look = look
+		stage.fixture.set_area("ride_review", review)
+		await stage.frames(10)
+		equal(stage.shell.find_child("CoachLook", true, false) != null, look != null, "as the core has it")
+	check(stage.find_text("Done") != null, "the page")

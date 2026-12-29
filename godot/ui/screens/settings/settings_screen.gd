@@ -1,21 +1,19 @@
-extends SettingsPage
+extends "res://ui/screens/settings/setting_rows.gd"
 ## The settings, made from the core's schema: a setting it adds appears here by
-## itself, in the card of its group. Beside them the intervals.icu account, the
-## coach and where the data is. Reads `settings`, `sync` and `system`.
+## itself, in the card of its group. Beside them the intervals.icu account and
+## where the data is; the coach's have their own page. Reads `settings`, `sync`
+## and `system`.
 ## Provisional: the mock-up is not yet reviewed.
 
 ## The sections that stand in the left column, in this order. A setting stands in
 ## the card of the section the core gives it; another section gets its own.
 const LEFT := ["Display", "Riding"]
 const INTERVALS := "intervals.icu"
-const COACH := "Coach"
 
 ## The fields of the account. The key's is kept from one rebuild to the next and
 ## emptied once sent: the key is in no other place here.
 var _athlete := ""
 var _key := LineEdit.new()
-## The dialog that asks for a folder; kept while the screen is made anew.
-var folder_dialog: FileDialog
 
 
 func watched() -> Array[String]:
@@ -59,7 +57,7 @@ func compose() -> Control:
 			cards[card] = []
 		cards[card].append(item)
 	var left: Array = []
-	var right: Array = [_intervals(cards.get(INTERVALS, [])), _coach(cards.get(COACH, []))]
+	var right: Array = [_intervals(cards.get(INTERVALS, []))]
 	for name_of in LEFT:
 		var after: Array = [_gearing()] if name_of == "Riding" else []
 		left.append(_card(name_of, cards.get(name_of, []), [], after))
@@ -76,13 +74,6 @@ func compose() -> Control:
 		column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		columns.add_child(UI.expand(column))
 	return page(columns)
-
-
-func _card(heading: String, items: Array, before: Array = [], after: Array = []) -> Control:
-	after = after.filter(func(one: Variant) -> bool: return one != null)
-	if items.is_empty() and before.is_empty() and after.is_empty():
-		return null
-	return UI.card(heading, before + items.map(_setting) + after, 14)
 
 
 # --- The bicycle's gears: one row, the rest in a pop-up. ----------------------
@@ -112,190 +103,7 @@ func open_gearing() -> void:
 	shell.open_popover(Popover.new(editor, GearingEditor.WIDTH))
 
 
-# --- One setting, by the kind of values it takes. ----------------------------
-
-func _setting(item: Dictionary) -> Control:
-	var words := UI.vbox(2, [UI.paragraph(str(item.label), "", 1.3)])
-	if str(item.help):
-		words.add_child(UI.paragraph(str(item.help), "SmallMuted", 1.4))
-	var unavailable := Format.text(item, "unavailable_text")
-	if unavailable:
-		var why := UI.paragraph(unavailable, "SmallMuted", 1.4)
-		why.add_theme_color_override("font_color", Tokens.c("warning"))
-		words.add_child(why)
-	var control := _control(item)
-	if unavailable:
-		var buttons := control.find_children("*", "BaseButton", true, false)
-		if control is BaseButton:
-			buttons.append(control)
-		for button: BaseButton in buttons:
-			button.disabled = true
-	words.custom_minimum_size.x = 220
-	var row := UI.flow(10, [UI.expand(words), control])
-	row.set_meta("setting", str(item.key))
-	return row
-
-
-func _control(item: Dictionary) -> Control:
-	var key := str(item.key)
-	match str(item.form_kind):
-		"toggle":
-			return _segments(key, [["false", "Off"], ["true", "On"]], "true" if item.value else "false",
-				func(value: String) -> void:
-					var ask := Format.text(item, "confirm_text")
-					if value == "true" and ask and not item.value:
-						_ask(key, ask)
-					else:
-						_give(key, value == "true"))
-		"choice":
-			return _choice(key, item.options)
-		"integer":
-			return _number(key, item, true)
-		"number":
-			return _number(key, item, false)
-		"text":
-			var field := TextField.new("", str(item.value), key)
-			(field.get_child(0) as CanvasItem).visible = false
-			field.edit.custom_minimum_size.x = 260
-			field.committed.connect(func(text: String) -> void: _give(key, text))
-			return field
-		"folder":
-			var folder := FolderField.new(str(item.value), str(item.value_text), key)
-			folder.asked.connect(choose_folder.bind(key, str(item.label), str(item.value)))
-			folder.cleared.connect(func() -> void: _give(key, ""))
-			return folder
-	return UI.label("This version cannot change it", "SmallMuted")
-
-
-## Asks for a folder with the computer's own dialog, and gives the setting what is chosen.
-func choose_folder(key: String, title: String, current: String) -> void:
-	if folder_dialog:
-		folder_dialog.queue_free()
-	folder_dialog = UI.folder_dialog(title, current, func(path: String) -> void: _give(key, path))
-	add_child(folder_dialog, false, Node.INTERNAL_MODE_BACK)
-	folder_dialog.popup_centered(Vector2i(800, 560))
-
-
-## One of the core's offers, each with its own command. More than three go in a
-## list that opens; long names otherwise stand one under the other.
-func _choice(key: String, offers: Array) -> Control:
-	if offers.size() > 3:
-		return _list(key, offers)
-	var options: Array = []
-	var length := 0
-	var current := ""
-	for offer: Dictionary in offers:
-		var value := str(offer.command.set_setting.value)
-		options.append([value, str(offer.label)])
-		length += str(offer.label).length()
-		if offer.is_chosen:
-			current = value
-	var choose := func(value: String) -> void:
-		for offer: Dictionary in offers:
-			if str(offer.command.set_setting.value) == value:
-				_send(offer.command)
-	return _radios(key, options, current, choose) if length > 40 else _segments(key, options, current, choose)
-
-
-func _list(key: String, offers: Array) -> OptionButton:
-	var list := OptionButton.new()
-	list.theme_type_variation = "Dropdown"
-	list.fit_to_longest_item = false
-	list.clip_text = true
-	list.custom_minimum_size = Vector2(260, Tokens.TARGET)
-	list.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	list.set_meta("focus_key", key)
-	for i in offers.size():
-		list.add_item(str(offers[i].label))
-		list.set_item_disabled(i, offers[i].refused_text != null)
-		if offers[i].is_chosen:
-			list.select(i)
-	list.item_selected.connect(func(index: int) -> void: _send(offers[index].command))
-	return list
-
-
-func _send(command: Variant) -> void:
-	var proxy := core
-	var result: Dictionary = await proxy.send(command)
-	if not result.get("ok", false):
-		var failure: Dictionary = result.get("failure", {})
-		proxy.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
-
-
-func _segments(key: String, options: Array, current: String, choose: Callable) -> Control:
-	var choice := Segmented.new(options, current)
-	for button in choice.find_children("*", "Button", true, false):
-		button.set_meta("focus_key", "%s=%s" % [key, button.get_meta("value")])
-	choice.chosen.connect(choose)
-	choice.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return choice
-
-
-## One frame round the choices, the chosen one filled: they read as one control.
-func _radios(key: String, options: Array, current: String, choose: Callable) -> Control:
-	var group := ButtonGroup.new()
-	var rows := UI.vbox(0)
-	for option in options:
-		var button := CheckBox.new()
-		button.text = option[1]
-		button.button_group = group
-		button.button_pressed = option[0] == current
-		button.custom_minimum_size = Vector2(300, Tokens.TARGET)
-		button.set_meta("focus_key", "%s=%s" % [key, option[0]])
-		button.pressed.connect(choose.bind(option[0]))
-		for colour in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color",
-				"font_focus_color"]:
-			button.add_theme_color_override(colour, Tokens.c("text"))
-		for state in ["normal", "hover", "pressed", "hover_pressed"]:
-			var fill := Tokens.c("card_head") if option[0] == current else Color.TRANSPARENT
-			if option[0] != current and state.begins_with("hover"):
-				fill = Color(Tokens.c("text"), 0.06)
-			button.add_theme_stylebox_override(state, ThemeBuilder.pad(ThemeBuilder.box(fill, Color.TRANSPARENT, 6), 10, 4))
-		rows.add_child(button)
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", ThemeBuilder.pad(
-		ThemeBuilder.box(Color.TRANSPARENT, Tokens.c("line_strong"), 8), 1, 1))
-	frame.add_child(rows)
-	return frame
-
-
-func _number(key: String, form: Dictionary, whole: bool) -> Control:
-	var value: Variant = form.value
-	var span: float = form.max - form.min
-	var step := 1.0 if span <= 20 else 5.0 if span <= 100 else 10.0
-	var proxy := core
-	var put := func(to: float) -> Signal:
-		var held := clampf(to, form.min, form.max)
-		return proxy.send({"set_setting": {"key": key, "value": int(round(held)) if whole else held}})
-	var stepper := Stepper.new(str(form.label), Format.plain(value), key, str(form.unit))
-	stepper.count(proxy, key, float(value), form.min, form.max, step, put)
-	stepper.committed.connect(func(text: String) -> void:
-		var typed := text.replace(",", ".")
-		if typed.is_valid_float():
-			_give(key, int(round(clampf(typed.to_float(), form.min, form.max))) if whole else clampf(typed.to_float(), form.min, form.max))
-		else:
-			core.failed.emit("“%s” is not a number." % text)
-			queue_refresh())
-	return stepper
-
-
-## Turns a setting on only after the core's question was answered.
-func _ask(key: String, question: String) -> void:
-	var yes := UI.button("Yes, send them", "Primary", func() -> void:
-		shell.close_popover()
-		_give(key, true))
-	var no := UI.button("Not now", "", func() -> void: shell.close_popover())
-	var layer := Popover.new(UI.vbox(18, [UI.paragraph(question, "Lead", 1.4), UI.flow(10, [yes, no])]), 460.0)
-	# Whatever was answered, the switch shows what holds.
-	layer.closed.connect(queue_refresh)
-	shell.open_popover(layer)
-
-
-func _give(key: String, value: Variant) -> void:
-	core.act("set_setting", {"key": key, "value": value})
-
-
-# --- The account, the coach and the data. ------------------------------------
+# --- The account and the data. ------------------------------------------------
 
 func _intervals(items: Array) -> Control:
 	var sync := core.object("sync")
@@ -360,23 +168,6 @@ func _connect_account() -> void:
 	_key.clear()
 	# The next one typed is hidden again.
 	_key.secret = true
-
-
-func _coach(items: Array) -> Control:
-	var ready := str(core.object("system").get("coach_state", "unknown")) == "ready"
-	var said := Format.text(core.object("system"), "coach_text", Format.text(core.object("system"), "coach_state_text"))
-	var broken := shell.chat.broken()
-	if broken:
-		said = broken
-	var dot := DeviceStatus.Dot.new(Tokens.c("good" if ready and not broken else "muted"), not ready)
-	var before: Array = [UI.hbox(10, [dot, UI.expand(UI.paragraph(said, "", 1.4))]),
-		UI.paragraph("Uses your Claude Code sign-in. No account is stored here.", "SmallMuted", 1.45)]
-	var buttons: Array = [UI.button("Check again", "", func() -> void: shell.chat.check()),
-		UI.button("Open the coach", "", func() -> void: shell.ask_coach())]
-	if broken:
-		buttons.push_front(UI.button("Start it again", "Primary", func() -> void: shell.chat.restart()))
-	before.append(UI.flow(10, buttons))
-	return _card(COACH, items, before)
 
 
 func _data() -> Control:

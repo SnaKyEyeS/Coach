@@ -1020,3 +1020,15 @@ Append here: date, author, decision, why.
   - The drawer opens by itself on a look's conversation only once the rider has written in it
     or asked about its ride.
   - What the drawer was opened to ask about goes with the next message, whatever page is open.
+- 2026-12-29, owner: the coach's settings have their own page under "Settings", "Coach", last
+  of the names. General keeps nothing of the coach. It holds how the coach stands, then what
+  it may do, then its model and effort, in one card of the same width as General's.
+- 2026-12-29, the agent: the interface after the try-out.
+  - "Done" after a ride is held at the foot of the window where the page goes on beneath; a
+    control that takes the keyboard there is scrolled clear of it, with its ring.
+  - A ride's card keeps the room of a usual look while it is written, so nothing moves as it
+    arrives. In a race's low window that may push what stands under it below the fold.
+  - The button's dots wave only while the coach works. One still dot: a change that waits,
+    an answer the coach waits for, or one not read. A look that changed nothing lights none.
+  - A look can be written over and has no Stop. An answer in words takes 500 characters.
+  - The coach's card stands under "How was it?" in a ride's pop-up.

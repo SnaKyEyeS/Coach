@@ -302,7 +302,7 @@ func _follow_button(plan: Dictionary) -> Button:
 
 func _ask_button(is_followed: bool) -> Button:
 	var ask := UI.button("Ask the coach to change this plan", "Primary" if is_followed else "",
-		func() -> void: shell.ask_coach(),
+		func() -> void: shell.ask_coach({"page": "plan"}),
 		Tokens.TARGET_LARGE)
 	ask.name = "Ask"
 	ask.set_meta("focus_key", "ask the coach")

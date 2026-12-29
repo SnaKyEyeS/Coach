@@ -311,7 +311,7 @@ func test_the_home_page_says_the_latest_look() -> void:
 
 func test_the_setting_is_a_switch_in_the_coach_s_card() -> void:
 	var stage := await open()
-	await _go(stage, "settings")
+	await _go(stage, "coach_settings")
 	check("After a ride, your coach looks at it" in stage.texts(), "the core's label")
 
 

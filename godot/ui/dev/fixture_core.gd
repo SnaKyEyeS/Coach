@@ -1079,9 +1079,12 @@ class FixtureChat extends Node:
 	## Every command told, for tests.
 	var commands: Array = []
 	## The conversations `list` tells; tests put more in.
-	var conversations: Array = [{"id": ID, "title": "This week", "started_at_unix_ms": 1797957000000,
+	var conversations: Array = [{"id": ID, "riders_own": true, "title": "This week", "started_at_unix_ms": 1797957000000,
 		"started_unix_ms": 1797957000000, "started_text": "Tue 22 Dec, 18:41", "group_text": "This week",
 		"day_text": "Tue 22 Dec", "delete_confirm_text": "Delete this conversation?", "backend_session": null}]
+	## The conversation an answer's words are sent in; "" while the coach waits
+	## for them.
+	var answers_in := ""
 	## The messages of those, by id; one without has the coach's note.
 	var messages := {}
 	## Whether `open` says the conversation "ID" is being answered; tests set it,
@@ -1131,11 +1134,33 @@ class FixtureChat extends Node:
 				_say.call_deferred({"opened": {"conversation": null, "messages": [], "answering": false}})
 			"send":
 				_answer(str(command.send.text))
+			"answer":
+				_take_answer.call_deferred(command.answer)
 			"preview":
 				_say.call_deferred({"preview": _preview(str(command.preview.proposal))})
 			"cancel":
 				_run += 1
 				_say({"turn_ended": {"conversation": ID, "outcome": "cancelled", "usage": null}})
+
+	## As the chat takes an answer in words: refused with `fail_with` of the core.
+	func _take_answer(answer: Dictionary) -> void:
+		var id := str(answer.proposal)
+		var refused := str(_core.get("fail_with"))
+		if refused:
+			_core.set("fail_with", "")
+			_say({"trouble": {"kind": "busy", "text": refused, "retry_unix_ms": null, "retry_text": null,
+				"offers": []}})
+			_say({"answered": {"proposal": id, "taken": false, "conversation": null}})
+			return
+		_core.call("_apply", "decline", {"id": id, "note": str(answer.words)})
+		_say({"answered": {"proposal": id, "taken": true,
+			"conversation": null if answers_in.is_empty() else answers_in}})
+		if answers_in.is_empty():
+			return
+		if answers_in != _shown:
+			told({"open": {"conversation": answers_in}})
+		_say.call_deferred({"message": {"conversation": answers_in,
+			"message": _message("rider", str(answer.words))}})
 
 	func _preview(id: String) -> Dictionary:
 		var load_of := func(count: int, seconds: int, text: String, load_: int) -> Dictionary:

@@ -228,8 +228,12 @@ func test_a_ride_asked_about_from_its_pop_up_is_told_once() -> void:
 	await stage.frames(3)
 	stage.shell.chat.ask("And now?")
 	await stage.frames(3)
+	# The core pins what was asked about; the interface says where the rider is.
+	equal(stage.fixture.chat().commands.filter(
+		func(c: Variant) -> bool: return c is Dictionary and c.has("ask_about")),
+		[{"ask_about": {"subject": {"page": "ride", "id": "abc"}}}], "asked about once")
 	equal(_sends(stage).map(func(s: Dictionary) -> Dictionary: return s.at),
-		[{"page": "ride", "id": "abc"}, {"page": "calendar"}], "the ride, then the page")
+		[{"page": "calendar"}, {"page": "calendar"}], "the page")
 
 
 func test_in_a_narrow_window_it_stays_inside() -> void:

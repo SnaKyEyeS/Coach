@@ -8,8 +8,6 @@ extends RefCounted
 signal changed
 ## The last thing the coach said is another: the side column shows it.
 signal word_changed
-## Something of the rider's has been sent.
-signal asked
 
 const SERVICE := "chat"
 ## Said in one conversation while the coach answers in another.
@@ -78,8 +76,11 @@ var answer_drafts := {}
 ## Proposals declined with words since this conversation came up: each keeps its
 ## line there, wherever its card stood.
 var answered := {}
-## Proposals a decline with words is on its way for.
+## Proposals an answer in words is on its way for.
 var declining := {}
+## The conversation the words of an answer are being sent in, until they are kept
+## there, or "".
+var _answer_sent := ""
 ## The conversations there are, the latest first, as last told.
 var conversations: Array = []
 ## Whether they have been told at all.
@@ -264,14 +265,8 @@ func ask(text: String) -> bool:
 	if text.is_empty() or (is_busy and not _is_look()) or not is_available():
 		return false
 	if _is_look():
-		_overtaken = true
-		retrying = ""
-		# What was written of it comes again if it was kept.
-		if turns[-1].get("live", false):
-			turns.pop_back()
-	_before = {}
-	for proposal in _proposals():
-		_before[str(proposal.id)] = true
+		_overtake()
+	_note_proposals()
 	turns.append({"who": "rider", "text": text, "pending": true})
 	is_busy = true
 	_answering = _conversation
@@ -285,8 +280,23 @@ func ask(text: String) -> bool:
 		draft = ""
 	changed.emit()
 	_tell({"send": message})
-	asked.emit()
 	return true
+
+
+## A look that is written here ends for what the rider sends: what still comes of
+## it is not kept, and what was written of it comes again if the core kept it.
+func _overtake() -> void:
+	_overtaken = true
+	retrying = ""
+	if turns[-1].get("live", false):
+		turns.pop_back()
+
+
+## The proposals there are before an answer is under way.
+func _note_proposals() -> void:
+	_before = {}
+	for proposal in _proposals():
+		_before[str(proposal.id)] = true
 
 
 ## The conversation shown, or "" for one not begun.
@@ -310,10 +320,22 @@ func list_conversations() -> void:
 		_tell("list")
 
 
-## Shows another conversation. An answer under way goes on in its own.
-func open(id: String) -> void:
-	if id == _conversation or not is_available():
+## Shows another conversation. An answer under way goes on in its own. `command`
+## is the core's own way of asking for it, sent as it is, shown already or not.
+func open(id: String, command := {}) -> void:
+	if not is_available():
 		return
+	if id == _conversation:
+		if not command.is_empty():
+			_tell(command)
+		return
+	_show_conversation(id)
+	_reopen(command)
+	changed.emit()
+
+
+## Nothing of the conversation shown is kept: `id` takes its place.
+func _show_conversation(id: String) -> void:
 	_leave_look()
 	_conversation = id
 	turns = []
@@ -322,8 +344,11 @@ func open(id: String) -> void:
 	_cut = false
 	answer_open = ""
 	answered = {}
-	_reopen()
-	changed.emit()
+
+
+## The page the next message is about, whatever page is open when it is sent.
+func ask_about(subject: Dictionary) -> void:
+	carry_out({"ask_about": {"subject": subject}})
 
 
 func delete(id: String) -> void:
@@ -336,21 +361,39 @@ func open_answer(id: String) -> void:
 	changed.emit()
 
 
-## Declines a proposal with why, which the coach is told. The words stay in their
-## field until the core has taken them.
+## Answers a proposal in words, which declines it with them. The words stay in
+## their field until the core has taken them.
 func decline_with(id: String, words: String) -> void:
-	if declining.has(id):
+	if declining.has(id) or not is_available():
 		return
 	declining[id] = true
 	answer_drafts[id] = words
-	var result: Dictionary = await _core.act("decline", {"id": id, "note": words})
+	var answer := {"proposal": id, "words": words}
+	if looking_at.is_valid():
+		answer.at = looking_at.call()
+	_tell({"answer": answer})
+
+
+## What became of an answer. Where nobody waited for it, its words are sent on as
+## a message, in the conversation the proposal came from.
+func _answered(body: Dictionary) -> void:
+	var id := str(body.proposal)
 	declining.erase(id)
-	if result.get("ok", false):
-		if answer_open == id:
-			answer_open = ""
-		answer_drafts.erase(id)
-		answered[id] = true
-	changed.emit()
+	if not body.taken:
+		return
+	if answer_open == id:
+		answer_open = ""
+	answer_drafts.erase(id)
+	var to := Format.text(body, "conversation")
+	if not to.is_empty():
+		_note_proposals()
+		_answer_sent = to
+		if to != _conversation:
+			_show_conversation(to)
+			return
+		if _is_look():
+			_overtake()
+	answered[id] = true
 
 
 ## Stops the answer under way.
@@ -454,6 +497,8 @@ func _on_connection(now: String) -> void:
 		_working_in = {}
 		_told_at = null
 		_overtaken = false
+		declining = {}
+		_answer_sent = ""
 	if now == "ready":
 		_tell_looking()
 		_on_area("proposals")
@@ -492,9 +537,9 @@ func _on_missed() -> void:
 	_tell("list")
 
 
-func _reopen() -> void:
+func _reopen(command := {}) -> void:
 	_asked_since_open = false
-	_tell({"open": {"conversation": _conversation}})
+	_tell({"open": {"conversation": _conversation}} if command.is_empty() else command)
 
 
 func _on_event(service: String, event: Variant) -> void:
@@ -546,13 +591,15 @@ func _on_event(service: String, event: Variant) -> void:
 				pass
 			elif _is_ours(body):
 				var was_look := _is_asked_by_app()
-				_ended(str(body.outcome))
+				_ended(str(body.outcome), was_look)
 				if str(body.outcome) != "cancelled" and not is_shown and not was_look:
 					_has_unread = true
 			elif is_busy and str(body.get("conversation", "")) == _answering:
 				_give_up()
 				if str(body.outcome) != "cancelled":
 					_has_unread = true
+		"answered":
+			_answered(body)
 		"preview":
 			previews[str(body.proposal)] = body
 		"applied":
@@ -586,8 +633,11 @@ func _conversations(lines: Array) -> void:
 	_listed = true
 	if not _conversation.is_empty() or is_busy:
 		return
+	# The latest the rider has had a part in: a look's alone is not his.
 	var latest := {}
 	for line in lines:
+		if not line.get("riders_own", false):
+			continue
 		if latest.is_empty() or float(line.started_at_unix_ms) >= float(latest.started_at_unix_ms):
 			latest = line
 	if not latest.is_empty():
@@ -677,6 +727,11 @@ func _message(message: Dictionary) -> void:
 	var live: Dictionary = turns[-1] if not turns.is_empty() and turns[-1].get("live", false) else {}
 	if speaker == "rider":
 		_overtaken = false
+		# The words of an answer, sent on by the core: its turn begins.
+		if _answer_sent == _conversation:
+			_answer_sent = ""
+			is_busy = true
+			_answering = _conversation
 		for turn in turns:
 			if turn.get("pending", false) and turn.text == str(message.text):
 				turn.erase("pending")
@@ -727,9 +782,10 @@ func _give_up() -> void:
 		turn.erase("pending")
 
 
-func _ended(outcome: String) -> void:
+## A look that was stopped was not the rider's to stop: nothing is said of it.
+func _ended(outcome: String, was_look := false) -> void:
 	_give_up()
-	if outcome == "cancelled":
+	if outcome == "cancelled" and not was_look:
 		turns.append({"who": "note", "text": "You stopped the answer."})
 
 
