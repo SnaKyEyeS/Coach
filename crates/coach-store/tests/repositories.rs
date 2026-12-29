@@ -146,6 +146,7 @@ fn every_kind_of_record_is_kept_changed_and_deleted() {
         last_sync: None,
         told: None,
         pending: None,
+        upload: None,
         last_error: None,
     };
     lives(&bench, state(None), state(Some("i1")));
@@ -381,6 +382,7 @@ fn what_waits_for_a_platform_comes_longest_first() {
             attempts: 0,
             not_before: None,
         }),
+        upload: None,
         last_error: None,
     };
     store

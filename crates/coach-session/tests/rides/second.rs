@@ -9,7 +9,7 @@ use super::scene::Do;
 use super::{TELLS, press, worst};
 
 /// `SplitMix64`.
-struct Chance(u64);
+pub(super) struct Chance(pub(super) u64);
 
 impl Chance {
     fn next(&mut self) -> u64 {
@@ -20,7 +20,7 @@ impl Chance {
         mixed ^ (mixed >> 31)
     }
 
-    fn between(&mut self, least: f64, most: f64) -> f64 {
+    pub(super) fn between(&mut self, least: f64, most: f64) -> f64 {
         least + (most - least) * (self.next() % 1_000_003) as f64 / 1_000_003.0
     }
 

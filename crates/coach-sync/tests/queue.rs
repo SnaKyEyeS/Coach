@@ -19,11 +19,13 @@ use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header};
 use coach_record::recover::finalise;
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
-    ActivityContent, ActivitySource, AnnotationTarget, Annotations, PlatformError, RemoteActivity,
-    RemoteSession, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload, SyncTarget,
+    ActivityContent, ActivitySource, AnnotationTarget, Annotations, PlatformError, Pushed,
+    RemoteActivity, RemoteSession, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload,
+    SyncTarget,
 };
 use coach_sync::queue::{AnnotationStatus, Difference, Halt, RunReport, SyncQueue, SyncStatus};
-use coach_sync::strava::Strava;
+use coach_sync::secret::Secret;
+use coach_sync::strava::{Application, Setup, Strava, TokenKeeper, Tokens};
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
 use jiff::tz::TimeZone;
@@ -133,7 +135,7 @@ impl SyncTarget for Fake {
         Ok(format!("<p>{}</p>", session.notes))
     }
 
-    fn push_ride(&self, ride: &RideUpload<'_>) -> Result<SentRide, PlatformError> {
+    fn push_ride(&self, ride: &RideUpload<'_>) -> Result<Pushed, PlatformError> {
         self.serve(format!("ride {}", ride.name), || {
             let mut rides = self.rides.lock().unwrap();
             let was_known = rides.iter().any(|known| known.file == ride.file);
@@ -149,10 +151,10 @@ impl SyncTarget for Fake {
                     session: ride.session.map(str::to_owned),
                 });
             }
-            Ok(SentRide {
+            Ok(Pushed::Arrived(SentRide {
                 id: Some("r1".to_owned()),
                 was_known,
-            })
+            }))
         })
     }
 
@@ -914,24 +916,6 @@ fn a_ride_without_a_file_is_refused() {
 }
 
 #[test]
-fn strava_says_what_to_do_instead() {
-    let bench = Bench::new();
-    let ride = bench.ride();
-    let strava = SyncQueue::new(bench.store.clone(), Arc::new(Strava));
-    strava.send_ride(ride.id).unwrap();
-    strava.run().unwrap();
-    assert!(matches!(
-        strava.status(EntityLink::Ride(ride.id)).unwrap(),
-        SyncStatus::Refused { reason } if reason.contains("strava.com")
-    ));
-    // Each platform has states of its own.
-    assert_eq!(
-        bench.queue.status(EntityLink::Ride(ride.id)).unwrap(),
-        SyncStatus::NotSent
-    );
-}
-
-#[test]
 fn the_same_on_both_sides_is_no_difference() {
     let bench = Bench::new();
     bench.synced();
@@ -1365,6 +1349,7 @@ impl Bench {
             last_sync: None,
             told: None,
             pending: None,
+            upload: None,
             last_error: None,
         };
         self.store.write(|w| w.set_sync_state(state)).unwrap();
@@ -1924,12 +1909,41 @@ fn a_refusal_is_of_how_it_felt_and_not_of_the_ride() {
     ));
 }
 
+struct NoKeeper;
+
+impl TokenKeeper for NoKeeper {
+    fn keep(&self, _: &Tokens) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn refused(&self) {}
+}
+
+/// A link that is asked nothing.
+fn linked_strava() -> Strava {
+    let application = Application::new("1", &Secret::new("s")).unwrap();
+    let tokens = Tokens {
+        access: Secret::new("a"),
+        expires_at: 0,
+        refresh: Secret::new("r"),
+    };
+    Strava::new(
+        Setup::default(),
+        application,
+        tokens,
+        false,
+        Arc::new(NoKeeper),
+        Arc::new(|| 0),
+    )
+}
+
 #[test]
 fn strava_is_told_nothing_of_how_it_felt() {
     let bench = Bench::new();
     let ride = bench.ride();
-    let queue = SyncQueue::new(bench.store.clone(), Arc::new(Strava));
-    assert!(Strava.annotation_target().is_none());
+    let strava = Arc::new(linked_strava());
+    assert!(strava.annotation_target().is_none());
+    let queue = SyncQueue::new(bench.store.clone(), strava);
     // Also of a ride that is there.
     queue.came_from_there(ride.id, "1").unwrap();
     assert!(!bench.rate(&ride, felt(2, 6)));
@@ -2112,4 +2126,298 @@ fn a_stop_taken_back_leaves_what_is_there() {
 #[test]
 fn a_stop_taken_back_leaves_what_is_there_also_before_the_calendar_is_looked_at() {
     a_stop_taken_back(false);
+}
+
+// ---- A word of the rider's while the two sides are compared ---------------------------
+
+impl Bench {
+    /// The first half of a comparison: both sides are read. What the rider does before
+    /// [`Bench::noted`] falls while it is under way.
+    fn compared(&self) -> Vec<Difference> {
+        self.queue.compare(self.fake.as_ref(), FIRST, LAST).unwrap()
+    }
+
+    /// The second half: what is to be sent is noted by what was found.
+    fn noted(&self, found: &[Difference]) {
+        self.queue.send_calendar_but(FIRST, LAST, found).unwrap();
+    }
+
+    fn is_waiting(&self, id: Id<PlannedSession>) -> bool {
+        matches!(self.status(id), SyncStatus::Waiting { .. })
+    }
+}
+
+#[test]
+fn what_the_rider_keeps_while_the_sides_are_compared_is_sent() {
+    let changed_there: fn(&Bench, Id<PlannedSession>) =
+        |bench, _| bench.fake.edit(|s| s.title = "Theirs".to_owned());
+    let changed_on_both: fn(&Bench, Id<PlannedSession>) = |bench, id| {
+        bench.edit(id, |s| s.title = "Ours".to_owned());
+        bench.fake.edit(|s| s.title = "Theirs".to_owned());
+    };
+    let deleted_there: fn(&Bench, Id<PlannedSession>) =
+        |bench, _| bench.fake.sessions.lock().unwrap().clear();
+    for differ in [changed_there, changed_on_both, deleted_there] {
+        let bench = Bench::new();
+        let id = bench.synced();
+        differ(&bench, id);
+        let shown = bench.differences();
+        assert_eq!(shown.len(), 1);
+        // The next comparison is under way when he says to keep his.
+        let found = bench.compared();
+        bench.queue.keep_ours(&shown[0]).unwrap();
+        bench.noted(&found);
+        assert!(bench.is_waiting(id), "{shown:?}: {:?}", bench.status(id));
+        assert_eq!(bench.run().done, 1);
+        assert_eq!(bench.fake.only().title, bench.session(id).title);
+        assert_eq!(bench.differences(), []);
+    }
+}
+
+#[test]
+fn what_the_rider_keeps_is_asked_again_if_theirs_has_changed_once_more() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.fake.edit(|s| s.title = "Theirs".to_owned());
+    let shown = bench.differences();
+    bench.fake.edit(|s| s.title = "Theirs again".to_owned());
+    // This comparison has seen what he was not told of.
+    let found = bench.compared();
+    bench.queue.keep_ours(&shown[0]).unwrap();
+    bench.noted(&found);
+    assert!(!bench.is_waiting(id));
+    assert_eq!(bench.run(), RunReport::default());
+    assert_eq!(bench.fake.only().title, "Theirs again");
+}
+
+#[test]
+fn a_word_that_leaves_theirs_there_stands_through_a_comparison() {
+    // The steps there are left alone.
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.fake.edit(|s| s.description = "his steps".to_owned());
+    let shown = bench.differences();
+    let found = bench.compared();
+    bench.queue.take_theirs(&shown[0]).unwrap();
+    bench.noted(&found);
+    assert!(!bench.is_waiting(id));
+    assert_eq!(bench.run(), RunReport::default());
+    assert_eq!(bench.fake.only().description, "his steps");
+
+    // What was deleted here: left there, or deleted there too.
+    for (take_theirs, left) in [(true, 1), (false, 0)] {
+        let bench = Bench::new();
+        let id = bench.synced();
+        bench.store.write(|w| w.delete(id)).unwrap();
+        bench.fake.edit(|s| s.title = "Theirs".to_owned());
+        let shown = bench.differences();
+        let found = bench.compared();
+        if take_theirs {
+            bench.queue.take_theirs(&shown[0]).unwrap();
+        } else {
+            bench.queue.keep_ours(&shown[0]).unwrap();
+        }
+        bench.noted(&found);
+        assert_eq!(bench.is_waiting(id), !take_theirs);
+        bench.run();
+        assert_eq!(bench.fake.sessions.lock().unwrap().len(), left);
+    }
+}
+
+#[test]
+fn what_is_changed_here_while_the_sides_are_compared_is_noted_as_it_is_then() {
+    // Moved.
+    let bench = Bench::new();
+    let id = bench.synced();
+    let found = bench.compared();
+    let day = date(2026, 12, 29);
+    bench.edit(id, |s| s.move_to(day));
+    bench.noted(&found);
+    assert!(bench.is_waiting(id));
+    bench.run();
+    assert_eq!(bench.fake.only().date, day);
+
+    // Deleted.
+    let bench = Bench::new();
+    let id = bench.synced();
+    let found = bench.compared();
+    bench.store.write(|w| w.delete(id)).unwrap();
+    bench.noted(&found);
+    assert!(bench.is_waiting(id));
+    bench.run();
+    assert!(bench.fake.sessions.lock().unwrap().is_empty());
+
+    // A deletion that waits is taken back.
+    let bench = Bench::new();
+    let id = bench.synced();
+    let removal = bench.propose_away(id);
+    bench.noted(&[]);
+    let found = bench.compared();
+    bench.store.write(|w| w.undo(removal)).unwrap();
+    bench.noted(&found);
+    assert!(!bench.is_waiting(id));
+    bench.run();
+    assert_eq!(bench.fake.sessions.lock().unwrap().len(), 1);
+
+    // Moved where theirs is not: it is still to be asked about.
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.fake.edit(|s| s.title = "Theirs".to_owned());
+    let found = bench.compared();
+    bench.edit(id, |s| s.move_to(date(2026, 12, 29)));
+    bench.noted(&found);
+    assert!(!bench.is_waiting(id));
+    assert_eq!(bench.run(), RunReport::default());
+}
+
+#[test]
+fn what_is_said_of_a_ride_while_the_sides_are_compared_waits_to_be_sent() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    bench.synced();
+    let found = bench.compared();
+    assert!(bench.rate(&ride, felt(2, None)));
+    bench.noted(&found);
+    assert!(matches!(bench.ride_status(&ride), SyncStatus::Done { .. }));
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.felt.lock().unwrap()["r1"].feel, Some(2));
+}
+
+#[test]
+fn a_word_on_what_is_answered_changes_nothing() {
+    let renamed: fn(&Bench) = |bench| bench.fake.edit(|s| s.title = "Theirs".to_owned());
+    let rewritten: fn(&Bench) = |bench| bench.fake.edit(|s| s.description = "his".to_owned());
+    let deleted: fn(&Bench) = |bench| bench.fake.sessions.lock().unwrap().clear();
+    for (differ, first_takes, then_takes) in [
+        (renamed, false, false),
+        (rewritten, false, true),
+        (rewritten, true, false),
+        (deleted, false, false),
+        (deleted, false, true),
+    ] {
+        let bench = Bench::new();
+        let id = bench.synced();
+        differ(&bench);
+        let shown = bench.differences();
+        let answer = |takes: bool| {
+            if takes {
+                bench.queue.take_theirs(&shown[0]).unwrap();
+            } else {
+                bench.queue.keep_ours(&shown[0]).unwrap();
+            }
+        };
+        answer(first_takes);
+        let noted = bench.store.read(|r| r.all::<SyncState>()).unwrap();
+        answer(then_takes);
+        let after = bench.store.read(|r| r.all::<SyncState>()).unwrap();
+        assert_eq!(after, noted, "{shown:?}");
+        assert_eq!(bench.session(id).title, "Long ride");
+    }
+}
+
+// ---- Second reading: what the queue does with an answer that is old --------------------
+
+/// Once the first answer has been sent, the queue takes the same answer again: whoever
+/// keeps the differences has to refuse it. This holds down what it costs if that fails:
+/// nothing there that the rider has not seen is replaced, nothing is there twice, and
+/// nothing is deleted.
+#[test]
+fn an_old_word_to_keep_ours_harms_nothing_there() {
+    let renamed: fn(&Bench) = |bench| bench.fake.edit(|s| s.title = "Theirs".to_owned());
+    let rewritten: fn(&Bench) = |bench| bench.fake.edit(|s| s.description = "his".to_owned());
+    let deleted: fn(&Bench) = |bench| bench.fake.sessions.lock().unwrap().clear();
+    for differ in [renamed, rewritten, deleted] {
+        for changes_again in [false, true] {
+            let bench = Bench::new();
+            let id = bench.synced();
+            differ(&bench);
+            let shown = bench.differences();
+            assert!(bench.queue.keep_ours(&shown[0]).unwrap());
+            assert_eq!(bench.run().done, 1);
+            if changes_again {
+                bench.fake.edit(|s| s.title = "Unseen".to_owned());
+            }
+            let there = bench.fake.only();
+            // Not refused here.
+            assert!(bench.queue.keep_ours(&shown[0]).unwrap());
+            // As the app does: compared first, then sent; and once more without comparing.
+            let found = bench.compared();
+            bench.noted(&found);
+            bench.run();
+            bench.queue.keep_ours(&shown[0]).unwrap();
+            bench.run();
+            assert_eq!(bench.fake.only(), there, "{shown:?}, {changes_again}");
+            assert_eq!(bench.session(id).title, "Long ride");
+        }
+    }
+}
+
+/// An answer to what was deleted here is known to be old by itself.
+#[test]
+fn an_old_word_on_what_was_deleted_here_is_refused() {
+    for (first_keeps, left) in [(true, 0), (false, 1)] {
+        let bench = Bench::new();
+        let id = bench.synced();
+        bench.store.write(|w| w.delete(id)).unwrap();
+        bench.fake.edit(|s| s.title = "Theirs".to_owned());
+        let shown = bench.differences();
+        let answer = |keeps| {
+            if keeps {
+                bench.queue.keep_ours(&shown[0]).unwrap()
+            } else {
+                bench.queue.take_theirs(&shown[0]).unwrap()
+            }
+        };
+        assert!(answer(first_keeps));
+        bench.run();
+        assert!(!answer(true) && !answer(false));
+        assert_eq!(bench.differences(), []);
+        bench.run();
+        assert_eq!(bench.fake.sessions.lock().unwrap().len(), left);
+    }
+}
+
+/// Lists what the fake has, and has something done before it says that one is gone.
+struct Meanwhile<'a> {
+    fake: &'a Fake,
+    act: Mutex<Option<Box<dyn FnOnce() + Send + 'a>>>,
+}
+
+impl SessionSource for Meanwhile<'_> {
+    fn sessions(&self, first: Date, last: Date) -> Result<Vec<RemoteSession>, PlatformError> {
+        self.fake.sessions(first, last)
+    }
+
+    fn session(&self, id: &str) -> Result<Option<RemoteSession>, PlatformError> {
+        if let Some(act) = self.act.lock().unwrap().take() {
+            act();
+        }
+        self.fake.session(id)
+    }
+}
+
+/// Deleted here, changed there and shown; then gone there, too, and the rider says to
+/// leave it there while that is being found out.
+#[test]
+#[ignore = "issue 136: the comparison deletes what is known of the session a second time, fails \
+            with `NotFound`, and nothing of the calendar is sent before the next one"]
+fn a_word_on_what_is_gone_there_does_not_stop_the_comparison() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    let other = bench.plan("Other", DAY);
+    bench.store.write(|w| w.delete(id)).unwrap();
+    bench.fake.edit(|s| s.title = "Theirs".to_owned());
+    let shown = bench.differences();
+    bench.fake.sessions.lock().unwrap().clear();
+    let act = || {
+        bench.queue.take_theirs(&shown[0]).unwrap();
+    };
+    let source = Meanwhile {
+        fake: &bench.fake,
+        act: Mutex::new(Some(Box::new(act))),
+    };
+    let found = bench.queue.compare(&source, FIRST, LAST);
+    assert_eq!(found.expect("compared all the same"), []);
+    bench.noted(&[]);
+    assert!(bench.is_waiting(other));
 }

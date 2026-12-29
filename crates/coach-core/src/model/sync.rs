@@ -137,6 +137,10 @@ pub struct SyncState {
     /// What waits to be done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending: Option<PendingOperation>,
+    /// Of a ride that was handed over and that the platform is still working on: what the
+    /// platform calls that upload. It is asked about, and the file is not sent again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload: Option<String>,
     /// Why the last attempt failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
@@ -148,6 +152,7 @@ impl Validate for SyncState {
         for (name, text) in [
             ("remote_id", &self.remote_id),
             ("content_hash", &self.content_hash),
+            ("upload", &self.upload),
         ] {
             if let Some(text) = text {
                 report.title(name, text, LINE);

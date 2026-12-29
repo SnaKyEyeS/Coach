@@ -294,15 +294,8 @@ async fn it_is_asked_after_the_ride_and_not_again() {
     assert_eq!(review(&bench)["id"], json!(next));
     assert_eq!(review(&bench)["publication_question"], Value::Null);
     assert_eq!(review(&bench)["publication_state"], "declined");
-    // Nor if he does not want to be asked. There is no "always": he does the last step.
+    // Nor if he does not want to be asked.
     let setting = |value: &str| SettingValue::Text(value.to_owned());
-    assert!(
-        bench
-            .app
-            .set_setting("strava.publish", setting("always"))
-            .await
-            .is_err()
-    );
     bench
         .app
         .set_setting("strava.publish", setting("never"))

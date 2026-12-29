@@ -452,6 +452,8 @@ const STUCK_MS: u64 = 2500;
 const NEXT_MS: u64 = 1000;
 /// The least way that any bicycle goes in a turn of the cranks, in metres: 28 × 34 or so.
 pub const EASIEST_GEAR: f64 = 1.7;
+/// And the furthest, before anything is known of it: 56 teeth on 11 are 10.7; the rest is for wheels and sensors.
+pub(crate) const HARDEST_GEAR: f64 = 12.0;
 /// A wheel that has at least this speed, in m/s, puts to the test what is told of it.
 const TESTED: f64 = 3.0;
 /// Once a wheel is reckoned to within so many times a speed, one that is no further off than that
@@ -740,6 +742,13 @@ impl Wheel {
     #[must_use]
     pub fn stands_the_test(&self, speed: f64) -> bool {
         !self.is_wrong && !self.is_refused && self.can_have(speed)
+    }
+
+    /// Whether a speed that it tells may say something of the wheel afterwards: the wheel can have it, and the trainer was
+    /// not caught telling a wrong one. Not whether it is no slower than the legs, for theirs are those of the reading before.
+    #[must_use]
+    pub(crate) fn may_teach(&self, speed: f64) -> bool {
+        !self.is_wrong && self.can_have(speed)
     }
 
     /// The speed that the trainer has just told, if that can be true.

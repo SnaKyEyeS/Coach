@@ -36,6 +36,7 @@ tokio = { workspace = true, features = ["io-util", "net"] }
 sha2.workspace = true
 
 [dev-dependencies]
+coach-sync = { workspace = true, features = ["no-real-strava"] }
 rusqlite.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["process", "test-util"] }

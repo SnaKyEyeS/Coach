@@ -59,7 +59,7 @@ use crate::view::format::{clock, countdown, length};
 use crate::{
     calendar, coach, devices, fitness, found, gearing, home, launch, library, maps, notices,
     open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, rider, route_preview,
-    settings, strava_post, sync, system, workout_editor, worlds,
+    settings, strava, strava_post, sync, system, workout_editor, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -274,6 +274,8 @@ areas! {
     RideRace(ride::RideRaceState) = ride_race,
     /// Where everybody in the race is, several times a second ([`ride`]).
     RaceField(ride::RaceFieldState) = race_field,
+    /// The link to Strava, for Settings ([`strava`]).
+    Strava(strava::StravaState) = strava,
     /// The ride that is made ready for Strava ([`strava_post`]).
     StravaPost(strava_post::StravaPostState) = strava_post,
     /// The rider ([`rider`]).

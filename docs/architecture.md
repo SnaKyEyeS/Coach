@@ -57,7 +57,7 @@ Areas: `calendar`, `coach_notes`, `devices`, `readings`, `fitness`, `launch`, `l
 `notices`, `home`, `plan`, `open_plan`, `preparation`, `race_setup`, `proposals`, `review`,
 `ride`, `ride_setup`, `ride_stage`, `ride_review`, `chosen_route`, `route_picker`,
 `found_routes`, `route_map`, `ride_road`, `ride_curve`, `live_ride`, `ride_race`,
-`race_field`, `strava_post`, `rider`, `gearing`, `settings`, `sync`, `system`, `worlds`,
+`race_field`, `strava_post`, `strava`, `rider`, `gearing`, `settings`, `sync`, `system`, `worlds`,
 `workout_editor`.
 
 - What the rider can do stands in a state as an **offer**: a label, a ready command, why
@@ -230,6 +230,26 @@ come from our physics and the reference power, never from the trainer's wheel.
   `~/Library/Application Support/Coach`). Simulated rides go beside real ones, never among
   them.
 
+## Strava
+
+Upload only, with the two codes of a Strava API application that the rider types in
+(`coach-sync/src/strava/`, `coach-app-core/src/strava/`). Without a link the ride is made
+ready for an upload by hand (`strava_post.rs`), which also composes what the link sends.
+
+- **Sign-in**: the authorisation-code flow, scope `activity:write`, with a listener on the
+  loopback address for as long as it takes.
+- **Sending**: the same queue as for intervals.icu, under its own name. A file that Strava is
+  still at work on keeps its upload's number (`SyncState.upload`) and is asked about, never
+  sent again.
+- **Secrets**: `strava.json` in the data directory, readable by the user alone, replaced whole
+  (`private_file.rs`, as intervals.icu's key). Not encrypted, and not in a keyring.
+- **Nothing of its answers reaches the coach**, neither through the MCP server nor the chat.
+- **No test can reach Strava**: the test builds have the feature `no-real-strava`, which
+  refuses every address but a stand-in's. `tests/real_strava.rs` of `coach-app-core` is the
+  one run by hand. Nothing here has been run against the real service yet.
+- The addresses are in one place (`Servers`). Strava moves its interface to another host in
+  2027, and its two pages about that do not agree on which.
+
 ## Where would I add ...
 
 ### a new kind of device
@@ -247,7 +267,8 @@ come from our physics and the reference power, never from the trainer's wheel.
 1. Implement what it offers of the traits in `coach-sync/src/platform.rs`: `SyncTarget`,
    `SessionSource`, `ActivitySource`, `RiderSource`, `AnnotationTarget` (to be told what
    the rider says of a ride that is there). `intervals_icu/` is the example.
-2. Wire it in `coach-app-core/src/sync/`.
+2. Wire it in `coach-app-core/src/sync/` (intervals.icu) or beside it, as
+   `coach-app-core/src/strava/` is.
 3. Test against a mock server. No test writes to a real account.
 
 Where data goes is a product decision: ask first.

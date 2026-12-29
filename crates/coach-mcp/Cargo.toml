@@ -25,6 +25,7 @@ tokio-util.workspace = true
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
+coach-sync = { workspace = true, features = ["no-real-strava"] }
 coach-record.workspace = true
 coach-store.workspace = true
 rmcp = { workspace = true, features = ["client"] }

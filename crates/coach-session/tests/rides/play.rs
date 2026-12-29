@@ -55,6 +55,7 @@ pub struct Trip {
     /// Percent, or metres and percent.
     pub slope: f32,
     pub course: Vec<(f64, f32)>,
+    /// Seconds and percent of his FTP; none is a free ride, in virtual gears.
     pub steps: Vec<(f64, f64)>,
     pub ftp: i16,
     pub watts: f64,
@@ -324,7 +325,12 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
         (Kind::Erg, _) => {
             let mut w = Workout::new("steps");
             for &(s, p) in &ride.steps {
-                w = w.step(Step::new(Duration::from_secs_f64(s), Target::percent(p)));
+                let target = if p > 0.0 {
+                    Target::percent(p)
+                } else {
+                    Target::FreeRide
+                };
+                w = w.step(Step::new(Duration::from_secs_f64(s), target));
             }
             RideMode::workout(w.resolve(ftp, &Limits::default())?)
         }
@@ -346,10 +352,11 @@ async fn stage(ride: &Trip) -> Result<Seen, Failure> {
             RideMode::race(plan.resolve(ftp, 70.0, &c)?, Arc::new(c))
         }
     };
+    let has_free_steps = ride.steps.iter().any(|(_, percent)| *percent <= 0.0);
     let mut config = RideConfig {
         weight_kg: Some(70.0),
         ftp: Some(ftp),
-        gears: ride.kind.gears().then(GearsConfig::default),
+        gears: (ride.kind.gears() || has_free_steps).then(GearsConfig::default),
         shelter: ride
             .shelter
             .clone()
