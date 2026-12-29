@@ -13,6 +13,8 @@ var panel: Control
 ## 0 makes it come and go at once (tests and captures).
 var slide_s := SLIDE_S
 var _open := false
+## Whether something is being carried over the page: it is out of the way then.
+var _aside := false
 ## How much of the drawer is in: 0 to 1.
 var _in := 0.0
 var _slide: Tween
@@ -35,11 +37,11 @@ func show_pane(on: bool) -> void:
 	if _slide:
 		_slide.kill()
 	if on:
-		panel.visible = true
+		panel.visible = not _aside
 	var to := 1.0 if on else 0.0
 	if slide_s <= 0.0 or not is_inside_tree():
 		_slide_to(to)
-		panel.visible = on
+		panel.visible = on and not _aside
 		return
 	# What leaves no longer has the keyboard.
 	var focus := get_viewport().gui_get_focus_owner()
@@ -49,6 +51,13 @@ func show_pane(on: bool) -> void:
 	_slide.tween_method(_slide_to, _in, to, slide_s).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if not on:
 		_slide.tween_callback(func() -> void: panel.visible = false)
+
+
+## Takes the drawer out of the way at once, and puts it back: it stays open to
+## all but the eye and the pointer.
+func set_aside(on: bool) -> void:
+	_aside = on
+	panel.visible = _open and not on
 
 
 func _slide_to(share: float) -> void:

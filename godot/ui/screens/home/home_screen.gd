@@ -213,7 +213,7 @@ func _week(home: CoreTypes.HomeState, with_last: bool) -> Control:
 
 func _coach(home: CoreTypes.HomeState) -> Control:
 	var row := CoachRow.new(home.coach, shell.chat, not _is_wide())
-	row.opened.connect(shell.ask_coach)
+	row.opened.connect(func() -> void: shell.ask_coach())
 	row.wanted.connect(carry)
 	return row
 
