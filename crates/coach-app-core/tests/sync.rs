@@ -139,7 +139,9 @@ impl Server {
         let theirs = Arc::clone(&behaviour);
         std::thread::spawn(move || {
             for stream in listener.incoming() {
-                answer(&mut stream.unwrap(), &theirs);
+                // Each on its own, so that one that is held keeps no other waiting.
+                let theirs = Arc::clone(&theirs);
+                std::thread::spawn(move || answer(&mut stream.unwrap(), &theirs));
             }
         });
         Self { address, behaviour }
@@ -1342,6 +1344,228 @@ async fn what_is_kept_while_the_sides_are_compared_is_never_called_in_sync_unsen
     assert_eq!(server.requests("PUT"), 1);
     server.edit(&ours.title, |_| {});
     app.close().await;
+}
+
+// ---- The rider answers while the two sides are compared -------------------------------
+
+/// What has been written there so far.
+fn writes(server: &Server) -> [usize; 3] {
+    ["POST", "PUT", "DELETE"].map(|method| server.requests(method))
+}
+
+/// How a session comes to differ.
+#[derive(Debug, Clone, Copy)]
+enum Differ {
+    ChangedThere,
+    TextChangedThere,
+    ChangedBoth,
+    DeletedThere,
+    DeletedHere,
+    /// More than are told one by one.
+    ManyDeletedHere,
+}
+
+/// Makes the difference and returns what it is named by.
+async fn differ(server: &Server, app: &App, how: Differ) -> String {
+    let next = app.calendar().latest().next.clone().unwrap();
+    let rename = |event: &mut Value| event["name"] = "Theirs".into();
+    match how {
+        Differ::ChangedThere => server.edit(&next.title, rename),
+        Differ::TextChangedThere => server.edit(&next.title, |event| {
+            event["description"] = "- 3x20m 95%".into();
+        }),
+        Differ::ChangedBoth => {
+            server.edit(&next.title, |event| {
+                event["start_date_local"] = "2026-12-24T00:00:00".into();
+            });
+            app.move_session(next.id, TODAY.tomorrow().unwrap())
+                .await
+                .unwrap();
+        }
+        Differ::DeletedThere => {
+            let mut events = server.behaviour.events.lock().unwrap();
+            events.retain(|event| event["name"] != next.title.as_str());
+        }
+        Differ::DeletedHere => {
+            server.edit(&next.title, rename);
+            app.delete_session(next.id).await.unwrap();
+        }
+        Differ::ManyDeletedHere => {
+            let coming = app.store().read(|r| {
+                r.sessions_between(TODAY, TODAY.saturating_add(jiff::Span::new().days(60)))
+            });
+            for session in coming.unwrap().into_iter().take(4) {
+                let id = format!("coach-session-{}", session.id);
+                for event in server.behaviour.events.lock().unwrap().iter_mut() {
+                    if event["external_id"] == id.as_str() {
+                        rename(event);
+                    }
+                }
+                app.delete_session(session.id).await.unwrap();
+            }
+        }
+    }
+    app.sync_now().await.unwrap();
+    let kind = match how {
+        Differ::ChangedThere | Differ::TextChangedThere => DifferenceKind::SessionChanged,
+        Differ::ChangedBoth => DifferenceKind::SessionChangedBoth,
+        Differ::DeletedThere => DifferenceKind::SessionDeleted,
+        Differ::DeletedHere | Differ::ManyDeletedHere => DifferenceKind::SessionStillThere,
+    };
+    let is_shown = |s: &SyncOverview| {
+        let many = matches!(how, Differ::ManyDeletedHere);
+        of_kind(s, kind).is_some_and(|d| !many || d.id == "deleted_here")
+    };
+    let state = until(app, |s| is_shown(s) && s.waiting == 0 && !s.is_busy).await;
+    of_kind(&state, kind).unwrap().id.clone()
+}
+
+/// What an answer does in the end.
+#[derive(Debug, Clone, Copy, Default)]
+struct Outcome {
+    /// Written there: POST, PUT, DELETE.
+    written: [usize; 3],
+    /// A proposal waits, and the difference is shown with it.
+    proposes: bool,
+}
+
+const NOTHING: Outcome = Outcome {
+    written: [0, 0, 0],
+    proposes: false,
+};
+const PROPOSED: Outcome = Outcome {
+    written: [0, 0, 0],
+    proposes: true,
+};
+const POSTED: Outcome = Outcome {
+    written: [1, 0, 0],
+    proposes: false,
+};
+const PUT: Outcome = Outcome {
+    written: [0, 1, 0],
+    proposes: false,
+};
+
+/// The rider answers while a comparison is held open; then the comparison ends.
+async fn answer_while_compared(
+    server: &Server,
+    app: &App,
+    id: &str,
+    action: DifferenceAction,
+    outcome: Outcome,
+) {
+    let before = writes(server);
+    let written = || {
+        let now = writes(server);
+        [0, 1, 2].map(|i| now[i] - before[i])
+    };
+    let again = || app.settle_difference(id, action);
+    let is_as_answered = |state: &SyncOverview| {
+        let shown = state.differences.iter().find(|d| d.id == id);
+        let pending = app.proposals().latest().pending.len();
+        if outcome.proposes {
+            let shown = shown.expect("shown until the proposal is answered");
+            assert!(shown.proposal.is_some(), "{shown:?}");
+            assert!(shown.choices.iter().all(|choice| choice.action != action));
+            assert_eq!(pending, 1);
+        } else {
+            assert_eq!(shown, None, "answered and asked again");
+            assert_eq!(pending, 0);
+        }
+    };
+
+    let (asked, let_go) = server.hold_listing();
+    app.sync_now().await.unwrap();
+    asked.await.unwrap();
+    again().await.unwrap();
+    assert!(again().await.is_err(), "answered twice");
+    until(app, |s| s.is_busy).await;
+    let_go.send(()).unwrap();
+
+    // The run that was under way ends: nothing is called in sync before it is sent.
+    let state = until(app, |s| {
+        let is_sent = written() == outcome.written;
+        assert!(s.status != "in sync" || is_sent, "in sync, unsent: {s:?}");
+        !s.is_busy
+    })
+    .await;
+    is_as_answered(&state);
+    assert!(again().await.is_err(), "answered again");
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let state = until(app, |s| !s.is_busy && s.waiting == 0).await;
+    is_as_answered(&state);
+    assert_eq!(written(), outcome.written);
+}
+
+async fn answered(how: Differ, action: DifferenceAction, outcome: Outcome) {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let id = differ(&server, app, how).await;
+    answer_while_compared(&server, app, &id, action, outcome).await;
+    app.close().await;
+}
+
+macro_rules! answered_while_compared {
+    ($($name:ident: $how:ident, $action:ident, $outcome:expr;)*) => {$(
+        #[tokio::test(start_paused = true)]
+        async fn $name() {
+            answered(Differ::$how, DifferenceAction::$action, $outcome).await;
+        }
+    )*};
+}
+
+answered_while_compared! {
+    compared_keep_mine_and_send_it_again: ChangedThere, KeepMine, PUT;
+    compared_take_it_over: ChangedThere, TakeTheirs, PROPOSED;
+    compared_leave_the_steps_there: TextChangedThere, TakeTheirs, NOTHING;
+    compared_keep_mine_and_replace_the_steps: TextChangedThere, KeepMine, PUT;
+    compared_keep_mine_of_both: ChangedBoth, KeepMine, PUT;
+    compared_take_theirs_of_both: ChangedBoth, TakeTheirs, PROPOSED;
+    compared_keep_it_and_send_it_again: DeletedThere, KeepMine, POSTED;
+    compared_delete_it_here_too: DeletedThere, TakeTheirs, PROPOSED;
+    compared_delete_it_there_too: DeletedHere, KeepMine,
+        Outcome { written: [0, 0, 1], proposes: false };
+    compared_leave_it_there: DeletedHere, TakeTheirs, NOTHING;
+    compared_delete_them_there_too: ManyDeletedHere, KeepMine,
+        Outcome { written: [0, 0, 4], proposes: false };
+    compared_leave_them_there: ManyDeletedHere, TakeTheirs, NOTHING;
+}
+
+#[tokio::test(start_paused = true)]
+async fn compared_take_over_a_figure_and_take_in_a_ride() {
+    let elsewhere = Bench::ready().await;
+    let there = ride(&elsewhere).await;
+    let path = elsewhere.app.fit_file(there).await.unwrap();
+    let file = std::fs::read(path).unwrap();
+    elsewhere.app.close().await;
+
+    for (id, proposes) in [("figure:ftp_w", true), ("ride:i55", false)] {
+        let server = Server::new();
+        *server.behaviour.file.lock().unwrap() = file.clone();
+        *server.behaviour.activities.lock().unwrap() = vec![json!({"id": "i55",
+            "start_date_local": "2026-12-22T17:30:00", "type": "Ride",
+            "name": "Evening ride", "elapsed_time": 2700})];
+        let bench = bench(&server);
+        let app = &bench.app;
+        bench.set_rider(190).await;
+        let value = ProfileValue::MaxHeartRate(191);
+        app.set_figure(value, None).await.unwrap();
+        common::follow_example(app).await;
+        connect(app).await;
+        let is_shown = |s: &SyncOverview| s.differences.iter().any(|d| d.id == id);
+        until(app, |s| is_shown(s) && s.waiting == 0 && !s.is_busy).await;
+        let outcome = Outcome {
+            proposes,
+            ..NOTHING
+        };
+        answer_while_compared(&server, app, id, DifferenceAction::TakeTheirs, outcome).await;
+        app.close().await;
+    }
 }
 
 #[tokio::test(start_paused = true)]

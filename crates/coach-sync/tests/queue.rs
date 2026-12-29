@@ -2268,3 +2268,35 @@ fn what_is_said_of_a_ride_while_the_sides_are_compared_waits_to_be_sent() {
     assert_eq!(bench.run().done, 1);
     assert_eq!(bench.fake.felt.lock().unwrap()["r1"].feel, Some(2));
 }
+
+#[test]
+fn a_word_on_what_is_answered_changes_nothing() {
+    let renamed: fn(&Bench) = |bench| bench.fake.edit(|s| s.title = "Theirs".to_owned());
+    let rewritten: fn(&Bench) = |bench| bench.fake.edit(|s| s.description = "his".to_owned());
+    let deleted: fn(&Bench) = |bench| bench.fake.sessions.lock().unwrap().clear();
+    for (differ, first_takes, then_takes) in [
+        (renamed, false, false),
+        (rewritten, false, true),
+        (rewritten, true, false),
+        (deleted, false, false),
+        (deleted, false, true),
+    ] {
+        let bench = Bench::new();
+        let id = bench.synced();
+        differ(&bench);
+        let shown = bench.differences();
+        let answer = |takes: bool| {
+            if takes {
+                bench.queue.take_theirs(&shown[0]).unwrap();
+            } else {
+                bench.queue.keep_ours(&shown[0]).unwrap();
+            }
+        };
+        answer(first_takes);
+        let noted = bench.store.read(|r| r.all::<SyncState>()).unwrap();
+        answer(then_takes);
+        let after = bench.store.read(|r| r.all::<SyncState>()).unwrap();
+        assert_eq!(after, noted, "{shown:?}");
+        assert_eq!(bench.session(id).title, "Long ride");
+    }
+}

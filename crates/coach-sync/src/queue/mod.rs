@@ -397,10 +397,6 @@ impl SyncQueue {
     /// different there: what waits of those is held back, too, until the rider has
     /// decided.
     ///
-    /// The differences were found before the platform had answered, and the rider may
-    /// have spoken since. So each session is held only if it still has to be asked about
-    /// with what is known of it now: what he has said to send stays noted.
-    ///
     /// # Errors
     /// [`coach_store::Error`].
     pub fn send_calendar_but(
@@ -409,22 +405,55 @@ impl SyncQueue {
         last: Date,
         differences: &[Difference],
     ) -> Result<usize, coach_store::Error> {
-        let found = |id| differences.iter().find(|d| d.session() == id);
+        self.send_calendar_telling(first, last, differences, |_| {})
+    }
+
+    /// As [`send_calendar_but`](Self::send_calendar_but), for a comparison whose
+    /// differences the rider is to see.
+    ///
+    /// They were found before the platform had answered, and he may have spoken since.
+    /// So only what [is still asked](Self::still_asked) with what is known now holds
+    /// anything back, and `tell` is given just that. It is called while the store is
+    /// being written: a word of his falls before, and is known, or after `tell` has
+    /// returned. It must not use the store.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn send_calendar_telling(
+        &self,
+        first: Date,
+        last: Date,
+        differences: &[Difference],
+        tell: impl FnOnce(Vec<Difference>),
+    ) -> Result<usize, coach_store::Error> {
         self.store.write(|writer| {
             for record in writer.sync_waiting(self.key())? {
                 if is_back(writer, &record.data)? {
                     drop_removal(writer, record.data)?;
                 }
             }
+            let mut asked = Vec::new();
+            for found in differences {
+                match self.still_asked(writer, found)? {
+                    Some(now) => asked.push(now),
+                    // Gone there, and deleted here since: there is nothing left to do.
+                    None => {
+                        if matches!(found, Difference::DeletedThere { .. })
+                            && !writer.exists(&EntityLink::Session(found.session()))?
+                        {
+                            self.forget(writer, found.session())?;
+                        }
+                    }
+                }
+            }
+            let is_held = |id| asked.iter().any(|d| d.session() == id);
             let mut count = 0;
             for session in told_sessions(writer, first, last)? {
                 if session.data.status != SessionStatus::Planned {
                     continue;
                 }
                 let mut state = self.state(writer, EntityLink::Session(session.id))?;
-                if found(session.id)
-                    .is_some_and(|found| self.is_still_asked(&state, &session.data, found))
-                {
+                if is_held(session.id) {
                     if state.pending.take().is_some() {
                         state.last_error = None;
                         writer.set_sync_state(state)?;
@@ -436,7 +465,9 @@ impl SyncQueue {
                     count += 1;
                 }
             }
-            Ok(count + self.delete_there(writer, |id| found(id).is_some())?)
+            count += self.delete_there(writer, is_held)?;
+            tell(asked);
+            Ok(count)
         })
     }
 

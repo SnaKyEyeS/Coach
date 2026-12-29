@@ -186,23 +186,36 @@ pub(super) fn look(core: &Core, client: &Client) -> Result<Option<PlatformError>
     Ok(None)
 }
 
-/// Compares the sessions of these days, before any of ours is sent.
+/// Compares the sessions of these days and notes what of ours is to be sent. What the
+/// rider is to be asked is what [the queue says](coach_sync::queue::SyncQueue::still_asked)
+/// is still open when that is noted, not what was found: he may have answered meanwhile.
 pub(super) fn compare(
     core: &Core,
     client: &Client,
     first: Date,
     last: Date,
-) -> std::result::Result<Vec<Difference>, NotCompared> {
+) -> std::result::Result<(), NotCompared> {
     let found = client.queue.compare(&client.platform, first, last);
-    let found = found.map_err(NotCompared::from);
-    let mut seen = lock(&core.sync.seen);
-    if core.sync.is_current(client) {
-        seen.session_problem = found.as_ref().err().map(ToString::to_string);
-        if let Ok(differences) = &found {
-            seen.sessions.clone_from(differences);
-        }
+    let noted = found.map_err(NotCompared::from).and_then(|found| {
+        // Inside the write, so that an answer of the rider's falls before it or after.
+        let tell = |asked| {
+            let mut seen = lock(&core.sync.seen);
+            if core.sync.is_current(client) {
+                seen.session_problem = None;
+                seen.sessions = asked;
+            }
+        };
+        let noted = client
+            .queue
+            .send_calendar_telling(first, last, &found, tell);
+        noted.map(drop).map_err(NotCompared::Store)
+    });
+    if let Err(error) = &noted
+        && core.sync.is_current(client)
+    {
+        lock(&core.sync.seen).session_problem = Some(error.to_string());
     }
-    found
+    noted
 }
 
 /// Why the sessions could not be compared. None of ours is sent then, whichever it is.
@@ -689,11 +702,13 @@ impl App {
             match task {
                 Task::Sessions(differences) => {
                     app.submit(move |core| {
-                        let mut settled = Settled::Done;
+                        let mut settled = Err(SETTLED);
                         for difference in &differences {
-                            settled = settle_session(core, &client, difference, action)?;
+                            if let Some(done) = settle_session(core, &client, difference, action)? {
+                                settled = Ok(done);
+                            }
                         }
-                        Ok(settled)
+                        settled
                     })
                     .await
                 }
@@ -794,7 +809,12 @@ fn settle_session(
     client: &Client,
     difference: &Difference,
     action: DifferenceAction,
-) -> Result<Settled> {
+) -> Result<Option<Settled>> {
+    // Answered a moment ago, or asked otherwise by now: the queue cannot tell that of
+    // one whose answer has been sent since, so only what is still shown is answered.
+    if !lock(&core.sync.seen).sessions.contains(difference) {
+        return Ok(None);
+    }
     let id = difference.session();
     let is_kept = action == DifferenceAction::KeepMine;
     let draft = if is_kept || matches!(difference, Difference::DeletedHere { .. }) {
@@ -805,12 +825,20 @@ fn settle_session(
         take_over(difference, &ours)
     };
     if let Some(draft) = draft {
-        let made = core
-            .store
-            .write(|writer| put(writer, Source::Sync, draft))?;
-        return Ok(Settled::Proposed(proposed(&made)));
+        let made = core.store.write(|writer| {
+            let is_open = client.queue.is_open(writer, difference)?;
+            is_open
+                .then(|| put(writer, Source::Sync, draft))
+                .transpose()
+        })?;
+        return Ok(made.map(|made| Settled::Proposed(proposed(&made))));
     }
-    if is_kept {
+    let is_done = if is_kept {
+        client.queue.keep_ours(difference)?
+    } else {
+        client.queue.take_theirs(difference)?
+    };
+    if is_done && is_kept {
         // A proposal to take it over is answered by that.
         core.store.write(|writer| {
             for proposal in writer.proposals(ProposalStatus::Pending)? {
@@ -822,16 +850,14 @@ fn settle_session(
             }
             Ok(())
         })?;
-        client.queue.keep_ours(difference)?;
         core.sync.calendar_has_changed();
-    } else {
-        client.queue.take_theirs(difference)?;
     }
+    // Answered now, or before: either way it is not asked any more.
     lock(&core.sync.seen)
         .sessions
         .retain(|known| known.session() != id);
     core.touch(&[Area::Sync]);
-    Ok(Settled::Done)
+    Ok(is_done.then_some(Settled::Done))
 }
 
 #[cfg(test)]
