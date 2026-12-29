@@ -307,9 +307,7 @@ fn what_differs_by_what_is_wrong() {
                     4 => b.heavier,
                     5 => b.more,
                     6 => a.shown.unwrap_or(99.0) - b.shown.unwrap_or(99.0),
-                    8 => {
-                        a.shown.map_or(99.0, |kg| kg).min(62.0) - b.shown.unwrap_or(99.0).min(62.0)
-                    }
+                    8 => a.shown.unwrap_or(99.0).min(62.0) - b.shown.unwrap_or(99.0).min(62.0),
                     7 => b.shown.unwrap_or(99.0) - a.shown.unwrap_or(99.0),
                     _ => b.order - a.order,
                 }
