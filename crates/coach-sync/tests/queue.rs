@@ -1144,7 +1144,11 @@ fn only_what_the_rider_was_told_of_is_replaced() {
 fn what_was_deleted_there() {
     let bench = Bench::new();
     let id = bench.synced();
-    let deleted = [Difference::DeletedThere { session: id }];
+    let remote_id = Some(bench.fake.only().id);
+    let deleted = [Difference::DeletedThere {
+        session: id,
+        remote_id,
+    }];
     bench.fake.sessions.lock().unwrap().clear();
     assert_eq!(bench.differences(), deleted);
     // Also when it is changed here: it does not come back by itself.
@@ -2427,6 +2431,7 @@ fn what_is_taken_back_here_while_it_is_found_gone_there_is_asked_about() {
     let bench = Bench::new();
     let id = bench.synced();
     let removal = bench.propose_away(id);
+    let remote_id = Some(bench.fake.only().id);
     bench.fake.sessions.lock().unwrap().clear();
     let act = || {
         bench.store.write(|w| w.undo(removal)).unwrap();
@@ -2441,7 +2446,11 @@ fn what_is_taken_back_here_while_it_is_found_gone_there_is_asked_about() {
         .queue
         .send_calendar_telling(FIRST, LAST, &found, |still| asked = still)
         .unwrap();
-    assert_eq!(asked, [Difference::DeletedThere { session: id }]);
+    let gone = Difference::DeletedThere {
+        session: id,
+        remote_id,
+    };
+    assert_eq!(asked, [gone]);
     assert!(!bench.is_waiting(id));
 }
 
@@ -2580,7 +2589,6 @@ fn a_comparison_that_fails_forgets_nothing() {
 /// He says to delete it there too, while the comparison finds it on a day that is over by
 /// then: it was today's when it was shown, and midnight has passed.
 #[test]
-#[ignore = "older: what waits to be deleted there is forgotten with the session, if the comparison that was under way finds its day over"]
 fn a_word_to_delete_what_is_over_by_then_is_not_lost() {
     let bench = Bench::new();
     let id = bench.synced();
@@ -2620,13 +2628,18 @@ fn a_word_on_what_is_gone_there_leaves_nothing_to_ask() {
         bench.store.write(|w| w.delete(id)).unwrap();
         bench.fake.edit(|s| s.title = "Theirs".to_owned());
         let shown = bench.differences();
+        let remote_id = Some(bench.fake.only().id);
         bench.fake.sessions.lock().unwrap().clear();
         let (found, asked) = bench.compared_while(|| match keeps {
             Some(true) => assert!(bench.queue.keep_ours(&shown[0]).unwrap()),
             Some(false) => assert!(bench.queue.take_theirs(&shown[0]).unwrap()),
             None => {}
         });
-        assert_eq!(found, [Difference::DeletedThere { session: id }]);
+        let gone = Difference::DeletedThere {
+            session: id,
+            remote_id,
+        };
+        assert_eq!(found, [gone]);
         assert_eq!(asked, [], "{keeps:?}");
         assert_eq!(bench.states(), [], "{keeps:?}");
         assert_eq!(bench.run(), RunReport::default());

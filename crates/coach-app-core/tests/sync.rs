@@ -2417,7 +2417,6 @@ async fn an_answer_without_a_mirror_or_an_account_does_nothing() {
 /// He is told to look again, so there has to be something new to look at: also while the
 /// calendar is still being compared, which can take as long as the service does.
 #[tokio::test(start_paused = true)]
-#[ignore = "a refused answer about a figure or a ride does not have the page made again: while the calendar is compared the same answer is refused again and again"]
 async fn a_refused_answer_about_a_ride_or_a_figure_shows_what_is_there_now() {
     let server = Server::new();
     let activity = |name: &str| {
@@ -2450,8 +2449,9 @@ async fn a_refused_answer_about_a_ride_or_a_figure_shows_what_is_there_now() {
     asked.await.unwrap();
     // The figures and rides are known by now, and the calendar is still being compared.
     let mut stuck = Vec::new();
-    for id in both {
-        let shown = mark_of(app, id);
+    // As the page has them before any press: one refusal has all of it made again.
+    let before = both.map(|id| mark_of(app, id));
+    for (id, shown) in both.into_iter().zip(before) {
         let answer = app.settle_difference(id, &*shown, DifferenceAction::TakeTheirs);
         assert_eq!(told(answer.await), CHANGED, "{id}");
         if mark_of(app, id) == shown {
@@ -2467,7 +2467,6 @@ async fn a_refused_answer_about_a_ride_or_a_figure_shows_what_is_there_now() {
 /// The store fails on the third of four that are answered in one: nothing of it is noted, he
 /// is told that it failed, and he can still answer.
 #[tokio::test(start_paused = true)]
-#[ignore = "a write that fails half-way is taken back, and the questions it had taken off the page are not: they are missing until the next comparison, within an hour"]
 async fn an_answer_that_could_not_be_noted_is_still_to_be_given() {
     let server = Server::new();
     let (bench, id, mark) = differing(&server, Differ::ManyDeletedHere).await;
@@ -2498,7 +2497,6 @@ async fn an_answer_that_could_not_be_noted_is_still_to_be_given() {
 /// Kept and sent again, it is deleted there a second time: the answer to the first is none
 /// to that.
 #[tokio::test(start_paused = true)]
-#[ignore = "the mark of what was deleted there does not say which entry it was, so an old answer counts for the next deletion"]
 async fn an_answer_to_one_deletion_there_is_none_to_the_next() {
     let server = Server::new();
     let (bench, id, mark) = differing(&server, Differ::DeletedThere).await;
@@ -2554,7 +2552,7 @@ async fn otherwise_there(
 /// The duration and the kind of entry are sent with ours and are not read there: a change
 /// of them between the showing and the answer is replaced unseen.
 #[tokio::test(start_paused = true)]
-#[ignore = "older: the duration and the category there are never read, so they are in no mark, and ours replaces them unseen"]
+#[ignore = "issue 141: the duration and the category there are never read, so they are in no mark, and ours replaces them unseen"]
 async fn an_answer_is_refused_when_the_duration_or_the_category_there_has_changed() {
     let server = Server::new();
     let mut shown = String::new();
@@ -2579,7 +2577,7 @@ async fn an_answer_is_refused_when_the_duration_or_the_category_there_has_change
 
 /// The same without any question: he is never told that they were changed there.
 #[tokio::test(start_paused = true)]
-#[ignore = "older: the duration and the category there are never read, so a change of them is no difference, and ours replaces them unasked"]
+#[ignore = "issue 141: the duration and the category there are never read, so a change of them is no difference, and ours replaces them unasked"]
 async fn a_duration_or_a_category_changed_there_is_not_replaced_unasked() {
     let server = Server::new();
     let (bench, session) = otherwise_there(&server, async |_, _| {}).await;

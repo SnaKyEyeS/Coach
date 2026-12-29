@@ -1207,11 +1207,16 @@ Append here: date, author, decision, why.
     For the sessions told in one, of every one of them. It holds nothing seeded, so the same
     content has the same mark after a restart, and nothing of it is stored.
   - The command gives the mark back. If what is asked by now has another one, nothing is done,
-    the rider is told "This changed meanwhile. Look again.", and the page shows it as it is.
-  - For sessions this is judged in the one write of the store that notes the answer and takes
-    its question off the page, which is also the write in which a comparison gives the page
-    what it found. So a question that is newer than the answer stays. Several sessions
-    answered in one are noted in one write.
+    the rider is told "This changed meanwhile. Look again.", and the page is made again, so
+    that it shows what is asked by now, of a session, a figure or a ride alike.
+  - For sessions this is judged in the one write of the store that notes the answer, which is
+    also the write in which a comparison gives the page what it found. Several sessions
+    answered in one are noted in one write. A question is taken off the page only once that
+    write has succeeded, so that one that could not be noted is still there to be answered;
+    and only the very question that was answered, so that a newer one stays.
+  - The mark of "was deleted there" says which entry was deleted: a second deletion is another
+    question.
+  - A deletion that waits to be sent is not forgotten because the entry's day is over.
   - A comparison forgets nothing by itself. What it found gone or over is forgotten in that
     same write, if it is so then; one deleted here and there whose deletion here is undone
     meanwhile is asked about as deleted there.

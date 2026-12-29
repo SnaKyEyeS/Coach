@@ -418,6 +418,10 @@ fn session_mark(
     difference: &Difference,
     ours: Option<&PlannedSession>,
 ) -> String {
+    let gone = match difference {
+        Difference::DeletedThere { remote_id, .. } => remote_id.as_deref(),
+        _ => None,
+    };
     let (theirs, flag) = match difference {
         Difference::DeletedThere { .. } | Difference::Over { .. } => (None, false),
         Difference::DeletedHere {
@@ -452,6 +456,7 @@ fn session_mark(
         difference.session(),
         flag,
         is_renamed,
+        gone,
         theirs
     ]))
 }
@@ -874,7 +879,8 @@ fn find(core: &Core, id: &str, mark: &str, action: DifferenceAction) -> Result<T
         return Ok(Task::Sessions);
     }
     let shown = core.store.read(|reader| Ok(list(core, reader, &seen)))??;
-    answerable(shown, id, mark, action)?;
+    // What is asked by now may have been learnt since the page was made.
+    answerable(shown, id, mark, action).inspect_err(|_| core.touch(&[Area::Sync]))?;
     if let Some(ride) = seen.rides.iter().find(|ride| ride_key(&ride.id) == id) {
         return Ok(Task::Ride(ride.id.clone()));
     }
@@ -886,10 +892,13 @@ fn find(core: &Core, id: &str, mark: &str, action: DifferenceAction) -> Result<T
 }
 
 /// Notes an answer about one session, or about all that were deleted here. Whether it is
-/// about what is asked now, the noting and the taking off the page are one write of the
-/// store, in which a comparison also gives the page what it found: so a comparison ends
-/// before, and an answer to what it replaced is refused, or after, and knows the answer.
-/// What is asked anew after that stays.
+/// about what is asked now is judged in the write of the store that notes it, in which a
+/// comparison also gives the page what it found: so a comparison ends before, and an
+/// answer to what it replaced is refused, or after, and knows the answer.
+///
+/// What was answered is taken off the page only when that write has succeeded, so that
+/// the page never says less than there is to decide by what the store holds; and only
+/// that very question, so that one asked anew since stays.
 fn settle_sessions(
     core: &Core,
     client: &Client,
@@ -898,6 +907,7 @@ fn settle_sessions(
     action: DifferenceAction,
 ) -> Result<Settled> {
     let is_kept = action == DifferenceAction::KeepMine;
+    let mut answered = Vec::new();
     let settled = core.store.write(|writer| {
         let seen = lock(&core.sync.seen).clone();
         let checked =
@@ -940,12 +950,13 @@ fn settle_sessions(
                 settled = Ok(Settled::Done);
             }
             // Answered now, or before: either way it is not asked any more.
-            lock(&core.sync.seen)
-                .sessions
-                .retain(|known| known.session() != session);
+            answered.push(difference.clone());
         }
         Ok(settled)
     })?;
+    lock(&core.sync.seen)
+        .sessions
+        .retain(|known| !answered.contains(known));
     if is_kept && matches!(settled, Ok(Settled::Done)) {
         core.sync.calendar_has_changed();
     }

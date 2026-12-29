@@ -56,6 +56,9 @@ pub enum Difference {
     DeletedThere {
         /// Which.
         session: Id<PlannedSession>,
+        /// What the platform called the entry that is gone, if that is known: one that
+        /// is sent again and deleted again is another question.
+        remote_id: Option<String>,
     },
     /// It was deleted here, and cannot simply be deleted there.
     DeletedHere {
@@ -90,7 +93,7 @@ impl Difference {
     pub fn session(&self) -> Id<PlannedSession> {
         match self {
             Self::ChangedThere { session, .. }
-            | Self::DeletedThere { session }
+            | Self::DeletedThere { session, .. }
             | Self::DeletedHere { session, .. }
             | Self::ChangedBoth { session, .. }
             | Self::Over { session } => *session,
@@ -262,7 +265,10 @@ impl SyncQueue {
                     differences.extend(deleted_here(id, &state.data, theirs));
                 }
                 Some(_) => differences.push(Difference::Over { session: id }),
-                None => differences.push(Difference::DeletedThere { session: id }),
+                None => differences.push(Difference::DeletedThere {
+                    session: id,
+                    remote_id: state.data.remote_id.clone(),
+                }),
             }
         }
         Ok(differences)
@@ -363,7 +369,7 @@ impl SyncQueue {
         }
         match difference {
             Difference::Over { .. } => return Ok(false),
-            Difference::DeletedThere { session } => {
+            Difference::DeletedThere { session, .. } => {
                 self.forget(writer, *session)?;
                 writer.delete(*session)?;
             }
@@ -551,7 +557,10 @@ fn deleted_here(
 fn difference(known: &Known, remote: Option<RemoteSession>) -> Option<Difference> {
     let session = known.id;
     let Some(theirs) = remote else {
-        return Some(Difference::DeletedThere { session });
+        return Some(Difference::DeletedThere {
+            session,
+            remote_id: Some(known.remote_id.clone()),
+        });
     };
     let (agreed, now) = (&known.agreed, Agreed::of_theirs(&theirs));
     let is_changed_here = hash_of(&known.ours) != agreed.ours;
