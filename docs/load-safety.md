@@ -173,7 +173,7 @@ much more of every order, until the power meter has found it out.
   - *A usual wheel of 62 kg is told what it was told*, to the bit, with nothing remembered and with what it has shown
     of itself, as long as what it has shown is 62 kg or more (`what_a_usual_flywheel_has_shown_changes_no_order`,
     `the_measured_trainer_is_told_what_it_was_told_before`). With pedals that measure whole turns 2 to 5 of 800 rides on
-    62 kg showed less (54.6 kg at least), and 45 to 69 of 800 on 56 kg; since 29.12 it is less than half of that (under
+    62 kg showed less (54.6 kg at least), and 45 to 69 of 800 on 56 kg; since 29.12 it is fewer (under
     "Open", "A usual wheel"). A meter that shows 10 % too little makes it 5 of 1,000 on 62. Then the wheel is taken for half of that for that ride and the next five that show it. On wheels of about this weight that costs load and is no
     blow: in 16,000 rides on 50 to 69 kg, with 11 to 61.9 kg remembered, no order above 85 W is larger for it, and
     those above 85 W fall from 70 to 1. Next to nothing to push against for 0.1 to 0.2 s longer on average and 8 s at
@@ -456,8 +456,8 @@ Each with its figure in the table `WIDER` of the matrix.
   | 62 kg | 171 W (17) | the same | 174 W (31) | the same | 139 W (31) | the same |
 
   Above 85 W in 5,379 of 907,200 for 7,110, and in none of the cells more often. In 27 cells the worst order is larger, by 14 W
-  at most and to no more than 64 W: he has had less before, for the wheel is known to be light, and gets more of it in the next
-  order. On another grid of 405,000 stops (up to five seconds, any gear and slope, legs of 40 to 170 rpm and 200 to 900 W) it is
+  at most and to no more than 64 W: in the two that were traced he has had less before, for the wheel is known to be light, and gets more of it
+  in the next order. On another grid of 405,000 stops (up to five seconds, any gear and slope, legs of 40 to 170 rpm and 200 to 900 W) it is
   1,607 for 2,650, in none of 2,025 cells more often, and the worst is larger in 11, by 7 W at most.
   **So the figures further up are no upper limit**: the hardest gear, a stop of a second and legs of 700 W bring more.
 
@@ -471,7 +471,7 @@ Each with its figure in the table `WIDER` of the matrix.
   *In whole rides* (four starts with stops, stamps, slopes and shifts, on 3 to 40 kg, 22 kinds of sensors, 616,000 rides) the
   gain is small: above 85 W 26,638 for 27,092. **182 of these orders are larger than before or new**, 677 are smaller or gone.
   The largest ones that were traced (58 to 627 W, 391 to 689 and 86 to 306, all on 3 kg) bring the wind one order later than
-  before, at a wheel that is faster by then: what he meets within a second is the same or less. A third of the 182 are on trainers that
+  before, at a wheel that is faster by then: what he meets within a second is the same or less. More than a third of the 182 are on trainers that
   tell 0.6 of their speed. Where a trainer tells its speed four times a second, which taught nothing before, it is 587
   for 1,131, 19 larger and 580 gone.
 
@@ -485,14 +485,18 @@ Each with its figure in the table `WIDER` of the matrix.
   for 2,472).
 
   *The price is time*: nine tenths of the load come later in 905 of the 2,268 cells, by 0.6 s at most on average of a cell and by up
-  to 11 s in single stops, most of them loads that stand just under nine tenths. On the reviewer's stage less than a third of
+  to 11 s in single stops (an earlier review found such delays to be mostly loads that stand just under nine tenths; not looked at again). On the reviewer's stage less than a third of
   the load is there for over two seconds longer in 24 of 405,000 stops (4.7 s at most) and for over two seconds less in 10.
+  Rides without a stop on 4 to 20 kg change, too, for a start teaches: through the whole chain (480 rides over hills, races and
+  the FTP test) none is above 68 W before or now, a largest order is up to 8 W larger, and there is little to push
+  against for up to 4 s longer in single ones. 62 kg, real gears and power targets come out the same.
 
   What is left are rides begun at once, and legs that turn faster and give more than in the last five minutes. **The advice
   stays: open the ride, let the wheel stand for three seconds
   or more, use the large chainring, and set off briskly.** The chainring no longer decides whether the weight is learned, but
-  with a small one the gears are far too light at first. Through the whole chain that alone took the worst after 8 s on 4 kg from 407
-  to 142 W before 29.12 (`how_much_an_order_comes_to_after_a_short_stop`).
+  with a small one the gears are far too light at first. Through the whole chain that alone takes the worst after 8 s on 4 kg from 407
+  to 142 W, before 29.12 and now; in those 16,800 stops, of 6, 8 and 60 s on 3 to 62 kg, 52 are above 85 W for 109 before, and in
+  no cell more (`how_much_an_order_comes_to_after_a_short_stop`).
 
   **The price of a wrong one**: a wheel of 62 kg that is taken for one of 3 has nine tenths of its load some 3 s later after a
   stop, 11 at worst, and 3 % less load in all, for five rides; taken for half of what it is, 1 s and 1 %.

@@ -925,4 +925,79 @@ mod tests {
         // A trainer that stands still at a speed at which they cannot turn.
         assert_eq!(shown([7.0; 7]), None);
     }
+
+    /// What is learned from these readings, one a second: a speed, his watts, and his cadence.
+    fn learned_with_cadence(flywheel: &mut Flywheel, from: u64, ride: &[(f32, i16, f32)]) {
+        for (second, &(speed, watts, rpm)) in (from..).zip(ride) {
+            let at = Instant(second * 1000);
+            flywheel.turn(MetresPerSecond(speed), false, at);
+            flywheel.push(Watts(watts), at);
+            flywheel.pedal(Rpm(rpm), 0.0, at);
+            flywheel.learn();
+        }
+    }
+
+    /// Four speeds a second and one power: a stamp of half a second is all in one reading, and nobody knows where in it. In the
+    /// half second in which a wheel of 62 kg gained its speed he gave nearly all of that and not the half.
+    #[test]
+    fn what_was_given_in_less_than_a_second_may_be_all_of_a_reading() {
+        let mut flywheel = Flywheel::new(&TrainerFigures::default());
+        for quarter in 1..=48_u64 {
+            let at = Instant(quarter * 250);
+            let speed = [5.0, 6.0, 6.9][quarter.saturating_sub(21).min(2) as usize];
+            flywheel.turn(MetresPerSecond(speed), false, at);
+            if quarter.is_multiple_of(4) {
+                let watts = if quarter == 24 { 700 } else { 60 };
+                flywheel.push(Watts(watts), at);
+            }
+            flywheel.learn();
+        }
+        let found = flywheel.at_most();
+        assert!(found.is_some_and(|most| most >= 62.0), "{found:?}");
+    }
+
+    /// The first cadence after a rest is of the turn and the rest together. But a wheel of 10 m/s has gone the way of the hardest
+    /// gear in 1.2 s, so the turn that the pedals tell of was no longer.
+    #[test]
+    fn a_turn_after_a_rest_is_no_longer_than_the_wheel_took_for_it() {
+        let mut flywheel = Flywheel::new(&TrainerFigures::default());
+        // They count whole turns: the wheel is set off, and they say nothing.
+        learned_with_cadence(
+            &mut flywheel,
+            1,
+            &[(0.0, 0, 0.0), (0.0, 0, 0.0), (3.0, 0, 0.0)],
+        );
+        assert!(flywheel.counts_turns);
+        let ride = [
+            (10.0, 0, 0.0),
+            (10.0, 0, 0.0),
+            (10.0, 0, 0.0),
+            (11.5, 200, 20.0),
+            (11.5, 200, 90.0),
+            (11.5, 150, 90.0),
+            (11.5, 150, 90.0),
+        ];
+        learned_with_cadence(&mut flywheel, 100, &ride);
+        let found = flywheel.at_most();
+        assert!(found.is_some_and(|most| most < 26.0), "{found:?}");
+    }
+
+    /// He begins just before a reading: the wheel has 0.4 m/s and the meter says 0 W, for that has cost him less than a watt
+    /// on average. It is no meter that counts turns for that.
+    #[test]
+    fn a_first_moment_of_a_start_makes_no_meter_one_that_counts_turns() {
+        let mut flywheel = Flywheel::new(&TrainerFigures::default());
+        let ride = [
+            (0.0, 0, 0.0),
+            (0.0, 0, 0.0),
+            (0.4, 0, 3.0),
+            (6.3, 220, 50.0),
+            (9.2, 270, 74.0),
+            (10.2, 130, 82.0),
+            (10.2, 90, 82.0),
+        ];
+        learned_with_cadence(&mut flywheel, 1, &ride);
+        assert!(!flywheel.counts_turns);
+        assert!(flywheel.at_most().is_some_and(|most| most < 14.0));
+    }
 }
