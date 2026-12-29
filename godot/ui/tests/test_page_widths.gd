@@ -163,9 +163,9 @@ func _is_spanned(stage: Stage, what: String, seen: Dictionary) -> void:
 	equal(rects, seen.get_or_add("rects", rects), what + ": the bars")
 
 
-## The calendar's heading row stands in the page's column, over the grid: the
-## arrows and the month at its left edge, "Today" at its right, and nothing of it
-## moves with the month.
+## The calendar's heading row stands in the page's column, over the grid: from its
+## left edge the arrows with "Today" between them, then the month, and the buttons
+## do not move with the month.
 func test_the_calendar_s_heading_stands_over_its_grid() -> void:
 	for window: Vector2i in [Vector2i(1000, 900), Vector2i(1280, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
 		for zoom: int in [100, 150]:
@@ -177,7 +177,14 @@ func test_the_calendar_s_heading_stands_over_its_grid() -> void:
 			var column := (_column(stage).get_child(0) as Control).get_global_rect()
 			equal(at.before.position.x, column.position.x + Tokens.PAGE_SIDE, what + ": the row's left")
 			equal(at.before.position.x, at.grid.position.x, what + ": the row over the grid")
-			equal(at.today.end.x, column.end.x - Tokens.PAGE_SIDE, what + ": Today's right")
+			check(at.before.end.x <= at.today.position.x and at.today.end.x <= at.after.position.x,
+				what + ": Today between the arrows")
+			equal(at.today.position.x - at.before.end.x, at.after.position.x - at.today.end.x,
+				what + ": even gaps")
+			check(at.after.end.x < at.title.position.x, what + ": the month after them")
+			for part: String in ["before", "today", "after"]:
+				check(absf(at[part].get_center().y - at.title.get_center().y) <= 1.0,
+					"%s: %s on the month's line" % [what, part])
 			check(at.title.end.y <= at.grid.position.y, what + ": above the grid")
 			# Through a year, the longest and the shortest names among them.
 			for i in 12:

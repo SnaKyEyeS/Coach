@@ -956,8 +956,9 @@ Append here: date, author, decision, why.
   Engineering, the same day:
   - The rule for every page: the top bar holds the app's own things (the mark, the pages,
     "Coach", "Ride"); a page's controls are on the page. The bar takes none from a page.
-  - The calendar's first row, in its column: the two arrows, the month, and "Today" at the
-    right. The arrows come first, so that they stay put whatever the month's name.
+  - The calendar's first row, in its column: the two arrows with "Today" between them
+    (the owner's order), then the month. The buttons come first, so that they stay put
+    whatever the month's name.
   - Each entry of the menu is as wide whether it is the current one or not, so the bar is
     the same on every page.
   - The row costs about 43 design pixels: in a window 720 high two weeks show whole, as

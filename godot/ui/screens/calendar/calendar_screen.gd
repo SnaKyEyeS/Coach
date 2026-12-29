@@ -1,5 +1,5 @@
 extends Screen
-## The calendar: a month of weeks, headed by the arrows that move between the
+## The calendar: a month of weeks, headed by the controls that move between the
 ## months and the month's name. A card opens its pop-up.
 
 const CalendarView := preload("res://ui/screens/calendar/calendar_view.gd")
@@ -57,8 +57,8 @@ func _sideways(grid: Control, content: Control) -> ScrollContainer:
 	return scroll
 
 
-## The arrows, the month's name and "Today". The arrows come first, so that they
-## stay put whatever the name's length.
+## The arrows with "Today" between them, then the month's name. The buttons come
+## first, so that they stay put whatever the name's length.
 func _heading(calendar: Dictionary) -> Control:
 	var title := UI.label(str(calendar.month), "H2")
 	title.name = "Month"
@@ -66,7 +66,8 @@ func _heading(calendar: Dictionary) -> Control:
 		func() -> void: core.act("show_month", {"of": calendar.month_before}))
 	var after := UI.icon_button("›", "Next month",
 		func() -> void: core.act("show_month", {"of": calendar.month_after}))
-	for arrow: Button in [before, after]:
-		arrow.custom_minimum_size.y = Tokens.BAR_BUTTON
 	var today := UI.button("Today", "", func() -> void: core.act("show_this_week"), Tokens.BAR_BUTTON)
-	return UI.page_heading([before, after, title], [today])
+	for button: Button in [before, today, after]:
+		button.custom_minimum_size.y = Tokens.BAR_BUTTON
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return UI.page_heading([UI.hbox(4, [before, today, after]), title], [])
