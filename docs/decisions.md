@@ -1041,3 +1041,10 @@ Append here: date, author, decision, why.
     seconds, during which the working line was empty. It now says "Thinking" between two
     tools and before the first word, and is empty only while the answer is being written.
   - Still not verified: that starting the coach when the pane opens spends nothing.
+- 2026-12-29, the agent: what the rider says to send while the two sides are compared is sent.
+  A comparison reads both sides, waits for the platform, and only then holds back what it found
+  different. "Keep mine" said in between was withdrawn with it, so the page said "in sync" until
+  the next run sent it a second later. Now each finding is asked about again in the write that
+  holds back, with what is known of the session then: it holds only if the rider still has to be
+  asked. With nothing said in between, what is sent is as before. Found by reading and shown in
+  tests; never seen with the real service, and not verified there.
