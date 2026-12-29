@@ -600,9 +600,21 @@ async fn a_plan_is_looked_at_exported_and_deleted() {
     );
     assert_eq!(opened.weeks[2].monday_text.as_deref(), Some("21 Dec"));
     assert!(opened.highest_load >= opened.weeks[2].planned_load);
+    // What it exports says what it says itself; under another name it is another plan.
     let file = app.export_plan(plan).await.unwrap();
+    let again = app.import("again.json", file.clone().into()).await.unwrap();
+    assert!(
+        matches!(again, FileImport::Plan { plan: same, is_known: true, .. } if same == plan),
+        "{again:?}"
+    );
+    app.rename_plan(plan, "Renamed".to_owned()).await.unwrap();
     let imported = app.import("again.json", file.into()).await.unwrap();
-    let FileImport::Plan { plan: copy, .. } = imported else {
+    let FileImport::Plan {
+        plan: copy,
+        is_known: false,
+        ..
+    } = imported
+    else {
         panic!("{imported:?}");
     };
     app.delete_plan(copy).await.unwrap();

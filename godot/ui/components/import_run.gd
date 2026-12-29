@@ -22,8 +22,9 @@ var total := 0
 var done := 0
 ## What came in, as the core answers it (`imported`), each with its file's name.
 var came: Array[Dictionary] = []
-## How many were there already.
+## How many rides were there already, and how many plans.
 var known := 0
+var known_plans := 0
 ## The core's sentence for each file it refused.
 var refused := PackedStringArray()
 
@@ -39,6 +40,7 @@ func forget() -> void:
 		done = 0
 		came = []
 		known = 0
+		known_plans = 0
 		refused = PackedStringArray()
 
 
@@ -77,6 +79,8 @@ func _keep(file_name: String, answer: Variant) -> void:
 	var imported: Dictionary = answer.imported
 	if imported.has("ride") and imported.ride.is_known:
 		known += 1
+	if imported.has("plan") and imported.plan.is_known:
+		known_plans += 1
 	came.append({"file": file_name, "imported": imported})
 
 
@@ -110,7 +114,7 @@ func said_all() -> PackedStringArray:
 	for one in came:
 		var kind: String = one.imported.keys()[0]
 		var what: Dictionary = one.imported[kind]
-		if not (kind == "ride" and what.is_known):
+		if not (kind in ["ride", "plan"] and what.is_known):
 			counts[kind] += 1
 		if kind == "course" and not what.has_altitude:
 			besides.append("%s has no altitude, so its route is flat." % one.file)
@@ -122,11 +126,13 @@ func said_all() -> PackedStringArray:
 	for kind: String in counts:
 		if counts[kind] > 0:
 			kinds.append(_count(counts[kind], "route" if kind == "course" else kind))
-	var new_ones: int = came.size() - known
+	var new_ones: int = came.size() - known - known_plans
 	var lines := PackedStringArray(["Nothing new came in from the %d files." % total if new_ones == 0
 		else "Imported %d of %d files: %s." % [new_ones, total, ", ".join(kinds)]])
 	if known > 0:
 		lines.append("%s there already." % ("1 ride was" if known == 1 else "%d rides were" % known))
+	if known_plans > 0:
+		lines.append("%s there already." % ("1 plan was" if known_plans == 1 else "%d plans were" % known_plans))
 	lines.append_array(besides)
 	if not refused.is_empty():
 		lines.append("%s refused:" % ("1 file was" if refused.size() == 1

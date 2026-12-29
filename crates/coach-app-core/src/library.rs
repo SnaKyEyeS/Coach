@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use coach_core::model::{
-    CourseInfo, Document, Id, LibraryWorkout, Plan, PlannedSession, PlannedWorkout, Record, Ride,
-    Source,
+    CourseInfo, Document, Id, LibraryWorkout, Plan, PlanFile, PlannedSession, PlannedWorkout,
+    Record, Ride, Source,
 };
 use coach_core::problem::{Problems, Validate as _};
 use coach_core::workout::Workout;
@@ -303,6 +303,8 @@ pub enum FileImport {
         workouts: usize,
         /// How many sessions it has.
         sessions: usize,
+        /// A plan that says the same was here: it is that one, and nothing was made.
+        is_known: bool,
         /// That in a sentence: "Imported a plan: 13 workouts, 81 sessions."
         text: String,
     },
@@ -384,21 +386,7 @@ pub(crate) fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<File
     if format == Some(WorkoutFormat::Coach) {
         let text = String::from_utf8_lossy(bytes);
         return match Document::from_json(&text).map_err(file)? {
-            Document::Plan(plan) => {
-                let made = core
-                    .store
-                    .write(|writer| writer.import_plan(Source::Import, &plan))?;
-                Ok(FileImport::Plan {
-                    text: format!(
-                        "Imported a plan: {}, {}. Not followed yet.",
-                        count(made.workouts, "workout", "workouts"),
-                        count(made.sessions, "session", "sessions")
-                    ),
-                    plan: made.plan,
-                    workouts: made.workouts,
-                    sessions: made.sessions,
-                })
-            }
+            Document::Plan(plan) => add_plan(core, &plan),
             Document::Workout(workout) => add_workout(core, workout, Vec::new()),
         };
     }
@@ -434,6 +422,30 @@ pub(crate) fn take_in_ride(
             is_known: true,
             text: "You already have that ride.".to_owned(),
         },
+    })
+}
+
+/// Takes a plan file in, unless a plan here says the same already.
+fn add_plan(core: &Core, file: &PlanFile) -> Result<FileImport> {
+    let (plan, is_known, text) = core.store.write(|writer| {
+        if let Some(known) = writer.plan_saying(file)? {
+            let text = format!("This plan is already here: {}.", known.data.name);
+            return Ok((known.id, true, text));
+        }
+        let made = writer.import_plan(Source::Import, file)?;
+        let text = format!(
+            "Imported a plan: {}, {}. Not followed yet.",
+            count(made.workouts, "workout", "workouts"),
+            count(made.sessions, "session", "sessions")
+        );
+        Ok((made.plan, false, text))
+    })?;
+    Ok(FileImport::Plan {
+        plan,
+        workouts: file.workouts.len(),
+        sessions: file.sessions.len(),
+        is_known,
+        text,
     })
 }
 

@@ -183,6 +183,23 @@ func test_several_files_are_said_together() -> void:
 	equal(said_to_fail, [] as Array[String], "no notice a file")
 
 
+func test_a_plan_that_is_here_is_not_counted_as_new() -> void:
+	var stage := await _at_the_workouts(_library())
+	var answers := Answers.new()
+	answers.given = [_came({"plan": {"plan": "a", "is_known": true}}),
+		_came({"plan": {"plan": "b", "is_known": false}})]
+	var proxy: CoreProxy = stage.shell.core
+	var real: Node = proxy.backend
+	answers.states = real
+	proxy.backend = answers
+	stage.shell.screen.call("import_files", PackedStringArray(["/r/a.json", "/r/b.json"]))
+	await stage.frames(8)
+	proxy.backend = real
+	answers.free()
+	for line: String in ["Imported 1 of 2 files: 1 plan.", "1 plan was there already."]:
+		check(stage.texts().contains(line), "said: " + line)
+
+
 func test_a_lost_core_ends_an_import_and_it_outlives_the_screen() -> void:
 	var stage := await _at_the_workouts(_library())
 	var answers := Answers.new()
