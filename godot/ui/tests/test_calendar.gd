@@ -86,13 +86,13 @@ func test_month_navigation_asks_the_core() -> void:
 	check(stage.texts().contains("January 2027"), "the title follows")
 
 
-func test_the_calendar_stands_alone_and_escape_goes_home() -> void:
+func test_the_calendar_stands_alone_and_escape_stays() -> void:
 	var stage := await _calendar()
 	var texts := stage.texts()
 	check(not texts.contains("Ask your coach…") and not texts.contains("THIS WEEK"), "nothing beside it")
 	stage.key(KEY_ESCAPE)
 	await stage.frames()
-	equal(stage.shell.screen_name, "home", "Escape goes home")
+	equal(stage.shell.screen_name, "calendar", "Escape stays")
 
 
 func test_the_coach_is_asked_about_a_ride_from_the_calendar() -> void:

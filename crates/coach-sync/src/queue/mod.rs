@@ -405,13 +405,48 @@ impl SyncQueue {
         last: Date,
         differences: &[Difference],
     ) -> Result<usize, coach_store::Error> {
-        let is_held = |id| differences.iter().any(|d| d.session() == id);
+        self.send_calendar_telling(first, last, differences, |_| {})
+    }
+
+    /// As [`send_calendar_but`](Self::send_calendar_but), for a comparison whose
+    /// differences the rider is to see.
+    ///
+    /// They were found before the platform had answered, and he may have spoken since.
+    /// So only what [is still asked](Self::still_asked) with what is known now holds
+    /// anything back, and `tell` is given just that. It is called while the store is
+    /// being written: a word of his falls before, and is known, or after `tell` has
+    /// returned. It must not use the store.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn send_calendar_telling(
+        &self,
+        first: Date,
+        last: Date,
+        differences: &[Difference],
+        tell: impl FnOnce(Vec<Difference>),
+    ) -> Result<usize, coach_store::Error> {
         self.store.write(|writer| {
             for record in writer.sync_waiting(self.key())? {
                 if is_back(writer, &record.data)? {
                     drop_removal(writer, record.data)?;
                 }
             }
+            let mut asked = Vec::new();
+            for found in differences {
+                match self.still_asked(writer, found)? {
+                    Some(now) => asked.push(now),
+                    // Gone there, and deleted here since: there is nothing left to do.
+                    None => {
+                        if matches!(found, Difference::DeletedThere { .. })
+                            && !writer.exists(&EntityLink::Session(found.session()))?
+                        {
+                            self.forget(writer, found.session())?;
+                        }
+                    }
+                }
+            }
+            let is_held = |id| asked.iter().any(|d| d.session() == id);
             let mut count = 0;
             for session in told_sessions(writer, first, last)? {
                 if session.data.status != SessionStatus::Planned {
@@ -430,7 +465,9 @@ impl SyncQueue {
                     count += 1;
                 }
             }
-            Ok(count + self.delete_there(writer, is_held)?)
+            count += self.delete_there(writer, is_held)?;
+            tell(asked);
+            Ok(count)
         })
     }
 

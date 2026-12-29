@@ -244,7 +244,7 @@ func test_a_refusal_is_said_and_cannot_be_confirmed() -> void:
 	check(not stage.press(str(said.offer.label)), "not to be confirmed")
 
 
-func test_escape_closes_the_menu_the_dialog_then_leaves_the_list() -> void:
+func test_escape_closes_the_menu_the_dialog_then_stays_on_the_list() -> void:
 	var stage := await _at()
 	var plan := _named(stage, "Base, 8 weeks")
 	_more(stage, plan).grab_focus()
@@ -262,7 +262,7 @@ func test_escape_closes_the_menu_the_dialog_then_leaves_the_list() -> void:
 	check(stage.shell.popover == null, "Escape closes it too")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(6)
-	equal(stage.shell.screen_name, "home", "and then leaves")
+	equal(stage.shell.screen_name, "plans", "and then nothing")
 
 
 func test_the_keyboard_walks_the_rows() -> void:

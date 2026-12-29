@@ -1,6 +1,6 @@
 extends TestCase
 ## Escape in a text field: a short one gives up what was typed and nothing of it
-## is sent, a note keeps it; the next Escape closes the pop-up or leaves the page.
+## is sent, a note keeps it; the next Escape closes the pop-up, and a page stays.
 
 const Summary := preload("res://ui/tests/test_summary.gd")
 
@@ -50,7 +50,7 @@ func _given_up(stage: Stage, key: String, before: String, count: int) -> void:
 	equal(stage.fixture.sent.slice(count), [], "%s: nothing sent" % key)
 
 
-func test_a_profile_s_number_is_given_up_and_the_next_escape_leaves() -> void:
+func test_a_profile_s_number_is_given_up_and_the_page_stays() -> void:
 	var stage := await open()
 	stage.shell.go("rider")
 	await stage.frames(6)
@@ -62,8 +62,8 @@ func test_a_profile_s_number_is_given_up_and_the_next_escape_leaves() -> void:
 	_given_up(stage, "weight_kg", before, count)
 	# Nor when the keyboard goes on.
 	await _escape(stage)
-	equal(stage.shell.screen_name, "home", "the second Escape leaves")
-	equal(stage.fixture.sent.slice(count), [], "nothing sent on leaving")
+	equal(stage.shell.screen_name, "rider", "the second Escape does not leave")
+	equal(stage.fixture.sent.slice(count), [], "nothing sent")
 
 
 func test_nothing_of_it_is_sent_when_the_keyboard_goes_on() -> void:
@@ -141,7 +141,7 @@ func test_the_settings_fields_are_given_up() -> void:
 		equal(stage.shell.screen_name, "settings", "%s: still on the page" % key)
 		_given_up(stage, key, before, count)
 	await _escape(stage)
-	equal(stage.shell.screen_name, "home", "the second Escape leaves")
+	equal(stage.shell.screen_name, "settings", "the second Escape does not leave")
 
 
 func test_a_cog_s_teeth_are_given_up_and_never_sent() -> void:
@@ -223,8 +223,8 @@ func test_the_account_s_fields_are_given_up_with_their_draft() -> void:
 	equal(_field(stage, "athlete id").text, "", "the draft is given up too")
 
 
-## A field that only shows something has nothing to give up: the first Escape
-## is the page's.
+## A field that only shows something has nothing to give up: Escape is the
+## page's, which stays.
 func test_a_field_that_is_only_read_does_not_take_the_escape() -> void:
 	var stage := await open()
 	stage.shell.go("settings")
@@ -232,7 +232,7 @@ func test_a_field_that_is_only_read_does_not_take_the_escape() -> void:
 	_field(stage, "data folder").grab_focus()
 	await stage.frames(2)
 	await _escape(stage)
-	equal(stage.shell.screen_name, "home", "the first Escape leaves")
+	equal(stage.shell.screen_name, "settings", "nothing to give up, and nowhere to go")
 
 
 func test_the_code_to_sign_in_is_given_up() -> void:
@@ -285,7 +285,8 @@ func test_a_device_s_new_name_is_given_up() -> void:
 	await _stage.frames(4)
 	equal(replay.sent, [], "nothing sent, on leaving neither")
 	await _escape(_stage)
-	equal(_stage.shell.screen_name, "home", "the second Escape leaves")
+	check(_field(_stage, key) == null, "the second Escape takes the renaming back")
+	equal(_stage.shell.screen_name, "devices", "on the page")
 
 
 ## A rider's name in the race's pop-up is one more short field; only, it is a

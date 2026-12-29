@@ -54,16 +54,24 @@ func _searching() -> bool:
 	return devices != null and devices.search_state == CoreTypes.SearchState.SEARCHING
 
 
+## A name being given is taken back before a question is.
+func escape() -> void:
+	if _renaming.is_empty():
+		super()
+	else:
+		_renaming = ""
+		queue_refresh()
+
+
 func compose() -> Control:
 	_live = {}
 	var devices := CoreTypes.devices(core)
 	if devices == null:
 		return page(UI.label("Waiting for the devices…", "Muted"))
-	var close := UI.icon_button("×", "Close", func() -> void: shell.go("home"), 22)
 	var parts: Array = [_remembered(devices), _nearby(devices), _power_source()]
 	var card := UI.panel("Card", UI.vbox(18, parts))
 	_read()
-	return page(card, [UI.label("Esc", "SmallMuted"), close])
+	return page(card)
 
 
 func _columns(first: Control, rest: Array) -> Control:

@@ -115,7 +115,7 @@ func test_every_way_to_the_rider_and_the_devices() -> void:
 		_is_on(stage, id, "go")
 		stage.key(KEY_ESCAPE)
 		await stage.frames(5)
-		equal(stage.shell.screen_name, "home", "Escape leaves " + id)
+		equal(stage.shell.screen_name, id, "Escape stays on " + id)
 
 
 func test_the_names_and_the_column_stay_in_place() -> void:
