@@ -2399,8 +2399,6 @@ impl SessionSource for Meanwhile<'_> {
 /// Deleted here, changed there and shown; then gone there, too, and the rider says to
 /// leave it there while that is being found out.
 #[test]
-#[ignore = "issue 136: the comparison deletes what is known of the session a second time, fails \
-            with `NotFound`, and nothing of the calendar is sent before the next one"]
 fn a_word_on_what_is_gone_there_does_not_stop_the_comparison() {
     let bench = Bench::new();
     let id = bench.synced();
@@ -2417,7 +2415,32 @@ fn a_word_on_what_is_gone_there_does_not_stop_the_comparison() {
         act: Mutex::new(Some(Box::new(act))),
     };
     let found = bench.queue.compare(&source, FIRST, LAST);
-    assert_eq!(found.expect("compared all the same"), []);
-    bench.noted(&[]);
+    bench.noted(&found.expect("compared all the same"));
     assert!(bench.is_waiting(other));
+}
+
+/// Deleted here and gone there as it was looked; the deletion here is undone while the
+/// platform is still answering. It was deleted there, and that is asked: it is not
+/// forgotten and sent as new.
+#[test]
+fn what_is_taken_back_here_while_it_is_found_gone_there_is_asked_about() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    let removal = bench.propose_away(id);
+    bench.fake.sessions.lock().unwrap().clear();
+    let act = || {
+        bench.store.write(|w| w.undo(removal)).unwrap();
+    };
+    let source = Meanwhile {
+        fake: &bench.fake,
+        act: Mutex::new(Some(Box::new(act))),
+    };
+    let found = bench.queue.compare(&source, FIRST, LAST).unwrap();
+    let mut asked = Vec::new();
+    bench
+        .queue
+        .send_calendar_telling(FIRST, LAST, &found, |still| asked = still)
+        .unwrap();
+    assert_eq!(asked, [Difference::DeletedThere { session: id }]);
+    assert!(!bench.is_waiting(id));
 }

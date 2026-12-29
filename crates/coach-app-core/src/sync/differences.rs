@@ -17,6 +17,7 @@ use coach_core::model::{
 };
 use coach_core::problem::Validate as _;
 use coach_store::{Area, Reader, Writer};
+use coach_sync::content_mark;
 use coach_sync::intervals_icu::NAME;
 use coach_sync::platform::{
     ActivityContent, ActivitySource as _, PlatformError, RemoteActivity, RemoteRider,
@@ -26,6 +27,7 @@ use coach_sync::queue::{Difference, ReconcileError, RideSpan};
 use jiff::civil::Date;
 use jiff::{Timestamp, ToSpan as _};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tokio::time::Instant;
 
 use super::{Client, NO_ACCOUNT, ask};
@@ -47,6 +49,9 @@ const RIDES_DAYS: i64 = 30;
 pub struct SyncDifference {
     /// What commands name it by.
     pub id: String,
+    /// What is asked, as far as an answer to it goes: of its kind and of what is there.
+    /// An answer gives it back, and counts only for the question that has the same.
+    pub mark: String,
     /// What it is about.
     pub kind: DifferenceKind,
     /// It in a sentence.
@@ -259,6 +264,7 @@ fn offers(difference: &SyncDifference) -> Vec<Offer> {
         };
         let settle = Command::SettleDifference {
             id: difference.id.clone(),
+            mark: difference.mark.clone(),
             action: choice.action,
         };
         Offer::new(action, choice.label.as_str(), settle)
@@ -367,6 +373,8 @@ fn session(
         }
         // Told by `still_there`: there is no session here to hold it against.
         Difference::DeletedHere { .. } => return None,
+        // Never asked.
+        Difference::Over { .. } => return None,
         Difference::ChangedBoth {
             theirs,
             is_text_changed,
@@ -392,12 +400,60 @@ fn session(
     let take = take.map(|label| choice(TakeTheirs, label));
     Some(SyncDifference {
         id: session_key(ours.id),
+        mark: session_mark(kind, difference, Some(&ours.data)),
         kind,
         text,
         offers: Vec::new(),
         choices: take.into_iter().chain([choice(KeepMine, keep)]).collect(),
         proposal,
     })
+}
+
+/// The mark of what is asked of one session: what kind of question it is, and what is
+/// there, as far as a change of it there is a difference (the time of day is not). With
+/// ours, also whether theirs has another day or name, which decides what the answer to
+/// take theirs does.
+fn session_mark(
+    kind: DifferenceKind,
+    difference: &Difference,
+    ours: Option<&PlannedSession>,
+) -> String {
+    let (theirs, flag) = match difference {
+        Difference::DeletedThere { .. } | Difference::Over { .. } => (None, false),
+        Difference::DeletedHere {
+            theirs,
+            is_changed_there,
+            ..
+        } => (Some(theirs), *is_changed_there),
+        Difference::ChangedThere {
+            theirs,
+            is_text_changed,
+            ..
+        }
+        | Difference::ChangedBoth {
+            theirs,
+            is_text_changed,
+            ..
+        } => (Some(theirs), *is_text_changed),
+    };
+    let is_renamed = theirs
+        .zip(ours)
+        .is_some_and(|(theirs, ours)| !theirs.is_named_as(ours));
+    let theirs = theirs.map(|theirs| {
+        json!([
+            theirs.id,
+            theirs.date,
+            theirs.title,
+            theirs.description.trim()
+        ])
+    });
+    content_mark(&json!([
+        kind,
+        difference.session(),
+        flag,
+        is_renamed,
+        theirs
+    ]))
 }
 
 /// What names all sessions that were deleted here at once.
@@ -423,8 +479,11 @@ fn deleted_here(
 /// what becomes of them.
 fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
     let named = |theirs: &RemoteSession| format!("{}, {}", theirs.title, day(theirs.date));
-    let told = |id: String, text: String, them: &str| SyncDifference {
+    let mark =
+        |difference: &Difference| session_mark(DifferenceKind::SessionStillThere, difference, None);
+    let told = |id: String, mark: String, text: String, them: &str| SyncDifference {
         id,
+        mark,
         kind: DifferenceKind::SessionStillThere,
         text,
         offers: Vec::new(),
@@ -447,7 +506,11 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
             named(first),
             named(last)
         );
-        return vec![told(ALL_DELETED.to_owned(), text, "them")];
+        // Of every one of them, in whatever order they were found.
+        let mut marks: Vec<String> = deleted.iter().map(|(one, ..)| mark(one)).collect();
+        marks.sort_unstable();
+        let all = content_mark(&json!([ALL_DELETED, marks]));
+        return vec![told(ALL_DELETED.to_owned(), all, text, "them")];
     }
     deleted
         .into_iter()
@@ -458,7 +521,8 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
                 "could not be deleted there"
             };
             let text = format!("{}, was deleted here and {why}.", named(theirs));
-            told(session_key(difference.session()), text, "it")
+            let id = session_key(difference.session());
+            told(id, mark(difference), text, "it")
         })
         .collect()
 }
@@ -507,6 +571,7 @@ fn figure(
         .then(|| choice(DifferenceAction::TakeTheirs, "Take it over"));
     SyncDifference {
         id: figure_key(field),
+        mark: content_mark(&json!([DifferenceKind::Figure, value])),
         kind: DifferenceKind::Figure,
         text: format!("{}: {} there, {ours} here.", field_name(field), told(value)),
         offers: Vec::new(),
@@ -565,8 +630,16 @@ fn rides(
                 let long = elapsed_s.map(|s| length(Duration::from_secs(s.into())));
                 let long = long.map(|long| format!(" ({long})")).unwrap_or_default();
                 let when = ride.started_at.strftime("%a %-d %b, %H:%M");
+                let shown = json!([
+                    DifferenceKind::Ride,
+                    ride.id,
+                    ride.started_at,
+                    name,
+                    elapsed_s
+                ]);
                 differences.push(SyncDifference {
                     id: ride_key(&ride.id),
+                    mark: content_mark(&shown),
                     kind: DifferenceKind::Ride,
                     text: format!("{name}, {when}{long}, is there and not here."),
                     offers: Vec::new(),
@@ -589,6 +662,7 @@ fn rides(
         };
         differences.push(SyncDifference {
             id: "withheld".to_owned(),
+            mark: content_mark(&json!([DifferenceKind::RidesWithheld, withheld])),
             kind: DifferenceKind::RidesWithheld,
             text,
             offers: Vec::new(),
@@ -653,7 +727,7 @@ fn take_over(difference: &Difference, ours: &Record<PlannedSession>) -> Option<D
         }
         Difference::ChangedThere { theirs, .. } | Difference::ChangedBoth { theirs, .. } => theirs,
         // Nothing changes here by it.
-        Difference::DeletedHere { .. } => return None,
+        Difference::DeletedHere { .. } | Difference::Over { .. } => return None,
     };
     if theirs.is_named_as(&ours.data) {
         return None;
@@ -680,40 +754,38 @@ fn take_over(difference: &Difference, ours: &Record<PlannedSession>) -> Option<D
 
 /// What there is to do about a difference.
 enum Task {
-    /// Several only of those that were deleted here.
-    Sessions(Vec<Difference>),
+    /// One session, or all that were deleted here.
+    Sessions,
     Figure(ProfileValue),
     Ride(String),
 }
 
 const SETTLED: AppError = AppError::NotNow("This difference is not there any more.");
+const CHANGED: AppError = AppError::NotNow("This changed meanwhile. Look again.");
 const NO_CHOICE: AppError = AppError::NotNow("That cannot be done about this difference.");
 
 impl App {
     /// Does something about one of the [`SyncOverview::differences`](super::SyncOverview).
     /// What is there is taken over as a proposal, which changes nothing before the rider
-    /// accepts it; a ride is taken in.
+    /// accepts it; a ride is taken in. `mark` is that of the difference as it was shown:
+    /// if another is asked of it by now, nothing is done.
     pub fn settle_difference(
         &self,
         id: impl Into<String>,
+        mark: impl Into<String>,
         action: DifferenceAction,
     ) -> Reply<Settled> {
-        let (app, id) = (self.clone(), id.into());
+        let (app, id, mark) = (self.clone(), id.into(), mark.into());
         self.spawn(async move {
             let client = app.core().sync.client().ok_or(NO_ACCOUNT)?;
-            let task = app.submit(move |core| find(core, &id, action)).await?;
+            let (key, shown) = (id.clone(), mark.clone());
+            let task = app
+                .submit(move |core| find(core, &key, &shown, action))
+                .await?;
             match task {
-                Task::Sessions(differences) => {
-                    app.submit(move |core| {
-                        let mut settled = Err(SETTLED);
-                        for difference in &differences {
-                            if let Some(done) = settle_session(core, &client, difference, action)? {
-                                settled = Ok(done);
-                            }
-                        }
-                        settled
-                    })
-                    .await
+                Task::Sessions => {
+                    app.submit(move |core| settle_sessions(core, &client, &id, &mark, action))
+                        .await
                 }
                 Task::Figure(value) => {
                     app.submit(move |core| {
@@ -773,30 +845,36 @@ impl App {
     }
 }
 
-/// The difference with this name, if it is still shown and this can be done about it.
-fn find(core: &Core, id: &str, action: DifferenceAction) -> Result<Task> {
-    let seen = lock(&core.sync.seen).clone();
-    let shown = core.store.read(|reader| Ok(list(core, reader, &seen)))??;
+/// The difference with this name, if it is still shown, is the question that was answered
+/// and this can be done about it.
+fn answerable(
+    shown: Vec<SyncDifference>,
+    id: &str,
+    mark: &str,
+    action: DifferenceAction,
+) -> Result<()> {
     let shown = shown
         .into_iter()
         .find(|shown| shown.id == id)
         .ok_or(SETTLED)?;
+    if shown.mark != mark {
+        return Err(CHANGED);
+    }
     if !shown.choices.iter().any(|choice| choice.action == action) {
         return Err(NO_CHOICE);
     }
-    if id == ALL_DELETED {
-        let deleted = deleted_here(&seen.sessions);
-        return Ok(Task::Sessions(
-            deleted.map(|(difference, ..)| difference.clone()).collect(),
-        ));
+    Ok(())
+}
+
+/// What an answer is about. Of sessions [`settle_sessions`] alone judges whether it still
+/// counts, where it notes it.
+fn find(core: &Core, id: &str, mark: &str, action: DifferenceAction) -> Result<Task> {
+    let seen = lock(&core.sync.seen).clone();
+    if id == ALL_DELETED || seen.sessions.iter().any(|d| session_key(d.session()) == id) {
+        return Ok(Task::Sessions);
     }
-    let session = seen
-        .sessions
-        .into_iter()
-        .find(|difference| session_key(difference.session()) == id);
-    if let Some(difference) = session {
-        return Ok(Task::Sessions(vec![difference]));
-    }
+    let shown = core.store.read(|reader| Ok(list(core, reader, &seen)))??;
+    answerable(shown, id, mark, action)?;
     if let Some(ride) = seen.rides.iter().find(|ride| ride_key(&ride.id) == id) {
         return Ok(Task::Ride(ride.id.clone()));
     }
@@ -807,60 +885,89 @@ fn find(core: &Core, id: &str, action: DifferenceAction) -> Result<Task> {
     value.map(Task::Figure).ok_or(SETTLED)
 }
 
-fn settle_session(
+/// Notes an answer about one session, or about all that were deleted here. Whether it is
+/// about what is asked now, the noting and the taking off the page are one write of the
+/// store, in which a comparison also gives the page what it found: so a comparison ends
+/// before, and an answer to what it replaced is refused, or after, and knows the answer.
+/// What is asked anew after that stays.
+fn settle_sessions(
     core: &Core,
     client: &Client,
-    difference: &Difference,
+    id: &str,
+    mark: &str,
     action: DifferenceAction,
-) -> Result<Option<Settled>> {
-    // Answered a moment ago, or asked otherwise by now: the queue cannot tell that of
-    // one whose answer has been sent since, so only what is still shown is answered.
-    if !lock(&core.sync.seen).sessions.contains(difference) {
-        return Ok(None);
-    }
-    let id = difference.session();
+) -> Result<Settled> {
     let is_kept = action == DifferenceAction::KeepMine;
-    let draft = if is_kept || matches!(difference, Difference::DeletedHere { .. }) {
-        None
-    } else {
-        // Without one there is nothing to take over: the steps there are left alone.
-        let ours = core.store.read(|reader| reader.get(id))?;
-        take_over(difference, &ours)
-    };
-    if let Some(draft) = draft {
-        let made = core.store.write(|writer| {
-            let is_open = client.queue.is_open(writer, difference)?;
-            is_open
-                .then(|| put(writer, Source::Sync, draft))
-                .transpose()
-        })?;
-        return Ok(made.map(|made| Settled::Proposed(proposed(&made))));
-    }
-    let is_done = if is_kept {
-        client.queue.keep_ours(difference)?
-    } else {
-        client.queue.take_theirs(difference)?
-    };
-    if is_done && is_kept {
-        // A proposal to take it over is answered by that.
-        core.store.write(|writer| {
-            for proposal in writer.proposals(ProposalStatus::Pending)? {
-                let changes = &proposal.data.draft.changes;
-                let is_it = changes.iter().all(|change| session_of(change) == Some(id));
-                if proposal.source == Source::Sync && is_it {
-                    writer.decline(proposal.id, "You kept yours.")?;
-                }
+    let settled = core.store.write(|writer| {
+        let seen = lock(&core.sync.seen).clone();
+        let checked =
+            found(core, writer, &seen).and_then(|shown| answerable(shown, id, mark, action));
+        if let Err(refused) = checked {
+            return Ok(Err(refused));
+        }
+        let is_asked = |difference: &&Difference| {
+            if id == ALL_DELETED {
+                matches!(difference, Difference::DeletedHere { .. })
+            } else {
+                session_key(difference.session()) == id
             }
-            Ok(())
-        })?;
+        };
+        let mut settled = Err(SETTLED);
+        for difference in seen.sessions.iter().filter(is_asked) {
+            let session = difference.session();
+            // Without one there is nothing to take over: the steps there are left alone.
+            let draft = match writer.find(session)? {
+                Some(ours) if !is_kept => take_over(difference, &ours),
+                _ => None,
+            };
+            if let Some(draft) = draft {
+                if client.queue.is_open(writer, difference)? {
+                    let made = put(writer, Source::Sync, draft)?;
+                    // It stays on the page, with the proposal that waits.
+                    return Ok(Ok(Settled::Proposed(proposed(&made))));
+                }
+                return Ok(Err(SETTLED));
+            }
+            let is_done = if is_kept {
+                client.queue.keep_ours_in(writer, difference)?
+            } else {
+                client.queue.take_theirs_in(writer, difference)?
+            };
+            if is_done && is_kept {
+                decline_taking_over(writer, session)?;
+            }
+            if is_done {
+                settled = Ok(Settled::Done);
+            }
+            // Answered now, or before: either way it is not asked any more.
+            lock(&core.sync.seen)
+                .sessions
+                .retain(|known| known.session() != session);
+        }
+        Ok(settled)
+    })?;
+    if is_kept && matches!(settled, Ok(Settled::Done)) {
         core.sync.calendar_has_changed();
     }
-    // Answered now, or before: either way it is not asked any more.
-    lock(&core.sync.seen)
-        .sessions
-        .retain(|known| known.session() != id);
     core.touch(&[Area::Sync]);
-    Ok(is_done.then_some(Settled::Done))
+    settled
+}
+
+/// A proposal to take a session over is answered by keeping ours.
+fn decline_taking_over(
+    writer: &mut Writer<'_>,
+    session: Id<PlannedSession>,
+) -> std::result::Result<(), coach_store::Error> {
+    for proposal in writer.proposals(ProposalStatus::Pending)? {
+        let changes = &proposal.data.draft.changes;
+        let is_it = changes
+            .iter()
+            .all(|change| session_of(change) == Some(session));
+        if proposal.source == Source::Sync && is_it {
+            writer.decline(proposal.id, "You kept yours.")?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -351,6 +351,8 @@ pub enum Command {
     PullProfile,
     SettleDifference {
         id: String,
+        /// The `mark` of the difference as it was shown.
+        mark: String,
         action: DifferenceAction,
     },
     // Worlds and data.
@@ -786,8 +788,8 @@ impl App {
             C::SyncNow => self.answer(self.sync_now(), done),
             C::AnswerUpload { id, send } => self.answer(self.answer_upload(id, send), done),
             C::PullProfile => self.answer(self.pull_profile(), Answer::Pulled),
-            C::SettleDifference { id, action } => self.answer(
-                self.settle_difference(id, action),
+            C::SettleDifference { id, mark, action } => self.answer(
+                self.settle_difference(id, mark, action),
                 |settled| match settled {
                     Settled::Done => Answer::Done,
                     Settled::Proposed(proposed) => Answer::Proposed(proposed),

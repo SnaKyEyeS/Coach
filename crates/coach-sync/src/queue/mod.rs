@@ -493,8 +493,10 @@ impl SyncQueue {
                     Some(now) => asked.push(now),
                     // Gone there, and deleted here since: there is nothing left to do.
                     None => {
-                        if matches!(found, Difference::DeletedThere { .. })
-                            && !writer.exists(&EntityLink::Session(found.session()))?
+                        if matches!(
+                            found,
+                            Difference::DeletedThere { .. } | Difference::Over { .. }
+                        ) && !writer.exists(&EntityLink::Session(found.session()))?
                         {
                             self.forget(writer, found.session())?;
                         }

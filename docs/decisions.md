@@ -1198,3 +1198,21 @@ Append here: date, author, decision, why.
   - What the token address says of a refusal is not repeated, only its status.
   - Also: a whole next content of `strava.json` is moved into place, closing waits for a
     renewal under way, and a request to the listener has five seconds in all.
+
+- 2026-12-29, the agent: an answer about a difference counts only for what was shown (issue 136).
+  - Every difference carries a mark: the first half of a SHA-256 of what kind of question it is
+    and of what the other side has, as far as the question is about it (for a session its day,
+    name and text there; not the time of day; and whether day or name are others than ours).
+    For the sessions told in one, of every one of them. It holds nothing seeded, so the same
+    content has the same mark after a restart, and nothing of it is stored.
+  - The command gives the mark back. If what is asked by now has another one, nothing is done,
+    the rider is told "This changed meanwhile. Look again.", and the page shows it as it is.
+  - For sessions this is judged in the one write of the store that notes the answer and takes
+    its question off the page, which is also the write in which a comparison gives the page
+    what it found. So a question that is newer than the answer stays. Several sessions
+    answered in one are noted in one write.
+  - A comparison forgets nothing by itself. What it found gone or over is forgotten in that
+    same write, if it is so then; one deleted here and there whose deletion here is undone
+    meanwhile is asked about as deleted there.
+  - The interface shows how many differences there are and offers nothing about them yet.
+  Shown in tests against stand-in servers; not verified with the real service.

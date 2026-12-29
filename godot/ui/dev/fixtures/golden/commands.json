@@ -592,7 +592,8 @@
   "settle_difference": {
     "settle_difference": {
       "action": "take_theirs",
-      "id": "figure:ftp_w"
+      "id": "figure:ftp_w",
+      "mark": "0123456789abcdef0123456789abcdef"
     }
   },
   "show_fitness": {

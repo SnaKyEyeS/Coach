@@ -10354,6 +10354,12 @@ class SyncDifference:
 		get:
 			return raw["id"]
 
+	## What is asked, as far as an answer to it goes: of its kind and of what is there. An answer
+	## gives it back, and counts only for the question that has the same.
+	var mark: String:
+		get:
+			return raw["mark"]
+
 	## What it is about. A word of `DifferenceKind`.
 	var kind: String:
 		get:
