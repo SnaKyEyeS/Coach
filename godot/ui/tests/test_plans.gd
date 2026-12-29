@@ -222,6 +222,19 @@ func test_ending_on_the_goal_greys_the_lists() -> void:
 		check(list.disabled, "the lists give way")
 
 
+func test_a_following_past_the_goal_is_said_as_the_core_words_it() -> void:
+	var stage := await _at()
+	await _choose(stage, _named(stage, "Base, 8 weeks"), "Follow…")
+	check(stage.shell.popover.find_child("PastGoal", true, false) == null, "nothing to warn of")
+	var said: Dictionary = _dialog(stage).answer().duplicate(true)
+	said.past_goal_text = "Runs past the goal, Sat 3 Apr 2027."
+	_dialog(stage).call("_show", said)
+	await stage.frames(3)
+	var line := stage.shell.popover.find_child("PastGoal", true, false) as Label
+	check(line != null and line.text == said.past_goal_text, "said before the button")
+	check(stage.press(str(said.offer.label)), "and nothing is refused")
+
+
 func test_a_goal_that_has_passed_is_said_and_not_offered_to_end_on() -> void:
 	var stage := await _at()
 	await _choose(stage, _named(stage, "Base, 8 weeks"), "Follow…")

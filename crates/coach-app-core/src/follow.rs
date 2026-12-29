@@ -48,6 +48,9 @@ pub struct FollowDialog {
     pub end_on_goal_text: Option<String>,
     /// That the goal's day has passed, so that it plays no part.
     pub goal_passed_text: Option<String>,
+    /// That sessions would fall after the goal's day: "Runs past the goal, Sat 3 Apr 2027."
+    /// None if none would, or without a goal that is still to come.
+    pub past_goal_text: Option<String>,
     /// The weeks before the first that are not placed: "Weeks 1 to 3 are left out."
     pub left_out_text: Option<String>,
     /// What goes on the calendar: "25 sessions go on the calendar, from Mon 28 Dec to Sun
@@ -122,6 +125,16 @@ fn usual_week(plan: &Plan) -> u16 {
         Standing::Stopped { after_week } if after_week < plan.weeks => after_week + 1,
         _ => 1,
     }
+}
+
+/// Whether the dialog opens with "ends on the goal" chosen: it does wherever that can be
+/// done from this week.
+pub(crate) fn opens_ending_on_goal(plan: &Plan, today: Date) -> bool {
+    let goal = plan.goal.as_ref().and_then(|goal| goal.date);
+    goal.filter(|goal| *goal >= today).is_some_and(|goal| {
+        ending_on(plan.weeks, goal, today, usual_week(plan))
+            .is_some_and(|start| start.starts < goal)
+    })
 }
 
 /// Where the wish leads, or why it cannot be met.
@@ -292,6 +305,9 @@ fn dialog(core: &Core, writer: &mut Writer<'_>, id: Id<Plan>, wish: Wish) -> Res
         .collect();
     let (days, refusal) = placed(writer, id, start)?;
     let shared = shared_days(writer, id, &days)?;
+    let past_goal_text = goal
+        .filter(|goal| days.iter().any(|day| day > goal))
+        .map(|goal| format!("Runs past the goal, {}.", day_of_year(goal)));
     let follow = Command::FollowPlan {
         id,
         starts: start.starts,
@@ -315,6 +331,7 @@ fn dialog(core: &Core, writer: &mut Writer<'_>, id: Id<Plan>, wish: Wish) -> Res
         can_end_on_goal,
         end_on_goal_text,
         goal_passed_text,
+        past_goal_text,
         left_out_text: left_out_text(start.from_week),
         places_text: places_text(&days),
         shared_days_text: shared_days_text(&shared),
