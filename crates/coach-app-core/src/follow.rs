@@ -46,6 +46,10 @@ pub struct FollowDialog {
     /// What the choice says, or why it cannot be made: "So that it ends on the goal, Sat 3
     /// Apr 2027". None without a goal with a date that is still to come.
     pub end_on_goal_text: Option<String>,
+    /// Ticks or unticks "ends on the goal": what the box asks for then. Unticked, it starts
+    /// on the Monday that was chosen before it was ticked, and on the usual one if none was.
+    /// None where there is nothing to tick.
+    pub goal_offer: Option<Offer>,
     /// That the goal's day has passed, so that it plays no part.
     pub goal_passed_text: Option<String>,
     /// That sessions would fall after the goal's day: "Runs past the goal, Sat 3 Apr 2027."
@@ -308,6 +312,19 @@ fn dialog(core: &Core, writer: &mut Writer<'_>, id: Id<Plan>, wish: Wish) -> Res
     let past_goal_text = goal
         .filter(|goal| days.iter().any(|day| day > goal))
         .map(|goal| format!("Runs past the goal, {}.", day_of_year(goal)));
+    // Ticked, the Monday plays no part in the placing: it is carried for the way back.
+    let goal_offer = end_on_goal_text
+        .as_deref()
+        .filter(|_| can_end_on_goal || wish.ends_on_goal)
+        .map(|text| {
+            let ask = Command::PreviewFollow {
+                id,
+                starts: wish.starts,
+                ends_on_goal: !wish.ends_on_goal,
+                from_week: None,
+            };
+            Offer::new(Action::Follow, text, ask)
+        });
     let follow = Command::FollowPlan {
         id,
         starts: start.starts,
@@ -330,6 +347,7 @@ fn dialog(core: &Core, writer: &mut Writer<'_>, id: Id<Plan>, wish: Wish) -> Res
         ends_on_goal: wish.ends_on_goal,
         can_end_on_goal,
         end_on_goal_text,
+        goal_offer,
         goal_passed_text,
         past_goal_text,
         left_out_text: left_out_text(start.from_week),
@@ -351,7 +369,7 @@ fn dialog(core: &Core, writer: &mut Writer<'_>, id: Id<Plan>, wish: Wish) -> Res
 impl App {
     /// What following a plan would be. `starts`: the Monday of the first week that is
     /// placed, by default the next one. `ends_on_goal` takes its place: the last week is
-    /// that of the goal. `from_week`: the first week of the plan that is placed, by default
+    /// that of the goal, and `starts` is only carried along for when it is unticked. `from_week`: the first week of the plan that is placed, by default
     /// the one after where it was stopped, else 1.
     pub fn preview_follow(
         &self,

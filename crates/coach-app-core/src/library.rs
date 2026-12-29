@@ -184,10 +184,12 @@ impl Core {
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
     let judge = core.rider(reader)?.judge();
-    let plans: HashMap<Id<Plan>, String> = reader
+    // Each with its place in the order in which the plans were made.
+    let plans: HashMap<Id<Plan>, (usize, String)> = reader
         .all::<Plan>()?
         .into_iter()
-        .map(|plan| (plan.id, plan.data.name))
+        .enumerate()
+        .map(|(made, plan)| (plan.id, (made, plan.data.name)))
         .collect();
     let mut workouts: Vec<WorkoutCard> = reader
         .all::<LibraryWorkout>()?
@@ -196,7 +198,10 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
             let workout = record.data.workout;
             let plan = record.data.plan.map(|id| PlanName {
                 id,
-                name: plans.get(&id).cloned().unwrap_or_default(),
+                name: plans
+                    .get(&id)
+                    .map(|(_, name)| name.clone())
+                    .unwrap_or_default(),
             });
             let (group, group_text) = match &plan {
                 Some(plan) => (WorkoutGroup::Plan, plan.name.clone()),
@@ -221,8 +226,13 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<LibraryState> {
             }
         })
         .collect();
-    // Stable: otherwise in the order they were made.
-    workouts.sort_by_key(|card| (card.group, card.plan.as_ref().map(|plan| plan.id)));
+    // The plans' groups in the order in which the plans were made, which their identifiers
+    // do not tell of those made at one instant. Stable: within a group, as made.
+    workouts.sort_by_key(|card| {
+        let plan = card.plan.as_ref();
+        let made = plan.and_then(|plan| plans.get(&plan.id));
+        (card.group, made.map(|(made, _)| *made))
+    });
     let mut tags: Vec<String> = workouts.iter().flat_map(|card| card.tags.clone()).collect();
     tags.sort();
     tags.dedup();

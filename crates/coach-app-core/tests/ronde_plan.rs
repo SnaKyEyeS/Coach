@@ -264,6 +264,49 @@ async fn a_following_that_runs_past_the_goal_is_said_to() {
     assert_eq!(said["offer"]["refused_text"], Value::Null);
 }
 
+/// What the box says after its "ends on the goal" is clicked.
+async fn click_goal(app: &App, said: &Value) -> Value {
+    let Answer::Follow(dialog) = send(app, said["goal_offer"]["command"].clone()).await else {
+        panic!("no dialog");
+    };
+    serde_json::to_value(dialog).unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn unticked_at_once_it_starts_as_it_would_have_without_the_tick() {
+    let bench = new_bench(None);
+    let app = &bench.app;
+    let (plan, _) = import(app).await;
+    let said = click_goal(app, &opening(app, plan).await).await;
+    assert_eq!(said["ends_on_goal"], false);
+    assert_eq!(said["starts_date"], "2027-01-04");
+    assert_eq!(said["from_week"], 1);
+    // And ticked again it ends on the goal.
+    let said = click_goal(app, &said).await;
+    assert_eq!(said["starts_date"], json!(THIS_MONDAY));
+    assert_eq!(said["from_week"], 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn unticked_again_it_starts_on_the_monday_he_chose() {
+    let bench = new_bench(None);
+    let app = &bench.app;
+    let (plan, _) = import(app).await;
+    let unticked = click_goal(app, &opening(app, plan).await).await;
+    // As the list of Mondays asks.
+    let wish = json!({"preview_follow": {"id": plan, "starts": "2027-01-11",
+        "ends_on_goal": false, "from_week": unticked["from_week"]}});
+    let Answer::Follow(chosen) = send(app, wish).await else {
+        panic!("no dialog");
+    };
+    let chosen = serde_json::to_value(chosen).unwrap();
+    let ticked = click_goal(app, &chosen).await;
+    assert_eq!(ticked["starts_date"], json!(THIS_MONDAY));
+    let said = click_goal(app, &ticked).await;
+    assert_eq!(said["ends_on_goal"], false);
+    assert_eq!(said["starts_date"], "2027-01-11");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_plan_without_a_dated_goal_opens_as_before() {
     let bench = new_bench(None);

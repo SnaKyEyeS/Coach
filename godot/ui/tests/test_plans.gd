@@ -216,6 +216,8 @@ func test_ending_on_the_goal_greys_the_lists() -> void:
 	var asked := stage.fixture.sent.size()
 	box.button_pressed = true
 	await stage.frames(4)
+	var recorded: Dictionary = stage.fixture.get("_data").open_plans.follow["with goal"]
+	equal(_since(stage, asked), [recorded.goal_offer.command], "asked with the core's command")
 	var wish: Dictionary = _since(stage, asked)[0].preview_follow
 	equal([wish.ends_on_goal, wish.starts, wish.from_week], [true, null, null], "the goal decides")
 	for list: OptionButton in stage.shell.popover.find_children("*", "OptionButton", true, false):
