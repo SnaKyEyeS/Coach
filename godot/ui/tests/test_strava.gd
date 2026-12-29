@@ -62,8 +62,8 @@ func test_a_past_ride_is_made_ready_and_shown() -> void:
 	var view := stage.shell.popover.find_children("*", "VBoxContainer", true, false).filter(
 		func(node: Node) -> bool: return node is StravaPostView)
 	equal(view.size(), 1, "the pop-up is up")
-	for words: String in [post.title, post.description, post.file_name, post.folder_path, post.notes[0],
-			post.notes[1], str(ride.when_text), "It is on Strava", "Not published"]:
+	for words: String in [post.title, post.description, post.file_name, post.folder_path,
+			str(ride.when_text), "It is on Strava", "Not published"]:
 		check(stage.texts().contains(words), "it shows %s" % words)
 	check(stage.shell.popover.find_child("Map", true, false) != null, "the map")
 	check(stage.shell.popover.find_child("Profile", true, false) is RouteProfile, "the profile")

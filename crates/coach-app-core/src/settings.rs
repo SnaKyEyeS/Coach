@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use coach_core::model::Source;
 use coach_core::model::settings::{
-    ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, STRAVA_VISIBILITY, Setting, SettingKind,
-    SettingType, SettingValue, ZOOM,
+    ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue,
+    ZOOM,
 };
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
@@ -227,8 +227,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
     let items = reader
         .settings()?
         .into_iter()
-        // Who sees them is asked of Strava, which only a link can do.
-        .filter(|state| is_linked || state.spec.key != STRAVA_VISIBILITY.spec.key)
         .map(|state| {
             let key = state.spec.key;
             let (value, is_set) = sync::wish(core, key).unwrap_or((state.value, state.is_set));

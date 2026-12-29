@@ -11,9 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use coach_sync::platform::{
-    Audience, PlatformError, Pushed, RideUpload, SentRide, SyncTarget as _,
-};
+use coach_sync::platform::{PlatformError, Pushed, RideUpload, SentRide, SyncTarget as _};
 use coach_sync::secret::Secret;
 use coach_sync::strava::sign_in::{SignIn, SignInError};
 use coach_sync::strava::{
@@ -106,7 +104,6 @@ fn ride(external_id: &str) -> RideUpload<'_> {
         file: b"not really a FIT file",
         session: None,
         is_virtual: true,
-        audience: None,
     }
 }
 
@@ -160,26 +157,23 @@ fn a_ride_is_uploaded_and_asked_about_until_it_is_there() {
 }
 
 #[test]
-fn who_sees_it_and_the_sport_are_said_only_when_there_is_something_to_say() {
+fn the_sport_and_the_words_are_said_only_when_there_is_something_to_say() {
     let linked = linked();
-    for (audience, word) in [
-        (Audience::Followers, "followers_only"),
-        (Audience::OnlyMe, "only_me"),
-    ] {
-        let ride = RideUpload {
-            audience: Some(audience),
-            is_virtual: false,
-            description: "",
-            ..ride(word)
-        };
-        underway(linked.strava.push_ride(&ride).unwrap());
-        let post = linked.stand.asked("POST /api/v3/uploads").pop().unwrap();
-        assert_eq!(post.field("visibility").as_deref(), Some(word));
-        assert_eq!(
-            (post.field("sport_type"), post.field("description")),
-            (None, None)
-        );
-    }
+    let ride = RideUpload {
+        is_virtual: false,
+        description: "",
+        ..ride("ride-9")
+    };
+    underway(linked.strava.push_ride(&ride).unwrap());
+    let post = linked.stand.asked("POST /api/v3/uploads").pop().unwrap();
+    assert_eq!(
+        (
+            post.field("sport_type"),
+            post.field("description"),
+            post.field("visibility")
+        ),
+        (None, None, None)
+    );
 }
 
 #[test]

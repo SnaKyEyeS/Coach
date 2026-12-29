@@ -430,7 +430,6 @@ fn a_ride_goes_as_a_file_in_a_form() {
         file: &file,
         session: Some("4711"),
         is_virtual: false,
-        audience: None,
     };
     let sent = arrived(client.push_ride(&ride).unwrap());
     assert_eq!((sent.id.as_deref(), sent.was_known), (Some("i99"), false));

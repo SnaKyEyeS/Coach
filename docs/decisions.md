@@ -1172,3 +1172,12 @@ Append here: date, author, decision, why.
     undo cannot bring it back.
   - The card has one height in every state. Without a link it also holds the core's setting
     of whether to be asked, which makes that the tallest state.
+- 2026-12-29, the agent: seen on the real service. The sign-in's `localhost` address and an
+  upload work, with positions and without. A virtual ride keeps the file's climb; one without
+  positions shows no profile and no climbed metres. `visibility` sent with an upload is in
+  Strava's reference and is ignored by the service: the ride was seen by followers. A second
+  request to change it was refused ("Record Not Found").
+- 2026-12-29, owner: the setting "Who sees them" is gone, and the card says that this is set
+  on Strava: a promise that does not hold does not ship.
+- 2026-12-29, owner: positions stay (worlds laid at a real place with them, imported routes
+  without), but the words do not name the real place a world is shaped on.

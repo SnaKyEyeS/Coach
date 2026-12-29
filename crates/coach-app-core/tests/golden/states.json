@@ -31594,7 +31594,8 @@
         ],
         "open_again": null,
         "problem_text": null,
-        "sign_in_url": null
+        "sign_in_url": null,
+        "visibility_note": null
       }
     }
   },
@@ -31628,7 +31629,8 @@
         ],
         "open_again": null,
         "problem_text": null,
-        "sign_in_url": null
+        "sign_in_url": null,
+        "visibility_note": null
       }
     }
   },
@@ -31662,7 +31664,8 @@
         ],
         "open_again": null,
         "problem_text": null,
-        "sign_in_url": null
+        "sign_in_url": null,
+        "visibility_note": null
       }
     }
   },
@@ -31696,7 +31699,8 @@
         ],
         "open_again": null,
         "problem_text": null,
-        "sign_in_url": null
+        "sign_in_url": null,
+        "visibility_note": null
       }
     }
   },
@@ -31728,7 +31732,8 @@
         ],
         "open_again": null,
         "problem_text": null,
-        "sign_in_url": null
+        "sign_in_url": null,
+        "visibility_note": "Who sees a ride is set on Strava."
       }
     }
   },
@@ -31772,7 +31777,8 @@
         ],
         "open_again": null,
         "problem_text": "Strava no longer accepts this link. Link again.",
-        "sign_in_url": null
+        "sign_in_url": null,
+        "visibility_note": null
       }
     }
   },
@@ -31804,7 +31810,8 @@
         ],
         "open_again": "Open the browser again",
         "problem_text": null,
-        "sign_in_url": "https://www.strava.com/oauth/authorize?client_id=41234"
+        "sign_in_url": "https://www.strava.com/oauth/authorize?client_id=41234",
+        "visibility_note": null
       }
     }
   },
@@ -31845,13 +31852,12 @@
     "state": {
       "strava_post": {
         "post": {
-          "description": "Indoor ride at Muziekberg, Flemish Ardennes\n1:10 · 0.3 km · 17 m climbed\nAverage 245 W, normalized 256 W",
+          "description": "Indoor ride\n1:10 · 0.3 km · 17 m climbed\nAverage 240 W, normalized 249 W",
           "file_name": "2026-12-22 The Round Hill.fit",
           "file_path": "/home/rider/Downloads/2026-12-22 The Round Hill.fit",
           "folder_path": "/home/rider/Downloads",
           "notes": [
-            "Keep it private at first and check Strava calls it a Virtual Ride.",
-            "Strava may show a different profile and climb."
+            "No map on Strava: rides are sent without positions."
           ],
           "offers": [
             {
@@ -31885,81 +31891,6 @@
               "refused_text": null
             }
           ],
-          "preview": {
-            "ascent_m": 17.396289564422514,
-            "ascent_text": "17 m",
-            "backdrop": null,
-            "bands": [],
-            "climb_count": 0,
-            "climbs": [],
-            "climbs_text": "No climbs",
-            "end_text": "310 m",
-            "facts_text": "310 m · 17 m ↑",
-            "figures": [
-              {
-                "key": "distance",
-                "name": "distance",
-                "text": "310 m",
-                "value": 307.4657777198683
-              },
-              {
-                "key": "climbing",
-                "name": "climbing",
-                "text": "17 m",
-                "value": 17.396289564422514
-              },
-              {
-                "key": "highest",
-                "name": "highest point",
-                "text": "18 m",
-                "value": 17.544570922851562
-              }
-            ],
-            "highest_m": 17.544570922851562,
-            "highest_text": "18 m",
-            "is_loop": false,
-            "landmarks": [],
-            "length_m": 307.4657777198683,
-            "length_text": "310 m",
-            "lowest_m": 0.14828164875507355,
-            "lowest_text": "0 m",
-            "map": [
-              [
-                1.0,
-                0.678
-              ],
-              [
-                1.0,
-                0.674
-              ],
-              [
-                1.0,
-                0.671
-              ]
-            ],
-            "map_unit_m": 219.5,
-            "slices": [
-              {
-                "from": 0.0,
-                "steepness": "easy",
-                "to": 0.0
-              },
-              {
-                "from": 0.0,
-                "steepness": "easy",
-                "to": 0.0
-              },
-              {
-                "from": 0.0,
-                "steepness": "easy",
-                "to": 0.0
-              }
-            ],
-            "start_text": "0 km",
-            "steepest_percent": 7.7771845,
-            "steepest_text": "8 % at its steepest",
-            "track": null
-          },
           "ride_id": "01a29ea8-df30-7ad8-a55b-d20999ddb2ea",
           "title": "The Round Hill",
           "upload_url": "https://www.strava.com/upload/select"

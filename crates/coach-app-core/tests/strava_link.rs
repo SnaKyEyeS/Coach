@@ -335,12 +335,11 @@ async fn always_sends_when_the_ride_is_saved_and_never_offers_nothing() {
     let (bench, stand) = (&linked.bench, &linked.stand);
     let app = &bench.app;
     setting(app, "strava.publish", "always").await;
-    setting(app, "strava.visibility", "only_me").await;
     ride(bench).await;
     assert_eq!(review(app)["publication_question"], Value::Null);
     until_shows(app, "published").await;
     let post = &stand.asked("POST /api/v3/uploads")[0];
-    assert_eq!(post.field("visibility").as_deref(), Some("only_me"));
+    assert_eq!(post.field("visibility"), None);
 
     setting(app, "strava.publish", "never").await;
     send(app, &json!({"close_ride": null})).await.unwrap();
@@ -680,7 +679,6 @@ async fn the_rows_and_the_settings_of_a_rider_without_a_link() {
         let mut items = items.as_array().unwrap().iter();
         items.find(|item| item["key"] == key).cloned()
     };
-    assert_eq!(item("strava.visibility"), None);
     let publish = item("strava.publish").unwrap();
     assert_eq!(
         labels(&publish["options"]),
@@ -704,9 +702,4 @@ async fn the_rows_and_the_settings_of_a_rider_without_a_link() {
     assert_eq!(item("strava.publish").unwrap()["value"], "ask");
     link(app).await;
     assert_eq!(item("strava.publish").unwrap()["value"], "always");
-    let visibility = item("strava.visibility").unwrap();
-    assert_eq!(
-        labels(&visibility["options"]),
-        ["As set on Strava", "Followers", "Only you"]
-    );
 }

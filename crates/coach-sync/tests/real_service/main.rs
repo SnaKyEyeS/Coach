@@ -590,7 +590,6 @@ fn recorded_ride(run: &mut Run, app: &AppSide) {
         file: &file,
         session: None,
         is_virtual: false,
-        audience: None,
     });
     gate.check();
     match again {

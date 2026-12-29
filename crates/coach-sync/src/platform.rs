@@ -66,17 +66,6 @@ pub struct RideUpload<'a> {
     pub session: Option<&'a str>,
     /// It was ridden in a virtual world.
     pub is_virtual: bool,
-    /// Who is to see it there; none: as the rider has set it on the platform.
-    pub audience: Option<Audience>,
-}
-
-/// Who may see a ride, when it is to be fewer than the platform would let.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Audience {
-    /// Those who follow the rider.
-    Followers,
-    /// The rider alone.
-    OnlyMe,
 }
 
 /// How far a ride that was handed over has come.

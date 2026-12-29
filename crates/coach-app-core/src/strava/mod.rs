@@ -15,10 +15,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use coach_core::model::settings::{STRAVA_PUBLISH, STRAVA_VISIBILITY};
+use coach_core::model::settings::STRAVA_PUBLISH;
 use coach_core::model::{EntityLink, Id, Ride};
 use coach_store::Area;
-use coach_sync::platform::{Audience, PlatformError};
+use coach_sync::platform::PlatformError;
 use coach_sync::queue::{Composed, Composer, Halt, RunReport, SyncQueue};
 use coach_sync::secret::Secret;
 use coach_sync::strava::sign_in::{SignIn, SignInError, SignedIn};
@@ -68,6 +68,8 @@ pub struct StravaState {
     pub application_text: Option<String>,
     /// Where the two codes are found, to open in the browser; none once linked.
     pub application_url: Option<String>,
+    /// Where it is decided who sees a ride, in a line; none unless linked.
+    pub visibility_note: Option<String>,
     /// What can be done. To link, the two codes are asked for: `link_strava`.
     pub offers: Vec<Offer>,
 }
@@ -178,10 +180,6 @@ impl Composer for Posts {
             .upgrade()
             .ok_or_else(|| AppError::Closed.to_string())?;
         let composed = strava_post::compose(&core, ride).map_err(|error| error.to_string())?;
-        let audience = core
-            .store
-            .read(|reader| reader.setting(&STRAVA_VISIBILITY))
-            .map_err(|error| error.to_string())?;
         Ok(Composed {
             // Stable, so that the same ride is never there twice; without the app's name.
             external_id: format!("ride-{ride}"),
@@ -189,11 +187,6 @@ impl Composer for Posts {
             name: composed.title,
             description: composed.description,
             file: composed.file,
-            audience: match audience.as_str() {
-                "followers" => Some(Audience::Followers),
-                "only_me" => Some(Audience::OnlyMe),
-                _ => None,
-            },
         })
     }
 }
@@ -598,6 +591,8 @@ pub(crate) fn view(core: &Core) -> StravaState {
             .then(|| "The application works while your Strava subscription runs.".to_owned()),
         application_text: is_new.then(|| "Open Strava's API page".to_owned()),
         application_url: is_new.then(|| APPLICATION_PAGE.to_owned()),
+        visibility_note: (link == LinkState::Linked)
+            .then(|| "Who sees a ride is set on Strava.".to_owned()),
         offers,
     }
 }

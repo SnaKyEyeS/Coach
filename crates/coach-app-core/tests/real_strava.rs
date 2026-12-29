@@ -9,8 +9,8 @@
 //! ```
 //!
 //! In order: the sign-in (a person agrees in the browser, within five minutes), one upload of
-//! a few minutes ridden on simulated devices in The Hairpins, seen only by the rider, and
-//! one renewal of the tokens. Then:
+//! a few minutes ridden on simulated devices in The Hairpins, seen as the rider's settings on
+//! Strava say, and one renewal of the tokens. Then:
 //!
 //! - `COACH_REAL_STRAVA_REVOKE=1` takes the access back at the end. Without it the link stays
 //!   at Strava.
@@ -36,7 +36,7 @@ use std::time::{Duration, Instant};
 
 use coach_app_core::command::Command;
 use coach_app_core::ride::RideAction;
-use coach_sync::platform::{Audience, PlatformError, Pushed, RideUpload, SyncTarget as _};
+use coach_sync::platform::{PlatformError, Pushed, RideUpload, SyncTarget as _};
 use coach_sync::secret::Secret;
 use coach_sync::strava::sign_in::SignIn;
 use coach_sync::strava::{Application, Setup, Strava, TokenKeeper, Tokens, activity_page};
@@ -175,6 +175,9 @@ async fn ridden() -> Sent {
         let downloads = root.path().join("Downloads");
         fs::create_dir_all(&downloads).unwrap();
         options.downloads = Some(downloads);
+        // Not the bench's fixed day: two runs are not one ride to Strava.
+        let day = jiff::Zoned::now().date().yesterday().unwrap();
+        options.clock = common::clock(day);
     });
     bench.set_rider(220).await;
     bench.connect().await;
@@ -253,8 +256,8 @@ fn describe(steps: &Steps, sent: &Sent) -> (usize, u16) {
     (places.len(), climb)
 }
 
-/// Uploads it, seen only by the rider, and asks until it is there or refused.
-fn upload(steps: &Steps, strava: &Strava, sent: &Sent) {
+/// Uploads it and asks until it is there or refused. The activity's id, once it is there.
+fn upload(steps: &Steps, strava: &Strava, sent: &Sent) -> Option<String> {
     let ride = RideUpload {
         external_id: &sent.external_id,
         name: &sent.name,
@@ -262,7 +265,6 @@ fn upload(steps: &Steps, strava: &Strava, sent: &Sent) {
         file: &sent.file,
         session: None,
         is_virtual: true,
-        audience: Some(Audience::OnlyMe),
     };
     let mut pushed = strava.push_ride(&ride);
     for _ in 0..ROUNDS {
@@ -285,6 +287,7 @@ fn upload(steps: &Steps, strava: &Strava, sent: &Sent) {
             let page = arrived.id.as_deref().and_then(activity_page);
             let page = page.unwrap_or_else(|| "with an activity it does not name".to_owned());
             steps.say(&format!("It is there{known}: {page}"));
+            return arrived.id;
         }
         Ok(Pushed::Underway(upload)) => {
             steps.say(&format!("Upload {upload} is still being processed."));
@@ -292,6 +295,7 @@ fn upload(steps: &Steps, strava: &Strava, sent: &Sent) {
         Err(PlatformError::Refused(why)) => steps.say(&format!("Strava did not take it: {why}")),
         Err(error) => steps.say(&format!("The upload failed: {error}")),
     }
+    None
 }
 
 #[test]
@@ -308,7 +312,7 @@ fn the_first_real_upload() {
     fs::create_dir_all(&folder).unwrap();
     let kept = Arc::new(Kept { folder });
     let kept_tokens = kept.tokens();
-    let is_first = kept_tokens.is_none();
+    let is_first = kept.json("ride.json").is_none();
     let tokens = kept_tokens.unwrap_or_else(|| {
         let tokens = sign_in(&steps);
         kept.keep(&tokens).expect("the tokens could not be written");
@@ -353,8 +357,12 @@ fn the_first_real_upload() {
             }
         };
         describe(&steps, &sent);
-        steps.say("Uploading, seen by you only.");
-        upload(&steps, &strava, &sent);
+        steps.say("Uploading, seen as your settings on Strava say.");
+        if let Some(activity) = upload(&steps, &strava, &sent) {
+            let words = json!({ "id": activity });
+            kept.write("activity.json", words.to_string().as_bytes())
+                .expect("the activity could not be kept");
+        }
         steps.say("The upload is done with.");
     }
 

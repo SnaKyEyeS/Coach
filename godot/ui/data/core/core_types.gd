@@ -10177,14 +10177,6 @@ class StravaPost:
 		get:
 			return raw["notes"]
 
-	## The road as he rode it, every lap one after the other, in the shape routes have everywhere.
-	## It is what is in the file: its map is empty if that has no positions. None without a road.
-	## May be null.
-	var preview: RoutePreview:
-		get:
-			var value: Variant = raw["preview"]
-			return RoutePreview.new(value) if value is Dictionary else null
-
 	## What he says of it afterwards: it is there, or it is not. One of them holds.
 	var offers: Array[Offer]:
 		get:
@@ -10264,6 +10256,11 @@ class StravaState:
 	var application_url: Variant:
 		get:
 			return raw["application_url"]
+
+	## Where it is decided who sees a ride, in a line; none unless linked. A text, or null.
+	var visibility_note: Variant:
+		get:
+			return raw["visibility_note"]
 
 	## What can be done. To link, the two codes are asked for: `link_strava`.
 	var offers: Array[Offer]:

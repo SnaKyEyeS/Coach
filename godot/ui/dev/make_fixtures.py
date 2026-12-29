@@ -671,9 +671,8 @@ def strava_states(states_golden):
         "not linked": dressed([WITHOUT_LINK]),
         "linked": dressed([
             ("strava.publish", "Send rides to Strava", "",
-             (("ask", "Ask after each ride"), ("always", "Always"), ("never", "Never"))),
-            ("strava.visibility", "Who sees them", "",
-             (("as_on_strava", "As set on Strava"), ("followers", "Followers"), ("only_me", "Only you")))]),
+             (("ask", "Ask after each ride"), ("always", "Always"), ("never", "Never")))]),
+
     }}
 
 
@@ -1130,8 +1129,7 @@ def strava_post():
                            "Workout: 3 × 10 min at 183–193 W\nAverage 148 W, normalized 151 W",
             "file_path": f"{folder}/{name}", "file_name": name, "folder_path": folder,
             "upload_url": "https://www.strava.com/upload/select",
-            "notes": ["Keep it private at first and check Strava calls it a Virtual Ride.",
-                      "Strava may show a different profile and climb."],
+            "notes": [],
             "preview": road, "offers": []}
 
 

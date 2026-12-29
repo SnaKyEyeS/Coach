@@ -229,14 +229,15 @@ func test_how_to_set_it_up() -> void:
 
 func test_the_settings_stand_in_the_card_alone() -> void:
 	var stage := await _at("linked")
-	for key: String in ["strava.publish", "strava.visibility"]:
-		var rows := stage.shell.screen.find_children("*", "HFlowContainer", true, false).filter(
-			func(one: Node) -> bool: return one.get_meta("setting", "") == key)
-		equal(rows.size(), 1, "one row of " + key)
-		check(_card(stage).is_ancestor_of(rows[0]), "in the card")
-	check(stage.press("Only you"), "chosen")
+	var rows := stage.shell.screen.find_children("*", "HFlowContainer", true, false).filter(
+		func(one: Node) -> bool: return one.get_meta("setting", "") == "strava.publish")
+	equal(rows.size(), 1, "one row of strava.publish")
+	check(_card(stage).is_ancestor_of(rows[0]), "in the card")
+	var account: Dictionary = stage.fixture.object_of("strava")
+	check(stage.texts().contains(account.visibility_note), "and where it is decided who sees a ride")
+	check(stage.press("Always"), "chosen")
 	await stage.frames(3)
-	equal(_sent(stage, "set_setting"), [{"key": "strava.visibility", "value": "only_me"}], "the offer's command")
+	equal(_sent(stage, "set_setting"), [{"key": "strava.publish", "value": "always"}], "the offer's command")
 
 
 func test_under_intervals_and_without_an_account_no_card() -> void:

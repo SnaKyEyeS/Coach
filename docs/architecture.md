@@ -246,7 +246,8 @@ ready for an upload by hand (`strava_post.rs`), which also composes what the lin
 - **Nothing of its answers reaches the coach**, neither through the MCP server nor the chat.
 - **No test can reach Strava**: the test builds have the feature `no-real-strava`, which
   refuses every address but a stand-in's. `tests/real_strava.rs` of `coach-app-core` is the
-  one run by hand. Nothing here has been run against the real service yet.
+  one run by hand: the sign-in, an upload and a renewal were seen on the real service on
+  2026-12-29. Who sees a ride is not said with an upload: the service ignores it.
 - The addresses are in one place (`Servers`). Strava moves its interface to another host in
   2027, and its two pages about that do not agree on which.
 

@@ -46,8 +46,6 @@ const MOST: u32 = 99;
 /// Metres between two points of the road as it was ridden, at least.
 const APART_M: f64 = 2.0;
 
-const UNTRIED: &str = "Keep it private at first and check Strava calls it a Virtual Ride.";
-const OWN_HEIGHTS: &str = "Strava may show a different profile and climb.";
 const REAL_ROAD: &str = "No map on Strava: real-road rides are sent without positions.";
 const LOST: &str = "This ride's world is gone: no name or map.";
 const NOT_RECORDED: &str = "No positions recorded: no map on Strava.";
@@ -98,7 +96,7 @@ pub struct PublicationQuestion {
 /// Where a ride was.
 #[derive(Debug, Clone, PartialEq)]
 enum Place {
-    /// In a world, laid at a real place if it has one.
+    /// In a world, laid at a real place if it has one: only then has it positions.
     World {
         name: String,
         laid_at: Option<String>,
@@ -156,7 +154,7 @@ impl Place {
     /// What to know before the file is uploaded.
     fn notes(&self, has_places: bool) -> Vec<String> {
         let notes: &[&str] = match self {
-            _ if has_places => &[UNTRIED, OWN_HEIGHTS],
+            _ if has_places => &[],
             Self::World {
                 name,
                 laid_at: None,
@@ -181,16 +179,10 @@ fn title(place: &Place, name: Option<&str>) -> String {
     }
 }
 
-/// What was ridden, a line for each kind of fact.
-fn description(place: &Place, workout: &str, ride: &RideReview) -> String {
+/// What was ridden, a line for each kind of fact. The real place a world is shaped on is not
+/// named.
+fn description(workout: &str, ride: &RideReview) -> String {
     let figures = &ride.figures;
-    let place = match place {
-        Place::World {
-            laid_at: Some(place),
-            ..
-        } => format!("Indoor ride at {place}"),
-        _ => "Indoor ride".to_owned(),
-    };
     let distance = figures.distance_m.filter(|metres| *metres >= 50.0);
     let climbed = figures.ascent_m.filter(|metres| *metres >= 0.5);
     let road = [
@@ -218,7 +210,7 @@ fn description(place: &Place, workout: &str, ride: &RideReview) -> String {
         )
     });
     let road = road.into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    let lines = [Some(place), Some(road), workout, watts];
+    let lines = [Some("Indoor ride".to_owned()), Some(road), workout, watts];
     lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
 }
 
@@ -425,7 +417,7 @@ pub(crate) fn compose(core: &Core, id: Id<Ride>) -> Result<Composition> {
         || data.facts.workout.is_some()
         || review.planned.is_some();
     let title = title(&place, has_name.then_some(&review.title));
-    let description = description(&place, &workout.unwrap_or_default(), &review);
+    let description = description(&workout.unwrap_or_default(), &review);
     let file = fit::encode(&ride).map_err(|error| AppError::Ride(error.to_string()))?;
     Ok(Composition {
         record,

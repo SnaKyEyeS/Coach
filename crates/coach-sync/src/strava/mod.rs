@@ -29,8 +29,8 @@ use std::time::Duration;
 
 use crate::http::{Http, Method, Payload};
 use crate::platform::{
-    Audience, PlatformError, Pushed, RemoteSession, RideUpload, SentRide, SessionRef,
-    SessionUpload, SyncTarget,
+    PlatformError, Pushed, RemoteSession, RideUpload, SentRide, SessionRef, SessionUpload,
+    SyncTarget,
 };
 use crate::secret::Secret;
 
@@ -569,18 +569,11 @@ impl SyncTarget for Strava {
         }
         // The kind is read from the file too; this says it where that is not enough. No
         // `trainer`: it would take the map away, and a file without places is marked anyway.
+        // Who sees the ride is the rider's own settings on Strava: the service ignores a word
+        // about it here (seen on the real service).
         if ride.is_virtual {
             fields.push(("sport_type", "VirtualRide"));
         }
-        // Strava's reference lists this field and its page on uploads does not: whether
-        // it is honoured has to be seen.
-        fields.extend(ride.audience.map(|audience| {
-            let word = match audience {
-                Audience::Followers => "followers_only",
-                Audience::OnlyMe => "only_me",
-            };
-            ("visibility", word)
-        }));
         let file = format!("{}.fit", ride.external_id);
         let payload = Payload::Upload {
             fields: &fields,

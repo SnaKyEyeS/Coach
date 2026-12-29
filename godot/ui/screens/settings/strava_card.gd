@@ -65,6 +65,9 @@ func _strava(items: Array) -> Control:
 		parts.append_array(rows)
 	else:
 		parts.append_array(rows)
+		var note := Format.text(account, "visibility_note")
+		if note:
+			parts.append(UI.paragraph(note, "SmallMuted", 1.35))
 		if not main.is_empty():
 			# At the foot, where the buttons of the other states are.
 			parts.append(UI.expand_down(Control.new()))

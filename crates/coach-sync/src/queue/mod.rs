@@ -58,7 +58,7 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan as _};
 
 use crate::platform::{
-    Annotations, Audience, PlatformError, Pushed, RemoteSession, RideUpload, SentRide, SessionRef,
+    Annotations, PlatformError, Pushed, RemoteSession, RideUpload, SentRide, SessionRef,
     SessionUpload, SyncTarget,
 };
 use annotations::{described, describing, description_of, has_news_since, is_annotating, said_of};
@@ -83,8 +83,6 @@ pub struct Composed {
     pub file: Vec<u8>,
     /// It was ridden in a virtual world.
     pub is_virtual: bool,
-    /// Who is to see it; none: as set on the platform.
-    pub audience: Option<Audience>,
 }
 
 /// Puts together what is sent of a ride. It is asked right before the ride is sent, with
@@ -921,7 +919,6 @@ impl SyncQueue {
                             PlatformError::Refused("the ride has no FIT file".to_owned())
                         })?,
                         is_virtual: false,
-                        audience: None,
                     },
                 };
                 let ride = RideUpload {
@@ -931,7 +928,6 @@ impl SyncQueue {
                     file: &composed.file,
                     session: session.as_deref(),
                     is_virtual: composed.is_virtual,
-                    audience: composed.audience,
                 };
                 if let Some(needless) = self.look_for_ride(job, *date)? {
                     return Ok(needless);

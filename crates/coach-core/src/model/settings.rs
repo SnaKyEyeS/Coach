@@ -455,20 +455,6 @@ pub static STRAVA_PUBLISH: Setting<String> = Setting::choice(
     ],
 );
 
-/// Who sees a ride that the app sends to Strava. It can only be fewer than the rider has set
-/// there.
-pub static STRAVA_VISIBILITY: Setting<String> = Setting::choice(
-    "strava.visibility",
-    "Who sees them",
-    "",
-    "as_on_strava",
-    &[
-        option("as_on_strava", "As set on Strava"),
-        option("followers", "Followers"),
-        option("only_me", "Only you"),
-    ],
-);
-
 /// Whether the timer follows the legs.
 pub static AUTO_PAUSE: Setting<bool> =
     Setting::toggle("ride.auto_pause", "Pause when you stop pedalling", "", true);
@@ -657,7 +643,6 @@ pub static ALL: &[&SettingSpec] = &[
     &UPLOAD_RIDES.spec,
     &MIRROR_CALENDAR.spec,
     &STRAVA_PUBLISH.spec,
-    &STRAVA_VISIBILITY.spec,
     &THEME.spec,
     &ZOOM.spec,
     &COACH_ANSWER_WAIT.spec,
