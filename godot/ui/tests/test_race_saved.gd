@@ -110,8 +110,12 @@ func test_twenty_one_riders_need_no_scrolling() -> void:
 		check(not page.get_v_scroll_bar().visible, "%s: the page is whole: %s" % [window, page.size])
 		var layer := await _pop_up(window, 20)
 		var scroll := layer.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
-		check(not scroll.get_v_scroll_bar().visible, "%s: the pop-up is whole: %s in %s"
-			% [window, layer.panel_rect(), layer.size])
+		# The riders and the ride; the coach's look at it may be further down.
+		var card := layer.find_child("CoachLook", true, false) as Control
+		var content := scroll.get_child(0) as Control
+		var below := card.size.y + 20.0 if card else 0.0
+		check(content.size.y - below <= scroll.size.y + 0.5, "%s: the pop-up is whole: %s in %s"
+			% [window, content.size, scroll.size])
 		equal(_lines(layer.find_child("RaceCard", true, false)).size(), 21, "everybody")
 
 

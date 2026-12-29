@@ -129,7 +129,10 @@ func test_asking_for_a_change_opens_the_coach() -> void:
 	await stage.frames(6)
 	equal(stage.shell.screen_name, "plan", "still on the plan")
 	check(stage.shell.coach_open, "the panel")
-	check(stage.shell.chat.draft.contains("Ronde van Vlaanderen"), "what it is about")
+	equal(stage.shell.chat.draft, "", "nothing written for him")
+	var looking: Array = stage.fixture.chat().commands.filter(
+		func(c: Variant) -> bool: return c is Dictionary and c.has("looking"))
+	equal(looking[-1].looking, {"at": {"page": "plan"}}, "the page is told")
 
 
 func test_the_notes_can_be_read_in_full() -> void:

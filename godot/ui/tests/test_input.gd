@@ -102,7 +102,7 @@ func test_coach_panel_typed_into_and_closed() -> void:
 		equal(input.text, "Hi", "typed")
 		stage.key(KEY_ENTER)
 		await stage.frames(6)
-		check(stage.texts().contains("Reading your calendar"), "Enter sends")
+		check(stage.texts().contains("Monday"), "Enter sends")
 		await _sweep(stage, _panel(stage), "coach panel at %d %%" % zoom)
 		stage.key(KEY_ESCAPE)
 		await stage.frames()

@@ -122,8 +122,7 @@ func _head(grid: Dictionary) -> Control:
 		return offer.action != CoreTypes.Action.RENAME)
 	more.pressed.connect(func() -> void: _actions.menu(more, menu_of))
 	var line := UI.hbox(10, [back, field, more, UI.expand(_said(grid))])
-	var ask := UI.button("Ask the coach to change this plan", "", func() -> void:
-		shell.ask_coach("About my plan “%s”: " % grid.name),
+	var ask := UI.button("Ask the coach to change this plan", "", func() -> void: shell.ask_coach(),
 		Tokens.BAR_BUTTON)
 	ask.name = "Ask"
 	ask.set_meta("focus_key", "ask the coach")

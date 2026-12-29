@@ -279,6 +279,8 @@ def settings():
                  ("plan", "Sessions, workouts and plans"))),
         ("coach.sees_live_ride", "Let the coach follow the ride",
          "It sees your power, heart rate and step.", False, "toggle"),
+        ("coach.looks_at_rides", "After a ride, your coach looks at it",
+         "Uses your Claude subscription.", True, "toggle"),
         ("ride.power_source", "Power measured by", "Can also be changed before each ride.",
          "power_meter", options(("power_meter", "Pedals"), ("trainer", "Trainer"))),
         ("route.smoothing", "Smoothing of routes", "Higher values soften short climbs.", 75,

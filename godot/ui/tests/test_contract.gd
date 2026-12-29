@@ -29,7 +29,7 @@ const DECLARED := {
 ## the interface's own dictionaries.
 const NOT_STATES := ["area", "compact", "integer", "number", "ok", "conversation", "failed", "live",
 	"message", "messages", "sent", "speaker", "tool", "url", "summary", "sessions", "waiting", "waiting_text",
-	"retry_text", "is_home", "picker", "move", "answering", "edit_here"]
+	"retry_text", "is_home", "picker", "move", "answering", "edit_here", "looked", "working", "looked_text"]
 
 
 static func _crates() -> String:

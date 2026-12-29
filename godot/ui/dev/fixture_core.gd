@@ -1161,6 +1161,9 @@ class FixtureChat extends Node:
 			is_answering = false
 		_core.emit_signal("event", "chat", event)
 
+	static func _working(text: String, waits := false) -> Dictionary:
+		return {"working": {"conversation": ID, "working": {"text": text, "waits": waits}}}
+
 	static func offer_of(action: String, label: String) -> Dictionary:
 		return {"action": action, "label": label, "command": null, "about_text": null, "confirm_text": null,
 			"refused_text": null, "is_advised": false, "is_chosen": false}
@@ -1177,7 +1180,8 @@ class FixtureChat extends Node:
 
 	func _answer(text: String) -> void:
 		var run := _run
-		var events: Array = [{"message": {"conversation": ID, "message": _message("rider", text)}}]
+		var events: Array = [{"message": {"conversation": ID, "message": _message("rider", text)}},
+			_working("Starting")]
 		var tool := func(name_of: String, call: String, state: String, label: String, waiting: Variant = null) -> Dictionary:
 			return {"tool": {"conversation": ID, "call": call, "tool": name_of, "state": state, "text": label,
 				"waiting_text": waiting}}
@@ -1187,11 +1191,14 @@ class FixtureChat extends Node:
 			events.append({"turn_ended": {"conversation": ID, "outcome": "failed", "usage": null}})
 		elif script_name != "quiet":
 			events.append(tool.call("get_calendar", "c1", "running", "Reading your calendar"))
+			events.append(_working("Reading your calendar"))
 			events.append(tool.call("get_calendar", "c1", "done", "Reading your calendar"))
+			events.append(_working(""))
 			var words := ANSWER.split(" ")
 			for i in words.size():
 				events.append({"text": {"conversation": ID, "text": words[i] + (" " if i < words.size() - 1 else "")}})
 			events.append(tool.call("propose", "p1", "waiting", "Proposing a change", "Waiting for your answer"))
+			events.append(_working("Waiting for your answer", true))
 			if script_name == "free":
 				events.append(func() -> void: _apply_freely())
 			if script_name != "waiting":

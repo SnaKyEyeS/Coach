@@ -3,17 +3,17 @@ extends TestCase
 ## worded again where the core can give it.
 
 
-func test_the_coach_s_tool_line_is_the_label_as_it_comes() -> void:
+func test_the_coach_s_working_line_is_the_text_as_it_comes() -> void:
 	var stage := await open()
-	var panel := load("res://ui/components/coach_panel.gd") as GDScript
-	var made: Control = panel.new(stage.core, stage.shell.chat)
-	var line: Control = made._tool({"tool": "propose", "label": "A label (waiting for you)", "done": true})
-	var words := ""
-	for node in line.find_children("*", "Label", true, false):
-		words += str(node.get("text"))
-	equal(words, "A label (waiting for you)", "not edited")
-	line.free()
-	made.free()
+	stage.fixture.chat().delay = 0.0
+	stage.fixture.chat().script_name = "quiet"
+	stage.shell.toggle_coach(true)
+	await stage.frames(8)
+	stage.shell.chat.ask("A question")
+	stage.fixture.chat()._say({"working": {"conversation": stage.fixture.chat().ID,
+		"working": {"text": "A label (waiting for you)", "waits": false}}})
+	await stage.frames(5)
+	check(stage.find_text("A label (waiting for you)") != null, "not edited")
 
 
 func test_the_intensity_of_a_ride_is_the_core_s_text() -> void:

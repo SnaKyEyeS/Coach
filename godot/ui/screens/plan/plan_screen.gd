@@ -273,7 +273,7 @@ func _side(plan: Dictionary) -> Control:
 		var follow := _follow_button(plan)
 		if follow:
 			side.add_child(follow)
-	side.add_child(_ask_button(str(plan.name), plan.is_followed))
+	side.add_child(_ask_button(plan.is_followed))
 	var notes := Format.text(plan, "notes").strip_edges()
 	if notes:
 		# The core's first line of them.
@@ -300,10 +300,9 @@ func _follow_button(plan: Dictionary) -> Button:
 	return null
 
 
-func _ask_button(plan_name: String, is_followed: bool) -> Button:
+func _ask_button(is_followed: bool) -> Button:
 	var ask := UI.button("Ask the coach to change this plan", "Primary" if is_followed else "",
-		func() -> void:
-			shell.ask_coach("About my plan “%s”: " % plan_name),
+		func() -> void: shell.ask_coach(),
 		Tokens.TARGET_LARGE)
 	ask.name = "Ask"
 	ask.set_meta("focus_key", "ask the coach")

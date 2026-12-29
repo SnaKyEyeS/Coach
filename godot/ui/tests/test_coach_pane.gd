@@ -62,7 +62,7 @@ func test_the_top_bar_opens_it_over_every_page_whose_place_stays() -> void:
 func test_it_stays_open_with_its_draft_and_place_from_page_to_page() -> void:
 	var stage := await open()
 	stage.fixture.chat().delay = 0.0
-	stage.shell.ask_coach("About Friday")
+	stage.shell.ask_coach()
 	await stage.frames(5)
 	var panel := stage.shell.coach_panel
 	for i in 8:
@@ -218,7 +218,7 @@ func test_a_ride_asked_about_from_its_pop_up_is_told_once() -> void:
 	stage.fixture.chat().delay = 0.0
 	stage.shell.go("calendar")
 	await stage.frames(4)
-	stage.shell.ask_coach("About my ride: ", {"page": "ride", "id": "abc"})
+	stage.shell.ask_coach({"page": "ride", "id": "abc"})
 	await stage.frames(4)
 	stage.shell.chat.ask("About my ride: how was it?")
 	await stage.frames(3)

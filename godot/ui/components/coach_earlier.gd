@@ -42,7 +42,7 @@ func _init(chat: CoachChat) -> void:
 ## Brings it up to the chat; the keyboard stays where it was if that is still
 ## there.
 func refresh() -> void:
-	_new.disabled = _chat.is_busy
+	_new.disabled = _chat.holds()
 	var shape := str([_chat.conversations, _chat.has_conversations, _chat.shown_conversation(),
 		_chat.answering_conversation(), _chat.is_available()])
 	if shape == _shape:

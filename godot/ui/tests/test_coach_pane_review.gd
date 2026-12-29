@@ -8,8 +8,8 @@ func _ways_in(stage: Stage) -> Array:
 	var week := {"open": {"open_plan": {"id": base}}}
 	return [
 		["plans", {}, "AskForPlan", ""],
-		["plan", week, "Ask", "About my plan “Base, 8 weeks”: "],
-		["plan_grid", {"open": base}, "Ask", "About my plan “Base, 8 weeks”: "],
+		["plan", week, "Ask", ""],
+		["plan_grid", {"open": base}, "Ask", ""],
 		["settings", {}, "Open the coach", ""],
 	]
 

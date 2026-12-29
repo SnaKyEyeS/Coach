@@ -5,7 +5,9 @@ extends VBoxContainer
 signal close_wanted
 ## An offer's command, to be sent as it is.
 signal command_wanted(command: Variant)
-signal coach_wanted(title: String)
+signal coach_wanted
+## A command of the chat's beside the coach's look at the ride.
+signal coach_command(command: Dictionary)
 signal upload_answered(id: String, send: bool)
 
 const Self := preload("res://ui/components/session_popover.gd")
@@ -93,6 +95,11 @@ func _init(ride: Dictionary) -> void:
 		ridden.add_child(efforts)
 	if not ride.get("unplanned_efforts", []).is_empty():
 		ridden.add_child(_unplanned(ride.unplanned_efforts))
+	var look := CoachLookCard.card(ride, func(command: Dictionary) -> void: coach_command.emit(command), false)
+	# Over what is asked of the rider; under everything in a race's pop-up, where
+	# the riders and the ride are to be seen at once.
+	if look and _columns == null:
+		asked.add_child(look)
 	var rating := RideRating.new(ride)
 	if rating.is_empty():
 		rating.free()
@@ -105,6 +112,8 @@ func _init(ride: Dictionary) -> void:
 		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))
 		asked.add_child(upload)
 	asked.add_child(_actions(ride))
+	if look and _columns != null:
+		asked.add_child(look)
 
 
 func _ready() -> void:
@@ -264,10 +273,11 @@ func _actions(ride: Dictionary) -> Control:
 		open.pressed.connect(func() -> void: OS.shell_open(page))
 	else:
 		open.tooltip_text = "This ride is not on intervals.icu."
-	var coach := UI.button("Ask the coach about this ride", "",
-		func() -> void: coach_wanted.emit(str(ride.title)))
-	coach.set_meta("focus_key", "ride coach")
-	var row := UI.flow(10, [open, coach])
+	var row := UI.flow(10, [open])
+	if not CoachLookCard.asks(ride):
+		var coach := UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit())
+		coach.set_meta("focus_key", "ride coach")
+		row.add_child(coach)
 	# How far publishing is, or why it cannot be: said where it is read.
 	var words := str(ride.publication_text)
 	for offer: Dictionary in ride.get("offers", []):

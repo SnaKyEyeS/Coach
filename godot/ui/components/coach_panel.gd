@@ -20,6 +20,8 @@ signal command_wanted(command: Variant)
 const VIEWS := [["talk", "Coach"], ["earlier", "Earlier"], ["notes", "Notes"]]
 
 const COACH_TEXT_WIDTH := 372.0
+## The height of a suggestion.
+const CHIP := 30
 ## Where Anthropic says how to install and sign in (not checked from here).
 const HELP := "https://docs.claude.com/en/docs/claude-code/setup"
 ## Remedies after which sending the same again makes sense.
@@ -42,6 +44,9 @@ var _field := LineEdit.new()
 var _send: Button
 var _stop: Button
 var _new: Button
+## What may be asked, above the field.
+var _chips := HFlowContainer.new()
+var _chips_shown := ""
 ## Where the head names the pages.
 var _names := MarginContainer.new()
 var _earlier: CoachEarlier
@@ -103,7 +108,9 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 	_send.add_theme_font_size_override("font_size", 18)
 	_stop = UI.button("Stop", "", func() -> void: _chat.stop(), Tokens.TARGET_LARGE)
 	_stop.tooltip_text = "Stop the answer"
-	var row := UI.margin(UI.hbox(8, [_field, _send, _stop]), 12, 12)
+	_chips.add_theme_constant_override("h_separation", 8)
+	_chips.add_theme_constant_override("v_separation", 8)
+	var row := UI.margin(UI.vbox(10, [_chips, UI.hbox(8, [_field, _send, _stop])]), 12, 12)
 
 	_earlier = CoachEarlier.new(chat)
 	_earlier.chosen.connect(func(id: String) -> void:
@@ -220,7 +227,8 @@ func _update() -> void:
 		one.visible = view == "talk"
 	_earlier.visible = view == "earlier"
 	_notes.visible = view == "notes"
-	_new.visible = not _chat.turns.is_empty() and not _chat.is_busy
+	# The other pages have their own way to begin one.
+	_new.visible = view == "talk" and not _chat.turns.is_empty() and not _chat.holds()
 	match view:
 		"talk":
 			_draw_chat()
@@ -257,13 +265,14 @@ func _input(event: InputEvent) -> void:
 
 
 func _draw_chat() -> void:
-	# A page may have taken back what it put there.
+	# What was typed at the home page's field is in the draft.
 	if _field.text != _chat.draft:
 		_field.text = _chat.draft
 	_send.visible = not _chat.is_busy
 	_stop.visible = _chat.is_busy
 	_send.disabled = not _chat.is_available() or _chat.readiness() == "unavailable" \
 		or not _chat.broken().is_empty()
+	_draw_chips()
 	var shape := _shape_now()
 	var last := _live_text()
 	if shape == _shape and _streaming and last != "":
@@ -284,6 +293,25 @@ func _draw_chat() -> void:
 	_follow.call_deferred()
 
 
+## What the core suggests asking, while nothing has been said: a click sends it.
+func _draw_chips() -> void:
+	var texts: Array = []
+	if _chat.turns.is_empty() and not _chat.is_busy and not _send.disabled:
+		texts = _chat.suggestions.map(func(one: Dictionary) -> String: return str(one.text))
+	_chips.visible = not texts.is_empty()
+	if str(texts) == _chips_shown:
+		return
+	_chips_shown = str(texts)
+	var held := KeptFocus.hold(_chips)
+	UI.clear(_chips)
+	for i in texts.size():
+		var words: String = texts[i]
+		var chip := UI.button(words, "Pill", func() -> void: _chat.ask(words), CHIP)
+		chip.set_meta("focus_key", "suggestion %d" % i)
+		_chips.add_child(chip)
+	KeptFocus.give_back(_chips, held)
+
+
 ## The text that is being written, or "".
 func _live_text() -> String:
 	if _chat.turns.is_empty() or not _chat.turns[-1].get("live", false):
@@ -301,7 +329,7 @@ func _shape_now() -> String:
 		_chat.is_available(), _chat.previews, _chat.unfolded, _core.object("proposals"),
 		_chat.broken(), _chat.signing_in.get("url"), _chat.signing_in.get("sent"), _chat.sign_in_said,
 		_chat.answer_open, _chat.answered, _chat.answers_elsewhere(), _chat.shown_conversation(),
-		_coach_text(), _model()])
+		_coach_text(), _model(), _chat.working()])
 
 
 ## What the core says keeps the coach away, or "".
@@ -330,7 +358,11 @@ func _rebuild() -> void:
 	if _chat.turns.is_empty() and not blocked:
 		var opening := "Looking for your coach…" if _chat.is_checking \
 			else "Ask about your week, a ride or your plan."
-		_messages.add_child(UI.paragraph(opening, "Muted"))
+		var words := UI.paragraph(opening, "Muted")
+		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		words.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_messages.add_child(words)
 	var shown := {}
 	var cards := 0
 	for turn in _chat.turns:
@@ -345,18 +377,29 @@ func _rebuild() -> void:
 				# What keeps the coach away is said below, in the rider's words.
 				var said_below: bool = (blocked and turn.get("kind", "") in ["not_installed", "not_logged_in"]) \
 					or (broken and turn.get("kind", "") == "not_running")
-				if not said_below:
+				# The line a look begins with: the app's, and no failure.
+				if is_same(turn, _chat.turns[0]) and not turn.has("kind"):
+					_messages.add_child(_aside(turn.text))
+				elif not said_below:
 					_messages.add_child(_failure(turn, is_last))
 			"coach":
+				# What he looked at stands over the answer, close to it.
+				var looked := Format.text(turn, "looked")
+				var over: Control = UI.paragraph(looked, "SmallMuted") if looked else null
 				for block in turn.blocks:
 					if block.has("text"):
 						var answer := _answer(block.text)
 						if turn.get("live", false):
 							_streaming = answer
-						_messages.add_child(answer)
-					elif block.has("tool"):
-						_messages.add_child(_tool(block))
+						if over:
+							_messages.add_child(UI.vbox(6, [over, answer]))
+							over = null
+						else:
+							_messages.add_child(answer)
 					else:
+						if over:
+							_messages.add_child(over)
+							over = null
 						cards += _add_proposal(str(block.proposal), shown)
 	for proposal in _chat.proposals_under_way():
 		cards += _add_proposal(str(proposal.id), shown)
@@ -376,17 +419,32 @@ func _rebuild() -> void:
 		_messages.add_child(_blocker(_chat.blocker()))
 
 
+## One line for what the coach is doing, which changes in place. Nothing while his
+## answer is being written: the words show it.
 func _waiting_line() -> void:
+	var working := _chat.working()
 	if _chat.answers_elsewhere():
 		_messages.add_child(UI.paragraph(CoachChat.ELSEWHERE, "SmallMuted"))
 	elif _chat.retrying:
 		_messages.add_child(UI.paragraph(_chat.retrying, "SmallMuted"))
-	elif _chat.is_busy and not _chat.turns.is_empty():
-		var last: Dictionary = _chat.turns[-1]
-		if last.who == "rider":
-			_messages.add_child(UI.label("Connecting to your coach…", "SmallMuted"))
-		elif last.get("live", false) and last.blocks.is_empty():
-			_messages.add_child(UI.label("Thinking…", "SmallMuted"))
+	elif not working.is_empty():
+		var words := str(working.text)
+		var waits: bool = working.waits
+		if words.is_empty() and _live_text() != "":
+			return
+		var line: Array = [] if waits else [WorkingDots.new()]
+		if not words.is_empty():
+			line.append(UI.label(words, "SmallMuted"))
+		var row := UI.hbox(10, line)
+		row.name = "Working"
+		_messages.add_child(row)
+
+
+## A line of the app's about the conversation, neither the rider's nor the coach's.
+func _aside(text: String) -> Control:
+	var words := UI.paragraph(text, "SmallMuted", 1.4)
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return words
 
 
 func _blocker(failure: Dictionary) -> Control:
@@ -543,18 +601,6 @@ func _answer(text: String) -> RichTextLabel:
 	rich.focus_mode = Control.FOCUS_CLICK
 	rich.text = Markdown.to_bbcode(text.strip_edges())
 	return rich
-
-
-func _tool(block: Dictionary) -> Control:
-	var done: bool = block.done
-	var failed: bool = block.get("failed", false)
-	var colour := Tokens.c("warning" if failed else "good" if done else "accent")
-	var dot := DeviceStatus.Dot.new(colour, not done, 7)
-	# The core words each state of it.
-	var words: String = block.label
-	if not done:
-		words += " · " + str(block.waiting) if block.get("waiting", "") != "" else "…"
-	return UI.hbox(8, [dot, UI.label(words, "SmallMuted")])
 
 
 ## Adds the card of a proposal, once; says how many it added.

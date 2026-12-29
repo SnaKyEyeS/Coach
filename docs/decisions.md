@@ -967,3 +967,12 @@ Append here: date, author, decision, why.
   - What is typed in an answer is capped at 200 characters, as much as the coach is told of
     it again later.
   - Numbered lists keep the numbers written, and a list holds one level of lists.
+- 2026-12-29, the agent: how the drawer and the pages show it.
+  - While he works, one line in the thread; the button's waving dots stand for work in any
+    conversation, a look included; its single dot for what waits or has come unread in the
+    conversation shown.
+  - A ride's card offers "Ask about this ride" once the look is made; until then, and after
+    a failure, the page keeps what it had.
+  - The buttons that ask about a plan or a ride put nothing in the field any more: the page,
+    or the ride, goes with the message and decides what is suggested.
+  - "New" stands in the head of the conversation alone.

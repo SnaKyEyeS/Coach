@@ -173,6 +173,13 @@ marked.
   wait for an answer. Nothing of it runs during a ride. A failure is said on the ride's page
   and nowhere else. A look cut short by the app's end is made at the next start, for the
   latest ride only and within a day.
+- The drawer draws what the chat tells of the conversation it shows: one working line that
+  changes in place, the line of what was looked at over an answer, the suggestions as chips
+  above the field. Work in another conversation is said by the top bar's button alone. A
+  look under way holds nothing up: the rider can go elsewhere and send.
+- Beside a saved ride (the page after it, and its pop-up later) the card "Your coach" draws
+  the ride's `coach_look` (`ui/components/coach_look_card.gd`). Where it offers to ask, it
+  is the one way to; its commands are the chat's, and asking opens the drawer.
 - In the host they are one service (`coach-host/src/coach.rs`). A service speaks to
   clients by **events**; one that dies is started again.
 

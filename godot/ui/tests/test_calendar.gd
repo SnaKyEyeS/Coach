@@ -107,7 +107,9 @@ func test_the_coach_is_asked_about_a_ride_from_the_calendar() -> void:
 	equal(stage.shell.screen_name, "calendar", "still on the calendar")
 	check(stage.shell.popover == null, "the pop-up is out of the way")
 	equal(stage.shell.coach_open, true, "with the panel open")
-	check(stage.shell.chat.draft.contains("About my ride"), "and the question begun")
+	var looking: Array = stage.fixture.chat().commands.filter(
+		func(c: Variant) -> bool: return c is Dictionary and c.has("looking"))
+	equal(str(looking[-1].looking.get("at", {}).get("page", "")), "ride", "and told which ride")
 
 
 func test_narrow_windows_keep_the_calendar_usable() -> void:

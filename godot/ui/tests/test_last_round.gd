@@ -117,17 +117,15 @@ func test_the_pause_offers_what_the_core_offers() -> void:
 	check(not stage.texts().contains("Space"), "and no key for it")
 
 
-func test_the_tool_line_is_worded_by_the_core() -> void:
+func test_no_tool_line_stays_with_an_answer() -> void:
 	var stage := await open()
-	var chat: CoachChat = stage.shell.chat
-	var body := {"conversation": chat.get("conversation_id"), "call": "c", "tool": "propose"}
 	stage.fixture.chat().delay = 0.0
 	stage.press("Ask your coach…")
 	await stage.frames(10)
-	chat.ask("I can't ride on Friday.")
+	stage.shell.chat.ask("I can't ride on Friday.")
 	await stage.frames(10)
-	check(stage.texts().contains("Proposed a change"), "how it ended")
-	check(not stage.texts().contains("waiting for you"), "not as under way")
+	check(not stage.texts().contains("Proposed a change"), "none")
+	check(not stage.texts().contains("waiting for you"), "none")
 
 
 ## Every waiting and recent proposal of every golden state, as a card.

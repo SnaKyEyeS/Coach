@@ -9,7 +9,9 @@ signal done
 signal upload_answered(id: String, send: bool)
 ## An offer's command, to be sent as it is.
 signal command_wanted(command: Variant)
-signal coach_wanted(title: String)
+signal coach_wanted
+## A command of the chat's beside the coach's look at the ride.
+signal coach_command(command: Dictionary)
 signal fit_wanted(id: String)
 signal proposal_answered(id: String, accept: bool)
 
@@ -161,10 +163,10 @@ func _ways(ride: Dictionary, low: bool) -> Control:
 		open.tooltip_text = "This ride is not on intervals.icu."
 	open.set_meta("focus_key", "ride page")
 	ways.add_child(open)
-	var title := str(ride.title)
-	var coach := UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit(title))
-	coach.set_meta("focus_key", "ride coach")
-	ways.add_child(coach)
+	if not CoachLookCard.asks(ride):
+		var coach := UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit())
+		coach.set_meta("focus_key", "ride coach")
+		ways.add_child(coach)
 	for button: Control in ways.get_children():
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if _asks_below and ride.get("publication_question") is Dictionary:
@@ -175,6 +177,9 @@ func _ways(ride: Dictionary, low: bool) -> Control:
 
 func _right(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, low: bool) -> Control:
 	var box := UI.vbox(10 if low else 12)
+	var look := CoachLookCard.card(ride, func(command: Dictionary) -> void: coach_command.emit(command))
+	if look:
+		box.add_child(look)
 	var rating := RideRating.new(ride)
 	if rating.is_empty():
 		rating.free()

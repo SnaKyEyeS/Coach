@@ -63,11 +63,17 @@ func _cut(under: Control) -> PackedStringArray:
 		var around := rect.grow_individual(ring.expand_margin_left, ring.expand_margin_top,
 			ring.expand_margin_right, ring.expand_margin_bottom)
 		var above := control.get_parent() as Control
+		# What ends where a page goes on under the edge can be scrolled up.
+		var goes_on := false
 		while above:
 			if above is ScrollContainer or above.clip_contents:
 				var room := above.get_global_rect().grow(0.5)
+				var page := above as ScrollContainer
+				goes_on = goes_on or (page != null and page.get_v_scroll_bar().visible \
+					and page.scroll_vertical + page.size.y < page.get_v_scroll_bar().max_value)
 				# What is scrolled out of sight is not cut by this.
-				if room.encloses(rect) and not room.encloses(around):
+				if room.encloses(rect) and not room.encloses(around) \
+						and not (goes_on and around.end.y > room.end.y):
 					cut.append("%s %s by %s %s" % [control.name, around, above.get_class(), room])
 			above = above.get_parent() as Control
 	return cut
