@@ -841,7 +841,8 @@ func _popover_upload(stage: Stage) -> void:
 	review.open.merge({"services": [cases.intervals_icu.asks, cases.strava["not sent"]],
 		"unplanned_efforts": [{"name": "Sprint", "start_s": 3300.0, "ridden": {"s": 22.0, "text": "0:22"},
 			"target_w": 105.0, "average_power_w": 512.0, "max_power_w": 724.0,
-			"max_heart_rate": 171.0, "average_cadence": 104.0}]}, true)
+			"max_heart_rate": 171.0, "average_cadence": 104.0, "head_text": "Sprint · 0:22",
+			"average_power_text": "512 W", "max_power_text": "max 724 W", "facts_text": "171 bpm · 104 rpm"}]}, true)
 	stage.fixture.set_area("review", review)
 
 
