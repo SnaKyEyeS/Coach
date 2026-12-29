@@ -880,6 +880,7 @@ def step6(data):
         rate = lambda action, label, said: offer(action, label, {"annotate_ride": {"id": one["id"], "annotation": said}})
         one.update({
             "feel_text": None, "effort_text": None, "note_text": "", "test_text": None, "test_stretch": None,
+            "coach_look": None,
             "page": "workout",
             "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
             "feel_offers": [rate("rate_feel", word, {"feel": i + 1})
