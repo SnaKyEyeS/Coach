@@ -10177,6 +10177,14 @@ class StravaPost:
 		get:
 			return raw["notes"]
 
+	## The road as he rode it, every lap one after the other, in the shape routes have everywhere.
+	## It is what is in the file: its map is empty if that has no positions. None without a road.
+	## May be null.
+	var preview: RoutePreview:
+		get:
+			var value: Variant = raw["preview"]
+			return RoutePreview.new(value) if value is Dictionary else null
+
 	## What he says of it afterwards: it is there, or it is not. One of them holds.
 	var offers: Array[Offer]:
 		get:

@@ -4,6 +4,7 @@
 use coach_core::model::Id;
 use coach_core::model::Ride;
 use coach_sync::platform::PlatformError;
+use coach_sync::queue::UNFINISHED;
 use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
@@ -201,7 +202,12 @@ pub(crate) fn strava(
             "Link again in Settings",
         )),
         Publication::Wanted(Transfer::Refused(why)) => {
-            let row = row(service, RowStatus::Trouble, format!("Refused: {why}"));
+            let text = if why == UNFINISHED {
+                "Strava has not finished it".to_owned()
+            } else {
+                format!("Refused: {why}")
+            };
+            let row = row(service, RowStatus::Trouble, text);
             Some(row.with(strava_post::send(id, "Try again")))
         }
         // Said above.

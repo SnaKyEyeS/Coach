@@ -31856,9 +31856,7 @@
           "file_name": "2026-12-22 The Round Hill.fit",
           "file_path": "/home/rider/Downloads/2026-12-22 The Round Hill.fit",
           "folder_path": "/home/rider/Downloads",
-          "notes": [
-            "No map on Strava: rides are sent without positions."
-          ],
+          "notes": [],
           "offers": [
             {
               "about_text": null,
@@ -31891,6 +31889,81 @@
               "refused_text": null
             }
           ],
+          "preview": {
+            "ascent_m": 17.084531321528132,
+            "ascent_text": "17 m",
+            "backdrop": null,
+            "bands": [],
+            "climb_count": 0,
+            "climbs": [],
+            "climbs_text": "No climbs",
+            "end_text": "300 m",
+            "facts_text": "300 m · 17 m ↑",
+            "figures": [
+              {
+                "key": "distance",
+                "name": "distance",
+                "text": "300 m",
+                "value": 303.0323782010273
+              },
+              {
+                "key": "climbing",
+                "name": "climbing",
+                "text": "17 m",
+                "value": 17.084531321528132
+              },
+              {
+                "key": "highest",
+                "name": "highest point",
+                "text": "17 m",
+                "value": 17.23281478881836
+              }
+            ],
+            "highest_m": 17.23281478881836,
+            "highest_text": "17 m",
+            "is_loop": false,
+            "landmarks": [],
+            "length_m": 303.0323782010273,
+            "length_text": "300 m",
+            "lowest_m": 0.14828374981880188,
+            "lowest_text": "0 m",
+            "map": [
+              [
+                1.0,
+                0.69
+              ],
+              [
+                1.0,
+                0.687
+              ],
+              [
+                1.0,
+                0.683
+              ]
+            ],
+            "map_unit_m": 215.5,
+            "slices": [
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              },
+              {
+                "from": 0.0,
+                "steepness": "easy",
+                "to": 0.0
+              }
+            ],
+            "start_text": "0 km",
+            "steepest_percent": 7.777085,
+            "steepest_text": "8 % at its steepest",
+            "track": null
+          },
           "ride_id": "01a29ea8-df30-7ad8-a55b-d20999ddb2ea",
           "title": "The Round Hill",
           "upload_url": "https://www.strava.com/upload/select"

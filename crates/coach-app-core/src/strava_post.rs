@@ -371,9 +371,10 @@ fn is_published(state: Option<&SyncState>) -> bool {
 }
 
 fn state_of(core: &Core, id: Id<Ride>) -> Result<Option<SyncState>> {
-    let entity = EntityLink::Ride(id);
-    let state = core.store.read(|reader| reader.sync_state(NAME, entity))?;
-    Ok(state.map(|state| state.data))
+    let state = core
+        .store
+        .read(|reader| crate::strava::state_of(core, reader, id))?;
+    Ok(state)
 }
 
 /// What goes to Strava of a ride, by hand or by the app: the words and the file.

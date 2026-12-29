@@ -27,7 +27,12 @@ pub(crate) fn write(path: &Path, value: &impl Serialize) -> io::Result<()> {
         .open(&next)?;
     file.write_all(&serde_json::to_vec(value)?)?;
     file.sync_all()?;
-    fs::rename(&next, path)?;
+    promote(path)
+}
+
+/// Puts the next content, which is whole, in the file's place.
+pub(crate) fn promote(path: &Path) -> io::Result<()> {
+    fs::rename(next_path(path), path)?;
     // The new name is on the disk only with its folder.
     match path.parent() {
         Some(folder) => File::open(folder)?.sync_all(),

@@ -14,7 +14,7 @@ use coach_core::units::Watts;
 use coach_record::{LapSpan, Ride as Replayed, Second};
 use coach_store::{Reader, Reindex};
 use coach_sync::platform::PlatformError;
-use coach_sync::queue::{AnnotationStatus, SyncStatus};
+use coach_sync::queue::{AnnotationStatus, SyncStatus, UNFINISHED};
 use coach_sync::strava;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::Offset;
@@ -976,6 +976,9 @@ impl Publication {
                 problem: Some(problem),
                 ..
             }) => waiting_for_strava(problem),
+            Self::Wanted(Transfer::Refused(why)) if why == UNFINISHED => {
+                "Strava has not finished it".to_owned()
+            }
             Self::Wanted(Transfer::Refused(why)) => format!("Strava did not take it: {why}"),
         }
     }
@@ -1058,7 +1061,7 @@ pub(crate) fn review(
         None => None,
     };
     let upload = SyncStatus::of(upload_state.as_ref());
-    let on_strava = state_on(strava::NAME)?;
+    let on_strava = crate::strava::state_of(core, reader, record.id)?;
     let publication = publication(on_strava.as_ref(), is_from_elsewhere(data));
     let is_new = core
         .looks()

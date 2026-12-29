@@ -3,8 +3,8 @@
 //!
 //! The rider's browser opens Strava's page, he agrees there, and Strava sends the browser to
 //! `http://localhost:<port>/strava` with a code. That address is listened on at both
-//! addresses `localhost` can mean. The first answer on it counts, and whatever else arrives
-//! changes nothing.
+//! addresses `localhost` can mean. The first answer that has this sign-in's `state` counts;
+//! whatever else arrives gets "not found" and changes nothing.
 
 use std::io::{self, Read as _, Write as _};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
@@ -42,8 +42,6 @@ pub enum SignInError {
     TimedOut,
     /// He said no.
     Denied,
-    /// What came back was not for this sign-in.
-    Mismatch,
     /// He did not allow uploading.
     ScopeMissing,
     /// Strava did not give the tokens.
@@ -127,8 +125,9 @@ fn decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// The values of the address the browser came back to; none if this is not it.
-fn answer_in(request: &str) -> Option<Vec<(String, String)>> {
+/// The values of the address the browser came back to; none if this is not it, or not the
+/// answer to the sign-in with this `state`.
+fn answer_in(request: &str, state: &str) -> Option<Vec<(String, String)>> {
     let mut words = request.lines().next()?.split(' ');
     let (method, target) = (words.next()?, words.next()?);
     let (path, query) = target.split_once('?')?;
@@ -140,26 +139,32 @@ fn answer_in(request: &str) -> Option<Vec<(String, String)>> {
         .filter_map(|pair| pair.split_once('='))
         .map(|(name, value)| (decode(name), decode(value)))
         .collect();
-    let is_answer = values
+    let has = |wanted: &str| values.iter().any(|(name, _)| name == wanted);
+    let is_ours = values
         .iter()
-        .any(|(name, _)| name == "code" || name == "error");
-    is_answer.then_some(values)
+        .any(|(n, value)| n == "state" && value == state);
+    (is_ours && (has("code") || has("error"))).then_some(values)
 }
 
 /// Reads one request and says something back. Gives the answer of the sign-in, if it is one.
-fn hear(mut stream: TcpStream, answers: &mpsc::Sender<Vec<(String, String)>>) {
+fn hear(mut stream: TcpStream, state: &str, answers: &mpsc::Sender<Vec<(String, String)>>) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(HEARD));
     let _ = stream.set_write_timeout(Some(HEARD));
     let mut request = Vec::new();
     let mut buffer = [0; 2048];
+    // For the whole request: a byte now and then does not keep the thread.
+    let end = Instant::now() + HEARD;
     while !request.windows(4).any(|w| w == b"\r\n\r\n") && request.len() < LONGEST {
+        if Instant::now() >= end {
+            return;
+        }
         match stream.read(&mut buffer) {
             Ok(0) | Err(_) => return,
             Ok(count) => request.extend_from_slice(&buffer[..count]),
         }
     }
-    let answer = answer_in(&String::from_utf8_lossy(&request));
+    let answer = answer_in(&String::from_utf8_lossy(&request), state);
     let (status, body) = match &answer {
         Some(_) => ("200 OK", PAGE),
         None => ("404 Not Found", ""),
@@ -217,7 +222,6 @@ impl SignIn {
             listeners,
             setup,
             application,
-            state,
             ..
         } = self;
         drop(listeners);
@@ -227,9 +231,6 @@ impl SignIn {
                 .find(|(name, _)| name == wanted)
                 .map(|(_, value)| value.as_str())
         };
-        if value("state") != Some(state.as_str()) {
-            return Err(SignInError::Mismatch);
-        }
         if value("error").is_some() {
             return Err(SignInError::Denied);
         }
@@ -237,7 +238,7 @@ impl SignIn {
         if value("scope").is_some_and(|scope| !scope.split(',').any(|one| one == SCOPE)) {
             return Err(SignInError::ScopeMissing);
         }
-        let code = value("code").ok_or(SignInError::Mismatch)?;
+        let code = value("code").ok_or(SignInError::Denied)?;
         // One that is called off while Strava answers still gives its tokens: the caller
         // knows that it has called, and whether another link would go with them.
         let (tokens, athlete_id) =
@@ -267,7 +268,8 @@ impl SignIn {
                         continue;
                     }
                     let sender = sender.clone();
-                    std::thread::spawn(move || hear(stream, &sender));
+                    let state = self.state.clone();
+                    std::thread::spawn(move || hear(stream, &state, &sender));
                 }
             }
             if let Ok(answer) = answers.recv_timeout(LOOK) {

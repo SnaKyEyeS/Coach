@@ -271,6 +271,8 @@ pub struct Strava {
     application: Application,
     keeper: Arc<dyn TokenKeeper>,
     clock: Clock,
+    /// Whose account it is, if Strava said.
+    athlete: Option<String>,
     api: Http,
     token: Http,
     revoke: Http,
@@ -310,6 +312,7 @@ impl Strava {
             application,
             keeper,
             clock,
+            athlete: None,
             state: Mutex::new(State {
                 tokens,
                 is_unkept: false,
@@ -319,6 +322,20 @@ impl Strava {
             is_closed: AtomicBool::new(false),
             blocked_until: Mutex::new(0),
         }
+    }
+
+    /// The same, of this account: the athlete's number, as the sign-in told it. What is
+    /// sent to one account is not counted as sent to another.
+    #[must_use]
+    pub fn of_athlete(mut self, athlete: Option<String>) -> Self {
+        self.athlete = athlete;
+        self
+    }
+
+    /// Waits for a renewal of the tokens that is under way, so that what it gives is kept
+    /// before the program ends. Call [`close`](Self::close) first.
+    pub fn settle(&self) {
+        drop(self.state.lock().unwrap_or_else(PoisonError::into_inner));
     }
 
     /// The codes it was linked with.
@@ -416,7 +433,7 @@ impl Strava {
         match answer.status {
             200 => {}
             400 | 401 => return Err(self.refuse()),
-            _ => return Err(self.fault(&answer)),
+            status => return Err(unsaid(self.fault(&answer), status)),
         }
         let tokens = wire::tokens(&answer)?.0;
         // In memory whatever happens: the old refresh token may be void by now.
@@ -521,6 +538,15 @@ impl Strava {
     }
 }
 
+/// What the token address says of a refusal is not repeated: what was sent there is all
+/// secrets, and it might say them back. The status is told instead.
+fn unsaid(error: PlatformError, status: u16) -> PlatformError {
+    match error {
+        PlatformError::Refused(_) => PlatformError::Refused(format!("status {status}")),
+        error => error,
+    }
+}
+
 /// Takes access back.
 fn revoke(
     servers: &Servers,
@@ -556,6 +582,10 @@ const NO_CALENDAR: &str = "Strava has no calendar of planned sessions";
 impl SyncTarget for Strava {
     fn name(&self) -> &'static str {
         NAME
+    }
+
+    fn account(&self) -> Option<&str> {
+        self.athlete.as_deref()
     }
 
     fn push_ride(&self, ride: &RideUpload<'_>) -> Result<Pushed, PlatformError> {

@@ -15,14 +15,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use coach_core::model::settings::STRAVA_PUBLISH;
-use coach_core::model::{EntityLink, Id, Ride};
-use coach_store::Area;
+use coach_core::model::settings::{STRAVA_PUBLISH, SettingValue};
+use coach_core::model::{EntityLink, Id, Ride, Source, SyncState};
+use coach_store::{Area, Reader};
 use coach_sync::platform::PlatformError;
 use coach_sync::queue::{Composed, Composer, Halt, RunReport, SyncQueue};
 use coach_sync::secret::Secret;
 use coach_sync::strava::sign_in::{SignIn, SignInError, SignedIn};
-use coach_sync::strava::{APPLICATION_PAGE, Application, Setup, Strava, Trouble};
+use coach_sync::strava::{APPLICATION_PAGE, Application, NAME, Setup, Strava, Trouble};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use tokio::task::spawn_blocking;
@@ -139,6 +139,14 @@ impl Link {
         lock(&self.inner).client.clone()
     }
 
+    /// The name under which the linked account's states are stored.
+    fn key(&self) -> Option<String> {
+        lock(&self.inner)
+            .client
+            .as_ref()
+            .map(|client| client.queue.key().to_owned())
+    }
+
     pub(crate) fn is_linked(&self) -> bool {
         lock(&self.inner).client.is_some()
     }
@@ -156,13 +164,16 @@ impl Link {
         }
     }
 
-    /// Ends everything for good: the app closes.
-    pub(crate) fn stop(&self) {
+    /// Ends everything for good: the app closes. What is returned is to
+    /// [`settle`](Strava::settle) first.
+    pub(crate) fn stop(&self) -> Option<Arc<Strava>> {
         self.cancel_sign_in();
-        if let Some(client) = lock(&self.inner).client.take() {
-            client.strava.close();
-        }
+        let client = lock(&self.inner).client.take();
         self.wake.notify_one();
+        client.map(|client| {
+            client.strava.close();
+            client.strava
+        })
     }
 }
 
@@ -199,14 +210,15 @@ fn client(core: &Arc<Core>, kept: &Kept, generation: u64) -> Result<Client> {
         keeper: Arc::clone(&core.strava.keeper),
         generation,
     };
-    let strava = Arc::new(Strava::new(
+    let strava = Strava::new(
         setup(core),
         application,
         kept.tokens(),
         kept.is_refused,
         Arc::new(keeper),
         Arc::new(move || clock().timestamp().as_second()),
-    ));
+    );
+    let strava = Arc::new(strava.of_athlete(kept.athlete_id.clone()));
     let queue = SyncQueue::new(core.store.clone(), Arc::clone(&strava) as _)
         .composing(Arc::new(Posts(Arc::downgrade(core))));
     Ok(Client {
@@ -316,7 +328,7 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
 }
 
 /// The rides that wait only because of "always" wait no longer once that is not the rule.
-/// What Strava may have already stays.
+/// What Strava has a file of stays.
 pub(crate) fn apply_rule(core: &Core) -> Result<()> {
     let (Some(client), Some((generation, kept))) =
         (core.strava.client(), core.strava.keeper.latest())
@@ -332,10 +344,10 @@ pub(crate) fn apply_rule(core: &Core) -> Result<()> {
         let state = core
             .store
             .read(|reader| reader.sync_state(client.queue.key(), entity))?;
-        let is_only_waiting = state.is_some_and(|state| {
-            let state = state.data;
-            state.upload.is_none() && state.pending.is_some_and(|pending| pending.attempts == 0)
-        });
+        // Also one that has been tried: had that attempt arrived after all, a later "Send"
+        // is answered as a duplicate. One whose upload Strava has is left to arrive.
+        let is_only_waiting =
+            state.is_some_and(|state| state.data.upload.is_none() && state.data.pending.is_some());
         if is_only_waiting {
             client.queue.withdraw(entity)?;
         }
@@ -355,7 +367,7 @@ pub(crate) fn ride_saved(core: &Core, id: Id<Ride>) -> Result<()> {
         return Ok(());
     }
     let ride = core.store.read(|reader| reader.get(id))?;
-    if review::is_from_elsewhere(&ride.data).is_some() {
+    if review::is_from_elsewhere(&ride.data).is_some() || is_said_there(core, id)? {
         return Ok(());
     }
     client.queue.send_ride(id)?;
@@ -367,6 +379,72 @@ pub(crate) fn ride_saved(core: &Core, id: Id<Ride>) -> Result<()> {
         .map_err(failed)?;
     core.strava.wake.notify_one();
     Ok(())
+}
+
+/// Whether the rider has said of a ride that he has put it there himself.
+fn is_said_there(core: &Core, id: Id<Ride>) -> Result<bool> {
+    let link = EntityLink::Ride(id);
+    let state = core.store.read(|reader| reader.sync_state(NAME, link))?;
+    Ok(state.is_some_and(|state| state.data.last_sync.is_some()))
+}
+
+/// How a ride stands with Strava: with the account that is linked, or else what the rider
+/// has said of it himself. Without a link, a ride that any account of his has is there.
+pub(crate) fn state_of(
+    core: &Core,
+    reader: &Reader<'_>,
+    id: Id<Ride>,
+) -> std::result::Result<Option<SyncState>, coach_store::Error> {
+    let link = EntityLink::Ride(id);
+    let account = core.strava.key();
+    if let Some(key) = &account
+        && let Some(state) = reader.sync_state(key, link)?
+    {
+        return Ok(Some(state.data));
+    }
+    if account.is_none() {
+        let of_an_account = |state: &SyncState| {
+            let target = state.target.strip_prefix(NAME);
+            target.is_some_and(|rest| rest.starts_with('/')) && state.last_sync.is_some()
+        };
+        let states = reader.sync_states_of(link)?.into_iter();
+        if let Some(state) = states.map(|state| state.data).find(of_an_account) {
+            return Ok(Some(state));
+        }
+    }
+    Ok(reader.sync_state(NAME, link)?.map(|state| state.data))
+}
+
+/// "Always" was said of the link that is left: the next one is asked about.
+fn ask_again(core: &Core) -> Result<()> {
+    if core.store.read(|reader| reader.setting(&STRAVA_PUBLISH))? != "always" {
+        return Ok(());
+    }
+    let ask = SettingValue::Text("ask".to_owned());
+    core.store
+        .write(|writer| writer.set_setting(Source::App, STRAVA_PUBLISH.spec.key, &ask))?;
+    core.touch(&[Area::Settings]);
+    Ok(())
+}
+
+/// Asks Strava to take an access back, on a thread that may wait, and says if it could not.
+fn take_back(core: &Arc<Core>, strava: Arc<Strava>) {
+    // One that Strava no longer accepts has nothing to take back.
+    let is_void = strava.trouble() == Some(Trouble::Refused);
+    let told = Arc::downgrade(core);
+    core.handle().spawn_blocking(move || {
+        if strava.revoke().is_err()
+            && !is_void
+            && let Some(core) = told.upgrade()
+        {
+            App::of(&core)
+                .submit(|core| {
+                    core.notice("Strava could not be told. Remove the app on Strava's page.");
+                    Ok(())
+                })
+                .forget();
+        }
+    });
 }
 
 // ---- The sign-in -------------------------------------------------------------------
@@ -456,6 +534,9 @@ fn signed_in(
             old.queue.take_back_all()?;
         }
     }
+    if is_another {
+        ask_again(core)?;
+    }
     let kept = Kept {
         client_id: application.client_id().to_owned(),
         client_secret: application.client_secret().clone(),
@@ -479,7 +560,7 @@ fn signed_in(
         Ok(client) => {
             lock(&core.strava.inner).client = Some(client);
             if let Some(old) = old.filter(|_| is_another) {
-                core.handle().spawn_blocking(move || old.strava.revoke());
+                take_back(core, old.strava);
             }
             core.strava.wake.notify_one();
             Ok(())
@@ -497,7 +578,6 @@ fn sign_in_problem(error: &SignInError) -> Option<String> {
         SignInError::Cancelled => return None,
         SignInError::TimedOut => "The sign-in took too long. Try again.",
         SignInError::Denied => "You did not allow it in the browser.",
-        SignInError::Mismatch => "The answer was not for this sign-in. Try again.",
         SignInError::ScopeMissing => {
             "Uploading was not allowed. Try again and leave it ticked on Strava's page."
         }
@@ -652,8 +732,9 @@ impl App {
             }
             core.strava.keeper.forget().map_err(failed)?;
             if let Some(client) = client {
-                core.handle().spawn_blocking(move || client.strava.revoke());
+                take_back(core, client.strava);
             }
+            ask_again(core)?;
             Ok(taken_back?)
         })
     }
@@ -665,6 +746,9 @@ impl App {
             let ride = core.store.read(|reader| reader.get(ride_id))?;
             if let Some(why) = review::is_from_elsewhere(&ride.data) {
                 return Err(AppError::NotNow(why));
+            }
+            if is_said_there(core, ride_id)? {
+                return Ok(());
             }
             client.queue.send_ride(ride_id)?;
             core.strava

@@ -606,16 +606,20 @@ fn what_stands_in_the_way_of_a_sign_in_is_told() {
         "http://x/strava?code=PLANTEDcode",
         "?state=other&code=PLANTEDcode",
     ] {
-        let sign_in = SignIn::begin(stand.setup(), application()).unwrap();
+        let mut setup = stand.setup();
+        setup.timing.sign_in = Duration::from_millis(300);
+        let sign_in = SignIn::begin(setup, application()).unwrap();
         let back = redirect_of(sign_in.url(), "");
         let to = back.split('?').next().unwrap();
         let query = wrong.split_once('?').unwrap().1;
         let to = format!("{to}?{query}");
-        std::thread::spawn(move || browse(&to));
+        let stranger = std::thread::spawn(move || browse(&to));
+        // Not the answer to this sign-in: it goes on waiting.
         assert_eq!(
             sign_in.finish(&AtomicBool::new(false)).map(drop),
-            Err(SignInError::Mismatch)
+            Err(SignInError::TimedOut)
         );
+        assert_eq!(stranger.join().unwrap().0, 404);
     }
     assert_eq!(
         finish_with(&stand, "&code=wrong"),

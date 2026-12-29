@@ -1,7 +1,5 @@
 //! What leaves for a public account, and when, as somebody who did not write it tried to
 //! break it. Against the stand-in.
-//!
-//! A test that is ignored shows a fault, and says which.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -280,7 +278,6 @@ async fn always_takes_nothing_that_was_ridden_before_it_was_the_rule() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "a fault: \"Make the FIT file\" on an old ride publishes it, under \"always\""]
 async fn making_the_file_of_an_old_ride_does_not_publish_it() {
     let tried = linked("ask").await;
     let old = ride(&tried).await;
@@ -297,7 +294,6 @@ async fn making_the_file_of_an_old_ride_does_not_publish_it() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "a fault: a start that makes the missing file of an old ride publishes it, under \"always\""]
 async fn a_start_that_makes_a_missing_file_does_not_publish_an_old_ride() {
     let tried = linked("ask").await;
     let old = ride(&tried).await;
@@ -321,7 +317,6 @@ async fn a_start_that_makes_a_missing_file_does_not_publish_an_old_ride() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "a fault: after \"never\" a ride that met a fault once is still sent"]
 async fn after_never_nothing_that_waited_by_the_rule_leaves() {
     let tried = linked("always").await;
     tried.stand.force("POST /api/v3/uploads", answer(500, "{}"));
@@ -488,7 +483,6 @@ async fn a_server_with_a_fault_is_asked_a_dozen_times_in_days_and_then_no_more()
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "a fault: a limit that says \"Retry-After: 0\" is asked again every second or two, for ever"]
 async fn a_limit_that_names_no_wait_is_not_stormed() {
     let tried = linked("always").await;
     let limit = Forced::Answer {
@@ -501,14 +495,16 @@ async fn a_limit_that_names_no_wait_is_not_stormed() {
     }
     ride(&tried).await;
     until(&tried, "tried", || !posts(&tried.stand).is_empty()).await;
-    let before = posts(&tried.stand).len();
+    let (before, begun) = (posts(&tried.stand).len(), tokio::time::Instant::now());
     for _ in 0..60 {
         pass(Duration::from_secs(10)).await;
     }
-    let in_ten_minutes = posts(&tried.stand).len() - before;
+    let sent = posts(&tried.stand).len() - before;
+    // At most one a minute of the time that went by, which is more than the sum of the passes.
+    let minutes = begun.elapsed().as_secs() / 60;
     assert!(
-        in_ten_minutes <= 10,
-        "{in_ten_minutes} uploads in ten minutes"
+        sent as u64 <= minutes + 1,
+        "{sent} uploads in {minutes} minutes"
     );
 }
 
@@ -551,7 +547,6 @@ async fn what_waited_for_one_account_never_goes_to_another() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "a fault: a ride that is on one account counts as sent for every other"]
 async fn a_ride_sent_to_one_account_can_be_sent_to_the_next() {
     let tried = linked("ask").await;
     let id = ride(&tried).await;
@@ -588,7 +583,6 @@ async fn an_upload_under_way_to_one_account_does_not_pass_for_the_next_ones() {
 /// Under "always" a server that has taken a ride and says nothing of it leaves the row at
 /// "Sending…", with nothing to press, for as long as it says nothing.
 #[tokio::test(start_paused = true)]
-#[ignore = "a fault: an upload that never ends is \"Sending…\" for ever"]
 async fn an_upload_that_never_ends_is_said_to_be_stuck() {
     let tried = linked("always").await;
     tried.stand.slow(1_000_000);
@@ -597,12 +591,23 @@ async fn an_upload_that_never_ends_is_said_to_be_stuck() {
     for _ in 0..48 {
         pass(HOUR).await;
     }
-    let row = row(&tried, id).await;
-    assert_ne!(row["state_text"], "Sending…", "{row}");
+    let given_up = row(&tried, id).await;
+    assert_eq!(
+        given_up["state_text"], "Strava has not finished it",
+        "{given_up}"
+    );
+    assert_eq!(given_up["offer"]["label"], "Try again");
+    // It asks about the same upload, and sends no file again.
+    let asked = tried.stand.asked("GET /api/v3/uploads/").len();
+    press_send(&tried, id).await.unwrap();
+    until(&tried, "asked again", || {
+        tried.stand.asked("GET /api/v3/uploads/").len() > asked
+    })
+    .await;
+    assert_eq!(posts(&tried.stand).len(), 1);
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "a fault: \"always\" of a link that is gone rules the next one, and Settings said \"Ask\""]
 async fn always_does_not_outlive_the_link_it_was_said_of() {
     let tried = linked("always").await;
     press_unlink(&tried).await;
@@ -725,7 +730,6 @@ async fn unlinking_leaves_no_secret_on_the_disk() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "a fault: Strava was not told that the link is gone, and nobody tells the rider"]
 async fn unlinking_that_does_not_reach_strava_is_said() {
     let tried = linked("ask").await;
     for _ in 0..50 {
@@ -806,9 +810,15 @@ async fn a_stray_answer_links_nothing() {
     send(&tried, json!({"link_strava": codes})).await.unwrap();
     let url = strava(&tried)["sign_in_url"].as_str().unwrap().to_owned();
     let place = value_of(url.split_once('?').unwrap().1, "redirect_uri").unwrap();
-    off(move || browse(&format!("{place}?state=theirs&code={CODE}"))).await;
-    until(&tried, "over", || strava(&tried)["link"] != "signing_in").await;
-    assert_eq!(strava(&tried)["link"], "not_linked");
+    let (status, ..) = off(move || browse(&format!("{place}?state=theirs&code={CODE}"))).await;
+    assert_eq!(status, 404);
+    // Not `pass`: with the sign-in's thread at work the app's clock does not go by itself.
+    std::thread::sleep(Duration::from_millis(100));
+    tried.close_plan().await.unwrap();
+    assert_eq!(strava(&tried)["link"], "signing_in");
     assert!(tried.stand.asked("POST /oauth/token").is_empty());
     assert!(!tried.data_directory().join("strava.json").exists());
+    // The rider's own answer still counts.
+    come_back(&tried).await;
+    assert_eq!(strava(&tried)["link"], "linked");
 }

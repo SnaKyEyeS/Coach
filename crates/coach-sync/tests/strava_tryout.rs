@@ -1,7 +1,5 @@
 //! The client of Strava as somebody who did not write it tried to break it: strangers at the
 //! listener, answers that hold secrets, tokens that will not be renewed. Against the stand-in.
-//!
-//! A test that is ignored shows a fault, and says which.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -66,7 +64,6 @@ fn ride(external_id: &str) -> RideUpload<'_> {
         file: b"not really a FIT file",
         session: None,
         is_virtual: true,
-        audience: None,
     }
 }
 
@@ -97,7 +94,6 @@ fn say(place: &str, request: &str) -> String {
 }
 
 #[test]
-#[ignore = "a fault: whoever finds the port ends the sign-in, with an answer that is not for it"]
 fn a_strangers_answer_does_not_end_the_sign_in() {
     let stand = Stand::new();
     let sign_in = SignIn::begin(stand.setup(), application()).unwrap();
@@ -123,12 +119,14 @@ fn a_strangers_code_is_never_exchanged() {
         "state=guessed&code=theirs",
         "code=theirs&scope=activity%3Awrite",
     ] {
-        let sign_in = SignIn::begin(stand.setup(), application()).unwrap();
+        let mut setup = stand.setup();
+        setup.timing.sign_in = Duration::from_millis(300);
+        let sign_in = SignIn::begin(setup, application()).unwrap();
         let (place, _) = place_of(sign_in.url());
         let browser = std::thread::spawn(move || browse(&format!("{place}?{query}")));
         let done = sign_in.finish(&AtomicBool::new(false)).map(drop);
-        assert_eq!(done, Err(SignInError::Mismatch), "{query}");
-        browser.join().unwrap();
+        assert_eq!(done, Err(SignInError::TimedOut), "{query}");
+        assert_eq!(browser.join().unwrap().0, 404, "{query}");
     }
     assert!(stand.asked("POST /oauth/token").is_empty());
 }
@@ -286,7 +284,6 @@ fn an_answer_with_secrets_in_it_is_not_repeated() {
 }
 
 #[test]
-#[ignore = "a fault: what the token address says of a refusal is repeated, whatever is in it"]
 fn what_the_token_address_says_is_not_repeated() {
     let stand = Stand::new();
     let (strava, _) = linked(&stand);

@@ -1181,3 +1181,20 @@ Append here: date, author, decision, why.
   on Strava: a promise that does not hold does not ship.
 - 2026-12-29, owner: positions stay (worlds laid at a real place with them, imported routes
   without), but the words do not name the real place a world is shaped on.
+- 2026-12-29, the agent: an independent try-out of the upload found nine faults, against the
+  stand-in; each has its test (`tests/strava_tryout.rs`). Cured:
+  - Whether a ride goes by "Always" is decided when it is saved. A FIT file made later, by
+    hand or at a start, sends nothing.
+  - "Never" or "Ask" withdraws whatever waits by the rule, tried or not. One that did arrive
+    is answered as a duplicate if it is sent again.
+  - Unlinking, or linking another account, puts "Always" back to "Ask after each ride".
+  - A wait after a limit is at least a minute, for every platform.
+  - A ride counts as sent for the account it went to, known by the athlete's number. What the
+    rider marked by hand holds for every account.
+  - An upload that Strava has not finished after a day is given up; "Try again" asks about
+    the same upload.
+  - A rider whom "Unlink" could not tell Strava of is told to remove the app there.
+  - Only the answer with this sign-in's `state` ends a sign-in; anything else gets 404.
+  - What the token address says of a refusal is not repeated, only its status.
+  - Also: a whole next content of `strava.json` is moved into place, closing waits for a
+    renewal under way, and a request to the listener has five seconds in all.

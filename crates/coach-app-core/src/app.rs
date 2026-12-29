@@ -697,7 +697,10 @@ impl App {
     pub async fn close(&self) {
         self.stop_search();
         self.core.sync.stop();
-        self.core.strava.stop();
+        if let Some(strava) = self.core.strava.stop() {
+            // A renewal under way: what it gives is the only refresh token that will do.
+            let _ = tokio::task::spawn_blocking(move || strava.settle()).await;
+        }
         maps::close(&self.core);
         race_setup::close(&self.core);
         self.end_ride_and_wait().await;

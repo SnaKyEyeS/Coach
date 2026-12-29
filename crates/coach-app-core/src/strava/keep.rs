@@ -72,8 +72,9 @@ impl Keeper {
     /// hold the only refresh token that Strava still takes: it takes its place.
     pub(super) fn load(&self) -> io::Result<Option<(u64, Kept)>> {
         let next = private_file::next_path(&self.path);
-        if let Ok(Some(newer)) = private_file::read::<Kept>(&next) {
-            private_file::write(&self.path, &newer)?;
+        if let Ok(Some(_)) = private_file::read::<Kept>(&next) {
+            // Moved, never written anew: at no moment is it the only copy and gone.
+            private_file::promote(&self.path)?;
         }
         private_file::remove(&next)?;
         let mut inner = lock(&self.inner);

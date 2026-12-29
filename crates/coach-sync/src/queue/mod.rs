@@ -96,6 +96,11 @@ pub trait Composer: Send + Sync {
 /// The longest a ride that a platform is still working on is left before it is asked
 /// about again.
 const LONGEST_UNDERWAY_WAIT: Duration = Duration::from_secs(3600);
+/// A file that a platform has been at work on for this long is given up, with
+/// [`UNFINISHED`]. Asked for again, the same upload is asked about.
+const LONGEST_UNDERWAY: Duration = Duration::from_secs(24 * 3600);
+/// Why such a one was given up.
+pub const UNFINISHED: &str = "the platform has not finished it";
 /// After a platform that takes nothing for now.
 const SUSPENDED_WAIT: Duration = Duration::from_secs(3600);
 /// Attempts after which an operation is given up.
@@ -1054,12 +1059,21 @@ impl SyncQueue {
                     if let Some(pending) = &mut state.pending {
                         // The first question follows at once; later ones ever later.
                         if matches!(job.task, Task::Underway { .. }) {
+                            let worked = now.duration_since(pending.since);
+                            if Duration::try_from(worked).is_ok_and(|w| w >= LONGEST_UNDERWAY) {
+                                state.pending = None;
+                                state.upload = Some(upload);
+                                state.last_error = Some(UNFINISHED.to_owned());
+                                writer.set_sync_state(state)?;
+                                return Ok(Outcome::Refused);
+                            }
                             let wait = FIRST_WAIT
                                 .saturating_mul(2_u32.saturating_pow(pending.attempts.min(16)))
                                 .min(LONGEST_UNDERWAY_WAIT);
                             pending.not_before = now.checked_add(wait).ok();
                         } else {
                             pending.attempts = 0;
+                            pending.since = now;
                         }
                         state.upload = Some(upload);
                         state.last_error = None;
@@ -1209,7 +1223,10 @@ fn fail(state: &mut SyncState, error: &PlatformError, now: Timestamp) -> Outcome
         }
         PlatformError::RateLimited { retry_after } => {
             pending.attempts = pending.attempts.saturating_sub(1);
-            retry_after.unwrap_or(RATE_LIMIT_WAIT).min(LONGEST_WAIT)
+            // A wait of nothing would be asked again without end.
+            retry_after
+                .unwrap_or(RATE_LIMIT_WAIT)
+                .clamp(FIRST_WAIT, LONGEST_WAIT)
         }
         PlatformError::Suspended => {
             pending.attempts = pending.attempts.saturating_sub(1);
