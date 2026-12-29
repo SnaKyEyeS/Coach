@@ -23,7 +23,9 @@
 //!
 //! - *A speed* is that of the wheel up to [`LATE_MS`] before.
 //! - *A power* is a mean: of the time since the reading before, or, of pedals that count whole turns, of the last turn
-//!   that has ended. Within that time nobody knows where it was given. It is told up to [`READING_MS`] after its end.
+//!   that has ended. It is told up to [`READING_MS`] after its end. How it was spread over that time nobody knows: over a
+//!   second it is taken to be even, and as high as the higher of two readings; over a longer turn up to twice the mean may
+//!   have been given in a part of it. The first is an approximation, the second a bound for legs that push evenly.
 //! - *A cadence* says how long that turn was, and how fast the wheel is at least at that moment.
 //!
 //! A gain of speed between two moments is held against the most that he can have given between them, wherever in these
@@ -69,6 +71,7 @@
 
 mod given;
 
+use crate::rise::HARDEST_GEAR;
 use crate::trainer::{LIGHTEST_FLYWHEEL, TrainerFigures};
 use crate::units::{Instant, MetresPerSecond, Rpm, Watts};
 
@@ -80,7 +83,7 @@ const LATE_MS: u64 = 2000;
 /// is no saying what was given in less: a shorter stretch counts for one of this length. And a speed has to last for as long.
 const READING_MS: u64 = 1000;
 /// In such steps the one is moved against the other.
-const SHIFT_MS: usize = 250;
+const SHIFT_MS: u64 = 250;
 /// The longest stretch that is looked at. In a longer one the brake takes most of what he gives.
 const STRETCH_MS: u64 = 8000;
 /// Longest time between two readings that belong together.
@@ -290,7 +293,8 @@ impl Flywheel {
     pub fn learn(&mut self) {
         let speeds = self.speeds.iter().copied();
         let speeds: Vec<Speed> = speeds.filter(|told| self.can_be(*told)).collect();
-        let gains = |since: Instant, until: Instant| gains(&speeds, since, until);
+        let lightest = self.impossible;
+        let gains = |since: Instant, until: Instant| gains(&speeds, lightest, since, until);
         self.counts_turns |= self.powers.windows(2).any(|two| {
             let is_silent = two.iter().all(|power| power.watts <= 0.0);
             is_silent && gains(two[0].at, two[1].at)
@@ -301,8 +305,8 @@ impl Flywheel {
                 continue;
             }
             // What is known of his power is so to a second later, and so is what was told of the speed in it.
-            let is_borne_out = speeds.len() > n + 1;
-            let Some(known) = given.known(end.at, gains).filter(|_| is_borne_out) else {
+            let has_lasted = speeds.len() > n + 1;
+            let Some(known) = given.known(end.at, gains).filter(|_| has_lasted) else {
                 let waits = self.powers.last().map(|last| last.at.millis_since(end.at));
                 if waits.is_some_and(|waits| waits > WAITS_MS) {
                     self.learned_until = Some(end.at);
@@ -345,11 +349,25 @@ impl Flywheel {
     }
 
     /// How long the turn was of which the meter tells at that moment, in milliseconds; 0 if it does not count turns, or nobody
-    /// knows.
+    /// knows. The first cadence after a rest counts the rest as well. But in no turn that drives a wheel does it go further
+    /// than [`HARDEST_GEAR`], and how far it went the trainer has told.
     fn turn_told(&self, at: Instant) -> u64 {
         let turn = self.turns.iter().rev().find(|turn| turn.at <= at);
         let turn = turn.filter(|turn| self.counts_turns && at.millis_since(turn.at) <= GAP_MS);
-        turn.map_or(0, |turn| turn.long)
+        let long = turn.map_or(0, |turn| turn.long);
+        let told = self.speeds.iter().rev().skip_while(|told| told.at > at);
+        let (mut way, mut since) = (0.0, at);
+        for told in told {
+            // As fast as it was told last until then.
+            let lasted = since.millis_since(told.at) as f64;
+            if way + told.speed * lasted / 1000.0 >= HARDEST_GEAR {
+                let missing = (HARDEST_GEAR - way) / told.speed * 1000.0;
+                return long.min(at.millis_since(since) + missing as u64);
+            }
+            way += told.speed * lasted / 1000.0;
+            since = told.at;
+        }
+        long
     }
 }
 
@@ -371,12 +389,17 @@ fn after(speeds: &[Speed], n: usize) -> impl Iterator<Item = f64> {
     later.map(|(_, told)| told.speed)
 }
 
-/// Whether the wheel has surely become faster by a speed that was told after `since` and no later than `until`. None does for
-/// nothing: if he is not said to give anything then his meter is behind.
-fn gains(speeds: &[Speed], since: Instant, until: Instant) -> bool {
+/// Whether the wheel has surely become faster by a speed that was told after `since` and no later than `until`, and by so
+/// much that a mean over a second would say so even of the lightest one: a watt at least. None does for nothing: if he is
+/// not said to give anything then, his meter is behind.
+fn gains(speeds: &[Speed], lightest: f64, since: Instant, until: Instant) -> bool {
     let told = speeds.iter().enumerate().skip(1);
     let mut told = told.filter(|(_, told)| told.at > since && told.at <= until);
-    told.any(|(n, told)| told.speed - before(speeds, n).fold(f64::INFINITY, f64::min) > 2.0 * OFF)
+    told.any(|(n, told)| {
+        let from = before(speeds, n).fold(f64::INFINITY, f64::min);
+        let joules = lightest * (told.speed.powi(2) - from.powi(2)) / 2.0;
+        told.speed - from > 2.0 * OFF && joules >= 1.0
+    })
 }
 
 #[cfg(test)]

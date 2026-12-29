@@ -312,7 +312,7 @@ fn what_differs_by_what_is_wrong() {
             worst.sort_by(|a, b| by(&b.1, &b.2).total_cmp(&by(&a.1, &a.2)));
             for (seed, a, b) in worst.iter().take(read("SHOW", 0.0) as usize) {
                 println!(
-                    "    seed {seed}, {:.2}: {:.0} W @{:.1} -> {:.0} W @{:.1}, feels {:.0} -> {:.0}, shown {:.1?} -> {:.1?}",
+                    "    seed {seed}, {:.2}: {:.0} W @{:.1} -> {:.0} W @{:.1}, feels {:.0} -> {:.0}, shown {:.1?} -> {:.1?}, for a while {:.2} times as heavy",
                     by(a, b),
                     a.order,
                     a.order_at,
@@ -321,7 +321,8 @@ fn what_differs_by_what_is_wrong() {
                     a.feels,
                     b.feels,
                     a.shown,
-                    b.shown
+                    b.shown,
+                    b.heavier,
                 );
             }
         }

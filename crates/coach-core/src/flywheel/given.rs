@@ -9,6 +9,9 @@ use crate::units::Instant;
 
 use super::{LATE_MS, READING_MS, SHIFT_MS, Told};
 
+/// So many times the mean of a turn he may give for a part of it. Legs that set a wheel off push with about the same force
+/// all the time, so their power grows with the speed, from nothing to twice the mean; and so it does in every stroke.
+const UNEVEN: f64 = 2.0;
 /// After so long without a reading one is missing.
 const OVERDUE_MS: u64 = READING_MS * 3 / 2;
 
@@ -44,8 +47,8 @@ impl Piece {
     }
 
     /// When the turn began of which it tells, if that has just ended.
-    fn began(&self) -> u64 {
-        self.until.0.saturating_sub(self.turn)
+    fn began(&self) -> Instant {
+        Instant(self.until.0.saturating_sub(self.turn))
     }
 }
 
@@ -94,12 +97,18 @@ impl Given {
             }
             piece.until.millis_since(until) >= turn.max(READING_MS)
         })?;
+        // Of the turn that was under way then the next one that is told says something, or nobody does if he never ended it.
+        let of_then = self.0.iter().position(|piece| piece.until >= until)?;
+        if self.0[of_then].turn > 0 {
+            let mut later = self.0[of_then + 1..].iter();
+            last = last.max(of_then + 1 + later.position(|piece| piece.is_news)?);
+        }
         let mut since = self.0.first()?.began();
         let within = self.0.iter().enumerate();
         for (n, piece) in within.take_while(|(_, piece)| piece.since < until) {
             if piece.is_hole() {
                 // Nor how late the reading after it is, and whether that is of the time that is missing.
-                since = piece.until.0;
+                since = piece.until;
             }
             if !piece.is_news && gains(piece.since, piece.until.min(until)) {
                 let next = n + self.0[n..].iter().position(|piece| piece.is_news)?;
@@ -114,89 +123,118 @@ impl Given {
 /// What he can have given at most, from the moment on from which that is known.
 #[derive(Debug, Clone)]
 pub(super) struct Known {
-    since: u64,
+    since: Instant,
     /// The most watts of all.
     most: f64,
-    /// For each reading when it came, what he had given by then, in joules, since the first of them, and whether nobody knows
-    /// where between it and the one before that was given.
-    sums: Vec<(u64, f64, bool)>,
+    /// What he had given by some moments, the first of them the first reading.
+    sums: Vec<Sum>,
+}
+
+/// What he had given by then, in joules.
+#[derive(Debug, Clone, Copy)]
+struct Sum {
+    at: f64,
+    joules: f64,
+    /// Since the moment before he has turned the cranks once, and that took long: he need not have given it evenly.
+    is_long: bool,
 }
 
 impl Known {
-    fn new(pieces: &[Piece], since: u64) -> Self {
-        let told = pieces.iter().enumerate().map(|(n, piece)| {
-            // A meter may tell the mean of a second or the power of a moment, and he may have stopped or begun in between: no
-            // more than the higher of the two. And as much as in the turn that this was a part of.
-            let higher = if n > 0 { pieces[n - 1].watts } else { 0.0 }.max(piece.watts);
-            let turns = pieces[n..]
-                .iter()
-                .filter(|later| later.began() < piece.until.0);
-            let watts = turns.map(|turn| turn.watts).fold(higher, f64::max);
-            // He gives more at the end of a turn that sets a wheel off than at its beginning.
-            let mut turns = pieces[n..]
-                .iter()
-                .filter(|later| later.began() < later.since.0);
-            (watts, turns.any(|turn| turn.began() < piece.until.0))
-        });
-        let told: Vec<_> = told.collect();
-        let most = told.iter().map(|(watts, _)| *watts).fold(0.0, f64::max);
-        let mut sum = 0.0;
-        let sums = pieces
-            .iter()
-            .zip(told)
-            .enumerate()
-            .map(|(n, (piece, (watts, is_lump)))| {
-                if n > 0 {
-                    // Of the time before anything was known of it he is taken to have given as much as he ever did since: too much
-                    // makes the wheel seem heavier, which is what it is taken for anyway.
-                    let watts = if piece.until.0 <= since { most } else { watts };
-                    sum += watts * piece.until.millis_since(piece.since) as f64 / 1000.0;
+    fn new(pieces: &[Piece], since: Instant) -> Self {
+        let most = pieces.iter().map(|piece| piece.watts).fold(0.0, f64::max);
+        let mut sums: Vec<Sum> = Vec::with_capacity(pieces.len());
+        // Until when it has been told.
+        let mut told = 0.0;
+        for (n, piece) in pieces.iter().enumerate() {
+            let at = piece.until.0 as f64;
+            let Some(&last) = sums.last() else {
+                sums.push(Sum {
+                    at,
+                    joules: 0.0,
+                    is_long: false,
+                });
+                told = at;
+                continue;
+            };
+            let is_long = piece.is_news && piece.began() < piece.since;
+            if is_long {
+                // A turn that is longer than the time since the reading before: it is told now, and what the readings said
+                // meanwhile was nothing.
+                let began = (piece.began().0 as f64).max(told);
+                while sums.len() > 1 && sums[sums.len() - 2].at >= began {
+                    sums.pop();
                 }
-                (piece.until.0, sum, is_lump)
-            });
-        Self {
-            since,
-            most,
-            sums: sums.collect(),
+                if let [.., before, last] = sums.as_mut_slice()
+                    && last.at > began
+                {
+                    let passed = (began - before.at) / (last.at - before.at);
+                    last.joules = before.joules + (last.joules - before.joules) * passed;
+                    last.at = began;
+                }
+                let joules = sums.last().map_or(0.0, |last| last.joules);
+                sums.push(Sum {
+                    at,
+                    joules: joules + piece.watts * piece.turn as f64 / 1000.0,
+                    is_long: true,
+                });
+            } else {
+                // A meter may tell the mean of a second or the power of a moment, and he may have stopped or begun in
+                // between: no more than the higher of the two. Of the time before anything was known of it he is taken to
+                // have given as much as he ever did since: too much makes the wheel seem heavier, which is what it is
+                // taken for anyway.
+                let watts = if piece.since < since {
+                    most
+                } else {
+                    piece.watts.max(pieces[n - 1].watts)
+                };
+                sums.push(Sum {
+                    at,
+                    joules: last.joules + watts * (at - last.at) / 1000.0,
+                    is_long: false,
+                });
+            }
+            if piece.is_news {
+                told = at;
+            }
         }
+        Self { since, most, sums }
     }
 
     /// Whether it is known from this moment on, or as good as: a power is told up to a reading late.
     pub(super) fn is_since(&self, begin: Instant) -> bool {
-        self.since <= begin.0 + READING_MS
+        self.since.0 <= begin.0 + READING_MS
     }
 
     /// The most that he can have given to the wheel between two speeds, in joules, however far the two
     /// sensors are apart.
     pub(super) fn gave(&self, since: Instant, until: Instant) -> f64 {
-        let long = until.millis_since(since).max(READING_MS) as i64;
-        let shifts = (-(LATE_MS as i64)..=READING_MS as i64).step_by(SHIFT_MS);
+        let long = until.millis_since(since).max(READING_MS) as f64;
+        let shifts = (0..=(LATE_MS + READING_MS) / SHIFT_MS).map(|n| n * SHIFT_MS);
         let gave = shifts.map(|shift| {
-            let until = until.0 as i64 + shift;
+            let until = (until.0 + shift) as f64 - LATE_MS as f64;
             self.by(until).1 - self.by(until - long).0
         });
         gave.fold(0.0, f64::max)
     }
 
     /// What he had given by that moment, at least and at most.
-    fn by(&self, millis: i64) -> (f64, f64) {
-        let (Some(&(first, ..)), Some(&(_, all, _))) = (self.sums.first(), self.sums.last()) else {
+    fn by(&self, at: f64) -> (f64, f64) {
+        let (Some(first), Some(last)) = (self.sums.first(), self.sums.last()) else {
             return (0.0, 0.0);
         };
-        let earlier = first as i64 - millis;
-        if earlier >= 0 {
-            let missing = self.most * earlier as f64 / 1000.0;
+        if at <= first.at {
+            let missing = self.most * (first.at - at) / 1000.0;
             return (-missing, -missing);
         }
-        let within = self.sums.windows(2).find(|two| two[1].0 as i64 >= millis);
-        within.map_or((all, all), |two| {
-            let ((since, before, _), (until, after, is_lump)) = (two[0], two[1]);
-            let passed = (millis - since as i64) as f64 / (until - since) as f64;
-            if is_lump && passed < 1.0 {
-                (before, after)
+        let within = self.sums.windows(2).find(|two| two[1].at >= at);
+        within.map_or((last.joules, last.joules), |two| {
+            let (from, all) = (two[0].joules, two[1].joules - two[0].joules);
+            let passed = (at - two[0].at) / (two[1].at - two[0].at).max(1.0);
+            if two[1].is_long {
+                let (least, most) = (UNEVEN * passed - (UNEVEN - 1.0), UNEVEN * passed);
+                (from + all * least.max(0.0), from + all * most.min(1.0))
             } else {
-                let by = before + (after - before) * passed;
-                (by, by)
+                (from + all * passed, from + all * passed)
             }
         })
     }

@@ -1,15 +1,12 @@
 //! What is not known about a trainer beforehand, measured while it is ridden.
 
 use super::HARDLY;
-use crate::rise::{DRIVES_WITH, MOST_OFF, drives};
+use crate::rise::{DRIVES_WITH, HARDEST_GEAR, MOST_OFF, drives};
 use crate::trainer::TrainerFigures;
 use crate::units::{Instant, Rpm, Watts};
 
 /// Developments a bicycle on a trainer can have, in metres.
 const PLAUSIBLE: core::ops::RangeInclusive<f64> = 2.0..=14.0;
-/// The hardest gear that a bicycle is taken to have on a trainer before anything is known of it, in metres. 56
-/// teeth on 11 are 10.7; the rest is for wheels and sensors.
-const HARDEST: f64 = 12.0;
 /// By so many times it can be harder than his power makes it, or than a told speed that his power bears out.
 const ROUGHLY: f64 = 1.2;
 /// Below this cadence it is not learned: what the sensors tell is too coarse to compare. It has to be well below
@@ -81,7 +78,7 @@ impl Development {
         Self {
             metres: assumed.clamp(*PLAUSIBLE.start(), *PLAUSIBLE.end()),
             is_known: false,
-            hardest: HARDEST,
+            hardest: HARDEST_GEAR,
             stretch: Vec::new(),
         }
     }
@@ -97,9 +94,9 @@ impl Development {
     /// So many times as fast as the legs say by this gear the wheel can be.
     pub(super) fn unsure(&self) -> f64 {
         if self.is_known {
-            ((ROUGHLY * self.hardest).min(HARDEST) / self.metres).max(ROUGHLY)
+            ((ROUGHLY * self.hardest).min(HARDEST_GEAR) / self.metres).max(ROUGHLY)
         } else {
-            (HARDEST / self.metres).max(HARDLY)
+            (HARDEST_GEAR / self.metres).max(HARDLY)
         }
     }
 
