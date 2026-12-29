@@ -35,8 +35,6 @@ pub enum Shown {
     PlanGrid(Option<String>),
     /// The library of workouts.
     Workouts,
-    /// The editor of a workout, by the name typed; empty for one not yet named.
-    WorkoutEditor(String),
     /// The page before a ride, by the name of what is chosen.
     BeforeRide(Option<String>),
     /// A ride, by its name and day.
@@ -94,14 +92,6 @@ impl App {
                     .map(|grid| grid.name.clone()),
             ),
             "workouts" => Shown::Workouts,
-            "workout_editor" => Shown::WorkoutEditor(
-                self.workout_editor()
-                    .latest()
-                    .editor
-                    .as_ref()
-                    .map(|editor| editor.name.clone())
-                    .unwrap_or_default(),
-            ),
             "start" => Shown::BeforeRide(
                 self.preparation()
                     .latest()

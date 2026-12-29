@@ -29,10 +29,6 @@ pub(crate) fn looking_at(shown: &Shown) -> String {
         Shown::PlanGrid(None) => "the grid of a plan".to_owned(),
         Shown::PlanGrid(Some(plan)) => format!("the grid of the plan {}", name(plan)),
         Shown::Workouts => "the Workouts page".to_owned(),
-        Shown::WorkoutEditor(workout) if workout.trim().is_empty() => {
-            "a new workout in the editor".to_owned()
-        }
-        Shown::WorkoutEditor(workout) => format!("the workout {} in the editor", name(workout)),
         Shown::BeforeRide(None) => "the page before a ride".to_owned(),
         Shown::BeforeRide(Some(ride)) => format!("the page before the ride {}", name(ride)),
         Shown::Ride(None) => "a ride".to_owned(),
@@ -86,7 +82,6 @@ mod tests {
         for shown in [
             Shown::Plan(Some(plan)),
             Shown::PlanGrid(Some(long.clone())),
-            Shown::WorkoutEditor(long.clone()),
             Shown::BeforeRide(Some(long.clone())),
             Shown::Ride(Some((long, date))),
         ] {
