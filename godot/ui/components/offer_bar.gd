@@ -82,6 +82,17 @@ func quiet() -> OfferBar:
 	return self
 
 
+## Takes back the question that is asked here; true if there was one.
+func take_back() -> bool:
+	if not is_visible_in_tree():
+		return false
+	for offer in _offers:
+		if _asking.erase(_key(offer)):
+			_remake()
+			return true
+	return false
+
+
 ## The name the keyboard and the tests know a button by.
 static func key_of(offer: CoreTypes.Offer, about: String, with_label := false) -> String:
 	var parts := PackedStringArray([offer.action])

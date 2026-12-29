@@ -30,15 +30,11 @@ func page_width() -> String:
 	return "wide"
 
 
-func escape() -> void:
-	shell.go("home")
-
-
-## `content` under the names; `at_right` stands at the right end of their line.
-func page(content: Control, at_right: Array = []) -> Control:
+## `content` under the names.
+func page(content: Control) -> Control:
 	var titles := TitleSwitch.new(PAGES, shell.screen_name)
 	titles.chosen.connect(_switch)
-	var head := UI.hbox(12, [UI.expand(titles)] + at_right)
+	var head := UI.hbox(12, [UI.expand(titles)])
 	var scroll := UI.scroll(UI.margin(UI.vbox(16, [head, content]), 24, 24))
 	# The column is as wide on a page that scrolls as on one that does not.
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE

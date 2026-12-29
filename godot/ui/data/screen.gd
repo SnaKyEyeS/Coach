@@ -43,9 +43,13 @@ func layout_key() -> String:
 	return ""
 
 
-## What Escape does when nothing is open above the screen.
+## What Escape does when nothing is open above the screen: it takes back a
+## question the page is asking, and does nothing else. A page that shows a way
+## back to its parent goes there; no other page is left by Escape.
 func escape() -> void:
-	pass
+	for node in find_children("*", "VBoxContainer", true, false):
+		if node is OfferBar and (node as OfferBar).take_back():
+			return
 
 
 ## A key pressed with nothing open above the screen; true if the screen took it.

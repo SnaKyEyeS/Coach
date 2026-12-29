@@ -894,7 +894,11 @@ func _input(event: InputEvent) -> void:
 		_drop_close_question()
 	elif key.keycode == KEY_ESCAPE and not key.echo:
 		var line := get_viewport().gui_get_focus_owner() as LineEdit
-		if line and line.is_editing() and not line.has_meta("escape_passes"):
+		# What is carried is put back first. (A ride's keys are its own.)
+		if screen_name != "ride" and get_viewport().gui_is_dragging():
+			get_viewport().gui_cancel_drag()
+			get_viewport().set_input_as_handled()
+		elif line and line.is_editing() and not line.has_meta("escape_passes"):
 			KeptFocus.leave_field(line)
 		elif popover:
 			close_popover()

@@ -53,6 +53,15 @@ static func focus_ring(radius: int) -> StyleBoxFlat:
 	return ring
 
 
+## A field's ring lies on its own edge: a field that has the keyboard is no
+## taller than the button beside it.
+static func field_ring(radius: int) -> StyleBoxFlat:
+	var ring := focus_ring(radius)
+	ring.set_corner_radius_all(radius)
+	ring.set_expand_margin_all(0)
+	return ring
+
+
 static func _labels(theme: Theme) -> void:
 	theme.set_color("font_color", "Label", Tokens.c("text"))
 	theme.set_constant("line_spacing", "Label", 3)
@@ -297,7 +306,7 @@ static func _inputs(theme: Theme) -> void:
 		theme.set_color(state, "LinkButton", Tokens.c("accent"))
 	for state in ["normal", "read_only"]:
 		theme.set_stylebox(state, "LineEdit", pad(box(Tokens.c("panel"), Tokens.c("line_strong")), 12, 8))
-	theme.set_stylebox("focus", "LineEdit", focus_ring(8))
+	theme.set_stylebox("focus", "LineEdit", field_ring(8))
 	# Opaque: what lies under an open list is not to be read through it.
 	theme.set_stylebox("panel", "PopupMenu", pad(box(Tokens.c("panel"), Tokens.c("line_strong")), 4, 4))
 	theme.set_stylebox("hover", "PopupMenu", box(Color(Tokens.c("text"), 0.1), Color.TRANSPARENT, 6))
@@ -315,7 +324,7 @@ static func _inputs(theme: Theme) -> void:
 	theme.set_font_size("font_size", "Message", Tokens.size("body"))
 	# A field of several lines, as a note's.
 	theme.set_stylebox("normal", "TextEdit", pad(box(Tokens.c("bg"), Tokens.c("line_strong")), 10, 8))
-	theme.set_stylebox("focus", "TextEdit", focus_ring(8))
+	theme.set_stylebox("focus", "TextEdit", field_ring(8))
 	theme.set_color("font_color", "TextEdit", Tokens.c("text"))
 	theme.set_color("caret_color", "TextEdit", Tokens.c("text"))
 	theme.set_color("selection_color", "TextEdit", Color(Tokens.c("accent"), 0.35))

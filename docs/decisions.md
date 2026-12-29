@@ -1041,6 +1041,15 @@ Append here: date, author, decision, why.
     seconds, during which the working line was empty. It now says "Thinking" between two
     tools and before the first word, and is empty only while the answer is being written.
   - Still not verified: that starting the coach when the pane opens spends nothing.
+- 2026-12-29, owner: Escape closes or takes back what is open or held: a field being typed in,
+  a pop-up, a dialog, the coach's drawer, a question, something carried. It leaves a page only
+  where the page shows its way back to its parent, and does what that control does ("‹ Plans",
+  the grid's "Done", "‹ Home" before a ride, "Done" after one). On every other page, with
+  nothing open, it does nothing. A ride's own Escape is as it was.
+- 2026-12-29, the agent: two small things.
+  - Devices has no "Esc ×" beside the names; all the pages under "Settings" have the same head.
+  - A field's focus ring lies on its own edge, not around it, so a field that has the keyboard
+    is as high as the button beside it.
 - 2026-12-29, the agent: what a comparison found is asked again before it counts.
   A comparison reads both sides, waits for the platform, and only then notes what it found. An
   answer of the rider's given in between was undone by that: a kept session was withdrawn and

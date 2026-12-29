@@ -20,10 +20,6 @@ func _compact() -> bool:
 	return size.x - 48.0 < CalendarView.COMPACT_BELOW
 
 
-func escape() -> void:
-	shell.go("home")
-
-
 func page_width() -> String:
 	return "wide"
 
