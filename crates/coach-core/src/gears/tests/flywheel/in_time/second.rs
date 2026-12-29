@@ -283,16 +283,18 @@ fn rides_in_a_row_with_pedals_that_never_say_nothing() {
 }
 
 /// A reading of the pedals is missing, and in that second he stamped: 900 W, which nobody was told of. The trainer tells its
-/// speed a second late, so the gain is told in the second after. A wheel of 62 kg is none of 7 for that.
+/// speed a second late or two, so the gain is told after the gap; or the pedals are a second late, and it is told before
+/// it. A wheel of 62 kg is none of 7 for that. (Nobody knows how late a sensor is. To leave out all that can be of the gap takes
+/// from light wheels: with one reading in ten lost 4 kg are known in 228 of 300 rides for 256, and in 247 before 29.12.)
 #[test]
-#[ignore = "open: a stretch of a second that lies in the gap teaches all the same"]
+#[ignore = "open, issue 91: beside a gap a late sensor lets in what was given in it; the cure costs light wheels their lessons"]
 fn what_was_given_in_a_missing_reading_teaches_nothing_when_the_speed_comes_later() {
     let mut found = Vec::new();
-    for late in 0..=2_u64 {
+    for late in -1..=2_i64 {
         let mut flywheel = Flywheel::new(&TrainerFigures::default());
         for second in 1..=12_u64 {
             let at = Instant(second * 1000);
-            let speed = if second < 6 + late { 6.0 } else { 8.0 };
+            let speed = if (second as i64) < 6 + late { 6.0 } else { 8.0 };
             flywheel.turn(MetresPerSecond(speed), false, at);
             if second != 6 {
                 flywheel.push(Watts(90), at);
@@ -475,11 +477,10 @@ fn pedals_that_never_say_nothing_make_no_lighter_wheel_of_the_measured_trainer()
     assert!(3 * sum[1] < 2 * sum[0], "{sum:?}");
 }
 
-/// Pedals that are heard every 1.6 or 2 s taught what a light wheel weighs, and teach far less now: each reading counts as one
-/// that came after a missing one. So some of the large orders of before the weight was learned are back: in 36,000 rides
-/// on 3 to 62 kg 257 above 85 W, for 150 before.
+/// Pedals that are heard every 1.6 or 2 s teach what a light wheel weighs, as they did before: no reading of theirs is missing.
+/// (As long as every meter was held to one reading a second each of theirs counted as one after a gap, and some of the large orders of
+/// before the weight was learned were back.)
 #[test]
-#[ignore = "open: 4 to 10 kg known in a fraction of the rides of before, and more orders above 85 W"]
 fn pedals_that_are_heard_every_second_and_a_half_teach_no_less_than_before() {
     let mut worse = Vec::new();
     for (name, kg) in [
@@ -504,9 +505,12 @@ fn pedals_that_are_heard_every_second_and_a_half_teach_no_less_than_before() {
 }
 
 /// A trainer that tells its speed four times a second taught nothing before, so its usual wheel was never taken for a lighter
-/// one. It is now, above all with a meter that shows a little too little. It costs time and is no blow.
+/// one. It is now, above all with a meter that shows a little too little. It costs time and is no blow. **By what such meters
+/// tell there is nothing wrong in it**: with a tenth too little told the wheel is taken for 55.8 kg at least, which is a tenth less. And pedals
+/// that tell in the first turn the mean since it began, and never 0 W, say of a rising power less than was given, and nothing tells
+/// them from a meter of seconds. (To take every meter for one that counts turns cures most of that, and leaves light wheels known less closely.)
 #[test]
-#[ignore = "open: with a speed told four times a second 62 kg are taken for less in up to a tenth of the rides"]
+#[ignore = "open, issue 91: 62 kg are taken for less in up to a tenth of the rides; by what the meter tells, see above"]
 fn a_speed_that_is_told_more_often_makes_no_lighter_wheel_of_the_measured_trainer() {
     let mut often = Vec::new();
     for name in [

@@ -23,7 +23,8 @@
 //!
 //! - *A speed* is that of the wheel up to [`LATE_MS`] before.
 //! - *A power* is a mean: of the time since the reading before, or, of pedals that count whole turns, of the last turn
-//!   that has ended. It is told up to [`READING_MS`] after its end. How it was spread over that time nobody knows: over a
+//!   that has ended. It is told up to a reading after its end. How long a reading is, a second ([`READING_MS`]) or more, the meter
+//!   shows by how often it tells, and one is missing when it is nearer to two of these times than to one. How it was spread over that time nobody knows: over a
 //!   second it is taken to be even, and as high as the higher of two readings; over a longer turn up to twice the mean may
 //!   have been given in a part of it. The first is an approximation, the second a bound for legs that push evenly.
 //! - *A cadence* says how long that turn was, and how fast the wheel is at least at that moment.
@@ -41,6 +42,8 @@
 //!   counts only with the next turn that they tell (`flywheel/given.rs`), and one that he never finished is told to nobody:
 //!   it teaches nothing. That a meter counts turns shows when it says 0 W while the wheel gains speed. (Of several turns
 //!   between two readings only the last is told. That is taken for what he gave in all of that time, an approximation.)
+//! - *What was given while a reading was missing counts for no stretch that spans it.* One that begins or ends within some two
+//!   seconds of the gap can hold some of it all the same, if a sensor is late: open, see [`given`].
 //! - *A single wrong reading does not count*: a gain is from the most that was told in the second before to the least
 //!   in the second after, however many readings that is, and at least two on either side.
 //! - *A speed that cannot be true teaches nothing*: one that the wheel cannot have by the energy that went into it, any of a
@@ -75,12 +78,13 @@ use crate::rise::HARDEST_GEAR;
 use crate::trainer::{LIGHTEST_FLYWHEEL, TrainerFigures};
 use crate::units::{Instant, MetresPerSecond, Rpm, Watts};
 
-use given::{Given, Power};
+use given::{Given, Power, Rhythm};
 
 /// A trainer may tell its speed so late, in milliseconds.
 const LATE_MS: u64 = 2000;
 /// A power is a mean over a second, for power meters tell once a second, and it is told up to as long after that. So there
-/// is no saying what was given in less: a shorter stretch counts for one of this length. And a speed has to last for as long.
+/// is no saying what was given in less: a shorter stretch counts for one of this length. With a meter that tells more seldom
+/// it is longer (`flywheel/given.rs`). And a speed has to last for a second.
 const READING_MS: u64 = 1000;
 /// In such steps the one is moved against the other.
 const SHIFT_MS: u64 = 250;
@@ -180,6 +184,8 @@ pub struct Flywheel {
     speeds: Vec<Speed>,
     powers: Vec<Power>,
     turns: Vec<Turn>,
+    /// How often the meter tells.
+    rhythm: Rhythm,
     /// The meter has said 0 W while the wheel gained speed: it tells of a turn when it has ended.
     counts_turns: bool,
     /// The last speed that has been looked at as the end of a gain.
@@ -201,6 +207,7 @@ impl Flywheel {
             speeds: Vec::new(),
             powers: Vec::new(),
             turns: Vec::new(),
+            rhythm: Rhythm::default(),
             counts_turns: false,
             learned_until: None,
             most: None,
@@ -283,6 +290,7 @@ impl Flywheel {
     /// The power that the meter tells.
     pub fn push(&mut self, power: Watts, at: Instant) {
         let watts = power.as_f64().max(0.0);
+        self.rhythm.tells(at);
         tell(&mut self.powers, Power { watts, at });
     }
 
@@ -299,7 +307,7 @@ impl Flywheel {
             let is_silent = two.iter().all(|power| power.watts <= 0.0);
             is_silent && gains(two[0].at, two[1].at)
         });
-        let given = Given::new(&self.powers, |at| self.turn_told(at));
+        let given = Given::new(&self.powers, &self.rhythm, |at| self.turn_told(at));
         for (n, end) in speeds.iter().enumerate().skip(1) {
             if self.learned_until.is_some_and(|until| end.at <= until) {
                 continue;
@@ -894,6 +902,61 @@ mod tests {
         };
         assert!(sped(false).is_some());
         assert_eq!(sped(true), None);
+    }
+
+    /// The same with a meter of which other readings are lost, too, every third or the first ones of the ride: that gaps are
+    /// many makes none of them usual.
+    #[test]
+    fn a_meter_that_often_misses_a_reading_is_not_believed_to_tell_of_all() {
+        let shown = |is_lost: &dyn Fn(u64) -> bool| {
+            let mut flywheel = Flywheel::new(&TrainerFigures::default());
+            for second in 1..=60 {
+                let at = Instant(second * 1000);
+                let speed = if second < 31 { 6.0 } else { 8.0 };
+                flywheel.turn(MetresPerSecond(speed), false, at);
+                if !is_lost(second) {
+                    flywheel.push(Watts(90), at);
+                }
+                flywheel.learn();
+            }
+            flywheel.at_most()
+        };
+        // He stamps in the 31st second, and that reading is lost.
+        assert!(shown(&|_| false).is_some());
+        assert_eq!(shown(&|second| second % 3 == 1), None);
+        assert_eq!(shown(&|second| second < 29 || second == 31), None);
+        assert_eq!(
+            shown(&|second| second % 2 == 1 && !(3..=6).contains(&(second % 12))),
+            None
+        );
+    }
+
+    /// A meter that tells every 1.6 or 2 s tells of all that he gives, and a start teaches with it what it does with one that
+    /// tells once a second: no wheel is lighter than it is, and a light one is found out.
+    #[test]
+    fn a_meter_that_tells_seldom_teaches_what_a_start_shows() {
+        for mass in [5.0, 10.0, 20.0, 62.0] {
+            for powers in [160, 200] {
+                for counts_turns in [false, true] {
+                    for sensors in moments(100)
+                        .flat_map(|speeds| moments(powers).map(move |powers| (speeds, powers)))
+                    {
+                        let rides = Rides {
+                            mass,
+                            begins: 8.35,
+                            ..START
+                        };
+                        let flywheel =
+                            told_of(rides, sensors, counts_turns, |tick| tick % 100 == 7);
+                        let found = flywheel.at_most().unwrap_or(f64::INFINITY);
+                        let of =
+                            format!("{mass} kg, {sensors:?}, turns {counts_turns}: {found:.1}");
+                        assert!(found >= mass, "{of}");
+                        assert!(found < 3.5 * mass || mass > 20.0, "{of}");
+                    }
+                }
+            }
+        }
     }
 
     /// A speed is that of the wheel up to two seconds before, and his legs may have been slower then, or a moment later. It
