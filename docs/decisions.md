@@ -1079,3 +1079,7 @@ Append here: date, author, decision, why.
     the shape of the tokens and whether refresh tokens change, the upload's answers and its
     duplicate rule, whether `visibility` and `sport_type` are honoured on an upload, the
     answers for a lapsed subscription and for the rate limit, and the address to use in 2027.
+- 2026-12-29, owner: one real sign-in and one real upload are allowed, run by hand.
+- 2026-12-29, the agent: that run is `crates/coach-app-core/tests/real_strava.rs`, ignored and
+  refusing to start without `COACH_REAL_STRAVA=1`, which `./check` unsets. It is beside the app
+  rather than the client, as the ride it uploads is recorded and written by the app's own code.
