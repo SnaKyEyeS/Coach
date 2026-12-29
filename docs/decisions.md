@@ -1170,8 +1170,9 @@ Append here: date, author, decision, why.
   - The sign-in page is opened by the shell, once for each sign-in, whatever page is up.
   - The Client secret is sent once, and its field is then thrown away for a new one, so that
     undo cannot bring it back.
-  - The card has one height in every state. Without a link it also holds the core's setting
-    of whether to be asked, which makes that the tallest state.
+  - The card is as high as what it holds, so its height changes with the link; nothing
+    stands under it in its column. Without a link it also holds the core's setting of whether
+    to be asked, which makes that the tallest state.
 - 2026-12-29, the agent: seen on the real service. The sign-in's `localhost` address and an
   upload work, with positions and without. A virtual ride keeps the file's climb; one without
   positions shows no profile and no climbed metres. `visibility` sent with an upload is in

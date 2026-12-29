@@ -1,13 +1,10 @@
 extends "res://ui/screens/settings/setting_rows.gd"
 ## The Strava card of General: the link to the rider's account and, under it,
-## the settings the core gives for it. One block that changes in place and keeps
-## its height. Reads `strava`, and the settings of the group "strava".
+## the settings the core gives for it. One block that changes in place, as high
+## as what it holds. Reads `strava`, and the settings of the group "strava".
 
 ## The group of the core's settings that stand in this card.
 const GROUP := "strava"
-## The height of the card under its heading, whatever it says: that of the
-## tallest of its states, the one without a link.
-const BODY := 236.0
 ## The height of the first line, which holds two lines of text.
 const LINE := 36.0
 const MAIN_WIDE := 120.0
@@ -69,12 +66,9 @@ func _strava(items: Array) -> Control:
 		if note:
 			parts.append(UI.paragraph(note, "SmallMuted", 1.35))
 		if not main.is_empty():
-			# At the foot, where the buttons of the other states are.
-			parts.append(UI.expand_down(Control.new()))
 			parts.append(_strava_buttons(account, main))
 	var body := UI.vbox(14, parts)
 	body.name = "StravaBody"
-	body.custom_minimum_size.y = BODY
 	return UI.card("Strava", [body], 14)
 
 
