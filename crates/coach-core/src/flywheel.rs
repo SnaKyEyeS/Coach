@@ -1045,6 +1045,29 @@ mod tests {
         assert!(found.is_some_and(|most| most < 26.0), "{found:?}");
     }
 
+    /// He has rested for twenty seconds and turns the cranks once, softly, in three. The cadence that the pedals tell then is of the
+    /// rest as well, and the wheel stood, so its way says nothing. But no turn is taken to be longer than three seconds: what he gave
+    /// in it are 300 J and not 2,300.
+    #[test]
+    fn a_first_turn_after_a_rest_is_no_longer_than_a_turn_can_be() {
+        let mut flywheel = Flywheel::new(&TrainerFigures::default());
+        learned_with_cadence(&mut flywheel, 1, &[(0.0, 0, 0.0); 20]);
+        let ride = [
+            (2.0, 0, 0.0),
+            (4.0, 0, 0.0),
+            (6.0, 100, 60.0 / 23.0),
+            (6.0, 20, 60.0),
+            (6.0, 20, 60.0),
+            (6.0, 20, 60.0),
+        ];
+        learned_with_cadence(&mut flywheel, 21, &ride);
+        let found = flywheel.at_most();
+        assert!(
+            found.is_some_and(|most| (17.0..25.0).contains(&most)),
+            "{found:?}"
+        );
+    }
+
     /// He begins just before a reading: the wheel has 0.4 m/s and the meter says 0 W, for that has cost him less than a watt
     /// on average. It is no meter that counts turns for that.
     #[test]
