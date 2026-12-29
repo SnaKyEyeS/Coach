@@ -820,7 +820,7 @@ def step6(data):
                     "made_text": "Wed 23 Dec, 17:50", "expires_unix_ms": None, "expires_text": None,
                     "decided_unix_ms": None, "decided_text": None, "undone_unix_ms": None, "undone_text": None,
                     "fallen": [],
-                    "offers": [offer("accept", "Accept", {"accept": {"id": one["id"]}}),
+                    "offers": [offer("accept", "Apply", {"accept": {"id": one["id"]}}),
                                offer("decline", "Decline", {"decline": {"id": one["id"], "note": ""}})]})
         for line in one["lines"]:
             line["date_text"] = line["day"]
@@ -855,6 +855,7 @@ def step6(data):
         rate = lambda action, label, said: offer(action, label, {"annotate_ride": {"id": one["id"], "annotation": said}})
         one.update({
             "feel_text": None, "effort_text": None, "note_text": "", "test_text": None, "test_stretch": None,
+            "coach_look": None,
             "page": "workout",
             "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
             "feel_offers": [rate("rate_feel", word, {"feel": i + 1})
