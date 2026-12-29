@@ -970,12 +970,15 @@ Append here: date, author, decision, why.
   - A turn of the chat like another, one at a time. The rider's message has the priority:
     a look that runs is cut short and made again a minute after his last turn. One ride waits,
     the latest saved. Stop during a look, in its own conversation, ends it for good.
+    (Refined the same day: see "how looks hold to what the rider did" below.)
   - Its conversation is marked with the ride. The request the app writes is not kept as a
     message: a line of the app stands in its place.
   - The answer kept with the ride is the longest text between two tool calls, its first
     paragraph, at most 300 characters.
-  - Its proposals do not wait. While it runs, one made by another client of the tools does
-    not wait either: the app does not tell the two apart. An approximation.
+  - Its proposals do not wait, and no change of it is carried out by itself. While it runs,
+    one made by another client of the tools does neither: the app does not tell the two apart.
+    An approximation. A look takes a proposal into its conversation only if it called a tool
+    that proposes.
 - 2026-12-29, the agent: the account of the rider goes with a message whenever it differs from
   the one the conversation last had, and today's date with every message.
 - 2026-12-29, the agent: the child of Claude Code is started when the pane opens, and told
@@ -999,3 +1002,21 @@ Append here: date, author, decision, why.
   - The buttons that ask about a plan or a ride put nothing in the field any more: the page,
     or the ride, goes with the message and decides what is suggested.
   - "New" stands in the head of the conversation alone.
+
+- 2026-12-29, the agent: how looks hold to what the rider did, after an independent try-out.
+  A look spends no answer the rider would not expect and says nothing untrue of its state.
+  - A look that failed is tried by itself once more, at the next start; then only when the
+    rider asks. At a start, a look that is pending and will not be made becomes a failed one.
+  - "Within a day" counts from when the ride ended, wherever a look can begin: a ride saved
+    later has none. The request to the coach says when the ride ended.
+  - Switching looks off, deleting the ride, or deleting the conversation of a look that waits
+    or runs gives the look up. A ride that is gone gets no note.
+  - In a look the coach only proposes, whatever his freedom.
+  - A message of the rider's goes first in every conversation, the look's own too; the look is
+    made again after it.
+  - Words answering a proposal that nobody waits for are sent as the rider's message in the
+    conversation it was made in. Words the coach has not been given any other way go with
+    the next message of any conversation, once.
+  - The drawer opens by itself on a look's conversation only once the rider has written in it
+    or asked about its ride.
+  - What the drawer was opened to ask about goes with the next message, whatever page is open.

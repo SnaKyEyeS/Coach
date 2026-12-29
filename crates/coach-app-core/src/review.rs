@@ -1301,7 +1301,9 @@ impl App {
             let ride = core.store.read(|reader| reader.get(id))?;
             RideContext::delete(&core.store.ride_dir(&ride.data))
                 .map_err(|error| AppError::Ride(error.to_string()))?;
-            Ok(core.store.delete_ride(id)?)
+            core.store.delete_ride(id)?;
+            core.deleted.send_modify(|count| *count += 1);
+            Ok(())
         })
     }
 

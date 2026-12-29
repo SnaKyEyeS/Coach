@@ -87,7 +87,10 @@ async fn what_the_coach_is_doing_is_said_at_each_change_and_what_it_looked_at_is
     let kept = bench.app.conversation_messages(conversation).await.unwrap();
     assert_eq!(kept[0].looked_text, None);
     assert_eq!(kept[1].looked_text.as_deref(), Some(looked));
-    bench.command(ChatCommand::Open { conversation });
+    bench.command(ChatCommand::Open {
+        conversation,
+        asked: false,
+    });
     let ChatEvent::Opened {
         messages, working, ..
     } = bench.next().await
@@ -274,7 +277,10 @@ async fn the_account_of_the_rider_is_told_again_when_it_differs() {
     bench.shutdown().await;
     let week = Duration::from_secs(7 * 86_400);
     let mut bench = bench.restarted(ScriptedBackend::new(), week).await;
-    bench.command(ChatCommand::Open { conversation });
+    bench.command(ChatCommand::Open {
+        conversation,
+        asked: false,
+    });
     say(&bench, "Four");
     bench.turn().await;
     let sent = bench.sent.lock().unwrap().clone();

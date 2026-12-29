@@ -399,6 +399,7 @@ fn ride(origin: RideOrigin, directory: &str) -> Ride {
             world: Some("holloway".to_owned()),
         },
         look: (origin == RideOrigin::App).then(|| RideLook {
+            retried: true,
             state: LookState::Ready,
             text: "A steady ride.".to_owned(),
             at: now(),
@@ -549,6 +550,7 @@ fn proposal(status: ProposalStatus) -> Proposal {
         }],
         status,
         decision: (status != ProposalStatus::Pending).then(|| Decision {
+            told: status == ProposalStatus::Declined,
             at: now(),
             note: "Fine.".to_owned(),
             closed_because: "A newer one took its place.".to_owned(),
@@ -698,6 +700,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
         put(writer, name, Coach, proposal(status))?;
     }
     let conversation = Conversation {
+        taken_up: true,
         title: "How was my week?".to_owned(),
         backend_session: Some("a session of the chat".to_owned()),
         ride: Some(id("ride")),

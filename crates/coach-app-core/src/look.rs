@@ -5,9 +5,9 @@
 
 use coach_core::model::settings::COACH_LOOKS_AT_RIDES;
 use coach_core::model::{Conversation, Id, LookState, Record, Ride, RideLook, RideOrigin, Source};
-use coach_store::Reader;
+use coach_store::{Reader, Writer};
 use jiff::civil::Date;
-use jiff::{SignedDuration, ToSpan as _};
+use jiff::{SignedDuration, Timestamp, ToSpan as _};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
@@ -66,6 +66,48 @@ pub struct RideToLookAt {
     pub date: Date,
     /// The conversation begun for it earlier, if it is still there.
     pub conversation: Option<Id<Conversation>>,
+    /// Whether its look is still to be made.
+    pub is_pending: bool,
+    /// Whether it ended less than a day ago: only then is it looked at by itself.
+    pub is_fresh: bool,
+    /// When it ended, in words: "Tue 22 Dec, 18:41".
+    pub ended_text: String,
+}
+
+/// What an earlier run has left of its looks.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LeftToLookAt {
+    /// The ride that is to be looked at, if one is.
+    pub ride: Option<Id<Ride>>,
+    /// The conversations of the looks that are not made after all.
+    pub given_up: Vec<Id<Conversation>>,
+}
+
+/// When a ride ended.
+fn ended(ride: &Ride) -> Timestamp {
+    let started = ride.facts.started_at;
+    let ran = SignedDuration::from_secs(ride.facts.elapsed_s.into());
+    started.saturating_add(ran).unwrap_or(started)
+}
+
+fn is_fresh(ride: &Ride, now: Timestamp) -> bool {
+    now.duration_since(ended(ride)) < FRESH
+}
+
+/// Takes the looks that are still to be made off their rides; says their conversations.
+fn drop_pending(
+    writer: &mut Writer<'_>,
+) -> std::result::Result<Vec<Id<Conversation>>, coach_store::Error> {
+    let mut conversations = Vec::new();
+    for ride in writer.all::<Ride>()? {
+        if let Some(look) = &ride.data.look
+            && look.state == LookState::Pending
+        {
+            conversations.extend(look.conversation);
+            writer.set_ride_look(ride.id, None)?;
+        }
+    }
+    Ok(conversations)
 }
 
 fn command(value: Value) -> Option<Map<String, Value>> {
@@ -92,7 +134,7 @@ pub(crate) fn shown(reader: &Reader<'_>, record: &Record<Ride>) -> Result<Option
     let is_failed = state == LookWord::Failed;
     let ask = match look.conversation {
         Some(id) if !is_failed && reader.find(id)?.is_some() => {
-            command(json!({"open": {"conversation": id}}))
+            command(json!({"open": {"conversation": id, "asked": true}}))
         }
         _ => None,
     };
@@ -165,6 +207,7 @@ pub(crate) fn ride_saved(core: &Core, id: Id<Ride>) -> Result<()> {
         let is_wanted = writer.setting(&COACH_LOOKS_AT_RIDES)?
             && ride.origin == RideOrigin::App
             && ride.facts.timer_s >= SHORTEST_LOOKED_AT_S
+            && is_fresh(&ride, at)
             && ride.look.is_none();
         if is_wanted {
             let look = RideLook {
@@ -172,6 +215,7 @@ pub(crate) fn ride_saved(core: &Core, id: Id<Ride>) -> Result<()> {
                 text: String::new(),
                 at,
                 conversation: None,
+                retried: false,
             };
             writer.set_ride_look(id, Some(look))?;
         }
@@ -196,45 +240,84 @@ impl App {
         self.core().saved.subscribe()
     }
 
-    /// The ride an earlier run has left to be looked at: the latest one that was noted, if
-    /// its look is not made, it ended less than a day ago and the setting is on. A look
-    /// that failed is tried once more in this way; one the rider stopped is not.
-    pub fn ride_left_to_look_at(&self) -> Reply<Option<Id<Ride>>> {
+    /// Changes each time a ride is deleted.
+    #[must_use]
+    pub fn rides_deleted(&self) -> watch::Receiver<u64> {
+        self.core().deleted.subscribe()
+    }
+
+    /// What an earlier run has left to be looked at, taken up as it is to be at a start.
+    ///
+    /// The latest ride that was noted is looked at, if it ended less than a day ago and its
+    /// look is pending, or failed and was not tried again yet. Every other look that is
+    /// pending is not made any more: it becomes a failed one, which the rider can ask for.
+    /// With the setting off, the pending ones are taken off.
+    pub fn ride_left_to_look_at(&self) -> Reply<LeftToLookAt> {
         self.submit(|core| {
-            let now = core.now();
-            let rides = core.store.read(|reader| {
-                if !reader.setting(&COACH_LOOKS_AT_RIDES)? {
-                    return Ok(Vec::new());
-                }
-                reader.rides_between(now.date().saturating_sub(2.days()), now.date())
-            })?;
-            let noted = rides.into_iter().filter(|ride| ride.data.look.is_some());
-            let latest = noted.max_by_key(|ride| ride.data.facts.started_at);
-            Ok(latest
-                .filter(|ride| {
-                    let facts = &ride.data.facts;
-                    let ran = SignedDuration::from_secs(facts.elapsed_s.into());
-                    let ended = facts
-                        .started_at
-                        .saturating_add(ran)
-                        .unwrap_or(facts.started_at);
-                    let is_open = ride.data.look.as_ref().is_some_and(|look| {
-                        matches!(look.state, LookState::Pending | LookState::Failed)
+            let at = core.now().timestamp();
+            Ok(core.store.write(|writer| {
+                if !writer.setting(&COACH_LOOKS_AT_RIDES)? {
+                    let given_up = drop_pending(writer)?;
+                    return Ok(LeftToLookAt {
+                        ride: None,
+                        given_up,
                     });
-                    is_open && now.timestamp().duration_since(ended) < FRESH
-                })
-                .map(|ride| ride.id))
+                }
+                let rides = writer.all::<Ride>()?;
+                let noted = rides.iter().filter(|ride| ride.data.look.is_some());
+                let latest = noted.max_by_key(|ride| ride.data.facts.started_at);
+                let chosen = latest.filter(|ride| {
+                    let is_open = ride.data.look.as_ref().is_some_and(|look| {
+                        look.state == LookState::Pending
+                            || look.state == LookState::Failed && !look.retried
+                    });
+                    is_open && is_fresh(&ride.data, at)
+                });
+                let chosen = chosen.map(|ride| ride.id);
+                let mut left = LeftToLookAt {
+                    ride: chosen,
+                    given_up: Vec::new(),
+                };
+                for ride in rides {
+                    let Some(mut look) = ride.data.look else {
+                        continue;
+                    };
+                    if chosen == Some(ride.id) {
+                        if look.state == LookState::Failed {
+                            look.state = LookState::Pending;
+                            look.retried = true;
+                            look.at = at;
+                            writer.set_ride_look(ride.id, Some(look))?;
+                        }
+                    } else if look.state == LookState::Pending {
+                        left.given_up.extend(look.conversation);
+                        look.state = LookState::Failed;
+                        look.retried = true;
+                        look.at = at;
+                        writer.set_ride_look(ride.id, Some(look))?;
+                    }
+                }
+                Ok(left)
+            })?)
         })
+    }
+
+    /// Takes every look that is still to be made off its ride, as when the rider switches
+    /// looking off; says their conversations.
+    pub fn drop_pending_looks(&self) -> Reply<Vec<Id<Conversation>>> {
+        self.submit(|core| Ok(core.store.write(drop_pending)?))
     }
 
     /// What the chat needs of a ride to look at it; none if it is gone.
     pub fn ride_to_look_at(&self, id: Id<Ride>) -> Reply<Option<RideToLookAt>> {
         self.submit(move |core| {
+            let now = core.now().timestamp();
             Ok(core.store.read(|reader| {
                 let Some(ride) = reader.find(id)? else {
                     return Ok(None);
                 };
-                let conversation = ride.data.look.as_ref().and_then(|look| look.conversation);
+                let look = ride.data.look.as_ref();
+                let conversation = look.and_then(|look| look.conversation);
                 let conversation = match conversation {
                     Some(id) => reader.find(id)?.map(|record| record.id),
                     None => None,
@@ -243,6 +326,9 @@ impl App {
                     title: ride.data.title().to_owned(),
                     date: ride.data.facts.date,
                     conversation,
+                    is_pending: look.is_some_and(|look| look.state == LookState::Pending),
+                    is_fresh: is_fresh(&ride.data, now),
+                    ended_text: core.moment_text(ended(&ride.data).as_millisecond()),
                 }))
             })?)
         })
@@ -258,16 +344,33 @@ impl App {
         self.submit(move |core| {
             let at = core.now().timestamp();
             core.store.write(|writer| {
-                if writer.find(id)?.is_none() {
+                let Some(ride) = writer.find(id)? else {
                     return Ok(());
-                }
+                };
+                let retried = ride.data.look.is_some_and(|look| look.retried);
                 let look = look.map(|(state, text, conversation)| RideLook {
                     state,
                     text,
                     at,
                     conversation,
+                    retried,
                 });
                 writer.set_ride_look(id, look)?;
+                Ok(())
+            })?;
+            Ok(())
+        })
+    }
+
+    /// Notes that the app is not to try the look at a ride again by itself.
+    pub fn leave_the_look_to_the_rider(&self, id: Id<Ride>) -> Reply<()> {
+        self.submit(move |core| {
+            core.store.write(|writer| {
+                let look = writer.find(id)?.and_then(|ride| ride.data.look);
+                if let Some(mut look) = look {
+                    look.retried = true;
+                    writer.set_ride_look(id, Some(look))?;
+                }
                 Ok(())
             })?;
             Ok(())
@@ -287,6 +390,7 @@ impl App {
                 backend_session: None,
                 ride: Some(ride),
                 told: None,
+                taken_up: false,
             };
             let record = core
                 .store
@@ -296,7 +400,7 @@ impl App {
     }
 
     /// Whether the coach works where nobody is there to answer him: a proposal of his then
-    /// does not wait.
+    /// does not wait, and no change of his is carried out without asking.
     #[must_use]
     pub fn coach_is_unattended(&self) -> bool {
         self.core()

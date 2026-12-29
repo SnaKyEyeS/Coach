@@ -1012,6 +1012,35 @@ impl App {
         })
     }
 
+    /// The coach's proposals that the rider declined with words which the coach has not
+    /// been given.
+    pub fn untold_answers(&self) -> Reply<Vec<Id<Proposal>>> {
+        self.submit(|core| {
+            let all = core.store.read(|reader| reader.all::<Proposal>())?;
+            let is_untold = |record: &Record<Proposal>| {
+                let decision = record.data.decision.as_ref();
+                record.source == Source::Coach
+                    && record.data.status == ProposalStatus::Declined
+                    && decision.is_some_and(|d| !d.note.is_empty() && !d.told)
+            };
+            let untold = all.into_iter().filter(is_untold);
+            Ok(untold.map(|record| record.id).collect())
+        })
+    }
+
+    /// Notes that the coach has been given what the rider said to these.
+    pub fn answers_were_told(&self, ids: Vec<Id<Proposal>>) -> Reply<()> {
+        self.submit(move |core| {
+            core.store.write(|writer| {
+                for id in ids {
+                    writer.answer_was_told(id)?;
+                }
+                Ok(())
+            })?;
+            Ok(())
+        })
+    }
+
     /// Takes back what an accepted proposal has changed, all of it or nothing. Refused,
     /// with the reason, if something of it has changed since.
     pub fn undo(&self, id: Id<Proposal>) -> Reply<()> {
@@ -1048,7 +1077,8 @@ impl App {
             }
             let proposal = core.store.write(|writer| {
                 let freedom = writer.setting(&COACH_FREEDOM)?;
-                let mut asks = false;
+                // In a look nobody is there: he only proposes, whatever the freedom.
+                let mut asks = core.unattended.load(std::sync::atomic::Ordering::Relaxed);
                 for change in &draft.changes {
                     asks |= !is_free(writer, change, &freedom)?;
                 }

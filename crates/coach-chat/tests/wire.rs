@@ -131,6 +131,7 @@ fn every_command_can_be_sent() {
             ChatCommand::List,
             ChatCommand::Open {
                 conversation: id("conversation"),
+                asked: true,
             },
             ChatCommand::New,
             ChatCommand::Send {
@@ -139,6 +140,17 @@ fn every_command_can_be_sent() {
                     page: "calendar".to_owned(),
                     id: None,
                 }),
+            },
+            ChatCommand::Answer {
+                proposal: id("proposal"),
+                words: "Not Saturday.".to_owned(),
+                at: None,
+            },
+            ChatCommand::AskAbout {
+                subject: OpenPage {
+                    page: "ride".to_owned(),
+                    id: Some("01a29e96-9b40-7000-8000-ffffffffffff".to_owned()),
+                },
             },
             ChatCommand::Cancel,
             ChatCommand::Looking {
@@ -190,6 +202,11 @@ fn every_event_can_be_sent() {
                 version: "2.1.357 (Claude Code)".to_owned(),
             }),
             ChatEvent::connection(&Status::Unavailable(signed_out.clone())),
+            ChatEvent::Answered {
+                proposal: id("proposal"),
+                taken: true,
+                conversation: Some(conversation),
+            },
             ChatEvent::Conversations(vec![ConversationLine {
                 id: conversation,
                 title: "Can I move Thursday?".to_owned(),
@@ -198,6 +215,7 @@ fn every_event_can_be_sent() {
                 started_text: "Wed 23 Dec, 04:26".to_owned(),
                 group_text: "This week".to_owned(),
                 day_text: "Wed 23 Dec".to_owned(),
+                riders_own: true,
                 delete_confirm_text: "Delete this conversation?".to_owned(),
                 backend_session: None,
                 ride: Some(id("ride")),

@@ -15,7 +15,7 @@ use coach_chat::{
 use coach_core::model::settings::{COACH_LOOKS_AT_RIDES, SettingValue};
 use coach_core::model::{Change, Draft, LogEntry, ProfileEntry, ProfileValue, Source, Speaker};
 
-use common::{Bench, answered, long, said};
+use common::{Bench, answered, long, proposing, said};
 
 #[tokio::test(start_paused = true)]
 async fn a_saved_ride_is_looked_at_in_a_conversation_of_its_own() {
@@ -76,6 +76,11 @@ async fn a_saved_ride_is_looked_at_in_a_conversation_of_its_own() {
     );
     assert!(message.ends_with("</context>\n"), "{message}");
     assert!(message.contains(&format!("Its id is {ride}.")));
+    // Said from the ride's own time, not as just now.
+    assert!(
+        message.contains("a ride of the rider's ended on "),
+        "{message}"
+    );
     assert!(message.contains("The rider is looking at: the ride "));
     assert!(message.contains("\nRider:\n"));
 
@@ -90,7 +95,8 @@ async fn a_saved_ride_is_looked_at_in_a_conversation_of_its_own() {
     assert_eq!(
         serde_json::from_value::<ChatCommand>(ask).unwrap(),
         ChatCommand::Open {
-            conversation: conversation.id
+            conversation: conversation.id,
+            asked: true,
         }
     );
     assert!(
@@ -135,6 +141,7 @@ async fn home_says_the_latest_look_that_was_made_and_never_a_failure() {
         .events(Duration::from_millis(5), answered("Good ride."))
         .events(Duration::from_millis(5), failure());
     let mut bench = Bench::new(backend).await;
+    bench.recent_ride(2).await;
     let note = LogEntry {
         date: bench.app.day_now(),
         text: "Said before the rides.".to_owned(),
@@ -143,10 +150,11 @@ async fn home_says_the_latest_look_that_was_made_and_never_a_failure() {
     bench.app.add_log_entry(Source::Coach, note).await.unwrap();
     let line = |bench: &Bench| bench.app.home().latest().coach.line.clone().unwrap().text;
     // What was shown before stays: first the note, then the look that was made.
-    for (ride, said) in ["Said before the rides.", "Good ride.", "Good ride."]
-        .into_iter()
-        .enumerate()
-    {
+    for (ride, said) in [
+        (2, "Said before the rides."),
+        (1, "Good ride."),
+        (0, "Good ride."),
+    ] {
         bench.advance(Duration::from_secs(3600));
         bench.save_ride(ride).await;
         bench.turn().await;
@@ -289,7 +297,10 @@ async fn a_look_goes_on_while_the_rider_reads_something_else_and_only_his_stop_e
     bench.quiet(Duration::from_secs(1)).await;
     assert_eq!(bench.look(ride).await.unwrap().state, LookWord::Writing);
     let conversation = bench.app.conversations().await.unwrap()[0].id;
-    bench.command(ChatCommand::Open { conversation });
+    bench.command(ChatCommand::Open {
+        conversation,
+        asked: false,
+    });
     loop {
         if let ChatEvent::Opened {
             answering, working, ..
@@ -309,24 +320,30 @@ async fn a_look_goes_on_while_the_rider_reads_something_else_and_only_his_stop_e
 }
 
 #[tokio::test(start_paused = true)]
-async fn asked_in_the_look_s_own_conversation_the_look_gives_way_to_the_rider() {
+async fn asked_in_the_look_s_own_conversation_the_rider_goes_first_and_the_look_is_made_after() {
     let backend = ScriptedBackend::new()
         .events(Duration::from_secs(600), answered("Never."))
-        .events(Duration::from_millis(5), answered("To you."));
+        .events(Duration::from_millis(5), answered("To you."))
+        .events(Duration::from_millis(5), answered("Of the ride."));
     let mut bench = Bench::new(backend).await;
     let ride = bench.save_ride(0).await;
     bench.until_working().await;
     let conversation = bench.app.conversations().await.unwrap()[0].id;
-    bench.command(ChatCommand::Open { conversation });
+    bench.command(ChatCommand::Open {
+        conversation,
+        asked: false,
+    });
     bench.send("How was it?");
     bench.turn().await;
+    let answer = bench.turn().await;
+    assert_eq!(said(&answer).last().unwrap().1, "To you.");
+    assert_eq!(bench.look(ride).await.unwrap().state, LookWord::Writing);
     bench.turn().await;
-    bench.quiet(Duration::from_secs(300)).await;
     let kept = bench.app.conversation_messages(conversation).await.unwrap();
-    assert_eq!(kept.last().unwrap().text, "To you.");
+    assert_eq!(kept.last().unwrap().text, "Of the ride.");
     assert_eq!(bench.app.conversations().await.unwrap().len(), 1);
-    assert_eq!(bench.look(ride).await.unwrap().state, LookWord::Failed);
-    assert_eq!(bench.messages().len(), 2);
+    let look = bench.look(ride).await.unwrap();
+    assert_eq!(look.text.as_deref(), Some("Of the ride."));
     bench.shutdown().await;
 }
 
@@ -396,13 +413,17 @@ async fn a_ride_of_yesterday_is_not_looked_at_at_the_start() {
         .await;
     bench.quiet(Duration::from_secs(60)).await;
     assert!(bench.messages().is_empty(), "{:?}", bench.messages());
-    assert_eq!(bench.look(older).await.unwrap().state, LookWord::Writing);
+    // Nobody is looking, and the page says so.
+    let look = bench.look(older).await.unwrap();
+    assert_eq!(look.state, LookWord::Failed);
+    assert!(look.retry.is_some());
+    assert_eq!(bench.app.conversations().await.unwrap(), Vec::new());
     bench.shutdown().await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_proposal_made_in_a_look_stays_for_the_rider() {
-    let backend = ScriptedBackend::new().events(Duration::from_secs(5), answered("One change."));
+    let backend = ScriptedBackend::new().events(Duration::from_secs(5), proposing("One change."));
     let mut bench = Bench::new(backend).await;
     bench.save_ride(0).await;
     bench.until_working().await;
@@ -472,7 +493,10 @@ async fn the_look_s_conversation_can_be_asked_in() {
     bench.save_ride(0).await;
     bench.turn().await;
     let conversation = bench.app.conversations().await.unwrap()[0].id;
-    bench.command(ChatCommand::Open { conversation });
+    bench.command(ChatCommand::Open {
+        conversation,
+        asked: false,
+    });
     bench.send("Why?");
     bench.turn().await;
     let asked = bench.messages().pop().unwrap();

@@ -15,7 +15,7 @@ use std::sync::Arc;
 use coach_core::model::{
     Conversation, EntityLink, Id, LogEntry, Message, Proposal, Ride, Source, Speaker,
 };
-use coach_store::Reader;
+use coach_store::{Reader, Writer};
 use jiff::civil::Date;
 use jiff::{Timestamp, ToSpan as _};
 use serde::{Deserialize, Serialize};
@@ -318,6 +318,9 @@ pub struct ConversationLine {
     pub backend_session: Option<String>,
     /// The ride it was begun for, if the app began it: the coach's look at that ride.
     pub ride: Option<Id<Ride>>,
+    /// Whether it is the rider's own, on which the drawer may open by itself: not a look's,
+    /// or one he has written in or opened to ask about the ride.
+    pub riders_own: bool,
 }
 
 /// A message of a conversation.
@@ -464,6 +467,16 @@ impl App {
                     day(entry.date)
                 )));
             }
+            // None about a ride that was deleted meanwhile.
+            for link in &entry.links {
+                if let EntityLink::Ride(_) = link
+                    && !core.store.read(|reader| reader.exists(link))?
+                {
+                    return Err(AppError::Invalid(
+                        "The ride is not there any more.".to_owned(),
+                    ));
+                }
+            }
             let record = core.store.write(|writer| writer.insert(source, entry))?;
             Ok(record.id)
         })
@@ -478,6 +491,7 @@ impl App {
                 backend_session: None,
                 ride: None,
                 told: None,
+                taken_up: false,
             };
             let record = core
                 .store
@@ -504,8 +518,31 @@ impl App {
                 Speaker::Coach => Source::Coach,
                 Speaker::App => Source::App,
             };
-            let record = core.store.write(|writer| writer.insert(source, message))?;
+            let record = core.store.write(|writer| {
+                // A look's conversation is the rider's once he writes in it.
+                if message.speaker == Speaker::Rider {
+                    take_up(writer, message.conversation)?;
+                }
+                writer.insert(source, message)
+            })?;
             Ok(message_line(core, record))
+        })
+    }
+
+    /// Notes that the rider has opened a look's conversation to ask about its ride: it is
+    /// his from then on.
+    pub fn take_up_conversation(&self, id: Id<Conversation>) -> Reply<()> {
+        self.submit(move |core| Ok(core.store.write(|writer| take_up(writer, id))?))
+    }
+
+    /// The conversation in which a proposal was made, if the chat made it in one.
+    pub fn conversation_of_proposal(&self, id: Id<Proposal>) -> Reply<Option<Id<Conversation>>> {
+        self.submit(move |core| {
+            let messages = core.store.read(|reader| reader.all::<Message>())?;
+            let holds = messages
+                .into_iter()
+                .find(|message| message.data.proposals.contains(&id));
+            Ok(holds.map(|message| message.data.conversation))
         })
     }
 
@@ -540,6 +577,7 @@ impl App {
                         delete_confirm_text: "Delete this conversation?".to_owned(),
                         backend_session: record.data.backend_session,
                         ride: record.data.ride,
+                        riders_own: record.data.ride.is_none() || record.data.taken_up,
                     }
                 })
                 .collect())
@@ -585,6 +623,18 @@ impl App {
     pub fn day_now(&self) -> Date {
         self.core().today()
     }
+}
+
+/// Makes a look's conversation the rider's; of another, nothing.
+fn take_up(
+    writer: &mut Writer<'_>,
+    id: Id<Conversation>,
+) -> std::result::Result<(), coach_store::Error> {
+    let conversation = writer.get(id)?.data;
+    if conversation.ride.is_some() && !conversation.taken_up {
+        writer.edit(id, |conversation| conversation.taken_up = true)?;
+    }
+    Ok(())
 }
 
 /// A day in a list: "Tue 22 Dec", with the year if it is not this one.

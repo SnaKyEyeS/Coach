@@ -36,7 +36,7 @@ use crate::digest::digest;
 const QUIET: Duration = Duration::from_secs(60);
 
 /// What the conversation of a look begins with: the app's words, not the rider's.
-const LOOKED_AFTER: &str = "Your coach looked at this ride when you finished it.";
+const LOOKED_AFTER: &str = "Your coach was asked to look at this ride after you finished it.";
 
 /// Longest title of a conversation, in characters: the start of its first message.
 const TITLE: usize = 60;
@@ -106,6 +106,9 @@ pub enum ChatCommand {
     Open {
         /// Which.
         conversation: Id<Conversation>,
+        /// It was opened with "Ask about this ride": the conversation is the rider's now.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        asked: bool,
     },
     /// The next message begins a new conversation.
     New,
@@ -116,6 +119,24 @@ pub enum ChatCommand {
         /// The page he has open, for the coach to be told; none says nothing of it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<OpenPage>,
+    },
+    /// The rider answers a proposal in words: it is declined with them. If nobody waits for
+    /// the answer, the words are sent as his message in the conversation the proposal was
+    /// made in. Told back by [`ChatEvent::Answered`].
+    Answer {
+        /// Which.
+        proposal: Id<Proposal>,
+        /// What he says; none declines and sends nothing.
+        words: String,
+        /// The same as [`Send`](Self::Send)'s.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<OpenPage>,
+    },
+    /// The drawer was opened to ask about this: the next message is told of it, whatever
+    /// page is open by then.
+    AskAbout {
+        /// The ride or plan, as a page.
+        subject: OpenPage,
     },
     /// Stop the answer that is under way in the conversation shown.
     Cancel,
@@ -195,6 +216,15 @@ pub enum ChatEvent {
         answering: bool,
         /// What the coach is doing in it; none unless he is answering.
         working: Option<Working>,
+    },
+    /// What became of an [`ChatCommand::Answer`].
+    Answered {
+        /// Which.
+        proposal: Id<Proposal>,
+        /// Whether it was declined: if not, his words are to be kept for another try.
+        taken: bool,
+        /// Where his words were sent; none if they were not sent as a message.
+        conversation: Option<Id<Conversation>>,
     },
     /// What the coach is doing in a conversation; none when his turn is over.
     Working {
@@ -456,6 +486,7 @@ pub fn start(
         suggested: Vec::new(),
         is_suggestion_due: false,
         looks: Looks::default(),
+        pinned: None,
         is_closing: false,
     };
     let task = tokio::spawn(service.run(taken, looked));
@@ -473,13 +504,21 @@ enum Purpose {
     Look,
 }
 
+/// A ride that is to be looked at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Wanted {
+    ride: Id<Ride>,
+    /// The rider asked for it: it is made however old the ride is.
+    asked: bool,
+}
+
 /// The rides that wait to be looked at.
 #[derive(Default)]
 struct Looks {
     /// The one that is next; a later one takes its place.
-    waiting: Option<Id<Ride>>,
+    waiting: Option<Wanted>,
     /// The one for which it is being asked whether the coach can be talked to.
-    checking: Option<Id<Ride>>,
+    checking: Option<Wanted>,
     /// Not before then, after the rider has broken one off.
     not_before: Option<Instant>,
 }
@@ -487,6 +526,7 @@ struct Looks {
 /// What a turn is about, if it is a look at a ride.
 struct Look {
     ride: Id<Ride>,
+    asked: bool,
     ending: LookEnding,
 }
 
@@ -497,8 +537,11 @@ enum LookEnding {
     Goes,
     /// Something else comes first: it is made again later.
     Waits,
-    /// It is not to be made.
-    Dropped,
+    /// It is not to be made: the ride has none from now on.
+    GivenUp {
+        /// Its conversation stays, though nothing was said in it.
+        keeps_conversation: bool,
+    },
 }
 
 /// The turn that runs.
@@ -521,6 +564,10 @@ struct Running {
     is_broken: bool,
     /// The proposals there were when it began.
     known: BTreeSet<Id<Proposal>>,
+    /// It has called a tool that proposes, and that did not fail.
+    has_proposed: bool,
+    /// Proposals whose answer in words it is given: noted once it has had them.
+    telling: Vec<Id<Proposal>>,
     /// Something has been heard of it.
     is_heard: bool,
     /// What was last told of what it does.
@@ -556,6 +603,8 @@ struct Service {
     suggested: Vec<Suggestion>,
     is_suggestion_due: bool,
     looks: Looks,
+    /// What the next message is about, if the drawer was opened to ask about it.
+    pinned: Option<OpenPage>,
     is_closing: bool,
 }
 
@@ -570,6 +619,17 @@ async fn next_event(turn: &mut Option<Running>) -> Option<TurnEvent> {
     match turn {
         Some(running) => running.turn.events.recv().await,
         None => std::future::pending().await,
+    }
+}
+
+fn is_proposing(tool: &str) -> bool {
+    matches!(tool, "propose" | "propose_plan")
+}
+
+impl Running {
+    /// Whether it has proposed, or is about to.
+    fn may_have_proposed(&self) -> bool {
+        self.has_proposed || self.open.iter().any(|(_, tool)| is_proposing(tool))
     }
 }
 
@@ -611,9 +671,23 @@ impl Service {
         // Before the question, so that a ride saved meanwhile is not missed.
         let mut saved = self.app.rides_to_look_at();
         saved.mark_unchanged();
-        if let Ok(Some(left)) = self.app.ride_left_to_look_at().await {
-            self.queue_look(left).await;
+        let mut deleted = self.app.rides_deleted();
+        deleted.mark_unchanged();
+        let mut settings = self.app.settings();
+        let mut is_looking = settings
+            .latest()
+            .get(&COACH_LOOKS_AT_RIDES)
+            .unwrap_or(false);
+        if let Ok(left) = self.app.ride_left_to_look_at().await {
+            for conversation in left.given_up {
+                self.forget_unsaid(conversation).await;
+            }
+            if let Some(ride) = left.ride {
+                self.queue_look(Wanted { ride, asked: false }).await;
+            }
         }
+        let mut has_settings = true;
+        let mut is_deleting = true;
         let mut is_watching = true;
         let mut has_plans = true;
         let mut has_rides = true;
@@ -649,11 +723,24 @@ impl Service {
                 changed = saved.changed(), if is_saving => match changed {
                     Ok(()) => {
                         let id = *saved.borrow_and_update();
-                        if let Some(id) = id {
-                            self.queue_look(id).await;
+                        if let Some(ride) = id {
+                            self.queue_look(Wanted { ride, asked: false }).await;
                         }
                     }
                     Err(_) => is_saving = false,
+                },
+                changed = deleted.changed(), if is_deleting => match changed {
+                    Ok(()) => self.ride_was_deleted().await,
+                    Err(_) => is_deleting = false,
+                },
+                state = settings.changed(), if has_settings => match state {
+                    Some(state) => {
+                        let wanted = state.get(&COACH_LOOKS_AT_RIDES).unwrap_or(false);
+                        if std::mem::replace(&mut is_looking, wanted) && !wanted {
+                            self.looking_was_switched_off().await;
+                        }
+                    }
+                    None => has_settings = false,
                 },
                 () = until(rested) => self.looks.not_before = None,
             }
@@ -721,12 +808,29 @@ impl Service {
             }
             ChatCommand::Preview { proposal } => self.preview(proposal).await,
             ChatCommand::List => self.list().await,
-            ChatCommand::Open { conversation } => self.open(conversation).await,
+            ChatCommand::Open {
+                conversation,
+                asked,
+            } => {
+                if asked && let Err(error) = self.app.take_up_conversation(conversation).await {
+                    self.fail(FailureKind::Storage, error);
+                }
+                self.open(conversation).await;
+            }
             ChatCommand::New => {
                 self.begin_anew();
                 self.prewarm().await;
             }
-            ChatCommand::Send { text, at } => self.send(text, at).await,
+            ChatCommand::Send { text, at } => self.send(text, at, None).await,
+            ChatCommand::Answer {
+                proposal,
+                words,
+                at,
+            } => self.answer(proposal, words, at).await,
+            ChatCommand::AskAbout { subject } => {
+                self.pinned = Some(subject);
+                self.suggest(true).await;
+            }
             ChatCommand::Cancel => self.cancel(),
             ChatCommand::Delete { conversation } => self.delete(conversation).await,
             ChatCommand::Looking { at } => self.looking(at).await,
@@ -810,6 +914,9 @@ impl Service {
     async fn open(&mut self, conversation: Id<Conversation>) {
         match self.app.conversation_messages(conversation).await {
             Ok(messages) => {
+                if self.current != Some(conversation) {
+                    self.pinned = None;
+                }
                 self.current = Some(conversation);
                 let running = self.turn.as_ref();
                 let running = running.filter(|turn| turn.conversation == conversation);
@@ -859,13 +966,11 @@ impl Service {
 
     async fn delete(&mut self, conversation: Id<Conversation>) {
         let running = self.turn.as_ref();
-        if let Some(running) = running.filter(|turn| turn.conversation == conversation) {
-            if running.look.is_none() {
-                self.fail(FailureKind::Busy, "The coach is still answering in it.");
-                return;
-            }
-            self.stop_look(LookEnding::Dropped).await;
+        if running.is_some_and(|turn| turn.conversation == conversation && turn.look.is_none()) {
+            self.fail(FailureKind::Busy, "The coach is still answering in it.");
+            return;
         }
+        self.give_up_the_look_of(conversation).await;
         // It may have gone with the look.
         let there = self.app.conversations().await;
         let is_there = there.map_or(true, |all| all.iter().any(|line| line.id == conversation));
@@ -886,9 +991,78 @@ impl Service {
         self.list().await;
     }
 
+    /// A conversation is being deleted: a look that waits or runs for it is given up, and
+    /// one that failed is left to the rider.
+    async fn give_up_the_look_of(&mut self, conversation: Id<Conversation>) {
+        let Ok(all) = self.app.conversations().await else {
+            return;
+        };
+        let line = all.iter().find(|line| line.id == conversation);
+        let Some(ride) = line.and_then(|line| line.ride) else {
+            return;
+        };
+        let Ok(Some(found)) = self.app.ride_to_look_at(ride).await else {
+            return;
+        };
+        if found.conversation != Some(conversation) {
+            return;
+        }
+        if found.is_pending {
+            self.give_up(ride, true).await;
+        } else if let Err(error) = self.app.leave_the_look_to_the_rider(ride).await {
+            self.fail(FailureKind::Storage, error);
+        }
+    }
+
+    /// The look at a ride is not made, whether it waits or runs.
+    async fn give_up(&mut self, ride: Id<Ride>, keeps_conversation: bool) {
+        self.looks.waiting = self.looks.waiting.filter(|wanted| wanted.ride != ride);
+        self.looks.checking = self.looks.checking.filter(|wanted| wanted.ride != ride);
+        let running = self.turn.as_ref().and_then(|turn| turn.look.as_ref());
+        if running.is_some_and(|look| look.ride == ride) {
+            self.stop_look(LookEnding::GivenUp { keeps_conversation })
+                .await;
+        } else if let Err(error) = self.app.set_ride_look(ride, None).await {
+            self.fail(FailureKind::Storage, error);
+        }
+    }
+
+    /// Looks for rides that are gone give up; their conversations stay.
+    async fn ride_was_deleted(&mut self) {
+        let running = self.turn.as_ref().and_then(|turn| turn.look.as_ref());
+        let rides = [
+            running.map(|look| look.ride),
+            self.looks.waiting.map(|wanted| wanted.ride),
+            self.looks.checking.map(|wanted| wanted.ride),
+        ];
+        for ride in rides.into_iter().flatten() {
+            if matches!(self.app.ride_to_look_at(ride).await, Ok(None)) {
+                self.give_up(ride, true).await;
+            }
+        }
+    }
+
+    /// Off means off: what runs is stopped, and what waits is not made.
+    async fn looking_was_switched_off(&mut self) {
+        self.looks = Looks::default();
+        self.stop_look(LookEnding::GivenUp {
+            keeps_conversation: false,
+        })
+        .await;
+        match self.app.drop_pending_looks().await {
+            Ok(conversations) => {
+                for conversation in conversations {
+                    self.forget_unsaid(conversation).await;
+                }
+            }
+            Err(error) => self.fail(FailureKind::Storage, error),
+        }
+    }
+
     /// The next message begins a new conversation.
     fn begin_anew(&mut self) {
         self.current = None;
+        self.pinned = None;
         self.tell(ChatEvent::Opened {
             conversation: None,
             messages: Vec::new(),
@@ -981,6 +1155,7 @@ impl Service {
         let was_closed = self.at.is_none();
         self.at = at;
         if self.at.is_none() {
+            self.pinned = None;
             return;
         }
         if was_closed && self.ready != Some(true) {
@@ -993,9 +1168,12 @@ impl Service {
     /// Tells what the rider may ask, if the pane is open and that is another than was
     /// told, or he has just looked.
     async fn suggest(&mut self, is_asked: bool) {
-        let Some(at) = self.at.clone() else {
+        let Some(at) = self.pinned.clone().or_else(|| self.at.clone()) else {
             return;
         };
+        if self.at.is_none() {
+            return;
+        }
         let answering = self
             .turn
             .as_ref()
@@ -1029,7 +1207,99 @@ impl Service {
         }
     }
 
-    async fn send(&mut self, text: String, at: Option<OpenPage>) {
+    /// Whether the coach waits, in this turn of the rider's, for the answer to this.
+    fn is_waited_for(&self, proposal: Id<Proposal>) -> bool {
+        self.turn.as_ref().is_some_and(|turn| {
+            turn.look.is_none()
+                && !turn.known.contains(&proposal)
+                && turn.open.iter().any(|(_, tool)| is_proposing(tool))
+        })
+    }
+
+    /// The conversation a proposal was made in, also one whose answer is still under way.
+    async fn made_in(&self, proposal: Id<Proposal>) -> Option<Id<Conversation>> {
+        if let Some(turn) = &self.turn
+            && turn.may_have_proposed()
+            && !turn.known.contains(&proposal)
+            && self.proposals_of_the_coach().contains(&proposal)
+        {
+            return Some(turn.conversation);
+        }
+        self.app
+            .conversation_of_proposal(proposal)
+            .await
+            .ok()
+            .flatten()
+    }
+
+    async fn answer(&mut self, proposal: Id<Proposal>, words: String, at: Option<OpenPage>) {
+        let words = words.trim().to_owned();
+        let not_taken = ChatEvent::Answered {
+            proposal,
+            taken: false,
+            conversation: None,
+        };
+        let waits = self.is_waited_for(proposal);
+        let is_busy = self.turn.as_ref().is_some_and(|turn| turn.look.is_none());
+        if is_busy && !waits && !words.is_empty() {
+            self.fail(FailureKind::Busy, "The coach is still answering.");
+            return self.tell(not_taken);
+        }
+        let conversation = if waits || words.is_empty() {
+            None
+        } else {
+            self.made_in(proposal).await
+        };
+        if let Err(error) = self.app.decline(proposal, words.clone()).await {
+            self.fail(FailureKind::Storage, error);
+            return self.tell(not_taken);
+        }
+        self.tell(ChatEvent::Answered {
+            proposal,
+            taken: true,
+            conversation,
+        });
+        if let Some(conversation) = conversation {
+            if self.current != Some(conversation) {
+                self.open(conversation).await;
+            }
+            self.send(words, at, Some(proposal)).await;
+        }
+    }
+
+    /// What the rider has answered to proposals and the coach has not heard, of other
+    /// conversations than this one or of none: to be said once, with their ids.
+    async fn answers_from_elsewhere(
+        &self,
+        conversation: Id<Conversation>,
+    ) -> (Vec<Id<Proposal>>, Option<String>) {
+        let Ok(untold) = self.app.untold_answers().await else {
+            return (Vec::new(), None);
+        };
+        let messages = self.app.conversation_messages(conversation).await;
+        let here: BTreeSet<_> = messages
+            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|message| message.proposals)
+            .collect();
+        let state = self.app.proposals().latest();
+        let lines: Vec<String> = untold
+            .iter()
+            .filter(|id| !here.contains(id))
+            .filter_map(|id| state.find(*id))
+            .map(standing)
+            .collect();
+        let news = (!lines.is_empty()).then(|| {
+            format!(
+                "The rider has answered proposals of yours from elsewhere:\n{}\n",
+                lines.join("\n")
+            )
+        });
+        (untold, news)
+    }
+
+    /// `answered` is the proposal these words were an answer to.
+    async fn send(&mut self, text: String, at: Option<OpenPage>, answered: Option<Id<Proposal>>) {
         if self.turn.as_ref().is_some_and(|turn| turn.look.is_none()) {
             self.fail(FailureKind::Busy, "The coach is still answering.");
             return;
@@ -1037,15 +1307,10 @@ impl Service {
         if text.trim().is_empty() {
             return;
         }
-        // The rider comes first. Asked in the look's own conversation, it is his now.
-        if let Some(running) = &self.turn {
-            let ending = if self.current == Some(running.conversation) {
-                LookEnding::Dropped
-            } else {
-                self.looks.not_before = Some(Instant::now() + QUIET);
-                LookEnding::Waits
-            };
-            self.stop_look(ending).await;
+        // The rider comes first, in whichever conversation: the look is made again later.
+        if self.turn.is_some() {
+            self.looks.not_before = Some(Instant::now() + QUIET);
+            self.stop_look(LookEnding::Waits).await;
         }
         let conversation = match self.conversation(&text).await {
             Ok(conversation) => conversation,
@@ -1057,6 +1322,8 @@ impl Service {
         if let Err(error) = self.take_up(conversation).await {
             return self.fail(FailureKind::Storage, error);
         }
+        // Before the message is kept: once it is out, the turn begins with little in between.
+        let (telling, elsewhere) = self.answers_from_elsewhere(conversation).await;
         // Before the message is kept, so that the account does not tell of it.
         let (digest, forgotten) = match self.account(conversation).await {
             Ok(account) => account,
@@ -1077,6 +1344,7 @@ impl Service {
             // Not sent either: what cannot be kept is not said.
             Err(error) => return self.fail(FailureKind::Storage, error),
         }
+        let at = self.pinned.take().or(at);
         // The day and where he is go with every message, what is new only when it is.
         let mut told = if forgotten {
             context::today_line(self.app.day_now())
@@ -1089,11 +1357,25 @@ impl Service {
             told += &context::looking_at(&shown);
         }
         told.extend(self.news(conversation).await);
+        if let Some(card) = answered.and_then(|id| {
+            let state = self.app.proposals().latest();
+            state.find(id).cloned()
+        }) {
+            let first = quoted(card.changes.first().map_or("", String::as_str), TOLD);
+            told += &format!(
+                "The rider's message is their answer to your proposal {first}, which they \
+                 have just declined.\n"
+            );
+        }
+        told.extend(elsewhere);
         let said = Said {
             text: context::with(&told, &text),
             if_forgotten: forgotten.then(|| digest.clone()),
         };
         self.begin_turn(conversation, said, digest, None);
+        if let Some(running) = &mut self.turn {
+            running.telling = telling;
+        }
     }
 
     /// The account of the rider as it is, and whether the coach has had just that in this
@@ -1118,6 +1400,8 @@ impl Service {
         self.turn = Some(Running {
             conversation,
             known: self.proposals_of_the_coach(),
+            has_proposed: false,
+            telling: Vec::new(),
             turn: self.backend.send(said),
             text: String::new(),
             parts: vec![String::new()],
@@ -1138,12 +1422,8 @@ impl Service {
     /// What the coach is doing now.
     fn working(&self) -> Option<Working> {
         let running = self.turn.as_ref()?;
-        let is_proposing = running
-            .open
-            .iter()
-            .any(|(_, tool)| matches!(tool.as_str(), "propose" | "propose_plan"));
         // A look does not wait for him.
-        let waits = is_proposing
+        let waits = running.open.iter().any(|(_, tool)| is_proposing(tool))
             && running.look.is_none()
             && self
                 .app
@@ -1288,6 +1568,7 @@ impl Service {
             }
             TurnEvent::ToolFinished { call, tool, failed } => {
                 running.open.retain(|(open, _)| *open != call);
+                running.has_proposed |= !failed && is_proposing(&tool);
                 if !failed
                     && let Some(seen) = tool_seen(&tool)
                     && !running.looked.contains(&seen)
@@ -1334,11 +1615,15 @@ impl Service {
             Some(over) => (TurnOutcome::Failed, None, Some(over)),
             None => (outcome, usage, failure),
         };
-        let proposals: Vec<_> = self
+        let mut proposals: Vec<_> = self
             .proposals_of_the_coach()
             .difference(&running.known)
             .copied()
             .collect();
+        // One that came while a look ran and that it did not make is not its own.
+        if running.look.is_some() && !running.may_have_proposed() {
+            proposals.clear();
+        }
         // Of a look that did not come to its end only what waits for him is kept.
         let is_kept = running.look.is_none() || outcome == TurnOutcome::Answered;
         if (is_kept && !running.text.trim().is_empty()) || !proposals.is_empty() {
@@ -1356,13 +1641,20 @@ impl Service {
             };
             self.keep(conversation, message).await;
         }
-        if outcome != TurnOutcome::Failed
-            && let Err(error) = self
+        if outcome != TurnOutcome::Failed {
+            if let Err(error) = self
                 .app
                 .set_told(conversation, running.digest.clone())
                 .await
-        {
-            self.fail(FailureKind::Storage, error);
+            {
+                self.fail(FailureKind::Storage, error);
+            }
+            let telling = std::mem::take(&mut running.telling);
+            if !telling.is_empty()
+                && let Err(error) = self.app.answers_were_told(telling).await
+            {
+                self.fail(FailureKind::Storage, error);
+            }
         }
         if let Some(failure) = failure {
             if matches!(
@@ -1421,27 +1713,35 @@ impl Service {
     // Looks at rides.
 
     /// Has a ride looked at when its turn comes: the latest one asked for is next.
-    async fn queue_look(&mut self, ride: Id<Ride>) {
+    async fn queue_look(&mut self, wanted: Wanted) {
         let running = self.turn.as_ref().and_then(|turn| turn.look.as_ref());
-        if running.is_some_and(|look| look.ride == ride) || self.looks.checking == Some(ride) {
+        let is_checked = self
+            .looks
+            .checking
+            .is_some_and(|one| one.ride == wanted.ride);
+        if running.is_some_and(|look| look.ride == wanted.ride) || is_checked {
             return;
         }
-        if let Some(before) = self.looks.waiting.replace(ride)
-            && before != ride
+        if let Some(before) = self.looks.waiting.replace(wanted)
+            && before.ride != wanted.ride
         {
             self.drop_look(before).await;
         }
     }
 
     /// Takes the look off a ride that is not looked at after all, and with it the
-    /// conversation begun for it, unless something was said in it.
-    async fn drop_look(&mut self, ride: Id<Ride>) {
-        if let Ok(Some(found)) = self.app.ride_to_look_at(ride).await
+    /// conversation begun for it, unless something was said in it. One the rider asked for
+    /// stays to be asked for again.
+    async fn drop_look(&mut self, wanted: Wanted) {
+        if let Ok(Some(found)) = self.app.ride_to_look_at(wanted.ride).await
             && let Some(conversation) = found.conversation
         {
             self.forget_unsaid(conversation).await;
         }
-        let _ = self.app.set_ride_look(ride, None).await;
+        let left = wanted
+            .asked
+            .then(|| (LookState::Failed, String::new(), None));
+        let _ = self.app.set_ride_look(wanted.ride, left).await;
     }
 
     /// Deletes a conversation of a look in which the coach said nothing.
@@ -1484,31 +1784,44 @@ impl Service {
     }
 
     async fn look_may_begin(&mut self) {
-        let Some(ride) = self.looks.checking.take() else {
+        let Some(wanted) = self.looks.checking.take() else {
             return;
         };
         if self.turn.is_some() || self.app.ride().latest().is_active() {
             // A newer one takes its place.
             if self.looks.waiting.is_none() {
-                self.looks.waiting = Some(ride);
+                self.looks.waiting = Some(wanted);
             } else {
-                self.drop_look(ride).await;
+                self.drop_look(wanted).await;
             }
             return;
         }
         let is_wanted = self.app.settings().latest().get(&COACH_LOOKS_AT_RIDES);
         if !is_wanted.unwrap_or(false) {
-            self.drop_look(ride).await;
-        } else if self.ready != Some(true) || self.begin_look(ride).await.is_err() {
-            let failed = (LookState::Failed, String::new(), None);
-            let _ = self.app.set_ride_look(ride, Some(failed)).await;
+            self.drop_look(wanted).await;
+        } else if self.ready != Some(true) || self.begin_look(wanted).await.is_err() {
+            self.fail_look(wanted.ride).await;
         }
     }
 
-    async fn begin_look(&mut self, ride: Id<Ride>) -> coach_app_core::Result<()> {
+    async fn fail_look(&mut self, ride: Id<Ride>) {
+        let failed = (LookState::Failed, String::new(), None);
+        let _ = self.app.set_ride_look(ride, Some(failed)).await;
+    }
+
+    async fn begin_look(&mut self, wanted: Wanted) -> coach_app_core::Result<()> {
+        let Wanted { ride, asked } = wanted;
         let Some(found) = self.app.ride_to_look_at(ride).await? else {
             return Ok(());
         };
+        // It has waited for so long that it is not made by itself any more.
+        if !asked && !found.is_fresh {
+            if let Some(conversation) = found.conversation {
+                self.forget_unsaid(conversation).await;
+            }
+            self.fail_look(ride).await;
+            return Ok(());
+        }
         let conversation = match found.conversation {
             Some(conversation) => conversation,
             None => {
@@ -1530,11 +1843,12 @@ impl Service {
         self.list().await;
         self.take_up(conversation).await?;
         let digest = digest(&self.app).await?;
-        let request = context::look_request(ride, &found.title, found.date);
+        let request = context::look_request(ride, &found.title, found.date, &found.ended_text);
         let said = Said::from(context::alone(&format!("{request}{digest}")));
         self.app.set_coach_unattended(true);
         let look = Look {
             ride,
+            asked,
             ending: LookEnding::Goes,
         };
         self.begin_turn(conversation, said, digest, Some(look));
@@ -1552,20 +1866,29 @@ impl Service {
         let ride = look.ride;
         let state = match (look.ending, outcome) {
             (LookEnding::Waits, _) => {
+                let wanted = Wanted {
+                    ride,
+                    asked: look.asked,
+                };
                 if self.looks.waiting.is_none() {
-                    self.looks.waiting = Some(ride);
+                    self.looks.waiting = Some(wanted);
                 } else {
-                    self.drop_look(ride).await;
+                    self.drop_look(wanted).await;
                 }
+                return;
+            }
+            (LookEnding::GivenUp { keeps_conversation }, _) => {
+                if !keeps_conversation && !has_proposed {
+                    self.forget_unsaid(conversation).await;
+                }
+                let _ = self.app.set_ride_look(ride, None).await;
                 return;
             }
             (LookEnding::Goes, TurnOutcome::Answered) if !answer.is_empty() => LookState::Ready,
             (LookEnding::Goes, TurnOutcome::Answered | TurnOutcome::Failed) => LookState::Failed,
-            (LookEnding::Goes, TurnOutcome::Cancelled) | (LookEnding::Dropped, _) => {
-                LookState::Stopped
-            }
+            (LookEnding::Goes, TurnOutcome::Cancelled) => LookState::Stopped,
         };
-        // One he stopped or asked in stays: he is looking at it.
+        // One he stopped stays: he is looking at it.
         if state == LookState::Failed && !has_proposed {
             self.forget_unsaid(conversation).await;
         }
@@ -1588,8 +1911,12 @@ impl Service {
         if let Err(error) = self.app.set_ride_look(ride, Some(pending)).await {
             return self.fail(FailureKind::Storage, error);
         }
+        // Asked for: if it fails, it is for him to ask again.
+        if let Err(error) = self.app.leave_the_look_to_the_rider(ride).await {
+            return self.fail(FailureKind::Storage, error);
+        }
         self.looks.not_before = None;
-        self.queue_look(ride).await;
+        self.queue_look(Wanted { ride, asked: true }).await;
     }
 
     /// Nothing of a look runs while a ride does.

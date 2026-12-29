@@ -1,4 +1,18 @@
 {
+  "answer": {
+    "answer": {
+      "proposal": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f",
+      "words": "Not Saturday."
+    }
+  },
+  "ask_about": {
+    "ask_about": {
+      "subject": {
+        "id": "01a29e96-9b40-7000-8000-ffffffffffff",
+        "page": "ride"
+      }
+    }
+  },
   "cancel": "cancel",
   "cancel_sign_in": "cancel_sign_in",
   "check_status": "check_status",
@@ -24,6 +38,7 @@
   "new": "new",
   "open": {
     "open": {
+      "asked": true,
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194"
     }
   },

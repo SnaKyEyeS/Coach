@@ -128,6 +128,10 @@ marked.
 - `coach-chat`: one long-lived `claude -p` subprocess with only the app's tools, on the
   login that Claude Code has. The app stores no account. Conversations and the coaching
   log are in the store.
+- A look: once a ride is saved, the chat has the coach look at it in a conversation of its
+  own (`coach-app-core/src/look.rs` says which rides, `coach-chat/src/service.rs` runs it).
+  Nobody is there, so he only proposes. The rider's message goes first; a ride under way, the
+  setting, and a deleted ride or conversation stop it. Where it stands is kept with the ride.
 - The coach's drawer (`ui/components/coach_panel.gd`, placed by `coach_side.gd`) is the
   shell's: one of it, over the right edge of whichever page is shown, between the two bars,
   opened by "Coach" in the top bar, C, or a page's "Ask" button, and not shown during a ride.

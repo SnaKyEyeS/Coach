@@ -54,6 +54,10 @@ pub struct Conversation {
     /// again only when it says something else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub told: Option<String>,
+    /// Of one the app began for a look: the rider has written in it, or opened it to ask
+    /// about the ride. It is his from then on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub taken_up: bool,
 }
 
 impl Validate for Conversation {

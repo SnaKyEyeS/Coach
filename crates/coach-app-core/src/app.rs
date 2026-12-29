@@ -182,6 +182,8 @@ pub(crate) struct Core {
     pub(crate) sync: sync::Sync,
     /// The last ride that was saved and is to be looked at by the coach.
     pub(crate) saved: watch::Sender<Option<Id<Ride>>>,
+    /// Changes each time a ride is deleted.
+    pub(crate) deleted: watch::Sender<u64>,
     /// Whether the coach works with nobody there to answer him.
     pub(crate) unattended: AtomicBool,
     touched: Mutex<BTreeSet<Area>>,
@@ -567,6 +569,7 @@ impl App {
             home_seen: Mutex::default(),
             sync: sync::Sync::default(),
             saved: watch::Sender::new(None),
+            deleted: watch::Sender::new(0),
             unattended: AtomicBool::new(false),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
             jobs,
