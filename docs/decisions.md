@@ -950,3 +950,15 @@ Append here: date, author, decision, why.
   - Where the top bar wraps, what goes to the next line (the page's controls, "Coach",
     "Ride") stays at the right.
   - This replaces what the entry of 2026-12-28 on the width of a page says of the two bars.
+
+- 2026-12-29, owner: the calendar's controls are not in the top bar but in a row of their own
+  on top of the calendar.
+  Engineering, the same day:
+  - The rule for every page: the top bar holds the app's own things (the mark, the pages,
+    "Coach", "Ride"); a page's controls are on the page. The bar takes none from a page.
+  - The calendar's first row, in its column: the two arrows, the month, and "Today" at the
+    right. The arrows come first, so that they stay put whatever the month's name.
+  - Each entry of the menu is as wide whether it is the current one or not, so the bar is
+    the same on every page.
+  - The row costs about 43 design pixels: in a window 720 high two weeks show whole, as
+    before, and less of the third.

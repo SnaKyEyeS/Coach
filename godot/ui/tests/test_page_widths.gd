@@ -157,11 +157,63 @@ func _is_spanned(stage: Stage, what: String, seen: Dictionary) -> void:
 	equal(ride.end.x, right, what + ": Ride")
 	equal(sync.get_global_rect().end.x, right, what + ": the sync")
 	check(coach.end.x <= ride.position.x, what + ": Coach before Ride")
-	# A page's own controls may make the top bar higher, never narrower.
-	for part: Array in [["the top bar's", row], ["the device bar's", sync.get_parent()]]:
-		var rect := (part[1] as Control).get_global_rect()
-		var across := Vector2(rect.position.x, rect.end.x)
-		equal(across, seen.get_or_add(part[0], across), "%s: %s contents" % [what, part[0]])
+	var parts: Array = [row, row.get_child(0), bar.coach_button, bar.ride_button, sync.get_parent()]
+	parts.append_array(row.find_children("*", "Button", true, false))
+	var rects := parts.map(func(part: Control) -> Rect2: return part.get_global_rect())
+	equal(rects, seen.get_or_add("rects", rects), what + ": the bars")
+
+
+## The calendar's heading row stands in the page's column, over the grid: the
+## arrows and the month at its left edge, "Today" at its right, and nothing of it
+## moves with the month.
+func test_the_calendar_s_heading_stands_over_its_grid() -> void:
+	for window: Vector2i in [Vector2i(1000, 900), Vector2i(1280, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+		for zoom: int in [100, 150]:
+			var stage := await open(window)
+			stage.fixture.set_setting("interface.zoom", zoom)
+			await _go(stage, "calendar")
+			var what := "%s, %d %%" % [window, zoom]
+			var at := _heading(stage)
+			var column := (_column(stage).get_child(0) as Control).get_global_rect()
+			equal(at.before.position.x, column.position.x + Tokens.PAGE_SIDE, what + ": the row's left")
+			equal(at.before.position.x, at.grid.position.x, what + ": the row over the grid")
+			equal(at.today.end.x, column.end.x - Tokens.PAGE_SIDE, what + ": Today's right")
+			check(at.title.end.y <= at.grid.position.y, what + ": above the grid")
+			# Through a year, the longest and the shortest names among them.
+			for i in 12:
+				(_button(stage, "Next month")).pressed.emit()
+				await stage.frames(4)
+				var now := _heading(stage)
+				equal(now.title.position, at.title.position, "%s: the month in %s" % [what, now.month])
+				for part: String in ["before", "after", "today"]:
+					equal(now[part], at[part], "%s: %s in %s" % [what, part, now.month])
+
+
+func test_a_low_window_shows_two_weeks_of_the_calendar_whole() -> void:
+	var stage := await open(USUAL)
+	await _go(stage, "calendar")
+	var view := stage.shell.screen.get_global_rect()
+	var whole := {}
+	for day: Control in stage.shell.screen.find_children("*", "PanelContainer", true, false):
+		if day.has_meta("date") and view.encloses(day.get_global_rect()):
+			whole[day.get_global_rect().position.y] = true
+	equal(whole.size(), 2, "weeks seen whole")
+
+
+func _button(stage: Stage, said: String) -> Button:
+	return stage.shell.screen.find_children("*", "Button", true, false).filter(
+		func(b: Button) -> bool: return b.tooltip_text == said or b.text == said)[0]
+
+
+func _heading(stage: Stage) -> Dictionary:
+	var title := stage.shell.screen.find_child("Month", true, false) as Label
+	var days := stage.shell.screen.find_children("*", "PanelContainer", true, false).filter(
+		func(n: Node) -> bool: return n.has_meta("date"))
+	var grid := (days[0] as Control).get_parent().get_parent() as Control
+	return {"month": title.text, "title": title.get_global_rect(), "grid": grid.get_global_rect(),
+		"before": _button(stage, "Previous month").get_global_rect(),
+		"after": _button(stage, "Next month").get_global_rect(),
+		"today": _button(stage, "Today").get_global_rect()}
 
 
 ## Zoomed in, the home page's wide layout does not keep the page wider than the

@@ -76,11 +76,6 @@ func column_width() -> float:
 	return size.x if named == "fill" else minf(size.x, Tokens.page_column(named))
 
 
-## A control for the right end of the top bar.
-func top_bar_extra() -> Control:
-	return null
-
-
 func _on_changed(area: String) -> void:
 	if area in watched():
 		queue_refresh()

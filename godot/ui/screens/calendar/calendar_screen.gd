@@ -1,6 +1,6 @@
 extends Screen
-## The calendar: a month of weeks. A card opens its pop-up, and the top bar moves
-## between the months.
+## The calendar: a month of weeks, headed by the arrows that move between the
+## months and the month's name. A card opens its pop-up.
 
 const CalendarView := preload("res://ui/screens/calendar/calendar_view.gd")
 const PlannedPopup := preload("res://ui/components/planned_popup.gd")
@@ -37,7 +37,8 @@ func compose() -> Control:
 	grid.opened.connect(func(id: String) -> void: RidePopup.open(shell, core, id))
 	grid.planned_opened.connect(func(card: Dictionary, _date: String) -> void:
 		PlannedPopup.open(shell, card))
-	var page := UI.scroll(UI.margin(_sideways(grid, drag.over(grid)), 24, 20, 24, 16))
+	var month := UI.vbox(8, [_heading(calendar), _sideways(grid, drag.over(grid))])
+	var page := UI.scroll(UI.margin(month, 24, 20, 24, 16))
 	page.set_meta("scroll_key", "calendar")
 	return page
 
@@ -56,20 +57,16 @@ func _sideways(grid: Control, content: Control) -> ScrollContainer:
 	return scroll
 
 
-func top_bar_extra() -> Control:
-	var calendar := core.object("calendar")
-	if calendar.is_empty():
-		return null
-	var title := UI.label(str(calendar.month), "Subtitle")
-	title.custom_minimum_size.x = 140
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+## The arrows, the month's name and "Today". The arrows come first, so that they
+## stay put whatever the name's length.
+func _heading(calendar: Dictionary) -> Control:
+	var title := UI.label(str(calendar.month), "H2")
 	title.name = "Month"
-	var today := UI.button("Today", "", func() -> void: core.act("show_this_week"), Tokens.BAR_BUTTON)
 	var before := UI.icon_button("‹", "Previous month",
 		func() -> void: core.act("show_month", {"of": calendar.month_before}))
 	var after := UI.icon_button("›", "Next month",
 		func() -> void: core.act("show_month", {"of": calendar.month_after}))
 	for arrow: Button in [before, after]:
 		arrow.custom_minimum_size.y = Tokens.BAR_BUTTON
-	return UI.hbox(8, [before, title, after, today])
+	var today := UI.button("Today", "", func() -> void: core.act("show_this_week"), Tokens.BAR_BUTTON)
+	return UI.page_heading([before, after, title], [today])

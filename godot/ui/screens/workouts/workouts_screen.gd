@@ -41,12 +41,10 @@ func compose() -> Control:
 	var bring := UI.button("Import…", "", ask_for_file, Tokens.BAR_BUTTON)
 	bring.name = "Import"
 	bring.disabled = not shell.is_ready_for_commands() or shell.imports.is_running()
-	bring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var make := UI.button("New workout", "", func() -> void: shell.open_editor(NEW), Tokens.BAR_BUTTON)
 	make.name = "New"
 	make.disabled = not shell.is_ready_for_commands()
-	make.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var column := UI.vbox(8, [UI.hbox(10, [UI.expand(UI.label("Workouts", "H2")), make, bring])])
+	var column := UI.vbox(8, [UI.page_heading([UI.label("Workouts", "H2")], [make, bring])])
 	var library := CoreTypes.library(core)
 	var workouts: Array[CoreTypes.WorkoutCard] = []
 	if library:

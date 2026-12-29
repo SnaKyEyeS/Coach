@@ -101,6 +101,15 @@ static func hbox(gap: int, children: Array = []) -> HBoxContainer:
 	return box
 
 
+## The first row of a page: its title, with what belongs to it, at the left
+## (`at_start`), and its buttons at the right end (`at_end`).
+static func page_heading(at_start: Array, at_end: Array) -> HBoxContainer:
+	var row := hbox(10, at_start + [expand(Control.new())] + at_end)
+	for child: Control in row.get_children():
+		child.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return row
+
+
 static func flow(gap: int, children: Array = []) -> HFlowContainer:
 	var box := HFlowContainer.new()
 	box.add_theme_constant_override("h_separation", gap)

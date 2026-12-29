@@ -399,7 +399,7 @@ func refresh_chrome() -> void:
 	_top_bar = null
 	_notices_column.set_width(_notices_width())
 	if not full:
-		_top_bar = TopBar.new(screen_name, screen.top_bar_extra(), is_ready_for_commands())
+		_top_bar = TopBar.new(screen_name, is_ready_for_commands())
 		_top_bar.chosen.connect(func(to: String) -> void: go(to))
 		_top_bar.ride_wanted.connect(open_ride_menu)
 		_top_bar.coach_wanted.connect(func() -> void: toggle_coach(not coach_open))
@@ -753,9 +753,6 @@ func _on_failure(message: String) -> void:
 
 func _on_changed(area: String) -> void:
 	match area:
-		"calendar":
-			# The month in the top bar is the calendar's.
-			refresh_chrome()
 		"preparation":
 			if _has_ride_menu():
 				_renew_ride_menu()
