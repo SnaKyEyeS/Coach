@@ -153,6 +153,17 @@ pub enum Command {
         ride_id: Id<Ride>,
         is_published: bool,
     },
+    // Strava.
+    LinkStrava {
+        client_id: String,
+        client_secret: Secret,
+    },
+    SignInStrava,
+    CancelStravaSignIn,
+    UnlinkStrava,
+    SendToStrava {
+        ride_id: Id<Ride>,
+    },
     FitFile {
         id: Id<Ride>,
     },
@@ -666,6 +677,14 @@ impl App {
                 ride_id,
                 is_published,
             } => self.answer(self.note_publication(ride_id, is_published), done),
+            C::LinkStrava {
+                client_id,
+                client_secret,
+            } => self.answer(self.link_strava(client_id, client_secret), done),
+            C::SignInStrava => self.answer(self.sign_in_strava(), done),
+            C::CancelStravaSignIn => self.answer(self.cancel_strava_sign_in(), done),
+            C::UnlinkStrava => self.answer(self.unlink_strava(), done),
+            C::SendToStrava { ride_id } => self.answer(self.send_to_strava(ride_id), done),
             C::FitFile { id } => self.answer(self.fit_file(id), |path| {
                 Answer::Path(path.display().to_string())
             }),

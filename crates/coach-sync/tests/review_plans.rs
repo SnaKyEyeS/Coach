@@ -14,7 +14,7 @@ use coach_core::model::{
 };
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
-    PlatformError, RemoteSession, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload,
+    PlatformError, Pushed, RemoteSession, RideUpload, SessionRef, SessionSource, SessionUpload,
     SyncTarget,
 };
 use coach_sync::queue::{Difference, SyncQueue};
@@ -62,7 +62,7 @@ impl SyncTarget for Platform {
         Ok(session.notes.clone())
     }
 
-    fn push_ride(&self, _: &RideUpload<'_>) -> Result<SentRide, PlatformError> {
+    fn push_ride(&self, _: &RideUpload<'_>) -> Result<Pushed, PlatformError> {
         panic!("no ride is sent here");
     }
 

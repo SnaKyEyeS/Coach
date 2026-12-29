@@ -13,12 +13,14 @@ func _card(heading: String, items: Array, before: Array = [], after: Array = [])
 	after = after.filter(func(one: Variant) -> bool: return one != null)
 	if items.is_empty() and before.is_empty() and after.is_empty():
 		return null
-	return UI.card(heading, before + items.map(_setting) + after, 14)
+	return UI.card(heading, before + items.map(func(item: Dictionary) -> Control: return _setting(item)) + after, 14)
 
 
 # --- One setting, by the kind of values it takes. ----------------------------
 
-func _setting(item: Dictionary) -> Control:
+## `words_wide` is the least width of its words: where the control is wider than
+## what that leaves, it goes under them.
+func _setting(item: Dictionary, words_wide := 220.0) -> Control:
 	var words := UI.vbox(2, [UI.paragraph(str(item.label), "", 1.3)])
 	if str(item.help):
 		words.add_child(UI.paragraph(str(item.help), "SmallMuted", 1.4))
@@ -34,7 +36,7 @@ func _setting(item: Dictionary) -> Control:
 			buttons.append(control)
 		for button: BaseButton in buttons:
 			button.disabled = true
-	words.custom_minimum_size.x = 220
+	words.custom_minimum_size.x = words_wide
 	var row := UI.flow(10, [UI.expand(words), control])
 	row.set_meta("setting", str(item.key))
 	return row

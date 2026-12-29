@@ -209,6 +209,7 @@ impl SettingSpec {
         match self.group() {
             "interface" => "Display",
             "sync" => "intervals.icu",
+            "strava" => "Strava",
             "coach" => "Coach",
             "maps" | "routes" => "Routes and maps",
             _ => "Riding",
@@ -440,16 +441,17 @@ pub static COACH_EFFORT: Setting<String> = Setting::choice(
     ],
 );
 
-/// What happens with a finished ride and Strava (decision 14). "Always" comes back with a
-/// client that can upload: by hand, nothing is published without the rider.
+/// What happens with a finished ride and Strava (decision 14). Without a link to Strava the
+/// rider uploads the file himself, whatever "always" says.
 pub static STRAVA_PUBLISH: Setting<String> = Setting::choice(
     "strava.publish",
-    "Publish rides to Strava",
-    "You upload the file yourself.",
+    "Send rides to Strava",
+    "Without a link, you upload the file yourself.",
     "ask",
     &[
         option("ask", "Ask after each ride"),
-        option("never", "Never ask"),
+        option("always", "Always"),
+        option("never", "Never"),
     ],
 );
 
@@ -669,7 +671,7 @@ mod tests {
         assert!(check("strava.publish", &text("never")).is_ok());
         assert_eq!(
             check("strava.publish", &text("maybe")).map_err(|error| error.to_string()),
-            Err("strava.publish must be one of ask, never, not \"maybe\"".to_owned())
+            Err("strava.publish must be one of ask, always, never, not \"maybe\"".to_owned())
         );
         assert_eq!(
             check("coach.effort", &text("heroic")).map_err(|error| error.to_string()),

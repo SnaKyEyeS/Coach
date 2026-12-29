@@ -20,5 +20,6 @@ tokio = { workspace = true, features = ["fs", "io-util", "process"] }
 tokio-util.workspace = true
 
 [dev-dependencies]
+coach-sync = { workspace = true, features = ["no-real-strava"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "test-util"] }

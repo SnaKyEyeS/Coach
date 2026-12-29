@@ -20,7 +20,8 @@ use coach_store::{DataDir, Store};
 use coach_sync::intervals_icu::{Account, IntervalsIcu};
 use coach_sync::platform::{
     ActivityContent, ActivitySource as _, AnnotationTarget as _, Annotations, PlatformError,
-    RideUpload, RiderSource as _, SessionRef, SessionSource as _, SessionUpload, SyncTarget as _,
+    Pushed, RideUpload, RiderSource as _, SentRide, SessionRef, SessionSource as _, SessionUpload,
+    SyncTarget as _,
 };
 use coach_sync::queue::{AnnotationStatus, Halt, RunReport, SyncQueue, SyncStatus};
 use jiff::Timestamp;
@@ -127,6 +128,13 @@ const OK: &str = "200 OK";
 
 fn json(body: &str) -> (&str, &'static str, &str) {
     (OK, "Content-Type: application/json\r\n", body)
+}
+
+fn arrived(pushed: Pushed) -> SentRide {
+    match pushed {
+        Pushed::Arrived(sent) => sent,
+        Pushed::Underway(upload) => panic!("{upload}"),
+    }
 }
 
 #[test]
@@ -421,10 +429,11 @@ fn a_ride_goes_as_a_file_in_a_form() {
         description: "",
         file: &file,
         session: Some("4711"),
+        is_virtual: false,
     };
-    let sent = client.push_ride(&ride).unwrap();
+    let sent = arrived(client.push_ride(&ride).unwrap());
     assert_eq!((sent.id.as_deref(), sent.was_known), (Some("i99"), false));
-    let again = client.push_ride(&ride).unwrap();
+    let again = arrived(client.push_ride(&ride).unwrap());
     assert_eq!((again.id, again.was_known), (None, true));
     let request = &server.requests()[0];
     assert_eq!(

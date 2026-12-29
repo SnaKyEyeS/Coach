@@ -29,8 +29,13 @@ pub struct Bench {
 }
 
 fn attach(root: &TempDir, ahead: &Ahead) -> App {
+    attach_with(root, ahead, None)
+}
+
+fn attach_with(root: &TempDir, ahead: &Ahead, strava: Option<coach_sync::strava::Setup>) -> App {
     let data = DataDir::at(root.path().join("data"));
     let mut options = Options::new(data, DeviceSource::Simulated { seed: 1 });
+    let options_ahead = Arc::clone(ahead);
     let ahead = Arc::clone(ahead);
     options.clock = Arc::new(move || {
         let ahead = *ahead.lock().unwrap();
@@ -40,6 +45,22 @@ fn attach(root: &TempDir, ahead: &Ahead) -> App {
             .unwrap();
         now.to_zoned(jiff::tz::TimeZone::system())
     });
+    if let Some(strava) = strava {
+        options.strava = strava;
+        // The clock of a test, so that a ride takes no real time.
+        let origin = tokio::time::Instant::now();
+        let start = jiff::Timestamp::now();
+        let ahead = Arc::clone(&options_ahead);
+        options.clock = Arc::new(move || {
+            let passed = tokio::time::Instant::now().saturating_duration_since(origin);
+            let ahead = *ahead.lock().unwrap();
+            let now = start
+                .checked_add(jiff::SignedDuration::from_secs(ahead))
+                .unwrap();
+            let now = now.checked_add(passed).unwrap();
+            now.to_zoned(jiff::tz::TimeZone::system())
+        });
+    }
     App::attach(options).unwrap()
 }
 
@@ -87,9 +108,17 @@ pub fn said(events: &[ChatEvent]) -> Vec<(Speaker, String)> {
 
 impl Bench {
     pub async fn new(backend: ScriptedBackend) -> Self {
+        Self::with_strava(backend, None).await
+    }
+
+    /// With the app speaking to a stand-in for Strava.
+    pub async fn with_strava(
+        backend: ScriptedBackend,
+        strava: Option<coach_sync::strava::Setup>,
+    ) -> Self {
         let root = tempfile::tempdir().unwrap();
         let ahead = Ahead::default();
-        let app = attach(&root, &ahead);
+        let app = attach_with(&root, &ahead, strava);
         app.fill_with_demo().await.unwrap();
         // The demo's note is of now, and would be said before what a test makes of its
         // rides, which puts the clock back.

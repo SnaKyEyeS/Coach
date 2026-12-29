@@ -104,8 +104,14 @@ pub enum Action {
     Upload,
     /// Keep it here, and do not send it.
     KeepHere,
-    /// Make it ready for Strava.
+    /// Send it to Strava, or make it ready for it.
     Publish,
+    /// Link to another service. What is needed is to be asked for: `link_strava`.
+    Link,
+    /// End that link.
+    Unlink,
+    /// Call off what is waited for.
+    CallOff,
     /// Make the file that is missing.
     MakeFile,
     /// Take it into the app.

@@ -42,7 +42,7 @@ use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header};
 use coach_record::recover::finalise;
 use coach_store::{DataDir, Store};
 use coach_sync::intervals_icu::{Account, IntervalsIcu};
-use coach_sync::platform::{RideUpload, SessionUpload, SyncTarget as _};
+use coach_sync::platform::{Pushed, RideUpload, SessionUpload, SyncTarget as _};
 use coach_sync::queue::{Difference, RunReport, SyncQueue, SyncStatus};
 use gate::{Gate, Made, id_of, say};
 use jiff::civil::Date;
@@ -589,10 +589,12 @@ fn recorded_ride(run: &mut Run, app: &AppSide) {
         description: "",
         file: &file,
         session: None,
+        is_virtual: false,
     });
     gate.check();
     match again {
-        Ok(again) => {
+        Ok(Pushed::Underway(upload)) => run.learn("the service is still at work on it", upload),
+        Ok(Pushed::Arrived(again)) => {
             run.learn("the service says it had the file", yes(again.was_known));
             let is_same = again.id.as_deref() == Some(&*remote_id);
             run.learn("and gives the first ride's identifier", yes(is_same));

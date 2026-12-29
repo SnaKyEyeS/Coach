@@ -267,6 +267,11 @@ def open_plans(pages):
             "follow": json.loads((HERE / "fixtures" / "golden" / "follow.json").read_text())}
 
 
+# The one setting of the Strava card while there is no link.
+WITHOUT_LINK = ("strava.publish", "Send rides to Strava", "Without a link, you upload the file yourself.",
+                (("ask", "Ask after each ride"), ("never", "Never")))
+
+
 def settings():
     def options(*pairs):
         return {"choice": [{"value": v, "label": label} for v, label in pairs]}
@@ -290,6 +295,7 @@ def settings():
          "New GPX files in it are offered to you.", "", "folder"),
         ("sync.rides", "Send rides to intervals.icu", "", "ask",
          options(("ask", "Ask after each ride"), ("always", "Always"), ("never", "Never"))),
+        (WITHOUT_LINK[0], WITHOUT_LINK[1], WITHOUT_LINK[2], "ask", options(*WITHOUT_LINK[3])),
         ("interface.theme", "Theme", "", "system",
          options(("system", "As the desktop"), ("dark", "Dark"), ("light", "Light"))),
         ("interface.zoom", "Zoom", "", 100, number(50, 300, "%")),
@@ -407,6 +413,23 @@ def drop(date, takes):
     return {"takes_drop": takes, "drop_text": f"To {date:%a} {date.day}" if takes else None}
 
 
+def dress_setting(item):
+    """What the core says of a setting beside its value: its kind, offers and words."""
+    form = item["form"]
+    kind = form if isinstance(form, str) else next(iter(form))
+    bounds = form[kind] if kind in ("integer", "number") else {}
+    options = form["choice"] if kind == "choice" else []
+    item.update({
+        "form_kind": kind, "min": bounds.get("min"), "max": bounds.get("max"), "unit": bounds.get("unit", ""),
+        "options": [offer("choose", o["label"], {"set_setting": {"key": item["key"], "value": o["value"]}},
+                          is_chosen=o["value"] == item["value"]) for o in options],
+        "value_text": next((o["label"] for o in options if o["value"] == item["value"]), None)
+        or ((item["value"] or "None") if kind == "folder"
+            else ("On" if item["value"] else "Off") if kind == "toggle"
+            else f"{item['value']} {bounds.get('unit', '')}".strip()),
+        "unavailable_text": None, "confirm_text": None})
+
+
 def core_words(data):
     """The sentences the core writes itself."""
     states = data["states"]
@@ -462,7 +485,8 @@ def core_words(data):
         one["applied_without_asking"] = False
     for one in states["settings"]["items"]:
         one["unavailable"] = None
-        one["section"] = {"interface": "Display", "sync": "intervals.icu", "coach": "Coach"}.get(
+        one["section"] = {"interface": "Display", "sync": "intervals.icu", "coach": "Coach",
+                          "strava": "Strava"}.get(
             one["group"], "Riding")
 
     devices_state = states["devices"]
@@ -547,6 +571,109 @@ def core_words(data):
                    {"from": "step_start", "label": "At the beginning of the step",
                     "text": "\"Sweet spot\" is ridden again from its beginning, 12 min in full. What was "
                             "already ridden of it stays in the ride."}]}
+
+
+def service_row(service, name, status, state_text, offer_=None, link_text=None, link_url=None):
+    return {"service": service, "name": name, "status": status, "state_text": state_text, "offer": offer_,
+            "link_text": link_text, "link_url": link_url}
+
+
+def row_cases(ride):
+    """Every row the core can say of a ride, by service and case."""
+    def icu(*args, **kwargs):
+        return service_row("intervals_icu", "intervals.icu", *args, **kwargs)
+
+    def strava(*args, **kwargs):
+        return service_row("strava", "Strava", *args, **kwargs)
+
+    def send(label):
+        return offer("upload", label, {"answer_upload": {"id": ride, "send": True}})
+
+    def post(label):
+        return offer("publish", label, {"send_to_strava": {"ride_id": ride}})
+
+    prepare = offer("publish", "Prepare…", {"prepare_strava_post": {"ride_id": ride}},
+                    about_text="Makes the file and text. You upload it yourself.")
+    make = offer("make_file", "Make the FIT file", {"make_fit_file": {"id": ride}})
+    page = {"link_text": "Open in intervals.icu", "link_url": "https://intervals.icu/activities/i99"}
+    view = {"link_text": "View on Strava", "link_url": "https://www.strava.com/activities/990000007001"}
+    return {
+        "intervals_icu": {
+            "no account": icu("none", "Not connected"),
+            "came from there": icu("good", "From intervals.icu", **page),
+            "asks": icu("none", "Not sent", send("Send")),
+            "kept here": icu("none", "Not sent"),
+            "on its way": icu("working", "Sending…"),
+            "offline": icu("none", "Offline: sent later"),
+            "key refused": icu("trouble", "Key no longer accepted"),
+            "waiting": icu("none", "Sent later"),
+            "refused": icu("trouble", "Refused: the file is empty", send("Try again")),
+            "there": icu("good", "Sent", **page),
+        },
+        "strava": {
+            "not sent": strava("none", "Not sent", post("Send")),
+            "on its way": strava("working", "Sending…"),
+            "offline": strava("none", "Offline: sent later"),
+            "limit": strava("none", "Limit reached: sent later"),
+            "waiting": strava("none", "Sent later"),
+            "link refused": strava("trouble", "Link again in Settings"),
+            "subscription": strava("trouble", "Subscription ended: not sent"),
+            "refused": strava("trouble", "Refused: The file is malformed", post("Try again")),
+            "sent": strava("good", "Sent", **view),
+            "by hand": strava("good", "Sent"),
+            "by hand, no link": strava("good", "Sent", prepare),
+            "no link": strava("none", "Not linked", prepare),
+            "from elsewhere": strava("none", "Recorded elsewhere"),
+        },
+        "local": {
+            "saved": service_row("local", "Local", "good", "Saved"),
+            "no file": service_row("local", "Local", "trouble", "No FIT file", make),
+        },
+    }
+
+
+def service_rows(ride, index):
+    """The rows of a ride's pop-up, in turn through what they can say. A row that a service on "Never"
+    would have is left out."""
+    cases = row_cases(ride)
+    icu, strava = cases["intervals_icu"], cases["strava"]
+    turns = [
+        [icu["asks"], strava["not sent"]],
+        [icu["on its way"], strava["on its way"]],
+        [icu["there"], strava["sent"]],
+        [icu["refused"], strava["refused"]],
+        [icu["no account"], strava["no link"]],
+        [icu["there"]],
+    ]
+    return {"services": turns[index % len(turns)], "publication_url": None,
+            "local_row": cases["local"]["saved"]}
+
+
+def strava_states(states_golden):
+    """The area `strava` in each of its states, and the card's settings with and without a link."""
+    said = {name: states_golden["strava, " + example]["state"]["strava"]
+            for name, example in (("not linked", "empty"), ("signing in", "signing in"),
+                                  ("linked", "linked"), ("refused", "refused"))}
+    said["denied"] = {**said["not linked"], "problem_text": "You did not allow it in the browser."}
+    said["ended"] = {**said["linked"],
+                     "problem_text": "Your Strava subscription has ended: rides are not sent."}
+
+    def dressed(items):
+        made = [{"key": k, "group": "strava", "section": "Strava", "label": label, "help": hint,
+                 "form": {"choice": [{"value": v, "label": words} for v, words in choices]},
+                 "default": choices[0][0], "value": choices[0][0], "is_set": False, "unavailable": None}
+                for k, label, hint, choices in items]
+        for item in made:
+            dress_setting(item)
+        return made
+
+    return {"accounts": said, "settings": {
+        "not linked": dressed([WITHOUT_LINK]),
+        "linked": dressed([
+            ("strava.publish", "Send rides to Strava", "",
+             (("ask", "Ask after each ride"), ("always", "Always"), ("never", "Never")))]),
+
+    }}
 
 
 def percent_class(gradient):
@@ -859,7 +986,8 @@ def step6(data):
 
     strips = {one["ride"]: one["blocks"] for week in calendar_state["weeks"] for day in week["days"]
               for one in day["cards"] if one["ride"]}
-    for one in data["reviews"].values():
+    for index, one in enumerate(data["reviews"].values()):
+        one.update(service_rows(one["id"], index))
         figures = one["figures"]
         rows = [("duration", "Duration", figures["duration"]["s"], figures["duration"]["text"]),
                 ("distance", "Distance", figures["distance_m"], distance_text(figures["distance_m"])),
@@ -929,19 +1057,7 @@ def step6(data):
             ("low", "Low: quickest, uses the least"), ("medium", "Medium"), ("high", "High"),
             ("xhigh", "Very high"), ("max", "Highest: slowest, uses the most"))]}})
     for item in items:
-        form = item["form"]
-        kind = form if isinstance(form, str) else next(iter(form))
-        bounds = form[kind] if kind in ("integer", "number") else {}
-        options = form["choice"] if kind == "choice" else []
-        item.update({
-            "form_kind": kind, "min": bounds.get("min"), "max": bounds.get("max"), "unit": bounds.get("unit", ""),
-            "options": [offer("choose", o["label"], {"set_setting": {"key": item["key"], "value": o["value"]}},
-                              is_chosen=o["value"] == item["value"]) for o in options],
-            "value_text": next((o["label"] for o in options if o["value"] == item["value"]), None)
-            or ((item["value"] or "None") if kind == "folder"
-                else ("On" if item["value"] else "Off") if kind == "toggle"
-                else f"{item['value']} {bounds.get('unit', '')}".strip()),
-            "unavailable_text": None, "confirm_text": None})
+        dress_setting(item)
 
     sync = states["sync"]
     sync.update({"state_text": sync["status"], "problem_text": None, "compare_problem_text": None,
@@ -1013,8 +1129,7 @@ def strava_post():
                            "Workout: 3 × 10 min at 183–193 W\nAverage 148 W, normalized 151 W",
             "file_path": f"{folder}/{name}", "file_name": name, "folder_path": folder,
             "upload_url": "https://www.strava.com/upload/select",
-            "notes": ["Keep it private at first and check Strava calls it a Virtual Ride.",
-                      "Strava may show a different profile and climb."],
+            "notes": [],
             "preview": road, "offers": []}
 
 
@@ -1353,6 +1468,11 @@ def main():
               confirm_text=unfinished["discard_question"]),
     ]
     step6(data)
+    states_golden = json.loads((HERE / "fixtures" / "golden" / "states.json").read_text())
+    data["strava_states"] = strava_states(states_golden)
+    data["states"]["strava"] = data["strava_states"]["accounts"]["not linked"]
+    ride = "01a29e96-9b40-7000-8000-000000000003"
+    data["row_cases"] = {"ride": ride, **row_cases(ride)}
     data["states"].update({"strava_post": {"post": None}, "open_plan": {"plan": None},
                            "ride_review": {"stage": "closed", "ride": None, "problem_text": None}})
     data["open_plans"] = open_plans(pages)

@@ -383,6 +383,18 @@ impl<'a> Reader<'a> {
         )
     }
 
+    /// Where a thing stands on every platform, and with every account of one.
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn sync_states_of(&self, entity: EntityLink) -> Result<Vec<Record<SyncState>>, Error> {
+        let (_, id) = target(&entity);
+        self.select(
+            "WHERE ?1 IN (SELECT value FROM json_each(data, '$.entity'))",
+            [&id],
+        )
+    }
+
     /// What waits to be done on a platform, longest waiting first.
     ///
     /// # Errors

@@ -57,7 +57,7 @@ done
 
 jobs="${COACH_JOBS:-2}"
 # Nothing of the caller's may point a test at real data or have it rewrite golden files.
-unset COACH_DATA_DIR COACH_SIMULATED COACH_WORLDS_DIR COACH_STARTERS_DIR COACH_WRITE_GOLDEN COACH_WRITE_RECORDINGS
+unset COACH_DATA_DIR COACH_SIMULATED COACH_WORLDS_DIR COACH_STARTERS_DIR COACH_WRITE_GOLDEN COACH_WRITE_RECORDINGS COACH_REAL_STRAVA
 
 # Without one the interface's steps fail, and say so.
 . "$here/godot/engine.sh"

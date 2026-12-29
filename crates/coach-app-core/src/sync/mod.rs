@@ -53,9 +53,9 @@ use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 
-pub use account::Secret;
 use account::Wishes;
 pub(crate) use account::{is_of_account, open, set_wish, wish, wish_unavailable};
+pub use coach_sync::secret::Secret;
 pub use differences::{
     DifferenceAction, DifferenceChoice, DifferenceKind, Settled, SyncDifference,
 };
@@ -264,6 +264,11 @@ impl Sync {
         lock(&self.client).is_some()
     }
 
+    /// Whether the rider has said that rides never go to the account.
+    pub(crate) fn never_sends_rides(&self) -> bool {
+        !self.wishes().asks_about_rides()
+    }
+
     /// Whether the calendar goes to an account.
     pub(crate) fn mirrors(&self) -> bool {
         self.is_connected() && self.wishes().mirrors()
@@ -338,7 +343,7 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
     let next = match report.halt {
         // Only the rider can do something about it.
         Some(Halt::Unauthorised) => None,
-        Some(Halt::Offline | Halt::ServerDown) => Some(OFFLINE_RETRY),
+        Some(Halt::Offline | Halt::ServerDown | Halt::Suspended) => Some(OFFLINE_RETRY),
         Some(Halt::RateLimited) => Some(report.next.map_or(OFFLINE_RETRY, wait_for)),
         None => Some(report.next.map_or(LOOK_EVERY, wait_for).min(LOOK_EVERY)),
     };
@@ -403,6 +408,7 @@ fn halt(error: &PlatformError) -> Option<Halt> {
         PlatformError::Offline(_) => Some(Halt::Offline),
         PlatformError::Unauthorised => Some(Halt::Unauthorised),
         PlatformError::RateLimited { .. } => Some(Halt::RateLimited),
+        PlatformError::Suspended => Some(Halt::Suspended),
         PlatformError::NoAnswer(_) | PlatformError::ServerFault(_) => Some(Halt::ServerDown),
         PlatformError::NotFound
         | PlatformError::Refused(_)
@@ -531,6 +537,7 @@ pub(crate) fn new_state(platform: &str, entity: EntityLink) -> SyncState {
         last_sync: None,
         told: None,
         pending: None,
+        upload: None,
         last_error: None,
     }
 }

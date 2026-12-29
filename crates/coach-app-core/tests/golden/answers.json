@@ -659,6 +659,15 @@
       ],
       "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
       "is_imported": false,
+      "local_row": {
+        "link_text": null,
+        "link_url": null,
+        "name": "Local",
+        "offer": null,
+        "service": "local",
+        "state_text": "Saved",
+        "status": "good"
+      },
       "note_offer": {
         "about_text": null,
         "action": "write_note",
@@ -768,6 +777,7 @@
       "publication_question": null,
       "publication_state": "open",
       "publication_text": "Not published to Strava",
+      "publication_url": null,
       "race": null,
       "saved_at_unix_ms": 1797957000000,
       "saved_text": "Saved on this computer · 17:30",
@@ -808,6 +818,39 @@
         ],
         "time_legend_text": "0:00 – 50:00"
       },
+      "services": [
+        {
+          "link_text": null,
+          "link_url": null,
+          "name": "intervals.icu",
+          "offer": null,
+          "service": "intervals_icu",
+          "state_text": "Not connected",
+          "status": "none"
+        },
+        {
+          "link_text": null,
+          "link_url": null,
+          "name": "Strava",
+          "offer": {
+            "about_text": "Makes the file and text. You upload it yourself.",
+            "action": "publish",
+            "command": {
+              "prepare_strava_post": {
+                "ride_id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Prepare…",
+            "refused_text": null
+          },
+          "service": "strava",
+          "state_text": "Not linked",
+          "status": "none"
+        }
+      ],
       "started_at": "2026-12-08T17:30:00",
       "test": null,
       "test_stretch": null,
@@ -1590,7 +1633,7 @@
           ]
         }
       },
-      "id": "01a29e96-9b40-7000-8000-000000000015",
+      "id": "01a29e96-9b40-74ce-8f75-b9b25056cc90",
       "revision": 1,
       "source": "coach"
     }

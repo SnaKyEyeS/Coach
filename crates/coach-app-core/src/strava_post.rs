@@ -1,9 +1,10 @@
-//! A ride made ready for Strava: a file in the rider's folder for downloads, and the words
-//! for it. He uploads it himself.
+//! What goes to Strava of a ride: the words and the file. With a link the app sends them
+//! ([`crate::strava`]); without one they are made ready, the file in the rider's folder for
+//! downloads, and he uploads it himself.
 //!
 //! The words say what was ridden and where, and nothing of who made them: neither they nor the
-//! file have the app's name in them (the owner). What he says of it afterwards is kept as the
-//! state of the ride with Strava, but never as something that waits: no queue has it.
+//! file have the app's name in them (the owner). What he says of an upload by hand is kept as
+//! the state of the ride with Strava, and nothing of it waits to be sent.
 //!
 //! **Positions.** A ride in a world that is laid somewhere has them ([`crate::worlds`]). On an
 //! imported route they are left out for now: until it has been seen that Strava takes such a
@@ -45,8 +46,6 @@ const MOST: u32 = 99;
 /// Metres between two points of the road as it was ridden, at least.
 const APART_M: f64 = 2.0;
 
-const UNTRIED: &str = "Keep it private at first and check Strava calls it a Virtual Ride.";
-const OWN_HEIGHTS: &str = "Strava may show a different profile and climb.";
 const REAL_ROAD: &str = "No map on Strava: real-road rides are sent without positions.";
 const LOST: &str = "This ride's world is gone: no name or map.";
 const NOT_RECORDED: &str = "No positions recorded: no map on Strava.";
@@ -97,7 +96,7 @@ pub struct PublicationQuestion {
 /// Where a ride was.
 #[derive(Debug, Clone, PartialEq)]
 enum Place {
-    /// In a world, laid at a real place if it has one.
+    /// In a world, laid at a real place if it has one: only then has it positions.
     World {
         name: String,
         laid_at: Option<String>,
@@ -155,7 +154,7 @@ impl Place {
     /// What to know before the file is uploaded.
     fn notes(&self, has_places: bool) -> Vec<String> {
         let notes: &[&str] = match self {
-            _ if has_places => &[UNTRIED, OWN_HEIGHTS],
+            _ if has_places => &[],
             Self::World {
                 name,
                 laid_at: None,
@@ -180,16 +179,10 @@ fn title(place: &Place, name: Option<&str>) -> String {
     }
 }
 
-/// What was ridden, a line for each kind of fact.
-fn description(place: &Place, workout: &str, ride: &RideReview) -> String {
+/// What was ridden, a line for each kind of fact. The real place a world is shaped on is not
+/// named.
+fn description(workout: &str, ride: &RideReview) -> String {
     let figures = &ride.figures;
-    let place = match place {
-        Place::World {
-            laid_at: Some(place),
-            ..
-        } => format!("Indoor ride at {place}"),
-        _ => "Indoor ride".to_owned(),
-    };
     let distance = figures.distance_m.filter(|metres| *metres >= 50.0);
     let climbed = figures.ascent_m.filter(|metres| *metres >= 0.5);
     let road = [
@@ -217,7 +210,7 @@ fn description(place: &Place, workout: &str, ride: &RideReview) -> String {
         )
     });
     let road = road.into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    let lines = [Some(place), Some(road), workout, watts];
+    let lines = [Some("Indoor ride".to_owned()), Some(road), workout, watts];
     lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
 }
 
@@ -331,9 +324,11 @@ fn answers(id: Id<Ride>, is_published: bool) -> Vec<Offer> {
     ]
 }
 
-/// What a ride that has just been saved is asked.
+/// What a ride that has just been saved is asked without a link: whether he means to upload
+/// it. With a link nothing is asked: the ride's row offers to send it.
 pub(crate) fn question(reader: &Reader<'_>, id: Id<Ride>) -> Result<Option<PublicationQuestion>> {
-    if reader.setting(&STRAVA_PUBLISH)? != "ask" {
+    // "Always" needs a link: without one he is asked.
+    if reader.setting(&STRAVA_PUBLISH)? == "never" {
         return Ok(None);
     }
     let no = Command::NotePublication {
@@ -352,6 +347,15 @@ pub(crate) fn question(reader: &Reader<'_>, id: Id<Ride>) -> Result<Option<Publi
     }))
 }
 
+/// Sends a ride with the link there is.
+pub(crate) fn send(id: Id<Ride>, label: &str) -> Offer {
+    Offer::new(
+        Action::Publish,
+        label,
+        Command::SendToStrava { ride_id: id },
+    )
+}
+
 /// Makes a ride ready.
 pub(crate) fn prepare(id: Id<Ride>) -> Offer {
     let command = Command::PrepareStravaPost { ride_id: id };
@@ -367,12 +371,35 @@ fn is_published(state: Option<&SyncState>) -> bool {
 }
 
 fn state_of(core: &Core, id: Id<Ride>) -> Result<Option<SyncState>> {
-    let entity = EntityLink::Ride(id);
-    let state = core.store.read(|reader| reader.sync_state(NAME, entity))?;
-    Ok(state.map(|state| state.data))
+    let state = core
+        .store
+        .read(|reader| crate::strava::state_of(core, reader, id))?;
+    Ok(state)
 }
 
-fn make(core: &Core, id: Id<Ride>) -> Result<StravaPost> {
+/// What goes to Strava of a ride, by hand or by the app: the words and the file.
+pub(crate) struct Composition {
+    record: Record<Ride>,
+    /// The title.
+    pub(crate) title: String,
+    /// The description.
+    pub(crate) description: String,
+    /// The FIT file, without positions where they must not go.
+    pub(crate) file: Vec<u8>,
+    /// The ride as it is in the file.
+    ride: Replayed,
+    place: Place,
+    road: Option<Loaded>,
+}
+
+impl Composition {
+    /// Whether it was ridden in a virtual world.
+    pub(crate) fn is_virtual(&self) -> bool {
+        matches!(self.place, Place::World { .. } | Place::Lost)
+    }
+}
+
+pub(crate) fn compose(core: &Core, id: Id<Ride>) -> Result<Composition> {
     let (record, ride, review) = review::for_post(core, id)?;
     if let Some(why) = review::is_from_elsewhere(&record.data) {
         return Err(AppError::NotNow(why));
@@ -391,14 +418,35 @@ fn make(core: &Core, id: Id<Ride>) -> Result<StravaPost> {
         || data.facts.workout.is_some()
         || review.planned.is_some();
     let title = title(&place, has_name.then_some(&review.title));
-    let description = description(&place, &workout.unwrap_or_default(), &review);
+    let description = description(&workout.unwrap_or_default(), &review);
+    let file = fit::encode(&ride).map_err(|error| AppError::Ride(error.to_string()))?;
+    Ok(Composition {
+        record,
+        title,
+        description,
+        file,
+        ride,
+        place,
+        road,
+    })
+}
 
-    let bytes = fit::encode(&ride).map_err(|error| AppError::Ride(error.to_string()))?;
+fn make(core: &Core, id: Id<Ride>) -> Result<StravaPost> {
+    let Composition {
+        record,
+        title,
+        description,
+        file,
+        ride,
+        place,
+        road,
+    } = compose(core, id)?;
+    let data = &record.data;
     let of_core = || core.store.data_dir().root().join(FOLDER);
     let folder = core.options.downloads.clone().unwrap_or_else(of_core);
     let name = place.name().unwrap_or(&title);
     let stem = file_stem(&format!("{} {name}", data.facts.date));
-    let path = save(&folder, &stem, &bytes).map_err(|error| {
+    let path = save(&folder, &stem, &file).map_err(|error| {
         let folder = folder.display();
         AppError::Ride(format!(
             "the file could not be written to {folder}: {error}"
