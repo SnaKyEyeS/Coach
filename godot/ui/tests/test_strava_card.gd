@@ -1,6 +1,6 @@
 extends TestCase
-## The Strava card of General: the link in each of its states, one block of one
-## height, the two codes, the sign-in and the settings.
+## The Strava card of General: the link in each of its states, as high as what it
+## holds, the two codes, the sign-in and the settings.
 
 const StravaStates := preload("res://ui/tests/strava_states.gd")
 const SECRET := "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e"
@@ -32,6 +32,18 @@ func _body(stage: Stage) -> Control:
 
 func _card(stage: Stage) -> Control:
 	return _body(stage).get_parent().get_parent()
+
+
+## The card that a control stands in.
+func _card_of(one: Node) -> PanelContainer:
+	while not one is PanelContainer or (one as PanelContainer).theme_type_variation != &"Card":
+		one = one.get_parent()
+	return one
+
+
+## The padding under what a card holds.
+func _foot(card: PanelContainer) -> float:
+	return card.get_theme_stylebox("panel").get_margin(SIDE_BOTTOM)
 
 
 func _sent(stage: Stage, name_of: String) -> Array:
@@ -76,18 +88,22 @@ func _holds_secret(node: Node) -> Array:
 	return found
 
 
-func test_one_block_of_one_height_in_every_state() -> void:
+func test_the_card_ends_under_its_last_row_in_every_state() -> void:
 	for window: Array in [[Vector2i(1280, 720), 80], [Vector2i(1280, 720), 100], [Vector2i(1280, 720), 150],
 			[Vector2i(1100, 720), 100]]:
 		for theme: String in ["dark", "light"]:
 			var stage := await _at("not linked", window[0], theme)
 			stage.set_zoom(window[1] / 100.0)
 			await stage.frames(8)
-			var heights: Array = []
 			for state: String in STATES:
 				await _say(stage, state)
-				heights.append(_body(stage).size.y)
 				var card := _card(stage).get_global_rect()
+				var last := _body(stage).get_child(-1) as Control
+				var above := _card_of(stage.find_text("Sync now"))
+				check(absf(card.end.y - (last.get_global_rect().end.y + _foot(_card(stage)))) < 0.5, "%s %s %s: its foot" % [window, theme, state])
+				check(absf(last.size.y - last.get_combined_minimum_size().y) < 0.5, "%s %s: the last row no higher than it needs" % [window, state])
+				equal(_foot(_card(stage)), _foot(above), "%s: padded as the card above" % state)
+				check(absf(_card(stage).size.y - _card(stage).get_combined_minimum_size().y) < 0.5, "%s %s: nothing held open" % [window, state])
 				for one: Control in _card(stage).find_children("*", "Control", true, false):
 					if one is Button or one is Label or one is LineEdit:
 						if not one.is_visible_in_tree():
@@ -95,7 +111,6 @@ func test_one_block_of_one_height_in_every_state() -> void:
 						check(card.encloses(one.get_global_rect()), "%s %s: inside the card, %s" % [window, state, one])
 						check(one.size.x + 0.5 >= one.get_combined_minimum_size().x
 							and one.size.y + 0.5 >= one.get_combined_minimum_size().y, "%s %s: whole, %s" % [window, state, one])
-			equal(heights, heights.map(func(_h: float) -> float: return heights[0]), "%s %s: heights" % [window, theme])
 
 
 func test_each_state_says_the_core_s_words() -> void:
