@@ -62,9 +62,10 @@ that has a type is typed (an untyped `var x := ...` is a parse error).
   page's scroll, and it centres in the window: the coach's drawer lies over it and
   moves nothing. No screen sets a widest
   width of its own. `page_height()` keeps a page of pictures from growing tall
-  (`Tokens.PAGE_TALL`). The contents of the two bars, and what is said above and below a
-  page, stand in the `wide` column, or in the page's own where that is wider (the home
-  page, which is `broad`).
+  (`Tokens.PAGE_TALL`). The two bars stand outside the column: their contents span the
+  window, with `Tokens.BAR_SIDE` at each end, the same on every page. The messages that
+  lie over the page's top stand in the `wide` column, or in the page's own where that is
+  wider (the home page, which is `broad`).
 - Widths: below 1100 design px (`Tokens.NARROW`) the home page's parts go under
   each other; below 960 (`ONE_COLUMN`) its quick
   starts stack; the calendar keeps 760 and scrolls sideways; below 560 high the

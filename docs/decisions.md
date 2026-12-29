@@ -941,3 +941,12 @@ Append here: date, author, decision, why.
     away less than a tenth of the blows.
   - Tests: `gears/tests/flywheel/short_stops.rs` holds every later form against today, for the size of an
     order and for the time until the load is there.
+
+- 2026-12-29, owner: the top bar and the bar at the foot are not held to the page's column.
+  What stands left in them is at the window's left edge, what stands right at its right edge.
+  Engineering, the same day:
+  - One margin at each end of both bars, 24 design pixels, on every page. The pages keep
+    their columns; the messages over a page's top keep theirs.
+  - Where the top bar wraps, what goes to the next line (the page's controls, "Coach",
+    "Ride") stays at the right.
+  - This replaces what the entry of 2026-12-28 on the width of a page says of the two bars.
