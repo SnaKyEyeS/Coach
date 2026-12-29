@@ -919,3 +919,22 @@ Append here: date, author, decision, why.
     closing question's scrim are such.
   - The coach's drawer and the bar at the foot are made once and had kept the lines of the
     theme they were made in.
+
+- 2026-12-29, the owner: the coach looks at a ride by itself after it is saved, at the cost
+  of one answer of the rider's subscription for each ride. On by default, with a setting.
+- 2026-12-29, the agent: how a look runs.
+  - A turn of the chat like another, one at a time. The rider's message has the priority:
+    a look that runs is cut short and made again a minute after his last turn. One ride waits,
+    the latest saved. Stop during a look, in its own conversation, ends it for good.
+  - Its conversation is marked with the ride. The request the app writes is not kept as a
+    message: a line of the app stands in its place.
+  - The answer kept with the ride is the longest text between two tool calls, its first
+    paragraph, at most 300 characters.
+  - Its proposals do not wait. While it runs, one made by another client of the tools does
+    not wait either: the app does not tell the two apart. An approximation.
+- 2026-12-29, the agent: the account of the rider goes with a message whenever it differs from
+  the one the conversation last had, and today's date with every message.
+- 2026-12-29, the agent: the child of Claude Code is started when the pane opens, and told
+  nothing until the rider sends. That starting it spends nothing of the subscription is
+  unverified with the real program.
+- 2026-12-29, the agent: a proposal is applied, not accepted, on its button too.

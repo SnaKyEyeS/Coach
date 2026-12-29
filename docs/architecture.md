@@ -142,6 +142,25 @@ marked.
   and the id of a ride). The core says what that page shows (`coach-app-core/src/open_page.rs`)
   and the chat tells the child one line of it, with every message: "The rider is looking
   at: the Calendar, December 2026." Nothing of the data is copied there; the tools read it.
+- What he knows of the rider is one account (`coach-chat/src/digest.rs`) in the same block
+  as the page: today's date goes with every message, the account only when it differs from
+  the one the conversation last had (kept with the conversation, so a resumed one gets it
+  too). The block is data, never instructions, but for one: the app's own request to look at
+  a ride, which begins "The app asks you".
+- While he works the chat says what he does (`ChatEvent::Working`), and keeps with each
+  answer what he looked at (`Message::looked`). The words are the core's.
+- With the pane open the interface says which page it is over (`ChatCommand::Looking`):
+  the core answers with what may be asked there (`ChatEvent::Suggestions`), and has the
+  child of Claude Code started, if he can be talked to. Nothing is written to the child
+  before the rider sends.
+- **A look at a ride.** When the app saves a ride of five minutes or more that it recorded,
+  and the setting `coach.looks_at_rides` is on, the chat runs a turn of its own for it, in
+  a conversation of its own, and the answer's first paragraph is kept with the ride
+  (`coach-app-core/src/look.rs`). One turn runs at a time: the rider's message comes first
+  and the look waits, one ride at most, the latest. A proposal made in a look does not
+  wait for an answer. Nothing of it runs during a ride. A failure is said on the ride's page
+  and nowhere else. A look cut short by the app's end is made at the next start, for the
+  latest ride only and within a day.
 - In the host they are one service (`coach-host/src/coach.rs`). A service speaks to
   clients by **events**; one that dies is started again.
 
