@@ -1054,4 +1054,8 @@ Append here: date, author, decision, why.
   - An answer to a difference that is not open any more does nothing: the rider is told that it
     is not there any more.
   - With nothing said in between, what is sent is as before.
+  - A comparison that ends after mirroring was turned off leaves nothing on the page.
   Found by reading and shown in tests; never seen with the real service, and not verified there.
+  Three older faults of the same family are open (issue 136): an answer names the session and not
+  what was shown of it; the comparison still forgets what is gone on both sides in a write of its
+  own; and a newer question can be taken off the page with the answered one.
