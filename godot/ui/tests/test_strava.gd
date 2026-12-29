@@ -2,7 +2,7 @@ extends TestCase
 ## A ride made ready for Strava: asked for from a past ride and after one, shown
 ## as the core has it, and answered with the core's commands.
 
-const StravaData := preload("res://ui/tests/strava_data.gd")
+const StravaStates := preload("res://ui/tests/strava_states.gd")
 
 var _copied: Array[String] = []
 var _opened: Array[String] = []
@@ -20,7 +20,7 @@ func _ready_stage(theme := "dark") -> Stage:
 ## The open ride's Strava row, as for a rider without a link.
 func _unlinked(stage: Stage) -> void:
 	var review: Dictionary = stage.fixture.object_of("review").duplicate(true)
-	review.open.services = [StravaData.strava_cases(str(review.open.id))["no link"]]
+	review.open.services = [StravaStates.strava_cases()["no link"]]
 	stage.fixture.set_area("review", review)
 	await stage.frames(4)
 
@@ -108,7 +108,7 @@ func test_no_road_and_no_offer() -> void:
 	var stage := await _ready_stage()
 	await _past_ride(stage)
 	var review: Dictionary = stage.fixture.object_of("review").duplicate(true)
-	review.open.services = [StravaData.strava_cases(str(review.open.id))["from elsewhere"]]
+	review.open.services = [StravaStates.strava_cases()["from elsewhere"]]
 	stage.fixture.set_area("review", review)
 	await stage.frames(4)
 	check(stage.find_text("Prepare…") == null, "nothing to prepare")
@@ -135,10 +135,6 @@ func test_prepared_from_a_ride_just_saved() -> void:
 	stage.fixture.set_area("ride", {"over": {"ride": "new-ride", "directory": null, "title": "Ride saved",
 		"problems": [], "nothing_kept": null, "trainer_warning": null}})
 	await stage.frames(8)
-	var said: Dictionary = stage.fixture.object_of("ride_review").duplicate(true)
-	said.ride.services = [StravaData.strava_cases("new-ride")["no link"]]
-	stage.fixture.set_area("ride_review", said)
-	await stage.frames(6)
 	check(not stage.texts().contains("Publish to Strava?"), "no question")
 	check(stage.press("Prepare…"), "it can be made ready")
 	await stage.frames(6)

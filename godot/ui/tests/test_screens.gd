@@ -1,7 +1,6 @@
 extends TestCase
 ## Before the ride and the rider profile.
 
-const StravaData := preload("res://ui/tests/strava_data.gd")
 
 
 func test_start_shows_the_choice_and_sends_the_options() -> void:
@@ -109,11 +108,7 @@ func test_a_ride_just_saved_is_sent_from_its_row() -> void:
 	await stage.frames(4)
 	stage.fixture.send({"act": {"action": "save"}})
 	await stage.frames(8)
-	var said: Dictionary = stage.fixture.object_of("ride_review").duplicate(true)
-	var id := str(said.ride.id)
-	said.ride.services = [StravaData.intervals_cases(id).asks]
-	stage.fixture.set_area("ride_review", said)
-	await stage.frames(8)
+	var id := str(stage.fixture.object_of("ride_review").ride.id)
 	check(stage.press("Send"), "its row")
 	await stage.frames(4)
 	equal(stage.fixture.sent[-1], {"answer_upload": {"id": id, "send": true}}, "sent")

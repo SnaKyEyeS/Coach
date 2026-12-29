@@ -518,8 +518,7 @@ func _publication_answers(id: String, is_published: bool) -> Array:
 	return [answer.call("yes", "It is on Strava", true), answer.call("keep_here", "Not published", false)]
 
 
-## As the core: the ride keeps what he says, the question ends, and a post that
-## is up shows it.
+## As the core: the ride keeps what he says, and a post that is up shows it.
 func _note_publication(id: String, is_published: bool) -> void:
 	var post: Variant = object_of("strava_post").get("post")
 	if post is Dictionary and str(post.ride_id) == id:
@@ -528,7 +527,6 @@ func _note_publication(id: String, is_published: bool) -> void:
 		set_area("strava_post", {"post": noted})
 	var review: Dictionary = _content.get("review", {}).duplicate(true)
 	if review.get("open") and str(review.open.id) == id:
-		review.open.publication_question = null
 		review.open.publication_state = "published" if is_published else "declined"
 		review.open.publication_text = "Published to Strava" if is_published else "Not published to Strava"
 		_set_review(review)
@@ -542,14 +540,12 @@ func _just_saved(id: String) -> Dictionary:
 		offer.command.annotate_ride.id = id
 	ride.merge({"id": id, "upload": "not_sent", "upload_text": null, "asks_to_upload": true,
 		"saved_text": "Saved on this computer · 18:41"}, true)
-	# Its offers are for itself, and what a ride just saved is asked.
+	# Its offers and rows are for itself, and what a ride just saved is asked.
+	var rows := [_data.row_cases.intervals_icu.asks, _data.row_cases.strava["no link"]]
+	ride.services = JSON.parse_string(JSON.stringify(rows).replace(str(_data.row_cases.ride), id))
 	var prepare: Dictionary = ride.offers.filter(
 		func(offer: Dictionary) -> bool: return offer.action == "publish")[0]
 	prepare.command = {"prepare_strava_post": {"ride_id": id}}
-	var no := _plain_offer("keep_here", "Do not publish",
-		{"note_publication": {"ride_id": id, "is_published": false}})
-	no.is_chosen = true
-	ride.publication_question = {"text": "Publish to Strava?", "offers": [no, prepare.duplicate(true)]}
 	ride.offers.append(_plain_offer("upload", "Send to intervals.icu", {"answer_upload": {"id": id, "send": true}}))
 	ride.offers.append(_plain_offer("keep_here", "Keep it here", {"answer_upload": {"id": id, "send": false}}))
 	return ride

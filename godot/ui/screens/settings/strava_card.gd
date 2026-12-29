@@ -84,7 +84,7 @@ func _strava_line(account: Dictionary, unlink: Array) -> Control:
 	if not trouble:
 		match link:
 			"not_linked":
-				said = "Send rides to Strava by itself. Needs a Strava subscription."
+				said = Format.text(account, "intro")
 			"signing_in":
 				mark = WorkingDots.new()
 				said = str(account.link_text)
@@ -136,13 +136,16 @@ func _strava_buttons(account: Dictionary, offers: Array) -> Control:
 	row.add_child(UI.spacer())
 	var page := Format.text(account, "sign_in_url")
 	if page:
-		var again := UI.button("Open the browser again", "Link",
+		var again := UI.button(Format.text(account, "open_again"), "Link",
 			func() -> void: shell.open_outside.call(page), 32)
 		again.set_meta("focus_key", "strava again")
 		row.add_child(again)
-	var help := UI.button(str(account.help_title), "Link", _show_help.bind(account), 32)
-	help.set_meta("focus_key", "strava help")
-	row.add_child(help)
+	# The core words how to set it up only while there is something to set up.
+	var title := Format.text(account, "help_title")
+	if title:
+		var help := UI.button(title, "Link", _show_help.bind(account), 32)
+		help.set_meta("focus_key", "strava help")
+		row.add_child(help)
 	for button: Control in row.get_children():
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return row
@@ -155,13 +158,11 @@ func _take(offer: Dictionary) -> void:
 		_send_strava(offer.command)
 
 
-## Sends the two codes, and lets go of the secret.
+## Sends the two codes as typed, the core saying what is wrong with them, and
+## lets go of the secret.
 func _link() -> void:
 	var id := _client_id.strip_edges()
 	var secret := _secret.text.strip_edges()
-	if id.is_empty() or secret.is_empty():
-		_say_refused("Give both the Client ID and the Client secret.")
-		return
 	var sent := _secret
 	_secret = _secret_field()
 	sent.clear()
@@ -203,13 +204,20 @@ func _confirm(offer: Dictionary) -> void:
 		UI.flow(10, [no, yes])]), 420.0))
 
 
-## How to set it up: the core's words, and the page where the codes are found.
+## How to set it up: the core's steps and note, and the page where the codes are
+## found.
 func _show_help(account: Dictionary) -> void:
 	var close := UI.icon_button("×", "Close", func() -> void: shell.close_popover(), 22)
+	var steps := UI.vbox(10)
+	var said: Array = account.help_steps
+	for i in said.size():
+		var number := UI.label(str(i + 1), "Muted")
+		number.custom_minimum_size.x = 14
+		steps.add_child(UI.hbox(10, [number, UI.expand(UI.paragraph(str(said[i]), "", 1.35))]))
 	var page := str(account.application_url)
-	var open := UI.button("Open Strava's API page", "Primary", func() -> void: shell.open_outside.call(page),
+	var open := UI.button(str(account.application_text), "Primary", func() -> void: shell.open_outside.call(page),
 		Tokens.TARGET_LARGE)
 	open.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	shell.open_popover(Popover.new(UI.vbox(16, [
-		UI.hbox(12, [UI.expand(UI.label(str(account.help_title), "Title")), close]),
-		UI.paragraph(str(account.help_text), "", 1.4), open]), 660.0))
+		UI.hbox(12, [UI.expand(UI.label(str(account.help_title), "Title")), close]), steps,
+		UI.paragraph(str(account.help_note), "SmallMuted", 1.35), open]), 660.0))

@@ -2,8 +2,6 @@ extends TestCase
 ## The page after a saved ride: the ride as `ride_review` has it, what the rider
 ## says of it, and the way on.
 
-const StravaData := preload("res://ui/tests/strava_data.gd")
-
 const RIDE := "01a29e96-9b40-7000-8000-000000000003"
 
 
@@ -12,13 +10,13 @@ static func offer(action: String, label: String, command: Variant, chosen := fal
 		"refused_text": null, "is_advised": false, "is_chosen": chosen}
 
 
-## The fixtures' ride of 15 December, rated, with the rows of the services.
+## The fixtures' ride of 15 December, rated.
 static func rated_ride() -> Dictionary:
 	var said: Dictionary = Stage.Fixture.read("mockup.json").reviews[RIDE]
 	var ride: Dictionary = (said.get("open", said) as Dictionary).duplicate(true)
 	ride.feel_offers[1].is_chosen = true
 	ride.effort_offers[5].is_chosen = true
-	return StravaData.with_rows(ride)
+	return ride
 
 
 ## The stage at the end of that ride, the first pending proposal come of it.
@@ -125,7 +123,7 @@ func test_rows_the_state_does_not_have_are_left_out() -> void:
 func _ended(said: String) -> Stage:
 	var stage := await open(Vector2i(1280, 720))
 	var saved: Dictionary = Stage.Fixture.read("mockup.json")[said]
-	var ride: Dictionary = StravaData.with_rows(saved.ride_review.ride)
+	var ride: Dictionary = saved.ride_review.ride
 	if saved.has("proposals"):
 		stage.fixture.set_area("proposals", saved.proposals)
 	stage.fixture.set_area("ride_review", saved.ride_review)

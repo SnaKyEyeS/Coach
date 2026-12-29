@@ -58,7 +58,6 @@ func test_after_a_ride_and_from_the_calendar() -> void:
 	# The ride's own file, for the import below.
 	var file := str(post.file_path)
 	await stage.frames(5)
-	check(stage.find_text("Prepare…") == null, "nothing left to prepare")
 	await until(func() -> bool: return stage.find_text("Done") != null, "the summary", 20.0)
 	press("Done")
 	if not await until(func() -> bool: return stage.shell.screen_name == "home", "the home page", 20.0):
@@ -72,8 +71,13 @@ func test_after_a_ride_and_from_the_calendar() -> void:
 	if not await until(func() -> bool: return not cards.call().is_empty(), "the ride's card", 10.0):
 		return
 	cards.call()[0].pressed.emit()
-	if not await until(func() -> bool: return says("Sent"), "and where it stands", 20.0):
+	# By hand and without a link: it is said to be there, and can be made ready again.
+	if not await until(func() -> bool: return stage.find_text("Prepare…") != null, "offered again", 20.0):
 		return
+	check(says("Sent"), "and where it stands")
+	press("Prepare…")
+	await until(func() -> bool: return says("Ready for Strava"), "the post again", 20.0)
+	equal(_chosen(), "It is on Strava", "as he said")
 	# The ride's own file, a workout and something else, imported together.
 	stage.shell.close_popover()
 	var zwo := data.path_join("short.zwo")

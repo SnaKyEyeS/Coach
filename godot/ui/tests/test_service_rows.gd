@@ -2,7 +2,7 @@ extends TestCase
 ## Where a ride stands with each service: the rows at the foot of a summary and in
 ## the calendar's pop-up of a ride.
 
-const StravaData := preload("res://ui/tests/strava_data.gd")
+const StravaStates := preload("res://ui/tests/strava_states.gd")
 const Summary := preload("res://ui/tests/test_summary.gd")
 
 var _opened: Array[String] = []
@@ -17,7 +17,7 @@ func _saved(services: Array, local: Variant = null, window := Vector2i(1280, 720
 	var saved: Dictionary = Stage.Fixture.read("mockup.json")[said]
 	var ride: Dictionary = saved.ride_review.ride
 	ride.services = services
-	ride.local_row = local if local != null else StravaData.local()
+	ride.local_row = local if local != null else StravaStates.local()
 	if saved.has("proposals"):
 		stage.fixture.set_area("proposals", saved.proposals)
 	stage.fixture.set_area("ride_review", saved.ride_review)
@@ -29,7 +29,7 @@ func _saved(services: Array, local: Variant = null, window := Vector2i(1280, 720
 func _say(stage: Stage, services: Array, local: Variant = null) -> void:
 	var said: Dictionary = stage.fixture.object_of("ride_review").duplicate(true)
 	said.ride.services = services
-	said.ride.local_row = local if local != null else StravaData.local()
+	said.ride.local_row = local if local != null else StravaStates.local()
 	stage.fixture.set_area("ride_review", said)
 	await stage.frames(10)
 
@@ -67,9 +67,8 @@ func _action(stage: Stage, at: int) -> Control:
 
 
 func test_every_case_in_one_grammar_and_nothing_moves() -> void:
-	var id := _ride_id()
-	var intervals := StravaData.intervals_cases(id)
-	var strava := StravaData.strava_cases(id)
+	var intervals := StravaStates.intervals_cases()
+	var strava := StravaStates.strava_cases()
 	var stage := await _saved([intervals.asks, strava["not sent"]])
 	var rects := _rects(stage)
 	var elsewhere := _elsewhere(stage)
@@ -97,40 +96,48 @@ func test_every_case_in_one_grammar_and_nothing_moves() -> void:
 			var action: Control = parts[2]
 			var words: Variant = row.offer.label if row.offer != null else row.link_text
 			equal((action as Button).text if action is Button else null, words, str(one[0]) + ": what can be done")
-	for words: Array in [["No FIT file", "trouble"], ["Saved", "good"]]:
-		await _say(stage, [intervals.asks, strava["not sent"]], StravaData.local(words[1], words[0]))
-		equal(_rects(stage), rects, "local: " + words[0])
-		equal(_parts(_rows(stage)[2])[1].text, words[0], "local: said")
-		equal((_action(stage, 2) as Button).text, "Done", "local: Done")
+	# A reason longer than any of the core's examples takes two lines, in a row as high.
+	var long: Dictionary = strava.refused.duplicate(true)
+	long.state_text = "Refused: the file is not a ride that can be read"
+	await _say(stage, [intervals.asks, long])
+	equal(_rects(stage), rects, "a long reason: the rows stand")
+	# Without its FIT file the ride offers it above the rows, which so stand lower;
+	# the row itself keeps "Done".
+	var local := StravaStates.local("no file")
+	await _say(stage, [intervals.asks, strava["not sent"]], local)
+	var across := func(all: Array) -> Array: return all.map(func(row: Array) -> Array:
+		return row.map(func(one: Rect2) -> Array: return [one.position.x, one.size]))
+	equal(across.call(_rects(stage)), across.call(rects), "local: the columns stand")
+	equal(_parts(_rows(stage)[2])[1].text, local.state_text, "local: said")
+	equal((_action(stage, 2) as Button).text, "Done", "local: Done")
 
 
 func test_an_offer_is_sent_and_a_page_is_opened() -> void:
-	var id := _ride_id()
-	var intervals := StravaData.intervals_cases(id)
-	var strava := StravaData.strava_cases(id)
+	var intervals := StravaStates.intervals_cases()
+	var strava := StravaStates.strava_cases()
 	var stage := await _saved([intervals.asks, strava["not sent"]])
 	stage.fixture.sent.clear()
 	(_action(stage, 0) as Button).pressed.emit()
 	(_action(stage, 1) as Button).pressed.emit()
 	await stage.frames(3)
-	equal(stage.fixture.sent, [{"answer_upload": {"id": id, "send": true}}, {"send_to_strava": {"ride_id": id}}],
+	equal(stage.fixture.sent, [intervals.asks.offer.command, strava["not sent"].offer.command],
 		"the offers' commands")
 	await _say(stage, [intervals.there, strava.sent])
 	(_action(stage, 0) as Button).pressed.emit()
 	(_action(stage, 1) as Button).pressed.emit()
-	equal(_opened, ["https://intervals.icu/activities/i99", "https://www.strava.com/activities/1"], "the pages")
+	equal(_opened, [intervals.there.link_url, strava.sent.link_url], "the pages")
 	await _say(stage, [intervals.there, strava["no link"]])
 	stage.fixture.sent.clear()
 	check(stage.press("Prepare…"), "without a link")
 	await stage.frames(8)
 	equal(stage.fixture.sent.filter(func(c: Dictionary) -> bool: return c.has("prepare_strava_post")),
-		[{"prepare_strava_post": {"ride_id": id}}], "the offer")
+		[strava["no link"].offer.command], "the offer")
 	check(stage.shell.popover != null and stage.texts().contains("Ready for Strava"), "the pop-up as it was")
 
 
 func test_a_service_without_a_row_is_absent() -> void:
 	var id := _ride_id()
-	var stage := await _saved([StravaData.strava_cases(id)["not sent"]])
+	var stage := await _saved([StravaStates.strava_cases()["not sent"]])
 	equal(_rows(stage).size(), 2, "one service")
 	var low := _rects(stage)
 	await _say(stage, [])
@@ -140,16 +147,16 @@ func test_a_service_without_a_row_is_absent() -> void:
 
 
 func test_no_question_and_nothing_of_the_old_line() -> void:
-	var stage := await _saved([StravaData.strava_cases(_ride_id())["not sent"]])
+	var stage := await _saved([StravaStates.strava_cases()["not sent"]])
 	for words: String in ["Publish to Strava?", "Do not publish", "Open in intervals.icu", "Saved on this computer",
 			"Keep it here", "Send this ride to intervals.icu?"]:
 		check(not stage.texts().contains(words), "no " + words)
 
 
 func test_a_missing_fit_file_is_offered_above_the_rows() -> void:
-	var make := StravaData.offer("make_file", "Make the FIT file", {"make_fit_file": {"id": _ride_id()}})
-	var stage := await _saved([], StravaData.local("trouble", "No FIT file", make))
-	var button := stage.find_text("Make the FIT file")
+	var local := StravaStates.local("no file")
+	var stage := await _saved([], local)
+	var button := stage.find_text(local.offer.label)
 	check(button != null and button.get_global_rect().end.y <= _rows(stage)[0].get_global_rect().position.y,
 		"above the rows")
 	stage.fixture.sent.clear()
@@ -161,7 +168,7 @@ func test_a_missing_fit_file_is_offered_above_the_rows() -> void:
 
 func test_done_leaves_and_the_keyboard_walks_the_rows() -> void:
 	var id := _ride_id()
-	var stage := await _saved([StravaData.intervals_cases(id).asks, StravaData.strava_cases(id)["not sent"]])
+	var stage := await _saved([StravaStates.intervals_cases().asks, StravaStates.strava_cases()["not sent"]])
 	var done := _action(stage, 2)
 	equal(stage.gui_get_focus_owner(), done, "Done has the keyboard")
 	for at: int in [1, 0]:
@@ -175,7 +182,7 @@ func test_done_leaves_and_the_keyboard_walks_the_rows() -> void:
 		equal(stage.gui_get_focus_owner(), _action(stage, at), "back to row %d" % at)
 		check(_action(stage, at).has_focus(true), "with its ring")
 	# A row whose offer is gone keeps the keyboard with it.
-	await _say(stage, [StravaData.intervals_cases(id).there, StravaData.strava_cases(id)["not sent"]])
+	await _say(stage, [StravaStates.intervals_cases().there, StravaStates.strava_cases()["not sent"]])
 	equal(stage.gui_get_focus_owner(), _action(stage, 0), "on the row's page")
 	(_action(stage, 2) as Button).pressed.emit()
 	await stage.frames(8)
@@ -191,7 +198,7 @@ func test_escape_leaves_as_before() -> void:
 
 func test_the_rows_are_held_at_the_foot_where_the_page_goes_on() -> void:
 	var id := _ride_id()
-	var stage := await _saved([StravaData.intervals_cases(id).asks, StravaData.strava_cases(id)["not sent"]],
+	var stage := await _saved([StravaStates.intervals_cases().asks, StravaStates.strava_cases()["not sent"]],
 		null, Vector2i(1280, 720), "dark", "after_test")
 	var page := stage.shell.find_child("Summary", true, false) as ScrollContainer
 	check(page.get_v_scroll_bar().visible, "the page goes on")
@@ -205,8 +212,8 @@ func test_nothing_is_cut_in_either_theme_at_any_size() -> void:
 	var id := _ride_id()
 	for theme: String in ["dark", "light"]:
 		for zoom: int in [80, 100, 150]:
-			var stage := await _saved([StravaData.intervals_cases(id)["key refused"],
-				StravaData.strava_cases(id).subscription], null, Vector2i(1280, 720), theme)
+			var stage := await _saved([StravaStates.intervals_cases()["key refused"],
+				StravaStates.strava_cases().subscription], null, Vector2i(1280, 720), theme)
 			stage.set_zoom(zoom / 100.0)
 			await stage.frames(10)
 			var page := (stage.shell.find_child("Summary", true, false) as Control).get_global_rect()
@@ -237,8 +244,7 @@ func test_the_pop_up_of_a_ride_has_the_two_rows() -> void:
 	stage.shell.open_outside = func(what: String) -> void: _opened.append(what)
 	await _past_ride(stage)
 	var review: Dictionary = stage.fixture.object_of("review").duplicate(true)
-	var id := str(review.open.id)
-	review.open = StravaData.with_rows(review.open)
+	review.open.services = [StravaStates.intervals_cases().asks, StravaStates.strava_cases()["not sent"]]
 	review.open.annotation_text = "Kept here"
 	stage.fixture.set_area("review", review)
 	await stage.frames(10)
@@ -254,8 +260,8 @@ func test_the_pop_up_of_a_ride_has_the_two_rows() -> void:
 	stage.fixture.sent.clear()
 	(_parts(rows[1])[2] as Button).pressed.emit()
 	await stage.frames(3)
-	equal(stage.fixture.sent, [{"send_to_strava": {"ride_id": id}}], "sent from here")
-	review.open.services = [StravaData.intervals_cases(id).there]
+	equal(stage.fixture.sent, [StravaStates.strava_cases()["not sent"].offer.command], "sent from here")
+	review.open.services = [StravaStates.intervals_cases().there]
 	stage.fixture.set_area("review", review)
 	await stage.frames(10)
 	(_parts(_rows(stage)[0])[2] as Button).pressed.emit()
