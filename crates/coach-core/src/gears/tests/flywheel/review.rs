@@ -21,8 +21,9 @@ fn taught(mass: f64, shows: f64, pushes: f64, tells: f64) -> Option<f64> {
             speed = (speed + pushed / mass * 0.01).clamp(0.0, 13.0);
         }
         let at = Instant(second * 1000);
-        flywheel.turn(MetresPerSecond((tells * speed) as f32), at);
-        flywheel.push(Some(Watts::rounded(shows * watts)), at);
+        flywheel.turn(MetresPerSecond((tells * speed) as f32), false, at);
+        flywheel.push(Watts::rounded(shows * watts), at);
+        flywheel.learn();
     }
     flywheel.at_most()
 }
@@ -106,8 +107,9 @@ fn a_meter_that_is_a_second_late_when_he_pushes_makes_no_wheel_lighter() {
                     speed += (gives / speed - 7.5) / mass * 0.01;
                 }
                 let at = Instant(second * 1000);
-                flywheel.turn(MetresPerSecond(speed as f32), at);
-                flywheel.push(Some(Watts::rounded(before)), at);
+                flywheel.turn(MetresPerSecond(speed as f32), false, at);
+                flywheel.push(Watts::rounded(before), at);
+                flywheel.learn();
                 before = gives;
             }
             let found = flywheel.at_most();
@@ -131,8 +133,11 @@ fn a_sprint_that_nobody_told_of_makes_no_wheel_lighter() {
                 speed += (gives / speed - 8.0) / 62.0 * 0.01;
             }
             let at = Instant(second * 1000);
-            flywheel.turn(MetresPerSecond(speed as f32), at);
-            flywheel.push((!sprints).then(|| Watts::rounded(gives)), at);
+            flywheel.turn(MetresPerSecond(speed as f32), false, at);
+            if !sprints {
+                flywheel.push(Watts::rounded(gives), at);
+            }
+            flywheel.learn();
         }
         let found = flywheel.at_most();
         assert!(

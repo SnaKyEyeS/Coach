@@ -4,6 +4,7 @@ use super::*;
 use crate::flywheel::Flywheel;
 
 mod easier;
+mod in_time;
 mod remembered;
 mod review;
 mod reviewed;

@@ -312,6 +312,7 @@ impl VirtualGears {
     /// chosen: whether the legs push at all. With it the real gear is learned.
     pub fn effort(&mut self, watts: Watts, at: Instant) {
         self.legs.push(watts, at);
+        self.flywheel.push(watts, at);
         // A brake takes a moment to follow.
         let brakes_for = core::mem::replace(&mut self.brakes_for, self.taken);
         let cadence = self.legs.cadence_now(at);
@@ -336,15 +337,17 @@ impl VirtualGears {
     /// The cadence that counts for the ride.
     pub fn cadence(&mut self, rpm: Rpm, at: Instant) {
         self.legs.turn(rpm, at);
+        self.flywheel.pedal(rpm, self.wheel_speed(rpm) * EASIER, at);
     }
 
     /// The speed the trainer reports: that of its wheel.
     pub fn trainer_speed(&mut self, speed: MetresPerSecond, at: Instant) {
         let legs = self.legs.cadence(at).map(|rpm| self.wheel_speed(rpm));
         self.wheel.turn(speed, legs.unwrap_or(0.0) * EASIER, at);
-        // What is not believed teaches nothing either.
-        if self.wheel.stands_the_test(speed.0.into()) {
-            self.flywheel.turn(speed, at);
+        // What cannot be true teaches nothing. Whether it can by his legs is asked when it is known how they turned then.
+        let told = speed.0.into();
+        if self.wheel.may_teach(told) {
+            self.flywheel.turn(speed, self.wheel.agrees(told), at);
         }
     }
 
@@ -433,7 +436,7 @@ impl VirtualGears {
     pub fn roll_on(&mut self, now: Instant) {
         let (has, mass) = (self.asked, self.trainer.mass);
         let power = self.legs.power(now);
-        self.flywheel.push(power, now);
+        self.flywheel.learn();
         self.wheel
             .roll(power, |speed| force(&has, speed, mass), now);
     }
