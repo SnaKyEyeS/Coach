@@ -120,7 +120,12 @@ fn what_is_larger_than_before_and_than_with_nothing_known() {
     let wheels = std::env::var("KGS").unwrap_or("4,62".to_owned());
     let least = read("ABOVE", 85.0);
     for kg in wheels.split(',').filter_map(|kg| kg.parse::<f64>().ok()) {
-        for (which, name) in ODD.iter().chain(&MORE).enumerate() {
+        for (which, name) in ODD
+            .iter()
+            .chain(&MORE)
+            .chain(&super::third::RHYTHMS)
+            .enumerate()
+        {
             if !(read("FROM", 0.0)..=read("TO", 99.0)).contains(&(which as f64)) {
                 continue;
             }

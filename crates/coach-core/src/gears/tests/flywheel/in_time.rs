@@ -11,6 +11,7 @@ use super::*;
 mod figures;
 mod held;
 mod second;
+mod third;
 
 /// In seconds.
 const STEP: f64 = 0.01;
@@ -121,6 +122,8 @@ enum Code {
     Before,
     /// Nothing is ever known of the wheel by this ride.
     Nothing,
+    /// This ride has shown it to weigh so many kg at most from the first second on, however wrong that is.
+    Taught(f64),
 }
 
 // ---- A ride ----------------------------------------------------------------------------
@@ -181,6 +184,8 @@ enum Pedals {
     LastTurn,
     /// The last whole turn, from one place of the crank to the same again: he begins anywhere in it.
     FromAnywhere,
+    /// The mean of the last second, however long ago the reading before was.
+    LastSecond,
     /// The same, and the rest before he began counts as a part of the turn.
     WithTheRest,
 }
@@ -208,6 +213,11 @@ struct Trip {
     pedals: Tells,
     /// The pedals tell when a turn has ended and not by the clock, and every two seconds if none does.
     by_the_turn: bool,
+    /// They tell every so many seconds while his legs rest; and from a moment on every so many.
+    at_rest: Option<f64>,
+    changes: Option<(f64, f64)>,
+    /// One in so many of their readings is lost, always the same one, if that is not 0.
+    loses: u64,
     /// Orders come once a second, so many seconds after it began; and are answered after so many.
     orders: f64,
     answers: f64,
@@ -248,6 +258,9 @@ impl Trip {
             speed: EACH_SECOND,
             pedals: EACH_SECOND,
             by_the_turn: false,
+            at_rest: None,
+            changes: None,
+            loses: 0,
             orders: 0.1,
             answers: 0.05,
             late: 0.0,
@@ -342,6 +355,7 @@ fn ridden(
     let (mut turn_sum, mut turn_began, mut turn_told) = (0.0, 0.0, None::<(f64, f64, f64)>);
     let mut speeds: Vec<f64> = Vec::new();
     let mut powers: Vec<(f64, f64)> = Vec::new();
+    let mut given: Vec<f64> = Vec::new();
     // What he has given and turned by each moment since he began to push, for a mean of the last turn.
     let mut since_he_pushes: Vec<(f64, f64)> = Vec::new();
     let mut cadences: Vec<f64> = Vec::new();
@@ -448,6 +462,7 @@ fn ridden(
         let whole_turns = turns.floor();
         turns += legs / trip.development * STEP;
         (sum, sums) = (sum + counted, sums + 1);
+        given.push(counted);
         turn_sum += counted * STEP;
         let has_turned = turns.floor() > whole_turns;
         if has_turned {
@@ -546,9 +561,15 @@ fn ridden(
         }
         if time >= pedal_next.0 {
             last_pedals = time;
-            let is_dropped = pedal_next.1;
             pedal_no += 1;
+            let is_dropped = pedal_next.1 || (trip.loses > 0 && pedal_no % trip.loses == 0);
             pedal_next = next(&trip.pedals, pedal_no);
+            if trip.at_rest.is_some() || trip.changes.is_some() {
+                let changed = trip.changes.filter(|(from, _)| time >= *from);
+                let every = trip.at_rest.filter(|_| !pushes);
+                let every = every.or(changed.map(|(_, every)| every));
+                pedal_next.0 = time + every.unwrap_or(trip.pedals.every);
+            }
             let (watts, rpm) = if matches!(trip.meter, Pedals::Turns | Pedals::OneLegTurns(_)) {
                 let of_now = turn_told.filter(|(.., at)| time - at < 2.0);
                 of_now.map_or((0.0, 0.0), |(watts, rpm, _)| (watts, rpm))
@@ -570,6 +591,11 @@ fn ridden(
                     ((gave - before) / long, rpm)
                 }
                 Pedals::LastTurn => (0.0, 0.0),
+                Pedals::LastSecond => {
+                    let first = given.len().saturating_sub(100);
+                    let of = &given[first..];
+                    (of.iter().sum::<f64>() / of.len().max(1) as f64, rpm)
+                }
                 _ => (watts, rpm),
             };
             let rpm = if trip.cadence == Cadence::ByTurns {
@@ -617,6 +643,9 @@ fn ridden(
             if let Some(most) = before.most.filter(|_| code == Code::Before) {
                 known = Flywheel::shown(&figures, most);
             }
+            if let Code::Taught(most) = code {
+                known = Flywheel::shown(&figures, most);
+            }
             gears.flywheel = known;
         }
         if paused {
@@ -636,7 +665,7 @@ fn ridden(
                 || (trip.cadence != Cadence::Nobody && cadence_told.is_none_or(|rpm| rpm <= 0.0)),
             is_pending: under_way.is_some(),
         };
-        let other = (compares && code == Code::Now).then(|| {
+        let other = (compares && matches!(code, Code::Now | Code::Taught(_))).then(|| {
             let mut other = gears.clone();
             other.flywheel = before.most.map_or_else(
                 || Flywheel::new(&figures),
@@ -697,6 +726,7 @@ fn ridden(
         Code::Now => gears.flywheel.at_most(),
         Code::Before => before.most,
         Code::Nothing => None,
+        Code::Taught(most) => Some(most),
     };
     came
 }

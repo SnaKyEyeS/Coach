@@ -90,6 +90,9 @@ pub(super) fn odd(mut trip: Trip, which: usize, chance: &mut Chance) -> Trip {
         }
         _ => {}
     }
+    if which >= ODD.len() + super::second::MORE.len() {
+        return super::third::odd(trip, which - ODD.len() - super::second::MORE.len(), chance);
+    }
     if which >= ODD.len() {
         return super::second::odd(trip, which - ODD.len(), chance);
     }
@@ -213,7 +216,12 @@ fn what_differs_by_what_is_wrong() {
         read("FIRST", 0.0) as u64,
     );
     let only = read("ODD", -1.0);
-    for (which, name) in ODD.iter().chain(&super::second::MORE).enumerate() {
+    for (which, name) in ODD
+        .iter()
+        .chain(&super::second::MORE)
+        .chain(&super::third::RHYTHMS)
+        .enumerate()
+    {
         if only >= 0.0 && only as usize != which {
             continue;
         }
@@ -370,7 +378,12 @@ fn how_close_what_is_shown_is() {
     let only = std::env::var("ONLY").unwrap_or_default();
     let wheels = std::env::var("KGS").unwrap_or("4,20,62".to_owned());
     for kg in wheels.split(',').filter_map(|kg| kg.parse::<f64>().ok()) {
-        for (which, name) in ODD.iter().chain(&super::second::MORE).enumerate() {
+        for (which, name) in ODD
+            .iter()
+            .chain(&super::second::MORE)
+            .chain(&super::third::RHYTHMS)
+            .enumerate()
+        {
             if !name.contains(&only) {
                 continue;
             }
