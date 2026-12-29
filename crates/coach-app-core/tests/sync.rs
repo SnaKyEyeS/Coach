@@ -24,8 +24,8 @@ use coach_app_core::sync::{
 use coach_app_core::{App, AppError};
 use coach_core::model::settings::{SettingValue, UPLOAD_RIDES};
 use coach_core::model::{
-    Change, Draft, Id, ProfileField, ProfileValue, ProposalStatus, Ride, SettingChange, Source,
-    SyncState,
+    Change, Draft, Id, PlannedSession, ProfileField, ProfileValue, ProposalStatus, Ride,
+    SettingChange, Source, SyncState,
 };
 use common::{Bench, TODAY, clock, options};
 use serde_json::{Value, json};
@@ -2034,6 +2034,564 @@ async fn a_mirror_turned_off_while_the_sides_are_compared_leaves_nothing_to_ask(
     let state = until(app, |s| !s.is_busy).await;
     assert_eq!(writes(&server), before);
     assert_eq!(state.differences, []);
+    app.close().await;
+}
+
+// ---- Reading of issue 136's cure: what an answer may not get past ---------------------
+
+impl Server {
+    /// Changes the entry of a session by the app's own name for it.
+    fn edit_entry(&self, id: Id<PlannedSession>, change: impl FnOnce(&mut Value)) {
+        let name = format!("coach-session-{id}");
+        let mut events = self.behaviour.events.lock().unwrap();
+        let mut events = events.iter_mut();
+        change(events.find(|e| e["external_id"] == name.as_str()).unwrap());
+    }
+
+    fn entry(&self, id: Id<PlannedSession>) -> Option<Value> {
+        let name = format!("coach-session-{id}");
+        let events = self.behaviour.events.lock().unwrap();
+        let mut events = events.iter();
+        events.find(|e| e["external_id"] == name.as_str()).cloned()
+    }
+}
+
+/// Looks there again and waits until all of that is over.
+async fn look_again(app: &App) {
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    until(app, |s| !s.is_busy && s.waiting == 0).await;
+}
+
+fn session_named(id: &str) -> Id<PlannedSession> {
+    id.strip_prefix("session:").unwrap().parse().unwrap()
+}
+
+/// The same content has the same mark, however often it is compared and in another run of
+/// the app: an honest answer is not refused, also one given to a page drawn before that.
+#[tokio::test(start_paused = true)]
+async fn a_mark_holds_through_comparisons_and_a_restart() {
+    for (how, written) in [
+        (Differ::ChangedThere, [0, 1, 0]),
+        (Differ::TextChangedThere, [0, 1, 0]),
+        (Differ::ChangedBoth, [0, 1, 0]),
+        (Differ::DeletedThere, [1, 0, 0]),
+        (Differ::DeletedHere, [0, 0, 1]),
+        (Differ::ManyDeletedHere, [0, 0, 4]),
+    ] {
+        let server = Server::new();
+        let (bench, id, mark) = differing(&server, how).await;
+        for _ in 0..3 {
+            look_again(&bench.app).await;
+            assert_eq!(mark_of(&bench.app, &id), mark, "{how:?}");
+        }
+        bench.app.close().await;
+        let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+        again.intervals_server = Some(server.address.clone());
+        let app = &App::attach(again).unwrap();
+        until(app, |s| {
+            !s.is_busy && s.differences.iter().any(|d| d.id == id)
+        })
+        .await;
+        assert_eq!(mark_of(app, &id), mark, "{how:?}, in another run");
+        let before = writes(&server);
+        app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine)
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        until(app, |s| !s.is_busy && s.waiting == 0).await;
+        let now = writes(&server);
+        assert_eq!([0, 1, 2].map(|i| now[i] - before[i]), written, "{how:?}");
+        app.close().await;
+    }
+}
+
+/// Everything there that the app reads and would replace or delete is in the mark. The
+/// time of day is not, and is not replaced either.
+#[tokio::test(start_paused = true)]
+async fn an_answer_is_refused_for_every_change_there_that_it_would_undo() {
+    for how in [
+        Differ::ChangedThere,
+        Differ::TextChangedThere,
+        Differ::ChangedBoth,
+        Differ::DeletedHere,
+    ] {
+        for (key, value, counts) in [
+            ("name", json!("Not seen yet"), false),
+            ("start_date_local", json!("2026-12-29T00:00:00"), false),
+            ("description", json!("- 10m 50%"), false),
+            ("id", json!(777_777), false),
+            ("start_date_local", json!(""), true),
+        ] {
+            let name = format!("{how:?}, {key}, {value}");
+            let server = Server::new();
+            let (bench, id, mark) = differing(&server, how).await;
+            let app = &bench.app;
+            let session = session_named(&id);
+            server.edit_entry(session, |event| {
+                event[key] = if counts {
+                    let day = event[key].as_str().unwrap()[..10].to_owned();
+                    format!("{day}T18:30:00").into()
+                } else {
+                    value.clone()
+                };
+            });
+            look_again(app).await;
+            let (there, before) = (server.entry(session), writes(&server));
+            let answer = app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+            let answer = answer.await;
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            until(app, |s| !s.is_busy && s.waiting == 0).await;
+            if counts {
+                answer.expect(&name);
+                if let Some(there) = server.entry(session) {
+                    let at = there["start_date_local"].as_str().unwrap();
+                    assert!(at.ends_with("T18:30:00"), "{name}: {at}");
+                    assert!(!matches!(how, Differ::DeletedHere));
+                }
+            } else {
+                assert!(answer.is_err(), "{name}");
+                assert_eq!(writes(&server), before, "{name}");
+                assert_eq!(server.entry(session), there, "{name}");
+            }
+            app.close().await;
+        }
+    }
+}
+
+/// Two sessions that differ, whose entries there change places.
+#[tokio::test(start_paused = true)]
+async fn an_answer_is_refused_when_two_entries_there_have_changed_places() {
+    let server = Server::new();
+    let (bench, one, one_mark) = differing(&server, Differ::ChangedThere).await;
+    let app = &bench.app;
+    let coming = app
+        .store()
+        .read(|r| r.sessions_between(TODAY, TODAY.saturating_add(jiff::Span::new().days(30))));
+    let first = session_named(&one);
+    let mut second = coming.unwrap().into_iter().map(|s| s.id);
+    let second = second.rfind(|id| *id != first).unwrap();
+    server.edit_entry(second, |event| event["name"] = "The other".into());
+    look_again(app).await;
+    let other = format!("session:{second}");
+    let other_mark = mark_of(app, &other);
+    assert_ne!(other_mark, "");
+    let content = |id| {
+        let entry = server.entry(id).unwrap();
+        ["name", "start_date_local", "description"].map(|key| entry[key].clone())
+    };
+    for (id, theirs) in [(first, content(second)), (second, content(first))] {
+        server.edit_entry(id, |event| {
+            for (key, value) in ["name", "start_date_local", "description"]
+                .into_iter()
+                .zip(theirs)
+            {
+                event[key] = value;
+            }
+        });
+    }
+    look_again(app).await;
+    let before = writes(&server);
+    for (id, mark) in [
+        (&one, &one_mark),
+        (&other, &other_mark),
+        (&one, &other_mark),
+    ] {
+        let old = app.settle_difference(&**id, &**mark, DifferenceAction::KeepMine);
+        assert_eq!(told(old.await), CHANGED);
+    }
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(writes(&server), before);
+    app.close().await;
+}
+
+/// Deletes a session here so that it can be taken back.
+async fn delete_for_now(app: &App, id: Id<PlannedSession>) -> Id<coach_core::model::Proposal> {
+    let draft = Draft {
+        changes: vec![Change::RemoveSession { id, revision: None }],
+        reason: "Rest.".to_owned(),
+        evidence: Vec::new(),
+        about: None,
+        expires_at: None,
+    };
+    let made = app.store().write(|writer| {
+        let made = writer.propose(Source::Coach, draft)?;
+        writer.accept(made.id, "")
+    });
+    made.unwrap().id
+}
+
+/// Of several that were deleted here, one is taken back right before he says to delete them
+/// there too, or to leave them: that one is no longer among them, whatever was shown.
+#[tokio::test(start_paused = true)]
+async fn one_of_several_that_is_back_here_is_not_deleted_there() {
+    for (action, deleted) in [
+        (DifferenceAction::KeepMine, 4),
+        (DifferenceAction::TakeTheirs, 0),
+    ] {
+        let server = Server::new();
+        let (bench, id, _) = differing(&server, Differ::ManyDeletedHere).await;
+        let app = &bench.app;
+        let back = app.calendar().latest().next.clone().unwrap().id;
+        server.edit_entry(back, |event| event["name"] = "Theirs too".into());
+        let removal = delete_for_now(app, back).await;
+        look_again(app).await;
+        let shown = app.sync().latest();
+        let shown = shown.differences.iter().find(|d| d.id == id).unwrap();
+        assert!(shown.text.starts_with("5 sessions"), "{shown:?}");
+        let before = writes(&server);
+        // Before anything is compared again.
+        let undone = app.undo(removal);
+        let answer = app.settle_difference(&*id, &*shown.mark, action);
+        undone.await.unwrap();
+        answer.await.unwrap();
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        let state = until(app, |s| !s.is_busy && s.waiting == 0).await;
+        let now = writes(&server);
+        let written = [0, 1, 2].map(|i| now[i] - before[i]);
+        assert_eq!(written, [0, 0, deleted], "{action:?}");
+        assert_eq!(server.entry(back).unwrap()["name"], "Theirs too");
+        // It is another question now.
+        let name = format!("session:{back}");
+        let asked = state.differences.iter().find(|d| d.id == name).unwrap();
+        assert_eq!(asked.kind, DifferenceKind::SessionChanged);
+        app.close().await;
+    }
+}
+
+/// The same of a single one, and of a group that has become too small to be told as one.
+#[tokio::test(start_paused = true)]
+async fn an_answer_to_a_group_that_is_none_any_more_deletes_nothing() {
+    let server = Server::new();
+    let (bench, id, mark) = differing(&server, Differ::DeletedHere).await;
+    let app = &bench.app;
+    // Taken back by hand, as far as the store goes: the same identifier.
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    server.edit_entry(next, |event| event["name"] = "Theirs too".into());
+    let removal = delete_for_now(app, next).await;
+    look_again(app).await;
+    let name = format!("session:{next}");
+    let shown = mark_of(app, &name);
+    assert_ne!(shown, "");
+    let before = writes(&server);
+    let undone = app.undo(removal);
+    let answer = app.settle_difference(&*name, &*shown, DifferenceAction::KeepMine);
+    undone.await.unwrap();
+    assert!(answer.await.is_err());
+    look_again(app).await;
+    assert_eq!(writes(&server), before);
+    // The other is still to be answered.
+    assert_eq!(mark_of(app, &id), mark);
+    app.close().await;
+
+    let server = Server::new();
+    let (bench, id, mark) = differing(&server, Differ::ManyDeletedHere).await;
+    let app = &bench.app;
+    {
+        let mut events = server.behaviour.events.lock().unwrap();
+        let gone = events.iter().position(|e| e["name"] == "Theirs").unwrap();
+        events.remove(gone);
+    }
+    look_again(app).await;
+    let state = app.sync().latest();
+    let single = |d: &&SyncDifference| d.kind == DifferenceKind::SessionStillThere;
+    assert_eq!(state.differences.iter().filter(single).count(), 3);
+    let before = writes(&server);
+    for action in [DifferenceAction::KeepMine, DifferenceAction::TakeTheirs] {
+        let old = app.settle_difference(&*id, &*mark, action);
+        assert!(old.await.is_err());
+    }
+    look_again(app).await;
+    assert_eq!(writes(&server), before);
+    assert_eq!(app.sync().latest().differences.len(), 3);
+    app.close().await;
+}
+
+/// The comparison gives the page another question after the answer was looked up and before
+/// it is noted.
+#[tokio::test(start_paused = true)]
+async fn an_answer_whose_question_is_replaced_right_before_it_is_noted_is_refused() {
+    for (how, action) in [
+        (Differ::ChangedThere, DifferenceAction::KeepMine),
+        (Differ::TextChangedThere, DifferenceAction::TakeTheirs),
+        (Differ::ManyDeletedHere, DifferenceAction::KeepMine),
+        (Differ::ManyDeletedHere, DifferenceAction::TakeTheirs),
+    ] {
+        let server = Server::new();
+        let (bench, id, mark) = differing(&server, how).await;
+        let app = &bench.app;
+        let ours = app.calendar().latest().next.clone().unwrap().title;
+        let (asked, let_go) = server.hold(LISTING);
+        app.sync_now().await.unwrap();
+        asked.await.unwrap();
+        let before = writes(&server);
+        let answer = app.settle_difference(&*id, &*mark, action);
+        // It is looked up, and the next command of the rider's comes before it is noted.
+        tokio::task::yield_now().await;
+        let (arrived, moved) = oneshot::channel();
+        let (go_on, release) = mpsc::channel::<()>();
+        let once = Mutex::new(Some((arrived, release)));
+        app.store().on_change(move |areas| {
+            if areas.contains(&coach_store::Area::Calendar)
+                && let Some((arrived, release)) = once.lock().unwrap().take()
+            {
+                arrived.send(()).unwrap();
+                release.recv().unwrap();
+            }
+        });
+        let first = TODAY.saturating_add(jiff::Span::new().days(20));
+        let last = TODAY.saturating_add(jiff::Span::new().days(40));
+        let other = app.store().read(|r| r.sessions_between(first, last));
+        let other = other.unwrap().remove(0);
+        let moving = app.move_session(other.id, other.data.date.tomorrow().unwrap());
+        moved.await.unwrap();
+        match how {
+            Differ::TextChangedThere => server.edit(&ours, |event| {
+                event["description"] = "- 4x20m 95%".into();
+            }),
+            _ => server.edit("Theirs", |event| event["name"] = "Not seen yet".into()),
+        }
+        let_go.send(()).unwrap();
+        block_until("the comparison has ended", || {
+            server.requests("PUT") == before[1] + 1 && !is_anything_waiting(app)
+        });
+        go_on.send(()).unwrap();
+        moving.await.unwrap();
+        assert_eq!(told(answer.await), CHANGED, "{how:?}, {action:?}");
+        let new = mark_of(app, &id);
+        assert!(!new.is_empty() && new != mark, "{how:?}, {action:?}");
+        look_again(app).await;
+        let now = writes(&server);
+        assert_eq!([0, 1, 2].map(|i| now[i] - before[i]), [0, 1, 0], "{how:?}");
+        assert_eq!(mark_of(app, &id), new, "{how:?}, {action:?}");
+        app.close().await;
+    }
+}
+
+/// An answer that arrives when the calendar is not mirrored, or the account is gone, does
+/// nothing, then or later; mirrored again, the same question has the same mark.
+#[tokio::test(start_paused = true)]
+async fn an_answer_without_a_mirror_or_an_account_does_nothing() {
+    for how in [
+        Differ::ChangedThere,
+        Differ::DeletedThere,
+        Differ::DeletedHere,
+        Differ::ManyDeletedHere,
+    ] {
+        for leaves in [false, true] {
+            let server = Server::new();
+            let (bench, id, mark) = differing(&server, how).await;
+            let app = &bench.app;
+            let before = writes(&server);
+            // Both on their way at once.
+            if leaves {
+                let left = app.disconnect_intervals();
+                let answer = app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+                left.await.unwrap();
+                assert!(answer.await.is_err(), "{how:?}");
+                app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+                let early = app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+                assert!(early.await.is_err(), "{how:?}");
+            } else {
+                let off = app.set_setting("sync.calendar", SettingValue::Bool(false));
+                let answer = app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+                off.await.unwrap();
+                assert!(answer.await.is_err(), "{how:?}");
+            }
+            tokio::time::sleep(Duration::from_secs(3 * 3600)).await;
+            assert_eq!(writes(&server), before, "{how:?}");
+            app.set_setting("sync.calendar", SettingValue::Bool(true))
+                .await
+                .unwrap();
+            until(app, |s| {
+                !s.is_busy && s.differences.iter().any(|d| d.id == id)
+            })
+            .await;
+            assert_eq!(mark_of(app, &id), mark, "{how:?}");
+            assert_eq!(writes(&server), before, "{how:?}");
+            app.close().await;
+        }
+    }
+}
+
+/// He is told to look again, so there has to be something new to look at: also while the
+/// calendar is still being compared, which can take as long as the service does.
+#[tokio::test(start_paused = true)]
+#[ignore = "a refused answer about a figure or a ride does not have the page made again: while the calendar is compared the same answer is refused again and again"]
+async fn a_refused_answer_about_a_ride_or_a_figure_shows_what_is_there_now() {
+    let server = Server::new();
+    let activity = |name: &str| {
+        vec![
+            json!({"id": "i55", "start_date_local": "2026-12-22T17:30:00",
+            "type": "Ride", "name": name, "elapsed_time": 2700}),
+        ]
+    };
+    *server.behaviour.activities.lock().unwrap() = activity("Evening ride");
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    common::follow_example(app).await;
+    connect(app).await;
+    let both = ["figure:ftp_w", "ride:i55"];
+    until(app, |s| {
+        let is_there = |id: &&str| s.differences.iter().any(|d| d.id == *id);
+        both.iter().all(is_there) && s.waiting == 0 && !s.is_busy
+    })
+    .await;
+    *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "210"));
+    *server.behaviour.activities.lock().unwrap() = activity("Another name");
+    let (looked, let_look) = server.hold("GET /api/v1/athlete/i7/activities?");
+    let (asked, let_go) = server.hold_listing();
+    app.sync_now().await.unwrap();
+    looked.await.unwrap();
+    // The areas are refreshed by the time a later command is answered.
+    app.close_plan().await.unwrap();
+    let_look.send(()).unwrap();
+    asked.await.unwrap();
+    // The figures and rides are known by now, and the calendar is still being compared.
+    let mut stuck = Vec::new();
+    for id in both {
+        let shown = mark_of(app, id);
+        let answer = app.settle_difference(id, &*shown, DifferenceAction::TakeTheirs);
+        assert_eq!(told(answer.await), CHANGED, "{id}");
+        if mark_of(app, id) == shown {
+            stuck.push(id);
+        }
+    }
+    let_go.send(()).unwrap();
+    until(app, |s| !s.is_busy).await;
+    assert_eq!(stuck, [""; 0], "refused, and the page still shows the same");
+    app.close().await;
+}
+
+/// The store fails on the third of four that are answered in one: nothing of it is noted, he
+/// is told that it failed, and he can still answer.
+#[tokio::test(start_paused = true)]
+#[ignore = "a write that fails half-way is taken back, and the questions it had taken off the page are not: they are missing until the next comparison, within an hour"]
+async fn an_answer_that_could_not_be_noted_is_still_to_be_given() {
+    let server = Server::new();
+    let (bench, id, mark) = differing(&server, Differ::ManyDeletedHere).await;
+    let app = &bench.app;
+    let before = writes(&server);
+    let file = app.store().data_dir().root().join("coach.db");
+    let database = rusqlite::Connection::open(file).unwrap();
+    let is_third = "WHEN (SELECT count(*) FROM sync_state WHERE waiting_since IS NOT NULL) >= 2
+         BEGIN SELECT RAISE(ABORT, 'no room'); END";
+    for (name, event) in [("on_update", "UPDATE"), ("on_insert", "INSERT")] {
+        let trigger = format!("CREATE TRIGGER {name} BEFORE {event} ON sync_state {is_third}");
+        database.execute_batch(&trigger).unwrap();
+    }
+    let answer = app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+    assert!(answer.await.is_err());
+    database
+        .execute_batch("DROP TRIGGER on_update; DROP TRIGGER on_insert;")
+        .unwrap();
+    assert!(!is_anything_waiting(app), "none of it is noted");
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let state = until(app, |s| !s.is_busy && s.waiting == 0).await;
+    assert_eq!(writes(&server), before);
+    let shown = state.differences.iter().map(|d| (&*d.id, &*d.mark));
+    assert_eq!(shown.collect::<Vec<_>>(), [(&*id, &*mark)]);
+    app.close().await;
+}
+
+/// Kept and sent again, it is deleted there a second time: the answer to the first is none
+/// to that.
+#[tokio::test(start_paused = true)]
+#[ignore = "the mark of what was deleted there does not say which entry it was, so an old answer counts for the next deletion"]
+async fn an_answer_to_one_deletion_there_is_none_to_the_next() {
+    let server = Server::new();
+    let (bench, id, mark) = differing(&server, Differ::DeletedThere).await;
+    let app = &bench.app;
+    let keep = || app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+    keep().await.unwrap();
+    look_again(app).await;
+    assert_eq!(mark_of(app, &id), "");
+    let session = session_named(&id);
+    let sent = server.entry(session).unwrap();
+    {
+        let mut events = server.behaviour.events.lock().unwrap();
+        events.retain(|event| event["id"] != sent["id"]);
+    }
+    look_again(app).await;
+    let before = writes(&server);
+    let _ = keep().await;
+    look_again(app).await;
+    assert_eq!(writes(&server), before, "sent again by an old answer");
+    app.close().await;
+}
+
+/// In sync, with a session that has a duration; then that and the kind of entry are changed
+/// there, `after` something else.
+async fn otherwise_there(
+    server: &Server,
+    after: impl AsyncFnOnce(&App, Id<PlannedSession>),
+) -> (Bench, Id<PlannedSession>) {
+    let bench = bench(server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    common::follow_example(app).await;
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    // What has a workout is as long as that.
+    let hour = |session: &mut PlannedSession| {
+        session.workout = None;
+        session.test = None;
+        session.duration_s = Some(3600);
+    };
+    app.store().write(|writer| writer.edit(next, hour)).unwrap();
+    connect(app).await;
+    until_in_sync(app).await;
+    assert_eq!(server.entry(next).unwrap()["moving_time"], 3600);
+    after(app, next).await;
+    server.edit_entry(next, |event| {
+        event["moving_time"] = 7200.into();
+        event["category"] = "NOTE".into();
+    });
+    look_again(app).await;
+    (bench, next)
+}
+
+/// The duration and the kind of entry are sent with ours and are not read there: a change
+/// of them between the showing and the answer is replaced unseen.
+#[tokio::test(start_paused = true)]
+#[ignore = "older: the duration and the category there are never read, so they are in no mark, and ours replaces them unseen"]
+async fn an_answer_is_refused_when_the_duration_or_the_category_there_has_changed() {
+    let server = Server::new();
+    let mut shown = String::new();
+    let differs = async |app: &App, id| {
+        server.edit_entry(id, |event| event["name"] = "Theirs".into());
+        look_again(app).await;
+        shown = mark_of(app, &format!("session:{id}"));
+    };
+    let (bench, session) = otherwise_there(&server, differs).await;
+    let app = &bench.app;
+    assert_ne!(shown, "");
+    let id = format!("session:{session}");
+    let _ = app
+        .settle_difference(id, shown, DifferenceAction::KeepMine)
+        .await;
+    look_again(app).await;
+    let there = server.entry(session).unwrap();
+    let there = ["moving_time", "category"].map(|key| there[key].clone());
+    assert_eq!(there, [json!(7200), json!("NOTE")]);
+    app.close().await;
+}
+
+/// The same without any question: he is never told that they were changed there.
+#[tokio::test(start_paused = true)]
+#[ignore = "older: the duration and the category there are never read, so a change of them is no difference, and ours replaces them unasked"]
+async fn a_duration_or_a_category_changed_there_is_not_replaced_unasked() {
+    let server = Server::new();
+    let (bench, session) = otherwise_there(&server, async |_, _| {}).await;
+    let app = &bench.app;
+    assert_eq!(app.sync().latest().differences, []);
+    app.move_session(session, TODAY.tomorrow().unwrap())
+        .await
+        .unwrap();
+    look_again(app).await;
+    let there = server.entry(session).unwrap();
+    let there = ["moving_time", "category"].map(|key| there[key].clone());
+    assert_eq!(there, [json!(7200), json!("NOTE")]);
     app.close().await;
 }
 
