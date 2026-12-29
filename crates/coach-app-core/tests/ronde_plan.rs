@@ -85,6 +85,22 @@ async fn dialog(app: &App, plan: Id<Plan>, ends_on_goal: bool) -> Value {
     serde_json::to_value(dialog).unwrap()
 }
 
+/// What the box says as it opens: the answer to the offer of the plan's row.
+async fn opening(app: &App, plan: Id<Plan>) -> Value {
+    let plans = app.plan().latest().plans.clone();
+    let row = plans.iter().find(|row| row.id == plan).unwrap();
+    let offer = row
+        .offers
+        .iter()
+        .find(|offer| offer.label == "Follow…")
+        .unwrap();
+    let asked = serde_json::to_value(&offer.command).unwrap();
+    let Answer::Follow(dialog) = send(app, asked).await else {
+        panic!("no dialog");
+    };
+    serde_json::to_value(dialog).unwrap()
+}
+
 /// Presses the button of the dialog with "ends on the goal" ticked.
 async fn follow_to_goal(app: &App, plan: Id<Plan>) {
     let said = dialog(app, plan, true).await;
@@ -179,54 +195,92 @@ async fn the_file_is_imported_and_listed_and_nothing_goes_on_the_calendar() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_same_file_again_is_a_second_plan() {
+async fn the_same_file_again_makes_nothing_and_says_so() {
     let bench = new_bench(None);
     let app = &bench.app;
-    import(app).await;
-    import(app).await;
-    let plans = app.plan().latest().plans.clone();
-    assert_eq!(plans.len(), 2);
-    assert_eq!(plans[0].name, plans[1].name);
-    assert_eq!(workout_names(app).len(), 6 + 13 + 13);
+    let (plan, _) = import(app).await;
+    follow_to_goal(app, plan).await;
+    let before = (calendar(app), workout_names(app));
+    let (same, text) = import(app).await;
+    assert_eq!(same, plan);
+    assert_eq!(
+        text,
+        "This plan is already here: Ronde van Vlaanderen 160 km."
+    );
+    assert_eq!(app.plan().latest().plans.len(), 1);
+    assert_eq!((calendar(app), workout_names(app)), before);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plan_changed_since_is_another_and_the_file_comes_in_again() {
+    let bench = new_bench(None);
+    let app = &bench.app;
+    let (plan, _) = import(app).await;
+    let session = app
+        .store()
+        .read(|reader| reader.plan_sessions_of(plan))
+        .unwrap()[0]
+        .id;
+    app.remove_plan_session(session).await.unwrap();
+    let (again, text) = import(app).await;
+    assert_ne!(again, plan);
+    assert!(text.starts_with("Imported a plan: "), "{text}");
+    assert_eq!(app.plan().latest().plans.len(), 2);
+    // The one just made says what the file says.
+    assert_eq!(import(app).await.0, again);
 }
 
 // ---- 2. Following it to end on its goal -------------------------------------------
 
+const PAST: &str = "Runs past the goal, Sat 3 Apr 2027.";
+
 #[tokio::test(start_paused = true)]
-async fn the_dialog_opens_on_next_monday_and_says_nothing_of_the_goal_it_overruns() {
+async fn the_box_opens_on_ending_on_the_goal() {
     let bench = new_bench(None);
     let app = &bench.app;
     let (plan, _) = import(app).await;
-    let said = dialog(app, plan, false).await;
-    assert_eq!(said["ends_on_goal"], false);
-    assert_eq!(said["starts_date"], "2027-01-04");
-    assert_eq!(said["from_week"], 1);
-    assert_eq!(
-        said["end_on_goal_text"],
-        "So that it ends on the goal, Sat 3 Apr 2027"
-    );
-    assert_eq!(
-        said["places_text"],
-        "81 sessions go on the calendar, from Tue 5 Jan to Thu 29 Apr."
-    );
-    assert_eq!(said["offer"]["label"], "Follow from Mon 4 Jan");
-    assert_eq!(said["offer"]["refused_text"], Value::Null);
+    let said = opening(app, plan).await;
+    assert_eq!(said["ends_on_goal"], true);
+    assert_eq!(said["starts_date"], json!(THIS_MONDAY));
+    assert_eq!(said["from_week"], 4);
+    assert_eq!(said["past_goal_text"], Value::Null);
     // The plan's own first Monday is not among those offered.
     assert_eq!(said["mondays"][0]["starts_date"], "2026-12-28");
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "fault: the dialog as it opens runs the plan past its goal without a word of it"]
 async fn a_following_that_runs_past_the_goal_is_said_to() {
     let bench = new_bench(None);
-    let (plan, _) = import(&bench.app).await;
-    let said = dialog(&bench.app, plan, false).await;
-    let sentences = ["places_text", "left_out_text", "shared_days_text"];
-    assert!(sentences.iter().any(|key| {
-        said[*key]
-            .as_str()
-            .is_some_and(|text| text.contains("goal"))
-    }));
+    let app = &bench.app;
+    let (plan, _) = import(app).await;
+    // Unticked, and nothing else chosen.
+    let said = dialog(app, plan, false).await;
+    assert_eq!(said["starts_date"], "2027-01-04");
+    assert_eq!(
+        said["places_text"],
+        "81 sessions go on the calendar, from Tue 5 Jan to Thu 29 Apr."
+    );
+    assert_eq!(said["past_goal_text"], PAST);
+    assert_eq!(said["offer"]["refused_text"], Value::Null);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plan_without_a_dated_goal_opens_as_before() {
+    let bench = new_bench(None);
+    let app = &bench.app;
+    let text = std::fs::read_to_string(EXAMPLE_PLAN).unwrap();
+    let mut undated: Value = serde_json::from_str(&text).unwrap();
+    undated["goal"].as_object_mut().unwrap().remove("date");
+    let bytes = undated.to_string().into_bytes();
+    let brought = app.import("undated.json", bytes).await.unwrap();
+    let FileImport::Plan { plan, .. } = brought else {
+        panic!("{brought:?}");
+    };
+    let said = opening(app, plan).await;
+    assert_eq!(said["ends_on_goal"], false);
+    assert_eq!(said["starts_date"], "2027-01-04");
+    assert_eq!(said["from_week"], 1);
+    assert_eq!(said["past_goal_text"], Value::Null);
 }
 
 #[tokio::test(start_paused = true)]

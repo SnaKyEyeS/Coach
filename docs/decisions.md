@@ -1199,3 +1199,9 @@ Append here: date, author, decision, why.
   - What the token address says of a refusal is not repeated, only its status.
   - Also: a whole next content of `strava.json` is moved into place, closing waits for a
     renewal under way, and a request to the listener has five seconds in all.
+- 2026-12-29, the agent: the box of following opens with "ends on the goal" chosen wherever
+  that can be done from this week, and says in one sentence when what is chosen runs past the
+  goal's day; nothing is refused.
+- 2026-12-29, the agent: a plan file that says the same as a plan here makes nothing, and the
+  app says which plan it is. Both are compared as they would be exported, so a plan changed
+  since is another one and no migration is needed.

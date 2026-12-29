@@ -268,7 +268,7 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000002",
             "name": "Endurance",
             "offers": [
@@ -347,7 +347,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -497,7 +497,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance"
             ]
@@ -506,7 +506,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000004",
             "name": "Endurance with tempo",
             "offers": [
@@ -585,7 +585,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -855,7 +855,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance",
               "tempo"
@@ -865,7 +865,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000005",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -944,7 +944,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -1190,7 +1190,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "sweet spot"
             ]
@@ -1199,7 +1199,7 @@
             "code": "SS2",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000006",
             "name": "Sweet spot 3 × 15",
             "offers": [
@@ -1278,7 +1278,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -1524,7 +1524,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "sweet spot"
             ]
@@ -1533,7 +1533,7 @@
             "code": "SS3",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000007",
             "name": "Sweet spot 2 × 20",
             "offers": [
@@ -1612,7 +1612,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -1822,7 +1822,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "sweet spot"
             ]
@@ -1831,7 +1831,7 @@
             "code": "T1",
             "description": "",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000008",
             "name": "Threshold 3 × 10",
             "offers": [
@@ -1910,7 +1910,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -2156,7 +2156,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "threshold"
             ]
@@ -2165,7 +2165,7 @@
             "code": "T2",
             "description": "",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000009",
             "name": "Threshold 2 × 15",
             "offers": [
@@ -2244,7 +2244,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -2454,7 +2454,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "threshold"
             ]
@@ -2463,7 +2463,7 @@
             "code": "OU",
             "description": "Two minutes just under threshold, one above, three times over.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000010",
             "name": "Over-unders 3 × 9",
             "offers": [
@@ -2542,7 +2542,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -3064,7 +3064,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "threshold"
             ]
@@ -3073,7 +3073,7 @@
             "code": "B1",
             "description": "Bergs, seated, at a low cadence.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000011",
             "name": "Short climbs 8 × 1",
             "offers": [
@@ -3152,7 +3152,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -3578,7 +3578,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "climbing"
             ]
@@ -3587,7 +3587,7 @@
             "code": "B2",
             "description": "Bergs.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000012",
             "name": "Short climbs 6 × 2",
             "offers": [
@@ -3666,7 +3666,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -4044,7 +4044,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "climbing"
             ]
@@ -4053,7 +4053,7 @@
             "code": "OPEN",
             "description": "Zone 2 with three short efforts, before an event.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000013",
             "name": "Openers",
             "offers": [
@@ -4132,7 +4132,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -4402,7 +4402,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "openers"
             ]
@@ -4411,7 +4411,7 @@
             "code": "E60",
             "description": "",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000014",
             "name": "Endurance 60 min",
             "offers": [
@@ -4490,7 +4490,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -4640,7 +4640,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "endurance"
             ]
@@ -4649,7 +4649,7 @@
             "code": "REC",
             "description": "Very easy, legs only. For a day on which a planned ride would be too much.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km",
+            "group_text": "Ronde van Vlaanderen 160 km (copy)",
             "id": "01a29e96-9b40-7000-8000-000000000015",
             "name": "Recovery spin",
             "offers": [
@@ -4728,7 +4728,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000003",
-              "name": "Ronde van Vlaanderen 160 km"
+              "name": "Ronde van Vlaanderen 160 km (copy)"
             },
             "preview": {
               "blocks": [
@@ -4830,7 +4830,7 @@
               ]
             },
             "revision": 1,
-            "source": "coach",
+            "source": "user",
             "tags": [
               "recovery"
             ]
@@ -4839,7 +4839,7 @@
             "code": "E",
             "description": "Steady Zone 2, cadence 85 to 95 rpm. 60 to 90 min in the plan; 75 here.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000016",
             "name": "Endurance",
             "offers": [
@@ -4918,7 +4918,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -5068,7 +5068,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance"
             ]
@@ -5077,7 +5077,7 @@
             "code": "E+T",
             "description": "Zone 2 with three tempo blocks.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000018",
             "name": "Endurance with tempo",
             "offers": [
@@ -5156,7 +5156,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -5426,7 +5426,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance",
               "tempo"
@@ -5436,7 +5436,7 @@
             "code": "SS1",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000019",
             "name": "Sweet spot 3 × 10",
             "offers": [
@@ -5515,7 +5515,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -5761,7 +5761,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "sweet spot"
             ]
@@ -5770,7 +5770,7 @@
             "code": "SS2",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000020",
             "name": "Sweet spot 3 × 15",
             "offers": [
@@ -5849,7 +5849,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -6095,7 +6095,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "sweet spot"
             ]
@@ -6104,7 +6104,7 @@
             "code": "SS3",
             "description": "Hard but steady.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000021",
             "name": "Sweet spot 2 × 20",
             "offers": [
@@ -6183,7 +6183,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -6393,7 +6393,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "sweet spot"
             ]
@@ -6402,7 +6402,7 @@
             "code": "T1",
             "description": "",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000022",
             "name": "Threshold 3 × 10",
             "offers": [
@@ -6481,7 +6481,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -6727,7 +6727,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "threshold"
             ]
@@ -6736,7 +6736,7 @@
             "code": "T2",
             "description": "",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000023",
             "name": "Threshold 2 × 15",
             "offers": [
@@ -6815,7 +6815,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -7025,7 +7025,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "threshold"
             ]
@@ -7034,7 +7034,7 @@
             "code": "OU",
             "description": "Two minutes just under threshold, one above, three times over.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000024",
             "name": "Over-unders 3 × 9",
             "offers": [
@@ -7113,7 +7113,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -7635,7 +7635,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "threshold"
             ]
@@ -7644,7 +7644,7 @@
             "code": "B1",
             "description": "Bergs, seated, at a low cadence.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000025",
             "name": "Short climbs 8 × 1",
             "offers": [
@@ -7723,7 +7723,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -8149,7 +8149,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "climbing"
             ]
@@ -8158,7 +8158,7 @@
             "code": "B2",
             "description": "Bergs.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000026",
             "name": "Short climbs 6 × 2",
             "offers": [
@@ -8237,7 +8237,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -8615,7 +8615,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "climbing"
             ]
@@ -8624,7 +8624,7 @@
             "code": "OPEN",
             "description": "Zone 2 with three short efforts, before an event.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000027",
             "name": "Openers",
             "offers": [
@@ -8703,7 +8703,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -8973,7 +8973,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "openers"
             ]
@@ -8982,7 +8982,7 @@
             "code": "E60",
             "description": "",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000028",
             "name": "Endurance 60 min",
             "offers": [
@@ -9061,7 +9061,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -9211,7 +9211,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "endurance"
             ]
@@ -9220,7 +9220,7 @@
             "code": "REC",
             "description": "Very easy, legs only. For a day on which a planned ride would be too much.",
             "group": "plan",
-            "group_text": "Ronde van Vlaanderen 160 km (copy)",
+            "group_text": "Ronde van Vlaanderen 160 km",
             "id": "01a29e96-9b40-7000-8000-000000000029",
             "name": "Recovery spin",
             "offers": [
@@ -9299,7 +9299,7 @@
             ],
             "plan": {
               "id": "01a29e96-9b40-7000-8000-000000000017",
-              "name": "Ronde van Vlaanderen 160 km (copy)"
+              "name": "Ronde van Vlaanderen 160 km"
             },
             "preview": {
               "blocks": [
@@ -9401,7 +9401,7 @@
               ]
             },
             "revision": 1,
-            "source": "user",
+            "source": "coach",
             "tags": [
               "recovery"
             ]
