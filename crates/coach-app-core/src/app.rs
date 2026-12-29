@@ -47,7 +47,7 @@ use crate::worlds::WorldsFrom;
 use crate::{
     calendar, coach, devices, fitness, found, ftp_test, gearing, home, launch, library, maps,
     open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, rider, settings,
-    starters, strava_post, sync, workout_editor, worlds,
+    starters, strava, strava_post, sync, workout_editor, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -108,6 +108,8 @@ pub struct Options {
     pub downloads: Option<PathBuf>,
     /// Another address for intervals.icu, for tests.
     pub intervals_server: Option<String>,
+    /// How Strava is reached: its own addresses, or a stand-in's for tests.
+    pub strava: coach_sync::strava::Setup,
     /// Tells when the computer slept.
     pub sleep: Arc<dyn SleepMeter>,
     /// What time it is.
@@ -132,6 +134,7 @@ impl Options {
             starters: None,
             downloads: None,
             intervals_server: None,
+            strava: coach_sync::strava::Setup::default(),
             sleep: Arc::new(SystemSleep),
             clock: Arc::new(Zoned::now),
             log: Arc::new(|_| {}),
@@ -180,6 +183,7 @@ pub(crate) struct Core {
     /// What the home page last said of the trainer.
     pub(crate) home_seen: Mutex<Option<home::TrainerSeen>>,
     pub(crate) sync: sync::Sync,
+    pub(crate) strava: strava::Link,
     /// The last ride that was saved and is to be looked at by the coach.
     pub(crate) saved: watch::Sender<Option<Id<Ride>>>,
     /// Changes each time a ride is deleted.
@@ -380,6 +384,15 @@ impl Core {
         if is_any(&[Sync, Settings, Calendar, Rides, Profile, Proposals]) {
             self.show(&states.sync, |reader| sync::load(self, reader));
         }
+        // "Always" may be the rule no longer.
+        if is_any(&[Settings])
+            && let Err(error) = strava::apply_rule(self)
+        {
+            self.notice(error.to_string());
+        }
+        if is_any(&[Settings, Sync]) {
+            states.strava.publish(strava::view(self));
+        }
         if is_any(&[Rides, Calendar, Profile, Proposals, Settings, Sync]) {
             review::refresh(self);
             strava_post::refresh(self);
@@ -568,6 +581,7 @@ impl App {
             tests: Mutex::default(),
             home_seen: Mutex::default(),
             sync: sync::Sync::default(),
+            strava: strava::Link::new(options.data.root()),
             saved: watch::Sender::new(None),
             deleted: watch::Sender::new(0),
             unattended: AtomicBool::new(false),
@@ -594,6 +608,7 @@ impl App {
             core.notice(error.to_string());
         }
         sync::open(&core);
+        strava::open(&core);
         core.refresh();
         let noticed = Arc::downgrade(&core);
         core.store.on_change(move |areas| {
@@ -614,6 +629,7 @@ impl App {
         devices::start(&app)?;
         launch::start(&app);
         sync::start(&app);
+        strava::start(&app);
         Ok(app)
     }
 
@@ -681,6 +697,7 @@ impl App {
     pub async fn close(&self) {
         self.stop_search();
         self.core.sync.stop();
+        self.core.strava.stop();
         maps::close(&self.core);
         race_setup::close(&self.core);
         self.end_ride_and_wait().await;

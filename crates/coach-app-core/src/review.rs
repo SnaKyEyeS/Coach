@@ -13,6 +13,8 @@ use coach_core::units::Watts;
 use coach_record::{LapSpan, Ride as Replayed, Second};
 use coach_store::{Reader, Reindex};
 use coach_sync::queue::{AnnotationStatus, SyncStatus};
+use coach_core::model::settings::STRAVA_PUBLISH;
+use coach_sync::platform::PlatformError;
 use coach_sync::strava;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::Offset;
@@ -33,6 +35,7 @@ use crate::race_setup::field_of;
 use crate::reply::{Reply, Watch};
 use crate::ride::{RideRace, as_ridden, placing_text, race_text};
 use crate::rider::zone_reference;
+use crate::services::{self, ServiceRow};
 use crate::strava_post::{self, PublicationQuestion};
 use crate::sync;
 use crate::view::chart::round_up;
@@ -314,9 +317,12 @@ pub struct RideReview {
     pub publication: Publication,
     /// That in words: "Published to Strava".
     pub publication_text: String,
-    /// Whether it can be sent there without him: never yet. He makes it ready with the offer
-    /// to publish, and uploads it himself.
+    /// Whether the app can send it there now that he presses the offer to: Strava is linked.
+    /// Without a link he makes it ready with that offer, and uploads it himself.
     pub can_publish: bool,
+    /// Its page on Strava ("View on Strava"), to open in the browser; none before the app
+    /// has sent it.
+    pub publication_url: Option<String>,
     /// What to ask him about it now that it has been saved; none once he has answered or gone
     /// on, or if he does not want to be asked.
     pub publication_question: Option<PublicationQuestion>,
@@ -343,6 +349,11 @@ pub struct RideReview {
     pub saved_unix_ms: i64,
     /// What can be done with it.
     pub offers: Vec<Offer>,
+    /// Where it stands with each service it goes to: intervals.icu, then Strava. One that
+    /// rides never go to has no row.
+    pub services: Vec<ServiceRow>,
+    /// The same of this computer, for the summary after a ride.
+    pub local_row: ServiceRow,
 }
 
 /// A race that was ridden.
@@ -502,7 +513,7 @@ fn offers(
     id: Id<Ride>,
     title: &str,
     asks_to_upload: bool,
-    publication: &Publication,
+    strava_offer: Option<Offer>,
     fit_file: FitFile,
 ) -> Vec<Offer> {
     let mut offers = Vec::new();
@@ -515,9 +526,7 @@ fn offers(
         ));
         offers.push(Offer::new(Action::KeepHere, "Keep it here", answer(false)));
     }
-    if !matches!(publication, Publication::NotAvailable(_)) {
-        offers.push(strava_post::prepare(id));
-    }
+    offers.extend(strava_offer);
     if fit_file == FitFile::Missing {
         let make = Command::MakeFitFile { id };
         offers.push(Offer::new(Action::MakeFile, "Make the FIT file", make));
@@ -529,6 +538,31 @@ fn offers(
     );
     offers.push(Offer::new(Action::Delete, "Delete", Command::DeleteRide { id }).asking(question));
     offers
+}
+
+/// What can be done with a ride and Strava. With a link: send it, or again; nothing once it
+/// is on its way, and nothing of one he did not send if rides are never to go. Without one:
+/// make it ready.
+fn strava_offer(
+    reader: &Reader<'_>,
+    id: Id<Ride>,
+    publication: &Publication,
+    is_linked: bool,
+) -> Result<Option<Offer>> {
+    if matches!(publication, Publication::NotAvailable(_)) {
+        return Ok(None);
+    }
+    if !is_linked {
+        return Ok(Some(strava_post::prepare(id)));
+    }
+    Ok(match publication {
+        Publication::Open { .. } | Publication::Declined => {
+            let is_never = reader.setting(&STRAVA_PUBLISH)? == "never";
+            (!is_never).then(|| strava_post::send(id, "Send to Strava"))
+        }
+        Publication::Wanted(Transfer::Refused(_)) => Some(strava_post::send(id, "Try again")),
+        Publication::Wanted(_) | Publication::NotAvailable(_) => None,
+    })
 }
 
 /// A ride against the session it fulfilled.
@@ -936,14 +970,31 @@ impl Publication {
             }
             Self::Wanted(Transfer::Sent { .. }) => "Published to Strava".to_owned(),
             Self::Wanted(Transfer::Waiting { problem: None, .. }) => {
-                "Will be published to Strava".to_owned()
+                "Being sent to Strava".to_owned()
             }
             Self::Wanted(Transfer::Waiting {
                 problem: Some(problem),
                 ..
-            }) => format!("Will be published to Strava: {problem}"),
-            Self::Wanted(Transfer::Refused(why)) => format!("Strava refused it: {why}"),
+            }) => waiting_for_strava(problem),
+            Self::Wanted(Transfer::Refused(why)) => format!("Strava did not take it: {why}"),
         }
+    }
+}
+
+/// Why a ride has not gone to Strava yet, from what the last attempt met.
+fn waiting_for_strava(problem: &str) -> String {
+    let is = |error: PlatformError| problem == error.to_string();
+    let offline = PlatformError::Offline(String::new()).to_string();
+    if problem.starts_with(&offline) {
+        "Offline: sent to Strava later".to_owned()
+    } else if is(PlatformError::Unauthorised) {
+        "Waiting: sign in to Strava again in Settings".to_owned()
+    } else if is(PlatformError::Suspended) {
+        "Waiting: Strava takes nothing from the application now".to_owned()
+    } else if is(PlatformError::RateLimited { retry_after: None }) {
+        "Waiting: Strava's limit is reached".to_owned()
+    } else {
+        format!("Sent to Strava later: {problem}")
     }
 }
 
@@ -1015,7 +1066,13 @@ pub(crate) fn review(
         .as_ref()
         .is_some_and(|open| open.is_new && open.id == record.id);
     let is_open = matches!(publication, Publication::Open { .. });
-    let publication_question = if is_new && is_open {
+    let is_linked = core.strava.is_linked();
+    let strava_offer = strava_offer(reader, record.id, &publication, is_linked)?;
+    let publication_url = on_strava
+        .as_ref()
+        .filter(|state| state.last_sync.is_some())
+        .and_then(|state| strava::activity_page(state.remote_id.as_deref()?));
+    let publication_question = if is_new && is_open && !is_linked {
         strava_post::question(reader, record.id)?
     } else {
         None
@@ -1067,10 +1124,29 @@ pub(crate) fn review(
     } else {
         FitFile::Missing
     };
+    let is_never = reader.setting(&STRAVA_PUBLISH)? == "never";
+    let strava_row = services::strava(
+        record.id,
+        &publication,
+        publication_url.clone(),
+        is_linked,
+        is_never,
+    );
     let annotation = sync::annotation_status(core, upload_state.as_ref(), &data.annotations);
     let upload: Transfer = upload.into();
     let upload_page = upload_state.as_ref().and_then(sync::page_of);
+    let intervals_row = services::intervals(services::OnIntervals {
+        id: record.id,
+        is_connected: core.sync.is_connected(),
+        is_never: core.sync.never_sends_rides(),
+        came_from_there: sync::came_from_there(core, data),
+        is_asked: asks_to_upload,
+        upload: &upload,
+        page: upload_page.clone(),
+    });
     Ok(RideReview {
+        services: intervals_row.into_iter().chain(strava_row).collect(),
+        local_row: services::local(record.id, fit_file),
         when_text: when.clone(),
         coach_look: look::shown(reader, record)?,
         figure_list: figure_list(&figures),
@@ -1079,7 +1155,9 @@ pub(crate) fn review(
         upload_page_url: upload_page.clone(),
         publication_state: PublicationWord::from(&publication),
         saved_unix_ms: record.created_at.as_millisecond(),
-        offers: offers(record.id, &title, asks_to_upload, &publication, fit_file),
+        can_publish: is_linked && strava_offer.is_some(),
+        offers: offers(record.id, &title, asks_to_upload, strava_offer, fit_file),
+        publication_url,
         id: record.id,
         title,
         when,
@@ -1136,7 +1214,6 @@ pub(crate) fn review(
             sync::moment(record.created_at, &now)
         ),
         publication_text: publication.text(),
-        can_publish: false,
         publication_question,
         publication,
         facts_text,

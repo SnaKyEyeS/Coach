@@ -8,7 +8,7 @@ use std::sync::Arc;
 use coach_core::model::{EntityLink, PlannedSession, Source, SyncState};
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
-    PlatformError, RemoteSession, RideUpload, SentRide, SessionRef, SessionSource, SessionUpload,
+    PlatformError, RemoteSession, Pushed, RideUpload, SessionRef, SessionSource, SessionUpload,
     SyncTarget,
 };
 use coach_sync::queue::{SyncQueue, SyncStatus};
@@ -45,7 +45,7 @@ impl SyncTarget for Fake {
         "fake"
     }
 
-    fn push_ride(&self, _: &RideUpload<'_>) -> Result<SentRide, PlatformError> {
+    fn push_ride(&self, _: &RideUpload<'_>) -> Result<Pushed, PlatformError> {
         panic!("nothing is sent here")
     }
 
@@ -79,6 +79,7 @@ fn a_session_that_cannot_be_read_is_not_a_deleted_one() {
                 last_sync: Some(writer.now()),
                 told: None,
                 pending: None,
+                upload: None,
                 last_error: None,
             })?;
             Ok(session)

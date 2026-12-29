@@ -58,8 +58,8 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan as _};
 
 use crate::platform::{
-    Annotations, PlatformError, RemoteSession, RideUpload, SentRide, SessionRef, SessionUpload,
-    SyncTarget,
+    Annotations, Audience, PlatformError, Pushed, RemoteSession, RideUpload, SentRide, SessionRef,
+    SessionUpload, SyncTarget,
 };
 use annotations::{described, describing, description_of, has_news_since, is_annotating, said_of};
 use content::{Agreed, hash_of};
@@ -69,6 +69,37 @@ pub use reconcile::{Difference, ReconcileError};
 pub use rides::RideSpan;
 use rides::{Found, is_found};
 
+/// What is sent of a ride, for a platform that is to get something else than the ride's own
+/// file, name and note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Composed {
+    /// The app's identifier, as this platform is told it.
+    pub external_id: String,
+    /// Its name.
+    pub name: String,
+    /// What to say about it; may be empty.
+    pub description: String,
+    /// The FIT file.
+    pub file: Vec<u8>,
+    /// It was ridden in a virtual world.
+    pub is_virtual: bool,
+    /// Who is to see it; none: as set on the platform.
+    pub audience: Option<Audience>,
+}
+
+/// Puts together what is sent of a ride. It is asked right before the ride is sent, with
+/// nothing locked.
+pub trait Composer: Send + Sync {
+    /// # Errors
+    /// Why it cannot be sent, for the rider.
+    fn compose(&self, ride: Id<Ride>) -> Result<Composed, String>;
+}
+
+/// The longest a ride that a platform is still working on is left before it is asked
+/// about again.
+const LONGEST_UNDERWAY_WAIT: Duration = Duration::from_secs(3600);
+/// After a platform that takes nothing for now.
+const SUSPENDED_WAIT: Duration = Duration::from_secs(3600);
 /// Attempts after which an operation is given up.
 const MOST_ATTEMPTS: u32 = 12;
 /// Failures in a row after which a run ends: the server is down.
@@ -150,6 +181,8 @@ pub enum Halt {
     Unauthorised,
     /// Too many requests.
     RateLimited,
+    /// The platform takes nothing from the account for now.
+    Suspended,
     /// Several failures in a row.
     ServerDown,
 }
@@ -185,6 +218,7 @@ pub struct SyncQueue {
     /// Where the rider is: platforms give the time of a ride by the clock on the wall.
     zone: TimeZone,
     running: Arc<Mutex<()>>,
+    composer: Option<Arc<dyn Composer>>,
 }
 
 impl std::fmt::Debug for SyncQueue {
@@ -218,12 +252,19 @@ enum Task {
         remote_id: String,
         said: Annotations,
     },
+    /// A ride the platform is still working on.
+    Underway {
+        upload: String,
+        dir: RideDir,
+    },
     /// There is nothing to be sent.
     Nothing,
 }
 
 enum Sent {
     Ride(SentRide),
+    /// The platform has the file and is at work on it.
+    Underway(String),
     /// It was there already, and nothing was sent.
     Found(Found),
     /// The rider has thought better of it before it was sent.
@@ -250,6 +291,16 @@ impl SyncQueue {
             key: key.into(),
             zone: TimeZone::system(),
             running: Arc::default(),
+            composer: None,
+        }
+    }
+
+    /// The same, which sends what `composer` puts together of a ride.
+    #[must_use]
+    pub fn composing(self, composer: Arc<dyn Composer>) -> Self {
+        Self {
+            composer: Some(composer),
+            ..self
         }
     }
 
@@ -304,6 +355,7 @@ impl SyncQueue {
                 state.remote_id = upload.remote_id;
                 state.last_sync = Some(upload.at);
                 state.pending = None;
+                state.upload = None;
                 state.last_error = None;
                 self.note_annotations(writer, &mut state)?;
                 writer.set_sync_state(state)?;
@@ -467,6 +519,7 @@ impl SyncQueue {
         self.store.write(|writer| {
             for record in writer.sync_waiting(self.key())? {
                 let mut state = record.data;
+                state.upload = None;
                 if state.remote_id.is_none() && state.last_sync.is_none() {
                     writer.delete(record.id)?;
                     continue;
@@ -505,6 +558,7 @@ impl SyncQueue {
                 last_sync: None,
                 told: None,
                 pending: None,
+                upload: None,
                 last_error: None,
             },
             |record| record.data,
@@ -566,6 +620,7 @@ impl SyncQueue {
                 Err(PlatformError::Offline(_)) => Some(Halt::Offline),
                 Err(PlatformError::Unauthorised) => Some(Halt::Unauthorised),
                 Err(PlatformError::RateLimited { .. }) => Some(Halt::RateLimited),
+                Err(PlatformError::Suspended) => Some(Halt::Suspended),
                 Err(error) if is_passing(error) => {
                     failures += 1;
                     (failures >= MOST_FAILURES).then_some(Halt::ServerDown)
@@ -576,19 +631,24 @@ impl SyncQueue {
                     None
                 }
             };
+            // What has only just been handed over is asked about at once.
+            let is_handed_over =
+                matches!((&job.task, &result), (Task::Ride { .. }, Ok(Sent::Underway(_))));
             let outcome = self.finish(&job, result)?;
             match outcome {
                 Outcome::Done => report.done += 1,
                 Outcome::Refused => report.refused += 1,
                 Outcome::Held => report.held += 1,
                 Outcome::Failed => report.failed += 1,
+                Outcome::Underway => {}
             }
             if halt.is_some() {
                 report.halt = halt;
                 break;
             }
             // A ride that has just been found or sent may have how it felt to follow.
-            if outcome == Outcome::Done && matches!(job.task, Task::Ride { .. }) {
+            let is_ride = matches!(job.task, Task::Ride { .. } | Task::Underway { .. });
+            if is_handed_over || (outcome == Outcome::Done && is_ride) {
                 let entity = job.state.entity;
                 let state = self.store.read(|r| r.sync_state(self.key(), entity))?;
                 if let Some(state) = state.filter(|state| state.data.pending.is_some()) {
@@ -718,6 +778,10 @@ impl SyncQueue {
                 }
             }
             (EntityLink::Ride(id), SyncOperation::Push) => match reader.find(id)? {
+                Some(ride) if state.upload.is_some() => Task::Underway {
+                    upload: state.upload.clone().unwrap_or_default(),
+                    dir: self.store.ride_dir(&ride.data),
+                },
                 Some(ride) => {
                     let session = reader.session_of_ride(id)?;
                     let session = match session {
@@ -806,20 +870,36 @@ impl SyncQueue {
                         "the ride came from there".to_owned(),
                     ));
                 }
-                let file = ride_file(dir)
-                    .ok_or_else(|| PlatformError::Refused("the ride has no FIT file".to_owned()))?;
+                let composed = match (&self.composer, job.state.entity) {
+                    (Some(composer), EntityLink::Ride(id)) => {
+                        composer.compose(id).map_err(PlatformError::Refused)?
+                    }
+                    _ => Composed {
+                        external_id,
+                        name: name.clone(),
+                        description: note.clone().unwrap_or_default(),
+                        file: ride_file(dir).ok_or_else(|| {
+                            PlatformError::Refused("the ride has no FIT file".to_owned())
+                        })?,
+                        is_virtual: false,
+                        audience: None,
+                    },
+                };
                 let ride = RideUpload {
-                    external_id: &external_id,
-                    name,
-                    description: note.as_deref().unwrap_or_default(),
-                    file: &file,
+                    external_id: &composed.external_id,
+                    name: &composed.name,
+                    description: &composed.description,
+                    file: &composed.file,
                     session: session.as_deref(),
+                    is_virtual: composed.is_virtual,
+                    audience: composed.audience,
                 };
                 if let Some(needless) = self.look_for_ride(job, *date)? {
                     return Ok(needless);
                 }
-                self.target.push_ride(&ride).map(Sent::Ride)
+                self.target.push_ride(&ride).map(Sent::from)
             }
+            Task::Underway { upload, .. } => self.target.ride_underway(upload).map(Sent::from),
             Task::Session { session } => {
                 let entry = self.entry(job, &external_id, entries)?;
                 let id = entry.as_ref().map(|entry| entry.id.clone());
@@ -874,7 +954,9 @@ impl SyncQueue {
         job: &Job,
         result: Result<Sent, PlatformError>,
     ) -> Result<Outcome, coach_store::Error> {
-        if let (Ok(Sent::Ride(sent)), Task::Ride { dir, .. }) = (&result, &job.task) {
+        if let (Ok(Sent::Ride(sent)), Task::Ride { dir, .. } | Task::Underway { dir, .. }) =
+            (&result, &job.task)
+        {
             // For the day the database is lost. The state in the store is what counts.
             let upload = Upload {
                 at: self.store.write(|writer| Ok(writer.now()))?,
@@ -884,6 +966,12 @@ impl SyncQueue {
         }
         self.store.write(|writer| {
             let Some(record) = writer.sync_state(self.key(), job.state.entity)? else {
+                // Taken back while it was under way, and it has arrived all the same.
+                if let Ok(Sent::Ride(sent)) = result {
+                    let mut state = job.state.clone();
+                    state.arrived(sent, writer.now());
+                    writer.set_sync_state(state)?;
+                }
                 return Ok(Outcome::Done);
             };
             let mut state = record.data;
@@ -922,12 +1010,27 @@ impl SyncQueue {
                 }
                 Ok(Sent::Ride(sent)) => {
                     described(&mut state, sent.was_known);
-                    state.remote_id = sent.id;
-                    state.last_sync = Some(now);
-                    state.pending = None;
-                    state.last_error = None;
+                    state.arrived(sent, now);
                     self.note_annotations(writer, &mut state)?;
                     Outcome::Done
+                }
+                Ok(Sent::Underway(upload)) => {
+                    // Taken back meanwhile: nothing waits, and nothing is kept of it.
+                    if let Some(pending) = &mut state.pending {
+                        // The first question follows at once; later ones ever later.
+                        if matches!(job.task, Task::Underway { .. }) {
+                            let wait = FIRST_WAIT
+                                .saturating_mul(2_u32.saturating_pow(pending.attempts.min(16)))
+                                .min(LONGEST_UNDERWAY_WAIT);
+                            pending.not_before = now.checked_add(wait).ok();
+                        } else {
+                            pending.attempts = 0;
+                        }
+                        state.upload = Some(upload);
+                        state.last_error = None;
+                        writer.set_sync_state(state)?;
+                    }
+                    return Ok(Outcome::Underway);
                 }
                 Ok(Sent::Annotated(told)) => {
                     // Said otherwise while it was under way: still to be sent.
@@ -966,6 +1069,10 @@ impl SyncQueue {
                     return Ok(outcome);
                 }
                 Err(error) => {
+                    // The platform has given the file up: it may be sent anew.
+                    if !is_passing(&error) {
+                        state.upload = None;
+                    }
                     let outcome = fail(&mut state, &error, now);
                     if let (Outcome::Refused, Task::Session { session, .. }) = (outcome, &job.task)
                     {
@@ -1022,6 +1129,8 @@ enum Outcome {
     Held,
     Refused,
     Failed,
+    /// The platform is at work on it.
+    Underway,
 }
 
 /// Whether a session is as it was sent last. One that was refused counts as sent: it is
@@ -1040,6 +1149,7 @@ fn is_passing(error: &PlatformError) -> bool {
         | PlatformError::Unauthorised
         | PlatformError::RateLimited { .. }
         | PlatformError::ServerFault(_)
+        | PlatformError::Suspended
         | PlatformError::NotUnderstood(_) => true,
         PlatformError::NotFound | PlatformError::Refused(_) | PlatformError::NotSupported(_) => {
             false
@@ -1065,6 +1175,10 @@ fn fail(state: &mut SyncState, error: &PlatformError, now: Timestamp) -> Outcome
         PlatformError::RateLimited { retry_after } => {
             pending.attempts = pending.attempts.saturating_sub(1);
             retry_after.unwrap_or(RATE_LIMIT_WAIT).min(LONGEST_WAIT)
+        }
+        PlatformError::Suspended => {
+            pending.attempts = pending.attempts.saturating_sub(1);
+            SUSPENDED_WAIT
         }
         _ if pending.attempts >= MOST_ATTEMPTS => {
             state.last_error = Some(format!("given up after {MOST_ATTEMPTS} attempts: {error}"));
@@ -1152,6 +1266,30 @@ fn external_id(entity: EntityLink) -> String {
         EntityLink::Course(id) => format!("coach-course-{id}"),
         EntityLink::Proposal(id) => format!("coach-proposal-{id}"),
         EntityLink::Conversation(id) => format!("coach-conversation-{id}"),
+    }
+}
+
+impl From<Pushed> for Sent {
+    fn from(pushed: Pushed) -> Self {
+        match pushed {
+            Pushed::Arrived(sent) => Self::Ride(sent),
+            Pushed::Underway(upload) => Self::Underway(upload),
+        }
+    }
+}
+
+trait Arrival {
+    /// Notes that a ride is there.
+    fn arrived(&mut self, sent: SentRide, at: Timestamp);
+}
+
+impl Arrival for SyncState {
+    fn arrived(&mut self, sent: SentRide, at: Timestamp) {
+        self.remote_id = sent.id;
+        self.last_sync = Some(at);
+        self.pending = None;
+        self.upload = None;
+        self.last_error = None;
     }
 }
 

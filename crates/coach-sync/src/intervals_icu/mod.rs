@@ -48,7 +48,7 @@ use jiff::civil::Date;
 use crate::http::{Http, Method, Payload, to_json};
 use crate::platform::{
     ActivitySource, AnnotationTarget, Annotations, FitnessDay, PlatformError, RemoteActivity,
-    RemoteRider, RemoteSession, RideUpload, RiderSource, SentRide, SessionRef, SessionSource,
+    Pushed, RemoteRider, RemoteSession, RideUpload, RiderSource, SentRide, SessionRef, SessionSource,
     SessionUpload, SyncTarget,
 };
 
@@ -205,7 +205,7 @@ impl SyncTarget for IntervalsIcu {
         Some(self)
     }
 
-    fn push_ride(&self, ride: &RideUpload<'_>) -> Result<SentRide, PlatformError> {
+    fn push_ride(&self, ride: &RideUpload<'_>) -> Result<Pushed, PlatformError> {
         let mut query = vec![("name", ride.name), ("external_id", ride.external_id)];
         if !ride.description.is_empty() {
             query.push(("description", ride.description));
@@ -222,10 +222,10 @@ impl SyncTarget for IntervalsIcu {
         )?;
         // 201 if it is new, 200 if the file was there.
         let was_known = answer.status == 200;
-        Ok(SentRide {
+        Ok(Pushed::Arrived(SentRide {
             id: answer.json::<wire::Uploaded>()?.into_id(),
             was_known,
-        })
+        }))
     }
 
     fn upsert_session(&self, upload: &SessionUpload<'_>) -> Result<RemoteSession, PlatformError> {

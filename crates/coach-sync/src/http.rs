@@ -41,6 +41,14 @@ pub(crate) enum Payload<'a> {
         name: &'a str,
         bytes: &'a [u8],
     },
+    /// The fields of a form, written as in an address.
+    Form(&'a [(&'a str, &'a str)]),
+    /// A form with fields and a file in the field `file`.
+    Upload {
+        fields: &'a [(&'a str, &'a str)],
+        name: &'a str,
+        bytes: &'a [u8],
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -49,6 +57,20 @@ pub(crate) enum Method {
     Post,
     Put,
     Delete,
+}
+
+/// An answer as it came, whatever it says.
+pub(crate) struct Raw {
+    pub(crate) status: u16,
+    headers: ureq::http::HeaderMap,
+    pub(crate) body: Vec<u8>,
+}
+
+impl Raw {
+    /// A header, if it is there and is text.
+    pub(crate) fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name)?.to_str().ok()
+    }
 }
 
 pub(crate) struct Answer {
@@ -78,6 +100,23 @@ impl Http {
             base: base.trim_end_matches('/').to_owned(),
             authorization,
         }
+    }
+
+    /// Sends a request and returns the answer, for a platform that reads statuses in a way
+    /// of its own. `authorization` takes the place of the client's; none sends none.
+    pub(crate) fn exchange(
+        &self,
+        method: Method,
+        path: &str,
+        authorization: Option<&str>,
+        payload: &Payload<'_>,
+    ) -> Result<Raw, PlatformError> {
+        let client = Self {
+            authorization: authorization.unwrap_or_default().to_owned(),
+            ..self.clone()
+        };
+        let url = format!("{}{path}", self.base);
+        raw(client.dispatch(method, &url, &[], payload)?)
     }
 
     /// Sends a request and returns a good answer.
@@ -134,8 +173,11 @@ impl Http {
     }
 
     fn prepare<B>(&self, request: RequestBuilder<B>, query: &[(&str, &str)]) -> RequestBuilder<B> {
+        let request = match self.authorization.is_empty() {
+            true => request,
+            false => request.header("Authorization", &self.authorization),
+        };
         request
-            .header("Authorization", &self.authorization)
             .header("Accept", "application/json, */*")
             .query_pairs(query.iter().copied())
     }
@@ -152,23 +194,42 @@ impl Http {
             Payload::Json(value) => request
                 .content_type("application/json")
                 .send(value.to_string()),
-            Payload::File { name, bytes } => {
-                let (boundary, body) = form(name, bytes);
-                request
-                    .config()
-                    .timeout_global(Some(TRANSFER))
-                    .build()
-                    .content_type(format!("multipart/form-data; boundary={boundary}"))
-                    .send(&body[..])
-            }
+            Payload::Form(fields) => request.send_form(fields.iter().copied()),
+            Payload::File { name, bytes } => Self::upload(request, &[], name, bytes),
+            Payload::Upload {
+                fields,
+                name,
+                bytes,
+            } => Self::upload(request, fields, name, bytes),
         }
+    }
+
+    fn upload(
+        request: RequestBuilder<ureq::typestate::WithBody>,
+        fields: &[(&str, &str)],
+        name: &str,
+        bytes: &[u8],
+    ) -> Result<Response<Body>, Error> {
+        let (boundary, body) = form(fields, name, bytes);
+        request
+            .config()
+            .timeout_global(Some(TRANSFER))
+            .build()
+            .content_type(format!("multipart/form-data; boundary={boundary}"))
+            .send(&body[..])
     }
 }
 
-/// A form with one file. The boundary follows from the content, so that it does
-/// not occur in it.
-fn form(name: &str, bytes: &[u8]) -> (String, Vec<u8>) {
-    let boundary = format!("coach-{}", crate::hash::hex_hash(bytes));
+/// A form with fields and one file. The boundary follows from the content, so that it
+/// does not occur in it.
+fn form(fields: &[(&str, &str)], name: &str, bytes: &[u8]) -> (String, Vec<u8>) {
+    let mut content = Vec::new();
+    for (field, value) in fields {
+        content.extend_from_slice(field.as_bytes());
+        content.extend_from_slice(value.as_bytes());
+    }
+    content.extend_from_slice(bytes);
+    let boundary = format!("coach-{}", crate::hash::hex_hash(&content));
     let name: String = name
         .chars()
         .map(|c| {
@@ -179,23 +240,28 @@ fn form(name: &str, bytes: &[u8]) -> (String, Vec<u8>) {
             }
         })
         .collect();
-    let mut body = format!(
+    let mut body = String::new();
+    for (field, value) in fields {
+        body.push_str(&format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"\r\n\r\n{value}\r\n"
+        ));
+    }
+    let mut body = body.into_bytes();
+    body.extend_from_slice(
+        format!(
         "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\
          Content-Type: application/octet-stream\r\n\r\n"
-    )
-    .into_bytes();
+        )
+        .as_bytes(),
+    );
     body.extend_from_slice(bytes);
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
     (boundary, body)
 }
 
-fn answer(mut response: Response<Body>) -> Result<Answer, PlatformError> {
+fn raw(mut response: Response<Body>) -> Result<Raw, PlatformError> {
     let status = response.status().as_u16();
-    let retry_after = response
-        .headers()
-        .get("retry-after")
-        .and_then(|value| value.to_str().ok()?.trim().parse().ok())
-        .map(Duration::from_secs);
+    let headers = response.headers().clone();
     let body = response
         .body_mut()
         .with_config()
@@ -203,6 +269,20 @@ fn answer(mut response: Response<Body>) -> Result<Answer, PlatformError> {
         .read_to_vec()
         // What was asked for may have been done.
         .map_err(|error| PlatformError::NoAnswer(describe(&error)))?;
+    Ok(Raw {
+        status,
+        headers,
+        body,
+    })
+}
+
+fn answer(response: Response<Body>) -> Result<Answer, PlatformError> {
+    let raw = raw(response)?;
+    let retry_after = raw
+        .header("retry-after")
+        .and_then(|value| value.trim().parse().ok())
+        .map(Duration::from_secs);
+    let Raw { status, body, .. } = raw;
     match status {
         200..=299 => Ok(Answer { status, body }),
         401 | 403 => Err(PlatformError::Unauthorised),

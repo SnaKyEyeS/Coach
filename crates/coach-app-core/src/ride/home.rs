@@ -227,6 +227,9 @@ fn has_file(core: &Core, id: Id<Ride>) {
     if let Err(error) = crate::sync::ride_saved(core, id) {
         core.notice(error.to_string());
     }
+    if let Err(error) = crate::strava::ride_saved(core, id) {
+        core.notice(error.to_string());
+    }
 }
 
 /// Makes the FIT file of a ride of the index, or says why it cannot be made.
