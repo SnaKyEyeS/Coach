@@ -323,6 +323,7 @@ fn commands() -> Vec<Command> {
         C::PullProfile,
         C::SettleDifference {
             id: "figure:ftp_w".to_owned(),
+            mark: "0123456789abcdef0123456789abcdef".to_owned(),
             action: DifferenceAction::TakeTheirs,
         },
         C::ReloadWorlds,

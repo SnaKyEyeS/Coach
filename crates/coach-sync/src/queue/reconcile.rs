@@ -51,10 +51,14 @@ pub enum Difference {
         /// Its text was changed, which cannot be taken over.
         is_text_changed: bool,
     },
-    /// It was deleted there and is still here.
+    /// It was deleted there. Whether it is still here, for the rider to be asked about,
+    /// is judged when this is noted.
     DeletedThere {
         /// Which.
         session: Id<PlannedSession>,
+        /// What the platform called the entry that is gone, if that is known: one that
+        /// is sent again and deleted again is another question.
+        remote_id: Option<String>,
     },
     /// It was deleted here, and cannot simply be deleted there.
     DeletedHere {
@@ -75,6 +79,12 @@ pub enum Difference {
         /// Its text was changed there, which cannot be taken over.
         is_text_changed: bool,
     },
+    /// It was not here when it was looked, and what is there of it lies before the days
+    /// compared. Never asked: it is forgotten, if it is still not here when noted.
+    Over {
+        /// Which it was.
+        session: Id<PlannedSession>,
+    },
 }
 
 impl Difference {
@@ -83,9 +93,10 @@ impl Difference {
     pub fn session(&self) -> Id<PlannedSession> {
         match self {
             Self::ChangedThere { session, .. }
-            | Self::DeletedThere { session }
+            | Self::DeletedThere { session, .. }
             | Self::DeletedHere { session, .. }
-            | Self::ChangedBoth { session, .. } => *session,
+            | Self::ChangedBoth { session, .. }
+            | Self::Over { session } => *session,
         }
     }
 }
@@ -167,6 +178,7 @@ impl SyncQueue {
             return Ok(None);
         };
         let theirs = match found {
+            Difference::Over { .. } => return Ok(None),
             Difference::DeletedThere { .. } => None,
             Difference::ChangedThere { theirs, .. }
             | Difference::DeletedHere { theirs, .. }
@@ -208,8 +220,10 @@ impl SyncQueue {
     }
 
     /// Compares the sessions still to do from one day to another with what the platform
-    /// has. Nothing is changed, here or there, and nothing noted to be sent; what is gone
-    /// or over on both sides is forgotten.
+    /// has. Nothing is changed, here or there, and nothing noted or forgotten: the two
+    /// sides are read before the platform answers, and the rider may speak meanwhile.
+    /// What is gone or over on both sides is among what is returned, and is forgotten by
+    /// [`send_calendar_telling`](Self::send_calendar_telling), if it is so then.
     ///
     /// # Errors
     /// [`ReconcileError`].
@@ -246,11 +260,15 @@ impl SyncQueue {
                 (None, Some(remote_id)) => source.session(remote_id)?,
                 (None, None) => None,
             };
-            match remote.filter(|remote| remote.date >= first) {
-                Some(theirs) => differences.extend(deleted_here(id, &state.data, theirs)),
-                None => self
-                    .store
-                    .write(|writer| writer.delete::<SyncState>(state.id))?,
+            match remote {
+                Some(theirs) if theirs.date >= first => {
+                    differences.extend(deleted_here(id, &state.data, theirs));
+                }
+                Some(_) => differences.push(Difference::Over { session: id }),
+                None => differences.push(Difference::DeletedThere {
+                    session: id,
+                    remote_id: state.data.remote_id.clone(),
+                }),
             }
         }
         Ok(differences)
@@ -333,25 +351,37 @@ impl SyncQueue {
     /// # Errors
     /// [`coach_store::Error`].
     pub fn take_theirs(&self, difference: &Difference) -> Result<bool, coach_store::Error> {
-        self.store.write(|writer| {
-            if !self.is_open(writer, difference)? {
-                return Ok(false);
+        self.store
+            .write(|writer| self.take_theirs_in(writer, difference))
+    }
+
+    /// [`take_theirs`](Self::take_theirs) as part of a write of the caller's.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn take_theirs_in(
+        &self,
+        writer: &mut Writer<'_>,
+        difference: &Difference,
+    ) -> Result<bool, coach_store::Error> {
+        if !self.is_open(writer, difference)? {
+            return Ok(false);
+        }
+        match difference {
+            Difference::Over { .. } => return Ok(false),
+            Difference::DeletedThere { session, .. } => {
+                self.forget(writer, *session)?;
+                writer.delete(*session)?;
             }
-            match difference {
-                Difference::DeletedThere { session } => {
-                    self.forget(writer, *session)?;
-                    writer.delete(*session)?;
-                }
-                Difference::DeletedHere { session, .. } => self.forget(writer, *session)?,
-                Difference::ChangedThere {
-                    session, theirs, ..
-                }
-                | Difference::ChangedBoth {
-                    session, theirs, ..
-                } => self.adopt(writer, *session, theirs)?,
+            Difference::DeletedHere { session, .. } => self.forget(writer, *session)?,
+            Difference::ChangedThere {
+                session, theirs, ..
             }
-            Ok(true)
-        })
+            | Difference::ChangedBoth {
+                session, theirs, ..
+            } => self.adopt(writer, *session, theirs)?,
+        }
+        Ok(true)
     }
 
     /// Has it there as it is here: ours is sent again, or deleted there if it was
@@ -363,31 +393,42 @@ impl SyncQueue {
     /// # Errors
     /// [`coach_store::Error`].
     pub fn keep_ours(&self, difference: &Difference) -> Result<bool, coach_store::Error> {
-        self.store.write(|writer| {
-            if !self.is_open(writer, difference)? {
-                return Ok(false);
+        self.store
+            .write(|writer| self.keep_ours_in(writer, difference))
+    }
+
+    /// [`keep_ours`](Self::keep_ours) as part of a write of the caller's.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn keep_ours_in(
+        &self,
+        writer: &mut Writer<'_>,
+        difference: &Difference,
+    ) -> Result<bool, coach_store::Error> {
+        if !self.is_open(writer, difference)? {
+            return Ok(false);
+        }
+        let link = EntityLink::Session(difference.session());
+        let mut state = self.state(writer, link)?;
+        match difference {
+            Difference::Over { .. } => return Ok(false),
+            Difference::DeletedHere { theirs, .. } => {
+                state.remote_id = Some(theirs.id.clone());
+                state.content_hash = Some(Agreed::of_theirs(theirs).to_string());
+                enqueue(writer, state, SyncOperation::Remove)?;
+                return Ok(true);
             }
-            let link = EntityLink::Session(difference.session());
-            let mut state = self.state(writer, link)?;
-            match difference {
-                Difference::DeletedHere { theirs, .. } => {
-                    state.remote_id = Some(theirs.id.clone());
-                    state.content_hash = Some(Agreed::of_theirs(theirs).to_string());
-                    enqueue(writer, state, SyncOperation::Remove)?;
-                    return Ok(true);
-                }
-                Difference::DeletedThere { .. } => {
-                    state.remote_id = None;
-                    state.content_hash = None;
-                }
-                Difference::ChangedThere { theirs, .. }
-                | Difference::ChangedBoth { theirs, .. } => {
-                    state.content_hash = Some(Agreed::of_theirs(theirs).to_string());
-                }
+            Difference::DeletedThere { .. } => {
+                state.remote_id = None;
+                state.content_hash = None;
             }
-            enqueue(writer, state, SyncOperation::Push)?;
-            Ok(true)
-        })
+            Difference::ChangedThere { theirs, .. } | Difference::ChangedBoth { theirs, .. } => {
+                state.content_hash = Some(Agreed::of_theirs(theirs).to_string());
+            }
+        }
+        enqueue(writer, state, SyncOperation::Push)?;
+        Ok(true)
     }
 
     /// Whether a session is no longer what it was when both sides last agreed, so that
@@ -516,7 +557,10 @@ fn deleted_here(
 fn difference(known: &Known, remote: Option<RemoteSession>) -> Option<Difference> {
     let session = known.id;
     let Some(theirs) = remote else {
-        return Some(Difference::DeletedThere { session });
+        return Some(Difference::DeletedThere {
+            session,
+            remote_id: Some(known.remote_id.clone()),
+        });
     };
     let (agreed, now) = (&known.agreed, Agreed::of_theirs(&theirs));
     let is_changed_here = hash_of(&known.ours) != agreed.ours;

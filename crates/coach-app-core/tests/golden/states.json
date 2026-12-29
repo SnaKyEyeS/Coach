@@ -32093,11 +32093,11 @@
     }
   },
   "sync, connected": {
-    "revision": 48,
+    "revision": 35,
     "state": {
       "sync": {
         "account": "connected",
-        "account_text": "Connected · 72 refused",
+        "account_text": "Connected · 78 refused",
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": "today 17:50",
@@ -32112,6 +32112,7 @@
             ],
             "id": "figure:ftp_w",
             "kind": "figure",
+            "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d",
             "offers": [
               {
                 "about_text": null,
@@ -32119,7 +32120,8 @@
                 "command": {
                   "settle_difference": {
                     "action": "take_theirs",
-                    "id": "figure:ftp_w"
+                    "id": "figure:ftp_w",
+                    "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d"
                   }
                 },
                 "confirm_text": null,
@@ -32141,6 +32143,7 @@
             ],
             "id": "ride:i55",
             "kind": "ride",
+            "mark": "a1f4d89682e39f7d71c588095c0e59e2",
             "offers": [
               {
                 "about_text": null,
@@ -32148,7 +32151,8 @@
                 "command": {
                   "settle_difference": {
                     "action": "take_theirs",
-                    "id": "ride:i55"
+                    "id": "ride:i55",
+                    "mark": "a1f4d89682e39f7d71c588095c0e59e2"
                   }
                 },
                 "confirm_text": null,
@@ -32165,6 +32169,7 @@
             "choices": [],
             "id": "withheld",
             "kind": "rides_withheld",
+            "mark": "f4eba5351db3980d90ecae40100fb6f4",
             "offers": [],
             "proposal": null,
             "text": "1 recent ride cannot be read from there (e.g. from Strava). Import its file."
@@ -32179,9 +32184,9 @@
         "problem": null,
         "problem_text": null,
         "question": null,
-        "refused": 72,
-        "state_text": "72 refused",
-        "status": "72 refused",
+        "refused": 78,
+        "state_text": "78 refused",
+        "status": "78 refused",
         "waiting": 0,
         "would_mirror": null
       }

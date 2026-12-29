@@ -1199,6 +1199,28 @@ Append here: date, author, decision, why.
   - What the token address says of a refusal is not repeated, only its status.
   - Also: a whole next content of `strava.json` is moved into place, closing waits for a
     renewal under way, and a request to the listener has five seconds in all.
+- 2026-12-29, the agent: an answer about a difference counts only for what was shown (issue 136).
+  - Every difference carries a mark: the first half of a SHA-256 of what kind of question it is
+    and of what the other side has, as far as the question is about it (for a session its day,
+    name and text there; not the time of day; and whether day or name are others than ours).
+    For the sessions told in one, of every one of them. It holds nothing seeded, so the same
+    content has the same mark after a restart, and nothing of it is stored.
+  - The command gives the mark back. If what is asked by now has another one, nothing is done,
+    the rider is told "This changed meanwhile. Look again.", and the page is made again, so
+    that it shows what is asked by now, of a session, a figure or a ride alike.
+  - For sessions this is judged in the one write of the store that notes the answer, which is
+    also the write in which a comparison gives the page what it found. Several sessions
+    answered in one are noted in one write. A question is taken off the page only once that
+    write has succeeded, so that one that could not be noted is still there to be answered;
+    and only the very question that was answered, so that a newer one stays.
+  - The mark of "was deleted there" says which entry was deleted: a second deletion is another
+    question.
+  - A deletion that waits to be sent is not forgotten because the entry's day is over.
+  - A comparison forgets nothing by itself. What it found gone or over is forgotten in that
+    same write, if it is so then; one deleted here and there whose deletion here is undone
+    meanwhile is asked about as deleted there.
+  - The interface shows how many differences there are and offers nothing about them yet.
+  Shown in tests against stand-in servers; not verified with the real service.
 - 2026-12-29, the agent: the box of following opens with "ends on the goal" chosen wherever
   that can be done from this week, and says in one sentence when what is chosen runs past the
   goal's day; nothing is refused.
