@@ -39,7 +39,7 @@ func test_with_a_plan_today_leads() -> void:
 			"GOALS", "in 101 days", "LAST RIDE", "Endurance, Zone 2", "Load 57", "129 W",
 			"FREE RIDE", "The Hairpins", "RACE", "The Holloway", "WORKOUT", "Sweet spot 3 × 10",
 			"THIS WEEK", "2 h 20 of 6 h 00 planned · load 123", "Fri 25 · Today", "Rest",
-			"COACH", "so Friday goes to 3 × 12", "1 proposed change ›", "Ask your coach…"]:
+			"COACH", "so Friday goes to " + Markdown.tie("3 × 12"), "1 proposed change ›", "Ask your coach…"]:
 		check(texts.contains(wanted), wanted)
 	check(not texts.contains("FTP test") and not texts.contains("No plan"), "nothing of the other layouts")
 	equal(_primaries(stage), ["today " + stage.core.object("home").today.sessions[0].id],
@@ -341,7 +341,7 @@ func test_coach_panel_streams_and_offers_a_proposal() -> void:
 	stage.fixture.chat().delay = 0.0
 	stage.press("Ask your coach…")
 	await stage.frames()
-	check(stage.texts().contains("3 × 10 went as planned"), "the panel opens the last conversation")
+	check(stage.texts().contains(Markdown.tie("3 × 10") + " went as planned"), "the panel opens the last conversation")
 	stage.shell.chat.ask("I can't ride on Friday.")
 	await stage.frames()
 	var texts := stage.texts()

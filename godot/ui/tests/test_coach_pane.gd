@@ -114,6 +114,10 @@ func test_a_click_on_the_page_leaves_it_open() -> void:
 
 func test_closing_does_not_stop_the_coach_and_the_button_says_how_it_stands() -> void:
 	var stage := await open()
+	# Without the change that waits in the mock-up, which keeps the dot.
+	var proposals: Dictionary = stage.fixture.object_of("proposals").duplicate(true)
+	proposals.pending = []
+	stage.fixture.set_area("proposals", proposals)
 	var coach := stage.fixture.chat()
 	coach.delay = 0.0
 	coach.script_name = "quiet"

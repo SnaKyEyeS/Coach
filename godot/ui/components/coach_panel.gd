@@ -268,8 +268,9 @@ func _draw_chat() -> void:
 	# What was typed at the home page's field is in the draft.
 	if _field.text != _chat.draft:
 		_field.text = _chat.draft
-	_send.visible = not _chat.is_busy
-	_stop.visible = _chat.is_busy
+	# A look at a ride gives way to what the rider sends: nothing to stop first.
+	_send.visible = not _chat.holds()
+	_stop.visible = _chat.holds()
 	_send.disabled = not _chat.is_available() or _chat.readiness() == "unavailable" \
 		or not _chat.broken().is_empty()
 	_draw_chips()
@@ -404,7 +405,7 @@ func _rebuild() -> void:
 	for proposal in _chat.proposals_under_way():
 		cards += _add_proposal(str(proposal.id), shown)
 	# Before those that wait: they are later than what was declined.
-	for id: String in _chat.answered:
+	for id: String in _chat.answered.keys() + _chat.declining.keys():
 		cards += _add_proposal(id, shown)
 	# A change of the coach's that waits is here, wherever it was made.
 	for proposal in _core.object("proposals").get("pending", []):

@@ -48,11 +48,11 @@ func _init(content: Control, width := 960.0) -> void:
 	add_child(_scrim)
 	_panel.theme_type_variation = "PopModal"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.follow_focus = true
 	_gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["left", "top", "right", "bottom"]:
 		_gutter.add_theme_constant_override("margin_" + side, RING)
 	_scroll.add_child(_gutter)
+	ShownRings.on(_scroll)
 	_add(content)
 	_panel.add_child(_scroll)
 	_panel.name = "Panel"

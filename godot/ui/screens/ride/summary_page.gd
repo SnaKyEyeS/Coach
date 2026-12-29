@@ -30,6 +30,8 @@ var _rating: RideRating
 var _plot: Control
 var _main: Control
 var _aside: Control
+## The coach's look at the ride, or null.
+var _look: Control
 ## The columns with the margin around them.
 var _content: Control
 var _narrow := false
@@ -42,7 +44,6 @@ func _init(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, n
 	name = "Summary"
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	follow_focus = true
 	set_meta("scroll_key", "summary")
 	var columns := BoxContainer.new()
 	columns.vertical = narrow
@@ -62,6 +63,7 @@ func _init(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, n
 	_aside = right
 	_content = UI.margin(columns, 24, 16 if low else 24)
 	add_child(UI.expand(_content))
+	ShownRings.on(self)
 
 	if low and _plot:
 		# What the columns need is known once their words are wrapped, and again
@@ -80,7 +82,12 @@ func _fit_chart() -> void:
 	var taken := (content.get_child(0) as Control).get_combined_minimum_size().y - least if _narrow \
 		else _main.get_combined_minimum_size().y - least
 	var room := size.y - margins - taken
-	var fits := room >= CHART_LEAST and (_narrow or _aside.get_combined_minimum_size().y + margins <= size.y)
+	# The coach's card, with the room it keeps for his words, may go on further
+	# down: that does not make the ride's side any less whole.
+	var beside := _aside.get_combined_minimum_size().y
+	if _look:
+		beside -= _look.get_combined_minimum_size().y + (_aside as BoxContainer).get_theme_constant("separation")
+	var fits := room >= CHART_LEAST and (_narrow or beside + margins <= size.y)
 	_plot.custom_minimum_size.y = floorf(minf(room, CHART_FULL)) if fits else CHART_SCROLLING
 
 
@@ -179,6 +186,7 @@ func _right(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, 
 	var box := UI.vbox(10 if low else 12)
 	var look := CoachLookCard.card(ride, func(command: Dictionary) -> void: coach_command.emit(command))
 	if look:
+		_look = look
 		box.add_child(look)
 	var rating := RideRating.new(ride)
 	if rating.is_empty():
@@ -210,7 +218,9 @@ func _right(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, 
 	var button := UI.button("Done", "Primary", func() -> void: done.emit(), Tokens.TARGET if low else Tokens.TARGET_LARGE)
 	button.set_meta("focus_key", "done")
 	button.ready.connect(func() -> void: button.grab_focus(true))
-	box.add_child(button)
+	var foot := StickyFoot.new(button)
+	foot.name = "Foot"
+	box.add_child(foot)
 	return box
 
 

@@ -263,7 +263,7 @@ func test_while_he_looks_the_card_says_so() -> void:
 
 func test_a_look_is_read_and_asked_about() -> void:
 	var stage := await _summary(_look("ready"))
-	check("drifted only 3 %" in stage.texts(), "the words")
+	check(("drifted only 3" + Markdown.TIE + "%") in stage.texts(), "the words")
 	check(_button(stage, "ride coach") == null, "one way to ask")
 	_button(stage, "look ask").pressed.emit()
 	await stage.frames(10)

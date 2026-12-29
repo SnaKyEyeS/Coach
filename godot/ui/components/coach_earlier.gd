@@ -28,11 +28,11 @@ func _init(chat: CoachChat) -> void:
 	_list.add_theme_constant_override("separation", 2)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var inner := UI.margin(_list, 10, 14)
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(inner)
+	ShownRings.on(scroll)
 	_new = UI.button("New conversation", "", func() -> void: new_wanted.emit(), 32)
 	add_child(scroll)
 	add_child(UI.rule())

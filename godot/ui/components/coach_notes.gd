@@ -14,9 +14,11 @@ const EMPTY := "Nothing yet. Your coach notes what you decide together."
 var _core: CoreProxy
 var _list := VBoxContainer.new()
 var _shape := ""
-## The note being changed, and what stands in its field.
+## The note being changed, what stands in its field and what edits it.
 var _editing := ""
 var _draft := ""
+## Stays as long as the note is being changed, with its caret and selection.
+var _edited: Control
 ## The notes whose further paragraphs show.
 var _unfolded := {}
 
@@ -25,12 +27,12 @@ func _init(core: CoreProxy) -> void:
 	_core = core
 	name = "Notes"
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	follow_focus = true
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 10)
 	var inner := UI.margin(_list, 18, 18)
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(inner)
+	ShownRings.on(self)
 
 
 ## Brings it up to the core; the keyboard stays where it was if that is still
@@ -42,8 +44,14 @@ func refresh() -> void:
 		return
 	_shape = shape
 	var held := KeptFocus.hold(self)
-	UI.clear(_list)
 	var notes: Array = state.get("notes", [])
+	var is_edited := notes.any(func(note: Dictionary) -> bool: return str(note.id) == _editing)
+	if _edited and (not is_edited or str(_edited.get_meta("note")) != _editing):
+		_edited = null
+	for child in _list.get_children():
+		if child != _edited:
+			_list.remove_child(child)
+			child.queue_free()
 	if notes.is_empty():
 		if not state.is_empty():
 			_list.add_child(UI.paragraph(EMPTY, "Muted"))
@@ -51,7 +59,15 @@ func refresh() -> void:
 		_list.add_child(UI.paragraph(INTRO, "Muted"))
 		for note: Dictionary in notes:
 			_list.add_child(UI.rule())
-			_list.add_child(_editor(note) if str(note.id) == _editing else _note(note))
+			if str(note.id) != _editing:
+				_list.add_child(_note(note))
+			elif _edited:
+				# Never out of the tree: it would lose the keyboard.
+				_list.move_child(_edited, -1)
+			else:
+				_edited = _editor(note)
+				_edited.set_meta("note", _editing)
+				_list.add_child(_edited)
 		if state.get("older_text") != null:
 			_list.add_child(UI.rule())
 			_list.add_child(UI.paragraph(str(state.older_text), "SmallMuted"))

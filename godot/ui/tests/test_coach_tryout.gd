@@ -1,6 +1,5 @@
 extends "res://ui/tests/coach_pane_bench.gd"
-## The coach pass as tried by a reader who did not write it. A method named
-## `open_…` is a fault that is not cured (`run.gd`).
+## The coach pass as tried by a reader who did not write it, its faults cured.
 
 const PROPOSAL := "01a29e96-9b40-7000-8000-00000000f002"
 const OTHER := "01a29e96-9b40-7000-8000-00000000c009"
@@ -66,7 +65,7 @@ func _answering(stage: Stage, words: String) -> LineEdit:
 
 ## The rule: three waving dots while he works, one still dot when something waits
 ## for the rider. While he waits for an answer he does not work.
-func open_the_dots_are_still_while_he_waits_for_the_rider_s_answer() -> void:
+func test_the_dots_are_still_while_he_waits_for_the_rider_s_answer() -> void:
 	var stage := await open()
 	stage.fixture.chat().script_name = "waiting"
 	stage.fixture.chat().delay = 0.0
@@ -91,14 +90,14 @@ func test_the_dots_wave_while_he_looks_at_a_ride_and_rest_after() -> void:
 	equal(_mark(stage).get_meta("working"), false, "no wave after it")
 
 
-func open_a_number_and_its_unit_are_not_parted() -> void:
+func test_a_number_and_its_unit_are_not_parted() -> void:
 	for pair: Array in [["3", "%"], ["200", "W"], ["40", "km"], ["2", "h"], ["45", "min"],
 			["150", "bpm"], ["3 ×", "12"]]:
 		var said := Markdown.to_bbcode("It drifted by %s %s today." % pair)
 		check(not ("%s %s" % pair) in said, "may break between %s and %s" % pair)
 
 
-func open_what_stands_under_the_look_does_not_move_when_it_arrives() -> void:
+func test_what_stands_under_the_look_does_not_move_when_it_arrives() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		var stage := await _summary(window, _look("writing"))
 		var before := _card_of(stage).size.y
@@ -108,7 +107,7 @@ func open_what_stands_under_the_look_does_not_move_when_it_arrives() -> void:
 
 ## With a change of the coach's on the summary "Done" is in sight without a look, and
 ## has to stay so with one.
-func open_the_summary_with_a_look_keeps_done_on_the_screen() -> void:
+func test_the_summary_with_a_look_keeps_done_on_the_screen() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1920, 1080)]:
 		var stage := await _summary(window, null)
 		var screen := Rect2(Vector2.ZERO, Vector2(window))
@@ -119,13 +118,14 @@ func open_the_summary_with_a_look_keeps_done_on_the_screen() -> void:
 			check(screen.encloses(done), "%s, %s: Done at %s" % [window, state, done.position])
 
 
-func open_words_of_an_answer_that_was_refused_are_kept() -> void:
+func test_words_of_an_answer_that_was_refused_are_kept() -> void:
 	var stage := await _pane_with_calendar()
 	var field := await _answering(stage, "Not Saturday, I'm away")
 	stage.fixture.fail_with = "This proposal is no longer waiting."
 	field.text_submitted.emit(field.text)
 	await stage.frames(10)
-	check(_key_of(stage, "accept " + PROPOSAL) != null, "it still waits")
+	check(_key_of(stage, "answer field " + PROPOSAL) != null, "the field stays open")
+	equal((_key_of(stage, "answer field " + PROPOSAL) as LineEdit).text, "Not Saturday, I'm away", "with them")
 	equal(stage.shell.chat.answer_drafts.get(PROPOSAL, ""), "Not Saturday, I'm away", "the words")
 
 
@@ -157,7 +157,7 @@ func test_a_chip_clicked_twice_sends_once() -> void:
 
 ## The rider's own message goes first, also in the look's conversation: the chat
 ## takes it and gives the look up.
-func open_the_rider_can_send_in_the_conversation_of_a_look_that_runs() -> void:
+func test_the_rider_can_send_in_the_conversation_of_a_look_that_runs() -> void:
 	var stage := await _pane_with_calendar()
 	var coach := stage.fixture.chat()
 	coach.script_name = "quiet"
@@ -187,7 +187,7 @@ func _note(id: String, words: String) -> Dictionary:
 			"refused_text": null, "is_advised": false, "is_chosen": false}]}
 
 
-func open_a_note_added_while_one_is_changed_leaves_the_caret_where_it_was() -> void:
+func test_a_note_added_while_one_is_changed_leaves_the_caret_where_it_was() -> void:
 	var stage := await _pane_with_calendar()
 	stage.fixture.set_area("coach_notes", {"notes": [_note("n1", "Fridays are short.")], "older_text": null})
 	stage.shell.coach_panel.show_view("notes")
@@ -227,7 +227,7 @@ func test_fifty_conversations_and_a_long_title_stay_in_the_drawer() -> void:
 
 ## `test_boxes` now lets a ring be cut where a page goes on: whoever has the keyboard
 ## must still be seen whole.
-func open_a_control_at_a_page_s_edge_is_seen_whole_once_it_has_the_keyboard() -> void:
+func test_a_control_at_a_page_s_edge_is_seen_whole_once_it_has_the_keyboard() -> void:
 	var stage := await open(Vector2i(1440, 900))
 	await _go(stage, "settings")
 	for node: Control in stage.shell.screen.find_children("*", "OptionButton", true, false):

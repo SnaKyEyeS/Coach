@@ -96,10 +96,6 @@ func _init(ride: Dictionary) -> void:
 	if not ride.get("unplanned_efforts", []).is_empty():
 		ridden.add_child(_unplanned(ride.unplanned_efforts))
 	var look := CoachLookCard.card(ride, func(command: Dictionary) -> void: coach_command.emit(command), false)
-	# Over what is asked of the rider; under everything in a race's pop-up, where
-	# the riders and the ride are to be seen at once.
-	if look and _columns == null:
-		asked.add_child(look)
 	var rating := RideRating.new(ride)
 	if rating.is_empty():
 		rating.free()
@@ -107,6 +103,10 @@ func _init(ride: Dictionary) -> void:
 		_rating = rating
 		rating.command_wanted.connect(func(command: Variant) -> void: command_wanted.emit(command))
 		asked.add_child(rating)
+	# Under the question of how it was, which stays in sight; under everything in
+	# a race's pop-up, where the riders and the ride are to be seen at once.
+	if look and _columns == null:
+		asked.add_child(look)
 	if UploadLine.says_something(ride):
 		var upload := UploadLine.new(ride)
 		upload.answered.connect(func(id: String, send: bool) -> void: upload_answered.emit(id, send))

@@ -6,6 +6,22 @@ class_name Markdown
 ## Spaces before a list's line from which it belongs under the line above.
 const NESTED_FROM := 2
 
+## A space that no line breaks at.
+const TIE := "\u00a0"
+## What a number is not parted from, when it stands after a space.
+const UNITS := "%|W/kg|W|kW|kJ|km/h|km|m|h|min|s|bpm|rpm|kg|°C"
+
+
+## `text` with each number tied to the unit after it, an hour to its minutes
+## ("1 h 15") and the two sides of a "×" to it. For all that the coach writes.
+static func tie(text: String) -> String:
+	for rule: Array in [
+			["(\\d) (?=(?:%s)(?![\\p{L}\\d]))" % UNITS, "$1" + TIE],
+			["(\\d\u00a0h) (?=\\d{1,2}(?!\\d))", "$1" + TIE],
+			["(\\d) × (?=\\d)", "$1" + TIE + "×" + TIE]]:
+		text = RegEx.create_from_string(rule[0]).sub(text, rule[1], true)
+	return text
+
 
 static func to_bbcode(source: String) -> String:
 	var out := PackedStringArray()
@@ -66,7 +82,7 @@ static func _close(out: PackedStringArray, open: String, inside := "") -> String
 
 
 static func _inline(line: String) -> String:
-	var text := line.replace("[", "[lb]")
+	var text := tie(line).replace("[", "[lb]")
 	var heading := text.lstrip("#")
 	if heading != text and heading.begins_with(" "):
 		return "[b]%s[/b]" % _spans(heading.strip_edges())

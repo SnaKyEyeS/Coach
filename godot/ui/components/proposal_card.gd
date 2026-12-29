@@ -17,7 +17,9 @@ signal answered_in_words(id: String, words: String)
 
 ## Longest answer in words, in characters: what the coach is told again later is
 ## cut there.
-const LONGEST_ANSWER := 200
+const LONGEST_ANSWER := 500
+const CAPTION := "Declines this and tells your coach why."
+const CUT := "Shortened to %d characters." % LONGEST_ANSWER
 ## The height of the buttons and the field of a card in the drawer.
 const SLIM := 32
 
@@ -129,7 +131,16 @@ func _answer_row(id: String, draft: String) -> Control:
 	field.set_meta("answer_of", id)
 	KeptFocus.as_note(field)
 	field.keep_editing_on_text_submit = true
-	field.text_changed.connect(func(words: String) -> void: answer_typed.emit(id, words))
+	# The caption says that a paste was cut, in its own place.
+	var caption := UI.label(CAPTION, "TinyMuted")
+	field.text_changed.connect(func(words: String) -> void:
+		if words.length() < LONGEST_ANSWER:
+			caption.text = CAPTION
+		answer_typed.emit(id, words))
+	field.text_change_rejected.connect(func(left_out: String) -> void:
+		# One letter too many is typing, not a paste.
+		if left_out.length() > 1:
+			caption.text = CUT)
 	var send_it := func() -> void:
 		if not field.text.strip_edges().is_empty():
 			answered_in_words.emit(id, field.text.strip_edges())
@@ -149,8 +160,7 @@ func _answer_row(id: String, draft: String) -> Control:
 		back.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	# Little between them: the caption then fits in the thread's margin, and
 	# nothing above has to give way.
-	return UI.vbox(3, [UI.hbox(6, [field, send, back]),
-		UI.label("Declines this and tells your coach why.", "TinyMuted")])
+	return UI.vbox(3, [UI.hbox(6, [field, send, back]), caption])
 
 
 ## A button in the core's words, off with its reason if it is refused.
