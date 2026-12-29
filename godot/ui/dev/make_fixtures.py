@@ -296,6 +296,29 @@ def settings():
                        "value": v, "is_set": False} for k, l, h, v, f in items]}
 
 
+def coach_notes():
+    """The notes the coach keeps, the latest first, as the mock-ups tell them."""
+    told = [("2026-12-21", "Mon 21 Dec", "Sweet spot 3 \u00d7 10 went as planned, heart rate steady. "
+             "Friday goes to 3 \u00d7 12."),
+            ("2026-12-18", "Fri 18 Dec", "FTP test planned for 31 December, a Thursday: you agreed to this "
+             "one. Two easy days before."),
+            ("2026-12-12", "Sat 12 Dec", "Your left knee was sore after the long ride. Watch it: no "
+             "low-cadence work until it is quiet."),
+            ("2026-12-06", "Sun 6 Dec", "You prefer not to ride on Thursdays. Plans leave them free."),
+            ("2026-12-01", "Tue 1 Dec", "Your goal: We Ride Flanders, 160 km, on 3\u00a0April. Short, steep "
+             "climbs matter, so more work above threshold from February.")]
+    notes = []
+    for index, (date, day, text) in enumerate(told):
+        note_id = f"01a29e96-9b40-7000-8000-0000000c000{index + 1}"
+        notes.append({"id": note_id, "date": date, "day": f"{day} 2026", "about_text": f"{day} 2026",
+                      "heading_text": day, "source": "coach", "source_text": "Your coach",
+                      "at_unix_ms": 1797957000000, "written_text": f"{day}, 18:41", "text": text, "links": [],
+                      "offers": [offer("edit", "Edit", None),
+                                 offer("delete", "Delete", {"delete_log_entry": {"id": note_id}},
+                                       confirm_text="Delete this note? Your coach will forget it.")]})
+    return {"notes": notes, "older": 0, "older_text": None}
+
+
 def offer(action, label, command, **more):
     return {"action": action, "label": label, "command": command, "refused_text": None, "confirm_text": None,
             "about_text": None, "is_advised": False, "is_chosen": False, **more}
@@ -420,6 +443,7 @@ def core_words(data):
                         "data_directory": "/home/rider/.local/share/coach", "data_size": "48 MB",
                         "data_size_bytes": 48000000, "theme": "system", "unavailable": [], "zoom_percent": 100}
     states["worlds"] = worlds()
+    states["coach_notes"] = coach_notes()
     states["settings"]["items"].append({
         "key": "coach.model", "group": "coach", "label": "The coach's model", "help": "", "default": "sonnet",
         "value": "sonnet", "is_set": False,
@@ -432,6 +456,7 @@ def core_words(data):
             lines.append({"date": None, "day": day if is_day else None, "text": text if is_day else change})
         one["lines"] = lines
         one["closed_because"] = None
+        one["closed_text"] = None
         one["applied_without_asking"] = False
     for one in states["settings"]["items"]:
         one["unavailable"] = None
@@ -820,7 +845,7 @@ def step6(data):
                     "made_text": "Wed 23 Dec, 17:50", "expires_unix_ms": None, "expires_text": None,
                     "decided_unix_ms": None, "decided_text": None, "undone_unix_ms": None, "undone_text": None,
                     "fallen": [],
-                    "offers": [offer("accept", "Accept", {"accept": {"id": one["id"]}}),
+                    "offers": [offer("accept", "Apply", {"accept": {"id": one["id"]}}),
                                offer("decline", "Decline", {"decline": {"id": one["id"], "note": ""}})]})
         for line in one["lines"]:
             line["date_text"] = line["day"]

@@ -188,6 +188,9 @@ fn every_event_can_be_sent() {
                 started_at_unix_ms: 1_798_000_000_000,
                 started_unix_ms: 1_798_000_000_000,
                 started_text: "Wed 23 Dec, 04:26".to_owned(),
+                group_text: "This week".to_owned(),
+                day_text: "Wed 23 Dec".to_owned(),
+                delete_confirm_text: "Delete this conversation?".to_owned(),
                 backend_session: None,
             }]),
             ChatEvent::Opened {

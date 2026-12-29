@@ -21,6 +21,9 @@
     "conversations": [
       {
         "backend_session": null,
+        "day_text": "Wed 23 Dec",
+        "delete_confirm_text": "Delete this conversation?",
+        "group_text": "This week",
         "id": "01a29eb2-1280-7488-b9ce-19cdff50d194",
         "started_at_unix_ms": 1798000000000,
         "started_text": "Wed 23 Dec, 04:26",

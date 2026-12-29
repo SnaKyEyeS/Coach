@@ -215,6 +215,8 @@ pub struct CoachNote {
     pub day: String,
     /// The same.
     pub about_text: String,
+    /// That day as a heading in a list: "Tue 22 Dec", with the year if it is not this one.
+    pub heading_text: String,
     /// Who wrote it.
     pub source: Source,
     /// That in words: "Your coach".
@@ -237,6 +239,7 @@ const NOTES: usize = 100;
 pub(crate) fn notes(core: &Core, reader: &Reader<'_>) -> Result<CoachNotes> {
     let mut all = reader.all::<LogEntry>()?;
     all.sort_by_key(|note| std::cmp::Reverse((note.data.date, note.created_at)));
+    let today = core.today();
     let older = all.len().saturating_sub(NOTES);
     Ok(CoachNotes {
         notes: all
@@ -247,6 +250,7 @@ pub(crate) fn notes(core: &Core, reader: &Reader<'_>) -> Result<CoachNotes> {
                 date: note.data.date,
                 day: day_of_year(note.data.date),
                 about_text: day_of_year(note.data.date),
+                heading_text: short_day(note.data.date, today),
                 written_text: core.moment_text(note.created_at.as_millisecond()),
                 offers: vec![
                     Offer::to_ask(Action::Edit, "Edit"),
@@ -291,6 +295,12 @@ pub struct ConversationLine {
     pub started_unix_ms: i64,
     /// That in words: "Tue 22 Dec, 18:41".
     pub started_text: String,
+    /// The heading it stands under in a list: "This week" or "Earlier".
+    pub group_text: String,
+    /// The day it was begun: "Tue 22 Dec", with the year if it is not this one.
+    pub day_text: String,
+    /// What to ask before it is deleted.
+    pub delete_confirm_text: String,
     /// What the chat backend needs to take it up again.
     pub backend_session: Option<String>,
 }
@@ -485,15 +495,32 @@ impl App {
         self.submit(|core| {
             let mut all = core.store.read(|reader| reader.all::<Conversation>())?;
             all.reverse();
+            let now = core.now();
+            let today = now.date();
+            // Weeks begin on Monday.
+            let back = i64::from(today.weekday().to_monday_zero_offset());
+            let monday = today.saturating_sub(back.days());
             Ok(all
                 .into_iter()
-                .map(|record| ConversationLine {
-                    id: record.id,
-                    title: record.data.title,
-                    started_at_unix_ms: record.created_at.as_millisecond(),
-                    started_unix_ms: record.created_at.as_millisecond(),
-                    started_text: core.moment_text(record.created_at.as_millisecond()),
-                    backend_session: record.data.backend_session,
+                .map(|record| {
+                    let at = record.created_at.as_millisecond();
+                    let started = record.created_at.to_zoned(now.time_zone().clone()).date();
+                    let group = if started >= monday {
+                        "This week"
+                    } else {
+                        "Earlier"
+                    };
+                    ConversationLine {
+                        id: record.id,
+                        title: record.data.title,
+                        started_at_unix_ms: at,
+                        started_unix_ms: at,
+                        started_text: core.moment_text(at),
+                        group_text: group.to_owned(),
+                        day_text: short_day(started, today),
+                        delete_confirm_text: "Delete this conversation?".to_owned(),
+                        backend_session: record.data.backend_session,
+                    }
                 })
                 .collect())
         })
@@ -517,6 +544,15 @@ impl App {
     /// Deletes a conversation with its messages.
     pub fn delete_conversation(&self, id: Id<Conversation>) -> Reply<()> {
         self.submit(move |core| Ok(core.store.write(|writer| writer.delete(id))?))
+    }
+}
+
+/// A day in a list: "Tue 22 Dec", with the year if it is not this one.
+fn short_day(date: Date, today: Date) -> String {
+    if date.year() == today.year() {
+        day(date)
+    } else {
+        day_of_year(date)
     }
 }
 

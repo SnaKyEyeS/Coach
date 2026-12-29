@@ -93,7 +93,7 @@ func test_after_a_test_the_ride_the_stretch_and_the_update_are_shown() -> void:
 	var mark := page.find_child("Stretch", true, false)
 	check(mark != null and mark.get_parent() is LineChart, "marked on the ride's chart")
 	check(stage.press("Decline"), "declined")
-	check(stage.press("Accept"), "accepted")
+	check(stage.press("Apply"), "accepted")
 	equal(answers, [[proposal.id, false], [proposal.id, true]], "both answers")
 
 

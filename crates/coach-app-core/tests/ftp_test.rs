@@ -199,7 +199,7 @@ async fn the_long_test_is_ridden_from_its_start_to_its_proposal() {
     let heading = |list: &str| area(&bench, "proposals")[list][0]["power_zones_after_text"].clone();
     assert_eq!(
         proposed.unwrap()["power_zones_after_text"],
-        "Zones if you accept"
+        "Zones if you apply"
     );
     let id = proposed.unwrap()["id"].clone();
     send(&bench, &json!({"accept": {"id": id}})).await.unwrap();

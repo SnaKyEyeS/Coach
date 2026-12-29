@@ -2003,6 +2003,11 @@ class CoachNote:
 		get:
 			return raw["about_text"]
 
+	## That day as a heading in a list: "Tue 22 Dec", with the year if it is not this one.
+	var heading_text: String:
+		get:
+			return raw["heading_text"]
+
 	## Who wrote it. A word of `Source`.
 	var source: String:
 		get:
@@ -6832,7 +6837,7 @@ class ProposalCard:
 				all.append(ZoneRange.new(one))
 			return all
 
-	## What those are, which depends on what became of the proposal: "Zones if you accept". None
+	## What those are, which depends on what became of the proposal: "Zones if you apply". None
 	## without any. A text, or null.
 	var power_zones_after_text: Variant:
 		get:
@@ -6854,6 +6859,12 @@ class ProposalCard:
 	var status_text: String:
 		get:
 			return raw["status_text"]
+
+	## What is left to show of one he declined with words, in one line: "Declined · Not Saturday".
+	## None of any other. A text, or null.
+	var closed_text: Variant:
+		get:
+			return raw["closed_text"]
 
 	## What it is about, each once.
 	var topics: Array:

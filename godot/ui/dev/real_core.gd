@@ -158,10 +158,10 @@ func _click_key(focus_key: String) -> void:
 
 ## Accept, undo and decline on the rider page, with what the demo data proposes.
 func _rider_proposals() -> void:
-	if _stage.find_text("Accept") == null:
+	if _stage.find_text("Apply") == null:
 		_log("the data holds no proposal about the profile: not tried")
 		return
-	_press("Accept")
+	_press("Apply")
 	if await _until("applied, with Undo", func() -> bool: return _stage.find_text("Undo") != null):
 		await _shot("rider-applied")
 		_press("Undo")

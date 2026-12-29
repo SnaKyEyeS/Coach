@@ -41,7 +41,7 @@ func test_rider_shows_figures_zones_history_and_answers_a_proposal() -> void:
 			"3.2 W/kg", "Maximum heart rate 198 → 201 bpm", "FTP set to 190 W"]:
 		check(texts.contains(wanted), wanted)
 	check(not texts.contains("moves to Sat 26"), "calendar proposals stay with the coach")
-	stage.press("Accept")
+	stage.press("Apply")
 	await stage.frames()
 	equal(stage.fixture.sent[-1].keys()[0], "accept", "accepted")
 	check(not stage.texts().contains("PROPOSED UPDATE"), "and gone")
@@ -120,7 +120,7 @@ func test_an_applied_change_of_the_profile_can_be_undone() -> void:
 	var stage := await open()
 	stage.shell.go("rider")
 	await stage.frames()
-	check(stage.press("Accept"), "Accept")
+	check(stage.press("Apply"), "Apply")
 	await stage.frames(4)
 	check(stage.press("Undo"), "Undo")
 	await stage.frames(4)
