@@ -80,8 +80,8 @@ fn standing(card: &ProposalCard) -> String {
 /// What the coach is doing while he answers, for one line under the conversation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Working {
-    /// "Starting", "Reading your calendar", "Waiting for your answer"; empty while he
-    /// writes.
+    /// "Starting", "Thinking", "Reading your calendar", "Waiting for your answer"; empty
+    /// while he writes.
     pub text: String,
     /// Whether it is the rider who is waited for.
     pub waits: bool,
@@ -1437,8 +1437,12 @@ impl Service {
         } else if let Some((_, tool)) = running.open.last() {
             let label = tool_label(tool, ToolState::Running);
             label.strip_suffix(WAITS).unwrap_or(&label).to_owned()
-        } else if running.is_heard {
+        } else if running.parts.last().is_some_and(|part| !part.is_empty()) {
+            // The answer is being written: the text itself shows.
             String::new()
+        } else if running.is_heard {
+            // Between two tools and before the first word, which can be many seconds.
+            "Thinking".to_owned()
         } else {
             "Starting".to_owned()
         };

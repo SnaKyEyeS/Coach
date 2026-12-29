@@ -1032,3 +1032,12 @@ Append here: date, author, decision, why.
     an answer the coach waits for, or one not read. A look that changed nothing lights none.
   - A look can be written over and has no Stop. An answer in words takes 500 characters.
   - The coach's card stands under "How was it?" in a ride's pop-up.
+- 2026-12-29, the agent: the coach tried with the real service, on the demo data.
+  - Two tests that only run when asked for (`real_claude`, ignored): a conversation that
+    proposes a change which is declined, and a look at a ride. Both passed once, on the
+    owner's word for a few real answers: the look took 11 s and six tools, the conversation
+    7 s. The date told to the coach was right. That is one run, not a measure.
+  - Seen in that run: each tool takes a tenth of a second and the coach then thinks for
+    seconds, during which the working line was empty. It now says "Thinking" between two
+    tools and before the first word, and is empty only while the answer is being written.
+  - Still not verified: that starting the coach when the pane opens spends nothing.

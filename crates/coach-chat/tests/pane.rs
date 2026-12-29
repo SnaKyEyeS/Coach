@@ -74,10 +74,13 @@ async fn what_the_coach_is_doing_is_said_at_each_change_and_what_it_looked_at_is
         [
             doing("Starting"),
             doing(reading_calendar),
-            doing(""),
+            // Between two tools it thinks, which can be many seconds: the line says so.
+            doing("Thinking"),
             doing(reading_rides),
-            doing(""),
+            doing("Thinking"),
             doing(reading_rides),
+            doing("Thinking"),
+            // The answer is being written: the text itself shows.
             doing(""),
             None,
         ]
