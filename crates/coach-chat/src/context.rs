@@ -43,6 +43,7 @@ pub(crate) fn looking_at(shown: &Shown) -> String {
         Shown::Rider => "the Rider page".to_owned(),
         Shown::Devices => "the Devices page".to_owned(),
         Shown::Settings => "the Settings page".to_owned(),
+        Shown::CoachSettings => "the Coach page of the settings".to_owned(),
     };
     format!("The rider is looking at: {what}.\n")
 }

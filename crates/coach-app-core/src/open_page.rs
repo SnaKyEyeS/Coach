@@ -48,6 +48,8 @@ pub enum Shown {
     Devices,
     /// The settings.
     Settings,
+    /// The coach's page of the settings.
+    CoachSettings,
 }
 
 /// A plan as its page shows it.
@@ -105,6 +107,7 @@ impl App {
             "rider" => Shown::Rider,
             "devices" => Shown::Devices,
             "settings" => Shown::Settings,
+            "coach_settings" => Shown::CoachSettings,
             _ => return None,
         })
     }
