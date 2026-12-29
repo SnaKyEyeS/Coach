@@ -1,32 +1,68 @@
 class_name Markdown
 ## The part of Markdown the coach writes, as BBCode for a `RichTextLabel`:
-## paragraphs, headings, bold, italic, `code` and lists.
+## paragraphs, headings, bold, italic, `code` and lists, with one level of lists
+## inside them.
+
+## Spaces before a list's line from which it belongs under the line above.
+const NESTED_FROM := 2
 
 
 static func to_bbcode(source: String) -> String:
 	var out := PackedStringArray()
-	var list := ""
+	# What is open: "", "ul" or "ol", at the top and inside it.
+	var top := ""
+	var nested := ""
 	for raw in source.split("\n"):
 		var line := raw.strip_edges()
-		var kind := ""
-		if line.begins_with("- ") or line.begins_with("* "):
-			kind = "ul"
-			line = line.substr(2)
-		else:
-			var dot := line.find(". ")
-			if dot > 0 and line.left(dot).is_valid_int():
-				kind = "ol"
-				line = line.substr(dot + 2)
-		if kind != list:
-			if not list.is_empty():
-				out[out.size() - 1] += "[/%s]" % list
-			list = kind
-			out.append(("[%s]" % ("ul" if kind == "ul" else "ol type=1") if kind else "") + _inline(line))
-		else:
+		var item := _item(line)
+		if item.is_empty():
+			top = _close(out, top, nested)
+			nested = ""
 			out.append(_inline(line))
-	if not list.is_empty():
-		out[out.size() - 1] += "[/%s]" % list
+			continue
+		var kind: String = item.kind
+		var tag := "[ul]" if kind == "ul" else "[ul bullet=%s.]" % item.number
+		var words: String = _inline(item.words)
+		var before := raw.left(raw.length() - raw.lstrip(" \t").length())
+		var indent := before.length() + before.count("\t") * (NESTED_FROM - 1)
+		var is_under := indent >= NESTED_FROM and not top.is_empty()
+		# Bullets that follow one another share a list; a number is its own, for
+		# it is the number written.
+		if is_under:
+			if nested != "ul" or kind != "ul":
+				nested = _close(out, nested)
+				words = tag + words
+			nested = kind
+		else:
+			if top != "ul" or kind != "ul":
+				top = _close(out, top, nested)
+				words = tag + words
+			else:
+				_close(out, nested)
+			top = kind
+			nested = ""
+		out.append(words)
+	_close(out, top, nested)
 	return "\n".join(out)
+
+
+## {"kind", "number", "words"} of a list's line, or {}.
+static func _item(line: String) -> Dictionary:
+	if line.begins_with("- ") or line.begins_with("* "):
+		return {"kind": "ul", "number": "", "words": line.substr(2)}
+	var dot := line.find(". ")
+	if dot > 0 and line.left(dot).is_valid_int():
+		return {"kind": "ol", "number": line.left(dot), "words": line.substr(dot + 2)}
+	return {}
+
+
+## Ends the list that is open (and first the one inside it) on the last line;
+## returns "", for what is open then.
+static func _close(out: PackedStringArray, open: String, inside := "") -> String:
+	for one in [inside, open]:
+		if not one.is_empty():
+			out[out.size() - 1] += "[/ul]"
+	return ""
 
 
 static func _inline(line: String) -> String:
