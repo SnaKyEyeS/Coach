@@ -18,11 +18,15 @@ var _shots := {
 	"home-rest": ["mockup", "ready", _home.bind("rest")],
 	"home-none": ["mockup", "ready", _home.bind("none")],
 	"home-first": ["mockup", "ready", _home.bind("first")],
+	"home-two-popup": ["mockup", "ready", _home_day.bind("popup")],
+	"home-skipped": ["mockup", "ready", _home_day.bind("skipped")],
+	"home-dragging": ["mockup", "ready", _home_day.bind("held")],
+	"home-moved": ["mockup", "ready", _home_day.bind("moved")],
+	"home-no-trace": ["mockup", "ready", _home_day.bind("no-trace")],
 	"home-interrupted": ["mockup", "ready", _recover.bind(false)],
 	"calendar": ["mockup", "ready", _page.bind("calendar")],
 	"calendar-popover": ["mockup", "ready", _popover],
-	"calendar-planned": ["mockup", "ready", _planned.bind(false)],
-	"calendar-planned-move": ["mockup", "ready", _planned.bind(true)],
+	"calendar-planned": ["mockup", "ready", _planned],
 	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
 	"calendar-strava-post": ["mockup", "ready", _strava_post],
 	"recover": ["mockup", "ready", _recover.bind(false)],
@@ -595,6 +599,75 @@ func _home(stage: Stage, layout: String) -> void:
 	stage.fixture.set_area("home", home)
 
 
+## The home page with something done in its week: "popup" the pop-up of a day of
+## two sessions, "skipped" one of them skipped, "held" a session carried over a
+## day, "moved" dropped there, "no-trace" the last ride without a chart.
+func _home_day(stage: Stage, then: String) -> void:
+	await _home(stage, "plan" if then in ["held", "moved", "no-trace"] else "two")
+	await stage.frames(5)
+	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
+	if then == "popup":
+		(stage.shell.screen.find_child("Day 2026-12-25", true, false) as BaseButton).pressed.emit()
+	elif then == "skipped":
+		var day: Dictionary = home.week.days[4]
+		day.calendar_day.cards[1].merge({"status": "skipped", "status_text": "Skipped", "drag": null}, true)
+		day.status_text = "1 skipped"
+		day.entries[1].facts_text = "1 h 00 · estimated load 60 · Skipped"
+		day.facts_text = "1 h 10 · est. 72"
+		stage.fixture.set_area("home", home)
+	elif then == "no-trace":
+		home.last_ride.trace = null
+		home.last_ride.again = null
+		stage.fixture.set_area("home", home)
+	else:
+		var row: Node = stage.shell.screen.find_child("WeekHead", true, false).get_parent().get_child(1)
+		var from: Control = stage.shell.screen.find_child("Day 2026-12-25", true, false)
+		var start := from.get_global_rect().get_center()
+		var to := (row.get_child(5) as Control).get_global_rect().get_center()
+		stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+		_mouse(stage, start, start, true)
+		_mouse(stage, start + Vector2(20, 4), start, null)
+		await stage.frames(2)
+		_mouse(stage, to, start + Vector2(20, 4), null)
+		await stage.frames(3)
+		if then == "moved":
+			_mouse(stage, to, to, false)
+			await stage.frames(3)
+			# The fixtures' core moves the calendar only: the strip is moved here.
+			var friday: Dictionary = home.week.days[4]
+			var saturday: Dictionary = home.week.days[5]
+			saturday.calendar_day.cards = friday.calendar_day.cards
+			saturday.title_text = friday.title_text
+			saturday.facts_text = friday.facts_text
+			friday.calendar_day.cards = []
+			friday.calendar_day.empty_text = "Rest"
+			friday.title_text = null
+			friday.facts_text = null
+			saturday.entries = friday.entries
+			friday.entries = []
+			# With nothing left today the day is a rest day.
+			home.layout = "rest"
+			home.today = {"sessions": [], "sessions_text": null,
+				"head_text": "Nothing planned today", "empty_text": "Rest day"}
+			home.tomorrow = null
+			stage.fixture.set_area("home", home)
+
+
+func _mouse(stage: Stage, at: Vector2, last: Vector2, pressed: Variant) -> void:
+	var event: InputEventMouse
+	if pressed == null:
+		event = InputEventMouseMotion.new()
+		(event as InputEventMouseMotion).relative = at - last
+	else:
+		event = InputEventMouseButton.new()
+		(event as InputEventMouseButton).button_index = MOUSE_BUTTON_LEFT
+		(event as InputEventMouseButton).pressed = pressed
+	event.button_mask = 0 if pressed == false else MOUSE_BUTTON_MASK_LEFT
+	event.position = at
+	event.global_position = at
+	stage.push_input(event, true)
+
+
 ## The Race page on the recorded race or a state made from it. `open`: "" the
 ## page, "question" a level asked about, "riders" the pop-up, "attack" one of its
 ## attacks, "row" the pop-up with the pointer on a rider, "refusal" after a
@@ -748,7 +821,7 @@ func _popover(stage: Stage) -> void:
 			return
 
 
-func _planned(stage: Stage, move: bool) -> void:
+func _planned(stage: Stage) -> void:
 	stage.shell.go("calendar")
 	await stage.frames(4)
 	for card in stage.shell.find_children("*", "BaseButton", true, false):
@@ -756,9 +829,6 @@ func _planned(stage: Stage, move: bool) -> void:
 		if session and session.card.get("ride") == null:
 			session.pressed.emit()
 			break
-	await stage.frames()
-	if move:
-		stage.press("Move")
 
 
 ## A ride the core asks about, with a sprint besides the plan.

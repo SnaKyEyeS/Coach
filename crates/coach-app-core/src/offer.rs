@@ -69,8 +69,6 @@ pub enum Action {
     ChangePlace,
     /// Prepare another race: the page before it, with the road picker open.
     NewRace,
-    /// Put a session on another day. The day is to be asked for: `move_session`.
-    Move,
     /// Leave a session out.
     LeaveOut,
     /// Take up again what was left out.

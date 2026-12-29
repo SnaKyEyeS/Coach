@@ -142,7 +142,7 @@ func test_the_notes_can_be_read_in_full() -> void:
 func test_a_planned_card_opens_the_calendar_s_pop_up() -> void:
 	var stage := await _at()
 	var cards := _cards(stage).filter(func(node: SessionCard) -> bool:
-		return node.card.get("ride") == null and "move" in node.card.get("actions", []))
+		return node.card.get("ride") == null and "skip" in node.card.get("actions", []))
 	check(not cards.is_empty(), "a session still to do")
 	if cards.is_empty():
 		return

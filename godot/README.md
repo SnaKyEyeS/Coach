@@ -80,18 +80,23 @@ that has a type is typed (an untyped `var x := ...` is a parse error).
 The app opens on the home page (`screens/home/`); the mark in the top bar is the
 button back to it, and Escape on the calendar (`screens/calendar/`) goes there
 too. The core chooses the home page's layout (`home.layout`): `first_start`,
-`today` (a plan is followed) or `ride` (none is). The page draws what `home`
-says and sends its offers; it works nothing out.
+`today` (today's session leads), `rest` (a plan leads and nothing is on today:
+today is one line and the ways into a ride are large) or `ride` (no plan). The page
+draws what `home` says and sends its offers; it works nothing out. A day of the
+week's strip opens one pop-up whatever it holds. The last ride shows a small chart
+(`components/ride_trace.gd`) and "Ride it again" where the core offers it.
 
 ## Dragging sessions
 
 A planned session is dragged to another day in a plan's week, to another week over its
-bar, and on the calendar. A page names what can be picked up and what takes it to a
+bar, on the calendar and in the week of the home page. Dragging is the one way to move a
+session. A page names what can be picked up and what takes it to a
 `DragMove` (`components/drag_move.gd`), all from the core's state (`is_draggable`,
-`drop_days`, `drag`, `drop_text`): it works out no rule. The drop sends the same command as
-"Move to", which stays for the keyboard. The core answers `moved`, and the shell shows
-`UndoLine` until 8 s have passed or anything else is done: at the right of the week's
-heading on a plan's page, in the top bar elsewhere, so that it lies over nothing.
+`drop_days`, `drag`, `drop_text`): it works out no rule. The drop sends `move_session` or
+`move_plan_session`. The core answers `moved`, and until 8 s have passed or anything else
+is done the shell says it with its undo in the bar at the foot, as every passing message,
+so that it lies over nothing and nothing moves for it. The day the session landed on is
+outlined.
 
 ## Keys of the ride
 
@@ -202,10 +207,12 @@ godot/real-core.sh            # walk, chat, rides and a killed host against coac
 godot/ui/dev/slot_test.sh     # rides ended and the app closed mid-build (some minutes, a window)
 ```
 
+The captures need a display to draw with: on Linux `capture.sh` starts a headless Weston of its
+own, so no window shows on the screen (`COACH_CAPTURE_HERE=1` draws on the current one).
+
 A GDScript error does not stop Godot: it can leave a process that never ends. The
 tests log every script error as a failure and give each test 30 s; keep scripts
-run from a shell under `timeout`. Capture and `real-core.sh` open a small window
-for a while. A covered window can block on vsync (`--disable-vsync`).
+run from a shell under `timeout`. `real-core.sh` opens a small window for a while. A covered window can block on vsync (`--disable-vsync`).
 
 `ui/tests/test_input.gd` drives the screens by pointer, wheel and keys at 100 %
 and 150 %: every button must be what the pointer finds, large enough, reached by

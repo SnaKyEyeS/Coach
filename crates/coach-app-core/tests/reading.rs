@@ -77,7 +77,6 @@ const NAMES: &[(&str, u8)] = &[
     ("data_size", 1),
     ("coach_status", 1),
     ("Day.label", 4),
-    ("DayItem.label", 4),
     ("PlanWeek.label", 4),
     // Two halves and the whole of one fact, or a text without its value.
     ("next_name", 1),
@@ -203,7 +202,11 @@ const PARTS: [&str; 3] = ["_legend_text", "_number_text", "_word_text"];
 
 /// Texts that only inform where they are, though their fact is a number elsewhere: a sentence
 /// about the FTP, the FTP a test gave (`result` has it), how long a test takes (`workout` has it).
-const INFORM_THERE: [&str; 15] = [
+const INFORM_THERE: [&str; 17] = [
+    // The home page: the heading of a low window, and what the strip says of a day's
+    // sessions, which each have their own `status`.
+    "HomeState.goals_line_text",
+    "StripDay.status_text",
     // The editor's: what is wrong, said at its field; a row of its list, whose facts are
     // the numbers of the chosen step's fields.
     "EditorView.head_problem_text",

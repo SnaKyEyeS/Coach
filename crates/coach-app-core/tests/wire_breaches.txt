@@ -20,7 +20,6 @@ ChosenRide.planned_for                   4  -> ChosenRide.planned_date
 CoachLine.day                            4  -> CoachLine.written_text
 CoachLine.undo                           7  -> CoachLine.offers
 CoachNote.day                            4  -> CoachNote.about_text
-DayItem.label                            4  -> DayItem.date_text
 Day.label                                4  -> Day.date_text
 DeviceCard.capabilities                  1  -> DeviceCard.capabilities_text
 DeviceCard.kind                          1  -> DeviceCard.kind_text

@@ -628,14 +628,13 @@ func _connection_words() -> String:
 ## the page; the rest passes through the bar at the foot, the first of it shown:
 ## what has just failed, then how the core is away, the question, the core's
 ## notices and what is being got ready. What a move did comes after a failure,
-## with its undo; a plan's week has its own place for that (`UndoLine`). Without
-## the bar all of it lies over the page.
+## with its undo. Without the bar all of it lies over the page.
 func _refresh_notices() -> void:
 	var urgent: Array = []
 	var passing: Array = []
 	if _failure:
 		passing.append({"key": "failure", "urgent": false, "text": _failure})
-	if not moved.is_empty() and screen_name != "plan":
+	if not moved.is_empty():
 		var command: Variant = moved.undo.command
 		passing.append({"key": null, "urgent": false, "text": str(moved.text),
 			"actions": [[str(moved.undo.label), "Link", carry_out.bind(command)]]})

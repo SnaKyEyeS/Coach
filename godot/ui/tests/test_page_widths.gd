@@ -170,3 +170,30 @@ func test_the_home_page_narrows_when_zoomed_into() -> void:
 	await stage.frames(10)
 	check(stage.shell.screen.size.x <= stage.shell.size.x + 0.5,
 		"%s in %s" % [stage.shell.screen.size.x, stage.shell.size.x])
+
+
+## With a session and without, the home page stands in its column, scrolls only
+## where the window is low, and draws no workout higher than it is read.
+func test_the_home_page_holds_in_its_column_with_and_without_a_session() -> void:
+	for layout: String in ["plan", "rest"]:
+		for window: Vector2i in [Vector2i(1280, 800), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+			var stage := await open(window)
+			if layout == "rest":
+				stage.fixture.show_home("rest")
+			stage.shell.go("home")
+			await stage.frames(10)
+			var of := "%s at %s" % [layout, window]
+			var column := _column(stage)
+			var content := column.get_child(0) as Control
+			_is_placed(column, of)
+			var bounds := content.get_global_rect().grow(0.5)
+			for button: Button in stage.shell.screen.find_children("*", "Button", true, false):
+				var rect := button.get_global_rect()
+				check(not button.is_visible_in_tree() or rect.position.x >= bounds.position.x
+					and rect.end.x <= bounds.end.x, "%s: %s within the column" % [of, rect])
+			var page := stage.shell.screen.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
+			check(not page.get_v_scroll_bar().visible, of + ": all of it in sight")
+			if layout == "plan":
+				for picture: Control in stage.shell.screen.find_children("*", "Control", true, false):
+					if picture is ProfileView and picture.tooltip_text == "Workout profile":
+						check(picture.size.y <= Tokens.PROFILE_MAX + 0.5, "%s: %s high" % [of, picture.size.y])

@@ -795,7 +795,7 @@ pub(crate) fn by_step(ride: &Replayed) -> Vec<StepSecond<'_>> {
         .collect()
 }
 
-fn sampled(
+pub(crate) fn sampled(
     seconds: &[&Second],
     step: usize,
     pick: impl Fn(&Second) -> Option<f64>,

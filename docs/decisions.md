@@ -832,8 +832,8 @@ Append here: date, author, decision, why.
     notices that are not urgent, what a move did) are one line in the bar at the foot, cut
     where it does not fit and whole as its tooltip. The bar is as tall with it as without.
   - Urgent notices have to be read whole: they lie over the page, as does everything where
-    there is no bar at the foot (the ride, a low window). A plan's week keeps its own
-    reserved place for the line of a move.
+    there is no bar at the foot (the ride, a low window). What a move did, with its Undo,
+    is said there on every page: no page keeps a place of its own for it.
 - 2026-12-28, the agent: a day of a plan's week has one rectangle, the same height for every
   day of the row, with "Rest" inside; a drop outlines that very rectangle.
 
@@ -875,3 +875,32 @@ Append here: date, author, decision, why.
   - The page and the id of a ride travel with the message; the interface words nothing. One
     line, at most 150 characters, not kept with the conversation. A ride asked about from
     its pop-up is named with that one message, as the pop-up closes.
+
+- 2026-12-28, owner: the home page on a day with nothing planned, the week's strip, moving a
+  session and the last ride.
+  - With nothing planned, today is a short line and the three quick starts are large. In a low
+    window the goals go into the heading line.
+  - A day of the strip opens a pop-up, with one session or several alike. A skipped session says
+    so there, as on the calendar.
+  - There is one way to move a session: dragging it, also in the strip. "Move" and "Move to" are
+    gone everywhere, and with them the way to move one by the keyboard.
+  - The last ride has a small chart of power and heart rate, "Open" and "Ride it again".
+  Engineering, the same day:
+  - The core has a layout of its own for such a day (`rest`).
+  - The chart's points are made from the ride's recording, at most 120, and kept in memory for
+    the latest ride only, so the recording is read once a run; nothing new is stored.
+    It is read on a thread of its own, the card keeping the chart's room, since a long ride
+    takes a few tenths of a second to read in a debug build.
+  - "Ride it again" is the `choose` of the quick starts. It is not offered for a ride recorded
+    elsewhere, an FTP test, a workout that the library no longer holds as it was ridden, or a
+    road or world that is gone. A race is the race as it is saved now.
+  - Where the last ride has a chart it is higher than the week, and the goals stand beside it,
+    so in a low window they stay out of the heading then.
+  - With a session today, a low window says the goals in the heading where there is a last
+    ride, whose chart needs their room.
+
+- 2026-12-29, the agent: the home page with a session, in a tall window.
+  - A workout's picture grows to 240 design pixels at most and the block around today no
+    further than that asks; from 900 high the quick starts are large and take the rest.
+  - The page still stops growing at 1000, so that its pictures keep their shape.
+  - A drop outlines the whole day it landed on: on the home page, the calendar and a plan.

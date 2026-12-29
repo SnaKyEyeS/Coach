@@ -394,15 +394,12 @@ def core_words(data):
                 one["description"] = one["notes"]
                 one["status_text"] = status_words[one["status"]]
                 one["actions"] = (["open_ride"] if one["ride"] else ["restore"] if one["status"] == "skipped"
-                                  else ["ride", "move", "skip"])
+                                  else ["ride", "skip"])
                 one["drag"] = ({"note_text": "moves the day only, not the plan"}
-                               if "move" in one["actions"] else None)
+                               if "skip" in one["actions"] else None)
             day.update(drop(dt.date.fromisoformat(day["date"]), day["date"] >= calendar_state["today"]))
     today = dt.date.fromisoformat(calendar_state["today"])
-    calendar_state.update({"month": f"{today:%B %Y}", "month_before": "2026-11-01", "month_after": "2027-01-01",
-                           "days_to_come": [{"date": str(today + dt.timedelta(days=i)),
-                                             "label": f"{today + dt.timedelta(days=i):%a %d %b}"}
-                                            for i in range(14)]})
+    calendar_state.update({"month": f"{today:%B %Y}", "month_before": "2026-11-01", "month_after": "2027-01-01"})
     calendar_state["next"]["description"] = calendar_state["next"]["notes"]
     calendar_state["next"]["workout"]["sentence"] = calendar_state["next"]["notes"]
     for one in data["reviews"].values():
@@ -760,8 +757,6 @@ def step6(data):
     today = dt.date.fromisoformat(calendar_state["today"])
     calendar_state.update({"month_date": str(today.replace(day=1)), "month_text": calendar_state["month"]})
     calendar_state["previous"], calendar_state["following"] = month_offers(calendar_state)
-    for one in calendar_state["days_to_come"]:
-        one["date_text"] = one["label"]
     calendar_state["next"]["workout"]["problem_text"] = None
     workout_next = calendar_state["next"]["workout"]
     workout_next["steps"] = [{"length": {"s": 0.0, "text": line["length"]}, "line": i, "name": line["cue"],
@@ -782,7 +777,6 @@ def step6(data):
                 sid = {"id": one["session"]}
                 made = {"open_ride": offer("open", "Open", {"open_ride": {"id": one["ride"]}}),
                         "ride": offer("ride", "Ride it", {"choose": {"ride": {"session": one["session"]}}}),
-                        "move": offer("move", "Move", None),
                         "skip": offer("leave_out", "Skip", {"skip_session": sid}),
                         "restore": offer("restore", "Restore", {"restore_session": sid})}
                 one.update({"offers": [made[a] for a in one["actions"]], "moved_from_date": None,
@@ -1062,6 +1056,27 @@ def home_session(card, title, facts, about, plan_name, advised):
             "status_text": "Done" if done else "Planned", "offer": command}
 
 
+def end_to_end(blocks):
+    """The blocks side by side over the whole width, each as wide as it was to the others."""
+    whole = sum(block["right"] - block["left"] for block in blocks)
+    made, at = [], 0.0
+    for block in blocks:
+        wide = (block["right"] - block["left"]) / whole
+        made.append(dict(block, left=at, right=at + wide))
+        at += wide
+    return made
+
+
+# The plan of each session of a day of several plans.
+PLAN_NAMES = {}
+
+
+def totals_plans(cards_by_date):
+    """The plans that the sessions of the week are of."""
+    return {PLAN_NAMES[card["session"]] for cards in cards_by_date.values() for card in cards
+            if card.get("session") in PLAN_NAMES}
+
+
 def week_strip(data, today, layout, cards_by_date, totals):
     days = []
     monday = dt.date(2026, 12, 21)
@@ -1085,7 +1100,18 @@ def week_strip(data, today, layout, cards_by_date, totals):
                                              load and (f"load {load}" if done else f"est. {load}")]))
         elif cards:
             title, facts = f"{len(cards)} sessions", "2 h 10 · est. 132"
-        days.append({"label": label, "is_today": is_today, "title_text": title, "facts_text": facts,
+        status = None
+        if len(cards) == 1 and cards[0]["status"] in ("skipped", "missed"):
+            status = cards[0]["status_text"]
+        several = len(totals_plans(cards_by_date)) > 1
+        entries = [{"facts_text": " · ".join(filter(None, [
+            one["numbers"]["duration"]["text"],
+            one["numbers"]["load_text"] and f"{'load' if one['ride'] else 'estimated load'} "
+            f"{one['numbers']['load_text']}",
+            None if one["status"] == "planned" else one["status_text"]])),
+            "plan_name": PLAN_NAMES.get(one.get("session")) if several else None} for one in cards]
+        days.append({"entries": entries, "label": label, "heading_text": f"{day:%A} {day.day} {day:%B}", "is_today": is_today,
+                     "title_text": title, "facts_text": facts, "status_text": status,
                      "calendar_day": {"date": day.isoformat(), "label": str(day.day), "cards": cards,
                                       "empty_text": empty, "date_text": str(day.day), "is_in_month": True,
                                       "is_past": day.isoformat() < today, "is_today": is_today,
@@ -1093,12 +1119,31 @@ def week_strip(data, today, layout, cards_by_date, totals):
     return {"totals_text": totals, "days": days}
 
 
-def last_ride(card, title):
+def ride_trace(points=110):
+    """An endurance ride in few points: power as shares of the hardest, with its zones,
+    and a heart rate that drifts up. Made up, always the same."""
+    made = []
+    for i in range(points):
+        ramp = min(1.0, (i + 3) / 12.0, (points - i + 2) / 8.0)
+        wobble = math.sin(i * 1.7) * 0.05 + math.sin(i * 0.43) * 0.04
+        surge = 0.22 if i % 37 in (30, 31, 32) else 0.0
+        power = max(0.05, min(1.0, ramp * (0.62 + wobble + surge)))
+        zone = 1 if power < 0.5 else 2 if power < 0.72 else 3
+        heart = 0.35 + 0.5 * min(1.0, i / 25.0) + math.sin(i * 0.31) * 0.03 + i / points * 0.08
+        made.append({"power": round(power, 3), "zone": zone, "heart_rate": round(min(1.0, heart), 3)})
+    return {"points": made}
+
+
+def last_ride(card, title, world=None):
     numbers = card["numbers"]
+    again = None
+    if world:
+        again = offer("ride_free", "Ride it again", {"choose": {"ride": "free", "place": {"world": world}}})
     return {"id": card["ride"], "title": title, "date": "2026-12-23", "date_text": "Wed 23 Dec",
             "numbers": numbers,
             "load_label": numbers["load_text"] and f"Load {numbers['load_text']}",
-            "blocks": card["blocks"], "open": offer("open", "Open", {"open_ride": {"id": card["ride"]}})}
+            "trace": ride_trace(), "trace_is_coming": False, "open": offer("open", "Open", {"open_ride": {"id": card["ride"]}}),
+            "again": again}
 
 
 def coach_slot(text=None, day=None, proposals=0, about=None):
@@ -1126,6 +1171,15 @@ def first_steps(name=None):
     ]
 
 
+def goals_line(goals, later=None):
+    """Every goal in the heading line, with more than one; `later` as seen a day earlier."""
+    if len(goals) < 2:
+        return None
+    said = [f"{goal['name']} in {goal['days_to_goal'] + 1} days" if later else
+            f"{goal['name']} {goal['days_to_goal_text']}" for goal in goals]
+    return " · ".join(["Week 3 of 17"] + said)
+
+
 def home(data):
     """The home page: `states["home"]` with a plan, and `homes` with every other layout."""
     states = data["states"]
@@ -1142,9 +1196,9 @@ def home(data):
     base = {"layout": "today", "heading_text": "Friday 25 December",
             "line_text": "Week 3 of 17 · 99 days to We Ride Flanders 160 km",
             "today": {"sessions": [ride_it], "sessions_text": None, "head_text": None, "empty_text": None},
-            "tomorrow": [], "no_plan_text": None, "quick_starts": quick_starts(data), "ftp": None,
+            "tomorrow": None, "goals_line_text": goals_line(goals), "no_plan_text": None, "quick_starts": quick_starts(data), "ftp": None,
             "goals": goals, "goals_title_text": states["plan"]["goals_title_text"],
-            "last_ride": last_ride(done23, "Endurance, Zone 2"),
+            "last_ride": last_ride(done23, "Endurance, Zone 2", "hairpins"),
             "week": week_strip(data, "2026-12-25", "today", plan_week,
                                "2 h 20 of 6 h 00 planned · load 123"),
             "coach": coach_slot(said, "Mon 21 Dec", 1), "steps": []}
@@ -1155,7 +1209,16 @@ def home(data):
                                               "Ronde van Vlaanderen", False)]
 
     two = copy.deepcopy(base)
-    second = dict(today, session=ident(), title="Tempo 2 × 16")
+    # Another session in every figure: shorter, lighter, two efforts instead of three.
+    second = copy.deepcopy(today)
+    second.update({"session": ident(), "title": "Tempo 2 × 16",
+                   "blocks": end_to_end(today["blocks"][:4] + today["blocks"][-1:]),
+                   "facts_text": "Fri 25 Dec 2026 · 1 h 00 · estimated load 60",
+                   "load_label": "Est. load 60"})
+    second["numbers"].update({"load": 60.0, "load_text": "60",
+                              "duration": span(3600, "1 h 00")})
+    PLAN_NAMES[today["session"]] = "Ronde van Vlaanderen"
+    PLAN_NAMES[second["session"]] = "Spring Hills Gran Fondo"
     two["today"] = {"sessions": [ride_it, home_session(second, "Tempo 2 × 16", "1 h 00 · estimated load 60",
                                                        None, "Spring Hills Gran Fondo", False)],
                     "sessions_text": "2 sessions · 2 h 10", "head_text": None, "empty_text": None}
@@ -1164,21 +1227,20 @@ def home(data):
                              "2 h 20 of 7 h 00 planned · load 123")
 
     rest = copy.deepcopy(base)
-    rest.update({"heading_text": "Thursday 24 December",
+    rest.update({"layout": "rest", "heading_text": "Thursday 24 December", "goals_line_text": goals_line(goals, True),
                  "line_text": "Week 3 of 17 · 100 days to We Ride Flanders 160 km",
                  "today": {"sessions": [], "sessions_text": None, "head_text": "Nothing planned today",
-                           "empty_text": "A rest day in your plan."},
-                 "tomorrow": [{"title": "Sweet spot 3 × 12", "facts_text": "1 h 10 · estimated load 72",
-                               "blocks": today["blocks"]}],
+                           "empty_text": "Rest day"},
+                 "tomorrow": {"line_text": "Tomorrow: Sweet spot 3 × 12 · 1 h 10", "blocks": today["blocks"]},
                  "week": week_strip(data, "2026-12-24", "today", plan_week,
                                     "2 h 20 of 6 h 00 planned · load 123")})
 
     ftp = offer("ride_test", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}})
     none = copy.deepcopy(base)
-    none.update({"layout": "ride", "heading_text": "Ride", "line_text": "Friday 25 December", "today": None,
+    none.update({"layout": "ride", "goals_line_text": None, "heading_text": "Ride", "line_text": "Friday 25 December", "today": None,
                  "no_plan_text": "No plan followed.", "quick_starts": quick_starts(data, advised="free"),
                  "ftp": {"text": "FTP 190 W, set 7 Dec", "offer": ftp}, "goals": [], "goals_title_text": "Goal",
-                 "last_ride": last_ride(done23, "Free ride, The Hairpins"),
+                 "last_ride": last_ride(done23, "Free ride, The Hairpins", "hairpins"),
                  "week": week_strip(data, "2026-12-25", "ride",
                                     {"2026-12-21": [done21], "2026-12-23": [done23]},
                                     "2 rides · 2 h 20 · 59 km · load 123"),

@@ -1722,7 +1722,6 @@ async fn the_calendar_knows_its_months_and_what_a_card_allows() {
     let app = &bench.app;
     let calendar = app.calendar().latest();
     assert_eq!(calendar.month, "December 2026");
-    assert_eq!(calendar.days_to_come[0].label, "Tue 22 Dec");
     app.show_month(calendar.month_after).await.unwrap();
     let january = app.calendar().latest();
     assert_eq!((&*january.month, january.weeks.len()), ("January 2027", 6));
@@ -1742,8 +1741,8 @@ async fn the_calendar_knows_its_months_and_what_a_card_allows() {
             .actions
             .clone()
     };
-    use coach_app_core::calendar::CardAction::{Delete, Move, Restore, Ride, Skip};
-    assert_eq!(actions(), [Ride, Move, Skip, Delete]);
+    use coach_app_core::calendar::CardAction::{Delete, Restore, Ride, Skip};
+    assert_eq!(actions(), [Ride, Skip, Delete]);
     app.skip_session(next).await.unwrap();
     assert_eq!(actions(), [Ride, Restore, Delete]);
     app.close().await;

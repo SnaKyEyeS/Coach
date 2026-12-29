@@ -314,9 +314,6 @@ func _session_menu(tile: DayCell.Tile, week: int, day: Dictionary) -> void:
 	var refused: Variant = session.refused_text
 	_entry(box, "Change workout", refused, func() -> void:
 		shell.open_popover(Popover.new(Popups.Change.new(shell, plan, session), Popups.WIDTH)))
-	_entry(box, "Move to…", refused, func() -> void:
-		shell.open_popover(Popover.new(Popups.Move.new(shell, plan, session, _grid().weeks, week,
-			str(day.weekday)), Popups.WIDTH)))
 	if day.accepts:
 		_entry(box, "Add another here", null, _add.bind(week, day))
 	box.add_child(UI.rule())

@@ -191,19 +191,10 @@ func test_a_session_s_menu_by_the_keyboard() -> void:
 	tile.grab_focus()
 	stage.key(KEY_ENTER)
 	await stage.frames(5)
-	for words: String in ["Change workout", "Move to…", "Add another here", "Remove"]:
+	for words: String in ["Change workout", "Add another here", "Remove"]:
 		check(stage.find_text(words) != null, "offers " + words)
-	check(stage.press("Move to…"), "move")
-	await stage.frames(5)
-	(stage.shell.popover.find_child("Week", true, false) as OptionButton).selected = 2
+	check(stage.find_text("Move to…") == null, "a session is moved by dragging it")
 	var from := stage.fixture.sent.size()
-	check(stage.press("Move"), "go")
-	await stage.frames(5)
-	equal(_changes(stage, from)[0].move.week, 3, "to week 3")
-	tile = _cell(stage, cell.week, cell.day.weekday).find_children("Session *", "Button", true, false)[0]
-	tile.pressed.emit()
-	await stage.frames(5)
-	from = stage.fixture.sent.size()
 	check(stage.press("Remove"), "remove")
 	await stage.frames(5)
 	equal(_changes(stage, from), [{"remove": id}], "no question for a plan that is not followed")
@@ -383,8 +374,8 @@ func test_seventeen_weeks_scroll_under_their_bars() -> void:
 	await stage.frames(2)
 
 
-## "Edit plan" keeps out of the place where a move of the week is said.
-func test_edit_plan_leaves_the_undo_line_its_place() -> void:
+## What a move of the week did is said in the bar at the foot.
+func test_the_line_of_a_move_is_under_the_plan_s_page() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(960, 720)]:
 		var stage := await open(window, "mockup", "ready", "light")
 		stage.shell.go("plan", {"open": {"open_plan": {"id": _plan_id(stage, BASE)}}})
@@ -393,8 +384,7 @@ func test_edit_plan_leaves_the_undo_line_its_place() -> void:
 			func(day: Dictionary) -> bool: return not day.sessions.is_empty())[0].sessions[0].id)
 		stage.shell.carry_out({"move_plan_session": {"id": id, "week": 1, "weekday": "friday"}})
 		await stage.frames(8)
-		var line := _node(stage, "UndoLine")
-		check(line.find_child("Undo", true, false) != null, "the move is said")
-		var edit := stage.find_text("Edit plan")
-		check(edit != null and not edit.get_global_rect().intersects(line.get_global_rect()),
-			"beside it at %d" % window.x)
+		var line: Control = stage.shell.status.message
+		check(stage.find_text("Undo", line) != null, "the move is said")
+		check(line.get_global_rect().position.y >= stage.shell.screen.get_global_rect().end.y - 0.5,
+			"under the page, so over nothing of it, at %d" % window.x)

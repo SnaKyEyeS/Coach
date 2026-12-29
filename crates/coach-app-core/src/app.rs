@@ -169,6 +169,8 @@ pub(crate) struct Core {
     /// What was done to plans by hand, to take it back.
     pub(crate) hand_edits: Mutex<Vec<plan_grid::Kept>>,
     pub(crate) replays: Mutex<review::ReplayCache>,
+    /// The trace of the last ride on the home page, read once.
+    pub(crate) traces: Arc<Mutex<home::Traces>>,
     pub(crate) worlds: Mutex<worlds::Catalogue>,
     pub(crate) maps: Mutex<maps::Maps>,
     pub(crate) found: Mutex<found::Found>,
@@ -272,6 +274,20 @@ impl Core {
     /// Has these states made again with the next command.
     pub(crate) fn touch(&self, areas: &[Area]) {
         lock(&self.touched).extend(areas);
+    }
+
+    /// Has a state made again from another thread, without keeping the app alive.
+    pub(crate) fn shows(&self, refresh: fn(&Core)) -> impl FnOnce() + Send + 'static {
+        let jobs = self.jobs.downgrade();
+        move || {
+            if let Some(jobs) = jobs.upgrade() {
+                let job: Job = Box::new(move |core| {
+                    refresh(core);
+                    Box::new(|| {})
+                });
+                let _ = jobs.send(job);
+            }
+        }
     }
 
     /// Queues work on the store. Dropped if the app is gone.
@@ -537,6 +553,7 @@ impl App {
             hand_edits: Mutex::default(),
             editor: Mutex::default(),
             replays: Mutex::default(),
+            traces: Arc::default(),
             worlds: Mutex::default(),
             maps: Mutex::default(),
             found: Mutex::default(),

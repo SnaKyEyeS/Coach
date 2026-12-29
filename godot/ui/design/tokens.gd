@@ -94,6 +94,9 @@ const PAGE := {"narrow": 720, "regular": 900, "wide": 1280, "broad": 1684}
 ## The tallest a page whose pictures take the room gets, so that they keep their
 ## shape in a high window; it then stands at the top.
 const PAGE_TALL := 1000
+## The most a workout's picture grows on the home page, for one of its shape to be
+## read and no more.
+const PROFILE_MAX := 240
 ## The margin at each side of a page, outside its named width.
 const PAGE_SIDE := 24
 ## The width of the coach's drawer, which lies over the screen's right edge.

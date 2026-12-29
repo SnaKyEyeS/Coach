@@ -1,6 +1,6 @@
 extends PanelContainer
-## What today holds: its session or sessions, or that nothing is planned, with
-## tomorrow's.
+## What today holds: its session or sessions. A day without any is a
+## `TodayStrip`.
 
 ## An offer of the card was pressed.
 signal wanted(offer: CoreTypes.Offer)
@@ -10,8 +10,7 @@ const Parts := preload("res://ui/screens/home/home_parts.gd")
 
 ## `shape` is the least height of a workout's picture; `stacked` puts the parts
 ## of one of two sessions under each other.
-func _init(today: CoreTypes.HomeToday, tomorrow: Array[CoreTypes.HomeTomorrow], shape: float,
-		stacked: bool) -> void:
+func _init(today: CoreTypes.HomeToday, shape: float, stacked: bool) -> void:
 	theme_type_variation = "HomeToday"
 	var sessions := today.sessions
 	var from := ""
@@ -21,9 +20,7 @@ func _init(today: CoreTypes.HomeToday, tomorrow: Array[CoreTypes.HomeTomorrow], 
 		from = today.sessions_text
 	var head := UI.hbox(8, [UI.expand(Parts.accent_caps("Today")), UI.label(from, "SmallMuted")])
 	var box := UI.vbox(8, [head])
-	if sessions.is_empty():
-		_nothing(box, today, tomorrow)
-	elif sessions.size() == 1:
+	if sessions.size() == 1:
 		_one(box, sessions[0], shape)
 	else:
 		for i in sessions.size():
@@ -85,24 +82,3 @@ func _done(session: CoreTypes.HomeSession) -> Control:
 	var words := UI.label(session.status_text)
 	words.add_theme_color_override("font_color", Tokens.c("good"))
 	return Parts.middle(UI.hbox(8, [DeviceStatus.Dot.new(Tokens.c("good"), false), words]))
-
-
-func _nothing(box: VBoxContainer, today: CoreTypes.HomeToday,
-		tomorrow: Array[CoreTypes.HomeTomorrow]) -> void:
-	if today.head_text != null:
-		box.add_child(UI.label(today.head_text, "Title"))
-	if today.empty_text != null:
-		box.add_child(UI.paragraph(today.empty_text, "Muted"))
-	box.add_child(UI.expand_down(UI.spacer()))
-	if tomorrow.is_empty():
-		return
-	box.add_child(UI.rule())
-	var rows := UI.vbox(8)
-	for i in tomorrow.size():
-		var next := tomorrow[i]
-		var words := UI.vbox(1, [UI.caps("Tomorrow") if i == 0 else null,
-			Parts.line(next.title, "Subtitle"), Parts.line(next.facts_text, "SmallMuted")])
-		var picture := ProfileView.new(Parts.raw_blocks(next.blocks), 34, 1.0, 1.0)
-		picture.custom_minimum_size.x = 200
-		rows.add_child(UI.hbox(14, [UI.expand(words), Parts.middle(picture)]))
-	box.add_child(rows)
