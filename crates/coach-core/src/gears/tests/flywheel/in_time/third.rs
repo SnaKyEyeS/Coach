@@ -211,6 +211,59 @@ fn a_reading_counts_for_the_time_since_the_one_before() {
     }
 }
 
+/// A power is told up to a reading after its end, and with a meter that tells every other second that are two. He stamps for four
+/// seconds: wherever in these limits the sensors are, no wheel is found to be lighter than it is by more than a tenth. (That much,
+/// and half of it with a reading each second, because a reading is taken for evenly given, and he begins in the middle of one.) With
+/// the limits of a meter that tells once a second it is found to weigh 2.5 kg.
+#[test]
+fn a_power_that_is_told_a_long_reading_late_makes_no_wheel_lighter() {
+    let mut light = Vec::new();
+    for every in [100, 130, 160, 200_usize] {
+        for (first, late) in (0..every).step_by(10).flat_map(|first| {
+            let lates = (0..=every).step_by(10);
+            lates.map(move |late| (first, late))
+        }) {
+            let mass = 20.0;
+            let mut flywheel = Flywheel::new(&TrainerFigures::default());
+            let mut gave = vec![0.0];
+            for tick in 1..4000_usize {
+                let at = Instant(tick as u64 * 10);
+                let watts = if (2000..2400).contains(&tick) {
+                    400.0
+                } else {
+                    40.0
+                };
+                gave.push(gave[tick - 1] + watts * STEP);
+                if tick % 100 == 0 {
+                    // The brake takes the forty.
+                    let gained = (gave[tick] - 0.4 * tick as f64).max(0.0);
+                    let speed = (36.0 + 2.0 * gained / mass).sqrt();
+                    flywheel.turn(MetresPerSecond(speed as f32), false, at);
+                }
+                if tick % every == first && tick > late {
+                    let until = tick - late;
+                    let long = until.min(every);
+                    let mean = (gave[until] - gave[until - long]) / (long as f64 * STEP);
+                    flywheel.push(Watts::rounded(mean), at);
+                    flywheel.learn();
+                }
+            }
+            let found = flywheel.at_most().unwrap_or(f64::INFINITY);
+            if found < 0.85 * mass {
+                light.push(format!(
+                    "every {every}, first {first}, late {late}: {found:.1} kg"
+                ));
+            }
+        }
+    }
+    assert!(
+        light.is_empty(),
+        "{} of them: {:?}",
+        light.len(),
+        light.first()
+    );
+}
+
 /// Meters that tell every other second while he rests, become quicker on the way or lose what they tell: a light wheel is no
 /// more often one of which nothing is known than before the readings counted at their own times, and no more rides have a large order.
 #[test]
