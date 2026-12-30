@@ -1946,7 +1946,7 @@ async fn without_an_ftp_it_is_said_what_to_do_and_the_ramp_finds_one() {
         .iter()
         .find(|r| r.contains("FTP"))
         .unwrap();
-    assert!(remark.contains("starts from 200 W"), "{remark}");
+    assert!(remark.contains("92 W to warm up, then 104 W"), "{remark}");
     let ride = preparation.ride.clone().unwrap();
     assert_eq!(ride.workout.as_ref().unwrap().lines[0].target, "92 W");
     app.start_ride().await.unwrap();

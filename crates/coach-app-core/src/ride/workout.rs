@@ -11,7 +11,7 @@ use coach_session::{RideSnapshot, RideState, Step, StepTarget};
 use serde::{Deserialize, Serialize};
 
 use crate::view::format::length;
-use crate::view::strip::{Block, Stretch, ZoneNumber, blocks, top};
+use crate::view::strip::{Block, Stretch, ZoneNumber, blocks, top, without_zones};
 use crate::wire::Span;
 
 /// Up to so many steps of a round are named in the text of a set: "3 × 10 / 5 min". Of
@@ -133,12 +133,21 @@ pub(super) fn strip(
     zones: &PowerZones,
     aim: Option<f64>,
 ) -> Vec<Block> {
-    blocks(&stretches(ride, aim), ftp, zones)
+    let blocks = blocks(&stretches(ride, aim), ftp, zones);
+    match ride.ftp {
+        Some(_) => blocks,
+        None => without_zones(blocks),
+    }
+}
+
+/// The FTP that the workout is drawn by: the rider's, or the one that stands in for it.
+pub(super) fn drawn_by(ride: &RideSnapshot) -> Option<Watts> {
+    ride.ftp.or(ride.assumed_ftp)
 }
 
 /// The watts that reach the top of the strip; none without a workout.
 pub(super) fn full_height(ride: &RideSnapshot, aim: Option<f64>) -> Option<f64> {
-    let ftp = ride.ftp.filter(|_| !ride.steps.is_empty())?;
+    let ftp = drawn_by(ride).filter(|_| !ride.steps.is_empty())?;
     Some(top(&stretches(ride, aim), ftp) * ftp.as_f64())
 }
 
@@ -186,7 +195,7 @@ pub(super) fn workout(
     zones: &PowerZones,
     aim: Option<f64>,
 ) -> Option<RideWorkout> {
-    let ftp = ride.ftp.filter(|_| !ride.steps.is_empty())?;
+    let ftp = drawn_by(ride).filter(|_| !ride.steps.is_empty())?;
     let spans = spans(&ride.steps);
     let set_of = |index: usize| spans.iter().position(|span| span.contains(&index));
     let now = match ride.state {
@@ -206,7 +215,7 @@ pub(super) fn workout(
             from_w: aims.map(|(from, _)| from.0),
             to_w: aims.map(|(_, to)| to.0),
             target_text: target_text(ride, step),
-            share_text: aims.map(|(from, to)| {
+            share_text: aims.filter(|_| ride.ftp.is_some()).map(|(from, to)| {
                 let share = |watts: Watts| (watts.as_f64() / ftp.as_f64() * 100.0).round();
                 match (share(from), share(to)) {
                     (from, to) if from == to => format!("{from} % FTP"),

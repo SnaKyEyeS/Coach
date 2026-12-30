@@ -12,14 +12,14 @@ use coach_session::{Missing, PauseCause, RaceStage, RideSnapshot, RideState, Ste
 use super::graph::Graph;
 use super::offers::{end_question, of_gears, offers};
 use super::race::hold_power;
-use super::workout::{strip, workout};
+use super::workout::{drawn_by, strip, workout};
 use super::{
     AdherenceWord, AlertText, HeldWord, LiveGears, LiveRide, MatchingWord, PauseWord, Progress,
     RideRoad, RideSetup, ShiftingWord, on_the_road, road,
 };
 use crate::course::{Loaded, ahead};
 use crate::ftp_test::FtpProtocol;
-use crate::prepare::{Launch, PowerSource, RIDDEN_WITHOUT_FTP};
+use crate::prepare::{Launch, PowerSource, RIDDEN_WITHOUT_FTP, TESTED_WITHOUT_FTP};
 use crate::preview::zone_times;
 use crate::rider::zone_reference;
 use crate::view::adherence::{Adherence, adherence};
@@ -74,17 +74,16 @@ impl Stage {
             ride_kind: launch.context.kind().word(),
             protocol: launch.context.kind().protocol(),
             ftp_w: snapshot.ftp.map(|ftp| ftp.0),
-            no_ftp_text: snapshot
-                .ftp
-                .is_none()
-                .then(|| RIDDEN_WITHOUT_FTP.to_owned()),
+            no_ftp_text: snapshot.ftp.is_none().then(|| {
+                let tested = snapshot.assumed_ftp.map(|_| TESTED_WITHOUT_FTP);
+                tested.unwrap_or(RIDDEN_WITHOUT_FTP).to_owned()
+            }),
             workout: workout(snapshot, zones, aim),
             offers: offers(snapshot, launch.context.kind()),
             end_question: end_question(snapshot),
             planned: (!planned.is_zero()).then(|| Span::length(planned)),
             // Only a workout has one, and with it an FTP.
-            strip: snapshot
-                .ftp
+            strip: drawn_by(snapshot)
                 .map(|ftp| strip(snapshot, ftp, zones, aim))
                 .unwrap_or_default()
                 .into(),

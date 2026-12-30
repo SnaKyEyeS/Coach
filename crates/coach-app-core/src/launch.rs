@@ -34,7 +34,7 @@ use crate::reply::{Reply, Watch};
 use crate::review::by_step;
 use crate::ride::{finish_what_was_left, free_as_soon_as_it_is_there, keep};
 use crate::view::format::{clock, length as in_words, power, road_length, when};
-use crate::view::strip::{Block, Stretch, blocks};
+use crate::view::strip::{Block, Stretch, blocks, without_zones};
 use crate::wire::Span;
 
 /// What was found when the app started.
@@ -442,7 +442,15 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
             average_power_text: mean(&powers).map(power),
             efforts_done: efforts.iter().filter(|e| e.is_completed).count(),
             efforts_planned: efforts.len(),
-            strip: blocks(&strip, Watts(ride.ftp().unwrap_or(0)), &zones).into(),
+            strip: match ride.ftp() {
+                Some(ftp) => blocks(&strip, Watts(ftp), &zones),
+                // The ramp without one has its shape, by the stand-in it was ridden by.
+                None => protocol
+                    .and_then(FtpProtocol::assumed_ftp)
+                    .map(|ftp| without_zones(blocks(&strip, ftp, &zones)))
+                    .unwrap_or_default(),
+            }
+            .into(),
             reached: reached(&ride, steps, planned),
             efforts_text: efforts_text(&efforts),
             carrying_on: cannot_carry_on.is_none().then(|| CarryingOn {

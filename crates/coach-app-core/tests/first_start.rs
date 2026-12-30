@@ -47,14 +47,28 @@ async fn first_start_the_ramp_does_not_say_that_it_starts_from_200_watts() {
     let bench = first();
     bench.connect().await;
     choose_ramp(&bench).await;
-    let remarks = area(&bench, "preparation")["remarks"].clone();
-    assert!(
-        !remarks.to_string().contains("starts from 200 W"),
-        "{remarks}"
-    );
+    let preparation = area(&bench, "preparation");
+    let remarks = preparation["remarks"].to_string();
+    assert!(!remarks.contains("200"), "{remarks}");
+    for told in ["92 W to warm up", "then 104 W", "12 W more each minute"] {
+        assert!(remarks.contains(told), "{remarks}");
+    }
+    // Its steps are in the watts that the trainer will be told, with no load of an invented
+    // rider.
+    let workout = &preparation["ride"]["workout"];
+    assert_eq!(workout["steps"][0]["target_text"], "92 W", "{workout}");
+    assert_eq!(workout["load"], Value::Null, "{workout}");
+    assert_eq!(workout["power_zones"], json!([]));
+    assert!(!workout["facts_text"].to_string().contains("load"));
+    for test in preparation["test_page"]["tests"].as_array().unwrap() {
+        if test["protocol"] == "ramp" {
+            assert_eq!(test["workout"]["load"], Value::Null);
+        }
+    }
 }
 
-/// The page says "Ignore its zones and load": they are not to be kept as if they were his.
+/// The page says that there are no zones or load: they are not to be kept as if they were
+/// his, on the screen, in the journal or in the file of the ride.
 #[tokio::test(start_paused = true)]
 async fn first_start_a_ramp_without_an_ftp_is_not_judged_by_one() {
     let bench = first();
@@ -62,15 +76,41 @@ async fn first_start_a_ramp_without_an_ftp_is_not_judged_by_one() {
     choose_ramp(&bench).await;
     send(&bench, json!({"start_ride": null})).await;
     bench.ride_for(Duration::from_secs(420)).await;
+
+    // While it is ridden: its shape, and nothing that judges.
+    let setup = bench.app.ride_setup().latest().ride.clone().unwrap();
+    assert_eq!(setup.ftp_w, None);
+    assert!(setup.zone_bar.is_empty());
+    assert!(!setup.strip.is_empty());
+    assert!(setup.strip.iter().all(|block| block.zone.is_none()));
+    let workout = setup.workout.unwrap();
+    assert!(workout.steps.iter().all(|step| step.zone.is_none()));
+    assert!(workout.steps.iter().all(|step| step.share_text.is_none()));
+
     bench.app.act(RideAction::Save);
-    bench.end().await.ride.unwrap();
-    let figures = area(&bench, "ride_review")["ride"]["figures"].clone();
+    let id = bench.end().await.ride.unwrap();
+    let review = area(&bench, "ride_review")["ride"].clone();
+    let figures = &review["figures"];
     let judged = (
         &figures["ftp_w"],
         &figures["intensity_text"],
         &figures["load"],
     );
     assert_eq!(judged, (&Value::Null, &Value::Null, &Value::Null));
+    assert_eq!(review["power_zones"], json!([]), "{review}");
+    assert_eq!(review["efforts"], json!([]), "{review}");
+
+    let record: coach_core::model::Ride = {
+        let found = bench.app.store().read(|reader| reader.find(id));
+        found.unwrap().unwrap().data
+    };
+    let dir = bench.app.store().ride_dir(&record);
+    let mut journal = dir.read_journal().unwrap();
+    assert_eq!(journal.header().athlete.ftp_w, 0);
+    assert_eq!(journal.header().workout.as_ref().unwrap().ftp_w, 0);
+    let ride = coach_record::Ride::read(&mut journal).unwrap();
+    assert_eq!(ride.ftp(), None);
+    assert_eq!(ride.summary().totals.load, None);
 }
 
 fn coach_words(state: &HomeState) -> (Option<&str>, Option<&str>) {

@@ -384,6 +384,9 @@ pub struct RideSnapshot {
     pub step: Option<StepPosition>,
     /// Functional threshold power. `None` if it is not known: there are no zones then.
     pub ftp: Option<Watts>,
+    /// The FTP that the workout's watts were computed from, if the rider's is not known.
+    /// To draw its shape by; nothing is judged by it.
+    pub assumed_ftp: Option<Watts>,
     /// No target goes above this, whatever the intensity.
     pub max_power: Watts,
     /// Intensity applied to every target, in percent (100 = as planned).

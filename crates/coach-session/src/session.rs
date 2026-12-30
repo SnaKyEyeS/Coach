@@ -564,7 +564,7 @@ fn header(machine: &RideMachine, now: Instant, wall_clock: &WallClock) -> Header
     Header {
         origin_ms: now.0,
         utc_offset_s: wall_clock.utc_offset_s,
-        workout: machine.workout().map(Into::into),
+        workout: machine.workout_record(),
         mode: Some(machine.mode()),
         race: machine.race(),
         devices: machine.device_records(),

@@ -66,7 +66,7 @@ use coach_devices::control::{Load, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WIT
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
     self, AnswerRecord, AnswerResult, Body, ControlState, DeviceRecord, Entry, FlywheelRecord,
-    LinkStatus, ModeRecord, RaceRecord, ReferenceReason, Role, TrainerCommand,
+    LinkStatus, ModeRecord, RaceRecord, ReferenceReason, Role, TrainerCommand, WorkoutRecord,
 };
 
 use crate::alert::Alert;
@@ -510,7 +510,19 @@ impl RideMachine {
     /// The rider's FTP in this ride, if it was known when it began.
     #[must_use]
     pub fn ftp(&self) -> Option<Watts> {
-        Some(self.engine.ftp()).filter(|ftp| ftp.0 > 0)
+        Some(self.engine.ftp()).filter(|ftp| ftp.0 > 0 && !self.config.is_ftp_assumed)
+    }
+
+    /// The FTP that the workout's watts were computed from, if it is not the rider's.
+    #[must_use]
+    pub fn assumed_ftp(&self) -> Option<Watts> {
+        Some(self.engine.ftp()).filter(|_| self.config.is_ftp_assumed)
+    }
+
+    /// The workout as the journal holds it.
+    pub(crate) fn workout_record(&self) -> Option<WorkoutRecord> {
+        let workout = self.workout()?;
+        Some(workout_record(workout, &self.config))
     }
 
     /// The rider's body mass, if known.
@@ -1590,6 +1602,15 @@ fn check_ftp(ftp: Watts) -> Result<(), WorkoutError> {
     }
 }
 
+/// A workout as the journal holds it: with no FTP if its own is not the rider's.
+fn workout_record(workout: &ResolvedWorkout, config: &RideConfig) -> WorkoutRecord {
+    let mut record = WorkoutRecord::from(workout);
+    if config.is_ftp_assumed {
+        record.ftp_w = 0;
+    }
+    record
+}
+
 /// Has the metrics follow what the engine says.
 fn follow(
     metrics: &mut Option<RideMetrics>,
@@ -1599,6 +1620,11 @@ fn follow(
 ) {
     match (event.kind, metrics) {
         (EventKind::Started, metrics) => {
+            let ftp = if config.is_ftp_assumed {
+                Watts(0)
+            } else {
+                ftp
+            };
             let config = MetricsConfig {
                 zones: config.zones,
                 ..MetricsConfig::new(ftp)

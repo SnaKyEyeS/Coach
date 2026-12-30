@@ -673,16 +673,14 @@ fn make(core: &Core) -> Result<Made> {
     let context = &meaning.context;
     let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
     let known = ftp.or(on.judge().ftp);
-    let assumed = protocol.and_then(FtpProtocol::assumed_ftp);
+    // The ramp can be ridden without one: by a stand-in that nothing is judged by.
+    let stand_in = protocol
+        .and_then(FtpProtocol::assumed_ftp)
+        .filter(|_| known.is_none());
     let judge = Judge {
-        ftp: known.or(assumed),
+        ftp: known.or(stand_in),
         zones: on.judge().zones,
     };
-    if let (None, Some(Watts(assumed))) = (known, assumed) {
-        made.remarks.push(format!(
-            "FTP not set: the test starts from {assumed} W. Ignore its zones and load."
-        ));
-    }
     let workout = context.workout.as_ref();
     if judge.ftp.is_none() {
         // Only a workout has targets that need one.
@@ -693,15 +691,31 @@ fn make(core: &Core) -> Result<Made> {
             None => made.remarks.push(RIDDEN_WITHOUT_FTP.to_owned()),
         }
     }
-    let preview = workout.map(|workout| Arc::new(WorkoutPreview::of(workout, &judge, intensity)));
+    let preview_of = |workout: &coach_core::workout::Workout, stand_in: Option<Watts>| {
+        match stand_in {
+            Some(ftp) => WorkoutPreview::stand_in(workout, ftp, judge.zones, intensity),
+            None => WorkoutPreview::of(workout, &judge, intensity),
+        }
+    };
+    let preview = workout.map(|workout| Arc::new(preview_of(workout, stand_in)));
+    if let (Some(protocol), Some(ftp)) = (protocol, stand_in) {
+        made.remarks
+            .extend(ftp::first_watts(protocol, ftp, intensity));
+    }
     if let Some(protocol) = protocol {
         let preview = |protocol: FtpProtocol| {
-            let ftp = known.or(protocol.assumed_ftp());
-            let judge = Judge {
-                ftp,
-                zones: judge.zones,
-            };
-            WorkoutPreview::of(&protocol.workout(), &judge, intensity)
+            let workout = protocol.workout();
+            match protocol.assumed_ftp().filter(|_| known.is_none()) {
+                Some(stand_in) => preview_of(&workout, Some(stand_in)),
+                None => WorkoutPreview::of(
+                    &workout,
+                    &Judge {
+                        ftp: known,
+                        zones: judge.zones,
+                    },
+                    intensity,
+                ),
+            }
         };
         made.test_page = Some(Arc::new(TestPage {
             head_text: core
@@ -876,6 +890,10 @@ pub(crate) fn show(core: &Core) {
 pub(crate) const RIDDEN_WITHOUT_FTP: &str =
     "FTP not set: no zones or load. Set it on the Rider page.";
 
+/// Said during the ramp test of such a rider.
+pub(crate) const TESTED_WITHOUT_FTP: &str =
+    "FTP not set: no zones or load. This test finds your FTP.";
+
 /// How an interrupted ride is taken up: as it was started, or as what is chosen
 /// now.
 pub(crate) enum Origin {
@@ -944,13 +962,17 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
     let rider = rider?;
     let today = rider.profile.on(rider.today);
     let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
-    let ftp = if is_carried_on {
+    let known = if is_carried_on {
         // One he has set since is not that of this ride.
         ftp
     } else {
         ftp.or_else(|| today.ftp_indoors())
-            .or_else(|| protocol?.assumed_ftp())
     };
+    // The ramp without one is ridden by a stand-in, which gives the orders and nothing else.
+    let stand_in = protocol
+        .and_then(FtpProtocol::assumed_ftp)
+        .filter(|_| known.is_none());
+    let ftp = known.or(stand_in);
     let has_gears = overrides.gears.unwrap_or(has_gears);
     let base = &core.options.ride;
     let mut config = RideConfig {
@@ -959,6 +981,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
             .weight_kg
             .or_else(|| today.weight_kg.map(|kg| kg as f32)),
         ftp,
+        is_ftp_assumed: stand_in.is_some(),
         zones: today.power_zones,
         gears: has_gears.then_some(gears),
         shelter: PlayedShelter::new(overrides.shelter.iter().copied()),

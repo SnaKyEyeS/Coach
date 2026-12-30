@@ -1402,3 +1402,12 @@ Append here: date, author, decision, why.
     back. The settings screen has no row for it. No migration: settings are stored by key.
   - Shown in the fixtures suite, against the real host with simulated devices, and in
     captures; not seen on a real screen, and no input method or clipboard paste was tried.
+- 2026-12-30, the agent: a ramp test of a rider with no FTP is ridden by a stand-in that
+  judges nothing (issue 164).
+  - The stand-in (200 W, of which the workout's percentages are taken) gives the watts and
+    with them the orders, unchanged. The session is told that it is not the rider's: no
+    zones, no load, no intensity, no efforts, and none in the journal (`ftp_w` 0, of the
+    athlete and of the workout) or in the ride's file.
+  - The page says the watts it begins with and no load; the ride screen draws the workout's
+    shape without zones and without shares of FTP.
+  - A ride recorded before keeps what it was recorded with. No migration.

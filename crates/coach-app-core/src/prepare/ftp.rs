@@ -2,6 +2,7 @@
 //! They are apart from the workouts (the owner).
 
 use coach_core::model::settings::{FTP_TEST, SettingValue};
+use coach_core::units::Watts;
 
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +10,7 @@ use super::RideChoice;
 use crate::command::Command;
 use crate::ftp_test::{FtpProtocol, PastTest};
 use crate::offer::{Action, Offer};
-use crate::preview::WorkoutPreview;
+use crate::preview::{WorkoutPreview, resolve};
 use crate::view::format::length;
 
 /// The way to their page: to the test he prefers.
@@ -20,6 +21,24 @@ pub(crate) fn way(preferred: FtpProtocol) -> Offer {
         "FTP test",
         Command::Choose { ride, place: None },
     )
+}
+
+/// What the ramp asks first of a rider whose FTP is not known, by the stand-in that it is
+/// ridden by.
+pub(super) fn first_watts(protocol: FtpProtocol, stand_in: Watts, intensity: u16) -> Option<String> {
+    let workout = resolve(&protocol.workout(), stand_in).ok()?;
+    let share = f64::from(intensity) / 100.0;
+    let at = |step: usize| {
+        let watts = workout.steps().get(step)?.target.watts_at(0.0)?;
+        Some((watts * share).round())
+    };
+    let ramp = protocol.counted_steps().start;
+    let (warm_up, first, second) = (at(0)?, at(ramp)?, at(ramp + 1)?);
+    let more = second - first;
+    Some(format!(
+        "FTP not set: {warm_up} W to warm up, then {first} W and {more} W more each minute. \
+         No zones or load; the test finds your FTP."
+    ))
 }
 
 /// The page of the FTP tests.
