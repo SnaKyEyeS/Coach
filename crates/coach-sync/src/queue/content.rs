@@ -371,7 +371,7 @@ fn short(bytes: &[u8]) -> String {
 mod tests {
     use coach_core::model::PlannedWorkout;
     use coach_core::workout::Workout;
-    use jiff::civil::{date, Time};
+    use jiff::civil::{Time, date};
 
     use super::*;
 
