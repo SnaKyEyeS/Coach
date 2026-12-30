@@ -250,7 +250,7 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 				"undo": {"label": "Undo", "command": {"undo_move": {"id": 1}}}}}
 		if name_of == "link_rides" and not (command.link_rides.links as Array).is_empty():
 			result.answer = {"moved": {"id": str(command.link_rides.links[0].session),
-				"text": "Linked to Long ride, Zone 2", "undo": {"label": "Undo", "command": {"undo_move": {"id": 1}}}}}
+				"text": "Linked to Long ride", "undo": {"label": "Undo", "command": {"undo_move": {"id": 1}}}}}
 		if name_of == "preview_follow":
 			result.answer = {"follow": _follow_dialog(command.preview_follow)}
 		if name_of == "create_plan":

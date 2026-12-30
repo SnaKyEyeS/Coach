@@ -4,7 +4,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod common;
+mod examples;
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use coach_app_core::App;
@@ -16,6 +18,7 @@ use coach_app_core::prepare::RideChoice;
 use coach_app_core::review::Annotation;
 use coach_app_core::ride::RideAction;
 use coach_app_core::ride_link::{LinkQuestion, RideLink};
+use coach_app_core::wire::{Area, Snapshot};
 use coach_core::model::{Id, PlannedSession, Ride, SessionStatus, Source};
 use common::{Bench, TODAY, clock, open};
 use jiff::ToSpan as _;
@@ -454,4 +457,67 @@ async fn the_question_follows_a_session_that_is_moved_or_deleted() {
     app.delete_session(long).await.unwrap();
     assert_eq!(question(app), None);
     app.close().await;
+}
+
+/// The calendar, the question and a linked ride of the demo, whole, for the pictures
+/// and the tests of the interface: `tests/golden/link.json`. Rides of the demo are
+/// deleted and taken in again from their own files, so each stands beside the session
+/// it was.
+#[tokio::test(start_paused = true)]
+async fn the_states_the_interface_draws_are_those_of_the_core() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    app.fill_with_demo().await.unwrap();
+    let weeks = app
+        .weeks_between(jiff::civil::date(2026, 12, 1), YESTERDAY)
+        .await
+        .unwrap();
+    let done: Vec<_> = weeks
+        .iter()
+        .flat_map(|week| &week.days)
+        .flat_map(|day| &day.cards)
+        .filter(|card| card.session.is_some() && card.ride.is_some())
+        .map(|card| (card.title.clone(), card.ride.unwrap()))
+        .collect();
+    let long = done
+        .iter()
+        .rposition(|(title, _)| title.starts_with("Long"));
+    let mut done = done;
+    let long = done.remove(long.unwrap()).1;
+    let others: Vec<_> = done.iter().rev().take(2).map(|(_, ride)| *ride).collect();
+
+    let mut states: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    let mut take = |area: Area, example: &str| {
+        let mut json = examples::round_trip(&app.snapshot(area));
+        json["revision"] = 1.into();
+        states.insert(example.to_owned(), json);
+    };
+    let from_file = async |ride: Id<Ride>| {
+        let bytes = std::fs::read(app.fit_file(ride).await.unwrap()).unwrap();
+        app.delete_ride(ride).await.unwrap();
+        take_in(app, &bytes).await
+    };
+
+    let ride = from_file(long).await;
+    flush(app).await;
+    take(Area::Calendar, "calendar, one");
+    take(Area::LinkQuestion, "link_question, one");
+    let made = moved(app, &of(&question(app).unwrap().link)).await;
+    app.open_ride(ride).await.unwrap();
+    flush(app).await;
+    take(Area::Calendar, "calendar, one linked");
+    take(Area::Review, "review, linked");
+    send(app, &of(&made.undo)).await;
+
+    for other in others {
+        from_file(other).await;
+    }
+    flush(app).await;
+    take(Area::Calendar, "calendar, several");
+    take(Area::LinkQuestion, "link_question, several");
+    let middle = question(app).unwrap().rows[1].ride;
+    app.tick_link(middle, false).await.unwrap();
+    take(Area::LinkQuestion, "link_question, unticked");
+    examples::write_golden(&[("link.json", &states)], &[bench.root.path()]);
+    examples::check_golden::<Snapshot>("link.json", &states);
 }

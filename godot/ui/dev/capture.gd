@@ -654,18 +654,20 @@ func _plan_grid(stage: Stage, name_of: String, then: String) -> void:
 ## Rides from files and their sessions: the question of one and of three, the
 ## line after "Link", beside the drawer, a ride dragged, and the button that parts.
 func _link(stage: Stage, state: String) -> void:
+	var several := state in ["several", "unticked"]
+	var calendar: Dictionary = LinkStates.calendar("several" if several else "one")
 	stage.shell.go("calendar")
 	await stage.frames(4)
+	stage.fixture.set_area("calendar", calendar)
+	await stage.frames(8)
 	if state == "unlink":
-		var review: Dictionary = LinkStates.linked_review(stage.fixture)
+		stage.fixture.set_area("calendar", LinkStates.calendar("one linked"))
+		var review: Dictionary = LinkStates.linked_review()
 		var layer := preload("res://ui/components/session_popover.gd").popover(review, str(review.open.id))
 		stage.shell.open_popover(layer)
 		return
 	if state == "drag":
-		var calendar: Dictionary = stage.fixture.object_of("calendar").duplicate(true)
-		var made: Dictionary = LinkStates.draggable(calendar)
-		stage.fixture.set_area("calendar", calendar)
-		await stage.frames(8)
+		var made: Dictionary = LinkStates.drag(calendar)
 		var ride: SessionCard
 		var session: SessionCard
 		for node in stage.shell.screen.find_children("*", "BaseButton", true, false):
@@ -689,15 +691,11 @@ func _link(stage: Stage, state: String) -> void:
 		_move_to(stage, to + Vector2(34, 46), true)
 		await stage.frames(8)
 		return
-	var several := state in ["several", "unticked"]
-	var content: Dictionary = LinkStates.question(several).duplicate(true)
-	if state == "several":
-		content.question.rows[1].is_ticked = true
-		content.question.link.label = "Link 3"
-	stage.fixture.set_area("link_question", content)
+	stage.fixture.set_area("link_question", LinkStates.question(several, state == "several"))
 	await stage.frames(4)
 	if state == "linked":
 		stage.press("Link")
+		stage.fixture.set_area("calendar", LinkStates.calendar("one linked"))
 	elif state == "drawer":
 		stage.shell.toggle_coach(true)
 	await stage.frames(8)

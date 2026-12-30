@@ -72,8 +72,8 @@ func test_it_stands_left_of_the_coach_s_drawer() -> void:
 func test_one_press_links_no_refuses_and_the_cross_puts_it_off() -> void:
 	for press: Array in [["Link", "link"], ["No", "refuse"]]:
 		var stage := await _asked()
-		check(stage.texts().contains("Was this Long ride, Zone 2?"), "the question")
-		check(stage.texts().contains("Imported ride · Sat 2 Jan · 2 h 31"), "which ride")
+		check(stage.texts().contains(str(Questions.question(false).question.title_text)), "the question")
+		check(stage.texts().contains(str(Questions.question(false).question.caption_text)), "which ride")
 		var from := stage.fixture.sent.size()
 		check(stage.press(press[0]), press[0])
 		await stage.frames(6)
@@ -146,8 +146,8 @@ func test_nothing_is_cut_at_any_zoom_and_theme() -> void:
 
 func test_a_ride_is_dragged_onto_a_session() -> void:
 	var stage := await open(Vector2i(1280, 800), "mockup", "ready", "light")
-	var calendar: Dictionary = stage.fixture.object_of("calendar").duplicate(true)
-	var made: Dictionary = Questions.draggable(calendar)
+	var calendar: Dictionary = Questions.calendar("one")
+	var made: Dictionary = Questions.drag(calendar)
 	stage.fixture.set_area("calendar", calendar)
 	stage.fixture.set_area("link_question", Questions.question(false))
 	stage.shell.go("calendar")
@@ -186,11 +186,11 @@ func test_a_ride_is_dragged_onto_a_session() -> void:
 func test_the_pop_up_of_a_linked_ride_unlinks_it() -> void:
 	for theme: String in ["dark", "light"]:
 		var stage := await open(WINDOW, "mockup", "ready", theme)
-		var review: Dictionary = Questions.linked_review(stage.fixture)
+		var review: Dictionary = Questions.linked_review()
 		var layer := preload("res://ui/components/session_popover.gd").popover(review, str(review.open.id))
 		stage.shell.open_popover(layer)
 		await stage.frames(8)
-		check(stage.texts().contains("Morning ride"), "the file's own name")
+		check(stage.texts().contains(str(review.open.file_title_text)), "the file's own name")
 		var buttons := layer.find_children("*", "Button", true, false).filter(
 			func(node: Node) -> bool: return node is UnlinkButton)
 		equal(buttons.size(), 1, "one button")
@@ -208,3 +208,20 @@ func test_the_pop_up_of_a_linked_ride_unlinks_it() -> void:
 		body.connect("command_wanted", func(command: Variant) -> void: sent.append(command))
 		button.pressed.emit()
 		equal(sent, [review.open.unlink.command], "the core's command")
+
+
+func test_the_examples_hold_the_ride_beside_its_session_and_then_one_card() -> void:
+	var link: Dictionary = Questions.question(false).question.link.command.link_rides.links[0]
+	var of_day := func(calendar: Dictionary) -> Array:
+		for week: Dictionary in calendar.weeks:
+			for day: Dictionary in week.days:
+				for card: Dictionary in day.cards:
+					if str(card.ride) == str(link.ride) or str(card.session) == str(link.session):
+						return day.cards
+		return []
+	var before: Array = of_day.call(Questions.calendar("one"))
+	equal(before.size(), 2, "the ride and the session")
+	var after: Array = of_day.call(Questions.calendar("one linked"))
+	equal(after.size(), 1, "one card")
+	if after.size() == 1:
+		equal([str(after[0].ride), str(after[0].session)], [str(link.ride), str(link.session)], "of both")
