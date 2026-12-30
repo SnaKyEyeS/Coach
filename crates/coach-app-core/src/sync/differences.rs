@@ -356,7 +356,7 @@ pub(super) fn list(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<
             let is_it = |change: &Change| matches!(change, Change::SetProfile(entry) if entry.value == value);
             let ours = profile.value_on(value.field(), today);
             let figure = figure(&value, ours, proposed(&is_it));
-            differences.extend(Some(figure).filter(&is_open));
+            differences.extend(Some(figure).filter(is_open));
         }
     }
     let (rides, _) = rides(core, reader, &seen.rides)?;

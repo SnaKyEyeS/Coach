@@ -2870,7 +2870,10 @@ async fn rides_that_were_uploaded_by_hand_are_known_there() {
     assert!(of_kind(&state, DifferenceKind::Ride).is_none());
     assert_eq!(state.held_back_text, None);
     // The rider's figures there are others than here, and nothing else waits.
-    assert_eq!((&*state.status, state.last_sent_unix_ms), ("2 to settle", None));
+    assert_eq!(
+        (&*state.status, state.last_sent_unix_ms),
+        ("2 to settle", None)
+    );
     let says = async |id: Id<Ride>| {
         app.open_ride(id).await.unwrap();
         let ride = review();
