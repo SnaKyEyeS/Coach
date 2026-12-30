@@ -2,6 +2,7 @@ extends Node
 ## Starts the interface: the shell over the core, scaled to the chosen zoom.
 
 const Quit := preload("res://ui/quit.gd")
+const GraphicsCard := preload("res://ui/graphics_card.gd")
 const WorldPreparer := preload("res://ui/screens/ride/world_preparer.gd")
 
 var shell: Shell
@@ -24,6 +25,12 @@ func _ready() -> void:
 	# Only with the real core: the worlds it lists are the ones ridden.
 	if core.is_real() and WorldSlot.can_draw() and not checking:
 		add_child(WorldPreparer.new(shell))
+	# The quality of the worlds decides the card: the app may start again on another.
+	# A check tells too, or the launcher would take its card for one that does not work.
+	if core.is_real():
+		var card := GraphicsCard.new(core, _close)
+		card.may_move = not checking
+		add_child(card)
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--measure="):
 			add_child(load("res://ui/dev/measure.gd").new(shell, argument.trim_prefix("--measure=")))

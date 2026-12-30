@@ -85,6 +85,9 @@ var _shots := {
 	"devices-lost": ["mockup", "ready", _devices.bind("lost")],
 	"devices-held": ["mockup", "ready", _devices.bind("held")],
 	"settings": ["mockup", "ready", _settings.bind("connected")],
+	"settings-high-next-start": ["mockup", "ready", _high.bind("Applies the next time you open Coach.")],
+	"settings-high-no-card": ["mockup", "ready",
+		_high.bind("No dedicated graphics card found. High may not run smoothly.")],
 	"settings-no-account": ["mockup", "ready", _settings.bind("not_connected")],
 	"settings-coach": ["mockup", "ready", _page.bind("coach_settings")],
 	"settings-gearing": ["mockup", "ready", _gearing],
@@ -217,6 +220,19 @@ func _settings(stage: Stage, account: String) -> void:
 	sync.account_text = "Connected" if account == "connected" else "Not connected"
 	stage.fixture.set_area("sync", sync)
 	stage.shell.go("settings")
+
+
+## "High" chosen, with the line the core says under it.
+func _high(stage: Stage, line: String) -> void:
+	_settings(stage, "connected")
+	var settings := stage.fixture.object_of("settings").duplicate(true)
+	for item: Dictionary in settings.items:
+		if item.key == "worlds.quality":
+			item.value = "high"
+			item.help = line
+			for offer: Dictionary in item.options:
+				offer.is_chosen = offer.command.set_setting.value == "high"
+	stage.fixture.set_area("settings", settings)
 
 
 ## The keyboard on one of the names that switch between the pages.
