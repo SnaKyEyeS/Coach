@@ -16,7 +16,7 @@ use tokio::task::JoinHandle;
 
 use super::{
     Characteristic, CharacteristicId, Connection, DeviceId, Discovery, LinkState, Notifications,
-    Properties, Scan, Service, Transport, TransportError, WriteKind,
+    Properties, Scan, Service, Transport, TransportError, WriteKind, first_name,
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -166,7 +166,7 @@ async fn describe(peripheral: &Peripheral) -> Option<Discovery> {
     let properties = peripheral.properties().await.ok().flatten()?;
     Some(Discovery {
         id: device_id(peripheral),
-        name: properties.advertisement_name.or(properties.local_name),
+        name: first_name([properties.advertisement_name, properties.local_name]),
         rssi: properties.rssi,
         services: properties.services,
         maker_data: properties.manufacturer_data.into_iter().collect(),

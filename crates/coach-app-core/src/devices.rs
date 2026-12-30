@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::gatt::service as svc;
-use coach_core::model::{Device, DeviceRole, Source};
+use coach_core::model::{Device, DeviceRole, LONGEST_DEVICE_NAME, Source};
 use coach_core::sample::Capability;
 use coach_core::units::Instant;
 use coach_devices::hub::{DeviceState, HubError, LeaseState, Link, Timed, found};
@@ -994,11 +994,20 @@ impl App {
         })
     }
 
-    /// Gives a device a name of the rider's own, or takes it away.
+    /// Gives a device a name of the rider's own. None, or one with nothing in it, takes that
+    /// away: the device's own shows again.
     pub fn name_device(&self, address: impl Into<String>, name: Option<String>) -> Reply<()> {
         let address = address.into();
         self.submit(move |core| {
             let state = state_of(core, &address)?;
+            let name = name.map(|name| name.trim().to_owned());
+            let name = name.filter(|name| !name.is_empty());
+            let length = name.as_ref().map_or(0, |name| name.chars().count());
+            if length > LONGEST_DEVICE_NAME {
+                return Err(AppError::Invalid(format!(
+                    "A name has at most {LONGEST_DEVICE_NAME} characters, not {length}."
+                )));
+            }
             let device = Device {
                 label: name,
                 ..state.known
@@ -1163,7 +1172,9 @@ mod tests {
     use std::sync::Mutex;
 
     use coach_devices::hub::ControlLease;
-    use coach_devices::transport::sim::{HEART_RATE, PEDALS, TRAINER};
+    use coach_devices::transport::sim::{
+        HEART_RATE, HEART_RATE_ADDRESS, PEDALS, SimTransport, TRAINER, TRAINER_ADDRESS,
+    };
     use coach_store::DataDir;
     use tempfile::TempDir;
 
@@ -1314,6 +1325,84 @@ mod tests {
         assert_eq!(after, before);
         let shown = app.devices().latest();
         assert_eq!((shown.remembered.len(), shown.nearby.len()), (2, 1));
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_emptied_name_gives_the_device_its_own_again() {
+        let (app, _root) = app_with_devices().await;
+        let strap = address_of(&app, HEART_RATE);
+        let shown = || {
+            let state = app.devices().latest();
+            let mut cards = state.remembered.iter();
+            cards
+                .find(|card| card.address == strap)
+                .unwrap()
+                .name
+                .clone()
+        };
+        for emptied in [None, Some(""), Some("  \t")] {
+            let mine = Some("  My strap ".to_owned());
+            app.name_device(&*strap, mine).await.unwrap();
+            assert_eq!(shown(), "My strap");
+            let emptied = emptied.map(str::to_owned);
+            app.name_device(&*strap, emptied).await.unwrap();
+            assert_eq!(shown(), HEART_RATE);
+            let stored = stored(&app).await.unwrap();
+            let strap = stored.iter().find(|device| device.address == strap);
+            assert_eq!(strap.unwrap().label, None);
+        }
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_name_that_is_too_long_is_refused_in_words() {
+        let (app, _root) = app_with_devices().await;
+        let strap = address_of(&app, HEART_RATE);
+        // Letters are counted, not bytes, and not the spaces around.
+        let longest = "é".repeat(LONGEST_DEVICE_NAME);
+        let named = app.name_device(&*strap, Some(format!(" {longest} ")));
+        named.await.unwrap();
+        let refused = app.name_device(&*strap, Some(format!("{longest}é")));
+        assert_eq!(
+            refused.await.unwrap_err().to_string(),
+            "A name has at most 200 characters, not 201."
+        );
+        assert_eq!(address_of(&app, &longest), strap);
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_with_a_blank_name_is_used_like_one_without() {
+        let root = tempfile::tempdir().unwrap();
+        let data = DataDir::at(root.path().join("data"));
+        let sim = SimTransport::new(1);
+        sim.advertise_as(TRAINER, "");
+        sim.advertise_as(HEART_RATE, "  ");
+        let devices = DeviceSource::Other(Arc::new(sim));
+        let app = App::attach(Options::new(data, devices)).unwrap();
+        app.search_devices();
+        let mut devices = app.devices();
+        let found = devices.until(|state| state.nearby.len() == 3).await;
+        let nearby = Arc::clone(&found.unwrap().nearby);
+        for address in [TRAINER_ADDRESS, HEART_RATE_ADDRESS] {
+            let near = nearby.iter().find(|near| near.address == address);
+            assert_eq!(near.unwrap().name, address);
+            let (used, stored) = (app.remember_device(address), stored(&app));
+            used.await.unwrap();
+            let stored = stored.await.unwrap();
+            let device = stored.iter().find(|device| device.address == address);
+            assert_eq!(device.unwrap().name, address);
+        }
+        app.stop_search();
+        // Each is seen for what it is, and takes its part.
+        let used = devices.until(|state| {
+            let uses: Vec<_> = state.remembered.iter().map(|card| card.used_as).collect();
+            uses == [DeviceUse::Trainer, DeviceUse::HeartRate]
+        });
+        for card in used.await.unwrap().remembered.iter() {
+            assert_eq!(card.name, card.address);
+        }
         app.close().await;
     }
 

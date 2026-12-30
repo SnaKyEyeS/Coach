@@ -30,7 +30,7 @@ pub use activity::{
 };
 pub use chat::{Conversation, LogEntry, Message, Speaker};
 pub use course::CourseInfo;
-pub use gear::{Bike, Device, DeviceRole, Gearing};
+pub use gear::{Bike, Device, DeviceRole, Gearing, LONGEST_DEVICE_NAME};
 pub use id::Id;
 pub use placing::{
     Follow, InWeeks, PlanDay, Start, date_of, ending_on, monday_of, place, week_number,

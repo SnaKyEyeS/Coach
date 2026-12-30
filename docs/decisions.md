@@ -1240,3 +1240,8 @@ Append here: date, author, decision, why.
   - The orders to a trainer are the same: the first minute of a workout, a slope and a free
     ride that start right after their devices are chosen is held to what it was before
     (`crates/coach-app-core/tests/first_orders.rs`). In simulation only.
+  - A blank name is no name. A device that advertises one is found, shown and used under its
+    address, like one that advertises none; that is settled where each transport takes the
+    name in. No kind of device is recognised by its name, so no order depends on it. A name of
+    the rider's is trimmed; an emptied one gives the device its own back, and one that is too
+    long is refused in a sentence.
