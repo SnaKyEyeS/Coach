@@ -1302,3 +1302,20 @@ Append here: date, author, decision, why.
   - What is being sent to an entry is kept until the answer comes. If only the answer is lost,
     what is there is not put to the rider as a change of his.
   - Shown in tests against stand-in servers; not verified with the real service.
+- 2026-12-30, the agent: the differences with intervals.icu have one place where they are
+  answered (issue 156).
+  - While differences wait, the bottom bar says how many ("7 to settle") on every page and
+    is pressed to open their list; "in sync" is not said then. The settings' count opens the
+    same list.
+  - A row: the name and what happened, how it is here and how it is there, and each answer
+    under the side it keeps; none is chosen beforehand. What deletes or replaces something on
+    the service asks once more in the row. A refusal is said in the row. An answered row
+    stays, saying what was done, until the list is closed. What is taken over is a proposal,
+    applied or declined in the row.
+  - A figure and a ride that is only there can be left as they are ("Leave it"). That is
+    kept in the store (migration 13), with what was there then; it is asked about again once
+    that is something else there.
+  - Rides that cannot be read from there are told under the list and are not counted.
+  - A planned session that differs has a mark on its card in the Calendar, which opens the
+    list at its row; its pop-up says it in a line. Nothing is answered in the Calendar.
+  - What is sent to the service, and when, is unchanged.

@@ -120,6 +120,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("schema/0012_strava_uploads.sql"),
         step: None,
     },
+    Migration {
+        name: "what the rider left as it is",
+        sql: include_str!("schema/0013_left_alone.sql"),
+        step: None,
+    },
 ];
 
 /// How many migrations the database has had.

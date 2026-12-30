@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use coach_app_core::command::{Answer, Command, Failure, FailureKind};
+use coach_app_core::offer::Offer;
 use coach_app_core::prepare::RideChoice;
 use coach_app_core::review::{Annotation, AnnotationWord, Transfer};
 use coach_app_core::ride::RideAction;
@@ -286,7 +287,10 @@ fn setting(app: &App, key: &str) -> SettingItem {
 async fn until_in_sync(app: &App) {
     let mut sync = app.sync();
     let state = sync
-        .until(|state| state.status == "in sync" && !state.is_busy && state.last_sync.is_some())
+        .until(|state| {
+            let is_settled = state.status == "in sync" || state.status.ends_with(" to settle");
+            is_settled && state.waiting == 0 && !state.is_busy && state.last_sync.is_some()
+        })
         .await;
     assert!(state.is_some());
 }
@@ -430,15 +434,10 @@ async fn the_calendar_is_mirrored_as_it_changes() {
     app.delete_session(other.id).await.unwrap();
     let shown = still(&*until(app, |s| still(s).is_some()).await).unwrap();
     assert!(
-        shown.text.starts_with("Mine, ")
-            && shown.text.ends_with("was deleted here and changed there."),
+        shown.name == "Mine" && shown.there.text == "Still there, changed",
         "{shown:?}"
     );
-    let labels: Vec<&str> = shown.choices.iter().map(|c| &*c.label).collect();
-    let offered: Vec<&str> = shown.offers.iter().map(|offer| &*offer.label).collect();
-    assert_eq!(offered, labels);
-    assert!(shown.offers.iter().all(|offer| offer.command.is_some()));
-    assert_eq!(labels, ["Delete it there too", "Leave it there"]);
+    assert_eq!(labels(&shown), ["Delete it there too", "Leave it there"]);
     app.sync_now().await.unwrap();
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!(server.requests("DELETE"), 1);
@@ -468,9 +467,7 @@ async fn the_calendar_is_mirrored_as_it_changes() {
     app.delete_plan(plan).await.unwrap();
     let shown = still(&*until(app, |s| still(s).is_some()).await).unwrap();
     assert!(
-        shown
-            .text
-            .starts_with("5 sessions deleted here are still there"),
+        shown.name == "5 sessions" && shown.there.text == "Still there, some changed",
         "{shown:?}"
     );
     until(app, |s| s.waiting == 0 && !s.is_busy).await;
@@ -735,6 +732,39 @@ async fn the_profile_there_is_only_a_proposal_here() {
     app.close().await;
 }
 
+/// What a row says: the name, its day, what happened, and the two sides.
+fn row(d: &SyncDifference) -> [&str; 5] {
+    let day = d.day_text.as_deref().unwrap_or_default();
+    [&d.name, day, &d.what_text, &d.here.text, &d.there.text]
+}
+
+/// The answers of a row, that which keeps ours first.
+fn offers(d: &SyncDifference) -> impl Iterator<Item = &Offer> {
+    [&d.here, &d.there].into_iter().filter_map(|side| side.offer.as_ref())
+}
+
+fn labels(d: &SyncDifference) -> Vec<&str> {
+    offers(d).map(|offer| &*offer.label).collect()
+}
+
+fn labels_of_two(d: &SyncDifference) -> [&str; 2] {
+    let labels = labels(d);
+    [labels[0], labels[1]]
+}
+
+/// What is asked once more before each side's answer is sent.
+fn questions(d: &SyncDifference) -> [Option<&str>; 2] {
+    [&d.here, &d.there].map(|side| side.offer.as_ref()?.confirm_text.as_deref())
+}
+
+fn actions(d: &SyncDifference) -> Vec<DifferenceAction> {
+    let action = |offer: &Offer| {
+        let command = serde_json::to_value(offer.command.as_ref()?).ok()?;
+        serde_json::from_value(command["settle_difference"]["action"].clone()).ok()
+    };
+    offers(d).filter_map(action).collect()
+}
+
 /// Waits for an overview like this, for a while.
 async fn until(app: &App, is_wanted: impl Fn(&SyncOverview) -> bool) -> Arc<SyncOverview> {
     let mut sync = app.sync();
@@ -779,13 +809,26 @@ async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
         .unwrap()
         .clone();
     assert_eq!(
-        shown.text,
-        format!(
-            "{}, Tue 22 Dec: it is on Wed 23 Dec and is called \"Moved by hand\" there.",
-            ours.title
-        )
+        row(&shown),
+        [
+            ours.title.as_str(),
+            "Tue 22 Dec",
+            "moved and renamed there",
+            &format!("Tue 22 Dec, {}", ours.title),
+            "Wed 23 Dec, Moved by hand",
+        ]
     );
-    assert_eq!(shown.choices.len(), 2);
+    assert_eq!(
+        labels(&shown),
+        ["Keep mine and send it again", "Take it over"]
+    );
+    assert_eq!(shown.session, Some(ours.id));
+    assert_eq!(
+        shown.session_text.as_deref(),
+        Some("Differs from intervals.icu: moved and renamed there.")
+    );
+    assert_eq!(app.sync().latest().state_text, "1 to settle");
+    assert_eq!(app.sync().latest().account_text, "Connected");
     assert_eq!(next().title, ours.title);
 
     // Taken over it is a proposal, and nothing has changed yet.
@@ -801,9 +844,11 @@ async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
     assert_eq!(next().title, ours.title);
     let state = app.sync().latest();
     let waiting = of_kind(&state, DifferenceKind::SessionChanged).unwrap();
+    assert_eq!(waiting.proposal, Some(made.id));
+    assert_eq!(labels(waiting), ["Keep mine and send it again"]);
     assert_eq!(
-        (waiting.proposal, waiting.choices.len()),
-        (Some(made.id), 1)
+        waiting.proposal_text.as_deref(),
+        Some("Taken over. It changes here when you apply it.")
     );
     let again = Failure::from(&app.dispatch(take).await.unwrap_err());
     assert_eq!(again.kind, FailureKind::NotNow);
@@ -839,7 +884,22 @@ async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
     })
     .await;
     let shown = of_kind(&state, DifferenceKind::SessionDeleted).unwrap();
-    assert_eq!(shown.text, "Moved by hand, Wed 23 Dec, was deleted there.");
+    assert_eq!(
+        row(shown),
+        [
+            "Moved by hand",
+            "Wed 23 Dec",
+            "deleted there",
+            "Wed 23 Dec",
+            "Deleted",
+        ]
+    );
+    assert_eq!(
+        labels(shown),
+        ["Keep it and send it again", "Delete it here too"]
+    );
+    // Nothing is replaced or deleted there by either.
+    assert_eq!(questions(shown), [None, None]);
     assert_eq!(server.requests("POST"), sent);
     app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
         .await
@@ -868,12 +928,24 @@ async fn what_was_changed_on_both_sides_is_not_replaced_unasked() {
     let both = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChangedBoth).cloned();
     let shown = both(&*until(app, |s| both(s).is_some() && !s.is_busy).await).unwrap();
     assert_eq!(
-        shown.text,
-        format!(
-            "{}, Wed 23 Dec, was changed here, and there as well: it is on Thu 24 Dec there.",
-            ours.title
-        )
+        row(&shown),
+        [
+            ours.title.as_str(),
+            "Wed 23 Dec",
+            "changed on both sides",
+            "Wed 23 Dec",
+            "Thu 24 Dec",
+        ]
     );
+    assert_eq!(
+        labels(&shown),
+        ["Keep mine and send it again", "Take theirs"]
+    );
+    assert_eq!(
+        questions(&shown),
+        [Some("Replace it on intervals.icu with yours?"), None]
+    );
+    assert_eq!(shown.here.yes_text.as_deref(), Some("Replace"));
     // However long it takes, and also for another run of the app.
     app.sync_now().await.unwrap();
     tokio::time::sleep(Duration::from_secs(7200)).await;
@@ -1016,15 +1088,45 @@ async fn figures_and_rides_there_are_told_without_changing_anything() {
     // Not mirrored: looking only reads.
     app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
     let state = until(app, |s| s.compared_unix_ms.is_some()).await;
-    let texts: Vec<&str> = state.differences.iter().map(|d| &*d.text).collect();
+    let rows: Vec<[&str; 5]> = state.differences.iter().map(row).collect();
     assert_eq!(
-        texts,
+        rows,
         [
-            "FTP: 200 W there, 190 W here.",
-            "Maximum heart rate: 191 bpm there, not set here.",
-            "Evening ride, Tue 22 Dec, 17:30 (45 min), is there and not here.",
-            "1 recent ride cannot be read from there (e.g. from Strava). Import its file.",
+            ["FTP", "", "your profile", "190 W", "200 W"],
+            [
+                "Maximum heart rate",
+                "",
+                "your profile",
+                "not set",
+                "191 bpm"
+            ],
+            [
+                "Evening ride",
+                "Tue 22 Dec, 17:30",
+                "only there",
+                "Not here",
+                "45 min"
+            ],
         ]
+    );
+    let offered: Vec<[&str; 2]> = state.differences.iter().map(labels_of_two).collect();
+    assert_eq!(
+        offered,
+        [
+            ["Leave it", "Take it over"],
+            ["Leave it", "Take it over"],
+            ["Leave it", "Take it in"]
+        ]
+    );
+    // What cannot be read is told, and is nothing to settle.
+    assert_eq!(
+        state.held_back_text.as_deref(),
+        Some("1 recent ride cannot be read from there (e.g. from Strava). Import its file.")
+    );
+    assert_eq!(state.state_text, "3 to settle");
+    assert_eq!(
+        state.differences_text.as_deref(),
+        Some("3 differences with intervals.icu")
     );
     assert!(app.proposals().latest().pending.is_empty());
 
@@ -1047,7 +1149,6 @@ async fn figures_and_rides_there_are_told_without_changing_anything() {
             .any(|d| d.id == "figure:ftp_w")
     );
     assert!(settle("figure:ftp_w").await.is_err());
-    assert!(settle("withheld").await.is_err());
 
     settle("ride:i55").await.unwrap();
     assert!(of_kind(&app.sync().latest(), DifferenceKind::Ride).is_none());
@@ -1313,9 +1414,13 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     app.sync_now().await.unwrap();
     let changed = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChanged).cloned();
     let shown = changed(&*until(app, |s| changed(s).is_some()).await).unwrap();
-    assert!(
-        shown.text.contains("Steps or text also changed there"),
-        "{shown:?}"
+    assert_eq!(shown.what_text, "moved there, steps or text next");
+    assert_eq!(
+        questions(&shown),
+        [
+            Some("Replace the steps on intervals.icu with yours?"),
+            None
+        ]
     );
     // The day is taken over. The steps are still in question, and nothing replaces them.
     let take = app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs);
@@ -1325,19 +1430,19 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     app.accept(made.id).await.unwrap();
     let both = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChangedBoth).cloned();
     let shown = both(&*until(app, |s| both(s).is_some()).await).unwrap();
-    assert!(
-        shown.text.contains("steps or text are others there"),
-        "{shown:?}"
-    );
-    let labels: Vec<&str> = shown.choices.iter().map(|c| &*c.label).collect();
-    let offered: Vec<&str> = shown.offers.iter().map(|offer| &*offer.label).collect();
-    assert_eq!(offered, labels);
-    assert!(shown.offers.iter().all(|offer| offer.command.is_some()));
     assert_eq!(
-        labels,
+        row(&shown)[2..],
         [
-            "Leave the steps there as they are",
-            "Keep mine and replace the steps there"
+            "changed on both sides",
+            "Your steps",
+            "Other steps or text"
+        ]
+    );
+    assert_eq!(
+        labels(&shown),
+        [
+            "Keep mine and replace the steps there",
+            "Leave the steps there as they are"
         ]
     );
     app.sync_now().await.unwrap();
@@ -1536,7 +1641,7 @@ async fn answer_while_compared(
         if outcome.proposes {
             let shown = shown.expect("shown until the proposal is answered");
             assert!(shown.proposal.is_some(), "{shown:?}");
-            assert!(shown.choices.iter().all(|choice| choice.action != action));
+            assert!(!actions(shown).contains(&action), "{shown:?}");
             assert_eq!(pending, 1);
         } else {
             assert_eq!(shown, None, "answered and asked again");
@@ -1778,7 +1883,7 @@ async fn what_changes_there_once_more_before_it_is_sent_is_asked_about() {
         .await;
         let shown = state.differences.iter().find(|d| d.id == id).unwrap();
         assert!(
-            shown.text.contains("Theirs once more"),
+            format!("{shown:?}").contains("Theirs once more"),
             "{how:?}: {shown:?}"
         );
         tokio::time::sleep(Duration::from_secs(7200)).await;
@@ -1852,7 +1957,7 @@ async fn an_answer_to_what_the_page_showed_before_does_not_replace_what_is_there
     let shown = app.sync().latest();
     let shown = shown.differences.iter().find(|d| d.id == id).unwrap();
     // As the page sends it.
-    let mut commands = shown.offers.iter().filter_map(|o| o.command.clone());
+    let mut commands = offers(shown).filter_map(|o| o.command.clone());
     let keep = commands.find(|c| c["settle_difference"]["action"] == "keep_mine");
     let keep: Command = serde_json::from_value(keep.unwrap().into()).unwrap();
     server.edit("Theirs", |event| event["name"] = "Not seen yet".into());
@@ -1860,7 +1965,7 @@ async fn an_answer_to_what_the_page_showed_before_does_not_replace_what_is_there
     let is_new = |s: &SyncOverview| {
         s.differences
             .iter()
-            .any(|d| d.text.contains("Not seen yet"))
+            .any(|d| d.there.text.contains("Not seen yet"))
     };
     until(app, |s| is_new(s) && !s.is_busy).await;
     let refused = app.dispatch(keep).await;
@@ -1951,7 +2056,10 @@ async fn an_answer_about_a_figure_or_a_ride_counts_only_for_what_was_shown() {
     *server.behaviour.activities.lock().unwrap() = activity("Another name");
     app.sync_now().await.unwrap();
     until(app, |s| {
-        let text = |part: &str| s.differences.iter().any(|d| d.text.contains(part));
+        let text = |part: &str| {
+            let mut all = s.differences.iter();
+            all.any(|d| d.name.contains(part) || d.there.text.contains(part))
+        };
         text("210 W") && text("Another name") && !s.is_busy
     })
     .await;
@@ -2272,7 +2380,7 @@ async fn one_of_several_that_is_back_here_is_not_deleted_there() {
         look_again(app).await;
         let shown = app.sync().latest();
         let shown = shown.differences.iter().find(|d| d.id == id).unwrap();
-        assert!(shown.text.starts_with("5 sessions"), "{shown:?}");
+        assert_eq!(shown.name, "5 sessions");
         let before = writes(&server);
         // Before anything is compared again.
         let undone = app.undo(removal);
@@ -2767,9 +2875,8 @@ async fn rides_that_were_uploaded_by_hand_are_known_there() {
     app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
     let state = until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
     // Neither is a difference, and nothing was sent.
-    for kind in [DifferenceKind::Ride, DifferenceKind::RidesWithheld] {
-        assert!(of_kind(&state, kind).is_none());
-    }
+    assert!(of_kind(&state, DifferenceKind::Ride).is_none());
+    assert_eq!(state.held_back_text, None);
     assert_eq!((&*state.status, state.last_sent_unix_ms), ("in sync", None));
     let says = async |id: Id<Ride>| {
         app.open_ride(id).await.unwrap();
@@ -3200,7 +3307,7 @@ async fn a_deletion_taken_over_from_there_waits_for_the_ride() {
     }
     app.sync_now().await.unwrap();
     let is_gone = |s: &SyncOverview| {
-        let gone = s.differences.iter().find(|d| d.text.contains(&next.title));
+        let gone = s.differences.iter().find(|d| d.name == next.title);
         gone.cloned()
     };
     let shown = is_gone(&*until(app, |s| is_gone(s).is_some()).await).unwrap();
@@ -3527,5 +3634,145 @@ async fn a_move_into_the_past_is_told_before_the_calendar_is_mirrored_again() {
     look_again(app).await;
     let sent = writes(&server)[1] - before[1];
     assert_eq!(told, Some(u32::try_from(sent).unwrap()));
+    app.close().await;
+}
+
+// ---- The list of differences ----------------------------------------------------------
+
+#[tokio::test(start_paused = true)]
+async fn a_session_deleted_here_is_a_row_with_its_question() {
+    let server = Server::new();
+    let (bench, id, _) = differing(&server, Differ::DeletedHere).await;
+    let app = &bench.app;
+    let state = app.sync().latest();
+    let shown = state.differences.iter().find(|d| d.id == id).unwrap();
+    assert_eq!(
+        row(shown),
+        [
+            "Theirs",
+            "Tue 22 Dec",
+            "deleted here",
+            "Deleted",
+            "Still there, changed"
+        ]
+    );
+    assert_eq!(labels(shown), ["Delete it there too", "Leave it there"]);
+    assert_eq!(
+        questions(shown),
+        [Some("Delete it on intervals.icu?"), None]
+    );
+    assert_eq!(shown.here.yes_text.as_deref(), Some("Delete"));
+    assert_eq!(shown.here.done_text.as_deref(), Some("To be deleted there."));
+    assert_eq!(shown.there.done_text.as_deref(), Some("Left there."));
+    // There is no card of it in the calendar.
+    assert_eq!((shown.session, &shown.session_text), (None, &None));
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn several_deleted_here_are_one_row_that_asks_for_all() {
+    let server = Server::new();
+    let (bench, id, _) = differing(&server, Differ::ManyDeletedHere).await;
+    let app = &bench.app;
+    let state = app.sync().latest();
+    let shown = state.differences.iter().find(|d| d.id == id).unwrap();
+    assert_eq!(
+        [&*shown.name, &shown.what_text, &shown.here.text],
+        ["4 sessions", "deleted here", "Deleted"]
+    );
+    assert!(
+        shown.day_text.as_ref().unwrap().contains(" to "),
+        "{shown:?}"
+    );
+    assert_eq!(labels(shown), ["Delete them there too", "Leave them there"]);
+    assert_eq!(
+        questions(shown),
+        [Some("Delete these 4 sessions on intervals.icu?"), None]
+    );
+    // One row, one to settle.
+    assert_eq!(state.state_text, "1 to settle");
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_left_as_it_is_is_asked_again_only_when_it_changes_there() {
+    let activity = |name: &str| {
+        vec![
+            json!({"id": "i55", "start_date_local": "2026-12-22T09:00:00", "type": "Ride",
+                "name": name, "elapsed_time": 2700}),
+        ]
+    };
+    let server = Server::new();
+    *server.behaviour.activities.lock().unwrap() = activity("Sunday ride");
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    until(app, |s| s.differences.len() == 3).await;
+    let proposals = || app.proposals().latest().pending.len();
+
+    // With a proposal that waits to take the figure over, which leaving it answers.
+    let take = DifferenceAction::TakeTheirs;
+    let shown = mark_of(app, "figure:ftp_w");
+    app.settle_difference("figure:ftp_w", shown, take)
+        .await
+        .unwrap();
+    assert_eq!(proposals(), 1);
+    for id in ["figure:ftp_w", "figure:max_heart_rate", "ride:i55"] {
+        app.settle_difference(id, mark_of(app, id), DifferenceAction::Leave)
+            .await
+            .unwrap();
+        assert_eq!(mark_of(app, id), "", "{id}");
+    }
+    assert_eq!(proposals(), 0);
+    let state = app.sync().latest();
+    assert_eq!(state.state_text, "in sync");
+    assert_eq!(state.account_text, "Connected · in sync");
+    assert_eq!(state.differences_text, None);
+    // Nothing of it went anywhere.
+    assert_eq!(writes(&server), [0, 0, 0]);
+
+    // Looked at again, and by another run of the app: still left. So it is when only ours
+    // changes.
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    bench.set_rider(185).await;
+    assert!(app.sync().latest().differences.is_empty());
+    app.close().await;
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+    again.intervals_server = Some(server.address.clone());
+    let app = &App::attach(again).unwrap();
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    assert!(app.sync().latest().differences.is_empty());
+
+    // Changed there, each is asked about again; and so it is when it then changes back.
+    *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "210"));
+    *server.behaviour.activities.lock().unwrap() = activity("Another name");
+    app.sync_now().await.unwrap();
+    let ids = |s: &SyncOverview| -> Vec<String> {
+        s.differences.iter().map(|d| d.id.clone()).collect()
+    };
+    let state = until(app, |s| s.differences.len() == 2 && !s.is_busy).await;
+    assert_eq!(ids(&state), ["figure:ftp_w", "ride:i55"]);
+    *server.behaviour.rider.lock().unwrap() = None;
+    *server.behaviour.activities.lock().unwrap() = activity("Sunday ride");
+    app.sync_now().await.unwrap();
+    let state = until(app, |s| {
+        let is_back = s.differences.iter().any(|d| d.there.text == "200 W");
+        s.differences.len() == 2 && is_back && !s.is_busy
+    })
+    .await;
+    assert_eq!(ids(&state), ["figure:ftp_w", "ride:i55"]);
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_figures_and_rides_can_be_left() {
+    let server = Server::new();
+    let (bench, id, mark) = differing(&server, Differ::ChangedThere).await;
+    let app = &bench.app;
+    let leave = app.settle_difference(&*id, &*mark, DifferenceAction::Leave);
+    assert_eq!(told(leave.await), "That cannot be done about this difference.");
+    assert_eq!(mark_of(app, &id), mark);
     app.close().await;
 }

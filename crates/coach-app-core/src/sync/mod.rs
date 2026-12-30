@@ -58,7 +58,7 @@ use account::Wishes;
 pub(crate) use account::{is_of_account, open, set_wish, wish, wish_unavailable};
 pub use coach_sync::secret::Secret;
 pub use differences::{
-    DifferenceAction, DifferenceChoice, DifferenceKind, Settled, SyncDifference,
+    DifferenceAction, DifferenceKind, DifferenceSide, Settled, SyncDifference,
 };
 use differences::{NotCompared, Seen};
 
@@ -76,7 +76,8 @@ const MIRRORED_DAYS: i64 = 400;
 pub struct SyncOverview {
     /// The account.
     pub account: AccountState,
-    /// How that stands, in words: "Connected · in sync".
+    /// How that stands, in words: "Connected · in sync"; only "Connected" while
+    /// differences wait, which `differences_text` tells.
     pub account_text: String,
     /// How many differences there are, in words: "3 differences with intervals.icu". None
     /// if there are none.
@@ -91,7 +92,8 @@ pub struct SyncOverview {
     pub problem: Option<String>,
     /// The same.
     pub problem_text: Option<String>,
-    /// All of it in a few words, for the status bar: "in sync".
+    /// All of it in a few words, for the status bar: "in sync", or "7 to settle" while
+    /// differences wait.
     pub state_text: String,
     /// When something was sent last.
     pub last_sent_unix_ms: Option<i64>,
@@ -113,9 +115,11 @@ pub struct SyncOverview {
     pub last_sync: Option<String>,
     /// All of it in a few words, for the status bar: "in sync".
     pub status: String,
-    /// What is different there, and what can be done about each. Nothing of it changes
-    /// anything by itself.
+    /// What is different there and waits for the rider, and what can be done about each.
+    /// Nothing of it changes anything by itself.
     pub differences: Vec<SyncDifference>,
+    /// What is there that cannot be read, and so cannot be answered; none if nothing is.
+    pub held_back_text: Option<String>,
     /// When that was looked at last.
     pub compared_unix_ms: Option<i64>,
     /// Why it could not be looked at; none if it could, or was not tried.
@@ -598,9 +602,12 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let count = u32::try_from(waiting.len()).unwrap_or(u32::MAX);
     let refused = states.iter().filter(is_refused).count();
     let refused = u32::try_from(refused).unwrap_or(u32::MAX);
+    let differences = differences::list(core, reader, &seen)?;
+    let held_back_text = differences::held_back(core, reader, &seen)?;
     let status = match (account, &progress.halt) {
         (AccountState::NotConnected, _) => "not connected".to_owned(),
         (AccountState::KeyRefused, _) => "the key is no longer accepted".to_owned(),
+        _ if !differences.is_empty() => format!("{} to settle", differences.len()),
         _ if progress.is_busy && count > 0 => format!("sending {count}"),
         (_, Some(Halt::Offline)) if count == 0 => "no connection".to_owned(),
         _ if count == 0 && seen.session_problem.is_some() => "could not be compared".to_owned(),
@@ -609,7 +616,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         (_, Some(Halt::Offline)) => format!("{count} waiting for a connection"),
         _ => format!("{count} waiting"),
     };
-    let differences = differences::list(core, reader, &seen)?;
     let in_words = |at: jiff::Timestamp| {
         let text = moment(at, &now);
         if text.contains(' ') {
@@ -631,6 +637,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         account_text: match account {
             AccountState::NotConnected => "Not connected".to_owned(),
             AccountState::KeyRefused => "The key is no longer accepted".to_owned(),
+            AccountState::Connected if !differences.is_empty() => "Connected".to_owned(),
             AccountState::Connected => format!("Connected · {status}"),
         },
         differences_text: match differences.len() {
@@ -639,6 +646,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
             count => Some(format!("{count} differences with {NAME}")),
         },
         differences,
+        held_back_text,
         compared_unix_ms: seen.compared_at.map(|at| at.as_millisecond()),
         compare_problem,
         is_busy: progress.is_busy,

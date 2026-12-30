@@ -106,7 +106,6 @@ const NAMES: &[(&str, u8)] = &[
     ("power_sources", 7),
     ("release", 7),
     ("CarryOnPlace.label", 7),
-    ("DifferenceChoice.label", 7),
     ("ReleaseOffer.label", 7),
     ("UseItem.label", 7),
     ("undo", 7),

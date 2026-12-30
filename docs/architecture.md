@@ -109,6 +109,15 @@ the editor's state carries a question (`workout_editor/used.rs` says which sessi
 and the answer is a copy, or `save_workout_draft_in_sessions`, which renews their copies.
 What was ridden or is past is never written.
 
+## Differences with intervals.icu
+
+What is not the same there is a row of the `sync` state (`coach-app-core/src/sync/differences.rs`):
+its texts for both sides, the offer under each side and the question of one that deletes or
+replaces there. The interface lists them in one dialog (`components/differences_dialog.gd`),
+opened from the bottom bar, the settings and a card of the Calendar. An answer names the
+`mark` of what was shown and counts for that alone. A figure or a ride that was left as it is
+is kept in the store with its mark and asked about again once the mark is another.
+
 ## Starter workouts
 
 `examples/workouts/`: files in the workout format, targets in per cent of FTP. The library
