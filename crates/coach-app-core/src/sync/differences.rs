@@ -721,8 +721,9 @@ fn still_there(reader: &Reader<'_>, sessions: &[Difference]) -> Result<Vec<SyncD
             }
             (first, _) => first.map(day).unwrap_or_default(),
         };
-        // Of every one of them, in whatever order they were found.
-        let mut marks: Vec<String> = deleted.iter().map(|(one, ..)| mark(one)).collect();
+        // Of every one of them that was found, in whatever order: an answer to them holds
+        // when one has come back meanwhile, which is then left out of it.
+        let mut marks: Vec<String> = deleted_here(sessions).map(|(one, ..)| mark(one)).collect();
         marks.sort_unstable();
         let all = content_mark(&json!([ALL_DELETED, marks]));
         let name = format!("{} sessions", deleted.len());
