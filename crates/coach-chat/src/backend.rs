@@ -332,6 +332,12 @@ pub trait ChatBackend: Send + Sync {
     /// Sends a message.
     fn send(&mut self, said: Said) -> Turn;
 
+    /// What keeps it away that is seen without running or asking anything: that it is not
+    /// on this computer. None if nothing is seen so.
+    fn missing(&self) -> Option<Failure> {
+        None
+    }
+
     /// Looks whether it can be talked to.
     fn status(&mut self) -> Pending<Status>;
 

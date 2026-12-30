@@ -1154,7 +1154,7 @@ pub(crate) fn review(
         services: intervals_row.into_iter().chain(strava_row).collect(),
         local_row: services::local(record.id, fit_file),
         when_text: when.clone(),
-        coach_look: look::shown(reader, record)?,
+        coach_look: look::shown(core, reader, record)?,
         figure_list: figure_list(&figures),
         fit_file,
         upload_state: TransferWord::from(&upload),

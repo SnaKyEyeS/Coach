@@ -128,7 +128,7 @@ impl CoachConnection {
     #[must_use]
     pub fn status(&self) -> String {
         match self {
-            Self::Unknown => "Not looked at yet.".to_owned(),
+            Self::Unknown => "Not checked yet: opening the coach checks it.".to_owned(),
             Self::Ready {
                 subscription: Some(subscription),
             } => format!("Claude Code is signed in, with a {subscription} subscription."),
@@ -246,6 +246,7 @@ impl App {
 
     /// Notes whether the coach can be reached. For the service that runs the chat.
     pub fn set_coach_connection(&self, coach: CoachConnection) {
+        let is_news = self.core().states.system.latest().coach != coach;
         self.core().states.system.change(|state| {
             state.coach_text = coach.sentence().map(str::to_owned);
             state.coach_status = coach.status();
@@ -254,6 +255,10 @@ impl App {
             state.coach_is_trouble = coach.sentence().is_some();
             state.coach = coach;
         });
+        // The pages say what can be done with the coach there is.
+        if is_news {
+            self.core().coach_changed();
+        }
     }
 }
 

@@ -12,7 +12,7 @@
 //! - **Devices and the ride** have tasks of their own that publish what they see.
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Deref;
 use std::path::PathBuf;
@@ -167,6 +167,9 @@ pub(crate) struct Core {
     pub(crate) ride: Mutex<Option<ride::Current>>,
     /// The last move of a session: the number its undo names, and how to take it back.
     pub(crate) moved: Mutex<Option<(u32, Vec<Reversal>)>>,
+    /// The looks that the rider has asked for again in this run, and when: so that what is
+    /// said of one that fails once more shows that it was tried.
+    pub(crate) tried_again: Mutex<BTreeMap<Id<Ride>, Zoned>>,
     /// Held by whoever commands the trainer: a ride, or the release at launch.
     pub(crate) trainer: Arc<tokio::sync::Mutex<()>>,
     pub(crate) search: Mutex<Option<tokio::task::AbortHandle>>,
@@ -314,6 +317,13 @@ impl Core {
     /// plan is told again, though nothing was stored.
     pub(crate) fn ride_in_hand_changed(&self) {
         lock(&self.touched).extend([coach_store::Area::Proposals, coach_store::Area::Calendar]);
+        self.enqueue(Box::new(|_| Box::new(|| {})));
+    }
+
+    /// The coach can be reached, or not, in another way than before: what the pages say
+    /// of him is made again.
+    pub(crate) fn coach_changed(&self) {
+        lock(&self.touched).extend([coach_store::Area::Rides]);
         self.enqueue(Box::new(|_| Box::new(|| {})));
     }
 
@@ -578,6 +588,7 @@ impl App {
             prepared: Mutex::default(),
             ride: Mutex::default(),
             moved: Mutex::default(),
+            tried_again: Mutex::default(),
             trainer: Arc::default(),
             search: Mutex::default(),
             previews: Mutex::default(),

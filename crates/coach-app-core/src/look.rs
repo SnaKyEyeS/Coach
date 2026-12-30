@@ -12,10 +12,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
 
-use crate::app::{App, Core};
+use crate::app::{App, Core, lock};
 use crate::coach::{CoachLine, shortened};
 use crate::error::Result;
 use crate::reply::Reply;
+use crate::system::CoachConnection;
 use crate::view::format::day;
 
 /// A ride that was ridden for less than this is not looked at.
@@ -28,6 +29,8 @@ const LONGEST_LOOK: usize = 300;
 const LINE_DAYS: i64 = 14;
 /// What the rider reads of a look that was not made.
 const NOT_LOOKED: &str = "Your coach could not look at this ride.";
+/// The same, where why follows.
+const NOT_LOOKED_BECAUSE: &str = "Your coach could not look at this ride:";
 
 /// Where a look stands, for the rider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,7 +122,11 @@ fn command(value: Value) -> Option<Map<String, Value>> {
 
 /// The look as the page of the ride shows it; none if the setting is off or none was ever
 /// wanted.
-pub(crate) fn shown(reader: &Reader<'_>, record: &Record<Ride>) -> Result<Option<CoachLook>> {
+pub(crate) fn shown(
+    core: &Core,
+    reader: &Reader<'_>,
+    record: &Record<Ride>,
+) -> Result<Option<CoachLook>> {
     let Some(look) = &record.data.look else {
         return Ok(None);
     };
@@ -141,7 +148,7 @@ pub(crate) fn shown(reader: &Reader<'_>, record: &Record<Ride>) -> Result<Option
     Ok(Some(CoachLook {
         state,
         text: (state == LookWord::Ready).then(|| look.text.clone()),
-        problem_text: is_failed.then(|| NOT_LOOKED.to_owned()),
+        problem_text: is_failed.then(|| not_looked(core, record.id)),
         retry: if is_failed {
             command(json!({"look_again": {"ride": record.id}}))
         } else {
@@ -149,6 +156,27 @@ pub(crate) fn shown(reader: &Reader<'_>, record: &Record<Ride>) -> Result<Option
         },
         ask,
     }))
+}
+
+/// Why there is no look at a ride, as far as that is known, and what to do about it; and
+/// that it was tried again, if the rider asked.
+fn not_looked(core: &Core, ride: Id<Ride>) -> String {
+    let why = match &core.states.system.latest().coach {
+        CoachConnection::NotInstalled => format!(
+            "{NOT_LOOKED_BECAUSE} Claude Code is not installed on this computer. Install it, \
+             sign in and try again."
+        ),
+        CoachConnection::NotSignedIn => format!(
+            "{NOT_LOOKED_BECAUSE} you are not signed in to Claude. Sign in from the Coach \
+             button, then try again."
+        ),
+        CoachConnection::Failed(why) => format!("{NOT_LOOKED} {why}"),
+        CoachConnection::Unknown | CoachConnection::Ready { .. } => NOT_LOOKED.to_owned(),
+    };
+    match lock(&core.tried_again).get(&ride) {
+        Some(at) => format!("Tried again at {}. {why}", at.strftime("%H:%M")),
+        None => why,
+    }
 }
 
 /// The latest look that is made, for the coach's line on the home page.
@@ -375,6 +403,12 @@ impl App {
             })?;
             Ok(())
         })
+    }
+
+    /// Notes that the rider has asked for the look at a ride again.
+    pub fn note_the_look_asked_again(&self, id: Id<Ride>) {
+        let at = self.core().now();
+        lock(&self.core().tried_again).insert(id, at);
     }
 
     /// Begins the conversation in which a ride is looked at.

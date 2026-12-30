@@ -8,6 +8,7 @@ mod common;
 use std::time::Duration;
 
 use coach_app_core::look::LookWord;
+use coach_app_core::system::{CoachConnection, CoachState};
 use coach_chat::{
     ChatCommand, ChatEvent, Failure, FailureKind, ScriptedBackend, Sent, Status, TurnEvent,
     TurnOutcome, Usage,
@@ -227,6 +228,40 @@ async fn a_coach_that_cannot_be_talked_to_is_sent_nothing() {
     assert!(!events.iter().any(is_alarm), "{events:?}");
     assert!(bench.messages().is_empty());
     assert_eq!(bench.look(ride).await.unwrap().state, LookWord::Failed);
+    bench.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_look_without_claude_says_why_and_that_it_was_tried_again() {
+    let missing = Failure::new(FailureKind::NotInstalled, "It is not there.");
+    let backend = ScriptedBackend::new().with_status(Status::Unavailable(missing));
+    let mut bench = Bench::new(backend).await;
+    let ride = bench.save_ride(0).await;
+    let events = bench.quiet(Duration::from_secs(60)).await;
+    let told = events.iter().any(|event| {
+        matches!(
+            event,
+            ChatEvent::Connection {
+                state: CoachState::NotInstalled,
+                ..
+            }
+        )
+    });
+    assert!(told, "{events:?}");
+    // The host hands what it is told to the app, which says it with the ride.
+    bench
+        .app
+        .set_coach_connection(CoachConnection::NotInstalled);
+    let why = "Your coach could not look at this ride: Claude Code is not installed on \
+               this computer. Install it, sign in and try again.";
+    let look = bench.look(ride).await.unwrap();
+    assert_eq!(look.problem_text.as_deref(), Some(why));
+    let retry = serde_json::Value::from(look.retry.unwrap());
+    bench.command(serde_json::from_value(retry).unwrap());
+    bench.quiet(Duration::from_secs(60)).await;
+    let again = bench.look(ride).await.unwrap().problem_text.unwrap();
+    assert!(again.starts_with("Tried again at "), "{again}");
+    assert!(again.ends_with(why), "{again}");
     bench.shutdown().await;
 }
 

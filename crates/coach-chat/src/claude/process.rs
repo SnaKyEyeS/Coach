@@ -131,6 +131,11 @@ fn program(config: &ClaudeConfig) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+/// Whether there is no `claude` to be run.
+pub(super) fn is_missing(config: &ClaudeConfig) -> bool {
+    program(config).is_none()
+}
+
 /// A `claude` with a cleared environment, in an empty directory of the app's.
 pub(super) fn command(config: &ClaudeConfig) -> Result<Command, Failure> {
     let program = program(config).ok_or_else(Failure::not_installed)?;

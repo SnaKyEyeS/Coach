@@ -669,6 +669,10 @@ impl Service {
         let mut plans = self.app.plan();
         let mut ride = self.app.ride();
         // Before the question, so that a ride saved meanwhile is not missed.
+        // Seen without asking anything: that the coach is not there at all.
+        if let Some(failure) = self.backend.missing() {
+            self.tell(ChatEvent::connection(&Status::Unavailable(failure)));
+        }
         let mut saved = self.app.rides_to_look_at();
         saved.mark_unchanged();
         let mut deleted = self.app.rides_deleted();
@@ -872,7 +876,13 @@ impl Service {
                 self.prewarm().await;
             }
             Purpose::Pane => self.prewarm().await,
-            Purpose::Look => self.look_may_begin().await,
+            Purpose::Look => {
+                // Why a look cannot be made is said with the ride.
+                if matches!(status, Status::Unavailable(_)) {
+                    self.tell(ChatEvent::connection(&status));
+                }
+                self.look_may_begin().await;
+            }
         }
     }
 
@@ -1915,6 +1925,7 @@ impl Service {
         if let Err(error) = self.app.set_ride_look(ride, Some(pending)).await {
             return self.fail(FailureKind::Storage, error);
         }
+        self.app.note_the_look_asked_again(ride);
         // Asked for: if it fails, it is for him to ask again.
         if let Err(error) = self.app.leave_the_look_to_the_rider(ride).await {
             return self.fail(FailureKind::Storage, error);
