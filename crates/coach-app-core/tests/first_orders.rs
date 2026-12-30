@@ -9,12 +9,14 @@ mod common;
 use std::fmt::Write;
 use std::time::Duration;
 
+use coach_app_core::App;
 use coach_app_core::command::Command;
 use coach_app_core::ftp_test::FtpProtocol;
 use coach_app_core::prepare::{Place, RideChoice};
 use coach_app_core::ride::RideAction;
 use coach_core::model::DeviceRole;
 use coach_core::workout::{Step, Target, Workout};
+use coach_devices::hub::{DeviceState, Link};
 use coach_devices::transport::sim::{SimTransport, TRAINER};
 use common::{Bench, make_worlds};
 
@@ -28,6 +30,33 @@ async fn orders_of(ride: RideChoice) -> String {
     orders_in(Bench::new(), ride, None).await
 }
 
+/// Waits until the three devices are connected, each with its role, as the hub has it.
+///
+/// The orders are stamped from when the simulated legs began, and tokio's clock here moves
+/// on whenever everything waits: what is waited for before a ride must be there the moment
+/// it is true. The hub's states are. What the app shows of the devices can for one step
+/// show what was true just before (a command and the hub's watcher both publish it), and
+/// to wait for that is to wait, on a busy machine, for the next second.
+async fn connected(app: &App) {
+    let mut states = app.hub().states();
+    let there = states.wait_for(|states| {
+        let is_ready =
+            |state: &DeviceState| state.link == Link::Connected && !state.known.roles.is_empty();
+        states.len() == 3 && states.iter().all(is_ready)
+    });
+    there.await.unwrap();
+}
+
+/// Searches, and remembers what is found.
+async fn remember_around(app: &App) {
+    app.search_devices();
+    let mut devices = app.devices();
+    let around = devices.until(|state| state.nearby.len() == 3).await;
+    for near in around.unwrap().nearby.iter() {
+        app.remember_device(&*near.address).await.unwrap();
+    }
+}
+
 async fn orders_in(bench: Bench, ride: RideChoice, place: Option<Place>) -> String {
     bench.set_rider(190).await;
     let app = &bench.app;
@@ -35,14 +64,8 @@ async fn orders_in(bench: Bench, ride: RideChoice, place: Option<Place>) -> Stri
     if let Some(place) = place {
         app.choose_place(place).await.unwrap();
     }
-    app.search_devices();
-    let mut devices = app.devices();
-    let around = devices.until(|state| state.nearby.len() == 3).await;
-    for near in around.unwrap().nearby.iter() {
-        app.remember_device(&*near.address).await.unwrap();
-    }
-    let ready = app.preparation().until(|state| state.can_start).await;
-    assert!(ready.is_some());
+    remember_around(app).await;
+    connected(app).await;
     app.start_ride().await.unwrap();
     bench.ride_for(COMPARED).await;
     let mut told = String::new();
@@ -105,8 +128,10 @@ fn written_within(bench: &Bench, from: usize, within: Duration) -> String {
 #[tokio::test(start_paused = true)]
 async fn a_ramp_without_an_ftp_gives_the_orders_it_gave() {
     let bench = Bench::new();
-    bench.connect().await;
     let app = &bench.app;
+    remember_around(app).await;
+    app.stop_search();
+    connected(app).await;
     app.choose(RideChoice::FtpTest(FtpProtocol::Ramp))
         .await
         .unwrap();
@@ -124,10 +149,10 @@ async fn a_ramp_without_an_ftp_gives_the_orders_it_gave() {
     let mut launched = again.app.launched();
     let ready = launched.until(|state| {
         let ride = state.unfinished.first();
-        let on = ride.and_then(|ride| ride.carrying_on.as_ref());
-        on.is_some_and(|on| on.missing.is_empty())
+        ride.is_some_and(|ride| ride.carrying_on.is_some())
     });
     let directory = ready.await.unwrap().unfinished[0].directory.clone();
+    connected(&again.app).await;
     let carry_on = serde_json::json!({"carry_on": {"directory": directory, "from": "same_second"}});
     let carry_on: Command = serde_json::from_value(carry_on).unwrap();
     again.app.dispatch(carry_on).await.map(|_| ()).unwrap();
