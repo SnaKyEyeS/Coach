@@ -374,7 +374,7 @@ fn session(
         // Told by `still_there`: there is no session here to hold it against.
         Difference::DeletedHere { .. } => return None,
         // Never asked.
-        Difference::Over { .. } => return None,
+        Difference::Over { .. } | Difference::MovedBack { .. } => return None,
         Difference::ChangedBoth {
             theirs,
             is_text_changed,
@@ -423,7 +423,9 @@ fn session_mark(
         _ => None,
     };
     let (theirs, flag) = match difference {
-        Difference::DeletedThere { .. } | Difference::Over { .. } => (None, false),
+        Difference::DeletedThere { .. }
+        | Difference::Over { .. }
+        | Difference::MovedBack { .. } => (None, false),
         Difference::DeletedHere {
             theirs,
             is_changed_there,
@@ -732,7 +734,9 @@ fn take_over(difference: &Difference, ours: &Record<PlannedSession>) -> Option<D
         }
         Difference::ChangedThere { theirs, .. } | Difference::ChangedBoth { theirs, .. } => theirs,
         // Nothing changes here by it.
-        Difference::DeletedHere { .. } | Difference::Over { .. } => return None,
+        Difference::DeletedHere { .. } | Difference::Over { .. } | Difference::MovedBack { .. } => {
+            return None;
+        }
     };
     if theirs.is_named_as(&ours.data) {
         return None;

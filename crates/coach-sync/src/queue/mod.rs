@@ -438,8 +438,9 @@ impl SyncQueue {
     }
 
     /// Notes everything that has to be sent for the calendar there to be as it is here,
-    /// from one day to another: sessions that are new or have changed, and those that were
-    /// deleted here, on whatever day. Sessions done or skipped stay there as they are.
+    /// from one day to another: sessions that are new or have changed, those that a
+    /// comparison found moved to before these days (see [`compare`](Self::compare)), and
+    /// those that were deleted here, on whatever day. Sessions done or skipped stay there as they are.
     /// Returns how many were noted.
     ///
     /// # Errors
@@ -512,7 +513,17 @@ impl SyncQueue {
             }
             let is_held = |id| asked.iter().any(|d| d.session() == id);
             let mut count = 0;
-            for session in told_sessions(writer, first, last)? {
+            let mut sessions = told_sessions(writer, first, last)?;
+            // And those of the differences that are before these days by now.
+            for found in differences {
+                if let Some(mut session) = writer.find(found.session())?
+                    && session.data.date < first
+                {
+                    session.data = as_told(writer, session.data)?;
+                    sessions.push(session);
+                }
+            }
+            for session in sessions {
                 if session.data.status != SessionStatus::Planned {
                     continue;
                 }

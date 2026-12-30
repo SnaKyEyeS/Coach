@@ -472,11 +472,10 @@ fn what_the_rider_changed_there_is_put_to_him_when_the_plan_stops() {
     assert_eq!(theirs.title, "b");
 }
 
-/// A session that is put on a day gone by is nobody's business there until its plan stops:
-/// then its event goes with the others. (That it stands on its old day until then is so for
-/// any entry moved into the past, on the calendar too, and was so before plans in weeks.)
+/// A session that is put on a day gone by is moved there, too (issue 109). It is then like
+/// any other of the past: its event stays when the plan stops.
 #[test]
-fn the_event_of_a_session_moved_to_a_day_gone_by_goes_when_the_plan_stops() {
+fn the_event_of_a_session_moved_to_a_day_gone_by_is_moved_and_stays() {
     let bench = Bench::new();
     let plan = bench.import(&two_weeks("P"));
     bench.store.write(|w| w.follow(plan, THIS_WEEK, 1)).unwrap();
@@ -491,7 +490,7 @@ fn the_event_of_a_session_moved_to_a_day_gone_by_goes_when_the_plan_stops() {
         .store
         .write(|w| w.change_plan_session(slot.id, gone_by, None));
     changed.unwrap();
-    assert_eq!(bench.sends(), log(&[]));
+    assert_eq!(bench.sends(), log(&["update c"]));
     bench.store.write(|w| w.stop(plan)).unwrap();
-    assert_eq!(bench.sends(), log(&["delete a", "delete b", "delete c"]));
+    assert_eq!(bench.sends(), log(&["delete a", "delete b"]));
 }

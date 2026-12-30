@@ -2645,3 +2645,193 @@ fn a_word_on_what_is_gone_there_leaves_nothing_to_ask() {
         assert_eq!(bench.run(), RunReport::default());
     }
 }
+
+// ---- A session moved to a day that is over (issue 109) --------------------------------
+
+/// The first day compared once [`DAY`] is over.
+const LATER: Date = date(2026, 12, 28);
+/// Days to come, and days that are over, as seen from [`LATER`].
+const COMING: Date = date(2026, 12, 30);
+const GONE: Date = date(2026, 12, 20);
+
+impl Bench {
+    /// A comparison from `first` on, and what it has noted sent; returns what is asked
+    /// and what was written there.
+    fn looked(&self, first: Date) -> (Vec<Difference>, Vec<String>) {
+        self.fake.log();
+        let asked = self
+            .queue
+            .reconcile(self.fake.as_ref(), first, LAST)
+            .unwrap();
+        self.run();
+        (asked, self.fake.log())
+    }
+
+    /// Synced on `day`.
+    fn synced_on(&self, day: Date) -> Id<PlannedSession> {
+        let id = self.synced();
+        if day != DAY {
+            self.edit(id, |s| s.move_to(day));
+            assert_eq!(self.looked(FIRST).1, ["session Long ride"]);
+        }
+        id
+    }
+}
+
+fn nothing() -> (Vec<Difference>, Vec<String>) {
+    (Vec::new(), Vec::new())
+}
+
+fn sent() -> (Vec<Difference>, Vec<String>) {
+    (Vec::new(), vec!["session Long ride".to_owned()])
+}
+
+#[test]
+fn a_session_moved_to_a_day_that_is_over_is_moved_there_too() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.edit(id, |s| s.move_to(GONE));
+    assert_eq!(bench.looked(LATER), sent());
+    assert_eq!(bench.fake.only().date, GONE);
+    // Once.
+    assert_eq!(bench.looked(LATER), nothing());
+    assert!(matches!(bench.status(id), SyncStatus::Done { .. }));
+}
+
+#[test]
+fn a_session_moved_from_a_day_that_is_over_to_one_to_come_is_moved_there() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.edit(id, |s| s.move_to(COMING));
+    assert_eq!(bench.looked(LATER), sent());
+    assert_eq!(bench.fake.only().date, COMING);
+}
+
+#[test]
+fn a_session_moved_to_today_is_moved_there() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.edit(id, |s| s.move_to(LATER));
+    assert_eq!(bench.looked(LATER), sent());
+    assert_eq!(bench.fake.only().date, LATER);
+}
+
+/// What is there of the past stays as it is.
+#[test]
+fn a_session_moved_within_the_days_that_are_over_is_not_sent() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.edit(id, |s| s.move_to(GONE));
+    assert_eq!(bench.looked(LATER), nothing());
+    assert_eq!(bench.fake.only().date, DAY);
+}
+
+#[test]
+fn a_session_of_a_day_that_is_over_deleted_here_stays_there() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.store.write(|w| w.delete(id)).unwrap();
+    assert_eq!(bench.looked(LATER), nothing());
+    assert_eq!(bench.fake.only().date, DAY);
+}
+
+/// Ridden or skipped, it stays there as it is, wherever it is put.
+#[test]
+fn a_session_that_was_ridden_or_skipped_stays_there() {
+    for status in [SessionStatus::Done, SessionStatus::Skipped] {
+        let bench = Bench::new();
+        let id = bench.synced_on(COMING);
+        bench.edit(id, |s| {
+            s.status = status;
+            s.move_to(GONE);
+        });
+        assert_eq!(bench.looked(LATER), nothing(), "{status:?}");
+        assert_eq!(bench.fake.only().date, COMING);
+    }
+}
+
+/// One that is changed there as well is the rider's to settle, and nothing is replaced
+/// meanwhile.
+#[test]
+fn a_session_moved_into_the_past_and_changed_there_is_asked_about() {
+    for keeps in [true, false] {
+        let bench = Bench::new();
+        let id = bench.synced_on(COMING);
+        bench.edit(id, |s| s.move_to(GONE));
+        bench.fake.edit(|s| s.title = "Theirs".to_owned());
+        let (asked, written) = bench.looked(LATER);
+        assert_eq!(written, [""; 0]);
+        assert!(
+            matches!(&asked[..], [Difference::ChangedBoth { theirs, .. }] if theirs.date == COMING),
+            "{asked:?}"
+        );
+        assert_eq!(bench.fake.only().title, "Theirs");
+        if keeps {
+            assert!(bench.queue.keep_ours(&asked[0]).unwrap());
+        } else {
+            assert!(bench.queue.take_theirs(&asked[0]).unwrap());
+        }
+        // Theirs, once taken over, is sent back with what else changed here: as it is.
+        let written = if keeps {
+            "session Long ride"
+        } else {
+            "session Theirs"
+        };
+        assert_eq!(bench.looked(LATER).1, [written]);
+        assert_eq!(bench.fake.only().date, if keeps { GONE } else { COMING });
+        assert_eq!(bench.session(id).date, bench.fake.only().date);
+    }
+}
+
+/// What is not there any more, or there in the past already, is not looked after: nothing
+/// is made anew and nothing asked.
+#[test]
+fn a_session_moved_into_the_past_and_gone_or_past_there_is_left() {
+    for is_gone in [true, false] {
+        let bench = Bench::new();
+        let id = bench.synced_on(COMING);
+        bench.edit(id, |s| s.move_to(GONE));
+        if is_gone {
+            bench.fake.sessions.lock().unwrap().clear();
+        } else {
+            bench.fake.edit(|s| s.date = DAY);
+        }
+        assert_eq!(bench.looked(LATER), nothing(), "{is_gone}");
+    }
+}
+
+/// The move cannot be sent at once, and the day it is there passes meanwhile.
+#[test]
+fn a_move_into_the_past_that_waits_is_sent_once() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.edit(id, |s| s.move_to(GONE));
+    bench.fake.fail(&[offline()]);
+    assert_eq!(bench.looked(LATER).1, ["session Long ride"]);
+    assert_eq!(bench.fake.only().date, COMING);
+    assert_eq!(bench.looked(LATER), sent());
+    assert_eq!(bench.fake.only().date, GONE);
+    assert_eq!(bench.looked(LATER), nothing());
+}
+
+/// The rider speaks between the comparison and what it notes.
+#[test]
+fn a_session_taken_back_from_the_past_while_compared_is_not_sent_there() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.edit(id, |s| s.move_to(GONE));
+    let found = bench
+        .queue
+        .compare(bench.fake.as_ref(), LATER, LAST)
+        .unwrap();
+    bench.edit(id, |s| s.move_to(COMING));
+    bench.fake.log();
+    let mut asked = vec![];
+    bench
+        .queue
+        .send_calendar_telling(LATER, LAST, &found, |still| asked = still)
+        .unwrap();
+    bench.run();
+    assert_eq!((asked, bench.fake.log()), nothing());
+    assert_eq!(bench.fake.only().date, COMING);
+}
