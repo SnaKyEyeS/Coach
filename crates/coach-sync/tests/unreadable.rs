@@ -27,6 +27,10 @@ fn theirs() -> RemoteSession {
         starts_at: jiff::civil::Time::midnight(),
         title: "Long ride".to_owned(),
         description: String::new(),
+        category: None,
+        has_steps: false,
+        duration_s: None,
+        is_kind_kept: false,
     }
 }
 

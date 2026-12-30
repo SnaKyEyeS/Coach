@@ -397,14 +397,24 @@ fn differs(
     if !is_named_otherwise && !is_text_changed {
         return None;
     }
-    let is_moved = is_named_otherwise && theirs.date != ours.date;
-    let is_renamed = is_named_otherwise && !title.is_empty() && title != ours.title.trim();
-    let how = match (is_changed_here, is_moved, is_renamed) {
-        (true, ..) => "changed on both sides",
-        (false, true, true) => "moved and renamed there",
-        (false, true, false) => "moved there",
-        (false, false, true) => "renamed there",
-        (false, false, false) => "steps or text changed there",
+    let is_moved = theirs.date != ours.date;
+    let is_renamed = !title.is_empty() && title != ours.title.trim();
+    let is_relong = theirs.is_other_length(ours);
+    let is_other_kind = theirs.is_other_kind();
+    let done: Vec<&str> = [
+        (is_moved, "moved"),
+        (is_renamed, "renamed"),
+        (is_relong, "length changed"),
+        (is_other_kind, "kind changed"),
+    ]
+    .into_iter()
+    .filter_map(|(is_it, word)| is_it.then_some(word))
+    .collect();
+    let how = match done.split_last() {
+        _ if is_changed_here => "changed on both sides".to_owned(),
+        None => "steps or text changed there".to_owned(),
+        Some((last, [])) => format!("{last} there"),
+        Some((last, rest)) => format!("{} and {last} there", rest.join(", ")),
     };
     // The steps are in the text, which cannot be read back: asked about after the rest.
     let next = if is_named_otherwise && is_text_changed {
@@ -412,15 +422,24 @@ fn differs(
     } else {
         ""
     };
-    let named = |date: Date, title: &str| match (is_moved, is_renamed) {
-        (true, true) => format!("{}, {title}", day(date)),
-        (false, true) => title.to_owned(),
-        _ => day(date),
+    let named = |date: Date, title: &str, length_s: Option<u32>, kind: &str| {
+        let parts = [
+            is_moved.then(|| day(date)),
+            is_renamed.then(|| title.to_owned()),
+            is_relong.then(|| {
+                let length = |s: u32| length(Duration::from_secs(s.into()));
+                length_s.map_or_else(|| "No length".to_owned(), length)
+            }),
+            is_other_kind.then(|| kind.to_owned()),
+        ];
+        let parts: Vec<String> = parts.into_iter().flatten().collect();
+        parts.join(", ")
     };
     let (here, there) = if is_named_otherwise {
+        let kind = theirs.category.as_deref().map(kind_name).unwrap_or_default();
         (
-            named(ours.date, ours.title.trim()),
-            named(theirs.date, title),
+            named(ours.date, ours.title.trim(), ours.duration_s, "Workout"),
+            named(theirs.date, title, theirs.duration_s, &kind),
         )
     } else {
         ("Your steps".to_owned(), "Other steps or text".to_owned())
@@ -438,6 +457,15 @@ fn differs(
         there,
         is_named_otherwise,
         replaces,
+    })
+}
+
+/// The platform's word for a kind of entry, as a word of ours: "RACE_A" is "Race a".
+fn kind_name(category: &str) -> String {
+    let words = category.replace('_', " ").to_lowercase();
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| {
+        format!("{}{}", first.to_uppercase(), letters.as_str())
     })
 }
 
@@ -583,7 +611,9 @@ fn session_mark(
             theirs.id,
             theirs.date,
             theirs.title,
-            theirs.description.trim()
+            theirs.description.trim(),
+            theirs.category,
+            theirs.duration_s
         ])
     });
     content_mark(&json!([

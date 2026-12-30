@@ -851,7 +851,6 @@ async fn the_same_ride_twice_there_is_taken_in_once_and_the_foot_says_so() {
 /// He changed the duration there along with the day, and takes theirs: what he takes over
 /// is not replaced by ours.
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 1 (issue 141): ours is sent back after theirs was taken over, and replaces the duration there"]
 async fn a_duration_changed_there_with_the_day_is_not_replaced_by_taking_theirs() {
     let server = Server::new();
     let (bench, ids) = in_sync(&server).await;
@@ -877,6 +876,61 @@ async fn a_duration_changed_there_with_the_day_is_not_replaced_by_taking_theirs(
     let there = server.entries(ids[0]);
     app.close().await;
     assert_eq!(there[0]["moving_time"], 7200);
+}
+
+/// Made another kind of entry there, with another day or without: taken over, it stays
+/// that kind, also when ours is sent the next time.
+#[tokio::test(start_paused = true)]
+async fn a_kind_of_entry_that_is_taken_over_is_not_set_back() {
+    for is_moved in [false, true] {
+        let server = Server::new();
+        let (bench, ids) = in_sync(&server).await;
+        let app = &bench.app;
+        server.edit(ids[0], |event| {
+            event["category"] = "NOTE".into();
+            if is_moved {
+                event["start_date_local"] = "2027-02-10T00:00:00".into();
+            }
+        });
+        look_again(app).await;
+        let name = row_name(ids[0]);
+        choose(app, &name, There).await;
+        assert_eq!(line(app), "Takes 1 over here.");
+        assert_eq!(refused(&settle(app).await), NONE);
+        look_again(app).await;
+        assert_eq!(rows(app), [""; 0], "moved: {is_moved}");
+        assert_eq!(server.entries(ids[0])[0]["category"], "NOTE");
+        let next = jiff::civil::date(2027, 2, 15);
+        app.move_session(ids[0], next).await.unwrap();
+        look_again(app).await;
+        let there = server.entries(ids[0]);
+        app.close().await;
+        assert_eq!(there[0]["category"], "NOTE", "moved: {is_moved}");
+        assert_eq!(there[0]["start_date_local"], "2027-02-15T00:00:00");
+    }
+}
+
+/// Ours is kept of one that was made another kind of entry: it is a workout again.
+#[tokio::test(start_paused = true)]
+async fn keeping_mine_of_another_kind_of_entry_makes_it_a_workout_again() {
+    let server = Server::new();
+    let (bench, ids) = in_sync(&server).await;
+    let app = &bench.app;
+    server.edit(ids[0], |event| event["category"] = "NOTE".into());
+    look_again(app).await;
+    let name = row_name(ids[0]);
+    let row = row_of(app, &name).unwrap();
+    assert_eq!(
+        (&*row.what_text, &*row.here.text, &*row.there.text),
+        ("kind changed there", "Workout", "Note")
+    );
+    choose(app, &name, Here).await;
+    assert_eq!(refused(&settle(app).await), NONE);
+    look_again(app).await;
+    let there = server.entries(ids[0]);
+    assert_eq!(rows(app), [""; 0]);
+    app.close().await;
+    assert_eq!(there[0]["category"], "WORKOUT");
 }
 
 // ---- An answer counts only for what was shown -----------------------------------------

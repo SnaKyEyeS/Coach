@@ -98,6 +98,11 @@ pub struct SessionUpload<'a> {
     pub starts_at: Option<Time>,
     /// The session.
     pub session: &'a PlannedSession,
+    /// The kind of entry it is there is the rider's, who has taken it over: it is not set.
+    /// Otherwise it is made a workout again, whatever it was.
+    pub keeps_category: bool,
+    /// The entry there has a length of its own and ours has none: it is to be taken away.
+    pub clears_duration: bool,
 }
 
 /// A planned session to delete.
@@ -125,14 +130,42 @@ pub struct RemoteSession {
     pub title: String,
     /// Its text, with the steps in the platform's own way of writing.
     pub description: String,
+    /// The kind of entry it is, in the platform's word for it; none for a workout, which
+    /// every entry the app makes is.
+    pub category: Option<String>,
+    /// Its text has steps, from which the platform works out its length itself.
+    pub has_steps: bool,
+    /// The length it has of its own, in seconds; none if it has steps, or none.
+    pub duration_s: Option<u32>,
+    /// Not the platform's: the rider has taken this kind of entry over, so that it is no
+    /// difference. Set by the queue.
+    pub is_kind_kept: bool,
 }
 
 impl RemoteSession {
-    /// Whether it has the day and the name of ours. A name may be missing there.
+    /// Whether it has all of ours that can be taken over: the day, the name (which may be
+    /// missing there), the length and the kind of entry.
     #[must_use]
     pub fn is_named_as(&self, ours: &PlannedSession) -> bool {
         let title = self.title.trim();
-        self.date == ours.date && (title.is_empty() || title == ours.title.trim())
+        self.date == ours.date
+            && (title.is_empty() || title == ours.title.trim())
+            && !self.is_other_length(ours)
+            && !self.is_other_kind()
+    }
+
+    /// Whether it has a length of its own that is not ours. What has a workout or a test is
+    /// as long as that, and what has steps there as long as those.
+    #[must_use]
+    pub fn is_other_length(&self, ours: &PlannedSession) -> bool {
+        let has_own = !self.has_steps && ours.workout.is_none() && ours.test.is_none();
+        has_own && self.duration_s != ours.duration_s
+    }
+
+    /// Whether it is another kind of entry there than it is meant to be.
+    #[must_use]
+    pub fn is_other_kind(&self) -> bool {
+        self.category.is_some() && !self.is_kind_kept
     }
 }
 

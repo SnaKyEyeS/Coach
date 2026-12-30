@@ -9,8 +9,12 @@
 //! What is being sent to a known entry is kept beside that until the platform has
 //! answered: if only the answer is lost, what is there is ours and no change of the
 //! rider's.
+//!
+//! Day and name are kept with a length of its own and a kind of entry that is not a
+//! workout, where theirs has them: all of that is what can be taken over.
 
 use coach_core::model::PlannedSession;
+use jiff::civil::Date;
 use serde_json::json;
 
 use crate::hash::hex_hash;
@@ -22,6 +26,9 @@ pub(super) struct Agreed {
     pub(super) ours: String,
     head: String,
     text: String,
+    /// The kind of entry there is one the rider has taken over, by a hash of it: it is no
+    /// difference, and is not set back.
+    kept: Option<String>,
     /// The rider has left the text there as it is, which is not ours: it is not replaced
     /// by the next change here without asking him again.
     is_text_theirs: bool,
@@ -42,34 +49,79 @@ const MOST_SENT: usize = 2;
 
 /// Marks a text that is theirs, in what is stored.
 const THEIRS: &str = "~";
+/// Stands before the kind of entry that is left as it is.
+const KEPT: char = '^';
+
+/// Of day and name; with a kind of entry and a length of its own only where there is one,
+/// so that a workout with steps, which has neither, is told by the two alone.
+fn head_of(date: Date, title: &str, kind: Option<String>, length: Option<u32>) -> String {
+    let head = if kind.is_none() && length.is_none() {
+        json!([date, title])
+    } else {
+        json!([date, title, kind, length])
+    };
+    short(head.to_string().as_bytes())
+}
+
+fn kind_mark(category: &str) -> String {
+    let mut mark = short(category.as_bytes());
+    mark.truncate(8);
+    mark
+}
 
 impl Agreed {
     pub(super) fn new(ours: &PlannedSession, theirs: &RemoteSession) -> Self {
         Self {
             ours: hash_of(ours),
-            ..Self::of_theirs(theirs)
+            ..Self::of_theirs(theirs).keeping_their_kind(theirs)
         }
     }
 
     /// Only theirs is known; ours is still to be sent.
     pub(super) fn of_theirs(theirs: &RemoteSession) -> Self {
-        let head = json!([theirs.date, theirs.title]);
+        let kind = theirs.category.as_deref().map(kind_mark);
         Self {
             ours: "unsent".to_owned(),
-            head: short(head.to_string().as_bytes()),
+            head: head_of(theirs.date, &theirs.title, kind, theirs.duration_s),
             text: short(theirs.description.trim().as_bytes()),
+            kept: None,
             is_text_theirs: false,
             sent: Vec::new(),
         }
     }
 
+    /// The same, with the kind of entry there taken over.
+    pub(super) fn keeping_their_kind(self, theirs: &RemoteSession) -> Self {
+        Self {
+            kept: theirs.category.as_deref().map(kind_mark),
+            ..self
+        }
+    }
+
+    /// Whether this is the kind of entry that was taken over.
+    pub(super) fn is_kept_kind(&self, category: Option<&str>) -> bool {
+        category.is_some_and(|category| self.kept == Some(kind_mark(category)))
+    }
+
+    /// Whether the kind of entry there is left as it is.
+    pub(super) fn keeps_kind(&self) -> bool {
+        self.kept.is_some()
+    }
+
     /// What there will be once ours is sent, with this text.
     pub(super) fn to_be_sent(ours: &PlannedSession, text: &str) -> Self {
-        let head = json!([ours.date, ours.title]);
+        Self::sent_as(ours, text, None)
+    }
+
+    /// The same for an entry whose kind is left as it is.
+    fn sent_as(ours: &PlannedSession, text: &str, kept: Option<String>) -> Self {
+        let is_as_long_as_said = ours.workout.is_none() && ours.test.is_none();
+        let length = ours.duration_s.filter(|_| is_as_long_as_said);
         Self {
             ours: hash_of(ours),
-            head: short(head.to_string().as_bytes()),
+            head: head_of(ours.date, &ours.title, kept.clone(), length),
             text: short(text.trim().as_bytes()),
+            kept,
             is_text_theirs: false,
             sent: Vec::new(),
         }
@@ -79,7 +131,7 @@ impl Agreed {
     pub(super) fn sending(mut self, ours: &PlannedSession, text: &str) -> Self {
         let Self {
             ours, head, text, ..
-        } = Self::to_be_sent(ours, text);
+        } = Self::sent_as(ours, text, self.kept.clone());
         let sent = Sent { ours, head, text };
         self.sent.retain(|earlier| *earlier != sent);
         self.sent.push(sent);
@@ -101,6 +153,7 @@ impl Agreed {
                 ours: sent.ours.clone(),
                 head: sent.head.clone(),
                 text: sent.text.clone(),
+                kept: self.kept.clone(),
                 is_text_theirs: false,
                 sent: Vec::new(),
             },
@@ -119,7 +172,7 @@ impl Agreed {
         Self {
             head,
             sent: Vec::new(),
-            ..self
+            ..self.keeping_their_kind(theirs)
         }
     }
 
@@ -144,9 +197,14 @@ impl Agreed {
         let mut parts = text.split('.').map(str::to_owned);
         let (ours, head, text) = (parts.next()?, parts.next()?, parts.next()?);
         let hash = text.strip_prefix(THEIRS);
+        let (head, kept) = match head.split_once(KEPT) {
+            Some((head, kept)) => (head.to_owned(), Some(kept.to_owned())),
+            None => (head, None),
+        };
         let mut agreed = Self {
             ours,
             head,
+            kept,
             is_text_theirs: hash.is_some(),
             text: hash.map_or_else(|| text.clone(), str::to_owned),
             sent: Vec::new(),
@@ -181,7 +239,11 @@ impl Agreed {
 impl std::fmt::Display for Agreed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mark = if self.is_text_theirs { THEIRS } else { "" };
-        write!(f, "{}.{}.{mark}{}", self.ours, self.head, self.text)?;
+        write!(f, "{}.{}", self.ours, self.head)?;
+        if let Some(kept) = &self.kept {
+            write!(f, "{KEPT}{kept}")?;
+        }
+        write!(f, ".{mark}{}", self.text)?;
         for sent in &self.sent {
             write!(f, ".{}.{}.{}", sent.ours, sent.head, sent.text)?;
         }

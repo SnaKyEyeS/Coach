@@ -2731,10 +2731,9 @@ async fn otherwise_there(
     (bench, next)
 }
 
-/// The duration and the kind of entry are sent with ours and are not read there: a change
-/// of them between the showing and the answer is replaced unseen.
+/// The duration and the kind of entry are read there like the rest: an answer given before
+/// they were changed does not replace them.
 #[tokio::test(start_paused = true)]
-#[ignore = "issue 141: the duration and the category there are never read, so they are in no mark, and ours replaces them unseen"]
 async fn an_answer_is_refused_when_the_duration_or_the_category_there_has_changed() {
     let server = Server::new();
     let mut shown = String::new();
@@ -2755,14 +2754,15 @@ async fn an_answer_is_refused_when_the_duration_or_the_category_there_has_change
     app.close().await;
 }
 
-/// The same without any question: he is never told that they were changed there.
+/// The same without any question: he is asked, and until he answers nothing replaces them.
 #[tokio::test(start_paused = true)]
-#[ignore = "issue 141: the duration and the category there are never read, so a change of them is no difference, and ours replaces them unasked"]
 async fn a_duration_or_a_category_changed_there_is_not_replaced_unasked() {
     let server = Server::new();
     let (bench, session) = otherwise_there(&server, async |_, _| {}).await;
     let app = &bench.app;
-    assert_eq!(app.sync().latest().differences, []);
+    let asked = app.sync().latest().differences.clone();
+    let asked: Vec<_> = asked.iter().map(|d| (d.session, &*d.what_text)).collect();
+    assert_eq!(asked, [(Some(session), "length changed and kind changed there")]);
     app.move_session(session, TODAY.tomorrow().unwrap())
         .await
         .unwrap();

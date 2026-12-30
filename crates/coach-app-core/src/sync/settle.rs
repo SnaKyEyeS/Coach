@@ -536,11 +536,16 @@ fn take_over(difference: &Difference, ours: &Record<PlannedSession>) -> Option<D
             return None;
         }
     };
-    if theirs.is_named_as(&ours.data) {
+    let title = theirs.title.trim();
+    let is_renamed = !title.is_empty() && title != ours.data.title.trim();
+    // A test has no length of its own, as `is_other_length` knows.
+    let is_relong = theirs.is_other_length(&ours.data);
+    let is_moved = theirs.date != ours.data.date;
+    // The kind of entry there is not a thing of ours: noted, and nothing changes here.
+    if !is_moved && !is_renamed && !is_relong {
         return None;
     }
-    let title = theirs.title.trim();
-    let change = if title.is_empty() || title == ours.data.title.trim() {
+    let change = if !is_renamed && !is_relong {
         Change::MoveSession {
             id,
             revision,
@@ -549,7 +554,12 @@ fn take_over(difference: &Difference, ours: &Record<PlannedSession>) -> Option<D
     } else {
         let mut session = ours.data.clone();
         session.move_to(theirs.date);
-        session.title = title.chars().take(200).collect();
+        if is_renamed {
+            session.title = title.chars().take(200).collect();
+        }
+        if is_relong {
+            session.duration_s = theirs.duration_s;
+        }
         Change::ReplaceSession {
             id,
             revision,
@@ -595,6 +605,7 @@ fn settle_sessions(
 ) -> Result<()> {
     let is_kept = action == DifferenceAction::KeepMine;
     let mut answered = Vec::new();
+    let mut taken = Vec::new();
     let settled = core.store.write(|writer| {
         let seen = lock(&core.sync.seen).clone();
         let checked =
@@ -622,7 +633,12 @@ fn settle_sessions(
                     return Ok(Err(SETTLED));
                 }
                 // It stays among what was found: its steps may still differ.
-                return apply(core, writer, &taking);
+                if let Err(refused) = apply(core, writer, &taking)? {
+                    return Ok(Err(refused));
+                }
+                client.queue.keep_their_kind_in(writer, difference)?;
+                taken.push(difference.clone());
+                return Ok(Ok(()));
             }
             let is_done = if is_kept {
                 client.queue.keep_ours_in(writer, difference)?
@@ -637,9 +653,16 @@ fn settle_sessions(
         }
         Ok(settled)
     })?;
-    lock(&core.sync.seen)
-        .sessions
-        .retain(|known| !answered.contains(known));
+    {
+        let mut seen = lock(&core.sync.seen);
+        seen.sessions.retain(|known| !answered.contains(known));
+        // What stays of it is no question of the kind of entry any more.
+        for known in &mut seen.sessions {
+            if taken.contains(known) {
+                known.keep_their_kind();
+            }
+        }
+    }
     if is_kept && settled.is_ok() {
         core.sync.calendar_has_changed();
     }

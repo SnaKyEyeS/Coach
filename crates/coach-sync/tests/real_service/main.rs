@@ -418,6 +418,8 @@ fn planned_session(run: &mut Run, app: &AppSide) {
             id: None,
             starts_at: None,
             session: &app.session(id),
+            keeps_category: false,
+            clears_duration: false,
         };
         let again = app.client.upsert_session(&upload);
         gate.check();
