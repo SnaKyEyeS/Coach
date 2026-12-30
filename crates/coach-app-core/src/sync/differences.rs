@@ -750,7 +750,10 @@ fn still_there(reader: &Reader<'_>, sessions: &[Difference]) -> Result<Vec<SyncD
         let mut marks: Vec<String> = deleted_here(sessions).map(|(one, ..)| mark(one)).collect();
         marks.sort_unstable();
         let all = content_mark(&json!([ALL_DELETED, marks]));
-        let name = format!("{} sessions", deleted.len());
+        let name = match deleted.len() {
+            1 => "1 session".to_owned(),
+            count => format!("{count} sessions"),
+        };
         let mut told = row(ALL_DELETED.to_owned(), all, deleted.len(), name, days);
         if deleted.iter().any(|(.., is_changed)| *is_changed) {
             "Still there, some changed".clone_into(&mut told.there.text);
