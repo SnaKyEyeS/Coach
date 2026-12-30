@@ -141,3 +141,38 @@ fn one_that_cannot_be_read_does_not_hold_up_the_others() {
     assert!(next_attempt.is_some() && report.next == next_attempt);
     assert_eq!(queue.run().unwrap().failed, 0);
 }
+
+/// Those before the days compared are looked at as well, for what was moved there.
+#[test]
+fn one_of_the_past_that_cannot_be_read_does_not_hold_up_the_comparison() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(DataDir::at(root.path())).unwrap();
+    let queue = SyncQueue::new(store.clone(), Arc::new(Fake));
+    let plan = |day: Date, title: &str| {
+        let session = PlannedSession::new(day, title);
+        store.write(|w| w.insert(Source::User, session)).unwrap().id
+    };
+    let sound = plan(DAY, "Easy hour");
+    let damaged = plan(DAY.yesterday().unwrap(), "Long ride");
+    let state = SyncState {
+        target: "fake".to_owned(),
+        entity: EntityLink::Session(damaged),
+        remote_id: Some("e1".to_owned()),
+        content_hash: Some("a.b.c".to_owned()),
+        last_sync: None,
+        told: None,
+        pending: None,
+        upload: None,
+        last_error: None,
+    };
+    store.write(|w| w.set_sync_state(state)).unwrap();
+    let database = rusqlite::Connection::open(root.path().join("coach.db")).unwrap();
+    let damage =
+        "UPDATE planned_session SET data = json_set(data, '$.status', 'lost') WHERE id = ?1";
+    assert_eq!(database.execute(damage, [damaged.to_string()]).unwrap(), 1);
+
+    assert_eq!(queue.reconcile(&Fake, DAY, DAY).unwrap(), []);
+    assert_eq!(queue.run().unwrap().done, 1);
+    let status = queue.status(EntityLink::Session(sound)).unwrap();
+    assert!(matches!(status, SyncStatus::Done { .. }));
+}

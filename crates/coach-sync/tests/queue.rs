@@ -2835,3 +2835,460 @@ fn a_session_taken_back_from_the_past_while_compared_is_not_sent_there() {
     assert_eq!((asked, bench.fake.log()), nothing());
     assert_eq!(bench.fake.only().date, COMING);
 }
+
+// ---- Reading of issue 109's cure: what may and what may not go there -------------------
+
+/// Does something once the platform has listed what it has.
+struct Listed<'a> {
+    fake: &'a Fake,
+    act: Mutex<Option<Box<dyn FnOnce() + Send + 'a>>>,
+}
+
+impl SessionSource for Listed<'_> {
+    fn sessions(&self, first: Date, last: Date) -> Result<Vec<RemoteSession>, PlatformError> {
+        let listed = self.fake.sessions(first, last);
+        if let Some(act) = self.act.lock().unwrap().take() {
+            act();
+        }
+        listed
+    }
+
+    fn session(&self, id: &str) -> Result<Option<RemoteSession>, PlatformError> {
+        self.fake.session(id)
+    }
+}
+
+impl Bench {
+    /// As [`looked`](Bench::looked) from [`LATER`] on, with something done after the
+    /// platform has listed what it has and before anything is noted.
+    fn looked_while<'a>(
+        &'a self,
+        act: impl FnOnce() + Send + 'a,
+    ) -> (Vec<Difference>, Vec<String>) {
+        self.fake.log();
+        let source = Listed {
+            fake: &self.fake,
+            act: Mutex::new(Some(Box::new(act))),
+        };
+        let asked = self.queue.reconcile(&source, LATER, LAST).unwrap();
+        self.run();
+        (asked, self.fake.log())
+    }
+
+    /// Everything that is there.
+    fn entries(&self) -> BTreeMap<String, RemoteSession> {
+        self.fake.sessions.lock().unwrap().clone()
+    }
+
+    fn choose_test(&self, protocol: &str) {
+        let value = SettingValue::Text(protocol.to_owned());
+        let set = |w: &mut coach_store::Writer<'_>| {
+            w.set_setting(Source::User, FTP_TEST.spec.key, &value)
+        };
+        self.store.write(set).unwrap();
+    }
+}
+
+/// Past on both sides and other than it was agreed; deleted here, and taken back while the
+/// comparison has found it over there. Without that comparison it is left as it is.
+#[test]
+#[ignore = "issue 109's cure: every difference of a session of the past is sent, not only one moved back"]
+fn what_is_past_on_both_sides_and_taken_back_while_compared_is_left() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    bench.edit(id, |s| s.move_to(GONE));
+    assert_eq!(bench.looked(LATER), nothing());
+    let removal = bench.propose_away(id);
+    let there = bench.entries();
+    let (asked, written) = bench.looked_while(|| {
+        bench.store.write(|w| w.undo(removal)).unwrap();
+    });
+    assert_eq!((asked, written), nothing());
+    assert_eq!(bench.entries(), there);
+}
+
+/// An entry that begins the evening before the first day may be listed with that day.
+#[test]
+#[ignore = "issue 109's cure: that an entry is listed is taken for its being on a day to come"]
+fn an_entry_of_the_day_before_that_is_listed_all_the_same_is_left() {
+    struct Wide<'a>(&'a Fake);
+    impl SessionSource for Wide<'_> {
+        fn sessions(&self, first: Date, last: Date) -> Result<Vec<RemoteSession>, PlatformError> {
+            self.0.sessions(first.yesterday().unwrap(), last)
+        }
+
+        fn session(&self, id: &str) -> Result<Option<RemoteSession>, PlatformError> {
+            self.0.session(id)
+        }
+    }
+    let bench = Bench::new();
+    let id = bench.synced_on(LATER.yesterday().unwrap());
+    bench.edit(id, |s| s.move_to(GONE));
+    let there = bench.entries();
+    let asked = bench.queue.reconcile(&Wide(&bench.fake), LATER, LAST);
+    assert_eq!(asked.unwrap(), []);
+    bench.run();
+    assert_eq!(bench.entries(), there);
+}
+
+/// Past on both sides and as it was, and deleted here while the two are compared: what was
+/// deleted here a moment earlier or later stays there.
+#[test]
+#[ignore = "older than issue 109: a session of the past deleted during a comparison is deleted there"]
+fn a_session_of_the_past_deleted_here_while_compared_stays_there() {
+    let bench = Bench::new();
+    let id = bench.synced();
+    let other = bench.plan("Other", COMING);
+    bench.queue.send_session(other).unwrap();
+    bench.run();
+    let there = bench.entries();
+    let (asked, written) = bench.looked_while(|| {
+        bench.store.write(|w| w.delete(id)).unwrap();
+    });
+    assert_eq!((asked, written), nothing());
+    assert_eq!(bench.entries(), there);
+}
+
+/// A move got there and its answer was lost; he then takes the move back here. What is
+/// there is what the app itself has sent.
+#[test]
+#[ignore = "older than issue 109: a change whose answer was lost is asked about as if he had made it there"]
+fn a_move_whose_answer_was_lost_is_not_put_to_him_as_a_change_of_his_there() {
+    for day in [DAY, GONE] {
+        let bench = Bench::new();
+        let id = bench.synced_on(COMING);
+        let first = if day == GONE { LATER } else { FIRST };
+        bench.edit(id, |s| s.move_to(day));
+        bench.fake.fail(&[Fault::After(no_answer())]);
+        bench.looked(first);
+        assert_eq!(bench.fake.only().date, day);
+        bench.edit(id, |s| s.move_to(COMING));
+        bench.wait(3600);
+        assert_eq!(bench.looked(first).0, [], "{day}");
+    }
+}
+
+/// How many are sent when the calendar is mirrored again is said to him before he says yes.
+#[test]
+#[ignore = "issue 109's cure: a move into the past is not among those that are said to be sent"]
+fn a_move_into_the_past_is_counted_among_what_would_be_sent() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.edit(id, |s| s.move_to(GONE));
+    let count = |reader: &coach_store::Reader<'_>| bench.queue.count_calendar(reader, LATER, LAST);
+    let told = bench.store.read(count).unwrap();
+    assert_eq!(told, bench.looked(LATER).1.len());
+}
+
+/// Sessions of the past that were never there, whatever is changed of them.
+#[test]
+fn nothing_of_the_past_is_sent_when_the_calendar_is_first_mirrored() {
+    let bench = Bench::new();
+    let moved = bench.plan("Moved", COMING);
+    bench.edit(moved, |s| s.move_to(GONE));
+    let test = PlannedSession {
+        test: Some(PlannedTest::Ftp),
+        ..PlannedSession::new(DAY, "FTP test")
+    };
+    bench.store.write(|w| w.insert(Source::User, test)).unwrap();
+    bench.choose_test("twenty_minutes");
+    bench.plan("Coming", COMING);
+    let sent = vec!["session Coming".to_owned()];
+    assert_eq!(bench.looked(LATER), (Vec::new(), sent));
+    assert_eq!(bench.looked(LATER), nothing());
+    assert_eq!(bench.entries().len(), 1);
+    assert_eq!(bench.states().len(), 1);
+}
+
+/// Another protocol changes every test session, those of the past as well.
+#[test]
+fn a_session_of_the_past_changed_by_a_setting_is_not_sent() {
+    let bench = Bench::new();
+    let test = PlannedSession {
+        test: Some(PlannedTest::Ftp),
+        ..PlannedSession::new(DAY, "FTP test")
+    };
+    bench.store.write(|w| w.insert(Source::User, test)).unwrap();
+    assert_eq!(bench.looked(FIRST).1, ["session FTP test"]);
+    bench.choose_test("twenty_minutes");
+    assert_eq!(bench.looked(LATER), nothing());
+    // While its day is not over it is.
+    assert_eq!(bench.looked(DAY).1, ["session FTP test"]);
+}
+
+/// One that never got there: refused, or taken back before it was tried.
+#[test]
+fn a_session_that_never_got_there_is_not_made_there_on_a_day_that_is_over() {
+    let bench = Bench::new();
+    let refused = bench.plan("Refused", COMING);
+    assert_eq!(bench.looked(LATER).1, ["session Refused"]);
+    let left = bench.plan("Left", COMING);
+    bench.queue.send_session(left).unwrap();
+    bench.queue.take_back_all().unwrap();
+    for id in [refused, left] {
+        bench.edit(id, |s| s.title = "Long ride".to_owned());
+        bench.edit(id, |s| s.move_to(GONE));
+    }
+    assert_eq!(bench.looked(LATER), nothing());
+    assert_eq!(bench.entries().len(), 0);
+}
+
+/// What is known of one account says nothing of another.
+#[test]
+fn a_move_into_the_past_goes_to_the_account_it_was_sent_to() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.edit(id, |s| s.move_to(GONE));
+    let other = Arc::new(Fake {
+        account: Some("other"),
+        ..Fake::default()
+    });
+    *other.sessions.lock().unwrap() = bench.entries();
+    let there = bench.entries();
+    let queue = SyncQueue::new(bench.store.clone(), other.clone());
+    assert_eq!(queue.reconcile(other.as_ref(), LATER, LAST).unwrap(), []);
+    assert_eq!(queue.run().unwrap(), RunReport::default());
+    assert_eq!(*other.sessions.lock().unwrap(), there);
+    // Left before it was sent and taken up again.
+    bench.fake.fail(&[offline()]);
+    bench.looked(LATER);
+    bench.queue.take_back_all().unwrap();
+    assert_eq!(bench.run(), RunReport::default());
+    assert_eq!(bench.looked(LATER), sent());
+}
+
+/// Changed there after it was listed: nothing is replaced, and then it is asked about.
+#[test]
+fn a_change_there_between_the_listing_and_the_sending_is_not_replaced() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.edit(id, |s| s.move_to(GONE));
+    let (asked, written) = bench.looked_while(|| {
+        bench.fake.edit(|s| s.description = "Theirs".to_owned());
+    });
+    assert_eq!((asked, written), nothing());
+    assert_eq!(bench.fake.only().description, "Theirs");
+    let (asked, written) = bench.looked(LATER);
+    assert_eq!(written, [""; 0]);
+    assert!(
+        matches!(
+            &asked[..],
+            [Difference::ChangedBoth {
+                is_text_changed: true,
+                ..
+            }]
+        ),
+        "{asked:?}"
+    );
+}
+
+/// Gone there, or put on a day that is over, after it was listed: neither made anew nor
+/// moved, and the queue comes to rest.
+#[test]
+fn what_goes_there_between_the_listing_and_the_sending_is_left() {
+    for is_gone in [true, false] {
+        let bench = Bench::new();
+        let id = bench.synced_on(COMING);
+        bench.edit(id, |s| s.move_to(GONE));
+        let found = bench.looked_while(|| {
+            if is_gone {
+                bench.fake.sessions.lock().unwrap().clear();
+            } else {
+                bench.fake.edit(|s| s.date = DAY);
+            }
+        });
+        assert_eq!(found, nothing(), "{is_gone}");
+        let there = bench.entries();
+        assert_eq!(bench.looked(LATER), nothing(), "{is_gone}");
+        assert!(!bench.is_waiting(id));
+        assert_eq!(bench.entries(), there);
+        // Back on a day to come it is asked about, and not sent.
+        bench.edit(id, |s| s.move_to(COMING.tomorrow().unwrap()));
+        let (asked, written) = bench.looked(LATER);
+        assert_eq!((asked.len(), written), (1, vec![]), "{is_gone}");
+    }
+}
+
+/// Steps he has left there as they are, by his word.
+#[test]
+fn steps_left_there_are_asked_about_before_a_move_into_the_past_replaces_them() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.fake.edit(|s| s.description = "Theirs".to_owned());
+    let (asked, _) = bench.looked(LATER);
+    assert!(bench.queue.take_theirs(&asked[0]).unwrap());
+    assert_eq!(bench.looked(LATER), nothing());
+    bench.edit(id, |s| s.move_to(GONE));
+    let (asked, written) = bench.looked(LATER);
+    assert_eq!(written, [""; 0]);
+    assert!(matches!(&asked[..], [Difference::ChangedBoth { .. }]));
+    assert_eq!(bench.fake.only().description, "Theirs");
+    assert!(bench.queue.keep_ours(&asked[0]).unwrap());
+    assert_eq!(bench.looked(LATER), sent());
+    assert_eq!(bench.fake.only().date, GONE);
+}
+
+/// Deleted here while the move is found: it goes from where it is there, unless it was
+/// changed there meanwhile.
+#[test]
+fn a_session_moved_into_the_past_and_deleted_while_compared() {
+    for is_changed in [false, true] {
+        let bench = Bench::new();
+        let id = bench.synced_on(COMING);
+        bench.edit(id, |s| s.move_to(GONE));
+        let (asked, written) = bench.looked_while(|| {
+            bench.store.write(|w| w.delete(id)).unwrap();
+            if is_changed {
+                bench.fake.edit(|s| s.title = "Theirs".to_owned());
+            }
+        });
+        assert_eq!(asked, []);
+        let deleted = if is_changed { vec![] } else { vec!["delete"] };
+        assert_eq!(written, deleted);
+        let (asked, written) = bench.looked(LATER);
+        assert_eq!(written, [""; 0]);
+        assert_eq!(asked.len(), usize::from(is_changed), "{asked:?}");
+        assert_eq!(bench.entries().len(), usize::from(is_changed));
+    }
+}
+
+/// Sent, and deleted here afterwards or while it is under way: it stays on its past day.
+#[test]
+fn a_session_deleted_once_it_was_moved_into_the_past_there_stays_there() {
+    for is_under_way in [true, false] {
+        let bench = Bench::new();
+        let id = bench.synced_on(COMING);
+        bench.edit(id, |s| s.move_to(GONE));
+        let store = bench.store.clone();
+        let delete = move || store.write(|w| w.delete(id)).unwrap();
+        if is_under_way {
+            *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(delete));
+            assert_eq!(bench.looked(LATER), sent());
+        } else {
+            assert_eq!(bench.looked(LATER), sent());
+            delete();
+        }
+        assert_eq!(bench.looked(LATER), nothing());
+        assert_eq!(bench.fake.only().date, GONE);
+        assert_eq!(bench.states(), []);
+    }
+}
+
+/// There and back, before and after it was sent, and once more while it is under way.
+#[test]
+fn a_move_into_the_past_and_back_ends_where_it_is_here() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.edit(id, |s| s.move_to(GONE));
+    bench.edit(id, |s| s.move_to(COMING));
+    assert_eq!(bench.looked(LATER), nothing());
+
+    bench.edit(id, |s| s.move_to(GONE));
+    assert_eq!(bench.looked(LATER), sent());
+    bench.edit(id, |s| s.move_to(COMING));
+    assert_eq!(bench.looked(LATER), sent());
+    assert_eq!(bench.fake.only().date, COMING);
+
+    for day in [COMING, DAY] {
+        bench.edit(id, |s| s.move_to(GONE));
+        let store = bench.store.clone();
+        *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(move || {
+            store.write(|w| w.edit(id, |s| s.move_to(day))).unwrap();
+        }));
+        assert_eq!(bench.looked(LATER), sent());
+        assert_eq!(bench.fake.only().date, GONE);
+        assert_eq!(bench.looked(LATER), sent());
+        assert_eq!(bench.fake.only().date, day);
+        assert_eq!(bench.looked(LATER), nothing());
+        bench.edit(id, |s| s.move_to(COMING));
+        bench.looked(LATER);
+    }
+}
+
+/// The day changes between the move and its sending. The day it is there decides.
+#[test]
+fn a_move_made_before_midnight_and_sent_after_it() {
+    // Tomorrow's, put on today; and today's, put on yesterday.
+    for (there, here, is_sent) in [
+        (LATER, LATER.yesterday().unwrap(), true),
+        (LATER.yesterday().unwrap(), DAY, false),
+    ] {
+        let bench = Bench::new();
+        let id = bench.synced_on(there);
+        bench.edit(id, |s| s.move_to(here));
+        let expected = if is_sent { sent() } else { nothing() };
+        assert_eq!(bench.looked(LATER), expected);
+        assert_eq!(bench.fake.only().date, if is_sent { here } else { there });
+        assert_eq!(bench.looked(LATER), nothing());
+    }
+}
+
+/// The app is closed after the move, or after it was noted, and started on a later day.
+#[test]
+fn a_move_into_the_past_is_sent_once_after_a_restart() {
+    for is_noted in [false, true] {
+        let mut bench = Bench::new();
+        let id = bench.synced_on(COMING);
+        bench.edit(id, |s| s.move_to(GONE));
+        if is_noted {
+            bench.fake.fail(&[Fault::Before(no_answer())]);
+            bench.looked(LATER);
+            assert!(bench.is_waiting(id));
+        }
+        bench.restart();
+        bench.wait(24 * 3600);
+        assert_eq!(bench.looked(LATER.tomorrow().unwrap()), sent());
+        assert_eq!(bench.fake.only().date, GONE);
+        assert_eq!(bench.looked(LATER.tomorrow().unwrap()), nothing());
+    }
+}
+
+/// It got there, and the answer was lost.
+#[test]
+fn a_move_into_the_past_whose_answer_was_lost_comes_to_rest() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.edit(id, |s| s.move_to(GONE));
+    bench.fake.fail(&[Fault::After(no_answer())]);
+    assert_eq!(bench.looked(LATER), sent());
+    bench.wait(3600);
+    // The same once more, for the same entry.
+    assert_eq!(bench.looked(LATER), sent());
+    assert_eq!(bench.looked(LATER), nothing());
+    assert_eq!(bench.fake.only().date, GONE);
+}
+
+/// Refused, it is not tried again by itself, and deleted here it is asked about.
+#[test]
+fn a_move_into_the_past_that_is_refused_is_tried_once() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    let refused = Fault::Before(PlatformError::Refused("no".to_owned()));
+    bench.edit(id, |s| s.move_to(GONE));
+    bench.fake.fail(&[refused]);
+    assert_eq!(bench.looked(LATER), sent());
+    assert!(matches!(bench.status(id), SyncStatus::Refused { .. }));
+    assert_eq!(bench.looked(LATER), nothing());
+    // Put on another such day it is another change.
+    bench.edit(id, |s| s.move_to(DAY));
+    assert_eq!(bench.looked(LATER), sent());
+    assert_eq!(bench.fake.only().date, DAY);
+}
+
+/// Neither found by the comparison before, nor by an answer to what is only noted.
+#[test]
+fn a_move_into_the_past_is_no_question() {
+    let bench = Bench::new();
+    let id = bench.synced_on(COMING);
+    bench.edit(id, |s| s.move_to(GONE));
+    let known = bench.states();
+    let found = bench
+        .queue
+        .compare(bench.fake.as_ref(), LATER, LAST)
+        .unwrap();
+    let back = Difference::MovedBack { session: id };
+    assert_eq!(found, std::slice::from_ref(&back));
+    assert!(!bench.queue.keep_ours(&back).unwrap());
+    assert!(!bench.queue.take_theirs(&back).unwrap());
+    assert_eq!(bench.states(), known);
+}
