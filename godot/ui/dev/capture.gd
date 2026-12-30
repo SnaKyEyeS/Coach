@@ -75,6 +75,12 @@ var _shots := {
 	"drawer-plan-grid": ["mockup", "ready", _drawer.bind(_plan_grid.bind("Base, 8 weeks", ""))],
 	"drawer-workouts": ["mockup", "ready", _drawer.bind(_workouts)],
 	"drawer-home": ["mockup", "ready", _drawer.bind(_home.bind("plan"))],
+	"drawer-field-empty": ["mockup", "ready", _drawer_field.bind("", false)],
+	"drawer-field-three": ["mockup", "ready", _drawer_field.bind("three", false)],
+	"drawer-field-twelve": ["mockup", "ready", _drawer_field.bind("twelve", false)],
+	"drawer-field-answer": ["mockup", "ready", _drawer_field.bind("answer", false)],
+	"drawer-field-default": ["mockup", "ready", _drawer_field.bind("three", true)],
+	"drawer-field-widest": ["mockup", "ready", _drawer_field.bind("three", true, true)],
 	"drawer-button-working": ["mockup", "ready", _drawer_closed.bind("quiet")],
 	"drawer-button-unread": ["mockup", "ready", _drawer_closed.bind("answer")],
 	"drawer-button-states": ["mockup", "ready", _button_states],
@@ -953,6 +959,51 @@ func _drawer(stage: Stage, page: Callable) -> void:
 	await stage.frames(4)
 	stage.shell.chat.ask("How was my last session, and how am I doing so far?")
 	await stage.frames(4)
+
+
+## The drawer's fields: the message with `words` of none, "three" or "twelve"
+## lines, or a proposal's "answer" in words; `talked` with a question and its
+## answer above, `widest` with the drawer dragged as wide as it goes.
+func _drawer_field(stage: Stage, words: String, talked: bool, widest := false) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(4)
+	stage.fixture.chat().delay = 0.0
+	stage.shell.ask_coach()
+	await stage.frames(6)
+	if talked:
+		stage.shell.chat.ask("How was my last session, and how am I doing so far?\nThe legs felt heavy.")
+		await stage.frames(8)
+	if widest:
+		# Dragged to the end, with the pointer still on the edge: its line shows.
+		var grip := stage.shell.find_child("Grip", true, false) as EdgeGrip
+		grip.moved.emit(0.0)
+		await stage.frames(4)
+		stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+		var over := InputEventMouseMotion.new()
+		over.position = grip.get_global_rect().get_center()
+		over.global_position = over.position
+		stage.push_input(over, true)
+	var field: TextEdit
+	for node: TextEdit in stage.shell.coach_panel.find_children("*", "TextEdit", true, false):
+		field = node
+	if words == "answer":
+		for button: Button in stage.shell.coach_panel.find_children("*", "Button", true, false):
+			if button.text == "Answer…":
+				button.pressed.emit()
+				break
+		await stage.frames(8)
+		for node: TextEdit in stage.shell.coach_panel.find_children("*", "TextEdit", true, false):
+			if node.has_meta("answer_of"):
+				field = node
+		field.insert_text_at_caret("Not this Saturday, I am away until the evening.\nCould the long ride move to Sunday?")
+	elif words == "three":
+		field.insert_text_at_caret("Could you move the long ride to Sunday?\nI am away on Saturday.\nKeep Friday easy.")
+	elif words == "twelve":
+		var lines := PackedStringArray()
+		for i in 12:
+			lines.append("Line %d of a long message about the week." % (i + 1))
+		field.insert_text_at_caret("\n".join(lines))
+	await stage.frames(8)
 
 
 ## The calendar with the drawer closed again: while an answer is made ("quiet"
