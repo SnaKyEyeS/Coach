@@ -11,12 +11,12 @@ use std::time::Duration;
 
 use coach_app_core::command::Command;
 use coach_app_core::ftp_test::FtpProtocol;
-use coach_app_core::prepare::RideChoice;
+use coach_app_core::prepare::{Place, RideChoice};
 use coach_app_core::ride::RideAction;
 use coach_core::model::DeviceRole;
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::{SimTransport, TRAINER};
-use common::Bench;
+use common::{Bench, make_worlds};
 
 /// The simulated legs turn from the start. What is told after this, about when the ride is
 /// ended here, may fall on either side of a second.
@@ -25,10 +25,16 @@ const COMPARED: Duration = Duration::from_secs(60);
 /// The devices of a ride with their roles, and every write to the trainer in its first
 /// minute: after how many milliseconds of pedalling, and the bytes.
 async fn orders_of(ride: RideChoice) -> String {
-    let bench = Bench::new();
+    orders_in(Bench::new(), ride, None).await
+}
+
+async fn orders_in(bench: Bench, ride: RideChoice, place: Option<Place>) -> String {
     bench.set_rider(190).await;
     let app = &bench.app;
     app.choose(ride).await.unwrap();
+    if let Some(place) = place {
+        app.choose_place(place).await.unwrap();
+    }
     app.search_devices();
     let mut devices = app.devices();
     let around = devices.until(|state| state.nearby.len() == 3).await;
@@ -142,6 +148,28 @@ async fn a_ramp_without_an_ftp_gives_the_orders_it_gave() {
         env!("CARGO_MANIFEST_DIR"),
         "/tests/golden/ramp_without_ftp_orders.txt"
     );
+    if std::env::var_os("COACH_WRITE_FIRST_ORDERS").is_some() {
+        std::fs::write(path, &told).unwrap();
+    }
+    assert_eq!(told, std::fs::read_to_string(path).unwrap());
+}
+
+/// A free ride and a race in a world, from their start: what a trainer is told does not
+/// depend on when the start is asked for, which the interface does once the world is
+/// built.
+#[tokio::test(start_paused = true)]
+async fn a_free_ride_and_a_race_in_a_world_give_the_orders_they_gave() {
+    let mut told = String::new();
+    for (name, ride) in [("A free ride", RideChoice::Free), ("A race", RideChoice::Race)] {
+        let bench = Bench::with(|root, options| {
+            let worlds = root.path().join("worlds");
+            make_worlds(&worlds);
+            options.worlds = Some(worlds);
+        });
+        let place = Place::World("round_hill".to_owned());
+        writeln!(told, "{name}\n{}", orders_in(bench, ride, Some(place)).await).unwrap();
+    }
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/world_start_orders.txt");
     if std::env::var_os("COACH_WRITE_FIRST_ORDERS").is_some() {
         std::fs::write(path, &told).unwrap();
     }
