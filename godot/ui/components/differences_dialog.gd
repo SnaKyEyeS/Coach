@@ -23,14 +23,11 @@ class Asked:
 	var difference: Dictionary
 	## Of the button that asked.
 	var button: Vector2
-	## The least width of the other side as it was, which the yes keeps.
-	var other: float
 
-	func _init(of_side: String, of_difference: Dictionary, of_button: Vector2, beside: float) -> void:
+	func _init(of_side: String, of_difference: Dictionary, of_button: Vector2) -> void:
 		side = of_side
 		difference = of_difference
 		button = of_button
-		other = beside
 
 
 ## What was answered in a row: the line that says so, or the proposal that was
@@ -75,6 +72,7 @@ func _init(shell: Shell, at := "") -> void:
 	_list.add_theme_constant_override("separation", 0)
 	super(_list, WIDE)
 	steady()
+	set_head(_head())
 	# Other sizes, other heights.
 	resized.connect(func() -> void:
 		_heights.clear()
@@ -144,7 +142,6 @@ func _make() -> void:
 	var held: KeptFocus.Held = KeptFocus.hold(self) if is_inside_tree() else null
 	var scrolled := _scroll.scroll_vertical
 	UI.clear(_list)
-	_list.add_child(_head())
 	if not _order.is_empty():
 		_list.add_child(_columns(null, UI.caps("Here"), UI.caps("intervals.icu"), 6))
 	for id in _order:
@@ -154,7 +151,7 @@ func _make() -> void:
 	for key: String in ["held_back_text", "refused_text"]:
 		var words := Format.text(sync, key)
 		if words:
-			if _list.get_child_count() > 1:
+			if _list.get_child_count() > 0:
 				_list.add_child(UI.rule())
 			_list.add_child(UI.margin(UI.paragraph(words, "SmallMuted", 1.4), 10, 10))
 	if held and not KeptFocus.give_back(self, held):
@@ -170,7 +167,8 @@ func _head() -> Control:
 	return UI.margin(UI.hbox(16, [UI.expand(title), close]), 10, 4)
 
 
-## Three columns of the same widths in every row.
+## Three columns of the same widths in every row: what stands in them wraps and
+## asks for no width.
 func _columns(named: Control, here: Control, there: Control, down: int) -> Control:
 	var cells: Array = []
 	for one: Array in [[named, NAME_SHARE], [here, 1.0], [there, 1.0]]:
@@ -180,7 +178,9 @@ func _columns(named: Control, here: Control, there: Control, down: int) -> Contr
 		if one[0]:
 			cell.add_child(one[0])
 		cells.append(UI.expand(cell, one[1]))
-	return UI.margin(UI.hbox(16, cells), 10, down)
+	var columns := UI.hbox(16, cells)
+	columns.name = "Columns"
+	return UI.margin(columns, 10, down)
 
 
 ## The row of `id`: as the core tells it `now`, or, once it is gone or answered,
@@ -229,7 +229,6 @@ func _row(id: String, now: Variant) -> Control:
 func _side(id: String, difference: Dictionary, side: String, is_open: bool) -> VBoxContainer:
 	var told: Dictionary = difference[side]
 	var box := UI.vbox(6, [])
-	box.name = "Side " + side
 	var asked: Asked = _asking.get(id)
 	var offer: Variant = told.get("offer")
 	if is_open and asked != null:
@@ -243,7 +242,7 @@ func _side(id: String, difference: Dictionary, side: String, is_open: bool) -> V
 	if offer != null:
 		var button := _button(str(offer.label), "%s %s" % [id, side], offer)
 		button.pressed.connect(_press.bind(id, side, difference, button))
-		box.add_child(UI.flow(8, [button]))
+		box.add_child(Fitted.new(button))
 	return box
 
 
@@ -255,23 +254,22 @@ func _question(box: VBoxContainer, id: String, side: String, asked: Asked) -> vo
 	box.add_child(UI.paragraph(str(asked.difference[side].text), "", 1.35))
 	var told: Dictionary = asked.difference[asked.side]
 	if side != asked.side:
-		box.custom_minimum_size.x = asked.other
 		var yes := _button(str(told.yes_text), id + " yes", told.offer)
 		yes.pressed.connect(func() -> void:
 			_keep_place()
 			_send(id, asked.side, asked.difference))
-		box.add_child(UI.flow(8, [yes]))
+		box.add_child(Fitted.new(yes))
 		return
 	var no := UI.button("Cancel", "", func() -> void:
 		_keep_place()
 		_asking.erase(id)
 		_make(), BUTTON_HEIGHT)
-	no.custom_minimum_size = asked.button
+	no.custom_minimum_size.y = asked.button.y
 	no.set_meta("focus_key", "differences %s no" % id)
 	if _focus_cancel:
 		_focus_cancel = false
 		no.ready.connect(no.grab_focus.bind(true), CONNECT_DEFERRED)
-	box.add_child(UI.flow(8, [no]))
+	box.add_child(Fitted.new(no, asked.button.x))
 	box.add_child(UI.paragraph(str(told.offer.confirm_text), "", 1.35))
 
 
@@ -336,9 +334,7 @@ func _press(id: String, side: String, difference: Dictionary, button: Button) ->
 		_send(id, side, difference)
 		return
 	# One question at a time.
-	var other := "there" if side == "here" else "here"
-	var beside := _list.find_child(_row_name(id), false, false).find_child("Side " + other, true, false) as Control
-	_asking = {id: Asked.new(side, difference, button.size, beside.get_combined_minimum_size().x)}
+	_asking = {id: Asked.new(side, difference, button.size)}
 	_focus_cancel = true
 	_make()
 

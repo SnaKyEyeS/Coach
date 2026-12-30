@@ -27,6 +27,8 @@ var _panel := PanelContainer.new()
 var _scroll := ScrollContainer.new()
 var _width := 960.0
 var _scrim := Button.new()
+## What stays above what scrolls; null if nothing does.
+var _above: MarginContainer
 ## The dialog's top, once it is to stay there; negative: in the middle.
 var _stays_at := -1.0
 ## The room beside the content is the same with a scroll bar and without.
@@ -130,6 +132,23 @@ func escape() -> bool:
 	return false
 
 
+## Puts `head` above what scrolls: a title and its cross are then always whole,
+## however little room there is.
+func set_head(head: Control) -> void:
+	_above = MarginContainer.new()
+	for side in ["left", "top", "right"]:
+		_above.add_theme_constant_override("margin_" + side, RING)
+	_above.add_child(head)
+	head.minimum_size_changed.connect(_place)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	_panel.remove_child(_scroll)
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_above)
+	box.add_child(_scroll)
+	_panel.add_child(box)
+
+
 ## For a content that changes under the pointer: its width never changes with
 ## what is in it.
 func steady() -> void:
@@ -190,6 +209,8 @@ func _place() -> void:
 	var wide := minf(asked if asked > 0.0 else _width, size.x * 0.94)
 	var padding := _panel.get_theme_stylebox("panel").get_minimum_size().y
 	var tall := content.get_combined_minimum_size().y + 2 * RING + padding
+	if _above:
+		tall += _above.get_combined_minimum_size().y
 	var high := minf(tall, size.y - 2.0 * EDGE)
 	_panel.position = ((size - Vector2(wide, high)) / 2.0).round()
 	if _stays_at >= 0.0:

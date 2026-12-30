@@ -274,3 +274,69 @@ func test_cancel_covers_the_button_that_was_pressed() -> void:
 			await _enclose(stage, MOVED, at + ", first")
 			await _enclose(stage, STEPS, at + ", with one open above")
 			await _enclose(stage, "deleted_here", at + ", third")
+
+
+## Where the three columns of a row, or of the heading, begin.
+func _columns_of(row: Control) -> Array:
+	return (row.find_child("Columns", true, false) as Control).get_children().map(
+		func(cell: Control) -> float: return cell.global_position.x)
+
+
+func _name_of(row: Control) -> Rect2:
+	var named := (row.find_child("Columns", true, false) as Control).get_child(0).get_child(0) as Control
+	return Rect2(named.global_position - row.global_position, named.size)
+
+
+## A row that asks stands in the columns of every other: nothing moves sideways,
+## and "Cancel" has the rectangle of the button that was pressed.
+func test_a_question_moves_nothing_sideways() -> void:
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		for zoom: float in [1.0, 1.5, 2.0]:
+			var stage := await open(window)
+			stage.set_zoom(zoom)
+			stage.fixture.differ()
+			await stage.frames(4)
+			stage.shell.open_differences()
+			await stage.frames(8)
+			var list: Control = (stage.shell.popover as DifferencesDialog)._list
+			var grid := _columns_of(list.get_child(0))
+			for id: String in ["session:01a29e96-9b40-7000-8000-00000000000b",
+					"session:01a29e96-9b40-7000-8000-00000000000c",
+					"session:01a29e96-9b40-7000-8000-00000000000d", "deleted_here"]:
+				var at := "%s at %s, %s" % [window, zoom, id]
+				equal(_columns_of(_row(stage, id)), grid, at + ": before")
+				var named := _name_of(_row(stage, id))
+				var button := _button(stage, "differences %s here" % id)
+				var was := Rect2(button.global_position - _row(stage, id).global_position, button.size)
+				button.pressed.emit()
+				await stage.frames(8)
+				equal(_columns_of(list.get_child(0)), grid, at + ": the heading")
+				equal(_columns_of(_row(stage, id)), grid, at + ": asking")
+				equal(_name_of(_row(stage, id)), named, at + ": the name")
+				var no := _button(stage, "differences %s no" % id)
+				equal(Rect2(no.global_position - _row(stage, id).global_position, no.size), was, at + ": Cancel")
+				no.pressed.emit()
+				await stage.frames(8)
+				equal(_columns_of(_row(stage, id)), grid, at + ": after")
+
+
+## The title and the cross are whole at every zoom, also with the list scrolled
+## to its end.
+func test_the_title_is_whole_at_every_zoom() -> void:
+	for zoom: float in [1.0, 1.5, 2.0, 2.5, 3.0]:
+		var stage := await open(Vector2i(1280, 720))
+		stage.set_zoom(zoom)
+		stage.fixture.differ([], true)
+		await stage.frames(4)
+		stage.shell.open_differences()
+		await stage.frames(8)
+		var dialog: Popover = stage.shell.popover
+		dialog._scroll.scroll_vertical = 100000
+		await stage.frames(4)
+		var panel := (dialog.find_child("Panel", false, false) as Control).get_global_rect()
+		var seen := Rect2(Vector2.ZERO, dialog.size)
+		var title: Label = dialog.find_children("*", "Label", true, false).filter(
+			func(label: Label) -> bool: return label.text == "Differences with intervals.icu")[0]
+		for one: Control in [title, _button(stage, "differences close")]:
+			check(panel.encloses(one.get_global_rect()) and seen.encloses(one.get_global_rect()),
+				"at %s: %s in %s of %s" % [zoom, one.get_global_rect(), panel, seen])

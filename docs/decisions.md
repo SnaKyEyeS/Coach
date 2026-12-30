@@ -1358,6 +1358,8 @@ Append here: date, author, decision, why.
       once the row is told otherwise or goes. "Cancel" stands where the pressed button was,
       as large, and the yes in the other side's column, so a double click answers nothing.
       After a press the dialog stays where it is and no row gets lower.
+    - Every row has the same three columns at every zoom: a button whose words do not fit
+      wraps them. The title and the cross stay above the list, which scrolls.
     - The question before ours replaces theirs names all of it: day, name and steps.
     - An answered row says so only while what was answered is still what is asked; one
       that is asked once more, as after a refused deletion, can be answered again. A row
