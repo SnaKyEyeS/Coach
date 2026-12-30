@@ -1260,3 +1260,24 @@ Append here: date, author, decision, why.
     (a status, a field and its fault) is "no reason given".
   - Left as they were: the alerts about the trainer's load, which are reviewed text, and what
     the host program says when it cannot start, which no page shows.
+- 2026-12-30, the agent: saving a workout that sessions use asks what becomes of them
+  (issue 148; the owner decided the question and its two answers from a drawing).
+  - A session holds its own copy of its workout, which says which workout it was taken from.
+    Sessions are found by that. A ridden one keeps its copy, its entry and what its ride
+    says of the plan: none of them is written.
+  - Counted, and changed by "Change them too": of a followed plan, the sessions not ridden
+    whose day (the calendar's, else the plan's) is today or later; of any other plan, the
+    sessions it does not show as ridden; in the calendar, what is not done and is today or
+    later, whether a plan's or not. A session in both counts once. A skipped one counts.
+    What is past and was not ridden stays as it was.
+  - The heading is "Used by 6 sessions of <plan>"; "of 2 plans" for several; without "of"
+    when any of them is of no plan. One session is asked about in the singular.
+  - A new or duplicated workout, one that was not changed, and one that only past or ridden
+    sessions use are saved at once, as before. A title that was the workout's name follows a
+    new name. While a session that would change is being ridden, "Change them too" is
+    refused, as every change to such a session is.
+  - While the box is up, Cancel, Escape, the cross, a click beside the dialog and any edit
+    take it away, and nothing is saved.
+  - intervals.icu: nothing in the synchronisation changed. A mirrored calendar sends each
+    changed session to come as an edit of its event; a copy sends nothing. Shown against
+    the stand-in server only.
