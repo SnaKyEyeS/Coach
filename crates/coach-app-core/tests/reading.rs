@@ -201,7 +201,7 @@ const PARTS: [&str; 3] = ["_legend_text", "_number_text", "_word_text"];
 
 /// Texts that only inform where they are, though their fact is a number elsewhere: a sentence
 /// about the FTP, the FTP a test gave (`result` has it), how long a test takes (`workout` has it).
-const INFORM_THERE: [&str; 27] = [
+const INFORM_THERE: [&str; 25] = [
     // Which ride the question is about and which session, whose facts are their ids;
     // what a linked ride's file called it.
     "LinkQuestion.caption_text",
@@ -228,15 +228,12 @@ const INFORM_THERE: [&str; 27] = [
     "PastTest.ftp_text",
     "RiderState.ftp_text",
     "TestCard.duration_text",
-    // A row of the list of differences: a day or days, what happened, what a button says
-    // that answers a question, what is said once it is answered; what cannot be read; what
-    // is said of a row that changed or went.
+    // A row of the list of differences: a day or days, what happened, what it says of
+    // itself once it changed; what cannot be read; what is said of a row that went.
     "SyncDifference.day_text",
     "SyncDifference.what_text",
-    "DifferenceSide.yes_text",
-    "DifferenceSide.done_text",
+    "SyncDifference.note_text",
     "SyncOverview.held_back_text",
-    "SyncOverview.changed_text",
     "SyncOverview.gone_text",
 ];
 

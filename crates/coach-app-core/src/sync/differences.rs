@@ -4,19 +4,17 @@
 //! held against the data of the moment whenever it is shown, so that whatever is done
 //! about a difference, here or by hand, makes it disappear.
 //!
-//! What the rider takes over of the calendar or of his figures becomes a proposal like
-//! those of the coach: it shows what would change, can be declined and undone. A ride
-//! is taken in at once; it changes nothing that was there.
+//! What the rider chooses to do about a difference, and the doing of it, is in `settle`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use coach_core::model::{
-    Change, Draft, EntityLink, Id, PlannedSession, ProfileEntry, ProfileField, ProfileValue,
-    Proposal, ProposalStatus, Record, Ride, RiderOn, SessionStatus, Source, SyncState,
+    EntityLink, Id, PlannedSession, ProfileField, ProfileValue, Record, Ride, RiderOn,
+    SessionStatus, SyncState,
 };
 use coach_core::problem::Validate as _;
-use coach_store::{Area, Reader, Writer};
+use coach_store::{Area, Reader};
 use coach_sync::content_mark;
 use coach_sync::intervals_icu::NAME;
 use coach_sync::platform::{
@@ -30,13 +28,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::time::Instant;
 
-use super::{Client, NO_ACCOUNT, ask};
+use super::{Client, NO_ACCOUNT, ask, settle};
 use crate::app::{App, Core, lock};
 use crate::command::Command;
-use crate::error::{AppError, Result};
-use crate::library::{FileImport, take_in_ride};
+use crate::error::Result;
 use crate::offer::{Action, Offer};
-use crate::proposals::{Proposed, put};
+use crate::proposals::Proposed;
 use crate::reply::Reply;
 use crate::rider::{field_name, value_text};
 use crate::view::format::{day, length};
@@ -60,19 +57,16 @@ pub struct SyncDifference {
     pub day_text: Option<String>,
     /// What happened, in a few words: "moved there".
     pub what_text: String,
-    /// How it is here, and the answer that keeps that.
+    /// How it is here, and the choice that keeps that.
     pub here: DifferenceSide,
-    /// How it is at intervals.icu, and the answer that keeps that.
+    /// How it is at intervals.icu, and the choice that keeps that.
     pub there: DifferenceSide,
     /// The planned session of the calendar it is of, if it is of one that is there.
     pub session: Option<Id<PlannedSession>>,
     /// What to say of that session where it is looked at.
     pub session_text: Option<String>,
-    /// What to say while a proposal waits.
-    pub proposal_text: Option<String>,
-    /// The proposal that waits for the rider's answer, if he has chosen to take it
-    /// over.
-    pub proposal: Option<Id<Proposal>>,
+    /// Why what was chosen of it is not chosen any more, or was not done; none otherwise.
+    pub note_text: Option<String>,
 }
 
 /// What a difference is about.
@@ -94,26 +88,27 @@ pub enum DifferenceKind {
     Figure,
 }
 
-/// One side of a difference.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+/// One side of a difference: a value to choose.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DifferenceSide {
     /// What this side has: "Sat 26 Dec", "Deleted", "220 W".
     pub text: String,
-    /// The answer that keeps this side's; none if there is nothing to choose. One that
-    /// deletes or replaces something on intervals.icu has a question to ask first.
-    pub offer: Option<Offer>,
-    /// What the button says that answers that question with yes: "Delete".
-    pub yes_text: Option<String>,
-    /// What to say once the answer is given; none if a proposal comes of it.
-    pub done_text: Option<String>,
+    /// What to say under it: that choosing it deletes something, or does not make the two
+    /// sides the same; empty otherwise.
+    pub caption: String,
+    /// It is chosen, and is done when the rider settles.
+    pub chosen: bool,
+    /// What choosing it comes to.
+    pub effect: DifferenceEffect,
+    /// Chooses it, or takes the choice back if it is chosen. Nothing is written by it.
+    pub offer: Offer,
 }
 
 /// What is done about a difference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DifferenceAction {
-    /// Has it here as it is there: as a proposal, or for a ride by taking it in. A session
-    /// that was deleted here is left there.
+    /// Has it here as it is there. A session that was deleted here is left there.
     TakeTheirs,
     /// Has it there as it is here: a session is sent again, or deleted there, too.
     KeepMine,
@@ -123,7 +118,7 @@ pub enum DifferenceAction {
 }
 
 impl DifferenceAction {
-    fn offered_as(self) -> Action {
+    pub(super) fn offered_as(self) -> Action {
         match self {
             Self::TakeTheirs => Action::TakeTheirs,
             Self::KeepMine => Action::KeepMine,
@@ -132,23 +127,30 @@ impl DifferenceAction {
     }
 }
 
-/// What came of it.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Settled {
-    /// It is done.
-    Done,
-    /// A proposal waits for the rider's answer.
-    Proposed(Proposed),
-    /// A ride was taken in.
-    TakenIn(FileImport),
+/// What an answer comes to: what is written on intervals.icu, what here, or neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DifferenceEffect {
+    /// What is there is replaced by ours.
+    ReplacesThere,
+    /// Ours is sent there once more.
+    SendsAgain,
+    /// It is deleted there.
+    DeletesThere,
+    /// What is there is taken over here; a ride is taken in.
+    TakesOver,
+    /// It is deleted here.
+    DeletesHere,
+    /// Neither side changes.
+    Leaves,
 }
 
 /// What was found there.
 #[derive(Clone, Default)]
 pub(super) struct Seen {
-    rider: Option<RemoteRider>,
-    rides: Vec<RemoteActivity>,
-    sessions: Vec<Difference>,
+    pub(super) rider: Option<RemoteRider>,
+    pub(super) rides: Vec<RemoteActivity>,
+    pub(super) sessions: Vec<Difference>,
     looked: Option<Instant>,
     pub(super) compared_at: Option<Timestamp>,
     /// Why the figures and rides could not be looked at.
@@ -285,70 +287,40 @@ struct Question<'a> {
 }
 
 impl Question<'_> {
-    /// One side, with the answer that keeps it.
+    /// One side, not chosen: with what choosing it comes to.
     fn side(
         &self,
         text: impl Into<String>,
         action: DifferenceAction,
+        effect: DifferenceEffect,
+        caption: impl Into<String>,
         label: &str,
-        done: Option<&str>,
     ) -> DifferenceSide {
-        let settle = Command::SettleDifference {
+        let choose = Command::ChooseDifference {
             id: self.id.to_owned(),
             mark: self.mark.to_owned(),
-            action,
+            action: Some(action),
         };
         DifferenceSide {
             text: text.into(),
-            offer: Some(Offer::new(action.offered_as(), label, settle)),
-            yes_text: None,
-            done_text: done.map(str::to_owned),
-        }
-    }
-}
-
-/// A side with nothing to choose.
-fn told(text: impl Into<String>) -> DifferenceSide {
-    DifferenceSide {
-        text: text.into(),
-        ..DifferenceSide::default()
-    }
-}
-
-impl DifferenceSide {
-    /// The same, whose answer is asked about once more.
-    fn asking(self, question: impl Into<String>, yes: &str) -> Self {
-        Self {
-            offer: self.offer.map(|offer| offer.asking(question)),
-            yes_text: Some(yes.to_owned()),
-            ..self
+            caption: caption.into(),
+            chosen: false,
+            effect,
+            offer: Offer::new(action.offered_as(), label, choose),
         }
     }
 }
 
 /// What is different now.
 pub(super) fn list(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<SyncDifference>> {
-    let mut proposals = reader.proposals(ProposalStatus::Pending)?;
-    proposals.retain(|proposal| proposal.source == Source::Sync);
-    let proposed = |is_about: &dyn Fn(&Change) -> bool| {
-        let about = |proposal: &&Record<Proposal>| proposal.data.draft.changes.iter().any(is_about);
-        proposals.iter().find(about)
-    };
     let mut differences = Vec::new();
-    differences.extend(still_there(&seen.sessions));
+    differences.extend(still_there(reader, &seen.sessions)?);
     for difference in &seen.sessions {
         let Some(ours) = reader.find(difference.session())? else {
             continue;
         };
         if ours.data.status == SessionStatus::Planned {
-            // One made of an older state of it is not the row's: "Apply" beside what is
-            // there now would make something else of it.
-            let proposal = take_over(difference, &ours).and_then(|now| {
-                proposals
-                    .iter()
-                    .find(|p| p.data.draft.changes == now.changes)
-            });
-            differences.extend(session(difference, &ours, proposal));
+            differences.extend(session(difference, &ours));
         }
     }
     let left = match core.sync.key() {
@@ -359,9 +331,8 @@ pub(super) fn list(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<
     if let Some(rider) = &seen.rider {
         let (profile, today) = (reader.profile()?, core.today());
         for value in figures(rider, &profile.on(today)) {
-            let is_it = |change: &Change| matches!(change, Change::SetProfile(entry) if entry.value == value);
             let ours = profile.value_on(value.field(), today);
-            let figure = figure(&value, ours, proposed(&is_it));
+            let figure = figure(&value, ours);
             differences.extend(Some(figure).filter(is_open));
         }
     }
@@ -371,13 +342,26 @@ pub(super) fn list(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<
 }
 
 /// The sessions that have a row: one of their own, or the one of all that were deleted here.
+/// Not one whose replacement was refused: that is counted as refused as well.
 pub(super) fn with_a_row(
     differences: &[SyncDifference],
     seen: &Seen,
 ) -> BTreeSet<Id<PlannedSession>> {
+    let refused: BTreeSet<_> = seen
+        .sessions
+        .iter()
+        .filter(|difference| {
+            matches!(
+                difference,
+                Difference::ChangedBoth { theirs, .. } if theirs.is_replacement_refused
+            )
+        })
+        .map(Difference::session)
+        .collect();
     let own = differences
         .iter()
-        .filter_map(|difference| difference.session);
+        .filter_map(|difference| difference.session)
+        .filter(move |session| !refused.contains(session));
     let deleted = deleted_here(&seen.sessions).map(|(difference, ..)| difference.session());
     own.chain(deleted).collect()
 }
@@ -399,28 +383,8 @@ pub(super) fn held_back(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result
     })
 }
 
-fn session_of(change: &Change) -> Option<Id<PlannedSession>> {
-    match change {
-        Change::MoveSession { id, .. }
-        | Change::ReplaceSession { id, .. }
-        | Change::RemoveSession { id, .. } => Some(*id),
-        _ => None,
-    }
-}
-
-fn session_key(id: Id<PlannedSession>) -> String {
+pub(super) fn session_key(id: Id<PlannedSession>) -> String {
     format!("session:{id}")
-}
-
-/// What to say while a proposal waits.
-fn waiting_text(proposal: &Record<Proposal>) -> String {
-    match proposal.data.draft.changes.len() {
-        0 | 1 => "Taken over. It changes here when you apply it.".to_owned(),
-        changes => format!(
-            "Taken over with {} more. Apply changes them all.",
-            changes - 1
-        ),
-    }
 }
 
 /// How the two sides of a session differ, and what each has.
@@ -430,8 +394,8 @@ struct Differs {
     there: String,
     /// The day or the name is another one there, which can be taken over.
     is_named_otherwise: bool,
-    /// What to ask before ours takes the place of theirs: all that is replaced there.
-    ask: &'static str,
+    /// What to say under ours: all that it replaces there.
+    replaces: &'static str,
 }
 
 /// `None` if they do not differ by now.
@@ -446,60 +410,90 @@ fn differs(
     if !is_named_otherwise && !is_text_changed {
         return None;
     }
-    let is_moved = is_named_otherwise && theirs.date != ours.date;
-    let is_renamed = is_named_otherwise && !title.is_empty() && title != ours.title.trim();
-    let how = match (is_changed_here, is_moved, is_renamed) {
-        (true, ..) => "changed on both sides",
-        (false, true, true) => "moved and renamed there",
-        (false, true, false) => "moved there",
-        (false, false, true) => "renamed there",
-        (false, false, false) => "steps or text changed there",
+    let is_moved = theirs.date != ours.date;
+    let is_renamed = !title.is_empty() && title != ours.title.trim();
+    let is_relong = theirs.is_other_length(ours);
+    let is_other_kind = theirs.is_other_kind();
+    let done: Vec<&str> = [
+        (is_moved, "moved"),
+        (is_renamed, "renamed"),
+        (is_relong, "length changed"),
+        (is_other_kind, "kind changed"),
+    ]
+    .into_iter()
+    .filter_map(|(is_it, word)| is_it.then_some(word))
+    .collect();
+    let is_refused = theirs.is_replacement_refused;
+    let how = match done.split_last() {
+        _ if is_refused => format!("refused by {NAME}"),
+        _ if is_changed_here => "changed on both sides".to_owned(),
+        None => "steps or text changed there".to_owned(),
+        Some((last, [])) => format!("{last} there"),
+        Some((last, rest)) => format!("{} and {last} there", rest.join(", ")),
     };
     // The steps are in the text, which cannot be read back: asked about after the rest.
-    let next = if is_named_otherwise && is_text_changed {
+    let next = if is_named_otherwise && is_text_changed && !is_refused {
         ", steps or text next"
     } else {
         ""
     };
-    let named = |date: Date, title: &str| match (is_moved, is_renamed) {
-        (true, true) => format!("{}, {title}", day(date)),
-        (false, true) => title.to_owned(),
-        _ => day(date),
+    let named = |date: Date, title: &str, length_s: Option<u32>, kind: &str| {
+        let parts = [
+            is_moved.then(|| day(date)),
+            is_renamed.then(|| title.to_owned()),
+            is_relong.then(|| {
+                let length = |s: u32| length(Duration::from_secs(s.into()));
+                length_s.map_or_else(|| "No length".to_owned(), length)
+            }),
+            is_other_kind.then(|| kind.to_owned()),
+        ];
+        let parts: Vec<String> = parts.into_iter().flatten().collect();
+        parts.join(", ")
     };
     let (here, there) = if is_named_otherwise {
+        let kind = theirs
+            .category
+            .as_deref()
+            .map(kind_name)
+            .unwrap_or_default();
         (
-            named(ours.date, ours.title.trim()),
-            named(theirs.date, title),
+            named(ours.date, ours.title.trim(), ours.duration_s, "Workout"),
+            named(theirs.date, title, theirs.duration_s, &kind),
         )
     } else {
         ("Your steps".to_owned(), "Other steps or text".to_owned())
     };
     // Ours goes there whole: its day and name along with its steps.
-    let ask = match (is_text_changed, is_moved, is_renamed) {
-        (false, ..) => "Replace it on intervals.icu with yours?",
-        (true, true, true) => {
-            "Replace the day, the name and the steps on intervals.icu with yours?"
-        }
-        (true, true, false) => "Replace the day and the steps on intervals.icu with yours?",
-        (true, false, true) => "Replace the name and the steps on intervals.icu with yours?",
-        (true, false, false) => "Replace the steps on intervals.icu with yours?",
+    let replaces = match (is_text_changed, is_moved, is_renamed) {
+        // More than these: not listed one by one, and none left out.
+        _ if is_relong || is_other_kind => "replaces theirs",
+        (true, true, true) => "replaces their day, name and steps",
+        (true, true, false) => "replaces their day and steps",
+        (true, false, true) => "replaces their name and steps",
+        (false, ..) | (true, false, false) => "replaces theirs",
     };
     Some(Differs {
         what: format!("{how}{next}"),
         here,
         there,
         is_named_otherwise,
-        ask,
+        replaces,
+    })
+}
+
+/// The platform's word for a kind of entry, as a word of ours: "RACE_A" is "Race a".
+fn kind_name(category: &str) -> String {
+    let words = category.replace('_', " ").to_lowercase();
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| {
+        format!("{}{}", first.to_uppercase(), letters.as_str())
     })
 }
 
 /// What of a session is not the same; `None` if it is by now.
-fn session(
-    difference: &Difference,
-    ours: &Record<PlannedSession>,
-    proposal: Option<&Record<Proposal>>,
-) -> Option<SyncDifference> {
+fn session(difference: &Difference, ours: &Record<PlannedSession>) -> Option<SyncDifference> {
     use DifferenceAction::{KeepMine, TakeTheirs};
+    use DifferenceEffect::{DeletesHere, Leaves, ReplacesThere, SendsAgain, TakesOver};
     let kind = match difference {
         Difference::DeletedThere { .. } => DifferenceKind::SessionDeleted,
         Difference::ChangedThere { .. } => DifferenceKind::SessionChanged,
@@ -533,23 +527,33 @@ fn session(
             } else {
                 "Keep mine and send it again"
             };
-            let done = Some("Kept yours. It is sent there.");
-            let here = question
-                .side(differs.here, KeepMine, keep, done)
-                .asking(differs.ask, "Replace");
+            let here = question.side(
+                differs.here,
+                KeepMine,
+                ReplacesThere,
+                differs.replaces,
+                keep,
+            );
             let there = if differs.is_named_otherwise {
                 let take = if is_both {
                     "Take theirs"
                 } else {
                     "Take it over"
                 };
-                question.side(differs.there, TakeTheirs, take, None)
+                // The steps cannot be read, so taking the rest leaves them different.
+                let left = if *is_text_changed {
+                    "the steps stay different"
+                } else {
+                    ""
+                };
+                question.side(differs.there, TakeTheirs, TakesOver, left, take)
             } else {
                 question.side(
                     differs.there,
                     TakeTheirs,
+                    Leaves,
+                    "they stay different",
                     "Leave the steps there as they are",
-                    Some("Left the steps there."),
                 )
             };
             (differs.what, here, there)
@@ -558,17 +562,19 @@ fn session(
             let here = question.side(
                 day(ours.data.date),
                 KeepMine,
+                SendsAgain,
+                "",
                 "Keep it and send it again",
-                Some("Kept. It is sent again."),
             );
-            let there = question.side("Deleted", TakeTheirs, "Delete it here too", None);
+            let there = question.side(
+                "Deleted",
+                TakeTheirs,
+                DeletesHere,
+                "deletes it here",
+                "Delete it here too",
+            );
             ("deleted there".to_owned(), here, there)
         }
-    };
-    // While the proposal waits, there is nothing more to take over.
-    let there = match proposal {
-        Some(_) => told(there.text),
-        None => there,
     };
     Some(SyncDifference {
         id,
@@ -581,8 +587,7 @@ fn session(
         here,
         there,
         session: Some(ours.id),
-        proposal_text: proposal.map(waiting_text),
-        proposal: proposal.map(|proposal| proposal.id),
+        note_text: None,
     })
 }
 
@@ -599,6 +604,10 @@ fn session_mark(
         Difference::DeletedThere { remote_id, .. } => remote_id.as_deref(),
         _ => None,
     };
+    let is_refused = matches!(
+        difference,
+        Difference::ChangedBoth { theirs, .. } if theirs.is_replacement_refused
+    );
     let (theirs, flag) = match difference {
         Difference::DeletedThere { .. }
         | Difference::Over { .. }
@@ -627,26 +636,36 @@ fn session_mark(
             theirs.id,
             theirs.date,
             theirs.title,
-            theirs.description.trim()
+            theirs.description.trim(),
+            theirs.category,
+            theirs.duration_s
         ])
     });
+    // Where only the text is in question nothing of ours is at stake: whether ours was
+    // changed here meanwhile, also by taking the rest of theirs over, makes it no other
+    // question.
+    let kind = match kind {
+        DifferenceKind::SessionChangedBoth if !is_renamed => DifferenceKind::SessionChanged,
+        kind => kind,
+    };
     content_mark(&json!([
         kind,
         difference.session(),
         flag,
         is_renamed,
         gone,
-        theirs
+        theirs,
+        is_refused
     ]))
 }
 
 /// What names all sessions that were deleted here at once.
-const ALL_DELETED: &str = "deleted_here";
+pub(super) const ALL_DELETED: &str = "deleted_here";
 /// Up to so many of them are told one by one: more come from a plan that was deleted.
 const MOST_DELETED: usize = 3;
 
 /// With what is there, and whether it was changed there.
-fn deleted_here(
+pub(super) fn deleted_here(
     sessions: &[Difference],
 ) -> impl Iterator<Item = (&Difference, &RemoteSession, bool)> {
     sessions.iter().filter_map(|difference| match difference {
@@ -659,9 +678,24 @@ fn deleted_here(
     })
 }
 
+/// Of those that were found deleted here, the ones that still are: one may have been taken
+/// back since the last comparison.
+pub(super) fn still_deleted<'a>(
+    reader: &Reader<'_>,
+    sessions: &'a [Difference],
+) -> Result<Vec<(&'a Difference, &'a RemoteSession, bool)>> {
+    let mut still = Vec::new();
+    for found in deleted_here(sessions) {
+        if reader.find(found.0.session())?.is_none() {
+            still.push(found);
+        }
+    }
+    Ok(still)
+}
+
 /// The sessions that were deleted here and are still there, because the rider is to say
 /// what becomes of them.
-fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
+fn still_there(reader: &Reader<'_>, sessions: &[Difference]) -> Result<Vec<SyncDifference>> {
     let mark =
         |difference: &Difference| session_mark(DifferenceKind::SessionStillThere, difference, None);
     let row = |id: String, mark: String, how_many: usize, name: String, days: String| {
@@ -669,27 +703,24 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
             id: &id,
             mark: &mark,
         };
-        let (them, ask) = if how_many == 1 {
-            ("it", format!("Delete it on {NAME}?"))
+        let (them, stay) = if how_many == 1 {
+            ("it", "stays")
         } else {
-            (
-                "them",
-                format!("Delete these {how_many} sessions on {NAME}?"),
-            )
+            ("them", "stay")
         };
-        let here = question
-            .side(
-                "Deleted",
-                DifferenceAction::KeepMine,
-                &format!("Delete {them} there too"),
-                Some("To be deleted there."),
-            )
-            .asking(ask, "Delete");
+        let here = question.side(
+            "Deleted",
+            DifferenceAction::KeepMine,
+            DifferenceEffect::DeletesThere,
+            format!("deletes {them} there"),
+            &format!("Delete {them} there too"),
+        );
         let there = question.side(
             "Still there",
             DifferenceAction::TakeTheirs,
+            DifferenceEffect::Leaves,
+            format!("{stay} only there"),
             &format!("Leave {them} there"),
-            Some("Left there."),
         );
         SyncDifference {
             id,
@@ -702,12 +733,13 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
             there,
             session: None,
             session_text: None,
-            proposal_text: None,
-            proposal: None,
+            note_text: None,
         }
     };
-    let deleted: Vec<_> = deleted_here(sessions).collect();
-    if deleted.len() > MOST_DELETED {
+    let deleted = still_deleted(reader, sessions)?;
+    // Told in one by how many were found, so that the row does not fall apart under the
+    // rider's eyes when one of them comes back.
+    if deleted_here(sessions).count() > MOST_DELETED && !deleted.is_empty() {
         let dates = || deleted.iter().map(|(_, theirs, _)| theirs.date);
         let days = match (dates().min(), dates().max()) {
             (Some(first), Some(last)) if first != last => {
@@ -715,18 +747,22 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
             }
             (first, _) => first.map(day).unwrap_or_default(),
         };
-        // Of every one of them, in whatever order they were found.
-        let mut marks: Vec<String> = deleted.iter().map(|(one, ..)| mark(one)).collect();
+        // Of every one of them that was found, in whatever order: an answer to them holds
+        // when one has come back meanwhile, which is then left out of it.
+        let mut marks: Vec<String> = deleted_here(sessions).map(|(one, ..)| mark(one)).collect();
         marks.sort_unstable();
         let all = content_mark(&json!([ALL_DELETED, marks]));
-        let name = format!("{} sessions", deleted.len());
+        let name = match deleted.len() {
+            1 => "1 session".to_owned(),
+            count => format!("{count} sessions"),
+        };
         let mut told = row(ALL_DELETED.to_owned(), all, deleted.len(), name, days);
         if deleted.iter().any(|(.., is_changed)| *is_changed) {
             "Still there, some changed".clone_into(&mut told.there.text);
         }
-        return vec![told];
+        return Ok(vec![told]);
     }
-    deleted
+    let rows = deleted
         .into_iter()
         .map(|(difference, theirs, is_changed)| {
             let id = session_key(difference.session());
@@ -740,17 +776,18 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
             }
             told
         })
-        .collect()
+        .collect();
+    Ok(rows)
 }
 
 /// The figures there that are others than ours, as far as the app would take them.
-fn figures(rider: &RemoteRider, own: &RiderOn) -> Vec<ProfileValue> {
+pub(super) fn figures(rider: &RemoteRider, own: &RiderOn) -> Vec<ProfileValue> {
     let mut values = rider.differences(own);
     values.retain(|value| value.validate().is_ok());
     values
 }
 
-fn figure_key(field: ProfileField) -> String {
+pub(super) fn figure_key(field: ProfileField) -> String {
     let name = serde_json::to_value(field).unwrap_or_default();
     format!("figure:{}", name.as_str().unwrap_or_default())
 }
@@ -759,14 +796,7 @@ fn figure_mark(value: &ProfileValue) -> String {
     content_mark(&json!([DifferenceKind::Figure, value]))
 }
 
-/// Said once a figure or a ride is left.
-const LEFT: &str = "Left as it is.";
-
-fn figure(
-    value: &ProfileValue,
-    ours: Option<&ProfileValue>,
-    proposal: Option<&Record<Proposal>>,
-) -> SyncDifference {
+fn figure(value: &ProfileValue, ours: Option<&ProfileValue>) -> SyncDifference {
     let field = value.field();
     let in_words = |value: &ProfileValue| {
         let (number, unit) = value_text(value);
@@ -778,16 +808,20 @@ fn figure(
         id: &id,
         mark: &mark,
     };
-    let here = question.side(ours, DifferenceAction::Leave, "Leave it", Some(LEFT));
-    let there = match proposal {
-        Some(_) => told(in_words(value)),
-        None => question.side(
-            in_words(value),
-            DifferenceAction::TakeTheirs,
-            "Take it over",
-            None,
-        ),
-    };
+    let here = question.side(
+        ours,
+        DifferenceAction::Leave,
+        DifferenceEffect::Leaves,
+        "both stay as they are",
+        "Leave it",
+    );
+    let there = question.side(
+        in_words(value),
+        DifferenceAction::TakeTheirs,
+        DifferenceEffect::TakesOver,
+        "",
+        "Take it over",
+    );
     SyncDifference {
         id,
         mark,
@@ -799,8 +833,7 @@ fn figure(
         there,
         session: None,
         session_text: None,
-        proposal_text: proposal.map(waiting_text),
-        proposal: proposal.map(|proposal| proposal.id),
+        note_text: None,
     }
 }
 
@@ -874,13 +907,19 @@ fn rides(
                     mark: &mark,
                 };
                 let long = elapsed_s.map(|s| length(Duration::from_secs(s.into())));
-                let here =
-                    question.side("Not here", DifferenceAction::Leave, "Leave it", Some(LEFT));
+                let here = question.side(
+                    "Not here",
+                    DifferenceAction::Leave,
+                    DifferenceEffect::Leaves,
+                    "stays only there",
+                    "Leave it",
+                );
                 let there = question.side(
                     long.unwrap_or_else(|| "A ride".to_owned()),
                     DifferenceAction::TakeTheirs,
+                    DifferenceEffect::TakesOver,
+                    "",
                     "Take it in",
-                    Some("Taken in."),
                 );
                 differences.push(SyncDifference {
                     id,
@@ -893,8 +932,7 @@ fn rides(
                     there,
                     session: None,
                     session_text: None,
-                    proposal_text: None,
-                    proposal: None,
+                    note_text: None,
                 });
             }
             ActivityContent::Open { .. } => {}
@@ -903,7 +941,7 @@ fn rides(
     Ok((differences, withheld))
 }
 
-fn ride_key(id: &str) -> String {
+pub(super) fn ride_key(id: &str) -> String {
     format!("ride:{id}")
 }
 
@@ -951,185 +989,9 @@ fn ask_again(
     Ok(())
 }
 
-// ---- Doing something about it --------------------------------------------------------
-
-fn draft(changes: Vec<Change>, reason: String) -> Draft {
-    Draft {
-        changes,
-        reason,
-        evidence: Vec::new(),
-        about: None,
-        expires_at: None,
-    }
-}
-
-fn proposed(made: &Record<Proposal>) -> Proposed {
-    Proposed {
-        id: made.id,
-        status: made.data.status,
-    }
-}
-
-/// Proposes figures from there; `None` if there are none.
-fn propose_figures(
-    writer: &mut Writer<'_>,
-    values: Vec<ProfileValue>,
-    from: Date,
-) -> std::result::Result<Option<Record<Proposal>>, coach_store::Error> {
-    if values.is_empty() {
-        return Ok(None);
-    }
-    let change = |value| {
-        Change::SetProfile(ProfileEntry {
-            from,
-            value,
-            note: format!("from {NAME}"),
-        })
-    };
-    let changes = values.into_iter().map(change).collect();
-    let reason = format!("Your profile at {NAME} has other figures.");
-    put(writer, Source::Sync, draft(changes, reason)).map(Some)
-}
-
-/// What takes a session over as it is there.
-fn take_over(difference: &Difference, ours: &Record<PlannedSession>) -> Option<Draft> {
-    let (id, revision) = (ours.id, Some(ours.revision));
-    let theirs = match difference {
-        Difference::DeletedThere { .. } => {
-            let change = Change::RemoveSession { id, revision };
-            return Some(draft(vec![change], format!("You deleted it at {NAME}.")));
-        }
-        Difference::ChangedThere { theirs, .. } | Difference::ChangedBoth { theirs, .. } => theirs,
-        // Nothing changes here by it.
-        Difference::DeletedHere { .. } | Difference::Over { .. } | Difference::MovedBack { .. } => {
-            return None;
-        }
-    };
-    if theirs.is_named_as(&ours.data) {
-        return None;
-    }
-    let title = theirs.title.trim();
-    let change = if title.is_empty() || title == ours.data.title.trim() {
-        Change::MoveSession {
-            id,
-            revision,
-            to: theirs.date,
-        }
-    } else {
-        let mut session = ours.data.clone();
-        session.move_to(theirs.date);
-        session.title = title.chars().take(200).collect();
-        Change::ReplaceSession {
-            id,
-            revision,
-            session,
-        }
-    };
-    Some(draft(vec![change], format!("It was changed at {NAME}.")))
-}
-
-/// Leaves a figure or a ride as it is. A proposal to take over that figure and nothing
-/// else is answered by it.
-fn leave(core: &Core, client: &Client, id: &str, mark: &str) -> Result<Settled> {
-    if !core.sync.is_current(client) {
-        return Err(NO_ACCOUNT);
-    }
-    core.store.write(|writer| {
-        writer.leave_alone(client.queue.key(), id, mark)?;
-        for proposal in writer.proposals(ProposalStatus::Pending)? {
-            let changes = &proposal.data.draft.changes;
-            let is_it = changes.iter().all(|change| {
-                matches!(change, Change::SetProfile(entry) if figure_key(entry.value.field()) == id)
-            });
-            if proposal.source == Source::Sync && is_it {
-                writer.decline(proposal.id, "You left it as it is.")?;
-            }
-        }
-        Ok(())
-    })?;
-    core.touch(&[Area::Sync]);
-    Ok(Settled::Done)
-}
-
-/// What there is to do about a difference.
-enum Task {
-    /// A figure or a ride is left as it is.
-    Leave,
-    /// One session, or all that were deleted here.
-    Sessions,
-    Figure(ProfileValue),
-    Ride(String),
-}
-
-const SETTLED: AppError = AppError::NotNow("This difference is not there any more.");
-/// Said of an answer to what is asked no more, also where a question is taken back.
-pub(super) const CHANGED_TEXT: &str = "This changed meanwhile. Look again.";
-/// Said of a difference that is gone without an answer.
-/// It is not said that it differs no more: several told in one may be told one by one now.
-pub(super) const GONE_TEXT: &str = "Not asked any more.";
-const CHANGED: AppError = AppError::NotNow(CHANGED_TEXT);
-const NO_CHOICE: AppError = AppError::NotNow("That cannot be done about this difference.");
+// ---- Figures on their own --------------------------------------------------------
 
 impl App {
-    /// Does something about one of the [`SyncOverview::differences`](super::SyncOverview).
-    /// What is there is taken over as a proposal, which changes nothing before the rider
-    /// accepts it; a ride is taken in. `mark` is that of the difference as it was shown:
-    /// if another is asked of it by now, nothing is done.
-    pub fn settle_difference(
-        &self,
-        id: impl Into<String>,
-        mark: impl Into<String>,
-        action: DifferenceAction,
-    ) -> Reply<Settled> {
-        let (app, id, mark) = (self.clone(), id.into(), mark.into());
-        self.spawn(async move {
-            let client = app.core().sync.client().ok_or(NO_ACCOUNT)?;
-            let (key, shown) = (id.clone(), mark.clone());
-            let task = app
-                .submit(move |core| find(core, &key, &shown, action))
-                .await?;
-            match task {
-                Task::Leave => {
-                    app.submit(move |core| leave(core, &client, &id, &mark))
-                        .await
-                }
-                Task::Sessions => {
-                    app.submit(move |core| settle_sessions(core, &client, &id, &mark, action))
-                        .await
-                }
-                Task::Figure(value) => {
-                    app.submit(move |core| {
-                        if !core.sync.is_current(&client) {
-                            return Err(NO_ACCOUNT);
-                        }
-                        let today = core.today();
-                        let made = core
-                            .store
-                            .write(|writer| propose_figures(writer, vec![value], today))?;
-                        Ok(made.map_or(Settled::Done, |made| Settled::Proposed(proposed(&made))))
-                    })
-                    .await
-                }
-                Task::Ride(id) => {
-                    let (platform, name) = (client.platform.clone(), format!("{NAME} {id}.fit"));
-                    let remote = id.clone();
-                    let file = ask(move || platform.original_file(&remote)).await?;
-                    app.submit(move |core| {
-                        if !core.sync.is_current(&client) {
-                            return Err(NO_ACCOUNT);
-                        }
-                        let taken = take_in_ride(core, &file, &name, Some(NAME))?;
-                        if let FileImport::Ride { ride, .. } = &taken {
-                            client.queue.came_from_there(*ride, &id)?;
-                        }
-                        Ok(Settled::TakenIn(taken))
-                    })
-                    .await
-                }
-            }
-        })
-    }
-
     /// Reads the rider's figures from intervals.icu and proposes those that are
     /// different here. None if there is no difference. Nothing changes until the
     /// rider accepts.
@@ -1151,150 +1013,12 @@ impl App {
                 core.touch(&[Area::Sync]);
                 let made = core
                     .store
-                    .write(|writer| propose_figures(writer, values, today))?;
-                Ok(made.as_ref().map(proposed))
+                    .write(|writer| settle::propose_figures(writer, values, today))?;
+                Ok(made.as_ref().map(settle::proposed))
             })
             .await
         })
     }
-}
-
-/// The difference with this name, if it is still shown, is the question that was answered
-/// and this can be done about it.
-fn answerable(
-    shown: Vec<SyncDifference>,
-    id: &str,
-    mark: &str,
-    action: DifferenceAction,
-) -> Result<()> {
-    let shown = shown
-        .into_iter()
-        .find(|shown| shown.id == id)
-        .ok_or(SETTLED)?;
-    if shown.mark != mark {
-        return Err(CHANGED);
-    }
-    let is_offered = [&shown.here, &shown.there].iter().any(|side| {
-        let offer = side.offer.as_ref();
-        offer.is_some_and(|offer| offer.action == action.offered_as())
-    });
-    if !is_offered {
-        return Err(NO_CHOICE);
-    }
-    Ok(())
-}
-
-/// What an answer is about. Of sessions [`settle_sessions`] alone judges whether it still
-/// counts, where it notes it.
-fn find(core: &Core, id: &str, mark: &str, action: DifferenceAction) -> Result<Task> {
-    let seen = lock(&core.sync.seen).clone();
-    if id == ALL_DELETED || seen.sessions.iter().any(|d| session_key(d.session()) == id) {
-        return Ok(Task::Sessions);
-    }
-    let shown = core.store.read(|reader| Ok(list(core, reader, &seen)))??;
-    // What is asked by now may have been learnt since the page was made.
-    answerable(shown, id, mark, action).inspect_err(|_| core.touch(&[Area::Sync]))?;
-    if action == DifferenceAction::Leave {
-        return Ok(Task::Leave);
-    }
-    if let Some(ride) = seen.rides.iter().find(|ride| ride_key(&ride.id) == id) {
-        return Ok(Task::Ride(ride.id.clone()));
-    }
-    let own = core.store.read(|reader| reader.profile())?.on(core.today());
-    let values = seen.rider.map(|rider| figures(&rider, &own));
-    let mut values = values.unwrap_or_default().into_iter();
-    let value = values.find(|value| figure_key(value.field()) == id);
-    value.map(Task::Figure).ok_or(SETTLED)
-}
-
-/// Notes an answer about one session, or about all that were deleted here. Whether it is
-/// about what is asked now is judged in the write of the store that notes it, in which a
-/// comparison also gives the page what it found: so a comparison ends before, and an
-/// answer to what it replaced is refused, or after, and knows the answer.
-///
-/// What was answered is taken off the page only when that write has succeeded, so that
-/// the page never says less than there is to decide by what the store holds; and only
-/// that very question, so that one asked anew since stays.
-fn settle_sessions(
-    core: &Core,
-    client: &Client,
-    id: &str,
-    mark: &str,
-    action: DifferenceAction,
-) -> Result<Settled> {
-    let is_kept = action == DifferenceAction::KeepMine;
-    let mut answered = Vec::new();
-    let settled = core.store.write(|writer| {
-        let seen = lock(&core.sync.seen).clone();
-        let checked =
-            list(core, writer, &seen).and_then(|shown| answerable(shown, id, mark, action));
-        if let Err(refused) = checked {
-            return Ok(Err(refused));
-        }
-        let is_asked = |difference: &&Difference| {
-            if id == ALL_DELETED {
-                matches!(difference, Difference::DeletedHere { .. })
-            } else {
-                session_key(difference.session()) == id
-            }
-        };
-        let mut settled = Err(SETTLED);
-        for difference in seen.sessions.iter().filter(is_asked) {
-            let session = difference.session();
-            // Without one there is nothing to take over: the steps there are left alone.
-            let draft = match writer.find(session)? {
-                Some(ours) if !is_kept => take_over(difference, &ours),
-                _ => None,
-            };
-            if let Some(draft) = draft {
-                if client.queue.is_open(writer, difference)? {
-                    let made = put(writer, Source::Sync, draft)?;
-                    // It stays on the page, with the proposal that waits.
-                    return Ok(Ok(Settled::Proposed(proposed(&made))));
-                }
-                return Ok(Err(SETTLED));
-            }
-            let is_done = if is_kept {
-                client.queue.keep_ours_in(writer, difference)?
-            } else {
-                client.queue.take_theirs_in(writer, difference)?
-            };
-            if is_done && is_kept {
-                decline_taking_over(writer, session)?;
-            }
-            if is_done {
-                settled = Ok(Settled::Done);
-            }
-            // Answered now, or before: either way it is not asked any more.
-            answered.push(difference.clone());
-        }
-        Ok(settled)
-    })?;
-    lock(&core.sync.seen)
-        .sessions
-        .retain(|known| !answered.contains(known));
-    if is_kept && matches!(settled, Ok(Settled::Done)) {
-        core.sync.calendar_has_changed();
-    }
-    core.touch(&[Area::Sync]);
-    settled
-}
-
-/// A proposal to take a session over is answered by keeping ours.
-fn decline_taking_over(
-    writer: &mut Writer<'_>,
-    session: Id<PlannedSession>,
-) -> std::result::Result<(), coach_store::Error> {
-    for proposal in writer.proposals(ProposalStatus::Pending)? {
-        let changes = &proposal.data.draft.changes;
-        let is_it = changes
-            .iter()
-            .all(|change| session_of(change) == Some(session));
-        if proposal.source == Source::Sync && is_it {
-            writer.decline(proposal.id, "You kept yours.")?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

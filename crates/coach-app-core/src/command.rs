@@ -33,7 +33,7 @@ use crate::review::{Annotation, RideLine, RideReview};
 use crate::ride::{RideAction, RideTrace};
 use crate::ride_link::RideLink;
 use crate::settings::Zoom;
-use crate::sync::{DifferenceAction, Secret, Settled};
+use crate::sync::{DifferenceAction, DifferenceAnswer, DifferenceResult, Secret};
 use crate::wire::Stored;
 use crate::workout_editor::{DraftChange, EditorOpen};
 
@@ -369,12 +369,20 @@ pub enum Command {
         send: bool,
     },
     PullProfile,
-    SettleDifference {
+    /// Chooses what to do about a difference with intervals.icu; without an `action` the
+    /// choice is taken back. Nothing is written.
+    ChooseDifference {
         id: String,
         /// The `mark` of the difference as it was shown.
         mark: String,
-        action: DifferenceAction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action: Option<DifferenceAction>,
     },
+    /// Does all that was chosen.
+    SettleDifferences {
+        answers: Vec<DifferenceAnswer>,
+    },
+    ForgetDifferenceChoices,
     // Worlds and data.
     ReloadWorlds,
     MeasureData,
@@ -533,9 +541,10 @@ pub enum Answer {
     Log(Vec<Stored<LogEntry>>),
     /// What the coach called lately, the latest first.
     CoachCalls(Vec<CoachCall>),
-    /// What became of a proposal of the coach, or of what is taken over from
-    /// intervals.icu.
+    /// What became of a proposal of the coach.
     Proposed(Proposed),
+    /// What became of each answer about the differences with intervals.icu.
+    Settled(Vec<DifferenceResult>),
     /// The proposal made from what intervals.icu has; none if it has the same.
     Pulled(Option<Proposed>),
     /// The last minutes of the ride.
@@ -825,14 +834,13 @@ impl App {
             C::SyncNow => self.answer(self.sync_now(), done),
             C::AnswerUpload { id, send } => self.answer(self.answer_upload(id, send), done),
             C::PullProfile => self.answer(self.pull_profile(), Answer::Pulled),
-            C::SettleDifference { id, mark, action } => self.answer(
-                self.settle_difference(id, mark, action),
-                |settled| match settled {
-                    Settled::Done => Answer::Done,
-                    Settled::Proposed(proposed) => Answer::Proposed(proposed),
-                    Settled::TakenIn(ride) => Answer::Imported(ride),
-                },
-            ),
+            C::ChooseDifference { id, mark, action } => {
+                self.answer(self.choose_difference(id, mark, action), done)
+            }
+            C::SettleDifferences { answers } => {
+                self.answer(self.settle_differences(answers), Answer::Settled)
+            }
+            C::ForgetDifferenceChoices => self.answer(self.forget_difference_choices(), done),
             C::ReloadWorlds => self.answer(self.reload_worlds(), done),
             C::MeasureData => self.answer(self.measure_data(), done),
             C::ReportGraphics {

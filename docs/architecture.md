@@ -112,11 +112,20 @@ What was ridden or is past is never written.
 ## Differences with intervals.icu
 
 What is not the same there is a row of the `sync` state (`coach-app-core/src/sync/differences.rs`):
-its texts for both sides, the offer under each side and the question of one that deletes or
-replaces there. The interface lists them in one dialog (`components/differences_dialog.gd`),
-opened from the bottom bar, the settings and a card of the Calendar. An answer names the
-`mark` of what was shown and counts for that alone. A figure or a ride that was left as it is
-is kept in the store with its mark and asked about again once the mark is another.
+its two values, what choosing each comes to and the command that chooses it. The rider chooses
+and then settles (`sync/settle.rs`): the choices are held by the core in memory, under the `mark`
+of the question they were made of, and write nothing; the state's `foot` words what they come to
+and carries one command with the answers as shown. Each answer counts for its mark alone and is
+done or refused on its own. What is taken over is applied at once, as a proposal already
+accepted, so that it can be undone. The interface lists the rows in one dialog
+(`components/differences_dialog.gd`), opened from the bottom bar, the settings and a card of the
+Calendar, and forgets the choices when it is closed. A figure or a ride that was left as it is is
+kept in the store with its mark and asked about again once the mark is another.
+
+Of a planned session the queue (`coach-sync/src/queue/`) keeps what both sides had when they
+last agreed, and compares each side with its own. What can be taken over is the day, the name,
+the kind of entry and, of an entry without steps, the length; the text is only ever replaced or
+left.
 
 ## Starter workouts
 

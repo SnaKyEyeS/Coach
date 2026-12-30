@@ -16,16 +16,20 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use coach_app_core::command::{Command, Failure};
+use coach_app_core::command::{Answer, Command, Failure};
+use coach_app_core::offer::Offer;
 use coach_app_core::prepare::RideChoice;
 use coach_app_core::ride::RideAction;
 use coach_app_core::sync::{
-    AccountState, DifferenceAction, DifferenceKind, Secret, SyncDifference, SyncOverview,
+    AccountState, DifferenceAction, DifferenceEffect, DifferenceKind, Secret, SyncDifference,
+    SyncOverview,
 };
 use coach_app_core::{App, AppError};
 use coach_core::model::settings::SettingValue;
-use coach_core::model::{Id, PlannedSession, ProfileField, ProfileValue, Ride};
-use common::{Bench, TODAY, clock, options};
+use coach_core::model::{
+    Change, Draft, Id, PlannedSession, ProfileEntry, ProfileField, ProfileValue, Ride, Source,
+};
+use common::{Bench, SettleOne as _, TODAY, clock, options};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -444,16 +448,40 @@ fn left_ids(app: &App, account: &str) -> Vec<String> {
     left(app, account).into_iter().map(|(id, _)| id).collect()
 }
 
-/// Presses the button of a side: its command, as it is.
-async fn press(app: &App, id: &str, side: Side) -> Result<(), AppError> {
+/// Sends the command of an offer, as it is.
+async fn send(app: &App, offer: &Offer) -> Result<Answer, AppError> {
+    let command = offer.command.clone().unwrap();
+    let command: Command = serde_json::from_value(command.into()).unwrap();
+    app.dispatch(command).await
+}
+
+/// Chooses a side of a row. Nothing is written by it.
+async fn choose(app: &App, id: &str, side: Side) -> Result<(), AppError> {
     let row = row_of(app, id).unwrap_or_else(|| panic!("no row {id}"));
     let side = match side {
         Side::Here => row.here,
         Side::There => row.there,
     };
-    let command = side.offer.unwrap().command.unwrap();
-    let command: Command = serde_json::from_value(command.into()).unwrap();
-    app.dispatch(command).await.map(drop)
+    send(app, &side.offer).await.map(drop)
+}
+
+/// Presses "Settle": what is chosen is done. An error if a row of it was refused.
+async fn settle_chosen(app: &App) -> Result<(), AppError> {
+    let offer = app.sync().latest().foot.settle.clone().unwrap();
+    let Answer::Settled(results) = send(app, &offer).await? else {
+        panic!("no results");
+    };
+    let refused = results.into_iter().find_map(|result| result.refused_text);
+    match refused {
+        Some(why) => Err(AppError::Conflict(why)),
+        None => Ok(()),
+    }
+}
+
+/// Chooses a side of a row and settles it.
+async fn press(app: &App, id: &str, side: Side) -> Result<(), AppError> {
+    choose(app, id, side).await?;
+    settle_chosen(app).await
 }
 
 fn since(server: &Server, before: [usize; 3]) -> [usize; 3] {
@@ -513,12 +541,12 @@ const RIDE: &str = "ride:i55";
 
 // ---- 1. What each answer writes -------------------------------------------------------
 
-/// How it came to differ, the button pressed and its words, what is written there at once
-/// (POST, PUT, DELETE), and what by then once a proposal that came of it is applied.
-type Case = (Differ, Side, &'static str, [usize; 3], Option<[usize; 3]>);
+/// How it came to differ, the value chosen and its words, and what is written there once it
+/// is settled (POST, PUT, DELETE).
+type Case = (Differ, Side, &'static str, [usize; 3]);
 
-/// Every kind of row about a session and both its buttons, as the page sends them: what is
-/// written there at once, and what once a proposal that came of it is applied.
+/// Every kind of row about a session and both its values, as the page sends them: nothing is
+/// written by choosing, and what is written once it is settled.
 #[tokio::test(start_paused = true)]
 async fn each_answer_about_a_session_writes_there_what_its_words_say() {
     use Side::{Here, There};
@@ -528,81 +556,45 @@ async fn each_answer_about_a_session_writes_there_what_its_words_say() {
             Here,
             "Keep mine and send it again",
             [0, 1, 0],
-            None,
         ),
-        (
-            Differ::ChangedThere,
-            There,
-            "Take it over",
-            [0; 3],
-            Some([0, 1, 0]),
-        ),
+        (Differ::ChangedThere, There, "Take it over", [0, 1, 0]),
         (
             Differ::TextChangedThere,
             Here,
             "Keep mine and replace the steps there",
             [0, 1, 0],
-            None,
         ),
         (
             Differ::TextChangedThere,
             There,
             "Leave the steps there as they are",
             [0; 3],
-            None,
         ),
         (
             Differ::ChangedBoth,
             Here,
             "Keep mine and send it again",
             [0, 1, 0],
-            None,
         ),
-        (
-            Differ::ChangedBoth,
-            There,
-            "Take theirs",
-            [0; 3],
-            Some([0, 1, 0]),
-        ),
+        (Differ::ChangedBoth, There, "Take theirs", [0, 1, 0]),
         (
             Differ::DeletedThere,
             Here,
             "Keep it and send it again",
             [1, 0, 0],
-            None,
         ),
-        (
-            Differ::DeletedThere,
-            There,
-            "Delete it here too",
-            [0; 3],
-            Some([0; 3]),
-        ),
-        (
-            Differ::DeletedHere,
-            Here,
-            "Delete it there too",
-            [0, 0, 1],
-            None,
-        ),
-        (Differ::DeletedHere, There, "Leave it there", [0; 3], None),
+        (Differ::DeletedThere, There, "Delete it here too", [0; 3]),
+        (Differ::DeletedHere, Here, "Delete it there too", [0, 0, 1]),
+        (Differ::DeletedHere, There, "Leave it there", [0; 3]),
         (
             Differ::ManyDeletedHere,
             Here,
             "Delete them there too",
             [0, 0, 4],
-            None,
         ),
-        (
-            Differ::ManyDeletedHere,
-            There,
-            "Leave them there",
-            [0; 3],
-            None,
-        ),
+        (Differ::ManyDeletedHere, There, "Leave them there", [0; 3]),
     ];
-    for (how, side, label, at_once, applied) in cases {
+    for (how, side, label, written) in cases {
         let name = format!("{how:?}, {label}");
         let server = Server::new();
         let (bench, id, _) = differing(&server, how).await;
@@ -612,31 +604,30 @@ async fn each_answer_about_a_session_writes_there_what_its_words_say() {
             Here => (&row.here, &row.there),
             There => (&row.there, &row.here),
         };
-        let offer = answer.offer.as_ref().unwrap();
+        let offer = &answer.offer;
         assert_eq!(offer.label, label, "{name}");
-        // What replaces or deletes there asks first, and nothing else does.
-        let harms = at_once[1] + at_once[2] > 0;
-        assert_eq!(offer.confirm_text.is_some(), harms, "{name}");
-        assert_eq!(answer.yes_text.is_some(), harms, "{name}");
-        assert!(other.offer.is_some());
+        // What replaces or deletes there says so under the value, and nothing else does
+        // either of the two.
+        let harms = written[1] + written[2] > 0 && answer.effect != DifferenceEffect::TakesOver;
+        let is_harm = matches!(
+            answer.effect,
+            DifferenceEffect::ReplacesThere | DifferenceEffect::DeletesThere
+        );
+        assert_eq!(is_harm, harms, "{name}");
+        assert!(!harms || !answer.caption.is_empty(), "{name}");
+        assert_ne!(other.offer.action, offer.action, "{name}");
         let before = writes(&server);
         let entries = server.behaviour.events.lock().unwrap().len();
-        press(app, &id, side).await.unwrap();
+        choose(app, &id, side).await.unwrap();
         settled(app).await;
-        assert_eq!(since(&server, before), at_once, "{name}");
-        match applied {
-            None => assert_eq!(row_of(app, &id), None, "{name}"),
-            Some(applied) => {
-                let made = row_of(app, &id).unwrap().proposal.unwrap();
-                app.accept(made).await.unwrap();
-                settled(app).await;
-                assert_eq!(since(&server, before), applied, "{name}, applied");
-                assert_eq!(row_of(app, &id), None, "{name}, applied");
-            }
-        }
+        assert_eq!(since(&server, before), [0; 3], "{name}, chosen");
+        settle_chosen(app).await.unwrap();
+        settled(app).await;
+        assert_eq!(since(&server, before), written, "{name}");
+        assert_eq!(row_of(app, &id), None, "{name}");
+        assert!(app.proposals().latest().pending.is_empty(), "{name}");
         // Whatever comes later, an answer goes there once.
         look_again(app).await;
-        let written = applied.unwrap_or(at_once);
         assert_eq!(since(&server, before), written, "{name}, later");
         let now = server.behaviour.events.lock().unwrap().len();
         assert_eq!(now, entries + written[0] - written[2], "{name}");
@@ -663,11 +654,8 @@ async fn no_answer_about_a_figure_or_a_ride_writes_anything_there() {
         if side == Side::There {
             assert_eq!(rides(), 1);
             let ours = bench.rider_value(ProfileField::Ftp);
-            assert_eq!(ours, Some(ProfileValue::Ftp(190)), "only proposed");
-            let made = row_of(app, FTP).unwrap().proposal.unwrap();
-            app.accept(made).await.unwrap();
-            let ours = bench.rider_value(ProfileField::Ftp);
-            assert_eq!(ours, Some(ProfileValue::Ftp(200)));
+            assert_eq!(ours, Some(ProfileValue::Ftp(200)), "at once");
+            assert!(app.proposals().latest().pending.is_empty());
             assert_eq!(left_ids(app, "intervals.icu/i7"), [""; 0]);
         } else {
             assert_eq!(rides(), 0);
@@ -712,7 +700,7 @@ async fn the_question_before_a_moved_and_rewritten_session_says_all_that_is_repl
     look_again(app).await;
     let id = format!("session:{}", next.id);
     let row = row_of(app, &id).unwrap();
-    let question = row.here.offer.clone().unwrap().confirm_text.unwrap();
+    let said = row.here.caption.clone();
     press(app, &id, Side::Here).await.unwrap();
     settled(app).await;
     let entry = server.entry(next.id).unwrap();
@@ -720,8 +708,8 @@ async fn the_question_before_a_moved_and_rewritten_session_says_all_that_is_repl
     assert!(day.starts_with("2026-12-22"), "the day is replaced: {day}");
     app.close().await;
     assert!(
-        !question.contains("the steps") || question.contains("day"),
-        "the day was replaced, too, and he was asked only: {question}"
+        !said.contains("steps") || said.contains("day"),
+        "the day was replaced, too, and it says only: {said}"
     );
 }
 
@@ -792,35 +780,42 @@ async fn of_several_being_deleted_there_one_that_changes_meanwhile_stays() {
     app.close().await;
 }
 
-/// A figure is taken over, and before that is applied it is yet another one there. Then what
-/// the row says it is there is what "Apply" beside it would make of it, or it cannot be
-/// applied from the row.
+/// A figure is chosen to be taken over, and before he settles it is yet another one there.
+/// Then nothing is chosen any more, the row says so, and what is taken is what it shows.
 #[tokio::test(start_paused = true)]
-async fn a_figure_that_changes_again_does_not_keep_the_old_proposal_in_its_row() {
+async fn a_figure_that_changes_again_does_not_keep_the_old_choice_in_its_row() {
     let server = Server::new();
     let bench = with_a_figure(&server).await;
     let app = &bench.app;
-    press(app, FTP, Side::There).await.unwrap();
-    assert!(row_of(app, FTP).unwrap().proposal.is_some());
+    choose(app, FTP, Side::There).await.unwrap();
+    assert!(row_of(app, FTP).unwrap().there.chosen);
+    let old = app.sync().latest().foot.settle.clone().unwrap();
     *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "210"));
     look_again(app).await;
     let row = row_of(app, FTP).unwrap();
-    assert_eq!((&*row.there.text, row.proposal), ("210 W", None));
-    // Taken over again, the older one gives way.
+    assert_eq!((&*row.there.text, row.there.chosen), ("210 W", false));
+    assert_eq!(
+        row.note_text.as_deref(),
+        Some("This changed meanwhile. Look again.")
+    );
+    // The button as it was pressed before does nothing.
+    let Answer::Settled(results) = send(app, &old).await.unwrap() else {
+        panic!("no results");
+    };
+    assert!(results[0].refused_text.is_some());
+    let ours = bench.rider_value(ProfileField::Ftp);
+    assert_eq!(ours, Some(ProfileValue::Ftp(190)));
     press(app, FTP, Side::There).await.unwrap();
-    assert_eq!(app.proposals().latest().pending.len(), 1);
-    let made = row_of(app, FTP).unwrap().proposal.unwrap();
-    app.accept(made).await.unwrap();
+    assert!(app.proposals().latest().pending.is_empty());
     let ours = bench.rider_value(ProfileField::Ftp);
     assert_eq!(ours, Some(ProfileValue::Ftp(210)));
     app.close().await;
 }
 
-/// The same of a session: moved there, taken over, and moved there once more before he
-/// presses "Apply". The row then says the new day under intervals.icu, and "Apply" under
-/// that makes it the old one.
+/// The same of a session: moved there, chosen, and moved there once more before he
+/// settles. The row then says the new day, and that is the one that can be taken.
 #[tokio::test(start_paused = true)]
-async fn a_session_that_changes_again_does_not_keep_the_old_proposal_in_its_row() {
+async fn a_session_that_changes_again_does_not_keep_the_old_choice_in_its_row() {
     let server = Server::new();
     let bench = bench(&server);
     same_rider(&bench).await;
@@ -836,28 +831,23 @@ async fn a_session_that_changes_again_does_not_keep_the_old_proposal_in_its_row(
     to("2026-12-24");
     look_again(app).await;
     let id = format!("session:{}", next.id);
-    press(app, &id, Side::There).await.unwrap();
+    choose(app, &id, Side::There).await.unwrap();
     to("2026-12-26");
     look_again(app).await;
     let row = row_of(app, &id).unwrap();
-    assert_eq!(row.there.text, "Sat 26 Dec");
-    // Whatever can be applied from this row is what it shows.
-    if let Some(waits) = row.proposal {
-        app.accept(waits).await.unwrap();
-    } else {
-        press(app, &id, Side::There).await.unwrap();
-        let made = row_of(app, &id).unwrap().proposal.unwrap();
-        app.accept(made).await.unwrap();
-    }
+    assert_eq!((&*row.there.text, row.there.chosen), ("Sat 26 Dec", false));
+    let offer = app.sync().latest().foot.settle.clone().unwrap();
+    assert!(offer.refused_text.is_some(), "nothing is chosen: {offer:?}");
+    press(app, &id, Side::There).await.unwrap();
     let ours = app.store().read(|r| r.get(next.id)).unwrap().data.date;
     app.close().await;
     assert_eq!(ours.to_string(), "2026-12-26", "the row said Sat 26 Dec");
 }
 
-/// The same when it is deleted there after a move was taken over: the row says "Deleted",
-/// and "Apply" under it moves it.
+/// The same when it is deleted there after its move was chosen: the row says "Deleted",
+/// and settling what was chosen before moves nothing.
 #[tokio::test(start_paused = true)]
-async fn a_session_deleted_after_its_move_was_taken_over_is_not_moved_from_its_row() {
+async fn a_session_deleted_after_its_move_was_chosen_is_not_moved_from_its_row() {
     let server = Server::new();
     let bench = bench(&server);
     same_rider(&bench).await;
@@ -871,7 +861,8 @@ async fn a_session_deleted_after_its_move_was_taken_over_is_not_moved_from_its_r
     });
     look_again(app).await;
     let id = format!("session:{}", next.id);
-    press(app, &id, Side::There).await.unwrap();
+    choose(app, &id, Side::There).await.unwrap();
+    let old = app.sync().latest().foot.settle.clone().unwrap();
     let entry = server.entry(next.id).unwrap();
     server
         .behaviour
@@ -882,12 +873,12 @@ async fn a_session_deleted_after_its_move_was_taken_over_is_not_moved_from_its_r
     look_again(app).await;
     let row = row_of(app, &id).unwrap();
     assert_eq!(row.there.text, "Deleted");
-    let proposed = app.proposals().latest().pending.len();
+    assert!(!row.there.chosen && !row.here.chosen, "{row:?}");
+    send(app, &old).await.unwrap();
+    let ours = app.store().read(|r| r.get(next.id)).unwrap().data.date;
+    assert!(app.proposals().latest().pending.is_empty());
     app.close().await;
-    assert!(
-        row.proposal.is_none(),
-        "\"Deleted\", and under it \"Apply\" of a move ({proposed} waits): {row:?}"
-    );
+    assert_eq!(ours, next.date);
 }
 
 /// Both places at once: nothing is done twice.
@@ -901,17 +892,26 @@ async fn the_same_answer_twice_about_a_figure_or_a_ride_counts_once() {
     let app = &bench.app;
     for id in [FTP, RIDE] {
         let mark = mark_of(app, id);
-        let take = || app.settle_difference(id, &*mark, DifferenceAction::TakeTheirs);
+        let take = || app.settle_one(id, &*mark, DifferenceAction::TakeTheirs);
+        // Each reads the file of a ride on its own, so either may be done first: the
+        // other is then refused.
         let (one, other) = (take(), take());
-        one.await.unwrap();
-        let _ = other.await;
+        let answers = [one.await, other.await];
+        let done = answers.iter().filter(|answer| answer.is_ok()).count();
+        assert_eq!(done, 1, "{id}: {answers:?}");
     }
+    let fetched = server.requests("GET /api/v1/activity/i55/file");
+    assert!((1..=2).contains(&fetched), "{fetched}");
     settled(app).await;
     let rides = app.store().read(|r| r.all::<Ride>()).unwrap();
     assert_eq!(rides.len(), 1, "taken in once");
-    assert_eq!(app.proposals().latest().pending.len(), 1);
+    let proposals = app.proposals().latest();
+    assert_eq!((proposals.pending.len(), proposals.recent.len()), (0, 1));
+    // Another value there, to be left.
+    *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "210"));
+    look_again(app).await;
     let mark = mark_of(app, FTP);
-    let leave = || app.settle_difference(FTP, &*mark, DifferenceAction::Leave);
+    let leave = || app.settle_one(FTP, &*mark, DifferenceAction::Leave);
     let (one, other) = (leave(), leave());
     one.await.unwrap();
     let _ = other.await;
@@ -934,7 +934,7 @@ async fn no_proposal_of_an_account_outlives_it() {
         let bench = with_a_figure(&server).await;
         let app = &bench.app;
         let mark = mark_of(app, FTP);
-        let take = app.settle_difference(FTP, &*mark, DifferenceAction::TakeTheirs);
+        let take = app.settle_one(FTP, &*mark, DifferenceAction::TakeTheirs);
         tokio::task::yield_now().await;
         app.disconnect_intervals().await.unwrap();
         let taken = take.await;
@@ -943,6 +943,182 @@ async fn no_proposal_of_an_account_outlives_it() {
         app.close().await;
         assert_eq!(pending, 0, "{taken:?}, and nobody is connected");
     }
+}
+
+// ---- Choose, then settle ---------------------------------------------------------------
+
+/// Takes a choice back: the offer of the side that is chosen.
+async fn unchoose(app: &App, id: &str, side: Side) {
+    let row = row_of(app, id).unwrap();
+    let side = match side {
+        Side::Here => row.here,
+        Side::There => row.there,
+    };
+    assert!(side.chosen);
+    send(app, &side.offer).await.unwrap();
+}
+
+/// Which values of a row are chosen.
+fn chosen(app: &App, id: &str) -> [bool; 2] {
+    let row = row_of(app, id).unwrap();
+    [row.here.chosen, row.there.chosen]
+}
+
+/// The line of the foot and what its button says; and whether it is refused.
+fn foot(app: &App) -> (String, String, bool) {
+    let foot = app.sync().latest().foot.clone();
+    let settle = foot.settle.unwrap();
+    (foot.line, settle.label, settle.refused_text.is_some())
+}
+
+fn said(line: &str, label: &str, is_refused: bool) -> (String, String, bool) {
+    (line.to_owned(), label.to_owned(), is_refused)
+}
+
+const WEIGHT: &str = "figure:weight_kg";
+const UNTOUCHED: &str = "Nothing is written until you press Settle.";
+
+/// Three differences: the FTP, the weight and a ride that is only there.
+async fn with_three(server: &Server) -> Bench {
+    *server.behaviour.activities.lock().unwrap() = evening_ride("Sunday ride");
+    let bench = with_a_figure(server).await;
+    let value = ProfileValue::Weight(61.0);
+    bench.app.set_figure(value, None).await.unwrap();
+    look_again(&bench.app).await;
+    assert_eq!(bench.app.sync().latest().differences.len(), 3);
+    bench
+}
+
+#[tokio::test(start_paused = true)]
+async fn choosing_and_taking_back_write_nothing_and_ask_nothing_there() {
+    let server = Server::new();
+    let bench = with_three(&server).await;
+    let app = &bench.app;
+    assert_eq!(foot(app), said(UNTOUCHED, "Settle", true));
+    let asked = server.requests("GET");
+
+    choose(app, FTP, Side::There).await.unwrap();
+    assert_eq!(chosen(app, FTP), [false, true]);
+    assert_eq!(foot(app), said("Takes 1 over here.", "Settle 1", false));
+    // The other value of the same row takes its place.
+    choose(app, FTP, Side::Here).await.unwrap();
+    assert_eq!(chosen(app, FTP), [true, false]);
+    assert_eq!(foot(app), said("Leaves 1 as it is.", "Settle 1", false));
+    choose(app, RIDE, Side::There).await.unwrap();
+    let both = said("Takes 1 over here. Leaves 1 as it is.", "Settle 2", false);
+    assert_eq!(foot(app), both);
+    choose(app, WEIGHT, Side::There).await.unwrap();
+    let all = said("Takes 2 over here. Leaves 1 as it is.", "Settle 3", false);
+    assert_eq!(foot(app), all);
+
+    unchoose(app, FTP, Side::Here).await;
+    unchoose(app, RIDE, Side::There).await;
+    unchoose(app, WEIGHT, Side::There).await;
+    assert_eq!(chosen(app, FTP), [false, false]);
+    assert_eq!(foot(app), said(UNTOUCHED, "Settle", true));
+
+    choose(app, FTP, Side::There).await.unwrap();
+    choose(app, RIDE, Side::There).await.unwrap();
+    assert_eq!(server.requests("GET"), asked);
+    assert_eq!(writes(&server), [0; 3]);
+    let ours = bench.rider_value(ProfileField::Ftp);
+    assert_eq!(ours, Some(ProfileValue::Ftp(190)));
+    assert_eq!(app.store().read(|r| r.all::<Ride>()).unwrap(), []);
+    assert_eq!(left(app, "intervals.icu/i7"), []);
+    let proposals = app.proposals().latest();
+    assert_eq!((proposals.pending.len(), proposals.recent.len()), (0, 0));
+
+    // Closed without settling: nothing is chosen when it is opened again.
+    app.dispatch(Command::ForgetDifferenceChoices)
+        .await
+        .unwrap();
+    assert_eq!(chosen(app, FTP), [false, false]);
+    assert_eq!(chosen(app, RIDE), [false, false]);
+    assert_eq!(foot(app), said(UNTOUCHED, "Settle", true));
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_foot_says_what_each_kind_of_choice_will_do() {
+    use Side::{Here, There};
+    let cases = [
+        (Differ::ChangedThere, Here, "Replaces 1 on intervals.icu."),
+        (Differ::ChangedThere, There, "Takes 1 over here."),
+        (Differ::TextChangedThere, There, "Leaves 1 as it is."),
+        (
+            Differ::DeletedThere,
+            Here,
+            "Sends 1 again on intervals.icu.",
+        ),
+        (Differ::DeletedThere, There, "Deletes 1 here."),
+        (Differ::DeletedHere, Here, "Deletes 1 on intervals.icu."),
+        (Differ::ManyDeletedHere, Here, "Deletes 4 on intervals.icu."),
+        (Differ::ManyDeletedHere, There, "Leaves 4 as they are."),
+    ];
+    for (how, side, line) in cases {
+        let server = Server::new();
+        let (bench, id, _) = differing(&server, how).await;
+        let app = &bench.app;
+        let before = writes(&server);
+        choose(app, &id, side).await.unwrap();
+        assert_eq!(
+            foot(app),
+            said(line, "Settle 1", false),
+            "{how:?}, {side:?}"
+        );
+        assert_eq!(since(&server, before), [0; 3], "{how:?}, {side:?}");
+        app.close().await;
+    }
+}
+
+/// One of three changes there between the choosing and the press: it alone is refused.
+#[tokio::test(start_paused = true)]
+async fn of_several_answers_the_one_that_is_stale_is_refused_and_the_rest_are_done() {
+    let server = Server::new();
+    let bench = with_three(&server).await;
+    let app = &bench.app;
+    choose(app, FTP, Side::There).await.unwrap();
+    choose(app, WEIGHT, Side::There).await.unwrap();
+    choose(app, RIDE, Side::Here).await.unwrap();
+    let offer = app.sync().latest().foot.settle.clone().unwrap();
+    *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "210"));
+    look_again(app).await;
+    // What is chosen of the others stays; of that one nothing does.
+    assert_eq!(chosen(app, FTP), [false, false]);
+    assert_eq!(chosen(app, WEIGHT), [false, true]);
+    assert_eq!(chosen(app, RIDE), [true, false]);
+
+    let Answer::Settled(results) = send(app, &offer).await.unwrap() else {
+        panic!("no results");
+    };
+    let refused: Vec<(&str, Option<&str>)> = results
+        .iter()
+        .map(|r| (&*r.id, r.refused_text.as_deref()))
+        .collect();
+    // In the order of the rows.
+    assert_eq!(
+        refused,
+        [(WEIGHT, None), (FTP, Some(CHANGED)), (RIDE, None)]
+    );
+    let weight = bench.rider_value(ProfileField::Weight);
+    assert_eq!(weight, Some(ProfileValue::Weight(60.0)));
+    let ftp = bench.rider_value(ProfileField::Ftp);
+    assert_eq!(ftp, Some(ProfileValue::Ftp(190)));
+    assert_eq!(left_ids(app, "intervals.icu/i7"), [RIDE]);
+    assert!(app.proposals().latest().pending.is_empty());
+    let row = row_of(app, FTP).unwrap();
+    assert_eq!(row.note_text.as_deref(), Some(CHANGED));
+    assert_eq!(app.sync().latest().differences.len(), 1);
+    let rest = "2 settled. The rest waits for later.";
+    assert_eq!(foot(app), said(rest, "Settle", true));
+
+    // The last one, chosen anew.
+    press(app, FTP, Side::There).await.unwrap();
+    let state = app.sync().latest();
+    assert_eq!(state.differences, []);
+    assert_eq!(state.foot.line, "Nothing left to settle.");
+    assert_eq!(state.foot.settle, None);
+    app.close().await;
 }
 
 // ---- 3. What is left as it is ---------------------------------------------------------
@@ -1054,7 +1230,24 @@ async fn leaving_a_figure_declines_nothing_else() {
             .unwrap()
     };
     let heart = "figure:max_heart_rate";
-    press(app, heart, Side::There).await.unwrap();
+    // A proposal that waits to take over the heart rate alone.
+    let made = app.store().write(|writer| {
+        let change = Change::SetProfile(ProfileEntry {
+            from: TODAY,
+            value: ProfileValue::MaxHeartRate(191),
+            note: String::new(),
+        });
+        let draft = Draft {
+            changes: vec![change],
+            reason: "From there.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        };
+        writer.propose(Source::Sync, draft)
+    });
+    made.unwrap();
+    app.close_plan().await.unwrap();
     press(app, FTP, Side::Here).await.unwrap();
     assert_eq!(pending().len(), 1, "that of the heart rate waits still");
     press(app, heart, Side::Here).await.unwrap();
@@ -1118,7 +1311,7 @@ async fn leaving_what_has_changed_since_it_was_shown_keeps_nothing() {
     app.sync_now().await.unwrap();
     looked.await.unwrap();
     for (id, mark) in [FTP, RIDE].into_iter().zip(&marks) {
-        app.settle_difference(id, &**mark, DifferenceAction::Leave)
+        app.settle_one(id, &**mark, DifferenceAction::Leave)
             .await
             .unwrap();
     }
@@ -1131,7 +1324,7 @@ async fn leaving_what_has_changed_since_it_was_shown_keeps_nothing() {
     assert_eq!(left(app, "intervals.icu/i7"), []);
     // The old answers once more: refused now.
     for (id, mark) in [FTP, RIDE].into_iter().zip(&marks) {
-        let late = app.settle_difference(id, &**mark, DifferenceAction::Leave);
+        let late = app.settle_one(id, &**mark, DifferenceAction::Leave);
         assert_eq!(told(late.await), CHANGED, "{id}");
     }
     assert_eq!(left(app, "intervals.icu/i7"), []);
@@ -1316,8 +1509,7 @@ async fn rounds(count: u32, told: &mpsc::Sender<u32>) {
         *server.behaviour.activities.lock().unwrap() = evening_ride(&format!("Ride {round}"));
         app.sync_now().await.unwrap();
         for id in [FTP, RIDE, "deleted_here"] {
-            app.settle_difference(id, mark_of(app, id), action(id))
-                .forget();
+            app.settle_one(id, mark_of(app, id), action(id)).forget();
         }
         if round % 5 == 0 {
             app.pull_profile().forget();

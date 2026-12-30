@@ -1445,6 +1445,45 @@ Append here: date, author, decision, why.
   - The bin is drawn by the interface, in the quiet colour, and in the colour of taking away
     under the pointer and with the keyboard.
   - Shown in the fixtures suite and in captures; not seen on a real screen.
+- 2026-12-30, the agent: the differences with intervals.icu are chosen first and settled
+  together. This replaces, of the entry for issue 156, the buttons under each side, the
+  question asked in a row, the proposal applied in the row and the answered row that stays.
+  - A row shows the two values. Pressing one chooses it, pressing it again takes that back.
+    Where the choice does not leave both sides the same, or deletes something, a few words
+    under the value say so, always.
+  - At the foot one line says what the choices come to, beside "Settle N". Nothing is written
+    before it is pressed. Settling is the rider's consent: what is taken over changes at
+    once, and can be undone like any change. It is refused while the session is ridden.
+  - Choices are not kept: closing the list forgets them, and a choice is dropped, and its
+    row says so, once the question is another.
+  - Settled rows leave the list; a refused one stays with why. The dialog keeps its size
+    while rows are left, so the button does not move. A session that was both moved and
+    rewritten there comes back as a row for its text, as before.
+  - After a change here that has not been compared with the service yet, the state is not
+    called "in sync".
+  - Shown in the fixtures suite and in captures; not seen on a real screen.
+- 2026-12-30, the agent: files are imported from the Calendar too, and by dropping them on
+  the window.
+  - "Import…" stands in the Calendar's heading row, ending where Sunday's column does.
+  - Files dropped on any page are imported as by that button; not during a ride or while the
+    core is away. Where the page does not list what came in, the bottom bar says it.
+  - No overlay shows while files hover: the engine (Godot 4.7) tells of a drop only, not of
+    files being held over the window.
+  - The buttons at the head of the Calendar, Workouts and Plans have one height, the slim one.
+  - The drop itself was not tried from a file manager.
+- 2026-12-30, the agent: of a planned session's entry at intervals.icu the kind and, where
+  its text has no steps, the length are read like the day and the name (issue 141). With
+  steps the service works the length out from them, so it is nobody's there.
+  - A change of either is a difference: nothing replaces it before the rider has said so.
+  - Taking theirs takes the length into the session. A session has no kind of its own, so a
+    kind that is taken over stays on the entry and is not set again; keeping ours makes the
+    entry a workout.
+  - A replacement the service refuses for good is a row again, and is counted as refused.
+  - Not tried against the real service: how it marks the steps of an entry, and whether it
+    takes an empty length.
+- 2026-12-30, the agent: "sending" lasts from a change of the calendar until a comparison
+  that began after it has ended and noted what goes; a change during a comparison waits for
+  the next one. What cannot be compared says so instead.
 - 2026-12-30, the agent, on the owner's choice of the drawing: a ride from a file and the
   session it was (issue 165).
   - The app never links by itself. It asks, in a small card at the bottom right of any page

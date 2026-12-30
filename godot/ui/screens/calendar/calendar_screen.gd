@@ -8,6 +8,7 @@ const RidePopup := preload("res://ui/components/ride_popup.gd")
 
 
 var _grid: CalendarView
+var _file_dialog: FileDialog
 
 
 func watched() -> Array[String]:
@@ -18,6 +19,7 @@ func watched() -> Array[String]:
 func _ready() -> void:
 	super()
 	core.changed.connect(_on_sync)
+	shell.imports.changed.connect(queue_refresh)
 
 
 func _on_sync(area: String) -> void:
@@ -38,6 +40,16 @@ func page_width() -> String:
 	return "wide"
 
 
+## The computer's own file dialog, for whatever can be imported.
+func ask_for_file() -> void:
+	if _file_dialog == null:
+		_file_dialog = UI.files_dialog("Import files", PackedStringArray(ImportRun.FILTERS),
+			func(paths: PackedStringArray) -> void: shell.imports.start(core, paths))
+		# Internal, so that a rebuild of the screen leaves it open.
+		add_child(_file_dialog, false, Node.INTERNAL_MODE_BACK)
+	_file_dialog.popup_centered(Vector2i(800, 560))
+
+
 func compose() -> Control:
 	var calendar := core.object("calendar")
 	if calendar.is_empty():
@@ -50,7 +62,7 @@ func compose() -> Control:
 	grid.difference_wanted.connect(shell.open_differences)
 	grid.mark(core.object("sync").get("differences", []))
 	_grid = grid
-	var month := UI.vbox(8, [_heading(calendar), _sideways(grid, drag.over(grid))])
+	var month := UI.vbox(8, [_heading(calendar, grid), _sideways(grid, drag.over(grid))])
 	var page := UI.scroll(UI.margin(month, 24, 20, 24, 16))
 	page.set_meta("scroll_key", "calendar")
 	return page
@@ -71,8 +83,9 @@ func _sideways(grid: Control, content: Control) -> ScrollContainer:
 
 
 ## The arrows with "Today" between them, then the month's name. The buttons come
-## first, so that they stay put whatever the name's length.
-func _heading(calendar: Dictionary) -> Control:
+## first, so that they stay put whatever the name's length. "Import…" ends where
+## Sunday's column does, before the weeks' totals.
+func _heading(calendar: Dictionary, grid: CalendarView) -> Control:
 	var title := UI.label(str(calendar.month), "H2")
 	title.name = "Month"
 	var before := UI.icon_button("‹", "Previous month",
@@ -83,4 +96,43 @@ func _heading(calendar: Dictionary) -> Control:
 	for button: Button in [before, today, after]:
 		button.custom_minimum_size.y = Tokens.BAR_BUTTON
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return UI.page_heading([UI.hbox(4, [before, today, after]), title], [])
+	var bring := UI.button("Import…", "", ask_for_file, Tokens.BAR_BUTTON)
+	bring.name = "Import"
+	bring.set_meta("focus_key", "calendar import")
+	bring.disabled = not shell.is_ready_for_commands() or shell.imports.is_running()
+	var end := ShortOfTheEnd.new(bring)
+	# Short of the grid's end by what the columns came to there, so never more
+	# than the totals are wide.
+	var totals := grid.week_heading()
+	totals.item_rect_changed.connect(func() -> void:
+		var gap := grid.column_gap()
+		end.short = clampf(grid.size.x - totals.position.x + gap, gap, totals.size.x + gap + 8))
+	# A narrow window has no room for it beside the month: it goes under.
+	return UI.flow(10, [UI.hbox(10, [UI.hbox(4, [before, today, after]), title]), UI.expand(end)])
+
+
+## A button at the right end of the room it is given, stopping `short` of it
+## where there is room to. It asks for the button's width alone, so that it
+## never widens the page.
+class ShortOfTheEnd:
+	extends Container
+
+	var short := 0.0:
+		set(value):
+			if value != short:
+				short = value
+				queue_sort()
+	var _button: Button
+
+	func _init(button: Button) -> void:
+		_button = button
+		add_child(button)
+
+	func _get_minimum_size() -> Vector2:
+		return _button.get_combined_minimum_size()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_SORT_CHILDREN:
+			var wanted := _button.get_combined_minimum_size()
+			fit_child_in_rect(_button, Rect2(Vector2(maxf(0.0, size.x - wanted.x - short),
+				roundf((size.y - wanted.y) / 2.0)), wanted))

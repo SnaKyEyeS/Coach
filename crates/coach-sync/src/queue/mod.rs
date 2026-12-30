@@ -66,8 +66,8 @@ use content::{Agreed, hash_of};
 
 pub use annotations::AnnotationStatus;
 pub use reconcile::{Difference, ReconcileError};
-pub use rides::RideSpan;
 use rides::{Found, is_found};
+pub use rides::{RideSpan, is_one_ride};
 
 /// What is sent of a ride, for a platform that is to get something else than the ride's own
 /// file, name and note.
@@ -1010,17 +1010,23 @@ impl SyncQueue {
                 }
                 let agreed = job.state.content_hash.as_deref().and_then(Agreed::parse);
                 if job.state.remote_id.is_none()
-                    && let (Some(entry), Some(agreed)) = (&entry, agreed)
+                    && let (Some(entry), Some(agreed)) = (&entry, &agreed)
                     && agreed.ours == hash_of(session)
                 {
                     // It has arrived, and only the answer was lost.
-                    return Ok(Sent::Session(Box::new(agreed), entry.clone()));
+                    return Ok(Sent::Session(Box::new(agreed.clone()), entry.clone()));
                 }
                 let remote = self.target.upsert_session(&SessionUpload {
                     external_id: &external_id,
                     id: id.as_deref().or(job.state.remote_id.as_deref()),
                     starts_at: entry.as_ref().map(|entry| entry.starts_at),
                     session,
+                    keeps_category: agreed.as_ref().is_some_and(Agreed::keeps_kind),
+                    clears_duration: session.workout.is_none()
+                        && session.duration_s.is_none()
+                        && entry
+                            .as_ref()
+                            .is_some_and(|entry| entry.duration_s.is_some()),
                 })?;
                 Ok(Sent::Session(
                     Box::new(Agreed::new(session, &remote)),
@@ -1190,9 +1196,12 @@ impl SyncQueue {
                         // See `send_calendar`. What is known of theirs stays known.
                         let ours = hash_of(session);
                         let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
-                        state.content_hash = Some(match agreed {
-                            Some(agreed) => agreed.with_ours(ours).to_string(),
-                            None => ours,
+                        let replaced = self.target.text_of(session).ok();
+                        let replaced = replaced.filter(|_| state.remote_id.is_some());
+                        state.content_hash = Some(match (agreed, replaced) {
+                            (Some(agreed), Some(text)) => agreed.refusing(ours, &text).to_string(),
+                            (Some(agreed), None) => agreed.with_ours(ours).to_string(),
+                            (None, _) => ours,
                         });
                     }
                     writer.set_sync_state(state)?;

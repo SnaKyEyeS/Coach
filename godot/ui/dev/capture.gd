@@ -27,15 +27,16 @@ var _shots := {
 	"home-interrupted": ["mockup", "ready", _recover.bind(false)],
 	"calendar": ["mockup", "ready", _page.bind("calendar")],
 	"differences-bar": ["mockup", "ready", _differ.bind("bar")],
-	"differences-seven": ["mockup", "ready", _differ.bind("seven")],
+	"differences-untouched": ["mockup", "ready", _differ.bind("seven")],
+	"differences-chosen": ["mockup", "ready", _differ.bind("chosen")],
+	"differences-settled": ["mockup", "ready", _differ.bind("settled")],
+	"differences-none-left": ["mockup", "ready", _differ.bind("none")],
 	"differences-one": ["mockup", "ready", _differ.bind("one")],
-	"differences-asking": ["mockup", "ready", _differ.bind("asking")],
 	"differences-refused": ["mockup", "ready", _differ.bind("refused")],
-	"differences-answered": ["mockup", "ready", _differ.bind("answered")],
-	"differences-taken-back": ["mockup", "ready", _differ.bind("taken-back")],
+	"differences-changed": ["mockup", "ready", _differ.bind("changed")],
 	"differences-gone": ["mockup", "ready", _differ.bind("gone")],
 	"differences-turned-down": ["mockup", "ready", _differ.bind("turned-down")],
-	"differences-proposal": ["mockup", "ready", _differ.bind("proposal")],
+	"import-bar": ["mockup", "ready", _imported],
 	"differences-at-row": ["mockup", "ready", _differ.bind("at")],
 	"differences-calendar": ["mockup", "ready", _differ.bind("calendar")],
 	"differences-popup": ["mockup", "ready", _differ.bind("popup")],
@@ -253,10 +254,17 @@ func _settings(stage: Stage, account: String) -> void:
 	stage.shell.go("settings")
 
 
+## Just after files were dropped on the Calendar.
+func _imported(stage: Stage) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(6)
+	stage.shell.drop_files(PackedStringArray(["/made/up/openers.zwo"]))
+
+
 ## The differences with intervals.icu: in the bar, in their list and its
 ## states, and on the calendar's cards.
 func _differ(stage: Stage, state: String) -> void:
-	stage.fixture.differ(["figure:ftp_w"] if state == "one" else [], state == "seven")
+	stage.fixture.differ(["figure:ftp_w"] if state == "one" else [], state == "seven" or state == "chosen")
 	await stage.frames(3)
 	if state == "bar":
 		return
@@ -277,33 +285,35 @@ func _differ(stage: Stage, state: String) -> void:
 	stage.shell.open_differences()
 	await stage.frames(5)
 	var rows: Array = stage.fixture.object_of("sync").differences
+	# One of each kind of choice, a deletion among them.
 	match state:
-		"asking":
-			# The longest words of a button, at whatever zoom.
-			var at: Control = stage.shell.popover.find_child("Row " + str(rows[2].id).validate_node_name(), true, false)
-			stage.shell.popover._scroll.ensure_control_visible(at)
+		"chosen", "settled", "refused":
+			var chosen := ["deleted_here here", "%s there" % rows[1].id, "%s here" % rows[2].id,
+				"ride:i55 there"]
+			if state == "refused":
+				stage.fixture.refused_answers = {str(rows[1].id): "Finish or discard the current ride first."}
+			for key: String in chosen:
+				_press_in(stage, "differences " + key)
+				await stage.frames(3)
+			if state != "chosen":
+				_press_in(stage, "differences settle")
+		"none":
+			for row: Dictionary in rows:
+				_press_in(stage, "differences %s there" % row.id)
+				await stage.frames(2)
+			_press_in(stage, "differences settle")
+		"one":
+			_press_in(stage, "differences figure:ftp_w there")
+		"changed":
+			_press_in(stage, "differences %s there" % rows[1].id)
 			await stage.frames(3)
-			_press_in(stage, "differences %s here" % rows[2].id)
-			await stage.frames(4)
-			stage.shell.popover._scroll.ensure_control_visible(
-				stage.shell.popover.find_child("Row " + str(rows[2].id).validate_node_name(), true, false))
-		"refused":
-			stage.fixture.fail_with = "This changed meanwhile. Look again."
-			_press_in(stage, "differences %s there" % rows[1].id)
-		"answered":
-			_press_in(stage, "differences deleted_here there")
-			await stage.frames(4)
-			_press_in(stage, "differences figure:weight_kg here")
-		"proposal":
-			_press_in(stage, "differences %s there" % rows[1].id)
-		"taken-back":
-			_press_in(stage, "differences deleted_here here")
-			await stage.frames(4)
 			var told: Array = stage.fixture.object_of("sync").differences.duplicate(true)
 			for row: Dictionary in told:
-				if str(row.id) == "deleted_here":
+				if str(row.id) == str(rows[1].id):
 					row.mark = "another"
-					row.name = "5 sessions"
+					row.note_text = "This changed meanwhile. Look again."
+					for side: Dictionary in [row.here, row.there]:
+						side.chosen = false
 			stage.fixture._set_differences(told)
 		"gone":
 			stage.fixture._set_differences(rows.filter(

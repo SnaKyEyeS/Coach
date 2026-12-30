@@ -41,6 +41,16 @@ func _init(calendar: Dictionary, compact: bool, drag: DragMove) -> void:
 	add_child(_legend())
 
 
+## The heading of the column of the weeks' totals, which stands after Sunday's.
+func week_heading() -> Control:
+	return get_child(0).get_child(DAYS.size())
+
+
+## The gap between two columns.
+func column_gap() -> int:
+	return (get_child(0) as Control).get_theme_constant("separation")
+
+
 ## Marks the cards of the sessions that differ, as `sync` tells them.
 func mark(differences: Array) -> void:
 	_differences.clear()

@@ -76,6 +76,13 @@
       "ride": "free"
     }
   },
+  "choose_difference": {
+    "choose_difference": {
+      "action": "take_theirs",
+      "id": "figure:ftp_w",
+      "mark": "0123456789abcdef0123456789abcdef"
+    }
+  },
   "choose_intensity": {
     "choose_intensity": {
       "percent": 95
@@ -264,6 +271,7 @@
       "address": "00:11:22:33:44:55"
     }
   },
+  "forget_difference_choices": "forget_difference_choices",
   "fulfil_session": {
     "fulfil_session": {
       "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7",
@@ -618,11 +626,15 @@
       "value": 110
     }
   },
-  "settle_difference": {
-    "settle_difference": {
-      "action": "take_theirs",
-      "id": "figure:ftp_w",
-      "mark": "0123456789abcdef0123456789abcdef"
+  "settle_differences": {
+    "settle_differences": {
+      "answers": [
+        {
+          "action": "leave",
+          "id": "ride:i55",
+          "mark": "0123456789abcdef0123456789abcdef"
+        }
+      ]
     }
   },
   "show_fitness": {

@@ -29,7 +29,7 @@ use coach_app_core::review::Annotation;
 use coach_app_core::ride::{RideAction, RideStage, ShiftingWord};
 use coach_app_core::settings::Zoom;
 use coach_app_core::strava::LinkState;
-use coach_app_core::sync::{DifferenceAction, Secret};
+use coach_app_core::sync::{DifferenceAction, DifferenceAnswer, Secret};
 use coach_app_core::system::CoachConnection;
 use coach_app_core::wire::{Area, AreaState, Revisions, Snapshot};
 use coach_app_core::workout_editor::{DraftChange, Edge, EditorOpen, StepChange};
@@ -338,11 +338,19 @@ fn commands() -> Vec<Command> {
             send: true,
         },
         C::PullProfile,
-        C::SettleDifference {
+        C::ChooseDifference {
             id: "figure:ftp_w".to_owned(),
             mark: "0123456789abcdef0123456789abcdef".to_owned(),
-            action: DifferenceAction::TakeTheirs,
+            action: Some(DifferenceAction::TakeTheirs),
         },
+        C::SettleDifferences {
+            answers: vec![DifferenceAnswer {
+                id: "ride:i55".to_owned(),
+                mark: "0123456789abcdef0123456789abcdef".to_owned(),
+                action: DifferenceAction::Leave,
+            }],
+        },
+        C::ForgetDifferenceChoices,
         C::ReloadWorlds,
         C::MeasureData,
         C::ReportGraphics {
@@ -839,6 +847,15 @@ async fn every_state_answer_and_failure_can_be_sent() {
     };
     app.accept(pulled.id).await.unwrap();
     ask(Command::Undo { id: pulled.id }).await;
+    // One answer to what is asked no more: refused, with why.
+    ask(Command::SettleDifferences {
+        answers: vec![DifferenceAnswer {
+            id: "ride:gone".to_owned(),
+            mark: "0123456789abcdef0123456789abcdef".to_owned(),
+            action: DifferenceAction::Leave,
+        }],
+    })
+    .await;
     app.set_service_failure("chat", "The coach", Some("Claude Code did not start"));
     app.set_setting("sync.calendar", SettingValue::Bool(true))
         .await

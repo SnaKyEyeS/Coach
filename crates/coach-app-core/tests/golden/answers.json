@@ -988,6 +988,14 @@
       "source": "coach"
     }
   },
+  "settled": {
+    "settled": [
+      {
+        "id": "ride:gone",
+        "refused_text": "This difference is not there any more."
+      }
+    ]
+  },
   "start_again": {
     "start_again": false
   },

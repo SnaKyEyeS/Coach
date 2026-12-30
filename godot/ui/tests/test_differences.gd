@@ -80,88 +80,123 @@ func test_the_bar_says_how_many_wait_and_opens_the_list() -> void:
 		"rows")
 
 
-func test_an_answer_that_replaces_nothing_is_sent_as_offered_and_its_row_stays() -> void:
+func _line(stage: Stage) -> String:
+	return (stage.shell.popover.find_child("Line", true, false) as Label).text
+
+
+func _settle_button(stage: Stage) -> Button:
+	return _button(stage, "differences settle")
+
+
+## Whether the value of a side is shown as chosen: its tick.
+func _is_ticked(stage: Stage, key: String) -> bool:
+	var cell: Control = _button(stage, key).get_parent()
+	return (cell.find_child("Tick", true, false) as Control).modulate.a > 0.5
+
+
+func test_a_value_is_chosen_by_pressing_it_and_taken_back_by_pressing_it_again() -> void:
 	var stage := await _differing()
 	await _list(stage)
-	var offered: Dictionary = _difference(stage, "figure:ftp_w").here.offer
+	equal(_line(stage), "Nothing is written until you press Settle.", "said before anything")
+	check(_settle_button(stage).disabled, "nothing to settle yet")
+	var offered: Dictionary = _difference(stage, "figure:ftp_w").there.offer
 	var from := stage.fixture.sent.size()
-	await _press(stage, "differences figure:ftp_w here")
-	equal(_sent(stage, from), [offered.command], "the offer's command")
-	check(_difference(stage, "figure:ftp_w").is_empty(), "the core has it no more")
-	var row := _row(stage, "figure:ftp_w")
-	check(row != null and _says(row, "Left as it is."), "the row stays and says what was done")
-	check(row != null and row.find_children("*", "Button", true, false).is_empty(), "without buttons")
-	# Gone when the list is opened again.
-	stage.shell.close_popover()
-	await stage.frames(3)
-	await _list(stage)
-	check(_row(stage, "figure:ftp_w") == null, "gone on reopening")
-
-
-func test_an_answer_that_deletes_asks_once_more_in_its_row() -> void:
-	var stage := await _differing()
-	await _list(stage)
-	var offer: Dictionary = _difference(stage, "deleted_here").here.offer
-	var from := stage.fixture.sent.size()
-	await _press(stage, "differences deleted_here here")
-	var row := _row(stage, "deleted_here")
-	check(_says(row, str(offer.confirm_text)), "the core's question")
-	check(_button(stage, "differences deleted_here there") == null, "the other side waits")
-	equal(_sent(stage, from), [], "nothing sent yet")
-	await _press(stage, "differences deleted_here no")
-	check(not _says(_row(stage, "deleted_here"), str(offer.confirm_text)), "taken back")
-	equal(_sent(stage, from), [], "nor then")
-	await _press(stage, "differences deleted_here here")
-	# Escape takes the question back, and the next closes the list.
-	stage.key(KEY_ESCAPE)
-	await stage.frames(5)
-	check(stage.shell.popover != null, "the list stays")
-	check(not _says(_row(stage, "deleted_here"), str(offer.confirm_text)), "Escape took it back")
-	await _press(stage, "differences deleted_here here")
-	await _press(stage, "differences deleted_here yes")
-	equal(_sent(stage, from), [offer.command], "sent at the second press")
-	check(_says(_row(stage, "deleted_here"), "To be deleted there."), "done")
-	stage.key(KEY_ESCAPE)
-	await stage.frames(5)
-	check(stage.shell.popover == null, "closed")
-
-
-func test_a_refusal_is_said_in_the_row_which_shows_how_it_is_now() -> void:
-	var stage := await _differing()
-	await _list(stage)
-	stage.fixture.fail_with = "This changed meanwhile. Look again."
 	await _press(stage, "differences figure:ftp_w there")
-	var row := _row(stage, "figure:ftp_w")
-	check(_says(row, "This changed meanwhile. Look again."), "the core's sentence")
-	check(_button(stage, "differences figure:ftp_w there") != null, "still to be answered")
-	var sync: Dictionary = stage.fixture.object_of("sync").duplicate(true)
-	for one: Dictionary in sync.differences:
-		if one.id == "figure:ftp_w":
-			one.there.text = "230 W"
-	stage.fixture.set_area("sync", sync)
-	await stage.frames(5)
-	row = _row(stage, "figure:ftp_w")
-	check(_says(row, "230 W") and _says(row, "This changed meanwhile. Look again."), "as it is now")
+	equal(_sent(stage, from), [offered.command], "the offer's command")
+	check(_is_ticked(stage, "differences figure:ftp_w there"), "ticked")
+	equal(_button(stage, "differences figure:ftp_w there").theme_type_variation, &"ChoiceChosen", "outlined")
+	equal(_line(stage), "Takes 1 over here.", "what it will do")
+	equal(_settle_button(stage).text, "Settle 1", "and how many")
+	# The other value takes its place.
+	await _press(stage, "differences figure:ftp_w here")
+	check(not _is_ticked(stage, "differences figure:ftp_w there"), "the other is not")
+	check(_is_ticked(stage, "differences figure:ftp_w here"), "this one is")
+	from = stage.fixture.sent.size()
+	var take_back: Dictionary = _difference(stage, "figure:ftp_w").here.offer
+	await _press(stage, "differences figure:ftp_w here")
+	equal(_sent(stage, from), [take_back.command], "taken back by the core's command")
+	check(not _is_ticked(stage, "differences figure:ftp_w here"), "no tick")
+	check(_settle_button(stage).disabled, "nothing to settle")
 
 
-func test_what_is_taken_over_is_applied_or_declined_in_the_row() -> void:
+func test_each_value_says_what_it_does_where_the_two_will_not_be_the_same() -> void:
+	var stage := await _differing()
+	await _list(stage)
+	for row: Dictionary in stage.fixture.object_of("sync").differences:
+		for side: String in ["here", "there"]:
+			var cell: Control = _button(stage, "differences %s %s" % [row.id, side]).get_parent()
+			var caption := cell.find_child("Caption", true, false) as Label
+			equal("" if caption == null else caption.text, str(row[side].caption), "%s %s" % [row.id, side])
+
+
+func test_settle_sends_what_is_chosen_at_once_and_its_rows_leave() -> void:
+	var stage := await _differing()
+	await _list(stage)
+	for key: String in ["deleted_here here", "figure:ftp_w there", "ride:i55 there"]:
+		await _press(stage, "differences " + key)
+	equal(_line(stage), "Deletes 4 on intervals.icu. Takes 2 over here.", "all of it")
+	equal(_settle_button(stage).text, "Settle 3", "three")
+	var offer: Dictionary = stage.fixture.object_of("sync").foot.settle
+	var was := _settle_button(stage).get_global_rect()
+	var from := stage.fixture.sent.size()
+	await _press(stage, "differences settle")
+	equal(_sent(stage, from), [offer.command], "one command, as offered")
+	for id: String in ["deleted_here", "figure:ftp_w", "ride:i55"]:
+		check(_row(stage, id) == null, id + " has left")
+	check(_row(stage, "figure:weight_kg") != null, "the rest stays")
+	equal(_line(stage), "3 settled. The rest waits for later.", "said quietly")
+	check(_settle_button(stage).disabled, "nothing chosen")
+	equal(_settle_button(stage).get_global_rect().position, was.position, "the button stays put")
+	check(stage.shell.popover.find_children("Failure", "Label", true, false).is_empty(), "no failure")
+
+
+func test_once_all_is_settled_it_says_that_nothing_is_left() -> void:
 	var stage := await _differing(["figure"])
 	await _list(stage)
 	await _press(stage, "differences figure:ftp_w there")
-	var proposal := str(_difference(stage, "figure:ftp_w").proposal)
-	check(_says(_row(stage, "figure:ftp_w"), "Taken over. It changes here when you apply it."), "said")
-	check(_button(stage, "differences figure:ftp_w there") == null, "nothing more to take over")
-	var from := stage.fixture.sent.size()
-	await _press(stage, "differences figure:ftp_w decline")
-	equal(_sent(stage, from), [{"decline": {"id": proposal, "note": ""}}], "Decline")
-	check(_button(stage, "differences figure:ftp_w there") != null, "it can be taken over again")
+	await _press(stage, "differences figure:weight_kg here")
+	await _press(stage, "differences settle")
+	check(_says(stage.shell.popover, "Nothing left to settle."), stage.texts())
+	check(_settle_button(stage) == null, "no button")
+
+
+func test_a_row_that_is_refused_stays_with_why_and_is_not_chosen() -> void:
+	var stage := await _differing(["figure"])
+	await _list(stage)
 	await _press(stage, "differences figure:ftp_w there")
-	proposal = str(_difference(stage, "figure:ftp_w").proposal)
-	from = stage.fixture.sent.size()
-	await _press(stage, "differences figure:ftp_w accept")
-	equal(_sent(stage, from), [{"accept": {"id": proposal}}], "Apply")
+	await _press(stage, "differences figure:weight_kg there")
+	stage.fixture.refused_answers = {"figure:ftp_w": "Finish or discard the current ride first."}
+	await _press(stage, "differences settle")
 	var row := _row(stage, "figure:ftp_w")
-	check(row != null and row.find_children("*", "Button", true, false).is_empty(), "answered")
+	check(row != null and _says(row, "Finish or discard the current ride first."), "the core's sentence")
+	check(not _is_ticked(stage, "differences figure:ftp_w there"), "not chosen any more")
+	check(_row(stage, "figure:weight_kg") == null, "the other is done")
+
+
+func test_a_row_that_is_asked_no_more_keeps_its_place_and_says_so() -> void:
+	var stage := await _differing()
+	await _list(stage)
+	var rows: Array = stage.fixture.object_of("sync").differences.filter(
+		func(one: Dictionary) -> bool: return str(one.id) != "figure:ftp_w")
+	var at := _row(stage, "figure:weight_kg").position.y
+	stage.fixture._set_differences(rows.duplicate(true))
+	await stage.frames(5)
+	check(_says(_row(stage, "figure:ftp_w"), "Not asked any more."), "said in it")
+	check(_button(stage, "differences figure:ftp_w there").disabled, "nothing to choose")
+	equal(_row(stage, "figure:weight_kg").position.y, at, "nothing below moved")
+
+
+func test_closing_forgets_what_was_chosen() -> void:
+	var stage := await _differing()
+	await _list(stage)
+	await _press(stage, "differences figure:ftp_w there")
+	var from := stage.fixture.sent.size()
+	stage.key(KEY_ESCAPE)
+	await stage.frames(5)
+	check(stage.shell.popover == null, "Escape closes")
+	equal(_sent(stage, from), [{"forget_difference_choices": null}], "and only forgets")
+	await _list(stage)
+	check(not _is_ticked(stage, "differences figure:ftp_w there"), "nothing chosen")
 
 
 func test_rides_held_back_are_told_and_not_counted() -> void:
@@ -226,7 +261,7 @@ func test_the_rest_of_a_card_opens_what_it_did_which_says_that_it_differs() -> v
 	await _click(stage, middle_of(card))
 	check(not stage.shell.popover is DifferencesDialog and stage.shell.popover != null, "the pop-up")
 	check(_says(stage.shell.popover, "Differs from intervals.icu: moved there."), "one line")
-	check(_button(stage, "differences figure:ftp_w here") == null, "nothing is answered here")
+	check(_button(stage, "differences figure:ftp_w here") == null, "nothing is chosen here")
 	await _press(stage, "differs " + str(card.card.session))
 	check(stage.shell.popover is DifferencesDialog, "the way into the list")
 
@@ -245,51 +280,23 @@ func test_a_card_is_dragged_by_its_mark_as_by_the_rest() -> void:
 	check(not stage.shell.popover is DifferencesDialog, "and the list did not open")
 
 
-func _enclose(stage: Stage, id: String, context: String) -> void:
-	var button := _button(stage, "differences %s here" % id)
-	stage.shell.popover._scroll.ensure_control_visible(button)
-	await stage.frames(3)
-	var on := button.get_global_rect()
-	button.pressed.emit()
-	await stage.frames(6)
-	var no := _button(stage, "differences %s no" % id)
-	check(no.get_global_rect().grow(0.5).encloses(on), "%s: %s does not cover %s" % [context, no.get_global_rect(), on])
-	check(not _button(stage, "differences %s yes" % id).get_global_rect().intersects(on), context + ": the yes")
+func _heights(stage: Stage) -> Array:
+	return stage.shell.popover.find_children("Row *", "PanelContainer", true, false).filter(
+		func(row: Node) -> bool: return not row.is_queued_for_deletion()).map(
+		func(row: Control) -> float: return row.size.y)
 
 
-## Nothing slides under the pointer, also not when another question above is
-## closed by the next one.
-func test_cancel_covers_the_button_that_was_pressed() -> void:
-	const MOVED := "session:01a29e96-9b40-7000-8000-00000000000b"
-	const STEPS := "session:01a29e96-9b40-7000-8000-00000000000c"
-	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
-		for zoom: float in [1.0, 1.5, 2.0]:
-			var stage := await open(window)
-			stage.set_zoom(zoom)
-			stage.fixture.differ()
-			await stage.frames(4)
-			stage.shell.open_differences()
-			await stage.frames(6)
-			var at := "%s at %s" % [window, zoom]
-			await _enclose(stage, MOVED, at + ", first")
-			await _enclose(stage, STEPS, at + ", with one open above")
-			await _enclose(stage, "deleted_here", at + ", third")
+## Every text of every value is inside its button.
+func _nothing_is_cut(stage: Stage, context: String) -> void:
+	for row: Control in stage.shell.popover.find_children("Row *", "PanelContainer", true, false):
+		for button: Button in row.find_children("Value", "Button", true, false):
+			var cell: Control = button.get_parent()
+			for label: Label in cell.find_children("*", "Label", true, false):
+				check(cell.get_global_rect().grow(0.5).encloses(label.get_global_rect()),
+					"%s: %s is cut" % [context, label.text])
 
 
-## Where the three columns of a row, or of the heading, begin.
-func _columns_of(row: Control) -> Array:
-	return (row.find_child("Columns", true, false) as Control).get_children().map(
-		func(cell: Control) -> float: return cell.global_position.x)
-
-
-func _name_of(row: Control) -> Rect2:
-	var named := (row.find_child("Columns", true, false) as Control).get_child(0).get_child(0) as Control
-	return Rect2(named.global_position - row.global_position, named.size)
-
-
-## A row that asks stands in the columns of every other: nothing moves sideways,
-## and "Cancel" has the rectangle of the button that was pressed.
-func test_a_question_moves_nothing_sideways() -> void:
+func test_no_row_changes_its_height() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		for zoom: float in [1.0, 1.5, 2.0]:
 			var stage := await open(window)
@@ -298,31 +305,25 @@ func test_a_question_moves_nothing_sideways() -> void:
 			await stage.frames(4)
 			stage.shell.open_differences()
 			await stage.frames(8)
-			var list: Control = (stage.shell.popover as DifferencesDialog)._list
-			var grid := _columns_of(list.get_child(0))
-			for id: String in ["session:01a29e96-9b40-7000-8000-00000000000b",
-					"session:01a29e96-9b40-7000-8000-00000000000c",
-					"session:01a29e96-9b40-7000-8000-00000000000d", "deleted_here"]:
-				var at := "%s at %s, %s" % [window, zoom, id]
-				equal(_columns_of(_row(stage, id)), grid, at + ": before")
-				var named := _name_of(_row(stage, id))
-				var button := _button(stage, "differences %s here" % id)
-				var was := Rect2(button.global_position - _row(stage, id).global_position, button.size)
-				button.pressed.emit()
-				await stage.frames(8)
-				equal(_columns_of(list.get_child(0)), grid, at + ": the heading")
-				equal(_columns_of(_row(stage, id)), grid, at + ": asking")
-				equal(_name_of(_row(stage, id)), named, at + ": the name")
-				var no := _button(stage, "differences %s no" % id)
-				equal(Rect2(no.global_position - _row(stage, id).global_position, no.size), was, at + ": Cancel")
-				no.pressed.emit()
-				await stage.frames(8)
-				equal(_columns_of(_row(stage, id)), grid, at + ": after")
+			var context := "%s at %s" % [window, zoom]
+			var was := _heights(stage)
+			_nothing_is_cut(stage, context)
+			for row: Dictionary in stage.fixture.object_of("sync").differences:
+				for side: String in ["here", "there"]:
+					await _press(stage, "differences %s %s" % [row.id, side])
+					equal(_heights(stage), was, "%s: %s %s chosen" % [context, row.id, side])
+			_nothing_is_cut(stage, context + ", chosen")
+			var rows: Array = stage.fixture.object_of("sync").differences.duplicate(true)
+			rows[1].note_text = "This changed meanwhile. Look again."
+			rows[2].note_text = "Finish or discard the current ride first."
+			stage.fixture._set_differences(rows)
+			await stage.frames(5)
+			equal(_heights(stage), was, context + ": with what is said of rows")
 
 
-## The title and the cross are whole at every zoom, also with the list scrolled
-## to its end.
-func test_the_title_is_whole_at_every_zoom() -> void:
+## The title, the cross and "Settle" are whole at every zoom, also with the list
+## scrolled to its end.
+func test_the_title_and_the_button_are_whole_at_every_zoom() -> void:
 	for zoom: float in [1.0, 1.5, 2.0, 2.5, 3.0]:
 		var stage := await open(Vector2i(1280, 720))
 		stage.set_zoom(zoom)
@@ -330,6 +331,8 @@ func test_the_title_is_whole_at_every_zoom() -> void:
 		await stage.frames(4)
 		stage.shell.open_differences()
 		await stage.frames(8)
+		await _press(stage, "differences deleted_here here")
+		await _press(stage, "differences figure:ftp_w there")
 		var dialog: Popover = stage.shell.popover
 		dialog._scroll.scroll_vertical = 100000
 		await stage.frames(4)
@@ -337,6 +340,7 @@ func test_the_title_is_whole_at_every_zoom() -> void:
 		var seen := Rect2(Vector2.ZERO, dialog.size)
 		var title: Label = dialog.find_children("*", "Label", true, false).filter(
 			func(label: Label) -> bool: return label.text == "Differences with intervals.icu")[0]
-		for one: Control in [title, _button(stage, "differences close")]:
-			check(panel.encloses(one.get_global_rect()) and seen.encloses(one.get_global_rect()),
+		for one: Control in [title, _button(stage, "differences close"), _settle_button(stage),
+				dialog.find_child("Line", true, false)]:
+			check(panel.grow(0.5).encloses(one.get_global_rect()) and seen.encloses(one.get_global_rect()),
 				"at %s: %s in %s of %s" % [zoom, one.get_global_rect(), panel, seen])

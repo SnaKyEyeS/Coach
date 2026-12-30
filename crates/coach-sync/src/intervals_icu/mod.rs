@@ -231,13 +231,13 @@ impl SyncTarget for IntervalsIcu {
     fn upsert_session(&self, upload: &SessionUpload<'_>) -> Result<RemoteSession, PlatformError> {
         let session = upload.session;
         let new = wire::NewEvent {
-            category: "WORKOUT",
+            category: Some(wire::WORKOUT),
             sport: Some(wire::SPORT),
             start_date_local: session.date.at(0, 0, 0, 0).to_string(),
             name: &session.title,
             description: description(session)?,
             external_id: upload.external_id,
-            moving_time: session.duration_s,
+            moving_time: session.duration_s.map(Some),
         };
         if let Some(id) = upload.id {
             let path = self.path(&format!("/events/{}", checked(id)?));
@@ -246,7 +246,11 @@ impl SyncTarget for IntervalsIcu {
                 .to_datetime(upload.starts_at.unwrap_or_default());
             let changed = wire::NewEvent {
                 sport: None,
+                category: new.category.filter(|_| !upload.keeps_category),
                 start_date_local: at.to_string(),
+                moving_time: new
+                    .moving_time
+                    .or_else(|| upload.clears_duration.then_some(None)),
                 ..new.clone()
             };
             match self.write_session(Method::Put, &path, &changed) {

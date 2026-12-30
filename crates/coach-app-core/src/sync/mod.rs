@@ -28,6 +28,7 @@
 
 mod account;
 mod differences;
+mod settle;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -57,8 +58,12 @@ use crate::reply::{Reply, Watch};
 use account::Wishes;
 pub(crate) use account::{is_of_account, open, set_wish, wish, wish_unavailable};
 pub use coach_sync::secret::Secret;
-pub use differences::{DifferenceAction, DifferenceKind, DifferenceSide, Settled, SyncDifference};
+pub use differences::{
+    DifferenceAction, DifferenceEffect, DifferenceKind, DifferenceSide, SyncDifference,
+};
 use differences::{NotCompared, Seen};
+use settle::Choices;
+pub use settle::{DifferenceAnswer, DifferenceResult, DifferencesFoot};
 
 /// Changes that come one after the other are sent together.
 const SETTLE: Duration = Duration::from_secs(1);
@@ -84,7 +89,8 @@ pub struct SyncOverview {
     pub is_busy: bool,
     /// How many things wait to be sent.
     pub waiting: u32,
-    /// How many it has refused, of those that have no row among the differences.
+    /// How many it has refused, of those that have no row among the differences, and of
+    /// those whose replacement it refused, which have one.
     pub refused: u32,
     /// Why what waits has not been sent; none if it was not tried, or nothing waits.
     pub problem: Option<String>,
@@ -120,8 +126,8 @@ pub struct SyncOverview {
     pub held_back_text: Option<String>,
     /// How many it has refused, as a sentence; none if none.
     pub refused_text: Option<String>,
-    /// What to say of a difference that changed while the rider was asked about it.
-    pub changed_text: String,
+    /// What settling would do, and the button that does it.
+    pub foot: DifferencesFoot,
     /// What to say of a difference that was shown and is gone without his answer.
     pub gone_text: String,
     /// When that was looked at last.
@@ -181,8 +187,15 @@ pub(crate) struct Sync {
     progress: Mutex<Progress>,
     /// What was found there when it was looked at.
     seen: Mutex<Seen>,
-    /// The calendar has changed since it was compared with what was sent.
+    /// What the rider has chosen to do about the differences.
+    choices: Mutex<Choices>,
+    /// The calendar is to be compared with what was sent.
     calendar_changed: AtomicBool,
+    /// How often there was something here that may have to be sent.
+    changes: AtomicU64,
+    /// The same as far as a comparison has ended that began after it. Until the two are
+    /// equal, what goes there for a change is not noted, and nothing is said to be in sync.
+    compared: AtomicU64,
     /// What the rider wants sent to the account.
     wishes: Mutex<Wishes>,
     wake: Arc<Notify>,
@@ -195,7 +208,10 @@ impl Default for Sync {
             epoch: AtomicU64::default(),
             progress: Mutex::default(),
             seen: Mutex::default(),
+            choices: Mutex::default(),
             calendar_changed: AtomicBool::new(true),
+            changes: AtomicU64::new(1),
+            compared: AtomicU64::default(),
             wishes: Mutex::default(),
             wake: Arc::default(),
         }
@@ -211,8 +227,18 @@ impl Drop for Sync {
 
 impl Sync {
     pub(crate) fn calendar_has_changed(&self) {
+        self.changes.fetch_add(1, Ordering::Relaxed);
+        self.compare_soon();
+    }
+
+    fn compare_soon(&self) {
         self.calendar_changed.store(true, Ordering::Relaxed);
         self.wake.notify_one();
+    }
+
+    /// Whether a change here has not been held against what is there yet.
+    fn is_uncompared(&self) -> bool {
+        self.compared.load(Ordering::Relaxed) != self.changes.load(Ordering::Relaxed)
     }
 
     /// What the rider wants sent to the account.
@@ -233,7 +259,7 @@ impl Sync {
     /// Looks there again, soon.
     fn look_again(&self) {
         lock(&self.seen).is_out_of_date();
-        self.calendar_has_changed();
+        self.compare_soon();
     }
 
     /// Goes on with another account, or none.
@@ -243,6 +269,7 @@ impl Sync {
         *lock(&self.client) = client.map(|client| Client { epoch, ..client });
         *lock(&self.progress) = Progress::default();
         *lock(&self.seen) = Seen::default();
+        lock(&self.choices).forget();
         self.calendar_has_changed();
     }
 
@@ -368,9 +395,13 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
 fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
     let mirrors = core.sync.wishes().mirrors();
     let (first, last) = mirrored_days(core);
+    // Read before the flag: what changes from here on is not covered by this comparison.
+    let changes = core.sync.changes.load(Ordering::Relaxed);
     let has_changed = core.sync.calendar_changed.swap(false, Ordering::Relaxed);
     let mut problem = if is_due {
-        differences::look(core, client)?
+        differences::look(core, client).inspect_err(|_| {
+            core.sync.calendar_changed.store(true, Ordering::Relaxed);
+        })?
     } else {
         None
     };
@@ -378,7 +409,10 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
     let mut is_compared = false;
     if mirrors && (is_due || has_changed || client.queue.has_waiting_sessions()?) {
         match differences::compare(core, client, first, last) {
-            Ok(()) => is_compared = true,
+            Ok(()) => {
+                is_compared = true;
+                core.sync.compared.store(changes, Ordering::Relaxed);
+            }
             Err(error) => {
                 core.sync.calendar_changed.store(true, Ordering::Relaxed);
                 if let NotCompared::Platform(error) = error {
@@ -403,8 +437,8 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
         core.sync.is_current(client) && is_wished
     };
     let mut report = client.queue.run_only(is_wanted)?;
-    if report.held > 0 {
-        // Changed there since: compared again, it is a difference.
+    if report.held > 0 || report.refused > 0 {
+        // Changed there since, or refused: compared again, it is a difference.
         core.sync.calendar_has_changed();
     }
     report.halt = report.halt.or_else(|| halt(&problem?));
@@ -604,7 +638,9 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let last = states.iter().filter_map(|state| state.last_sync).max();
     let now = core.now();
     let count = u32::try_from(waiting.len()).unwrap_or(u32::MAX);
-    let differences = differences::list(core, reader, &seen)?;
+    let mut differences = differences::list(core, reader, &seen)?;
+    let all_deleted = differences::still_deleted(reader, &seen.sessions)?.len();
+    let mut foot = settle::show(core, &mut differences, all_deleted);
     // One that has a row is told there, where it can be answered.
     let rows = differences::with_a_row(&differences, &seen);
     let has_no_row = |state: &&SyncState| match state.entity {
@@ -613,6 +649,11 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     };
     let refused = states.iter().filter(is_refused).filter(has_no_row).count();
     let refused = u32::try_from(refused).unwrap_or(u32::MAX);
+    let refused_text = (refused > 0).then(|| format!("{refused} refused by {NAME}."));
+    // With nothing to answer, that is not all there is to say.
+    if let Some(text) = refused_text.as_ref().filter(|_| differences.is_empty()) {
+        foot.line.clone_from(text);
+    }
     let held_back_text = differences::held_back(core, reader, &seen)?;
     let status = match (account, &progress.halt) {
         (AccountState::NotConnected, _) => "not connected".to_owned(),
@@ -622,6 +663,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         (_, Some(Halt::Offline)) if count == 0 => "no connection".to_owned(),
         _ if count == 0 && seen.session_problem.is_some() => "could not be compared".to_owned(),
         _ if count == 0 && refused > 0 => format!("{refused} refused"),
+        // Changed here since it was compared: what goes there for it is not noted yet.
+        _ if count == 0 && mirrors && core.sync.is_uncompared() => "sending".to_owned(),
         _ if count == 0 => "in sync".to_owned(),
         (_, Some(Halt::Offline)) => format!("{count} waiting for a connection"),
         _ => format!("{count} waiting"),
@@ -661,9 +704,9 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         },
         differences,
         held_back_text,
-        refused_text: (refused > 0).then(|| format!("{refused} refused by {NAME}.")),
-        changed_text: differences::CHANGED_TEXT.to_owned(),
-        gone_text: differences::GONE_TEXT.to_owned(),
+        refused_text,
+        foot,
+        gone_text: settle::GONE_TEXT.to_owned(),
         compared_unix_ms: seen.compared_at.map(|at| at.as_millisecond()),
         compare_problem,
         is_busy: progress.is_busy,

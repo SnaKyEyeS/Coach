@@ -83,6 +83,11 @@ impl SyncTarget for Platform {
             starts_at: upload.starts_at.unwrap_or_default(),
             title: title.clone(),
             description: upload.session.notes.clone(),
+            category: None,
+            has_steps: false,
+            duration_s: None,
+            is_kind_kept: false,
+            is_replacement_refused: false,
         };
         events.insert(id, event.clone());
         Ok(event)
