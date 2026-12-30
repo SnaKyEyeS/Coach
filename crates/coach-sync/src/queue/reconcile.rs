@@ -15,6 +15,11 @@
 //! | deleted | changed | [`Difference::DeletedHere`] |
 //! | deleted | deleted | it is forgotten |
 //!
+//! Only the days from today on are compared. What lies before them is left as it is, on
+//! both sides, with one exception: a session that was changed here, is now on an earlier
+//! day, and is there still on a day to come. It was moved into the past, and goes by the
+//! table like any other ([`Difference::MovedBack`] if ours is simply to be sent).
+//!
 //! He settles it with [`SyncQueue::take_theirs`] or [`SyncQueue::keep_ours`].
 //!
 //! What a comparison found is as old as its reading of the two sides.
@@ -28,6 +33,9 @@
 //! and the name. If it stays, the next change here asks again.
 //!
 //! Entries of the calendar there that the app did not make are left alone.
+
+use std::collections::HashSet;
+use std::sync::PoisonError;
 
 use coach_core::model::{
     EntityLink, Id, PlannedSession, Record, SessionStatus, SyncOperation, SyncState,
@@ -85,6 +93,13 @@ pub enum Difference {
         /// Which it was.
         session: Id<PlannedSession>,
     },
+    /// It was changed here and is on a day before those compared, while what is there of
+    /// it, unchanged, is still among them: it was moved into the past. Never asked: ours
+    /// is noted to be sent.
+    MovedBack {
+        /// Which.
+        session: Id<PlannedSession>,
+    },
 }
 
 impl Difference {
@@ -96,7 +111,8 @@ impl Difference {
             | Self::DeletedThere { session, .. }
             | Self::DeletedHere { session, .. }
             | Self::ChangedBoth { session, .. }
-            | Self::Over { session } => *session,
+            | Self::Over { session }
+            | Self::MovedBack { session } => *session,
         }
     }
 }
@@ -113,7 +129,7 @@ pub enum ReconcileError {
 }
 
 /// A session of ours that is there, or may be.
-struct Known {
+pub(super) struct Known {
     id: Id<PlannedSession>,
     remote_id: String,
     agreed: Agreed,
@@ -178,7 +194,7 @@ impl SyncQueue {
             return Ok(None);
         };
         let theirs = match found {
-            Difference::Over { .. } => return Ok(None),
+            Difference::Over { .. } | Difference::MovedBack { .. } => return Ok(None),
             Difference::DeletedThere { .. } => None,
             Difference::ChangedThere { theirs, .. }
             | Difference::DeletedHere { theirs, .. }
@@ -220,7 +236,7 @@ impl SyncQueue {
     }
 
     /// Compares the sessions still to do from one day to another with what the platform
-    /// has. Nothing is changed, here or there, and nothing noted or forgotten: the two
+    /// has, and those moved to before these days that are there within them. Nothing is changed, here or there, and nothing noted or forgotten: the two
     /// sides are read before the platform answers, and the rider may speak meanwhile.
     /// What is gone or over on both sides is among what is returned, and is forgotten by
     /// [`send_calendar_telling`](Self::send_calendar_telling), if it is so then.
@@ -233,11 +249,18 @@ impl SyncQueue {
         first: Date,
         last: Date,
     ) -> Result<Vec<Difference>, ReconcileError> {
-        let (known, orphans) = self
-            .store
-            .read(|reader| Ok((self.known(reader, first, last)?, self.orphans(reader)?)))?;
+        let (known, moved_back, orphans) = self.store.read(|reader| {
+            let known = self.known(reader, first, last)?;
+            Ok((
+                known,
+                self.changed_before(reader, first)?,
+                self.orphans(reader)?,
+            ))
+        })?;
         let mut differences = Vec::new();
-        if known.is_empty() && orphans.is_empty() {
+        let mut ahead = HashSet::new();
+        if known.is_empty() && moved_back.is_empty() && orphans.is_empty() {
+            self.saw_ahead(ahead);
             return Ok(differences);
         }
         let theirs = source.sessions(first, last)?;
@@ -247,7 +270,26 @@ impl SyncQueue {
                 // Not in these days: moved out of them, or gone.
                 None => source.session(&known.remote_id)?,
             };
+            if remote.as_ref().is_some_and(|remote| remote.date >= first) {
+                ahead.insert(known.id);
+            }
             differences.extend(difference(&known, remote));
+        }
+        // Only what is listed, so still there on a day to come: what is not is gone or in
+        // the past there, and is not looked after.
+        for known in moved_back {
+            // A listing may hold a little more than the days asked for.
+            let is_it =
+                |remote: &&RemoteSession| remote.id == known.remote_id && remote.date >= first;
+            let Some(remote) = theirs.iter().find(is_it) else {
+                continue;
+            };
+            let session = known.id;
+            ahead.insert(session);
+            differences.push(
+                difference(&known, Some(remote.clone()))
+                    .unwrap_or(Difference::MovedBack { session }),
+            );
         }
         for Orphan { id, state } in orphans {
             let external_id = super::external_id(EntityLink::Session(id));
@@ -262,6 +304,7 @@ impl SyncQueue {
             };
             match remote {
                 Some(theirs) if theirs.date >= first => {
+                    ahead.insert(id);
                     differences.extend(deleted_here(id, &state.data, theirs));
                 }
                 Some(_) => differences.push(Difference::Over { session: id }),
@@ -271,7 +314,12 @@ impl SyncQueue {
                 }),
             }
         }
+        self.saw_ahead(ahead);
         Ok(differences)
+    }
+
+    fn saw_ahead(&self, sessions: HashSet<Id<PlannedSession>>) {
+        *self.ahead.lock().unwrap_or_else(PoisonError::into_inner) = sessions;
     }
 
     fn known(
@@ -291,6 +339,33 @@ impl SyncQueue {
             }
         }
         Ok(known)
+    }
+
+    /// The sessions still to do before `first` that are not as they were when both sides
+    /// last agreed.
+    pub(super) fn changed_before(
+        &self,
+        reader: &Reader<'_>,
+        first: Date,
+    ) -> Result<Vec<Known>, coach_store::Error> {
+        let mut changed = Vec::new();
+        for state in reader.all::<SyncState>()? {
+            let EntityLink::Session(id) = state.data.entity else {
+                continue;
+            };
+            if state.data.target != self.key() {
+                continue;
+            }
+            let Some(record) = reader.find(id)? else {
+                continue;
+            };
+            if record.data.date >= first || record.data.status != SessionStatus::Planned {
+                continue;
+            }
+            let known = Known::of(id, state.data, as_told(reader, record.data)?);
+            changed.extend(known.filter(|known| !known.agreed.is_current(&hash_of(&known.ours))));
+        }
+        Ok(changed)
     }
 
     /// Notes that the sessions which were deleted here are to be deleted there, too, but
@@ -368,7 +443,7 @@ impl SyncQueue {
             return Ok(false);
         }
         match difference {
-            Difference::Over { .. } => return Ok(false),
+            Difference::Over { .. } | Difference::MovedBack { .. } => return Ok(false),
             Difference::DeletedThere { session, .. } => {
                 self.forget(writer, *session)?;
                 writer.delete(*session)?;
@@ -412,7 +487,7 @@ impl SyncQueue {
         let link = EntityLink::Session(difference.session());
         let mut state = self.state(writer, link)?;
         match difference {
-            Difference::Over { .. } => return Ok(false),
+            Difference::Over { .. } | Difference::MovedBack { .. } => return Ok(false),
             Difference::DeletedHere { theirs, .. } => {
                 state.remote_id = Some(theirs.id.clone());
                 state.content_hash = Some(Agreed::of_theirs(theirs).to_string());
@@ -524,7 +599,9 @@ impl SyncQueue {
 fn is_changed_there(state: &SyncState, theirs: &RemoteSession) -> bool {
     let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
     agreed.is_none_or(|agreed| {
-        agreed.is_text_theirs() || agreed.is_changed_there(&Agreed::of_theirs(theirs))
+        let now = Agreed::of_theirs(theirs);
+        let agreed = agreed.seeing(&now);
+        agreed.is_text_theirs() || agreed.is_changed_there(&now)
     })
 }
 
@@ -562,7 +639,8 @@ fn difference(known: &Known, remote: Option<RemoteSession>) -> Option<Difference
             remote_id: Some(known.remote_id.clone()),
         });
     };
-    let (agreed, now) = (&known.agreed, Agreed::of_theirs(&theirs));
+    let now = Agreed::of_theirs(&theirs);
+    let agreed = &known.agreed.seeing(&now);
     let is_changed_here = hash_of(&known.ours) != agreed.ours;
     // A text that was left to him is in question again when ours is to be sent.
     let is_text_changed =
