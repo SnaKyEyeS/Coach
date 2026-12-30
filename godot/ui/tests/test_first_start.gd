@@ -105,13 +105,14 @@ var _worlds: Array = []
 
 
 ## The page before a ride in a world, with "Start" pressed.
-func _started_in_a_world() -> Stage:
+func _started_in_a_world(stage: Stage = null) -> Stage:
 	_worlds = []
 	WorldSlot.stand_in = func() -> Control:
 		var world := SlowWorld.new()
 		_worlds.append(world)
 		return world
-	var stage := await open()
+	if stage == null:
+		stage = await open()
 	var preparation := stage.fixture.object_of("preparation").duplicate(true)
 	preparation.chosen_place = {"world_id": "holloway", "world_name": "Holloway",
 		"route_id": "main", "route_name": "Holloway"}
@@ -229,3 +230,33 @@ func test_first_start_ask_the_coach_is_off_without_claude() -> void:
 		equal(button.disabled, not has_claude, "off without Claude")
 		equal(button.theme_type_variation == "Primary", has_claude, "and not the thing to do")
 		button.free()
+
+
+func test_first_start_a_refused_figure_does_not_follow_the_rider() -> void:
+	var stage := await open()
+	stage.shell.go("rider")
+	await stage.frames(5)
+	stage.fixture.fail_with = "The maximum heart rate must be from 100 to 240."
+	var field := _field(stage, "max_heart_rate")
+	field.grab_focus()
+	field.text = "0"
+	field.text_submitted.emit("0")
+	await stage.frames(10)
+	check(_messages(stage).is_empty(), "at the field only: %s" % [_messages(stage)])
+	stage.shell.go("home")
+	await stage.frames(5)
+	check(_messages(stage).is_empty(), "nothing on the next page: %s" % [_messages(stage)])
+	await _started_in_a_world(stage)
+	equal(stage.shell.screen_name, "getting_ready", "the world first")
+	check(_messages(stage).is_empty(), "nothing over the world: %s" % [_messages(stage)])
+	WorldSlot.stand_in = Callable()
+
+
+## Every message the app shows, over the page and in the bar.
+func _messages(stage: Stage) -> Array:
+	var said: Array = []
+	for strip: Node in [stage.shell.notices, stage.shell.status.message]:
+		for label: Label in strip.find_children("*", "Label", true, false):
+			if label.is_visible_in_tree() and label.text:
+				said.append(label.text)
+	return said
