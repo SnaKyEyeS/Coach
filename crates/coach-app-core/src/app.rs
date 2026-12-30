@@ -164,6 +164,12 @@ pub(crate) struct Core {
     pub(crate) states: States,
     pub(crate) looks: Mutex<Looks>,
     pub(crate) prepared: Mutex<prepare::Prepared>,
+    /// Held while a look at the hub is taken and published: see
+    /// [`devices::from_hub`](crate::devices::from_hub).
+    pub(crate) showing: Mutex<()>,
+    /// Lets a test stop the next such publisher right after its look.
+    #[cfg(test)]
+    pub(crate) after_look: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub(crate) ride: Mutex<Option<ride::Current>>,
     /// The last move of a session: the number its undo names, and how to take it back.
     pub(crate) moved: Mutex<Option<(u32, Vec<Reversal>)>>,
@@ -586,6 +592,9 @@ impl App {
             states: States::new(),
             looks: Mutex::default(),
             prepared: Mutex::default(),
+            showing: Mutex::default(),
+            #[cfg(test)]
+            after_look: Mutex::default(),
             ride: Mutex::default(),
             moved: Mutex::default(),
             tried_again: Mutex::default(),

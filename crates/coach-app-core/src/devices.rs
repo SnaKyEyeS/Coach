@@ -680,7 +680,38 @@ pub(crate) fn stand_in(states: &[DeviceState]) -> Option<String> {
         .then(|| "No power meter: the trainer's power counts for now.".to_owned())
 }
 
-fn show(core: &Core, states: &[DeviceState]) {
+/// Takes a look at the hub for something that is shown of it, and has it published
+/// before the next look is taken. What is shown is made by several: the watcher of the hub,
+/// the commands, a search. Without this, one that looked earlier could publish later, and
+/// what is shown would go back in time.
+///
+/// `showing` is the first lock: whoever holds `prepared`, `home_seen`, the store or a
+/// state's area does not come here, and `show` does not come here again. A state that
+/// takes its look inside the write of its own area (the interrupted rides) needs none
+/// of this.
+pub(crate) fn from_hub<T>(core: &Core, show: impl FnOnce(&[DeviceState]) -> T) -> T {
+    let _one_at_a_time = lock(&core.showing);
+    let states = Arc::clone(&core.hub.states().borrow());
+    #[cfg(test)]
+    {
+        let held = lock(&core.after_look).take();
+        if let Some(held) = held {
+            held();
+        }
+    }
+    show(&states)
+}
+
+/// Shows the devices, and all that says something of them, as they are now. A command
+/// does this before it is answered: its effect is seen then, not a moment later.
+fn show(core: &Core) {
+    from_hub(core, |states| show_area(core, states));
+    prepare::show(core);
+    crate::launch::show_devices(core);
+    crate::home::devices_changed(core);
+}
+
+fn show_area(core: &Core, states: &[DeviceState]) {
     let remembered: Arc<[DeviceCard]> = states.iter().map(|s| card(core, s)).collect();
     let status = [
         DeviceRole::Trainer,
@@ -723,9 +754,6 @@ fn show(core: &Core, states: &[DeviceState]) {
             shown.set_search(shown.search.clone());
         }
     });
-    prepare::show(core);
-    crate::launch::show_devices(core);
-    crate::home::devices_changed(core);
 }
 
 fn show_readings(core: &Core, states: &[DeviceState]) {
@@ -749,12 +777,6 @@ fn show_readings(core: &Core, states: &[DeviceState]) {
     core.states.readings.publish(ReadingsState {
         devices: devices.collect(),
     });
-}
-
-/// Has a command's effect seen when it is answered, not a moment later.
-fn show_now(core: &Core) {
-    let states = Arc::clone(&core.hub.states().borrow());
-    show(core, &states);
 }
 
 /// The home page says whether a trainer is being looked for.
@@ -807,7 +829,7 @@ pub(crate) fn start(app: &App) -> Result<()> {
     for device in &known {
         core.hub.remember(device.data.clone());
     }
-    show_now(core);
+    show(core);
     let mut kept: BTreeMap<String, (Device, Link)> = known
         .into_iter()
         .map(|record| (record.data.address.clone(), (record.data, Link::Connecting)))
@@ -839,7 +861,7 @@ pub(crate) fn start(app: &App) -> Result<()> {
                     }
                 }
                 kept.retain(|address, _| states.iter().any(|s| s.known.address == *address));
-                show(&core, &states);
+                show(&core);
                 let now = tokio::time::Instant::now();
                 if now >= readings_due {
                     show_readings(&core, &states);
@@ -973,7 +995,7 @@ impl App {
             };
             write_down(core, vec![device.clone()])?;
             core.hub.remember(device);
-            show_now(core);
+            show(core);
             Ok(())
         })
     }
@@ -1003,7 +1025,7 @@ impl App {
             for role in roles {
                 core.hub.assign(role, Some(state.source))?;
             }
-            show_now(core);
+            show(core);
             Ok(())
         })
     }
@@ -1028,7 +1050,7 @@ impl App {
             };
             write_down(core, vec![device.clone()])?;
             core.hub.remember(device);
-            show_now(core);
+            show(core);
             Ok(())
         })
     }
@@ -1052,7 +1074,7 @@ impl App {
                 write_down(core, vec![state.known])?;
                 return Err(refusal.into());
             }
-            show_now(core);
+            show(core);
             Ok(())
         })
     }
@@ -1136,14 +1158,6 @@ async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
         if discovery.rssi.is_none() || !is_usable(&discovery) {
             continue;
         }
-        let states = core.hub.states();
-        let is_known = states
-            .borrow()
-            .iter()
-            .any(|state| state.known.address == discovery.id.0);
-        if is_known {
-            continue;
-        }
         let device = NearbyDevice {
             name: found(&discovery).name,
             kind: advertised_kind(&discovery).to_owned(),
@@ -1165,16 +1179,23 @@ async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
             ),
             address: discovery.id.0,
         };
-        core.states.devices.change(|state| {
-            let mut nearby = state.nearby.to_vec();
-            match nearby
-                .iter_mut()
-                .find(|near| near.address == device.address)
-            {
-                Some(near) => *near = device,
-                None => nearby.push(device),
+        // One that is remembered by now is not among those found.
+        from_hub(&core, |states| {
+            let address = &device.address;
+            if states.iter().any(|state| state.known.address == *address) {
+                return;
             }
-            state.nearby = nearby.into();
+            core.states.devices.change(|state| {
+                let mut nearby = state.nearby.to_vec();
+                match nearby
+                    .iter_mut()
+                    .find(|near| near.address == device.address)
+                {
+                    Some(near) => *near = device,
+                    None => nearby.push(device),
+                }
+                state.nearby = nearby.into();
+            });
         });
     }
     Ok(())
@@ -1247,6 +1268,71 @@ mod tests {
             let known = core.store.read(|reader| reader.all::<Device>())?;
             Ok(known.into_iter().map(|record| record.data).collect())
         })
+    }
+
+    /// What is shown of the hub never goes back in time: the first publisher is held
+    /// right after its look, the devices change, and a second one comes.
+    #[tokio::test]
+    async fn an_older_look_at_the_hub_is_never_published_over_a_newer_one() {
+        type Publisher = fn(&Core);
+        type Shown = fn(&App) -> serde_json::Value;
+        let publishers: [(&str, Publisher, Shown); 3] = [
+            ("devices", show, |app| {
+                serde_json::to_value(app.devices().latest()).unwrap()
+            }),
+            ("preparation", prepare::show, |app| {
+                serde_json::to_value(app.preparation().latest()).unwrap()
+            }),
+            ("home", crate::home::refresh, |app| {
+                serde_json::to_value(app.home().latest()).unwrap()
+            }),
+        ];
+        for (name, publish, shown) in publishers {
+            let (app, _root) = app_with_devices().await;
+            app.launched()
+                .until(|launch| launch.is_ready)
+                .await
+                .unwrap();
+            // The commands queued are done. From here on the test does not wait, so the
+            // watcher of the hub, on this same thread, does not come in between.
+            app.submit(|_| Ok(())).await.unwrap();
+            let core = Arc::clone(app.core());
+            publish(&core);
+            let before = shown(&app);
+
+            let (looked, has_looked) = std::sync::mpsc::channel();
+            let (go_on, gone_on) = std::sync::mpsc::channel::<()>();
+            *lock(&core.after_look) = Some(Box::new(move || {
+                looked.send(()).unwrap();
+                gone_on.recv().unwrap();
+            }));
+            let first = {
+                let core = Arc::clone(&core);
+                std::thread::spawn(move || publish(&core))
+            };
+            has_looked.recv().unwrap();
+            let states = Arc::clone(&core.hub.states().borrow());
+            let trainer = holder(&states, DeviceRole::Trainer).unwrap().source;
+            core.hub.forget(trainer).unwrap();
+            let (published, is_published) = std::sync::mpsc::channel();
+            let second = {
+                let core = Arc::clone(&core);
+                std::thread::spawn(move || {
+                    publish(&core);
+                    published.send(()).unwrap();
+                })
+            };
+            // It waits for the first one. Were it not made to, it would be done by now.
+            let _ = is_published.recv_timeout(Duration::from_secs(1));
+            go_on.send(()).unwrap();
+            first.join().unwrap();
+            second.join().unwrap();
+
+            let left = shown(&app);
+            publish(&core);
+            assert_eq!(left, shown(&app), "{name}: an older look was left");
+            assert_ne!(before, left, "{name}: the change is to be seen");
+        }
     }
 
     #[tokio::test(start_paused = true)]

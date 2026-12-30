@@ -22,6 +22,7 @@ use coach_core::road_load::PlayedShelter;
 use coach_core::units::{GradePercent, Watts};
 use coach_core::workout::Workout;
 use coach_devices::control::ResistanceLevel;
+use coach_devices::hub::DeviceState;
 use coach_session::{PositionSource, RideConfig, RideMode, Roles};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -852,14 +853,17 @@ pub(crate) fn usual_source(core: &Core) -> PowerSource {
 
 /// Shows the choices with the devices as they are now.
 pub(crate) fn show(core: &Core) {
-    let states = Arc::clone(&core.hub.states().borrow());
+    crate::devices::from_hub(core, |states| publish(core, states));
+}
+
+fn publish(core: &Core, states: &[DeviceState]) {
     let prepared = lock(&core.prepared);
     let made = &prepared.made;
     let source = prepared
         .power_source
         .or(made.default_source)
         .unwrap_or(PowerSource::PowerMeter);
-    let (devices, missing) = readiness(&states, made.needs_trainer, source);
+    let (devices, missing) = readiness(states, made.needs_trainer, source);
     let mut remarks = made.remarks.clone();
     remarks.extend(devices.iter().filter_map(remark));
     let missing: Arc<[String]> = made.problems.iter().cloned().chain(missing).collect();
@@ -867,7 +871,7 @@ pub(crate) fn show(core: &Core) {
         loading_text: LOADING.to_owned(),
         set_off_text: SET_OFF.to_owned(),
         stand_in_text: (source == PowerSource::PowerMeter)
-            .then(|| crate::devices::stand_in(&states))
+            .then(|| crate::devices::stand_in(states))
             .flatten(),
         is_ftp_asked: missing.iter().any(|sentence| sentence == NO_FTP)
             || remarks

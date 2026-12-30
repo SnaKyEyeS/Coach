@@ -263,9 +263,10 @@ fn find_unfinished(app: &App) {
             }
         }
     }
-    core.states
-        .launch
-        .change(|state| state.unfinished = unfinished.into());
+    core.states.launch.change(|state| {
+        state.unfinished = unfinished.into();
+        with_devices_now(core, state);
+    });
     core.ride_in_hand_changed();
     for address in trainers {
         tokio::spawn(free_as_soon_as_it_is_there(Arc::downgrade(core), address));
@@ -298,6 +299,7 @@ pub(crate) fn offer(core: &Core, dir: &RideDir) {
                 .chain(others)
                 .cloned()
                 .collect();
+            with_devices_now(core, state);
         }),
         // Its files stay where they are, and are looked at again at the next start.
         Ok(None) => {}
@@ -493,26 +495,33 @@ fn carrying_on(core: &Core, needs_trainer: bool) -> CarryingOn {
 
 /// Shows the interrupted rides with the devices as they are now.
 pub(crate) fn show_devices(core: &Core) {
+    core.states
+        .launch
+        .change(|state| with_devices_now(core, state));
+}
+
+/// Has every ride that can be carried on say what the devices are now. Called inside the
+/// write of the area, so that a look at the hub never replaces a later one: a ride may
+/// have been looked at a while before it is shown.
+fn with_devices_now(core: &Core, state: &mut LaunchState) {
     let is_trainer = |device: &DeviceReadiness| device.role == DeviceRole::Trainer;
-    core.states.launch.change(|state| {
-        if state
-            .unfinished
-            .iter()
-            .all(|ride| ride.carrying_on.is_none())
-        {
-            return;
+    if state
+        .unfinished
+        .iter()
+        .all(|ride| ride.carrying_on.is_none())
+    {
+        return;
+    }
+    let shown = state.unfinished.iter().cloned().map(|mut ride| {
+        if let Some(shown) = &mut ride.carrying_on {
+            let trainer = shown.devices.iter().find(|device| is_trainer(device));
+            let now = carrying_on(core, trainer.is_none_or(|trainer| trainer.is_required));
+            (shown.devices, shown.missing) = (now.devices, now.missing);
         }
-        let shown = state.unfinished.iter().cloned().map(|mut ride| {
-            if let Some(shown) = &mut ride.carrying_on {
-                let trainer = shown.devices.iter().find(|device| is_trainer(device));
-                let now = carrying_on(core, trainer.is_none_or(|trainer| trainer.is_required));
-                (shown.devices, shown.missing) = (now.devices, now.missing);
-            }
-            ride.offers = ride.offers();
-            ride
-        });
-        state.unfinished = shown.collect();
+        ride.offers = ride.offers();
+        ride
     });
+    state.unfinished = shown.collect();
 }
 
 /// Where it can go on. The words are those of `coach_session`'s `restore`: the time in

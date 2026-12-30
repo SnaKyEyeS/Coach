@@ -29,6 +29,8 @@ use crate::app::{App, Core, Rider, lock};
 use crate::calendar::{CalendarCard, CardStatus, describe, monday, session_card};
 use crate::coach::{self, CoachLine};
 use crate::command::Command;
+use coach_devices::hub::DeviceState;
+
 use crate::devices::SearchState;
 use crate::error::Result;
 use crate::ftp_test::FtpProtocol;
@@ -212,8 +214,7 @@ pub(crate) struct TrainerSeen {
     is_searching: bool,
 }
 
-fn trainer_seen(core: &Core) -> TrainerSeen {
-    let states = Arc::clone(&core.hub.states().borrow());
+fn trainer_seen(core: &Core, states: &[DeviceState]) -> TrainerSeen {
     let trainer = states
         .iter()
         .find(|state| state.known.roles.contains(&DeviceRole::Trainer));
@@ -225,7 +226,8 @@ fn trainer_seen(core: &Core) -> TrainerSeen {
 
 /// Makes the page again if what it says of the trainer has changed.
 pub(crate) fn devices_changed(core: &Core) {
-    let seen = trainer_seen(core);
+    let states = Arc::clone(&core.hub.states().borrow());
+    let seen = trainer_seen(core, &states);
     let changed = *lock(&core.home_seen) != Some(seen);
     if changed {
         refresh(core);
@@ -234,11 +236,11 @@ pub(crate) fn devices_changed(core: &Core) {
 
 /// Makes the page again from the data and the states of now.
 pub(crate) fn refresh(core: &Core) {
-    match load(core) {
+    crate::devices::from_hub(core, |states| match load(core, states) {
         Ok(state) => core.states.home.publish(state),
         // What was shown stays.
         Err(error) => core.notice(error.to_string()),
-    }
+    });
 }
 
 /// What the page knows of the data, read once.
@@ -319,8 +321,8 @@ fn layout(seen: &Seen, has_trainer: bool) -> HomeLayout {
     }
 }
 
-fn load(core: &Core) -> Result<HomeState> {
-    let trainer = trainer_seen(core);
+fn load(core: &Core, states: &[DeviceState]) -> Result<HomeState> {
+    let trainer = trainer_seen(core, states);
     *lock(&core.home_seen) = Some(trainer.clone());
     if !core.states.launch.watch().latest().is_ready {
         return Ok(HomeState::default());

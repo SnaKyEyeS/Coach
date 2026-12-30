@@ -1432,3 +1432,8 @@ Append here: date, author, decision, why.
   is built or only read. An interrupted ride that is carried on does not pass through it.
 - 2026-12-31, the agent: a refusal of a figure that has a field is shown at the field and not
   also as a message that follows the rider to other pages.
+- 2026-12-31, the agent: what is shown of the devices never goes back in time. A look at the
+  hub and its publishing are one step, under one lock of the app (`devices::from_hub`), and
+  the interrupted rides take their look inside the write of their own area. A lock rather
+  than a numbered hub: several of those states hold the rider's choices too, and an old
+  number would not say which of two is newer in those.
