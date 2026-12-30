@@ -341,6 +341,93 @@ func test_save_sends_and_the_page_goes_with_the_draft() -> void:
 	check(not _is_open(stage), "back to the library")
 
 
+func _box(stage: Stage) -> Control:
+	return _named(stage, "Question")
+
+
+## The core's page after "Save" on a workout that sessions to come ride.
+func _asking() -> Dictionary:
+	return _draft({}, "used")
+
+
+func test_saving_a_used_workout_asks_in_the_cores_words_and_moves_nothing() -> void:
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1000, 700)]:
+		var editor := _asking()
+		var question: Dictionary = editor.question
+		var without := editor.duplicate(true)
+		without.question = null
+		var stage := await _at_the_editor(without, window)
+		check(not _box(stage).visible, "%s: nothing asked yet" % window)
+		var places := func() -> Array:
+			return ["Name", "Cancel", "Save", "Close", "Description", "Facts", "Shape", "Steps",
+				"Fields"].map(func(one: String) -> Rect2: return _named(stage, one).get_global_rect())
+		var before: Array = places.call()
+		stage.fixture.set_area("workout_editor", {"editor": editor})
+		await stage.frames(5)
+		var box := _box(stage).get_global_rect()
+		check(_box(stage).visible, "%s: asked" % window)
+		equal(places.call(), before, "%s: nothing moved" % window)
+		var save := _named(stage, "Save").get_global_rect()
+		check(box.position.y >= save.end.y, "%s: under Save" % window)
+		check(absf(box.end.x - _named(stage, "Close").get_global_rect().end.x) <= 1.0,
+			"%s: at the row's end" % window)
+		check(stage.shell.editor_dialog.panel_rect().encloses(box), "%s: within the dialog" % window)
+		for words: String in [question.title_text, question.text, "Save as a copy",
+				question.change.label]:
+			check(stage.texts().contains(words), "%s: says %s" % [window, words])
+
+
+func test_the_two_answers_send_the_cores_commands() -> void:
+	for answer: String in ["copy", "change"]:
+		var editor := _asking()
+		var stage := await _at_the_editor(editor)
+		var from := stage.fixture.sent.size()
+		var button := _named(stage, "Copy" if answer == "copy" else "ChangeThem")
+		stage.click(button.get_global_rect().get_center())
+		await stage.frames(3)
+		var command: Variant = editor.question[answer].command
+		equal(stage.fixture.sent.slice(from),
+			[command if command is Dictionary else {command: null}], answer)
+
+
+func test_cancel_escape_the_cross_and_a_click_beside_take_the_box_away() -> void:
+	for way: String in ["beside", "cross", "cancel", "escape"]:
+		var editor := _asking()
+		editor.is_changed = true
+		var stage := await _at_the_editor(editor, Vector2i(1920, 1080))
+		var from := stage.fixture.sent.size()
+		match way:
+			"beside":
+				stage.click(Vector2(60, 400))
+			"cross":
+				stage.click(_named(stage, "Close").get_global_rect().get_center())
+			"cancel":
+				stage.click(_named(stage, "Cancel").get_global_rect().get_center())
+			"escape":
+				stage.key(KEY_ESCAPE)
+		await stage.frames(5)
+		equal(_changes(stage, from), ["keep_editing"], way)
+		check(_is_open(stage) and stage.shell.popover == null, way + " asks nothing else")
+
+
+func test_the_keyboard_goes_to_the_box_and_back_to_save() -> void:
+	var editor := _asking()
+	var without := editor.duplicate(true)
+	without.question = null
+	var stage := await _at_the_editor(without)
+	(_named(stage, "Save") as Button).grab_focus()
+	stage.fixture.set_area("workout_editor", {"editor": editor})
+	await stage.frames(5)
+	equal(stage.gui_get_focus_owner(), _box(stage), "the box has it")
+	stage.key(KEY_TAB)
+	await stage.frames(2)
+	equal(stage.gui_get_focus_owner(), _named(stage, "Copy"), "Tab goes to the answers")
+	stage.fixture.set_area("workout_editor", {"editor": without})
+	await stage.frames(5)
+	check(not _box(stage).visible, "gone")
+	equal(stage.gui_get_focus_owner(), _named(stage, "Save"), "back")
+
+
 func test_a_new_draft_is_empty_and_ready_for_its_name() -> void:
 	var stage := await _at_the_editor(_draft({}, "empty"))
 	equal(stage.gui_get_focus_owner(), _named(stage, "Name"), "the name has the keyboard")
