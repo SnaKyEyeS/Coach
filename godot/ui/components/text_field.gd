@@ -40,9 +40,13 @@ func refuse(why: String, typed: String) -> void:
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	edit.add_child(note)
 	var place := func() -> void:
+		var width := maxf(edit.size.x, 220.0)
+		# A wrapped label measures its height at the width it has: given first.
+		words.custom_minimum_size.x = width - 16.0
 		note.position = Vector2(0, edit.size.y + 4)
-		note.size = Vector2(maxf(edit.size.x, 220.0), 0)
+		note.size = Vector2(width, 0)
 	edit.resized.connect(place)
+	note.minimum_size_changed.connect(place)
 	place.call()
 	edit.text_changed.connect(func(_text: String) -> void:
 		refused_read.emit()

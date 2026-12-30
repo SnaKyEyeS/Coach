@@ -567,7 +567,7 @@ impl RideContext {
 
 /// What a race is called that has no other name.
 const RACE: &str = "Race";
-pub(crate) const NO_FTP: &str = "FTP not set: set it on the Rider page, or ride the ramp test.";
+pub(crate) const NO_FTP: &str = "FTP not set: set it, or ride the ramp test.";
 
 /// Looks at the choices again after a change of them or of the data.
 pub(crate) fn refresh(core: &Arc<Core>) {
@@ -695,15 +695,14 @@ fn make(core: &Core) -> Result<Made> {
             Some(_) => made.problems.push(NO_FTP.to_owned()),
             // A race says itself what it needs one for.
             None if choice.is_race() => {}
-            None => made.remarks.push(RIDDEN_WITHOUT_FTP.to_owned()),
+            None => made.remarks.push(PREPARED_WITHOUT_FTP.to_owned()),
         }
     }
-    let preview_of = |workout: &coach_core::workout::Workout, stand_in: Option<Watts>| {
-        match stand_in {
+    let preview_of =
+        |workout: &coach_core::workout::Workout, stand_in: Option<Watts>| match stand_in {
             Some(ftp) => WorkoutPreview::stand_in(workout, ftp, judge.zones, intensity),
             None => WorkoutPreview::of(workout, &judge, intensity),
-        }
-    };
+        };
     let preview = workout.map(|workout| Arc::new(preview_of(workout, stand_in)));
     if let (Some(protocol), Some(ftp)) = (protocol, stand_in) {
         made.remarks
@@ -863,7 +862,9 @@ pub(crate) fn show(core: &Core) {
             .then(|| crate::devices::stand_in(&states))
             .flatten(),
         is_ftp_asked: missing.iter().any(|sentence| sentence == NO_FTP)
-            || remarks.iter().any(|sentence| sentence == RIDDEN_WITHOUT_FTP),
+            || remarks
+                .iter()
+                .any(|sentence| sentence == PREPARED_WITHOUT_FTP),
         can_start: made.ride.is_some() && missing.is_empty(),
         ride: made.ride.clone(),
         place: prepared.place.clone(),
@@ -898,7 +899,11 @@ pub(crate) fn show(core: &Core) {
     core.states.preparation.publish(state);
 }
 
-/// Said before and during a ride without a workout of a rider without an FTP.
+/// Said before a ride without a workout of a rider without an FTP, above the button
+/// that goes to set it.
+pub(crate) const PREPARED_WITHOUT_FTP: &str = "FTP not set: no zones or load.";
+
+/// Said during such a ride.
 pub(crate) const RIDDEN_WITHOUT_FTP: &str =
     "FTP not set: no zones or load. Set it on the Rider page.";
 

@@ -1933,10 +1933,7 @@ async fn without_an_ftp_it_is_said_what_to_do_and_the_ramp_finds_one() {
         .await
         .unwrap();
     let missing = app.preparation().latest().missing.clone();
-    assert_eq!(
-        *missing,
-        ["FTP not set: set it on the Rider page, or ride the ramp test."]
-    );
+    assert_eq!(*missing, ["FTP not set: set it, or ride the ramp test."]);
 
     // The ramp can be ridden without: it begins as for somebody, and says so.
     app.choose(RideChoice::FtpTest(FtpProtocol::Ramp))

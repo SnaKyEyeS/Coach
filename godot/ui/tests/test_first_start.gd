@@ -182,6 +182,7 @@ func test_first_start_a_refused_figure_is_said_at_its_field() -> void:
 	var note := field.find_child("Refused", false, false) as Control
 	check(note != null and note.find_children("*", "Label", true, false).any(
 		func(label: Label) -> bool: return label.text == why), "said at the field")
+	check(note != null and note.size.y < 60.0, "as tall as its words: %s" % (note.size if note else null))
 	field.text = "18"
 	field.text_changed.emit("18")
 	await stage.frames(3)
