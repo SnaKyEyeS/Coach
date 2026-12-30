@@ -98,6 +98,9 @@ var _shots := {
 	"drawer-button-working": ["mockup", "ready", _drawer_closed.bind("quiet")],
 	"drawer-button-unread": ["mockup", "ready", _drawer_closed.bind("answer")],
 	"drawer-button-states": ["mockup", "ready", _button_states],
+	"coach-earlier": ["mockup", "ready", _earlier.bind("")],
+	"coach-earlier-bin": ["mockup", "ready", _earlier.bind("bin")],
+	"coach-earlier-question": ["mockup", "ready", _earlier.bind("question")],
 	"devices-none": ["mockup", "ready", _devices.bind("none")],
 	"devices-found": ["mockup", "ready", _devices.bind("found")],
 	"devices-off": ["mockup", "ready", _devices.bind("off")],
@@ -1013,6 +1016,37 @@ func _coach(stage: Stage, state: String) -> void:
 	if state == "preview":
 		await stage.frames(3)
 		stage.press("See what it changes")
+
+
+## The drawer's earlier conversations; `then`: the pointer over a row's bin, or
+## its question asked.
+func _earlier(stage: Stage, then: String) -> void:
+	var coach := stage.fixture.chat()
+	coach.delay = 0.0
+	for line: Array in [["c2", "Regarding my season plan: I'd like you to move the long rides to Sunday",
+			"Sat 12 Dec"], ["c3", "Is my FTP still right?", "Sun 29 Nov 2025"]]:
+		coach.conversations.append({"id": line[0], "title": line[1], "group_text": "Earlier", "day_text": line[2],
+			"started_at_unix_ms": 1797000000000, "started_unix_ms": 1797000000000, "started_text": line[2],
+			"delete_confirm_text": "Delete this conversation?", "backend_session": null})
+	stage.shell.go("calendar")
+	await stage.frames(4)
+	stage.shell.toggle_coach(true)
+	await stage.frames(8)
+	var panel := stage.shell.coach_panel
+	for button: Button in panel.find_children("*", "Button", true, false):
+		if str(button.get_meta("focus_key", "")) == "title earlier":
+			button.pressed.emit()
+	await stage.frames(8)
+	if then.is_empty():
+		return
+	var bin := panel.find_children("*", "Button", true, false).filter(func(node: Node) -> bool:
+		return str(node.get_meta("focus_key", "")) == "delete c2")[0] as Button
+	stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+	_move_to(stage, bin.get_global_rect().get_center(), false)
+	await stage.frames(4)
+	if then == "question":
+		bin.pressed.emit()
+	await stage.frames(6)
 
 
 ## The library of the core's example states.

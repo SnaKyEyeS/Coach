@@ -1433,3 +1433,15 @@ Append here: date, author, decision, why.
     - "Apply" stands in a row only if it would do what the row shows now.
     - What the service refused is still told while differences wait: under the list and in
       the settings' line. What has a row is told by it and not counted as well.
+- 2026-12-30, the agent: a menu of one entry is a button (issue 163).
+  - A thing on which only one action is ever offered has that action's own button, not a "…"
+    that opens a menu of one: an icon where the action has an obvious one (deleting: a bin),
+    its word otherwise. A thing that can offer several in some states keeps its menu.
+  - Applied to the coach's earlier conversations: a row's bin, where the "…" was, asks the
+    same question at once, so deleting takes two clicks. While the coach is answering in a
+    conversation its bin is disabled and says why.
+  - The other "…" menus (a note, a workout, a plan, a week of the grid, a step of the workout
+    editor) offer two entries or more and are unchanged.
+  - The bin is drawn by the interface, in the quiet colour, and in the colour of taking away
+    under the pointer and with the keyboard.
+  - Shown in the fixtures suite and in captures; not seen on a real screen.

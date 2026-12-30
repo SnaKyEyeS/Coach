@@ -282,13 +282,13 @@ func test_earlier_lists_the_conversations_under_their_headings() -> void:
 		if node.is_visible_in_tree():
 			check(node.get_global_rect().end.x <= pane.end.x + 0.5, "inside: " + (node as Label).text)
 	var row := long.get_parent() as CoachEarlier.Row
-	check(not row.is_active() and row.more.modulate.a == 0.0, "no dots at rest")
+	check(not row.is_active() and row.bin.modulate.a == 0.0, "no bin at rest")
 	long.grab_focus()
 	await stage.frames(3)
-	check(row.is_active() and row.more.modulate.a == 1.0, "dots with the keyboard")
+	check(row.is_active() and row.bin.modulate.a == 1.0, "the bin with the keyboard")
 	stage.key(KEY_TAB)
 	await stage.frames(3)
-	check(row.more.has_focus() and row.is_active(), "Tab goes to them")
+	check(row.bin.has_focus() and row.is_active(), "Tab goes to it")
 
 
 func test_a_row_opens_its_conversation_and_it_is_marked() -> void:
@@ -301,39 +301,91 @@ func test_a_row_opens_its_conversation_and_it_is_marked() -> void:
 	equal(stage.shell.chat.shown_conversation(), "c3", "that one")
 
 
-func test_deleting_asks_once() -> void:
+func test_a_row_has_a_bin_and_no_menu() -> void:
+	var stage := await _listed()
+	await _switch(stage, "earlier")
+	var bin := _of(stage, "delete c3") as BinButton
+	check(bin != null and bin.text.is_empty() and bin.tooltip_text == "Delete", "a bin, named")
+	check(_of(stage, "more c3") == null, "no menu's button")
+	# As on the list that had "…": the row, the title and the button's place.
+	var row := bin.get_parent() as CoachEarlier.Row
+	var title := _of(stage, "conversation c3")
+	equal(row.size, Vector2(359, 34), "the row")
+	equal(Rect2(title.position, title.size), Rect2(0, 0, 237, 34), "the title")
+	equal(Rect2(bin.position, bin.size), Rect2(321, 4, 36, 27), "where the dots were")
+
+
+func test_the_bin_is_quiet_until_it_is_pointed_at_or_has_the_keyboard() -> void:
+	for theme: String in ["light", "dark"]:
+		var stage := await _listed(Vector2i(1280, 800), theme)
+		await _switch(stage, "earlier")
+		var bin := _of(stage, "delete c3") as BinButton
+		equal(bin.ink(), Tokens.c("muted"), theme + ": quiet at rest")
+		bin.grab_focus()
+		await stage.frames(3)
+		equal(bin.ink(), Tokens.c("bad_text"), theme + ": with the keyboard")
+		bin.release_focus()
+		stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+		pointer(stage, middle_of(bin))
+		await stage.frames(3)
+		equal(bin.ink(), Tokens.c("bad_text"), theme + ": under the pointer")
+
+
+func test_one_press_asks_and_the_yes_deletes() -> void:
 	var stage := await _listed()
 	await _switch(stage, "earlier")
 	var coach := stage.fixture.chat()
-	await _press(stage, "more c3")
-	check(stage.shell.popover != null, "a menu")
+	await _press(stage, "delete c3")
+	check("Delete this conversation?" in stage.texts() and stage.find_text("Cancel") != null, "asked at once")
+	equal(_deletions(coach), [], "nothing yet")
 	check(stage.press("Delete"), "Delete")
-	await stage.frames(4)
-	check("Delete this conversation?" in stage.texts() and stage.find_text("Cancel") != null, "asked")
-	check(not coach.commands.any(func(c: Variant) -> bool: return c is Dictionary and c.has("delete")),
-		"nothing yet")
-	check(stage.press("Delete"), "Delete again")
 	await stage.frames(8)
-	check(stage.shell.popover == null, "the menu is gone")
-	check(coach.commands.has({"delete": {"conversation": "c3"}}), "deleted")
+	check(stage.shell.popover == null, "the question is gone")
+	equal(_deletions(coach), [{"delete": {"conversation": "c3"}}], "deleted, and once")
 	check(_of(stage, "conversation c3") == null, "gone from the list")
 	check(stage.shell.coach_open and stage.shell.coach_panel.view == "earlier", "the list stays")
 	check(stage.gui_get_focus_owner() != null
 		and stage.shell.coach_panel.is_ancestor_of(stage.gui_get_focus_owner()), "with the keyboard")
 
 
-func test_escape_closes_the_menu_first_and_then_the_drawer() -> void:
+func test_cancel_and_escape_delete_nothing() -> void:
 	var stage := await _listed()
 	await _switch(stage, "earlier")
-	(_of(stage, "more c3") as Button).grab_focus()
-	await _press(stage, "more c3")
+	var coach := stage.fixture.chat()
+	(_of(stage, "delete c3") as Button).grab_focus()
+	stage.key(KEY_ENTER)
+	await stage.frames(5)
+	check("Delete this conversation?" in stage.texts(), "Enter on the bin asks")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(5)
-	check(stage.shell.popover == null and stage.shell.coach_open, "the menu first")
-	check(_of(stage, "more c3").has_focus(), "its dots have the keyboard again")
+	check(stage.shell.popover == null and stage.shell.coach_open, "the question first")
+	check(_of(stage, "delete c3").has_focus(), "the bin has the keyboard again")
+	await _press(stage, "delete c3")
+	check(stage.press("Cancel"), "Cancel")
+	await stage.frames(5)
+	check(stage.shell.popover == null, "no menu behind the question")
+	equal(_deletions(coach), [], "nothing was sent")
+	check(_of(stage, "conversation c3") != null, "still listed")
 	stage.key(KEY_ESCAPE)
 	await stage.frames(5)
 	check(not stage.shell.coach_open, "then the drawer")
+
+
+func test_the_bin_of_the_conversation_being_answered_is_refused() -> void:
+	var stage := await _listed()
+	stage.fixture.chat().script_name = "quiet"
+	stage.shell.chat.ask("And Sunday?")
+	await stage.frames(6)
+	await _switch(stage, "earlier")
+	var answering := stage.shell.chat.answering_conversation()
+	var bin := _of(stage, "delete " + answering) as Button
+	check(bin != null and bin.disabled, "no deleting it yet")
+	equal(bin.tooltip_text, "The coach is still answering in it.", "and why")
+	check(not (_of(stage, "delete c3") as Button).disabled, "the others can go")
+
+
+func _deletions(coach: Variant) -> Array:
+	return coach.commands.filter(func(c: Variant) -> bool: return c is Dictionary and c.has("delete"))
 
 
 func test_no_conversations_say_so_and_new_begins_one() -> void:
