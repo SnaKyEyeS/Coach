@@ -14,6 +14,7 @@ if [ ! -f "$cache" ] || [ -n "$(find -L "$here" -name '*.gd' -newer "$cache" -pr
 	touch "$cache"
 fi
 echo "coach: opening the window..."
-# The Mobile renderer on device 0, the Intel GPU on this laptop, unless ENGINE says otherwise.
+# The Mobile renderer, on the graphics card that the launcher of the app names (COACH_CARD,
+# which the quality of the worlds decides) or else the first, unless ENGINE says otherwise.
 # shellcheck disable=SC2086
-exec "$godot" --path "$here" --rendering-method mobile ${ENGINE:---gpu-index 0} -- "$@"
+exec "$godot" --path "$here" --rendering-method mobile ${ENGINE:---gpu-index ${COACH_CARD:-0}} -- "$@"
