@@ -282,6 +282,15 @@ mod launcher {
         assert_eq!(starts.len(), 8);
     }
 
+    /// A Mac has one card: nothing is named, nothing is started again, nothing is written.
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn on_a_mac_the_card_is_left_alone() {
+        let ran = run_ending(Some("1\n"), &["1"], "", End::default());
+        assert_eq!(ran.ran, (cards(&["none"]), 7));
+        assert_eq!((ran.failed, ran.start.as_deref()), (None, Some("1")));
+    }
+
     #[test]
     fn leaves_the_card_alone_when_the_engine_was_told_what_to_do() {
         let (starts, status) = run(Some("1\n"), &["1"], "--gpu-index 0");
