@@ -285,14 +285,11 @@ fn setting(app: &App, key: &str) -> SettingItem {
 }
 
 async fn until_in_sync(app: &App) {
-    let mut sync = app.sync();
-    let state = sync
-        .until(|state| {
-            let is_settled = state.status == "in sync" || state.status.ends_with(" to settle");
-            is_settled && state.waiting == 0 && !state.is_busy && state.last_sync.is_some()
-        })
-        .await;
-    assert!(state.is_some());
+    until(app, |state| {
+        let is_settled = state.status == "in sync" || state.status.ends_with(" to settle");
+        is_settled && state.waiting == 0 && !state.is_busy && state.last_sync.is_some()
+    })
+    .await;
 }
 
 /// Waits until the ride on show says this of its upload. The areas are published one
@@ -2872,7 +2869,8 @@ async fn rides_that_were_uploaded_by_hand_are_known_there() {
     // Neither is a difference, and nothing was sent.
     assert!(of_kind(&state, DifferenceKind::Ride).is_none());
     assert_eq!(state.held_back_text, None);
-    assert_eq!((&*state.status, state.last_sent_unix_ms), ("in sync", None));
+    // The rider's figures there are others than here, and nothing else waits.
+    assert_eq!((&*state.status, state.last_sent_unix_ms), ("2 to settle", None));
     let says = async |id: Id<Ride>| {
         app.open_ride(id).await.unwrap();
         let ride = review();

@@ -619,15 +619,6 @@ class DeviceUse:
 	const NOTHING := "nothing"
 
 
-## What is done about a difference.
-class DifferenceAction:
-	## Has it here as it is there: as a proposal, or for a ride by taking it in. A session that was
-	## deleted here is left there.
-	const TAKE_THEIRS := "take_theirs"
-	## Has it there as it is here: a session is sent again, or deleted there, too.
-	const KEEP_MINE := "keep_mine"
-
-
 ## What a difference is about.
 class DifferenceKind:
 	## A planned session was changed there.
@@ -641,8 +632,6 @@ class DifferenceKind:
 	const SESSION_CHANGED_BOTH := "session_changed_both"
 	## A ride is there and not here.
 	const RIDE := "ride"
-	## Rides are there that cannot be read.
-	const RIDES_WITHHELD := "rides_withheld"
 	## A figure of the rider is another one there.
 	const FIGURE := "figure"
 
@@ -2646,19 +2635,31 @@ class DevicesState:
 			return all
 
 
-## Something to do about a difference.
-class DifferenceChoice:
+## One side of a difference.
+class DifferenceSide:
 	extends Read
 
-	## What the command takes. A word of `DifferenceAction`.
-	var action: String:
+	## What this side has: "Sat 26 Dec", "Deleted", "220 W".
+	var text: String:
 		get:
-			return raw["action"]
+			return raw["text"]
 
-	## It on a button. Old: read `SyncDifference.offers`.
-	var label: String:
+	## The answer that keeps this side's; none if there is nothing to choose. One that deletes or
+	## replaces something on intervals.icu has a question to ask first. May be null.
+	var offer: Offer:
 		get:
-			return raw["label"]
+			var value: Variant = raw["offer"]
+			return Offer.new(value) if value is Dictionary else null
+
+	## What the button says that answers that question with yes: "Delete". A text, or null.
+	var yes_text: Variant:
+		get:
+			return raw["yes_text"]
+
+	## What to say once the answer is given; none if a proposal comes of it. A text, or null.
+	var done_text: Variant:
+		get:
+			return raw["done_text"]
 
 
 ## An edge of the shape that is held.
@@ -10401,26 +10402,46 @@ class SyncDifference:
 		get:
 			return raw["kind"]
 
-	## It in a sentence.
-	var text: String:
+	## What differs, by its name: "Endurance", "4 sessions", "FTP".
+	var name: String:
 		get:
-			return raw["text"]
+			return raw["name"]
 
-	## What can be done about it; may be nothing. Old: read `SyncDifference.offers`.
-	var choices: Array[DifferenceChoice]:
+	## Its day or days, if it has one: "Fri 25 Dec", "Sun 20 Dec, 09:00". A text, or null.
+	var day_text: Variant:
 		get:
-			var all: Array[DifferenceChoice] = []
-			for one: Dictionary in raw["choices"]:
-				all.append(DifferenceChoice.new(one))
-			return all
+			return raw["day_text"]
 
-	## The same, ready to be sent.
-	var offers: Array[Offer]:
+	## What happened, in a few words: "moved there".
+	var what_text: String:
 		get:
-			var all: Array[Offer] = []
-			for one: Dictionary in raw["offers"]:
-				all.append(Offer.new(one))
-			return all
+			return raw["what_text"]
+
+	## How it is here, and the answer that keeps that.
+	var here: DifferenceSide:
+		get:
+			return DifferenceSide.new(raw["here"])
+
+	## How it is at intervals.icu, and the answer that keeps that.
+	var there: DifferenceSide:
+		get:
+			return DifferenceSide.new(raw["there"])
+
+	## The planned session of the calendar it is of, if it is of one that is there. An identifier,
+	## or null.
+	var session: Variant:
+		get:
+			return raw["session"]
+
+	## What to say of that session where it is looked at. A text, or null.
+	var session_text: Variant:
+		get:
+			return raw["session_text"]
+
+	## What to say while a proposal waits. A text, or null.
+	var proposal_text: Variant:
+		get:
+			return raw["proposal_text"]
 
 	## The proposal that waits for the rider's answer, if he has chosen to take it over. An
 	## identifier, or null.
@@ -10438,7 +10459,8 @@ class SyncOverview:
 		get:
 			return raw["account"]
 
-	## How that stands, in words: "Connected · in sync".
+	## How that stands, in words: "Connected · in sync"; only "Connected" while differences wait,
+	## which `differences_text` tells.
 	var account_text: String:
 		get:
 			return raw["account_text"]
@@ -10475,7 +10497,8 @@ class SyncOverview:
 		get:
 			return raw["problem_text"]
 
-	## All of it in a few words, for the status bar: "in sync".
+	## All of it in a few words, for the status bar: "in sync", or "7 to settle" while differences
+	## wait.
 	var state_text: String:
 		get:
 			return raw["state_text"]
@@ -10531,14 +10554,20 @@ class SyncOverview:
 		get:
 			return raw["status"]
 
-	## What is different there, and what can be done about each. Nothing of it changes anything by
-	## itself.
+	## What is different there and waits for the rider, and what can be done about each. Nothing of
+	## it changes anything by itself.
 	var differences: Array[SyncDifference]:
 		get:
 			var all: Array[SyncDifference] = []
 			for one: Dictionary in raw["differences"]:
 				all.append(SyncDifference.new(one))
 			return all
+
+	## What is there that cannot be read, and so cannot be answered; none if nothing is. A text, or
+	## null.
+	var held_back_text: Variant:
+		get:
+			return raw["held_back_text"]
 
 	## When that was looked at last. An int, or null.
 	var compared_unix_ms: Variant:

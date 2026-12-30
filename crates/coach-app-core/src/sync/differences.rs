@@ -206,15 +206,18 @@ pub(super) fn look(core: &Core, client: &Client) -> Result<Option<PlatformError>
         seen.looked = Some(Instant::now());
     }
     seen.problem = found.as_ref().err().map(ToString::to_string);
-    let (rider, mut rides) = match found {
+    let (rider, rides) = match found {
         Ok(found) => found,
         Err(error) => return Ok(Some(error)),
     };
-    ask_again(core, client.queue.key(), &rider, &rides)?;
-    rides.retain(|ride| ride.started_at.date() >= recent);
-    seen.rider = Some(rider);
-    seen.rides = rides;
+    let is_recent = |ride: &&RemoteActivity| ride.started_at.date() >= recent;
+    seen.rides = rides.iter().filter(is_recent).cloned().collect();
+    seen.rider = Some(rider.clone());
     seen.compared_at = Some(core.now().timestamp());
+    // The store is not gone into while `seen` is held: whoever reads it for a page locks
+    // `seen` from within.
+    drop(seen);
+    ask_again(core, client.queue.key(), &rider, &rides)?;
     Ok(None)
 }
 

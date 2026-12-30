@@ -201,7 +201,7 @@ const PARTS: [&str; 3] = ["_legend_text", "_number_text", "_word_text"];
 
 /// Texts that only inform where they are, though their fact is a number elsewhere: a sentence
 /// about the FTP, the FTP a test gave (`result` has it), how long a test takes (`workout` has it).
-const INFORM_THERE: [&str; 17] = [
+const INFORM_THERE: [&str; 22] = [
     // The home page: the heading of a low window, and what the strip says of a day's
     // sessions, which each have their own `status`.
     "HomeState.goals_line_text",
@@ -223,6 +223,13 @@ const INFORM_THERE: [&str; 17] = [
     "PastTest.ftp_text",
     "RiderState.ftp_text",
     "TestCard.duration_text",
+    // A row of the list of differences: a day or days, what happened, what a button says
+    // that answers a question, what is said once it is answered; and what cannot be read.
+    "SyncDifference.day_text",
+    "SyncDifference.what_text",
+    "DifferenceSide.yes_text",
+    "DifferenceSide.done_text",
+    "SyncOverview.held_back_text",
 ];
 
 /// The rule a text breaks whose fact is not beside it: 2, or 1 if what is there of the same name
