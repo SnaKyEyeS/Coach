@@ -2378,7 +2378,6 @@ async fn entries_without_steps_from_before_lengths_were_read_are_asked_about_one
 /// read. The length of what has a workout is nobody's: it does not make a difference of
 /// what the app itself has sent.
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 11: the length of what has a workout is part of what was agreed, if the answer to the write has no steps"]
 async fn an_answer_to_a_write_without_the_steps_makes_no_difference_later() {
     let server = Server::new();
     let lean = &server.behaviour.answers_without_steps;

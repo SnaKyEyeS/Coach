@@ -11,14 +11,17 @@
 //! rider's.
 //!
 //! Day and name are kept with a length of its own and a kind of entry that is not a
-//! workout, where theirs has them: all of that is what can be taken over.
+//! workout, where theirs has them: all of that is what can be taken over. A length counts
+//! only for a session without a workout or a test. What was agreed says which it was
+//! ([`AS_ITS_COURSE`] before its hash of day and name), and theirs is read the same way
+//! for as long as that agreement stands, also when the session here is gone.
 
 use coach_core::model::PlannedSession;
 use jiff::civil::Date;
 use serde_json::json;
 
 use crate::hash::hex_hash;
-use crate::platform::RemoteSession;
+use crate::platform::{RemoteSession, is_as_long_as_its_course};
 
 /// What both sides had when they last agreed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,15 +60,29 @@ const REFUSED: char = '!';
 /// Stands before the kind of entry that is left as it is.
 const KEPT: char = '^';
 
+/// Stands before the hash of day and name of a session that is as long as its course.
+const AS_ITS_COURSE: char = '=';
+
 /// Of day and name; with a kind of entry and a length of its own only where there is one,
 /// so that a workout with steps, which has neither, is told by the two alone.
-fn head_of(date: Date, title: &str, kind: Option<String>, length: Option<u32>) -> String {
+fn head_of(
+    date: Date,
+    title: &str,
+    kind: Option<String>,
+    length: Option<u32>,
+    is_as_long_as_course: bool,
+) -> String {
+    let length = length.filter(|_| !is_as_long_as_course);
     let head = if kind.is_none() && length.is_none() {
         json!([date, title])
     } else {
         json!([date, title, kind, length])
     };
-    short(head.to_string().as_bytes())
+    let mut hash = short(head.to_string().as_bytes());
+    if is_as_long_as_course {
+        hash.insert(0, AS_ITS_COURSE);
+    }
+    hash
 }
 
 fn kind_mark(category: &str) -> String {
@@ -78,16 +95,38 @@ impl Agreed {
     pub(super) fn new(ours: &PlannedSession, theirs: &RemoteSession) -> Self {
         Self {
             ours: hash_of(ours),
-            ..Self::of_theirs(theirs).keeping_their_kind(theirs)
+            ..Self::of_theirs(theirs, ours).keeping_their_kind(theirs)
         }
     }
 
-    /// Only theirs is known; ours is still to be sent.
-    pub(super) fn of_theirs(theirs: &RemoteSession) -> Self {
+    /// Only theirs is known of an entry for this session; ours is still to be sent.
+    pub(super) fn of_theirs(theirs: &RemoteSession, ours: &PlannedSession) -> Self {
+        Self::read(theirs, is_as_long_as_its_course(ours))
+    }
+
+    /// Theirs of an entry of which nothing is known here any more.
+    pub(super) fn of_unknown(theirs: &RemoteSession) -> Self {
+        Self::read(theirs, false)
+    }
+
+    /// What is there, read as it was when this was agreed: to hold the one against the
+    /// other.
+    pub(super) fn reading(&self, theirs: &RemoteSession) -> Self {
+        Self::read(theirs, self.head.starts_with(AS_ITS_COURSE))
+    }
+
+    fn read(theirs: &RemoteSession, is_as_long_as_course: bool) -> Self {
         let kind = theirs.category.as_deref().map(kind_mark);
+        let length = theirs.duration_s;
         Self {
             ours: "unsent".to_owned(),
-            head: head_of(theirs.date, &theirs.title, kind, theirs.duration_s),
+            head: head_of(
+                theirs.date,
+                &theirs.title,
+                kind,
+                length,
+                is_as_long_as_course,
+            ),
             text: short(theirs.description.trim().as_bytes()),
             kept: None,
             refused: None,
@@ -114,7 +153,7 @@ impl Agreed {
     /// The same, after theirs was taken over of a replacement that was refused, which made
     /// ours this: the text there is not replaced, and is asked about if it is another.
     pub(super) fn having_taken(&self, theirs: &RemoteSession, ours: String) -> Self {
-        let now = Self::of_theirs(theirs);
+        let now = self.reading(theirs);
         Self {
             ours,
             head: now.head,
@@ -151,11 +190,17 @@ impl Agreed {
 
     /// The same for an entry whose kind is left as it is.
     fn sent_as(ours: &PlannedSession, text: &str, kept: Option<String>) -> Self {
-        let is_as_long_as_said = ours.workout.is_none() && ours.test.is_none();
-        let length = ours.duration_s.filter(|_| is_as_long_as_said);
+        let is_course = is_as_long_as_its_course(ours);
+        let head = head_of(
+            ours.date,
+            &ours.title,
+            kept.clone(),
+            ours.duration_s,
+            is_course,
+        );
         Self {
             ours: hash_of(ours),
-            head: head_of(ours.date, &ours.title, kept.clone(), length),
+            head,
             text: short(text.trim().as_bytes()),
             kept,
             refused: None,
@@ -179,8 +224,12 @@ impl Agreed {
 
     /// What both sides had, seeing what is there now: if that is what was sent without an
     /// answer, it has arrived.
-    pub(super) fn seeing(&self, now: &Self) -> Self {
-        let is_there = |head: &str, text: &str| head == now.head && text == now.text;
+    pub(super) fn seeing(&self, theirs: &RemoteSession) -> Self {
+        // Each is read as it would have been agreed on.
+        let is_there = |head: &str, text: &str| {
+            let now = Self::read(theirs, head.starts_with(AS_ITS_COURSE));
+            head == now.head && text == now.text
+        };
         let arrived = self.sent.iter().rev();
         let arrived = arrived
             .filter(|_| !is_there(&self.head, &self.text))
@@ -205,8 +254,8 @@ impl Agreed {
     }
 
     /// The same with the day and the name of theirs, whose text is not agreed on.
-    pub(super) fn with_head_of(self, theirs: &RemoteSession) -> Self {
-        let Self { head, .. } = Self::of_theirs(theirs);
+    pub(super) fn with_head_of(self, theirs: &RemoteSession, ours: &PlannedSession) -> Self {
+        let Self { head, .. } = Self::of_theirs(theirs, ours);
         Self {
             head,
             sent: Vec::new(),
@@ -316,4 +365,62 @@ fn short(bytes: &[u8]) -> String {
     let mut hash = hex_hash(bytes);
     hash.truncate(16);
     hash
+}
+
+#[cfg(test)]
+mod tests {
+    use coach_core::model::PlannedWorkout;
+    use coach_core::workout::Workout;
+    use jiff::civil::{date, Time};
+
+    use super::*;
+
+    fn there(has_steps: bool, duration_s: Option<u32>) -> RemoteSession {
+        RemoteSession {
+            id: "1".to_owned(),
+            external_id: None,
+            date: date(2027, 2, 10),
+            starts_at: Time::midnight(),
+            title: "Sweet spot".to_owned(),
+            description: "text".to_owned(),
+            category: None,
+            has_steps,
+            duration_s,
+            is_kind_kept: false,
+            is_replacement_refused: false,
+        }
+    }
+
+    /// However an agreement about a session with a workout came about, an answer that says a
+    /// length and no steps and a reading that has the steps are the same to it.
+    #[test]
+    fn the_length_of_what_has_a_workout_is_part_of_no_agreement() {
+        let mut ours = PlannedSession::new(date(2027, 2, 10), "Sweet spot");
+        ours.workout = Some(PlannedWorkout::from(Workout::new("w")));
+        let (lean, read) = (there(false, Some(600)), there(true, None));
+        let answered = Agreed::new(&ours, &lean);
+        let agreements = [
+            answered.clone(),
+            Agreed::of_theirs(&lean, &ours),
+            answered.clone().with_head_of(&lean, &ours),
+            answered.clone().having_taken(&lean, hash_of(&ours)),
+            Agreed::to_be_sent(&ours, "text"),
+        ];
+        for agreed in agreements {
+            let kept = Agreed::parse(&agreed.to_string()).unwrap_or_else(|| agreed.clone());
+            assert_eq!(kept, agreed);
+            for theirs in [&lean, &read] {
+                assert!(!kept.is_head_changed(&kept.reading(theirs)), "{kept}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_length_of_what_has_none_is_part_of_it() {
+        let mut ours = PlannedSession::new(date(2027, 2, 10), "Sweet spot");
+        ours.duration_s = Some(600);
+        let agreed = Agreed::new(&ours, &there(false, Some(600)));
+        let longer = agreed.reading(&there(false, Some(900)));
+        assert!(agreed.is_head_changed(&longer));
+    }
 }

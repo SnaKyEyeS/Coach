@@ -161,7 +161,7 @@ impl RemoteSession {
     /// as long as that, and what has steps there as long as those.
     #[must_use]
     pub fn is_other_length(&self, ours: &PlannedSession) -> bool {
-        let has_own = !self.has_steps && ours.workout.is_none() && ours.test.is_none();
+        let has_own = !self.has_steps && !is_as_long_as_its_course(ours);
         has_own && self.duration_s != ours.duration_s
     }
 
@@ -170,6 +170,12 @@ impl RemoteSession {
     pub fn is_other_kind(&self) -> bool {
         self.category.is_some() && !self.is_kind_kept
     }
+}
+
+/// Whether a session is as long as its workout or its test: then no length of an entry
+/// there counts for it, whatever the platform says of one.
+pub(crate) fn is_as_long_as_its_course(ours: &PlannedSession) -> bool {
+    ours.workout.is_some() || ours.test.is_some()
 }
 
 /// What the rider says of a ride, as it is exchanged. None: nothing is said of it.
