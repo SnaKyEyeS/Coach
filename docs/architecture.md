@@ -103,8 +103,11 @@ library, or a copy of one), the interface shows it in a dialog over the page it 
 `change_workout_draft` carries what the hand did, and nothing of
 the library changes until `save_workout_draft`. The tree with its numbered nodes, the
 presets behind "Add" and the snapping are in `coach-core/src/workout/draft.rs`; what is
-wrong is the format's own check, told node by node. A session of the calendar holds its own
-copy of its workout, so saving changes none that is planned.
+wrong is the format's own check, told node by node. A session holds its own
+copy of its workout. Saving a workout that sessions to come ride writes nothing at first:
+the editor's state carries a question (`workout_editor/used.rs` says which sessions count),
+and the answer is a copy, or `save_workout_draft_in_sessions`, which renews their copies.
+What was ridden or is past is never written.
 
 ## Starter workouts
 

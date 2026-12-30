@@ -25,7 +25,7 @@ use coach_app_core::{App, AppError};
 use coach_core::model::settings::{SettingValue, UPLOAD_RIDES};
 use coach_core::model::{
     Change, Draft, Id, PlannedSession, ProfileField, ProfileValue, ProposalStatus, Ride,
-    SettingChange, Source, SyncState,
+    SessionStatus, SettingChange, Source, SyncState,
 };
 use common::{Bench, TODAY, clock, options};
 use serde_json::{Value, json};
@@ -793,7 +793,15 @@ async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
     );
     let again = Failure::from(&app.dispatch(take).await.unwrap_err());
     assert_eq!(again.kind, FailureKind::NotNow);
+    let workout = || {
+        let read = app.store().read(|reader| reader.get(ours.id));
+        read.unwrap().data.workout.unwrap()
+    };
+    // Taken over, it keeps its workout and which one that is.
+    let held = workout();
+    assert!(held.origin.is_some());
     app.accept(made.id).await.unwrap();
+    assert_eq!(workout(), held);
     assert_eq!(next().title, "Moved by hand");
     assert_eq!(next().date, TODAY.tomorrow().unwrap());
     let is_settled =
@@ -3204,5 +3212,114 @@ async fn the_question_before_one_session_is_deleted_says_that_it_leaves_interval
     tokio::time::sleep(Duration::from_secs(60)).await;
     let question = question();
     assert!(question.contains("intervals.icu"), "{question}");
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_workout_changed_in_the_sessions_to_come_reaches_the_mirror_as_their_edits() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let posted = server.requests("POST /api/v1/athlete/i7/events");
+    let described = || -> Vec<Value> {
+        let events = server.behaviour.events.lock().unwrap();
+        events.iter().map(|e| e["description"].clone()).collect()
+    };
+    let before = described();
+    let entries = app
+        .store()
+        .read(|reader| reader.all::<PlannedSession>())
+        .unwrap();
+    let to_come = |id| {
+        entries
+            .iter()
+            .filter(|e| e.data.date >= TODAY && e.data.status != SessionStatus::Done)
+            .filter(|e| {
+                let origin = e.data.workout.as_ref().and_then(|w| w.origin);
+                origin.is_some_and(|origin| origin.id == id)
+            })
+            .count()
+    };
+    let (used, sessions) = app
+        .library()
+        .latest()
+        .workouts
+        .iter()
+        .map(|card| (card.id, to_come(card.id)))
+        .max_by_key(|(_, sessions)| *sessions)
+        .unwrap();
+    assert!(sessions > 1);
+
+    let send = async |command: Value| {
+        let command: Command = serde_json::from_value(command).unwrap();
+        app.dispatch(command).await.unwrap();
+    };
+    let alter_and_save = async || {
+        send(serde_json::json!({"open_workout_editor": {"of": {"edit": used}}})).await;
+        let editor = app.workout_editor().latest();
+        let step = editor.editor.as_ref().unwrap().rows[0].id;
+        let change = serde_json::json!({"step": {"id": step, "change": {"minutes": 33}}});
+        send(serde_json::json!({"change_workout_draft": {"change": change}})).await;
+        send(serde_json::json!("save_workout_draft")).await;
+    };
+
+    // Asked, nothing goes; kept as a copy, nothing goes either.
+    alter_and_save().await;
+    send(serde_json::json!("save_workout_draft_as_copy")).await;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(server.requests("PUT"), 0);
+
+    alter_and_save().await;
+    send(serde_json::json!("save_workout_draft_in_sessions")).await;
+    let mut sync = app.sync();
+    sync.until(|state| state.waiting > 0 || state.is_busy)
+        .await
+        .unwrap();
+    until_in_sync(app).await;
+    assert_eq!(server.requests("PUT /api/v1/athlete/i7/events/"), sessions);
+    assert_eq!(server.requests("POST /api/v1/athlete/i7/events"), posted);
+    assert_eq!(server.requests("DELETE"), 0);
+    let after = described();
+    let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    assert_eq!((before.len(), changed), (after.len(), sessions));
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn steps_left_there_are_asked_about_again_before_a_changed_workout_replaces_them() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let next = app.calendar().latest().next.clone().unwrap();
+    let (id, mark) = differ(&server, app, Differ::TextChangedThere).await;
+    app.settle_difference(&*id, &*mark, DifferenceAction::TakeTheirs)
+        .await
+        .unwrap();
+    until_in_sync(app).await;
+    let used = app.store().read(|reader| reader.get(next.id)).unwrap();
+    let used = used.data.workout.unwrap().origin.unwrap().id;
+    let send = async |command: Value| {
+        let command: Command = serde_json::from_value(command).unwrap();
+        app.dispatch(command).await.unwrap();
+    };
+    send(serde_json::json!({"open_workout_editor": {"of": {"edit": used}}})).await;
+    let step = app.workout_editor().latest().editor.as_ref().unwrap().rows[0].id;
+    let change = serde_json::json!({"step": {"id": step, "change": {"minutes": 33}}});
+    send(serde_json::json!({"change_workout_draft": {"change": change}})).await;
+    send(serde_json::json!("save_workout_draft")).await;
+    send(serde_json::json!("save_workout_draft_in_sessions")).await;
+    let is_asked = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChangedBoth).is_some();
+    until(app, |s| is_asked(s) && s.waiting == 0 && !s.is_busy).await;
+    let events = server.behaviour.events.lock().unwrap().clone();
+    let theirs = events.iter().find(|e| e["name"] == next.title.as_str());
+    assert_eq!(theirs.unwrap()["description"], "- 3x20m 95%");
     app.close().await;
 }

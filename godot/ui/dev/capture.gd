@@ -159,6 +159,7 @@ var _shots := {
 	"workout-editor-problem": ["mockup", "ready", _editor.bind("problem")],
 	"workout-editor-empty": ["mockup", "ready", _editor.bind("empty")],
 	"workout-editor-leave": ["mockup", "ready", _editor_leave],
+	"workout-editor-used": ["mockup", "ready", _editor.bind("used")],
 	"b2-riding": ["replay:ride", "ready", _over.bind("flemish_sky", "")],
 	"b2-controls": ["replay:ride", "ready", _over.bind("holloway", "controls")],
 	"b2-zone-time": ["replay:ride", "ready", _over.bind("larch_climb", "time")],

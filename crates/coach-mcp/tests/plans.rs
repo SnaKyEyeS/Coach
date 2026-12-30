@@ -539,3 +539,96 @@ async fn a_plan_made_by_hand_is_stored_as_the_coach_s_tools_store_it() {
     let theirs: Id<Plan> = theirs.as_str().unwrap().parse().unwrap();
     assert_eq!(stored(mine), stored(theirs));
 }
+
+/// A session's copy that the coach writes anew is no longer the library's workout: the
+/// editor neither counts it nor changes it. One he fills with a workout of the library is.
+#[tokio::test]
+async fn a_workout_the_coach_writes_for_one_session_is_nobodys_but_its_own() {
+    let bench = free().await;
+    let plan = made(&bench, "Mine").await;
+    let change = json!([{"follow_plan": {"id": plan, "starts": THIS_MONDAY}}]);
+    let told = propose(&bench, change).await;
+    accept(&bench, &told).await;
+    let easy = {
+        let library = bench.app.library().latest();
+        let mine = library.workouts.iter().find(|card| {
+            let of = card.plan.as_ref();
+            of.is_some_and(|of| of.id.to_string() == plan.as_str().unwrap())
+        });
+        mine.unwrap().id
+    };
+    let own = json!({"name": "Easier", "steps": [{"duration_s": 1800,
+        "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}}]});
+    let [first, _, second] = &sessions(&bench, &plan).await[..] else {
+        panic!("three sessions");
+    };
+    let first_entry = first["calendar"]["session_id"].clone();
+    // The calendar's alone for the first; the plan's for the second; and new ones, each
+    // way, one written and one of the library.
+    let changes = json!([
+        {"change_session": {"id": first_entry, "workout": own}},
+        {"change_plan_session": {"id": second["id"], "workout": own}},
+        {"add_plan_session": {"plan_id": plan, "week": 2, "day": "thursday", "workout": own}},
+        {"add_plan_session": {"plan_id": plan, "week": 2, "day": "friday", "workout": "E"}},
+        {"create_session": {"date": "2027-02-01", "workout": own}},
+        {"create_session": {"date": "2027-02-02", "workout": easy}},
+    ]);
+    let told = propose(&bench, changes).await;
+    assert_eq!(told["outcome"], "applied", "{told}");
+
+    let entries = || {
+        let store = bench.app.store();
+        let mut entries = store.read(|r| r.all::<PlannedSession>()).unwrap();
+        entries.retain(|e| {
+            let is_of_plan = e
+                .data
+                .plan
+                .is_some_and(|of| of.to_string() == plan.as_str().unwrap());
+            is_of_plan || (e.data.plan.is_none() && e.data.date >= date(2027, 2, 1))
+        });
+        entries.sort_by_key(|e| e.data.date);
+        entries
+    };
+    let origins = || -> Vec<(jiff::civil::Date, bool)> {
+        let entries = entries().into_iter();
+        entries
+            .filter_map(|e| {
+                let workout = e.data.workout?;
+                Some((e.data.date, workout.origin.is_some_and(|o| o.id == easy)))
+            })
+            .collect()
+    };
+    assert_eq!(
+        origins(),
+        [
+            (date(2026, 12, 22), false),
+            (date(2026, 12, 29), false),
+            (date(2026, 12, 31), false),
+            (date(2027, 1, 1), true),
+            (date(2027, 2, 1), false),
+            (date(2027, 2, 2), true),
+        ]
+    );
+
+    let before = entries();
+    let send = async |command: Value| {
+        let command = serde_json::from_value(command).unwrap();
+        bench.app.dispatch(command).await.unwrap();
+    };
+    send(json!({"open_workout_editor": {"of": {"edit": easy}}})).await;
+    send(json!({"change_workout_draft": {"change": {"name": "Gentle"}}})).await;
+    send(json!("save_workout_draft")).await;
+    let editor = bench.app.workout_editor().latest();
+    let question = editor.editor.as_ref().unwrap().question.as_ref().unwrap();
+    assert_eq!(question.title_text, "Used by 2 sessions");
+    send(json!("save_workout_draft_in_sessions")).await;
+    let after = entries();
+    for (before, after) in before.iter().zip(&after) {
+        let is_easy = before.data.workout.as_ref().and_then(|w| w.origin);
+        if is_easy.is_some_and(|origin| origin.id == easy) {
+            assert_eq!(after.data.workout.as_ref().unwrap().workout.name, "Gentle");
+        } else {
+            assert_eq!(after, before);
+        }
+    }
+}

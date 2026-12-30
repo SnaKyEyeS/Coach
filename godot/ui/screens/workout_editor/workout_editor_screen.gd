@@ -7,6 +7,9 @@ extends Screen
 
 ## Below this width the fields stand under the list.
 const NARROW := 1000
+## The box that saving asks in: its width, and how far under "Save" it lies.
+const QUESTION_WIDTH := 420
+const QUESTION_GAP := 8.0
 
 ## The controls that stay while the draft changes.
 var _name: LineEdit
@@ -24,6 +27,13 @@ var _empty: Label
 var _list: StepList
 var _adds: HFlowContainer
 var _fields: FieldsPanel
+var _head: Control
+## What saving asks, over the corner of the shape: it moves nothing.
+var _question: PanelContainer
+var _asked: Label
+var _answers: Label
+var _copy: Button
+var _change_them: Button
 var _built := ""
 var _adding_tag := false
 var _shown_tags: Array = []
@@ -105,6 +115,9 @@ func cancel() -> void:
 	var view := _view()
 	if not view:
 		shell.close_editor()
+	# Cancel, Escape, the cross and a click beside: the box goes first.
+	elif view.question:
+		shell.carry_out(view.question.dismiss.command)
 	elif view.cancel.confirm_text != null:
 		_ask(str(view.cancel.confirm_text), shell.close_editor)
 	else:
@@ -128,9 +141,9 @@ func _ask(question: String, then: Callable) -> void:
 
 ## Saves, or keeps a copy, as the core offers it. That the workout was changed
 ## meanwhile is said on the page, where the copy is offered.
-func _keep() -> void:
+func _keep(command: Variant) -> void:
 	var from := core
-	var result: Dictionary = await from.send(_view().save.command)
+	var result: Dictionary = await from.send(command)
 	var failure: Dictionary = result.get("failure", {})
 	if not result.get("ok", false) and not str(failure.get("kind", "")) in ["conflict", "not_found"]:
 		from.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
@@ -154,7 +167,7 @@ func compose() -> Control:
 	_cancel = UI.button("Cancel", "", cancel, 40)
 	_cancel.name = "Cancel"
 	_cancel.custom_minimum_size.x = 76
-	_save = UI.button("Save", "Primary", _keep, 40)
+	_save = UI.button("Save", "Primary", func() -> void: _keep(_view().save.command), 40)
 	_save.name = "Save"
 	_save.custom_minimum_size.x = 96
 	for button: Button in [_cancel, _save]:
@@ -163,6 +176,7 @@ func compose() -> Control:
 	close.name = "Close"
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var head := UI.hbox(8, [_name, UI.spacer(), _refused, _cancel, _save, close])
+	_head = head
 	_description = _line("Description", "description", 34, Tokens.size("body"))
 	_description.name = "Description"
 	_description.custom_minimum_size.x = 560 if wide else 360
@@ -206,7 +220,75 @@ func compose() -> Control:
 	UI.expand_down(column)
 	var scroll := UI.scroll(UI.expand_down(UI.margin(column, 8, 4)))
 	scroll.set_meta("scroll_key", "workout_editor")
-	return scroll
+	# A plain control, so that the box lies over the page and takes no room in it.
+	var page := Control.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.add_child(scroll)
+	page.add_child(_question_box())
+	head.item_rect_changed.connect(_place_question)
+	_save.item_rect_changed.connect(_place_question)
+	page.resized.connect(_place_question)
+	scroll.get_v_scroll_bar().value_changed.connect(func(_to: float) -> void: _place_question())
+	return page
+
+
+func _question_box() -> PanelContainer:
+	_asked = UI.label("", "Subtitle")
+	_asked.name = "Asked"
+	_answers = UI.label("", "SmallMuted")
+	for label: Label in [_asked, _answers]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_copy = UI.button("", "", func() -> void: _keep(_view().question.copy.command), 36)
+	_copy.name = "Copy"
+	_change_them = UI.button("", "Primary", func() -> void: _keep(_view().question.change.command), 36)
+	_change_them.name = "ChangeThem"
+	var buttons := UI.hbox(8, [UI.spacer(), _copy, _change_them])
+	_question = PanelContainer.new()
+	_question.name = "Question"
+	_question.theme_type_variation = "PopMenu"
+	# A stop for Tab only while it has the keyboard, so that Tab goes on from it
+	# (`Popover`) and it is no unseen stop otherwise.
+	_question.focus_exited.connect(_question.set_focus_mode.bind(Control.FOCUS_NONE))
+	_question.custom_minimum_size.x = QUESTION_WIDTH
+	_question.visible = false
+	_question.add_child(UI.margin(UI.vbox(8, [_asked, _answers, buttons]), 4, 4))
+	_question.minimum_size_changed.connect(_place_question)
+	return _question
+
+
+## Under "Save", its right edge that of the head's row.
+func _place_question() -> void:
+	if not is_instance_valid(_question) or not _question.visible or not _question.is_inside_tree():
+		return
+	var page := _question.get_parent() as Control
+	var high := _question.get_combined_minimum_size().y
+	_question.size = Vector2(QUESTION_WIDTH, high)
+	var at := Vector2(_head.get_global_rect().end.x - QUESTION_WIDTH,
+		_save.get_global_rect().end.y + QUESTION_GAP)
+	_question.global_position = at
+	_question.position.x = clampf(_question.position.x, 0.0, maxf(0.0, page.size.x - QUESTION_WIDTH))
+
+
+## The keyboard goes to the box, so that Tab goes on to its answers and Enter
+## answers nothing unasked, and back to "Save" when the box goes.
+func _show_question(question: CoreTypes.SaveQuestion, ready: bool) -> void:
+	var was := _question.visible
+	var focus := get_viewport().gui_get_focus_owner()
+	var held := focus != null and (focus == _question or _question.is_ancestor_of(focus))
+	_question.visible = question != null
+	if question:
+		_asked.text = question.title_text
+		_answers.text = question.text
+		_copy.text = question.copy.label
+		_change_them.text = question.change.label
+		for button: Button in [_copy, _change_them]:
+			button.disabled = not ready
+		_place_question.call_deferred()
+		if not was and ready:
+			_question.focus_mode = Control.FOCUS_ALL
+			_question.grab_focus()
+	elif held:
+		_save.grab_focus()
 
 
 func _line(placeholder: String, key: String, height: int, font_size: int) -> LineEdit:
@@ -267,6 +349,7 @@ func _update() -> void:
 		_list.row_of(view.chosen.id).grab_focus()
 	_show_adds(view.adds, ready)
 	_fields.show_chosen(view.chosen, ready)
+	_show_question(view.question, ready)
 	var focus := get_viewport().gui_get_focus_owner()
 	if first and view.name.is_empty() and (focus == null or not is_ancestor_of(focus)):
 		_name.grab_focus()

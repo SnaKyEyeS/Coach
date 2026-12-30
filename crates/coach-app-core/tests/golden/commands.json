@@ -509,6 +509,7 @@
   },
   "save_workout_draft": "save_workout_draft",
   "save_workout_draft_as_copy": "save_workout_draft_as_copy",
+  "save_workout_draft_in_sessions": "save_workout_draft_in_sessions",
   "schedule": {
     "schedule": {
       "date": "2026-12-31",
