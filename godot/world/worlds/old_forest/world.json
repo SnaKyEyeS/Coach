@@ -1,7 +1,7 @@
 {
 	"id": "old_forest",
 	"name": "The Old Forest",
-	"description": "The Old Forest",
+	"description": "Very tall trunks in a pale mist, over a quiet forest floor",
 	"route": "route.json",
 	"length_m": 10550,
 	"climb_m": 131,
