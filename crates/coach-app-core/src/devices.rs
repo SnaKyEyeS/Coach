@@ -1120,3 +1120,113 @@ async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use coach_devices::transport::sim::{HEART_RATE, PEDALS, TRAINER};
+    use coach_store::DataDir;
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::app::{DeviceSource, Options};
+
+    /// An app on simulated devices, with all three of them found.
+    async fn app_with_devices_around() -> (App, TempDir) {
+        let root = tempfile::tempdir().unwrap();
+        let data = DataDir::at(root.path().join("data"));
+        let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
+        app.search_devices();
+        let mut devices = app.devices();
+        let found = devices.until(|state| state.nearby.len() == 3).await;
+        assert!(found.is_some());
+        app.stop_search();
+        (app, root)
+    }
+
+    /// The same with all three used, connected and written down.
+    async fn app_with_devices() -> (App, TempDir) {
+        let (app, root) = app_with_devices_around().await;
+        for near in app.devices().latest().nearby.iter() {
+            app.remember_device(&*near.address).await.unwrap();
+        }
+        let mut devices = app.devices();
+        let connected = devices
+            .until(|state| {
+                state.remembered.len() == 3
+                    && state
+                        .remembered
+                        .iter()
+                        .all(|card| card.used_as != DeviceUse::Nothing)
+            })
+            .await;
+        assert!(connected.is_some());
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert_eq!(stored(&app).await.unwrap().len(), 3);
+        (app, root)
+    }
+
+    fn address_of(app: &App, name: &str) -> String {
+        let state = app.devices().latest();
+        let card = state.remembered.iter().find(|card| card.name == name);
+        card.unwrap().address.clone()
+    }
+
+    /// What the store has once every command given before is answered, and nothing later.
+    ///
+    /// The commands are carried out in the order in which they were given. Given right after
+    /// another command, without waiting for that one, this one comes before whatever that
+    /// one sets off elsewhere: it sees what the store would keep if the app ended with the
+    /// other's answer, as closing does with its last command.
+    fn stored(app: &App) -> Reply<Vec<Device>> {
+        app.submit(|core| {
+            let known = core.store.read(|reader| reader.all::<Device>())?;
+            Ok(known.into_iter().map(|record| record.data).collect())
+        })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_is_written_down_when_its_use_is_answered() {
+        let (app, _root) = app_with_devices_around().await;
+        let near = app.devices().latest().nearby[0].clone();
+        let (used, stored) = (app.remember_device(&*near.address), stored(&app));
+        used.await.unwrap();
+        let stored = stored.await.unwrap();
+        let addresses: Vec<_> = stored.iter().map(|device| &*device.address).collect();
+        assert_eq!(addresses, [&*near.address]);
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_s_name_is_written_down_when_it_is_answered() {
+        let (app, _root) = app_with_devices().await;
+        let strap = address_of(&app, HEART_RATE);
+        let named = app.name_device(&*strap, Some("My strap".to_owned()));
+        let stored = stored(&app);
+        named.await.unwrap();
+        let stored = stored.await.unwrap();
+        let strap = stored.iter().find(|device| device.address == strap);
+        assert_eq!(strap.unwrap().label.as_deref(), Some("My strap"));
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_a_device_is_used_for_is_written_down_when_it_is_answered() {
+        let (app, _root) = app_with_devices().await;
+        let (trainer, pedals) = (address_of(&app, TRAINER), address_of(&app, PEDALS));
+        let used = app.use_device(&*trainer, DeviceUse::Power);
+        let stored = stored(&app);
+        used.await.unwrap();
+        let stored = stored.await.unwrap();
+        let roles = |address: &str| {
+            let device = stored.iter().find(|device| device.address == address);
+            device.unwrap().roles.clone()
+        };
+        // Whoever had the use loses it in the same write.
+        assert_eq!(
+            (roles(&trainer), roles(&pedals)),
+            (vec![DeviceRole::PowerReference], Vec::new())
+        );
+        app.close().await;
+    }
+}
