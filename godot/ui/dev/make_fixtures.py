@@ -588,7 +588,7 @@ def core_words(data):
     states["sync"].update({"account_text": "Connected · in sync", "differences_text": None,
                            "held_back_text": None, "refused_text": None,
                            "changed_text": "This changed meanwhile. Look again.",
-                           "gone_text": "No longer differs."})
+                           "gone_text": "Not asked any more."})
     states["system"]["coach_status"] = "Claude Code is signed in, with a Team subscription."
 
     for zone in states["rider"]["power_zones"]:

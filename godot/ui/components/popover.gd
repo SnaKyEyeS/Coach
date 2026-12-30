@@ -27,6 +27,10 @@ var _panel := PanelContainer.new()
 var _scroll := ScrollContainer.new()
 var _width := 960.0
 var _scrim := Button.new()
+## The dialog's top, once it is to stay there; negative: in the middle.
+var _stays_at := -1.0
+## The room beside the content is the same with a scroll bar and without.
+var _is_steady := false
 ## Where the menu's right edge and top go; `Vector2.INF` for a dialog.
 var _corner := Vector2.INF
 ## Keeps the content clear of the scroll bar while there is one.
@@ -58,6 +62,8 @@ func _init(content: Control, width := 960.0) -> void:
 	_panel.name = "Panel"
 	_panel.focus_mode = Control.FOCUS_CLICK
 	add_child(_panel)
+	# In another window it is put anew.
+	resized.connect(func() -> void: _stays_at = -1.0)
 	resized.connect(_place)
 
 
@@ -124,6 +130,18 @@ func escape() -> bool:
 	return false
 
 
+## For a content that changes under the pointer: its width never changes with
+## what is in it.
+func steady() -> void:
+	_is_steady = true
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+
+
+## Keeps the dialog's top where it is now, whatever grows or shrinks in it.
+func stay() -> void:
+	_stays_at = _panel.position.y
+
+
 ## Hangs it as a menu whose top right corner is at `corner`.
 func drop_from(corner: Vector2) -> void:
 	_corner = corner
@@ -174,9 +192,13 @@ func _place() -> void:
 	var tall := content.get_combined_minimum_size().y + 2 * RING + padding
 	var high := minf(tall, size.y - 2.0 * EDGE)
 	_panel.position = ((size - Vector2(wide, high)) / 2.0).round()
+	if _stays_at >= 0.0:
+		high = minf(tall, size.y - _stays_at - EDGE)
+		_panel.position.y = _stays_at
 	if _corner != Vector2.INF:
 		high = minf(tall, size.y - _corner.y - EDGE)
 		_panel.position = Vector2(clampf(_corner.x - wide, EDGE, maxf(EDGE, size.x - wide - EDGE)),
 			_corner.y).round()
 	_panel.size = Vector2(wide, high)
-	_gutter.add_theme_constant_override("margin_right", RING + (14 if tall > _panel.size.y else 0))
+	var is_cut := tall > _panel.size.y and not _is_steady
+	_gutter.add_theme_constant_override("margin_right", RING + (14 if is_cut else 0))

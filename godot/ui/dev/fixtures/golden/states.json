@@ -31984,7 +31984,7 @@
         "compared_unix_ms": null,
         "differences": [],
         "differences_text": null,
-        "gone_text": "No longer differs.",
+        "gone_text": "Not asked any more.",
         "held_back_text": null,
         "is_busy": false,
         "last_sent_text": null,
@@ -32016,7 +32016,7 @@
         "compared_unix_ms": null,
         "differences": [],
         "differences_text": null,
-        "gone_text": "No longer differs.",
+        "gone_text": "Not asked any more.",
         "held_back_text": null,
         "is_busy": false,
         "last_sent_text": null,
@@ -32085,7 +32085,7 @@
         "compared_unix_ms": null,
         "differences": [],
         "differences_text": null,
-        "gone_text": "No longer differs.",
+        "gone_text": "Not asked any more.",
         "held_back_text": null,
         "is_busy": false,
         "last_sent_text": null,
@@ -32105,7 +32105,7 @@
     }
   },
   "sync, connected": {
-    "revision": 48,
+    "revision": 41,
     "state": {
       "sync": {
         "account": "connected",
@@ -32114,7 +32114,7 @@
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": "today 17:50",
-        "compared_unix_ms": 1797958248000,
+        "compared_unix_ms": 1797958246000,
         "differences": [
           {
             "day_text": null,
@@ -32226,7 +32226,7 @@
           }
         ],
         "differences_text": "2 differences with intervals.icu",
-        "gone_text": "No longer differs.",
+        "gone_text": "Not asked any more.",
         "held_back_text": "1 recent ride cannot be read from there (e.g. from Strava). Import its file.",
         "is_busy": false,
         "last_sent_text": null,
@@ -32258,7 +32258,7 @@
         "compared_unix_ms": null,
         "differences": [],
         "differences_text": null,
-        "gone_text": "No longer differs.",
+        "gone_text": "Not asked any more.",
         "held_back_text": null,
         "is_busy": false,
         "last_sent_text": null,
@@ -32290,7 +32290,7 @@
         "compared_unix_ms": null,
         "differences": [],
         "differences_text": null,
-        "gone_text": "No longer differs.",
+        "gone_text": "Not asked any more.",
         "held_back_text": null,
         "is_busy": false,
         "last_sent_text": null,

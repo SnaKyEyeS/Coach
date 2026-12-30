@@ -1439,3 +1439,31 @@ async fn a_deletion_that_is_refused_twice_is_asked_again_with_the_same_mark() {
     app.close().await;
     assert_eq!(again, first);
 }
+
+/// Added with the cures of the second read: a refused deletion has a row, where it can be
+/// answered, and is not counted beside it.
+#[tokio::test(start_paused = true)]
+async fn a_refused_deletion_is_told_by_its_row_and_not_counted_as_well() {
+    let server = Server::new();
+    let bench = bench(&server);
+    same_rider(&bench).await;
+    let app = &bench.app;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    server.behaviour.writes.store(422, Ordering::Relaxed);
+    app.delete_session(next).await.unwrap();
+    settled(app).await;
+    look_again(app).await;
+    let state = app.sync().latest();
+    app.close().await;
+    assert!(
+        state
+            .differences
+            .iter()
+            .any(|d| d.id == format!("session:{next}"))
+    );
+    assert_eq!((state.refused, &state.refused_text), (0, &None));
+    assert_eq!(state.account_text, "Connected");
+}

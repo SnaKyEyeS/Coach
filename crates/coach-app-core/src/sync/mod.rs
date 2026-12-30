@@ -84,7 +84,7 @@ pub struct SyncOverview {
     pub is_busy: bool,
     /// How many things wait to be sent.
     pub waiting: u32,
-    /// How many it has refused.
+    /// How many it has refused, of those that have no row among the differences.
     pub refused: u32,
     /// Why what waits has not been sent; none if it was not tried, or nothing waits.
     pub problem: Option<String>,
@@ -604,9 +604,15 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let last = states.iter().filter_map(|state| state.last_sync).max();
     let now = core.now();
     let count = u32::try_from(waiting.len()).unwrap_or(u32::MAX);
-    let refused = states.iter().filter(is_refused).count();
-    let refused = u32::try_from(refused).unwrap_or(u32::MAX);
     let differences = differences::list(core, reader, &seen)?;
+    // One that has a row is told there, where it can be answered.
+    let rows = differences::with_a_row(&differences, &seen);
+    let has_no_row = |state: &&SyncState| match state.entity {
+        EntityLink::Session(id) => !rows.contains(&id),
+        _ => true,
+    };
+    let refused = states.iter().filter(is_refused).filter(has_no_row).count();
+    let refused = u32::try_from(refused).unwrap_or(u32::MAX);
     let held_back_text = differences::held_back(core, reader, &seen)?;
     let status = match (account, &progress.halt) {
         (AccountState::NotConnected, _) => "not connected".to_owned(),

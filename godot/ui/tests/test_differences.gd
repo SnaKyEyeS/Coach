@@ -243,3 +243,34 @@ func test_a_card_is_dragged_by_its_mark_as_by_the_rest() -> void:
 	pointer(stage, at + Vector2(-20, 4), false)
 	await stage.frames(5)
 	check(not stage.shell.popover is DifferencesDialog, "and the list did not open")
+
+
+func _enclose(stage: Stage, id: String, context: String) -> void:
+	var button := _button(stage, "differences %s here" % id)
+	stage.shell.popover._scroll.ensure_control_visible(button)
+	await stage.frames(3)
+	var on := button.get_global_rect()
+	button.pressed.emit()
+	await stage.frames(6)
+	var no := _button(stage, "differences %s no" % id)
+	check(no.get_global_rect().grow(0.5).encloses(on), "%s: %s does not cover %s" % [context, no.get_global_rect(), on])
+	check(not _button(stage, "differences %s yes" % id).get_global_rect().intersects(on), context + ": the yes")
+
+
+## Nothing slides under the pointer, also not when another question above is
+## closed by the next one.
+func test_cancel_covers_the_button_that_was_pressed() -> void:
+	const MOVED := "session:01a29e96-9b40-7000-8000-00000000000b"
+	const STEPS := "session:01a29e96-9b40-7000-8000-00000000000c"
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		for zoom: float in [1.0, 1.5, 2.0]:
+			var stage := await open(window)
+			stage.set_zoom(zoom)
+			stage.fixture.differ()
+			await stage.frames(4)
+			stage.shell.open_differences()
+			await stage.frames(6)
+			var at := "%s at %s" % [window, zoom]
+			await _enclose(stage, MOVED, at + ", first")
+			await _enclose(stage, STEPS, at + ", with one open above")
+			await _enclose(stage, "deleted_here", at + ", third")

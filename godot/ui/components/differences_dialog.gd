@@ -7,7 +7,9 @@ extends Popover
 ## says what was done, so that nothing slides under the pointer.
 ##
 ## A question is of what was asked: it keeps the answer that was offered then,
-## and is taken back once the core tells the row otherwise.
+## and is taken back once the core tells the row otherwise. Its yes is in the
+## other side's column, so never where the button was that asked. Once he has
+## pressed something, the dialog stays where it is and no row gets lower.
 
 const WIDE := 1000.0
 ## The columns' shares of the width: the name, then the two sides.
@@ -20,12 +22,30 @@ class Asked:
 	var side: String
 	var difference: Dictionary
 	## Of the button that asked.
-	var width: float
+	var button: Vector2
+	## The least width of the other side as it was, which the yes keeps.
+	var other: float
 
-	func _init(of_side: String, of_difference: Dictionary, wide: float) -> void:
+	func _init(of_side: String, of_difference: Dictionary, of_button: Vector2, beside: float) -> void:
 		side = of_side
 		difference = of_difference
-		width = wide
+		button = of_button
+		other = beside
+
+
+## What was answered in a row: the line that says so, or the proposal that was
+## applied. It stands while what was answered is what is asked.
+class Answered:
+	var mark: String
+	var line: String
+	var proposal: String
+	## The core has had the row no more since.
+	var was_gone := false
+
+	func _init(of_mark: String, said: String, applied := "") -> void:
+		mark = of_mark
+		line = said
+		proposal = applied
 
 var _shell: Shell
 var _list := VBoxContainer.new()
@@ -33,9 +53,10 @@ var _list := VBoxContainer.new()
 var _order: Array[String] = []
 ## The difference as it was last told.
 var _told := {}
-## What was answered: {"mark", "line"} of an answer, {"mark", "proposal"} of a
-## proposal that was applied.
+## What was answered, by the difference's id.
 var _done := {}
+## The height of each row when he last pressed something.
+var _heights := {}
 ## The core's sentence where an answer was refused.
 var _refused := {}
 ## The question that is asked, by the difference's id.
@@ -53,6 +74,11 @@ func _init(shell: Shell, at := "") -> void:
 	_at = at
 	_list.add_theme_constant_override("separation", 0)
 	super(_list, WIDE)
+	steady()
+	# Other sizes, other heights.
+	resized.connect(func() -> void:
+		_heights.clear()
+		_make())
 	name = "Differences"
 	_make()
 
@@ -100,6 +126,14 @@ func _make() -> void:
 		if not _order.has(id):
 			_order.append(id)
 		_told[id] = one
+	for id: String in _done.keys():
+		var done: Answered = _done[id]
+		if not now.has(id):
+			done.was_gone = true
+		elif done.was_gone or str(now[id].mark) != done.mark:
+			# Asked anew, or once more: the answer came to nothing, or a proposal
+			# left something over.
+			_done.erase(id)
 	for id: String in _asking.keys():
 		var asked: Asked = _asking[id]
 		var one: Dictionary = now.get(id, {})
@@ -152,23 +186,19 @@ func _columns(named: Control, here: Control, there: Control, down: int) -> Contr
 ## The row of `id`: as the core tells it `now`, or, once it is gone or answered,
 ## as it was.
 func _row(id: String, now: Variant) -> Control:
-	var done: Dictionary = _done.get(id, {})
-	# What is asked anew after an answer, or left over by a proposal, is asked.
-	if not done.is_empty() and now != null and str(now.mark) != str(done.mark):
-		_done.erase(id)
-		done = {}
-	var difference: Dictionary = now if now != null and done.is_empty() else _told[id]
-	var line := str(done.get("line", ""))
+	var done: Answered = _done.get(id)
+	var difference: Dictionary = now if now != null and done == null else _told[id]
+	var line := "" if done == null else done.line
 	var proposal: Variant = difference.get("proposal")
-	if done.has("proposal"):
-		line = _decided(str(done.proposal))
-	elif done.is_empty() and now == null and not _sending.has(id) and not _refused.has(id):
+	if done != null and not done.proposal.is_empty():
+		line = _decided(done.proposal)
+	elif done == null and now == null and not _sending.has(id) and not _refused.has(id):
 		# Gone while the dialog was up: applied elsewhere, or no longer so.
 		if proposal != null:
 			line = _decided(str(proposal))
 		if line.is_empty():
 			line = Format.text(_shell.core.object("sync"), "gone_text")
-	var is_open := done.is_empty() and now != null
+	var is_open := done == null and now != null
 	var title := UI.paragraph(str(difference.name), "Subtitle", 1.2)
 	var second := " · ".join([Format.text(difference, "day_text"), str(difference.what_text)].filter(
 		func(part: String) -> bool: return not part.is_empty()))
@@ -187,6 +217,7 @@ func _row(id: String, now: Variant) -> Control:
 		sides.here.add_child(said)
 	var row := PanelContainer.new()
 	row.name = _row_name(id)
+	row.custom_minimum_size.y = float(_heights.get(id, 0.0))
 	var outline: StyleBox = ThemeBuilder.box(Color.TRANSPARENT, Tokens.c("accent"), 8, 2) \
 		if id == _at else StyleBoxEmpty.new()
 	row.add_theme_stylebox_override("panel", ThemeBuilder.pad(outline, 0, 0))
@@ -198,13 +229,11 @@ func _row(id: String, now: Variant) -> Control:
 func _side(id: String, difference: Dictionary, side: String, is_open: bool) -> VBoxContainer:
 	var told: Dictionary = difference[side]
 	var box := UI.vbox(6, [])
+	box.name = "Side " + side
 	var asked: Asked = _asking.get(id)
 	var offer: Variant = told.get("offer")
-	if is_open and asked != null and asked.side == side:
-		box.add_child(_question(id, asked))
-		return box
-	# While one side asks, the other says nothing.
 	if is_open and asked != null:
+		_question(box, id, side, asked)
 		return box
 	box.add_child(UI.paragraph(str(told.text), "", 1.35))
 	if not is_open:
@@ -218,21 +247,32 @@ func _side(id: String, difference: Dictionary, side: String, is_open: bool) -> V
 	return box
 
 
-## "Cancel" stands where the pressed button was and is as wide, so that a second
-## click in the same place takes the question back; the yes comes after it.
-func _question(id: String, asked: Asked) -> VBoxContainer:
+## A side of a row that asks. Under what each side has, where its button was:
+## on the side that was pressed "Cancel", as large as that button, so that a
+## second click takes the question back, and the question under it; on the
+## other the yes.
+func _question(box: VBoxContainer, id: String, side: String, asked: Asked) -> void:
+	box.add_child(UI.paragraph(str(asked.difference[side].text), "", 1.35))
 	var told: Dictionary = asked.difference[asked.side]
+	if side != asked.side:
+		box.custom_minimum_size.x = asked.other
+		var yes := _button(str(told.yes_text), id + " yes", told.offer)
+		yes.pressed.connect(func() -> void:
+			_keep_place()
+			_send(id, asked.side, asked.difference))
+		box.add_child(UI.flow(8, [yes]))
+		return
 	var no := UI.button("Cancel", "", func() -> void:
+		_keep_place()
 		_asking.erase(id)
 		_make(), BUTTON_HEIGHT)
-	no.custom_minimum_size.x = asked.width
+	no.custom_minimum_size = asked.button
 	no.set_meta("focus_key", "differences %s no" % id)
 	if _focus_cancel:
 		_focus_cancel = false
 		no.ready.connect(no.grab_focus.bind(true), CONNECT_DEFERRED)
-	var yes := _button(str(told.yes_text), id + " yes", told.offer)
-	yes.pressed.connect(_send.bind(id, asked.side, asked.difference))
-	return UI.vbox(6, [UI.paragraph(str(told.offer.confirm_text), "", 1.35), UI.flow(8, [no, yes])])
+	box.add_child(UI.flow(8, [no]))
+	box.add_child(UI.paragraph(str(told.offer.confirm_text), "", 1.35))
 
 
 func _button(label: String, key: String, offer: Dictionary) -> Button:
@@ -279,14 +319,26 @@ func _proposal(box: VBoxContainer, id: String, difference: Dictionary) -> void:
 			box.add_child(UI.paragraph(words, "SmallMuted", 1.35))
 
 
+## Before anything he pressed changes what is shown.
+func _keep_place() -> void:
+	stay()
+	for id in _order:
+		var row := _list.find_child(_row_name(id), false, false) as Control
+		if row:
+			_heights[id] = row.size.y
+
+
 ## `difference` is the row as it was when the button was made.
 func _press(id: String, side: String, difference: Dictionary, button: Button) -> void:
+	_keep_place()
 	_refused.erase(id)
 	if difference[side].offer.get("confirm_text") == null:
 		_send(id, side, difference)
 		return
 	# One question at a time.
-	_asking = {id: Asked.new(side, difference, button.size.x)}
+	var other := "there" if side == "here" else "here"
+	var beside := _list.find_child(_row_name(id), false, false).find_child("Side " + other, true, false) as Control
+	_asking = {id: Asked.new(side, difference, button.size, beside.get_combined_minimum_size().x)}
 	_focus_cancel = true
 	_make()
 
@@ -298,7 +350,7 @@ func _send(id: String, side: String, difference: Dictionary) -> void:
 	_asking.erase(id)
 	var taken: Dictionary = await _carry(id, told.offer.command)
 	if taken.get("ok", false) and not line.is_empty():
-		_done[id] = {"mark": str(difference.mark), "line": line}
+		_done[id] = Answered.new(str(difference.mark), line)
 		# The row says what was answered, not what may be asked next.
 		_told[id] = difference
 	_make()
@@ -306,10 +358,11 @@ func _send(id: String, side: String, difference: Dictionary) -> void:
 
 ## Applies or declines the proposal of a row.
 func _answer(id: String, difference: Dictionary, offer: Dictionary) -> void:
+	_keep_place()
 	_refused.erase(id)
 	var result: Dictionary = await _carry(id, offer.command)
 	if result.get("ok", false) and str(offer.action) == "accept":
-		_done[id] = {"mark": str(difference.mark), "proposal": str(difference.proposal)}
+		_done[id] = Answered.new(str(difference.mark), "", str(difference.proposal))
 	_make()
 
 

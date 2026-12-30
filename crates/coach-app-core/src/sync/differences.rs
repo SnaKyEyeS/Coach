@@ -370,6 +370,18 @@ pub(super) fn list(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<
     Ok(differences)
 }
 
+/// The sessions that have a row: one of their own, or the one of all that were deleted here.
+pub(super) fn with_a_row(
+    differences: &[SyncDifference],
+    seen: &Seen,
+) -> BTreeSet<Id<PlannedSession>> {
+    let own = differences
+        .iter()
+        .filter_map(|difference| difference.session);
+    let deleted = deleted_here(&seen.sessions).map(|(difference, ..)| difference.session());
+    own.chain(deleted).collect()
+}
+
 /// The rides that are there and not here and cannot be read, told in a sentence; none if
 /// there are none. There is nothing to answer about them.
 pub(super) fn held_back(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Option<String>> {
@@ -1053,7 +1065,8 @@ const SETTLED: AppError = AppError::NotNow("This difference is not there any mor
 /// Said of an answer to what is asked no more, also where a question is taken back.
 pub(super) const CHANGED_TEXT: &str = "This changed meanwhile. Look again.";
 /// Said of a difference that is gone without an answer.
-pub(super) const GONE_TEXT: &str = "No longer differs.";
+/// It is not said that it differs no more: several told in one may be told one by one now.
+pub(super) const GONE_TEXT: &str = "Not asked any more.";
 const CHANGED: AppError = AppError::NotNow(CHANGED_TEXT);
 const NO_CHOICE: AppError = AppError::NotNow("That cannot be done about this difference.");
 

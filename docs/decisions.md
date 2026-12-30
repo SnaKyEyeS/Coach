@@ -1356,10 +1356,12 @@ Append here: date, author, decision, why.
   - After an independent read the same day:
     - A question is of what was asked: it keeps the answer offered then, and is taken back
       once the row is told otherwise or goes. "Cancel" stands where the pressed button was,
-      so a double click answers nothing.
+      as large, and the yes in the other side's column, so a double click answers nothing.
+      After a press the dialog stays where it is and no row gets lower.
     - The question before ours replaces theirs names all of it: day, name and steps.
-    - An answered row says so only while what was answered is still what is asked. A row
-      that goes without an answer says "No longer differs."
+    - An answered row says so only while what was answered is still what is asked; one
+      that is asked once more, as after a refused deletion, can be answered again. A row
+      that goes without an answer says "Not asked any more."
     - "Apply" stands in a row only if it would do what the row shows now.
     - What the service refused is still told while differences wait: under the list and in
-      the settings' line.
+      the settings' line. What has a row is told by it and not counted as well.

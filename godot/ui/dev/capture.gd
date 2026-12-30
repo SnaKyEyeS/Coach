@@ -259,7 +259,14 @@ func _differ(stage: Stage, state: String) -> void:
 	var rows: Array = stage.fixture.object_of("sync").differences
 	match state:
 		"asking":
-			_press_in(stage, "differences deleted_here here")
+			# The longest words of a button, at whatever zoom.
+			var at: Control = stage.shell.popover.find_child("Row " + str(rows[2].id).validate_node_name(), true, false)
+			stage.shell.popover._scroll.ensure_control_visible(at)
+			await stage.frames(3)
+			_press_in(stage, "differences %s here" % rows[2].id)
+			await stage.frames(4)
+			stage.shell.popover._scroll.ensure_control_visible(
+				stage.shell.popover.find_child("Row " + str(rows[2].id).validate_node_name(), true, false))
 		"refused":
 			stage.fixture.fail_with = "This changed meanwhile. Look again."
 			_press_in(stage, "differences %s there" % rows[1].id)
