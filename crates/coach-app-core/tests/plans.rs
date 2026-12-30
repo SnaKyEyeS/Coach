@@ -1038,3 +1038,37 @@ async fn a_move_is_undone_exactly() {
     refused(&bench, undo, "since").await;
     bench.app.close().await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn plans_made_at_one_instant_keep_the_order_they_were_made_in() {
+    let bench = Bench::new();
+    let names = ["One", "Two", "Three", "Four", "Five", "Six"];
+    for name in names {
+        let mut plan = short(name, None);
+        plan["workouts"] = json!([{"code": "A", "workout": {"name": name, "steps":
+            [{"duration_s": 600, "target": {"type": "steady", "value": 60, "unit": "percent_ftp"}}]}}]);
+        import(&bench, &plan).await;
+    }
+    let listed = |app: &coach_app_core::App| {
+        let plans = app.plan().latest().plans.clone();
+        let library = app.library().latest();
+        let groups: Vec<String> = library
+            .workouts
+            .iter()
+            .filter(|card| card.plan.is_some())
+            .map(|card| card.group_text.clone())
+            .collect();
+        let rows: Vec<String> = plans.iter().map(|row| row.name.clone()).collect();
+        (rows, groups)
+    };
+    let made: Vec<String> = names.map(str::to_owned).into();
+    for _ in 0..3 {
+        assert_eq!(listed(&bench.app), (made.clone(), made.clone()));
+        // Another write, and the areas are made anew.
+        let id = bench.app.plan().latest().plans[0].id;
+        bench.app.rename_plan(id, "One".to_owned()).await.unwrap();
+    }
+    bench.app.close().await;
+    let again = common::open(&bench.root, &bench.sim, common::clock(TODAY));
+    assert_eq!(listed(&again), (made.clone(), made));
+}

@@ -4,6 +4,23 @@
     "end_on_goal_text": "So that it ends on the goal, Sat 3 Apr 2027",
     "ends_on_goal": true,
     "from_week": 3,
+    "goal_offer": {
+      "about_text": null,
+      "action": "follow",
+      "command": {
+        "preview_follow": {
+          "ends_on_goal": false,
+          "from_week": null,
+          "id": "01a29e96-9b40-7000-8000-000000000044",
+          "starts": null
+        }
+      },
+      "confirm_text": null,
+      "is_advised": false,
+      "is_chosen": false,
+      "label": "So that it ends on the goal, Sat 3 Apr 2027",
+      "refused_text": null
+    },
     "goal_passed_text": null,
     "left_out_text": "Weeks 1 to 2 are left out.",
     "mirror_text": null,
@@ -90,6 +107,7 @@
       "label": "Follow from Mon 21 Dec",
       "refused_text": null
     },
+    "past_goal_text": null,
     "places_text": "71 sessions go on the calendar, from Wed 23 Dec to Thu 1 Apr.",
     "plan": "01a29e96-9b40-7000-8000-000000000044",
     "shared_days_text": "Another plan also has sessions on Wed 23 Dec, Thu 24 Dec, Sat 26 Dec and 68 more days.",
@@ -188,6 +206,7 @@
     "end_on_goal_text": null,
     "ends_on_goal": false,
     "from_week": 1,
+    "goal_offer": null,
     "goal_passed_text": "The goal (Sun 5 Apr 2026) has passed and is ignored.",
     "left_out_text": null,
     "mirror_text": null,
@@ -274,6 +293,7 @@
       "label": "Follow from Mon 28 Dec",
       "refused_text": null
     },
+    "past_goal_text": null,
     "places_text": "24 sessions go on the calendar, from Tue 29 Dec to Sat 20 Feb.",
     "plan": "01a29e96-9b40-7000-8000-000000000006",
     "shared_days_text": null,
@@ -327,6 +347,7 @@
     "end_on_goal_text": null,
     "ends_on_goal": false,
     "from_week": 1,
+    "goal_offer": null,
     "goal_passed_text": null,
     "left_out_text": null,
     "mirror_text": null,
@@ -413,6 +434,7 @@
       "label": "Follow from Mon 28 Dec",
       "refused_text": null
     },
+    "past_goal_text": null,
     "places_text": "24 sessions go on the calendar, from Tue 29 Dec to Sat 20 Feb.",
     "plan": "01a29e96-9b40-7000-8000-000000000002",
     "shared_days_text": "Another plan also has sessions on Tue 29 Dec, Thu 31 Dec, Sat 2 Jan and 21 more days.",
@@ -466,6 +488,23 @@
     "end_on_goal_text": "So that it ends on the goal, Sat 3 Apr 2027",
     "ends_on_goal": false,
     "from_week": 4,
+    "goal_offer": {
+      "about_text": null,
+      "action": "follow",
+      "command": {
+        "preview_follow": {
+          "ends_on_goal": true,
+          "from_week": null,
+          "id": "01a29e96-9b40-7000-8000-000000000049",
+          "starts": null
+        }
+      },
+      "confirm_text": null,
+      "is_advised": false,
+      "is_chosen": false,
+      "label": "So that it ends on the goal, Sat 3 Apr 2027",
+      "refused_text": null
+    },
     "goal_passed_text": null,
     "left_out_text": "Weeks 1 to 3 are left out.",
     "mirror_text": null,
@@ -552,6 +591,7 @@
       "label": "Follow from Mon 28 Dec",
       "refused_text": null
     },
+    "past_goal_text": null,
     "places_text": "67 sessions go on the calendar, from Tue 29 Dec to Thu 1 Apr.",
     "plan": "01a29e96-9b40-7000-8000-000000000049",
     "shared_days_text": "Another plan also has sessions on Wed 30 Dec, Wed 6 Jan, Wed 13 Jan and 2 more days.",
@@ -650,6 +690,23 @@
     "end_on_goal_text": "So that it ends on the goal, Sat 3 Apr 2027",
     "ends_on_goal": false,
     "from_week": 1,
+    "goal_offer": {
+      "about_text": null,
+      "action": "follow",
+      "command": {
+        "preview_follow": {
+          "ends_on_goal": true,
+          "from_week": null,
+          "id": "01a29e96-9b40-7000-8000-000000000044",
+          "starts": null
+        }
+      },
+      "confirm_text": null,
+      "is_advised": false,
+      "is_chosen": false,
+      "label": "So that it ends on the goal, Sat 3 Apr 2027",
+      "refused_text": null
+    },
     "goal_passed_text": null,
     "left_out_text": null,
     "mirror_text": null,
@@ -736,6 +793,7 @@
       "label": "Follow from Mon 28 Dec",
       "refused_text": null
     },
+    "past_goal_text": "Runs past the goal, Sat 3 Apr 2027.",
     "places_text": "81 sessions go on the calendar, from Tue 29 Dec to Thu 22 Apr.",
     "plan": "01a29e96-9b40-7000-8000-000000000044",
     "shared_days_text": "Another plan also has sessions on Tue 29 Dec, Wed 30 Dec, Thu 31 Dec and 63 more days.",

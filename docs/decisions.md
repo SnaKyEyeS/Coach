@@ -1199,7 +1199,6 @@ Append here: date, author, decision, why.
   - What the token address says of a refusal is not repeated, only its status.
   - Also: a whole next content of `strava.json` is moved into place, closing waits for a
     renewal under way, and a request to the listener has five seconds in all.
-
 - 2026-12-29, the agent: an answer about a difference counts only for what was shown (issue 136).
   - Every difference carries a mark: the first half of a SHA-256 of what kind of question it is
     and of what the other side has, as far as the question is about it (for a session its day,
@@ -1222,3 +1221,9 @@ Append here: date, author, decision, why.
     meanwhile is asked about as deleted there.
   - The interface shows how many differences there are and offers nothing about them yet.
   Shown in tests against stand-in servers; not verified with the real service.
+- 2026-12-29, the agent: the box of following opens with "ends on the goal" chosen wherever
+  that can be done from this week, and says in one sentence when what is chosen runs past the
+  goal's day; nothing is refused.
+- 2026-12-29, the agent: a plan file that says the same as a plan here makes nothing, and the
+  app says which plan it is. Both are compared as they would be exported, so a plan changed
+  since is another one and no migration is needed.

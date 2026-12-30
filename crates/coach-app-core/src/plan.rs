@@ -17,6 +17,7 @@ use crate::app::{App, Core, Rider};
 use crate::calendar::{CardNumbers, session_numbers};
 use crate::command::Command;
 use crate::error::Result;
+use crate::follow::opens_ending_on_goal;
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 use crate::ride::write_sparing;
@@ -366,7 +367,7 @@ pub(crate) fn offers(
         let ask = Command::PreviewFollow {
             id,
             starts: None,
-            ends_on_goal: false,
+            ends_on_goal: opens_ending_on_goal(&record.data, core.today()),
             from_week: None,
         };
         Offer::new(Action::Follow, "Follow…", ask)
