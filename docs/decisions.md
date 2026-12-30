@@ -1270,6 +1270,10 @@ Append here: date, author, decision, why.
     sessions it does not show as ridden; in the calendar, what is not done and is today or
     later, whether a plan's or not. A session in both counts once. A skipped one counts.
     What is past and was not ridden stays as it was.
+  - A workout changed for one session alone is no longer the library's: the session is
+    neither counted nor changed. Every way of changing a session's copy already says so (a
+    written workout names no origin, a chosen one names itself), and tests hold each to it.
+    If only the calendar's entry of a plan's session was changed so, both are left.
   - The heading is "Used by 6 sessions of <plan>"; "of 2 plans" for several; without "of"
     when any of them is of no plan. One session is asked about in the singular.
   - A new or duplicated workout, one that was not changed, and one that only past or ridden

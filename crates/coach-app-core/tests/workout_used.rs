@@ -354,8 +354,10 @@ async fn a_stopped_plan_keeps_the_session_it_shows_as_ridden() {
     assert_eq!(entries(&bench), ridden);
 }
 
+/// What the calendar holds is what will be ridden. An entry that was given another
+/// workout for itself takes its session out; one that was given this one is a use.
 #[tokio::test(start_paused = true)]
-async fn a_calendar_entry_and_its_plan_that_differ_each_keep_their_own() {
+async fn a_calendar_entry_changed_for_itself_takes_its_session_out() {
     let bench = Bench::new();
     let tempo = workout(&bench, "Tempo");
     let other = workout(&bench, "Other");
@@ -378,15 +380,87 @@ async fn a_calendar_entry_and_its_plan_that_differ_each_keep_their_own() {
     let (thursday, friday) = (date(2026, 12, 24), date(2026, 12, 25));
     swap(thursday, other);
     swap(friday, tempo);
-    let kept = entry(&bench, thursday);
+    let kept = (entry(&bench, thursday), sessions(&bench, spring));
     alter_and_save(&bench, tempo).await;
-    assert_eq!(asked(&bench), "Used by 2 sessions of 2 plans");
+    assert_eq!(asked(&bench), "Used by 1 session of Autumn");
     answer(&bench, "change").await.unwrap();
 
-    assert_eq!(plan_seconds(&bench, spring), [NEW]);
-    assert_eq!(entry(&bench, thursday).data, kept.data);
+    assert_eq!((entry(&bench, thursday), sessions(&bench, spring)), kept);
     assert_eq!(entry_seconds(&bench, friday), NEW);
     assert_eq!(plan_seconds(&bench, autumn), [OLD]);
+}
+
+/// Another workout chosen for one session, in the plan's grid: it is that one now.
+#[tokio::test(start_paused = true)]
+async fn another_workout_chosen_for_a_session_is_the_one_it_says() {
+    let bench = Bench::new();
+    let tempo = workout(&bench, "Tempo");
+    let other = workout(&bench, "Other");
+    let spring = plan(&bench, "Spring", tempo, &[(1, "thursday"), (1, "friday")]).await;
+    let friday = sessions(&bench, spring)[1].id;
+    let change = json!({"set_workout": {"session": friday, "workout": other}});
+    done(
+        &bench,
+        json!({"edit_plan": {"id": spring, "change": change}}),
+    )
+    .await;
+    let origin = |at: usize| {
+        let session = sessions(&bench, spring)[at].clone();
+        session.data.workout.unwrap().origin.unwrap().id
+    };
+    assert_eq!((origin(0), origin(1)), (tempo, other));
+    alter_and_save(&bench, tempo).await;
+    assert_eq!(asked(&bench), "Used by 1 session of Spring");
+}
+
+/// A file's sessions name a workout of the file by its code, and are that workout; one
+/// that writes its own is none of them, though it began as a copy. A copy of the plan
+/// keeps both as they are.
+#[tokio::test(start_paused = true)]
+async fn what_a_file_writes_for_one_session_is_its_own() {
+    let bench = Bench::new();
+    let step = json!({"duration_s": 3600,
+        "target": {"type": "steady", "value": 60, "unit": "percent_ftp"}});
+    let file = json!({
+        "name": "Filed", "weeks": 1,
+        "workouts": [{"code": "E", "workout": {"name": "Easy", "steps": [step]}}],
+        "sessions": [
+            {"week": 1, "day": "thursday", "workout": "E"},
+            {"week": 1, "day": "friday", "workout": {"name": "Easy", "steps": [step]}}
+        ]
+    });
+    let path = bench.root.path().join("plan.json");
+    let mut file = file;
+    file["format"] = "coach-plan".into();
+    file["version"] = 2.into();
+    std::fs::write(&path, file.to_string()).unwrap();
+    let imported = bench.app.import_file(path).await.unwrap();
+    let coach_app_core::library::FileImport::Plan { plan, .. } = imported else {
+        panic!("{imported:?}");
+    };
+    let copy = bench
+        .app
+        .store()
+        .write(|writer| writer.duplicate_plan(Source::User, plan, None))
+        .unwrap();
+    let origins = |plan| -> Vec<Option<Id<LibraryWorkout>>> {
+        let sessions = sessions(&bench, plan).into_iter();
+        sessions
+            .map(|s| s.data.workout.unwrap().origin.map(|origin| origin.id))
+            .collect()
+    };
+    let [Some(mine), None] = origins(plan)[..] else {
+        panic!("{:?}", origins(plan));
+    };
+    let [Some(theirs), None] = origins(copy)[..] else {
+        panic!("{:?}", origins(copy));
+    };
+    assert_ne!(mine, theirs);
+    alter_and_save(&bench, mine).await;
+    assert_eq!(asked(&bench), "Used by 1 session of Filed");
+    answer(&bench, "change").await.unwrap();
+    assert_eq!(plan_seconds(&bench, plan), [NEW, OLD]);
+    assert_eq!(plan_seconds(&bench, copy), [OLD, OLD]);
 }
 
 #[tokio::test(start_paused = true)]

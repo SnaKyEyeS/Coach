@@ -12,6 +12,11 @@
 //!
 //! A session that is both a plan's and the calendar's counts once. A skipped one is not
 //! ridden, so it counts. What is done, or past, is left as it is.
+//!
+//! A workout changed for one session is no longer the library's: whoever changes a
+//! session's copy takes [`PlannedWorkout::origin`] away (or names another workout). So
+//! such a session is not counted and not changed. If only its entry in the calendar was
+//! changed so, its plan's session is left too.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -75,14 +80,14 @@ impl Uses {
                 if is_followed && day.is_none_or(|day| day < today) {
                     continue;
                 }
-                if rides(session.data.workout.as_ref(), id) {
-                    uses.slots.push(session.id);
-                } else if let Some(entry) =
-                    entry.filter(|entry| rides(entry.data.workout.as_ref(), id))
-                {
-                    uses.entries.push(entry.id);
-                } else {
-                    continue;
+                // What is in the calendar is what will be ridden: an entry that was given
+                // something else for itself takes its session out, plan and all.
+                let planned = rides(session.data.workout.as_ref(), id);
+                match entry {
+                    Some(entry) if !rides(entry.data.workout.as_ref(), id) => continue,
+                    _ if planned => uses.slots.push(session.id),
+                    Some(entry) => uses.entries.push(entry.id),
+                    None => continue,
                 }
                 uses.plans.insert(plan.id, plan.data.name.clone());
             }

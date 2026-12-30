@@ -793,7 +793,15 @@ async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
     );
     let again = Failure::from(&app.dispatch(take).await.unwrap_err());
     assert_eq!(again.kind, FailureKind::NotNow);
+    let workout = || {
+        let read = app.store().read(|reader| reader.get(ours.id));
+        read.unwrap().data.workout.unwrap()
+    };
+    // Taken over, it keeps its workout and which one that is.
+    let held = workout();
+    assert!(held.origin.is_some());
     app.accept(made.id).await.unwrap();
+    assert_eq!(workout(), held);
     assert_eq!(next().title, "Moved by hand");
     assert_eq!(next().date, TODAY.tomorrow().unwrap());
     let is_settled =
@@ -3278,5 +3286,40 @@ async fn a_workout_changed_in_the_sessions_to_come_reaches_the_mirror_as_their_e
     let after = described();
     let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
     assert_eq!((before.len(), changed), (after.len(), sessions));
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn steps_left_there_are_asked_about_again_before_a_changed_workout_replaces_them() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let next = app.calendar().latest().next.clone().unwrap();
+    let (id, mark) = differ(&server, app, Differ::TextChangedThere).await;
+    app.settle_difference(&*id, &*mark, DifferenceAction::TakeTheirs)
+        .await
+        .unwrap();
+    until_in_sync(app).await;
+    let used = app.store().read(|reader| reader.get(next.id)).unwrap();
+    let used = used.data.workout.unwrap().origin.unwrap().id;
+    let send = async |command: Value| {
+        let command: Command = serde_json::from_value(command).unwrap();
+        app.dispatch(command).await.unwrap();
+    };
+    send(serde_json::json!({"open_workout_editor": {"of": {"edit": used}}})).await;
+    let step = app.workout_editor().latest().editor.as_ref().unwrap().rows[0].id;
+    let change = serde_json::json!({"step": {"id": step, "change": {"minutes": 33}}});
+    send(serde_json::json!({"change_workout_draft": {"change": change}})).await;
+    send(serde_json::json!("save_workout_draft")).await;
+    send(serde_json::json!("save_workout_draft_in_sessions")).await;
+    let is_asked = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChangedBoth).is_some();
+    until(app, |s| is_asked(s) && s.waiting == 0 && !s.is_busy).await;
+    let events = server.behaviour.events.lock().unwrap().clone();
+    let theirs = events.iter().find(|e| e["name"] == next.title.as_str());
+    assert_eq!(theirs.unwrap()["description"], "- 3x20m 95%");
     app.close().await;
 }
