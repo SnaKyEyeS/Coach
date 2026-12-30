@@ -1793,6 +1793,24 @@ fn hold_after_write(app: &App) -> (oneshot::Receiver<()>, mpsc::Sender<()>) {
     (written, let_go)
 }
 
+/// Holds up whoever writes the calendar next, right after the write.
+fn hold_calendar_write(app: &App) -> (oneshot::Receiver<()>, mpsc::Sender<()>) {
+    let (arrived, written) = oneshot::channel();
+    let (let_go, release) = mpsc::channel::<()>();
+    let once = Mutex::new(Some((arrived, release)));
+    app.store().on_change(move |areas| {
+        if !areas.contains(&coach_store::Area::Calendar) {
+            return;
+        }
+        let first = once.lock().unwrap().take();
+        if let Some((arrived, release)) = first {
+            arrived.send(()).unwrap();
+            release.recv().unwrap();
+        }
+    });
+    (written, let_go)
+}
+
 fn is_anything_waiting(app: &App) -> bool {
     let states = app.store().read(|r| r.all::<SyncState>()).unwrap();
     states.iter().any(|state| state.data.pending.is_some())
@@ -2441,6 +2459,70 @@ async fn an_answer_to_a_group_that_is_none_any_more_deletes_nothing() {
     app.close().await;
 }
 
+/// The other order: the answer is noted while the comparison still waits for the platform,
+/// so it is about what was shown. What has changed there meanwhile is not replaced or
+/// deleted by it, and is asked about.
+#[tokio::test(start_paused = true)]
+async fn an_answer_noted_before_the_comparison_has_ended_replaces_nothing_unseen() {
+    for (how, action, written) in [
+        (Differ::ChangedThere, DifferenceAction::KeepMine, [0, 0, 0]),
+        (
+            Differ::TextChangedThere,
+            DifferenceAction::TakeTheirs,
+            [0, 0, 0],
+        ),
+        (
+            Differ::ManyDeletedHere,
+            DifferenceAction::KeepMine,
+            [0, 0, 3],
+        ),
+        (
+            Differ::ManyDeletedHere,
+            DifferenceAction::TakeTheirs,
+            [0, 0, 0],
+        ),
+    ] {
+        let server = Server::new();
+        let (bench, id, mark) = differing(&server, how).await;
+        let app = &bench.app;
+        let ours = app.calendar().latest().next.clone().unwrap().title;
+        let (asked, let_go) = server.hold(LISTING);
+        app.sync_now().await.unwrap();
+        asked.await.unwrap();
+        let before = writes(&server);
+        app.settle_difference(&*id, &*mark, action).await.unwrap();
+        let (field, unseen, name) = match how {
+            Differ::TextChangedThere => ("description", "- 4x20m 95%", ours.as_str()),
+            _ => ("name", "Not seen yet", "Theirs"),
+        };
+        server.edit(name, |event| event[field] = unseen.into());
+        let_go.send(()).unwrap();
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        until(app, |s| !s.is_busy && s.waiting == 0).await;
+        look_again(app).await;
+        let now = writes(&server);
+        assert_eq!([0, 1, 2].map(|i| now[i] - before[i]), written, "{how:?}");
+        let is_there = server
+            .behaviour
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| event[field] == unseen);
+        assert!(
+            is_there,
+            "{how:?}, {action:?}: what he had not seen is gone"
+        );
+        // All that were deleted here and left there are forgotten: nothing to ask.
+        let is_left =
+            matches!(how, Differ::ManyDeletedHere) && action == DifferenceAction::TakeTheirs;
+        let differences = app.sync().latest().differences.clone();
+        assert_eq!(differences.is_empty(), is_left, "{how:?}: {differences:?}");
+        assert!(differences.iter().all(|d| d.mark != mark), "{how:?}");
+        app.close().await;
+    }
+}
+
 /// The comparison gives the page another question after the answer was looked up and before
 /// it is noted.
 #[tokio::test(start_paused = true)]
@@ -2459,26 +2541,27 @@ async fn an_answer_whose_question_is_replaced_right_before_it_is_noted_is_refuse
         app.sync_now().await.unwrap();
         asked.await.unwrap();
         let before = writes(&server);
-        let answer = app.settle_difference(&*id, &*mark, action);
-        // It is looked up, and the next command of the rider's comes before it is noted.
-        tokio::task::yield_now().await;
-        let (arrived, moved) = oneshot::channel();
-        let (go_on, release) = mpsc::channel::<()>();
-        let once = Mutex::new(Some((arrived, release)));
-        app.store().on_change(move |areas| {
-            if areas.contains(&coach_store::Area::Calendar)
-                && let Some((arrived, release)) = once.lock().unwrap().take()
-            {
-                arrived.send(()).unwrap();
-                release.recv().unwrap();
-            }
-        });
+        // The one thread that carries out commands is kept busy by another, so that the
+        // answer cannot be looked up before the rider's next command waits behind it.
+        let (skipped, release_skip) = hold_calendar_write(app);
         let first = TODAY.saturating_add(jiff::Span::new().days(20));
         let last = TODAY.saturating_add(jiff::Span::new().days(40));
-        let other = app.store().read(|r| r.sessions_between(first, last));
-        let other = other.unwrap().remove(0);
+        let others = app.store().read(|r| r.sessions_between(first, last));
+        let others = others.unwrap();
+        let skip = app.skip_session(others[1].id);
+        skipped.await.unwrap();
+        let answer = app.settle_difference(&*id, &*mark, action);
+        // It asks for the look-up, which waits; then the next command does.
+        tokio::task::yield_now().await;
+        let (moved, go_on) = hold_calendar_write(app);
+        let other = &others[0];
         let moving = app.move_session(other.id, other.data.date.tomorrow().unwrap());
+        release_skip.send(()).unwrap();
+        // Now it is looked up, and the next command comes before it is noted.
         moved.await.unwrap();
+        skip.await.unwrap();
+        let mut answer = answer;
+        assert!(answer.poll_now().is_none(), "{how:?}, {action:?}");
         match how {
             Differ::TextChangedThere => server.edit(&ours, |event| {
                 event["description"] = "- 4x20m 95%".into();
