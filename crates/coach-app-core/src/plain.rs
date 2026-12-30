@@ -82,9 +82,11 @@ pub(crate) fn store(error: &coach_store::Error) -> String {
         }
         E::Duplicate { what, .. } => format!("There is already such a {}.", noun(what)),
         // Sentences already.
-        E::Ridden | E::GoalNotAfterStart { .. } | E::DoneStays | E::NewerDatabase { .. } => {
-            error.to_string()
-        }
+        E::Ridden
+        | E::GoalNotAfterStart { .. }
+        | E::DoneStays
+        | E::CannotLink
+        | E::NewerDatabase { .. } => error.to_string(),
         E::Stale { what, .. } => {
             // A plan is also asked about with everything that hangs on it.
             let what = if what.starts_with("plan with") {

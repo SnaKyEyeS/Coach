@@ -13,10 +13,12 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use coach_app_core::command::{Answer, Command, Failure, FailureKind};
+use coach_app_core::library::FileImport;
 use coach_app_core::offer::Offer;
 use coach_app_core::prepare::RideChoice;
 use coach_app_core::review::{Annotation, AnnotationWord, Transfer};
 use coach_app_core::ride::RideAction;
+use coach_app_core::ride_link::RideLink;
 use coach_app_core::settings::SettingItem;
 use coach_app_core::sync::{AccountState, Secret};
 use coach_app_core::sync::{
@@ -3857,5 +3859,73 @@ async fn only_figures_and_rides_can_be_left() {
         "That cannot be done about this difference."
     );
     assert_eq!(mark_of(app, &id), mark);
+    app.close().await;
+}
+
+/// Saying that a ride from a file was a session, parting them and taking the link back
+/// write nothing there: the session keeps the day it has there, and the ride is not sent.
+#[tokio::test(start_paused = true)]
+async fn linking_a_ride_from_a_file_writes_nothing_there() {
+    let bytes = {
+        let bench = Bench::ready().await;
+        let id = ride(&bench).await;
+        std::fs::read(bench.app.fit_file(id).await.unwrap()).unwrap()
+    };
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    common::follow_example(app).await;
+    connect(app).await;
+    let always = SettingValue::Text("always".to_owned());
+    app.set_setting(UPLOAD_RIDES.spec.key, always)
+        .await
+        .unwrap();
+    until_in_sync(app).await;
+    let weeks = app
+        .weeks_between(TODAY.tomorrow().unwrap(), TODAY.tomorrow().unwrap())
+        .await
+        .unwrap();
+    let later = weeks
+        .iter()
+        .flat_map(|week| &week.days)
+        .filter(|day| day.date > TODAY)
+        .find_map(|day| day.cards.iter().find_map(|card| card.session))
+        .unwrap();
+    let day = app.planned_session(later).await.unwrap().data.date;
+    let FileImport::Ride { ride, .. } = app.import("ride.fit", bytes).await.unwrap() else {
+        panic!("not a ride");
+    };
+    let writes = || ["POST", "PUT", "DELETE"].map(|method| server.requests(method));
+    let before = writes();
+    let is_quiet = async || {
+        app.sync_now().await.unwrap();
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        until_in_sync(app).await;
+        assert_eq!(writes(), before);
+    };
+    is_quiet().await;
+
+    let link = Command::LinkRides {
+        links: vec![RideLink {
+            ride,
+            session: later,
+        }],
+        refused: Vec::new(),
+    };
+    let Answer::Moved(made) = app.dispatch(link.clone()).await.unwrap() else {
+        panic!("no link");
+    };
+    assert_eq!(app.planned_session(later).await.unwrap().data.date, TODAY);
+    is_quiet().await;
+    let undo = Value::Object(made.undo.command.clone().unwrap());
+    app.dispatch(serde_json::from_value(undo).unwrap())
+        .await
+        .unwrap();
+    is_quiet().await;
+    app.dispatch(link).await.unwrap();
+    app.unlink_ride(ride).await.unwrap();
+    assert_eq!(app.planned_session(later).await.unwrap().data.date, day);
+    is_quiet().await;
     app.close().await;
 }

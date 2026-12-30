@@ -3,7 +3,7 @@
 
 use coach_core::model::{
     FileSession, Id, LibraryWorkout, Plan, PlanFile, PlanSession, PlanWorkout, PlannedSession,
-    PlannedTest, PlannedWorkout, Record, Ride, SessionStatus, Source, WorkoutRef,
+    PlannedTest, PlannedWorkout, Record, Ride, Source, WorkoutRef,
 };
 use coach_core::problem::Validate as _;
 use jiff::civil::Date;
@@ -183,7 +183,8 @@ impl Writer<'_> {
         self.edit(id, |session| session.move_to(to))
     }
 
-    /// Says that a ride fulfilled a session.
+    /// Says that a ride fulfilled a session, which moves to the day of the ride
+    /// ([`PlannedSession::fulfil`]).
     ///
     /// # Errors
     /// [`Error::NotFound`]; [`Error::Duplicate`] if the ride fulfilled another
@@ -193,9 +194,8 @@ impl Writer<'_> {
         id: Id<PlannedSession>,
         ride: Id<Ride>,
     ) -> Result<Record<PlannedSession>, Error> {
-        self.edit(id, |session| {
-            session.status = SessionStatus::Done;
-            session.ride = Some(ride);
-        })
+        // One that is not there is told by the link.
+        let on = self.find(ride)?.map(|ride| ride.data.facts.date);
+        self.edit(id, |session| session.fulfil(ride, on))
     }
 }

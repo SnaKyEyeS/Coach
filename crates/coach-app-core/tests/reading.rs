@@ -201,7 +201,12 @@ const PARTS: [&str; 3] = ["_legend_text", "_number_text", "_word_text"];
 
 /// Texts that only inform where they are, though their fact is a number elsewhere: a sentence
 /// about the FTP, the FTP a test gave (`result` has it), how long a test takes (`workout` has it).
-const INFORM_THERE: [&str; 24] = [
+const INFORM_THERE: [&str; 27] = [
+    // Which ride the question is about and which session, whose facts are their ids;
+    // what a linked ride's file called it.
+    "LinkQuestion.caption_text",
+    "LinkRow.session_text",
+    "RideReview.file_title_text",
     // The home page: the heading of a low window, and what the strip says of a day's
     // sessions, which each have their own `status`.
     "HomeState.goals_line_text",

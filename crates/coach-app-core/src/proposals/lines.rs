@@ -6,8 +6,8 @@ use std::sync::Arc;
 use coach_core::model::settings::{SettingKind, SettingValue, find};
 use coach_core::model::{
     Change, EntityLink, Follow, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlanDay, PlanFile,
-    PlanSession, PlannedSession, Profile, ProfileEntry, ProfileValue, Reversal, SessionStatus,
-    SettingChange,
+    PlanSession, PlannedSession, Profile, ProfileEntry, ProfileValue, Reversal, Ride,
+    SessionStatus, SettingChange,
 };
 use coach_core::workout::Workout;
 use coach_store::{Entity, Reader};
@@ -176,6 +176,7 @@ impl Before<'_> {
                 Change::CreateSession(session) => [session.plan, None],
                 Change::ReplaceSession { id, .. }
                 | Change::MoveSession { id, .. }
+                | Change::LinkRide { id, .. }
                 | Change::RemoveSession { id, .. } => [of_session(*id), None],
                 Change::CreateWorkout(workout) => [workout.plan, None],
                 Change::ReplaceWorkout { id, workout, .. } => [of_workout(*id), workout.plan],
@@ -469,6 +470,21 @@ pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) 
             let text = format!("{title} moves to {}", day(*to));
             let new = old.clone().map(|mut session| {
                 session.date = *to;
+                session
+            });
+            session(things, old.as_ref(), new.as_ref(), text)
+        }
+        Change::LinkRide { id, ride, .. } => {
+            let old: Option<PlannedSession> = things.find(*id);
+            let ride_of: Option<Ride> = things.find(*ride);
+            let title = old.as_ref().map_or("a session", |old| &old.title);
+            let which = ride_of.as_ref().map_or_else(
+                || "A ride".to_owned(),
+                |ride| format!("The ride of {}", day(ride.facts.date)),
+            );
+            let text = format!("{which} is linked to {title}");
+            let new = old.clone().map(|mut session| {
+                session.fulfil(*ride, ride_of.map(|ride| ride.facts.date));
                 session
             });
             session(things, old.as_ref(), new.as_ref(), text)

@@ -38,6 +38,9 @@ class Target:
 	## The frame says where the carried card was: the card was all that was in it.
 	var is_sole := false
 	var is_bar := false
+	## It is for a ride that is carried onto a session, and not for a session
+	## that is moved: a place takes the one or the other.
+	var of_rides := false
 	var takes: Callable
 	var is_origin: Callable
 	## The words above the place and below the carried card; "" for none.
@@ -127,6 +130,21 @@ func calendar_day_target(node: Control, day: Dictionary) -> void:
 		if said.is_empty():
 			return ""
 		return said + (" · " + str(data.note) if data.note else "")
+
+
+## A session still to do, on which a ride can be dropped: `card`, of this
+## session. It takes a ride if the core offers that, with its words below what
+## is carried.
+func session_target(card: Control, session: String) -> void:
+	var place := Target.new(card)
+	place.of_rides = true
+	var offer := func(data: Dictionary) -> Dictionary:
+		return (data.links as Dictionary).get(session, {})
+	place.is_origin = func(_data: Dictionary) -> bool: return false
+	place.takes = func(data: Dictionary) -> bool: return not (offer.call(data) as Dictionary).is_empty()
+	place.drop = func(data: Dictionary) -> Variant: return offer.call(data).command
+	place.below = func(data: Dictionary) -> String: return str(offer.call(data).get("label", ""))
+	target(place)
 
 
 ## Where the session that was just moved is outlined, in this control's own
@@ -243,8 +261,14 @@ func _rect_of(node: Control) -> Rect2:
 	return Rect2(node.global_position - global_position, node.size)
 
 
+## The places for what is carried.
+func _places(data: Dictionary) -> Array[Target]:
+	var of_rides: bool = str(data.get("move", "")) == "ride"
+	return _targets.filter(func(place: Target) -> bool: return place.of_rides == of_rides)
+
+
 func _under(point: Vector2) -> Target:
-	for place in _targets:
+	for place in _places(_carried()):
 		if _rect_of(place.node).has_point(point):
 			return place
 	return null
@@ -273,7 +297,7 @@ func _draw() -> void:
 		return
 	var hovered := _under(get_local_mouse_position())
 	var is_outlined := false
-	for place in _targets:
+	for place in _places(data):
 		var rect := rect_of(place)
 		var is_hovered: bool = place == hovered and not place.is_origin.call(data)
 		var takes: bool = place.takes.call(data)

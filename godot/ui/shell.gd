@@ -30,6 +30,8 @@ const FULL := ["ride"]
 ## In a window lower than this (design pixels) the device bar gives its room to
 ## the screen; the devices are still shown before a ride.
 const SHORT := 560.0
+## The room between the question about rides and what it lies against.
+const LINK_GAP := 24.0
 ## How long the line of a move stays.
 const MOVE_SAID_S := 8.0
 const DIED := "The core stopped during your ride. Recording stopped then, and the trainer may have held its last load: check that it is free. The core is running again."
@@ -81,6 +83,8 @@ var status := DeviceStatus.new()
 ## It lies over the page: no message moves anything.
 var notices := NoticeStrip.new()
 var _over := Control.new()
+## The question about rides and planned sessions, which lies over the page.
+var link_card := LinkCard.new()
 ## The column the floating messages stand in.
 var _notices_column := PageColumn.new(notices, "wide")
 var _side: CoachSide
@@ -127,6 +131,14 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.add_child(_notices_column)
+	_over.add_child(link_card)
+	link_card.command_wanted.connect(carry_out)
+	link_card.minimum_size_changed.connect(_place_link_card)
+	coach_panel.item_rect_changed.connect(_place_link_card)
+	coach_panel.visibility_changed.connect(_place_link_card)
+	status.item_rect_changed.connect(_place_link_card)
+	status.visibility_changed.connect(_place_link_card)
+	resized.connect(_place_link_card)
 	add_child(_over)
 	_side.item_rect_changed.connect(_place_notices)
 	notices.minimum_size_changed.connect(_place_notices)
@@ -201,6 +213,7 @@ func go(to: String, args := {}) -> void:
 	screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_child(screen)
 	refresh_chrome()
+	_follow_link()
 
 
 ## Sends a command of the core that makes a draft of a workout, and opens the
@@ -640,6 +653,32 @@ func _follow_sign_in() -> void:
 			open_outside.call(url)
 
 
+## The question about rides and sessions is up while the core has one, but never
+## over a ride, nor while something is carried over the page.
+func _follow_link() -> void:
+	var question: Variant = core.object("link_question").get("question")
+	link_card.show_question(question if question is Dictionary else {})
+	_place_link_card()
+
+
+## At the bottom right, over the bar at the foot and left of the coach's drawer.
+func _place_link_card() -> void:
+	if not is_inside_tree():
+		return
+	var is_carried := get_viewport().gui_is_dragging() \
+		and get_viewport().gui_get_drag_data() is Dictionary
+	link_card.visible = link_card.has_question() and not _is_full() and not is_carried
+	if not link_card.visible:
+		return
+	link_card.fit(size.y)
+	var right := size.x
+	if coach_open and coach_panel.visible:
+		right = minf(right, coach_panel.global_position.x - global_position.x)
+	var bottom := status.position.y if status.visible else size.y
+	link_card.size = link_card.get_combined_minimum_size()
+	link_card.position = Vector2(right, bottom) - link_card.size - Vector2(LINK_GAP, LINK_GAP / 2.0)
+
+
 ## What is being got ready; "" takes it away. Not said over a ride.
 func say_preparing(text: String) -> void:
 	_preparing = text
@@ -826,6 +865,8 @@ func _on_changed(area: String) -> void:
 			_follow_post()
 		"strava":
 			_follow_sign_in()
+		"link_question":
+			_follow_link()
 		"settings":
 			_apply_zoom()
 			_apply_coach_width()
@@ -890,6 +931,7 @@ func _apply_theme() -> void:
 	var editing := editor_dialog != null
 	_drop_editor()
 	coach_panel.restyle()
+	link_card.restyle()
 	go(screen_name, _args)
 	if editing:
 		show_editor()
@@ -1031,8 +1073,10 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_DRAG_BEGIN and is_inside_tree():
 		if get_viewport().gui_get_drag_data() is Dictionary:
 			_side.set_aside(true)
+			_place_link_card()
 	elif what == NOTIFICATION_DRAG_END:
 		_side.set_aside(false)
+		_place_link_card()
 
 
 func _first_focusable(under: Node) -> Control:

@@ -6,6 +6,7 @@ extends Node
 ##   --sizes=1440x900,1920x1080  --themes=dark,light  --zooms=100,150
 
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
+const LinkStates := preload("res://ui/dev/link_states.gd")
 const SIZES := [Vector2i(1440, 900), Vector2i(1920, 1080)]
 const THEMES := ["dark", "light"]
 const ZOOMS := [100, 150]
@@ -43,6 +44,13 @@ var _shots := {
 	"calendar-planned": ["mockup", "ready", _planned],
 	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
 	"calendar-strava-post": ["mockup", "ready", _strava_post],
+	"link-question": ["mockup", "ready", _link.bind("question")],
+	"link-linked": ["mockup", "ready", _link.bind("linked")],
+	"link-several": ["mockup", "ready", _link.bind("several")],
+	"link-unticked": ["mockup", "ready", _link.bind("unticked")],
+	"link-drawer": ["mockup", "ready", _link.bind("drawer")],
+	"link-drag": ["mockup", "ready", _link.bind("drag")],
+	"link-unlink": ["mockup", "ready", _link.bind("unlink")],
 	"recover": ["mockup", "ready", _recover.bind(false)],
 	"recover-discard": ["mockup", "ready", _recover.bind(true)],
 	"ride-saved-question": ["mockup", "ready", _ride.bind(false, "saved")],
@@ -640,6 +648,58 @@ func _plan_grid(stage: Stage, name_of: String, then: String) -> void:
 			_move_to(stage, from.lerp(to, 0.5), true)
 			await stage.frames(2)
 			_move_to(stage, to + Vector2(14, 8), true)
+	await stage.frames(8)
+
+
+## Rides from files and their sessions: the question of one and of three, the
+## line after "Link", beside the drawer, a ride dragged, and the button that parts.
+func _link(stage: Stage, state: String) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(4)
+	if state == "unlink":
+		var review: Dictionary = LinkStates.linked_review(stage.fixture)
+		var layer := preload("res://ui/components/session_popover.gd").popover(review, str(review.open.id))
+		stage.shell.open_popover(layer)
+		return
+	if state == "drag":
+		var calendar: Dictionary = stage.fixture.object_of("calendar").duplicate(true)
+		var made: Dictionary = LinkStates.draggable(calendar)
+		stage.fixture.set_area("calendar", calendar)
+		await stage.frames(8)
+		var ride: SessionCard
+		var session: SessionCard
+		for node in stage.shell.screen.find_children("*", "BaseButton", true, false):
+			var card := node as SessionCard
+			if card and str(card.card.get("ride")) == made.ride and card.card.get("session") == null:
+				ride = card
+			elif card and str(card.card.get("session")) == made.session:
+				session = card
+		var from := ride.get_global_rect().get_center()
+		var to := session.get_global_rect().get_center()
+		stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+		_move_to(stage, from, false)
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.position = from
+		press.pressed = true
+		stage.push_input(press, true)
+		_move_to(stage, from + Vector2(20, 4), true)
+		await stage.frames(2)
+		# A little off the middle, so that the target is seen lit under the card.
+		_move_to(stage, to + Vector2(34, 46), true)
+		await stage.frames(8)
+		return
+	var several := state in ["several", "unticked"]
+	var content: Dictionary = LinkStates.question(several).duplicate(true)
+	if state == "several":
+		content.question.rows[1].is_ticked = true
+		content.question.link.label = "Link 3"
+	stage.fixture.set_area("link_question", content)
+	await stage.frames(4)
+	if state == "linked":
+		stage.press("Link")
+	elif state == "drawer":
+		stage.shell.toggle_coach(true)
 	await stage.frames(8)
 
 

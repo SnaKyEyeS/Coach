@@ -31,6 +31,7 @@ use crate::race_setup::{AttackChange, BotChange, RaceMark};
 use crate::reply::Reply;
 use crate::review::{Annotation, RideLine, RideReview};
 use crate::ride::{RideAction, RideTrace};
+use crate::ride_link::RideLink;
 use crate::settings::Zoom;
 use crate::sync::{DifferenceAction, Secret, Settled};
 use crate::wire::Stored;
@@ -128,6 +129,22 @@ pub enum Command {
     FulfilSession {
         id: Id<PlannedSession>,
         ride: Id<Ride>,
+    },
+    // Rides that were planned sessions.
+    /// Answers with `moved` where anything was linked.
+    LinkRides {
+        links: Vec<RideLink>,
+        refused: Vec<Id<Ride>>,
+    },
+    UnlinkRide {
+        ride: Id<Ride>,
+    },
+    TickLink {
+        ride: Id<Ride>,
+        is_ticked: bool,
+    },
+    PutOffLink {
+        rides: Vec<Id<Ride>>,
     },
     // Rides.
     OpenRide {
@@ -672,6 +689,10 @@ impl App {
             C::RestoreSession { id } => self.answer(self.restore_session(id), done),
             C::DeleteSession { id } => self.answer(self.delete_session(id), done),
             C::FulfilSession { id, ride } => self.answer(self.fulfil_session(id, ride), done),
+            C::LinkRides { links, refused } => self.answer(self.link_rides(links, refused), moved),
+            C::UnlinkRide { ride } => self.answer(self.unlink_ride(ride), done),
+            C::TickLink { ride, is_ticked } => self.answer(self.tick_link(ride, is_ticked), done),
+            C::PutOffLink { rides } => self.answer(self.put_off_link(rides), done),
             C::OpenRide { id } => self.answer(self.open_ride(id), done),
             C::CloseRide => self.answer(self.close_ride(), done),
             C::RideReview { id, points } => {

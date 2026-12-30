@@ -379,6 +379,10 @@ pub struct PlannedSession {
     /// The day it was first planned for, if it was moved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved_from: Option<Date>,
+    /// The day it was on until a ride of another day fulfilled it: where it goes back to
+    /// if that ride stops fulfilling it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_before_ride: Option<Date>,
 }
 
 impl PlannedSession {
@@ -397,6 +401,7 @@ impl PlannedSession {
             status: SessionStatus::Planned,
             ride: None,
             moved_from: None,
+            day_before_ride: None,
         }
     }
 
@@ -446,6 +451,27 @@ impl PlannedSession {
         let first = self.moved_from.unwrap_or(self.date);
         self.date = date;
         self.moved_from = Some(first).filter(|first| *first != date);
+    }
+
+    /// Has a ride of the day `on` fulfil it. It moves to that day and remembers where it
+    /// was: the calendar shows what was done when it was done. With no day, a ride that
+    /// is not known, it stays.
+    pub fn fulfil(&mut self, ride: Id<Ride>, on: Option<Date>) {
+        if let Some(on) = on.filter(|on| *on != self.date) {
+            self.day_before_ride = Some(self.date);
+            self.move_to(on);
+        }
+        self.status = SessionStatus::Done;
+        self.ride = Some(ride);
+    }
+
+    /// Has it to do again, on the day it was on before its ride moved it.
+    pub fn release_ride(&mut self) {
+        self.status = SessionStatus::Planned;
+        self.ride = None;
+        if let Some(day) = self.day_before_ride.take() {
+            self.move_to(day);
+        }
     }
 }
 

@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use coach_core::metrics::{CURVE_SECONDS, best_averages};
 use coach_core::model::{
-    BestPower, Id, JournalStamp, RaceFacts, Record, Ride, RideAnnotations, RideBar, RideFacts,
-    RideLook, RideOrigin, SessionStatus, Source,
+    BestPower, Id, JournalStamp, PlannedSession, RaceFacts, Record, Ride, RideAnnotations, RideBar,
+    RideFacts, RideLook, RideOrigin, Source,
 };
 use coach_record::Ride as RecordedRide;
 use coach_record::store::{RideDir, RideStore};
@@ -136,6 +136,7 @@ impl Store {
                         ..RideAnnotations::default()
                     },
                     look: None,
+                    link_refused: false,
                 };
                 return writer.create_as(id, source, ride);
             };
@@ -204,12 +205,21 @@ impl Writer<'_> {
         self.replace(id, ride, None)
     }
 
+    /// Notes that the rider says a ride was not a planned session.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`], or another [`Error`].
+    pub fn refuse_link(&mut self, id: Id<Ride>) -> Result<Record<Ride>, Error> {
+        let ride = Ride {
+            link_refused: true,
+            ..self.get(id)?.data
+        };
+        self.replace(id, ride, None)
+    }
+
     pub(crate) fn release_ride(&mut self, id: Id<Ride>) -> Result<(), Error> {
         if let Some(session) = self.session_of_ride(id)? {
-            self.edit(session.id, |session| {
-                session.ride = None;
-                session.status = SessionStatus::Planned;
-            })?;
+            self.edit(session.id, PlannedSession::release_ride)?;
         }
         Ok(())
     }

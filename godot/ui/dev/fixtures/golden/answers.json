@@ -649,6 +649,7 @@
         "temperature_c": null,
         "work_kj": 438.638
       },
+      "file_title_text": null,
       "fit_file": "made",
       "heart_rate_zones": [
         {
@@ -875,6 +876,20 @@
       "test_stretch": null,
       "test_text": null,
       "title": "Sweet spot 2 × 10",
+      "unlink": {
+        "about_text": null,
+        "action": "unlink",
+        "command": {
+          "unlink_ride": {
+            "ride": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
+          }
+        },
+        "confirm_text": null,
+        "is_advised": false,
+        "is_chosen": false,
+        "label": "Unlink",
+        "refused_text": null
+      },
       "unplanned_efforts": [],
       "upload": "not_sent",
       "upload_page": null,
@@ -1121,6 +1136,7 @@
                 "drag": null,
                 "facts_text": "Tue 8 Dec 2026 · 50 min · load 47 · Done",
                 "is_imported": false,
+                "link_targets": [],
                 "load_label": "Load 47",
                 "moved_from": null,
                 "moved_from_date": null,
@@ -1228,6 +1244,7 @@
                 "drag": null,
                 "facts_text": "Wed 9 Dec 2026 · 1 h 15 · load 53 · Done",
                 "is_imported": false,
+                "link_targets": [],
                 "load_label": "Load 53",
                 "moved_from": null,
                 "moved_from_date": null,
@@ -1374,6 +1391,7 @@
                 "drag": null,
                 "facts_text": "Tue 15 Dec 2026 · 1 h 05 · load 64 · Done",
                 "is_imported": false,
+                "link_targets": [],
                 "load_label": "Load 64",
                 "moved_from": null,
                 "moved_from_date": null,
@@ -1485,6 +1503,7 @@
                 },
                 "facts_text": "Wed 16 Dec 2026 · 1 h 15 · estimated load 52 · Missed",
                 "is_imported": false,
+                "link_targets": [],
                 "load_label": "Est. load 52",
                 "moved_from": null,
                 "moved_from_date": null,

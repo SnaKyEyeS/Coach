@@ -35,6 +35,7 @@ use crate::preview::{ZoneTime, zone_times};
 use crate::race_setup::field_of;
 use crate::reply::{Reply, Watch};
 use crate::ride::{RideRace, as_ridden, placing_text, race_text};
+use crate::ride_link;
 use crate::rider::zone_reference;
 use crate::services::{self, ServiceRow};
 use crate::strava_post::{self, PublicationQuestion};
@@ -250,6 +251,10 @@ pub struct RideReview {
     pub is_imported: bool,
     /// The session it fulfilled, and how it met it.
     pub planned: Option<AgainstPlan>,
+    /// What the file it came from called it, where it goes by the session's name.
+    pub file_title_text: Option<String>,
+    /// Says that it was not that session after all.
+    pub unlink: Option<Offer>,
     /// Its numbers.
     pub figures: RideFigures,
     /// The efforts of its workout, none without one.
@@ -1088,9 +1093,19 @@ pub(crate) fn review(
     let about = reader.all::<Proposal>()?;
     let (started_at, ended_at) = local(data, ride);
     let title = match &session {
-        Some(session) if data.annotations.title.is_none() => session.data.title.clone(),
-        _ => data.title().to_owned(),
+        Some(session) => ride_link::own_name(core, data)
+            .unwrap_or(&session.data.title)
+            .to_owned(),
+        None => data.title().to_owned(),
     };
+    let file_title_text = session
+        .as_ref()
+        .and_then(|_| ride_link::file_name(core, data))
+        .filter(|name| *name != title);
+    let unlink = session.as_ref().map(|_| {
+        let unlink = Command::UnlinkRide { ride: record.id };
+        Offer::new(Action::Unlink, "Unlink", unlink)
+    });
     let protocol = test_of(core, data);
     let test = protocol.and_then(|protocol| ftp_test::evaluate(protocol, &by_step(ride)));
     let planned = session.map(|session| {
@@ -1166,6 +1181,8 @@ pub(crate) fn review(
         publication_url,
         id: record.id,
         title,
+        file_title_text,
+        unlink,
         when,
         started_at,
         ended_at,

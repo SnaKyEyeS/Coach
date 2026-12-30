@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use coach_core::model::{
     Change, Decision, Draft, EntityLink, Fallen, Former, Id, LibraryWorkout, Plan, PlanSession,
-    PlannedSession, ProfileEntry, Proposal, ProposalStatus, Record, Reversal, SessionStatus,
+    PlannedSession, ProfileEntry, Proposal, ProposalStatus, Record, Reversal, Ride, SessionStatus,
     Source, Standing,
 };
 use coach_core::problem::Validate as _;
@@ -487,6 +487,8 @@ impl Writer<'_> {
             PlannedSession::TABLE => self.restore::<PlannedSession>(&step),
             PlanSession::TABLE => self.restore::<PlanSession>(&step),
             LibraryWorkout::TABLE => self.restore::<LibraryWorkout>(&step),
+            // Only that a link was refused: nothing that is taken back removes a ride.
+            Ride::TABLE => self.restore::<Ride>(&step),
             Plan::TABLE => {
                 // What the proposal made for it is gone by now: the plan came first.
                 if before.is_none()
@@ -744,6 +746,13 @@ impl Writer<'_> {
             Change::MoveSession { id, to, .. } => {
                 self.move_session(*id, *to)?;
             }
+            Change::LinkRide { id, ride, .. } => {
+                let session = self.get(*id)?.data;
+                if session.status != SessionStatus::Planned {
+                    return Err(Error::CannotLink);
+                }
+                self.fulfil_session(*id, *ride)?;
+            }
             Change::RemoveSession { id, .. } => self.delete(*id)?,
             Change::CreateWorkout(workout) => {
                 let workout = self.insert(source, workout.clone())?;
@@ -936,6 +945,7 @@ fn replan(current: &mut PlannedSession, proposed: &PlannedSession) {
         plan: current.plan,
         slot: current.slot,
         moved_from: current.moved_from,
+        day_before_ride: current.day_before_ride,
         status: current.status,
         ride: current.ride,
         ..proposed.clone()

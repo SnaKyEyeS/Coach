@@ -102,6 +102,7 @@ impl From<AppError> for ToolError {
                 | Store::Duplicate { .. }
                 | Store::Ridden
                 | Store::DoneStays
+                | Store::CannotLink
                 | Store::GoalNotAfterStart { .. }
                 | Store::Setting(_)),
             ) => Self(inner.to_string()),
@@ -506,6 +507,8 @@ pub(crate) fn all() -> &'static [Tool] {
                           change_session {id, date?, title?, workout?, test?, duration_s?, notes?}\n\
                           move_session {id, to}\n\
                           remove_session {id}\n\
+                          link_ride {id, ride_id}: says a ride not linked to any session was \
+                          the session id; always asked\n\
                           Plans (weeks from 1, days \"monday\" to \"sunday\"):\n\
                           follow_plan {id, starts?, ends_on_goal?, from_week?}: starts is a \
                           Monday, or give ends_on_goal: true\n\

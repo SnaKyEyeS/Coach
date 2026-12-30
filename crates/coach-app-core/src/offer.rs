@@ -106,7 +106,8 @@ pub enum Action {
     KeepHere,
     /// Send it to Strava, or make it ready for it.
     Publish,
-    /// Link to another service. What is needed is to be asked for: `link_strava`.
+    /// Link to another service (what is needed is to be asked for: `link_strava`), or a
+    /// ride to the session it was.
     Link,
     /// End that link.
     Unlink,

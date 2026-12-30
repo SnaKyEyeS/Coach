@@ -143,7 +143,25 @@ func _head(ride: Dictionary) -> Control:
 	swatch.custom_minimum_size = Vector2(10, 10)
 	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var title := UI.paragraph(ride.title, "Title", 1.2)
-	var left := UI.vbox(6, [UI.hbox(10, [swatch, title]), UI.paragraph(str(ride.facts_text), "Muted")])
+	var named := UI.hbox(10, [swatch, title])
+	var unlink: Variant = ride.get("unlink")
+	if unlink is Dictionary:
+		# The name takes only what it needs, so that the button stands beside it.
+		title.autowrap_mode = TextServer.AUTOWRAP_OFF
+		title.clip_text = true
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.tooltip_text = str(ride.title)
+		title.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		title.custom_minimum_size.x = minf(Draw.width(str(ride.title), Tokens.size("title"), "medium") + 2.0, 460.0)
+		var button := UnlinkButton.new(str(unlink.label))
+		button.pressed.connect(func() -> void:
+			command_wanted.emit(unlink.command)
+			close_wanted.emit())
+		named.add_child(button)
+	var about := UI.paragraph(str(ride.facts_text), "Muted")
+	var file_name := Format.text(ride, "file_title_text")
+	var left := UI.vbox(6, [named, about,
+		UI.paragraph(file_name, "SmallMuted") if file_name else null])
 	UI.expand(left)
 	var hint := PanelContainer.new()
 	hint.add_theme_stylebox_override("panel", ThemeBuilder.pad(

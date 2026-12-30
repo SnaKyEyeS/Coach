@@ -25,6 +25,7 @@ use crate::reply::{Reply, Watch};
 use crate::review::JUDGED_WITHOUT_FTP;
 use crate::ride::race_text;
 use crate::ride::{in_hand, write_sparing};
+use crate::ride_link::{RideLink, own_name};
 use crate::view::format::{day, day_of_year, distance, heart_rate, power, whole};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::{Span, Stored};
@@ -277,6 +278,18 @@ pub struct CalendarCard {
     /// Present if it can be dragged to another day: it can be moved, and is not being
     /// ridden.
     pub drag: Option<CardDrag>,
+    /// The sessions a ride that was none can be dragged onto, of those shown.
+    pub link_targets: Vec<LinkTarget>,
+}
+
+/// A session that a ride can be dropped on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LinkTarget {
+    /// The session.
+    pub session: Id<PlannedSession>,
+    /// Says that the ride was it. Its label is to be said while the ride is held over
+    /// it: "Link to Sweet spot 3 × 12 · moves it to Sun 3".
+    pub offer: Offer,
 }
 
 /// What goes with a card that is dragged.
@@ -299,7 +312,7 @@ pub struct Moved {
 }
 
 /// "Sat 26".
-fn short_day(date: Date) -> String {
+pub(crate) fn short_day(date: Date) -> String {
     date.strftime("%a %-d").to_string()
 }
 
@@ -494,8 +507,9 @@ pub(crate) fn session_card(
             ),
         ),
         title: ride
-            .and_then(|ride| ride.data.annotations.title.clone())
-            .unwrap_or_else(|| session.title.clone()),
+            .and_then(|ride| own_name(core, &ride.data))
+            .unwrap_or(&session.title)
+            .to_owned(),
         numbers,
         planned: ride.map(|_| planned),
         blocks,
@@ -513,6 +527,7 @@ pub(crate) fn session_card(
                 .plan
                 .map(|_| "moves the day only, not the plan".to_owned()),
         }),
+        link_targets: Vec::new(),
     }
 }
 
@@ -584,6 +599,48 @@ fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
         moved_from_text: None,
         is_imported: ride.origin == RideOrigin::Import,
         drag: None,
+        link_targets: Vec::new(),
+    }
+}
+
+/// Tells each ride that was no session which of the sessions still to do it can be
+/// dropped on.
+fn offer_links(core: &Core, days: &mut BTreeMap<Date, Day>) {
+    let ridden = in_hand(core);
+    let open: Vec<(Date, Id<PlannedSession>, String)> = days
+        .values()
+        .flat_map(|day| day.cards.iter().map(move |card| (day.date, card)))
+        .filter(|(_, card)| matches!(card.status, CardStatus::Planned | CardStatus::Missed))
+        .filter_map(|(date, card)| Some((date, card.session?, card.title.clone())))
+        .filter(|(_, session, _)| !ridden.contains(session))
+        .collect();
+    for day in days.values_mut() {
+        let date = day.date;
+        for card in &mut day.cards {
+            let (None, Some(ride)) = (card.session, card.ride) else {
+                continue;
+            };
+            card.link_targets = open
+                .iter()
+                .map(|(of, session, title)| {
+                    let moves = match *of == date {
+                        true => String::new(),
+                        false => format!(" · moves it to {}", short_day(date)),
+                    };
+                    let link = Command::LinkRides {
+                        links: vec![RideLink {
+                            ride,
+                            session: *session,
+                        }],
+                        refused: Vec::new(),
+                    };
+                    LinkTarget {
+                        session: *session,
+                        offer: Offer::new(Action::Link, format!("Link to {title}{moves}"), link),
+                    }
+                })
+                .collect();
+        }
     }
 }
 
@@ -728,6 +785,7 @@ fn weeks_of(
             day.cards.push(ride_card(ride, &rider));
         }
     }
+    offer_links(core, &mut days);
     let mut days = days.into_values().map(|day| Day {
         empty_text: day.cards.is_empty().then(|| "Rest".to_owned()),
         ..day
@@ -809,17 +867,13 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
     })
 }
 
-/// Marks a session done by a ride. It moves to the day of the ride: the calendar
-/// shows what was done when it was done, and the session remembers its first day.
+/// Marks a session done by a ride, which has to be there.
 pub(crate) fn fulfil(
     writer: &mut Writer<'_>,
     session: Id<PlannedSession>,
     ride: Id<Ride>,
 ) -> std::result::Result<(), coach_store::Error> {
-    let date = writer.get(ride)?.data.facts.date;
-    if writer.get(session)?.data.date != date {
-        writer.move_session(session, date)?;
-    }
+    writer.get(ride)?;
     writer.fulfil_session(session, ride)?;
     Ok(())
 }
@@ -934,8 +988,8 @@ impl App {
         self.submit(move |core| {
             core.store.write(|writer| {
                 writer.edit(id, |session| {
+                    session.release_ride();
                     session.status = status;
-                    session.ride = None;
                 })
             })?;
             Ok(())

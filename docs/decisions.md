@@ -1445,3 +1445,21 @@ Append here: date, author, decision, why.
   - The bin is drawn by the interface, in the quiet colour, and in the colour of taking away
     under the pointer and with the keyboard.
   - Shown in the fixtures suite and in captures; not seen on a real screen.
+- 2026-12-30, the agent, on the owner's choice of the drawing: a ride from a file and the
+  session it was (issue 165).
+  - The app never links by itself. It asks, in a small card at the bottom right of any page
+    but a ride's, where the day leaves no doubt: one session still to do, one ride from a file
+    that is no session's. Several such days are asked about at once, a tick each.
+  - "No", or an unticked row, is kept with the ride (migration 14). The cross only closes the
+    question until the app is started again, and is not kept.
+  - The question is a state of the core, made from the store; the interface words nothing.
+  - By hand a ride is dragged onto any session still to do that is on screen. A session of
+    another day moves to the ride's, and goes back where it was if the two are parted, the
+    link is undone or the ride is deleted.
+  - A linked ride goes by the session's name, unless the rider named it; what the file
+    called it is told in the pop-up, where the one button that parts them is. Parting also
+    counts as "No", and is taken back by dragging.
+  - The coach may propose a link and never makes one, whatever he may change by himself.
+  - Nothing is written to intervals.icu by linking, parting or undoing: a done session stays
+    there as it was and a ride from a file is not sent. Shown with the stand-in service only.
+  - After-ride looks of the coach stay for rides the app recorded.

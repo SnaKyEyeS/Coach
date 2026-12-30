@@ -152,6 +152,7 @@ pub mod race_setup;
 mod reply;
 pub mod review;
 pub mod ride;
+pub mod ride_link;
 pub mod rider;
 pub mod route_preview;
 mod sentence;

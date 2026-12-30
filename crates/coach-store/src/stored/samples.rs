@@ -119,6 +119,7 @@ fn _every_variant_is_in_the_samples(
         | Change::CreateSession(_)
         | Change::ReplaceSession { .. }
         | Change::MoveSession { .. }
+        | Change::LinkRide { .. }
         | Change::RemoveSession { .. }
         | Change::CreateWorkout(_)
         | Change::ReplaceWorkout { .. }
@@ -255,6 +256,7 @@ fn session(title: &str) -> PlannedSession {
         status: SessionStatus::Planned,
         ride: None,
         moved_from: Some(date(2026, 12, 25)),
+        day_before_ride: Some(date(2026, 12, 25)),
     }
 }
 
@@ -405,6 +407,7 @@ fn ride(origin: RideOrigin, directory: &str) -> Ride {
             at: now(),
             conversation: Some(id("conversation")),
         }),
+        link_refused: true,
     }
 }
 
@@ -441,6 +444,11 @@ fn changes() -> Vec<Change> {
         Change::RemoveSession {
             id: id("session"),
             revision,
+        },
+        Change::LinkRide {
+            id: id("session"),
+            revision,
+            ride: id("ride"),
         },
         Change::CreateWorkout(library("SS3")),
         Change::ReplaceWorkout {

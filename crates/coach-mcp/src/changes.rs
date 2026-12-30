@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use coach_app_core::App;
 use coach_core::model::{
     Change, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlanDay, PlanSession, PlannedSession,
-    PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, SessionStatus, SettingChange,
+    PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, Ride, SessionStatus, SettingChange,
     WorkoutOrigin, settings::SettingValue,
 };
 use coach_core::workout::Workout;
@@ -52,6 +52,11 @@ pub(crate) enum ChangeInput {
         id: Id<PlannedSession>,
         revision: Option<u32>,
         to: Day,
+    },
+    LinkRide {
+        id: Id<PlannedSession>,
+        revision: Option<u32>,
+        ride_id: Id<Ride>,
     },
     RemoveSession {
         id: Id<PlannedSession>,
@@ -332,6 +337,27 @@ async fn one(
                 id,
                 revision: Some(revision.unwrap_or(current)),
                 to: to.0,
+            }
+        }
+        ChangeInput::LinkRide {
+            id,
+            revision,
+            ride_id,
+        } => {
+            let (current, mut session) = working.session(app, id).await?;
+            if session.status != SessionStatus::Planned {
+                return Err(ToolError::new("the session is not waiting for a ride"));
+            }
+            let ride = app.ride_review(ride_id, 0).await?;
+            if ride.planned.is_some() {
+                return Err(ToolError::new("the ride is linked to a session already"));
+            }
+            session.fulfil(ride_id, Some(ride.started_at.date()));
+            working.sessions.insert(id, Some(session));
+            Change::LinkRide {
+                id,
+                revision: Some(revision.unwrap_or(current)),
+                ride: ride_id,
             }
         }
         ChangeInput::RemoveSession { id, revision } => {

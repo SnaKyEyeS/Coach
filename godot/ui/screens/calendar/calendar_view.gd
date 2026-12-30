@@ -93,6 +93,14 @@ func _day(day: Dictionary, is_today: bool) -> PanelContainer:
 			var carry: Variant = card.get("drag")
 			_drag.lift(view, str(card.session), {} if carry == null else
 				{"move": "calendar", "date": str(day.date), "note": Format.text(carry, "note_text")}, panel)
+			if card.status in ["planned", "missed"]:
+				_drag.session_target(view, str(card.session))
+		elif not (card.get("link_targets", []) as Array).is_empty():
+			var links := {}
+			for one: Dictionary in card.link_targets:
+				links[str(one.session)] = one.offer
+			_drag.lift(view, "ride %s" % card.ride, {"move": "ride", "date": str(day.date), "links": links},
+				panel)
 	panel.add_child(box)
 	_drag.calendar_day_target(panel, day)
 	return _cell(panel) as PanelContainer

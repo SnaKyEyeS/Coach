@@ -275,6 +275,13 @@ static func sync(core: Node) -> SyncOverview:
 	return null if from.is_empty() else SyncOverview.new(from)
 
 
+## The question whether rides were planned sessions.
+## Null before the core has said it.
+static func link_question(core: Node) -> LinkQuestionState:
+	var from: Dictionary = core.object("link_question")
+	return null if from.is_empty() else LinkQuestionState.new(from)
+
+
 ## The app on this computer.
 ## Null before the core has said it.
 static func system(core: Node) -> SystemState:
@@ -393,7 +400,8 @@ class Action:
 	const KEEP_HERE := "keep_here"
 	## Send it to Strava, or make it ready for it.
 	const PUBLISH := "publish"
-	## Link to another service. What is needed is to be asked for: `link_strava`.
+	## Link to another service (what is needed is to be asked for: `link_strava`), or a ride to the
+	## session it was.
 	const LINK := "link"
 	## End that link.
 	const UNLINK := "unlink"
@@ -1551,6 +1559,14 @@ class CalendarCard:
 		get:
 			var value: Variant = raw["drag"]
 			return CardDrag.new(value) if value is Dictionary else null
+
+	## The sessions a ride that was none can be dragged onto, of those shown.
+	var link_targets: Array[LinkTarget]:
+		get:
+			var all: Array[LinkTarget] = []
+			for one: Dictionary in raw["link_targets"]:
+				all.append(LinkTarget.new(one))
+			return all
 
 
 ## The calendar.
@@ -4167,6 +4183,102 @@ class LibraryState:
 			for one: Dictionary in raw["routes"]:
 				all.append(RouteCard.new(one))
 			return all
+
+
+## The question, of one ride or of several.
+class LinkQuestion:
+	extends Read
+
+	## Which ride it is, where it is one: "Imported ride · Sat 2 Jan · 2 h 31". A text, or null.
+	var caption_text: Variant:
+		get:
+			return raw["caption_text"]
+
+	## "Was this Long ride, Zone 2?", "Were these your planned sessions?".
+	var title_text: String:
+		get:
+			return raw["title_text"]
+
+	## A line for each ride, where they are several; none for one.
+	var rows: Array[LinkRow]:
+		get:
+			var all: Array[LinkRow] = []
+			for one: Dictionary in raw["rows"]:
+				all.append(LinkRow.new(one))
+			return all
+
+	## Links those that are ticked, and takes the others as refused.
+	var link: Offer:
+		get:
+			return Offer.new(raw["link"])
+
+	## That it was not, where it is one ride. May be null.
+	var refuse: Offer:
+		get:
+			var value: Variant = raw["refuse"]
+			return Offer.new(value) if value is Dictionary else null
+
+	## Closes it until the app is started again.
+	var put_off: Offer:
+		get:
+			return Offer.new(raw["put_off"])
+
+
+## The question whether rides were planned sessions.
+class LinkQuestionState:
+	extends Read
+
+	## The question, while there is one. May be null.
+	var question: LinkQuestion:
+		get:
+			var value: Variant = raw["question"]
+			return LinkQuestion.new(value) if value is Dictionary else null
+
+
+## A ride and its session in the question.
+class LinkRow:
+	extends Read
+
+	## The ride.
+	var ride: String:
+		get:
+			return raw["ride"]
+
+	## "Tue 29 Dec · 1 h 12".
+	var ride_text: String:
+		get:
+			return raw["ride_text"]
+
+	## The session's name.
+	var session_text: String:
+		get:
+			return raw["session_text"]
+
+	## It is to be linked.
+	var is_ticked: bool:
+		get:
+			return raw["is_ticked"]
+
+	## Ticks it, or takes the tick away.
+	var tick: Offer:
+		get:
+			return Offer.new(raw["tick"])
+
+
+## A session that a ride can be dropped on.
+class LinkTarget:
+	extends Read
+
+	## The session.
+	var session: String:
+		get:
+			return raw["session"]
+
+	## Says that the ride was it. Its label is to be said while the ride is held over it: "Link to
+	## Sweet spot 3 × 12 · moves it to Sun 3".
+	var offer: Offer:
+		get:
+			return Offer.new(raw["offer"])
 
 
 ## The lead car, to be drawn on the road. Between two states it glides on with its speed.
@@ -8308,6 +8420,17 @@ class RideReview:
 		get:
 			var value: Variant = raw["planned"]
 			return AgainstPlan.new(value) if value is Dictionary else null
+
+	## What the file it came from called it, where it goes by the session's name. A text, or null.
+	var file_title_text: Variant:
+		get:
+			return raw["file_title_text"]
+
+	## Says that it was not that session after all. May be null.
+	var unlink: Offer:
+		get:
+			var value: Variant = raw["unlink"]
+			return Offer.new(value) if value is Dictionary else null
 
 	## Its numbers.
 	var figures: RideFigures:
