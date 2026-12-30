@@ -465,6 +465,8 @@ fn differs(
     };
     // Ours goes there whole: its day and name along with its steps.
     let replaces = match (is_text_changed, is_moved, is_renamed) {
+        // More than these: not listed one by one, and none left out.
+        _ if is_relong || is_other_kind => "replaces theirs",
         (true, true, true) => "replaces their day, name and steps",
         (true, true, false) => "replaces their day and steps",
         (true, false, true) => "replaces their name and steps",

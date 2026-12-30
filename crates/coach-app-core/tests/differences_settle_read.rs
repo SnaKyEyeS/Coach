@@ -2226,7 +2226,6 @@ async fn a_length_that_ours_cannot_have_is_refused_and_changes_nothing() {
 /// Day, text, length and kind were changed there. What ours says of itself, that it
 /// replaces theirs, does not name some of that and leave out the rest.
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 12: with a day and a text, the length and the kind that ours replaces are left out"]
 async fn ours_says_of_all_that_it_replaces() {
     let server = Server::new();
     let (bench, ids) = in_sync_without_steps(&server).await;
