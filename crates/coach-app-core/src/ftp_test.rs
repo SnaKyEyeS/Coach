@@ -408,12 +408,27 @@ mod tests {
     fn a_ramp_stopped_before_three_whole_minutes_of_it_says_nothing() {
         // Given up in the warm-up, or in the third minute of the ramp.
         assert_eq!(said(FtpProtocol::Ramp, &[(0, 300, 95.0)]), None);
-        let short = [(0, 300, 95.0), (1, 60, 104.0), (2, 60, 116.0), (3, 59, 128.0)];
+        let short = [
+            (0, 300, 95.0),
+            (1, 60, 104.0),
+            (2, 60, 116.0),
+            (3, 59, 128.0),
+        ];
         assert_eq!(said(FtpProtocol::Ramp, &short), None);
-        let enough = [(0, 300, 95.0), (1, 60, 104.0), (2, 60, 116.0), (3, 60, 128.0)];
+        let enough = [
+            (0, 300, 95.0),
+            (1, 60, 104.0),
+            (2, 60, 116.0),
+            (3, 60, 128.0),
+        ];
         assert_eq!(said(FtpProtocol::Ramp, &enough).map(|r| r.ftp_w), Some(96));
         // A minute that was skipped half way is none of the three.
-        let skipped = [(0, 300, 95.0), (1, 60, 104.0), (2, 20, 116.0), (3, 60, 128.0)];
+        let skipped = [
+            (0, 300, 95.0),
+            (1, 60, 104.0),
+            (2, 20, 116.0),
+            (3, 60, 128.0),
+        ];
         assert_eq!(said(FtpProtocol::Ramp, &skipped), None);
     }
 

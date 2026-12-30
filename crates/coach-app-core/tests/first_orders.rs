@@ -160,16 +160,27 @@ async fn a_ramp_without_an_ftp_gives_the_orders_it_gave() {
 #[tokio::test(start_paused = true)]
 async fn a_free_ride_and_a_race_in_a_world_give_the_orders_they_gave() {
     let mut told = String::new();
-    for (name, ride) in [("A free ride", RideChoice::Free), ("A race", RideChoice::Race)] {
+    for (name, ride) in [
+        ("A free ride", RideChoice::Free),
+        ("A race", RideChoice::Race),
+    ] {
         let bench = Bench::with(|root, options| {
             let worlds = root.path().join("worlds");
             make_worlds(&worlds);
             options.worlds = Some(worlds);
         });
         let place = Place::World("round_hill".to_owned());
-        writeln!(told, "{name}\n{}", orders_in(bench, ride, Some(place)).await).unwrap();
+        writeln!(
+            told,
+            "{name}\n{}",
+            orders_in(bench, ride, Some(place)).await
+        )
+        .unwrap();
     }
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/world_start_orders.txt");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/golden/world_start_orders.txt"
+    );
     if std::env::var_os("COACH_WRITE_FIRST_ORDERS").is_some() {
         std::fs::write(path, &told).unwrap();
     }

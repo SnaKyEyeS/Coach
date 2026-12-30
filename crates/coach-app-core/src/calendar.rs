@@ -804,8 +804,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
             .flat_map(|week| &week.days)
             .all(|day| day.cards.is_empty());
     Ok(CalendarState {
-        empty_text: is_empty
-            .then(|| "Nothing here yet. Follow a plan, or just ride.".to_owned()),
+        empty_text: is_empty.then(|| "Nothing here yet. Follow a plan, or just ride.".to_owned()),
         today,
         month_text: month.strftime("%B %Y").to_string(),
         month_date: month,

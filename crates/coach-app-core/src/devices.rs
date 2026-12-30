@@ -673,8 +673,8 @@ fn sentence_of(words: &[String]) -> String {
 /// That the trainer's power counts for want of a meter: said where the rider's choice
 /// of the pedals is shown, which stays as it is.
 pub(crate) fn stand_in(states: &[DeviceState]) -> Option<String> {
-    let trainer = holder(states, DeviceRole::Trainer)
-        .filter(|trainer| trainer.can(Capability::Power))?;
+    let trainer =
+        holder(states, DeviceRole::Trainer).filter(|trainer| trainer.can(Capability::Power))?;
     holder(states, DeviceRole::PowerReference)
         .is_none_or(|meter| meter.source == trainer.source)
         .then(|| "No power meter: the trainer's power counts for now.".to_owned())

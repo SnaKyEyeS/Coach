@@ -25,7 +25,11 @@ pub(crate) fn way(preferred: FtpProtocol) -> Offer {
 
 /// What the ramp asks first of a rider whose FTP is not known, by the stand-in that it is
 /// ridden by.
-pub(super) fn first_watts(protocol: FtpProtocol, stand_in: Watts, intensity: u16) -> Option<String> {
+pub(super) fn first_watts(
+    protocol: FtpProtocol,
+    stand_in: Watts,
+    intensity: u16,
+) -> Option<String> {
     let workout = resolve(&protocol.workout(), stand_in).ok()?;
     let share = f64::from(intensity) / 100.0;
     let at = |step: usize| {

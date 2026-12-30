@@ -516,7 +516,7 @@ impl RideMachine {
     /// The FTP that the workout's watts were computed from, if it is not the rider's.
     #[must_use]
     pub fn assumed_ftp(&self) -> Option<Watts> {
-        Some(self.engine.ftp()).filter(|_| self.config.is_ftp_assumed)
+        self.config.is_ftp_assumed.then(|| self.engine.ftp())
     }
 
     /// The workout as the journal holds it.
@@ -1620,11 +1620,7 @@ fn follow(
 ) {
     match (event.kind, metrics) {
         (EventKind::Started, metrics) => {
-            let ftp = if config.is_ftp_assumed {
-                Watts(0)
-            } else {
-                ftp
-            };
+            let ftp = if config.is_ftp_assumed { Watts(0) } else { ftp };
             let config = MetricsConfig {
                 zones: config.zones,
                 ..MetricsConfig::new(ftp)
