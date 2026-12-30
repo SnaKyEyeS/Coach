@@ -43,15 +43,16 @@ pub struct Written {
     pub is_vendors: bool,
     /// How fast the cranks turned, in rpm, whatever any sensor made of it.
     pub cadence: f64,
-    /// For how long they had been turning.
+    /// For how long they had been pushing: on a wheel that stands the cranks turn a little later.
     pub turning_for: Duration,
 }
 
 /// The rider's effort over time.
 pub(super) struct Rider {
     updated: Instant,
-    /// Since when the legs turn; none at rest.
-    turning_since: Option<Instant>,
+    /// Since when the legs push; none at rest. That is what he does and not what comes of it: on
+    /// a wheel that stands the cranks turn only once it has moved.
+    pushing_since: Option<Instant>,
     /// What the trainer makes the rider push against; `None` when it is free.
     pub(super) load: Option<Load>,
     pub(super) power: f64,
@@ -88,7 +89,7 @@ impl Rider {
     pub(super) fn new() -> Self {
         Self {
             updated: Instant::now(),
-            turning_since: Some(Instant::now()),
+            pushing_since: Some(Instant::now()),
             load: None,
             power: FREE_RIDE_WATTS,
             cadence: CADENCE_RPM,
@@ -122,7 +123,7 @@ impl Rider {
             let lag = self.own.map_or(LAG_SECONDS, |own| own.lag);
             self.power += (target - self.power) * (1.0 - (-seconds / lag).exp());
         } else {
-            // Legs at rest make no power, whatever the trainer asks for.
+            // Cranks that stand make no power, whatever the trainer asks for.
             self.power = 0.0;
         }
         let cadence = self.counted_cadence();
@@ -135,6 +136,12 @@ impl Rider {
         }
     }
 
+    /// Whether the legs push, be the wheel turning or not. How somebody pedals who hardly
+    /// pushes is said by `soft`.
+    fn pushes(&self) -> bool {
+        self.pushing_since.is_some()
+    }
+
     /// Whether the legs drive a trainer with one gear on a road.
     fn is_on_one_gear(&self) -> bool {
         let is_road = match self.load {
@@ -142,7 +149,7 @@ impl Rider {
             None => self.pushes_on,
             Some(Load::Power(_) | Load::Level(_)) => false,
         };
-        self.has_one_gear && self.cadence > 0.0 && self.soft.is_none() && is_road
+        self.has_one_gear && self.pushes() && self.soft.is_none() && is_road
     }
 
     /// What a sensor makes of his legs.
@@ -163,7 +170,7 @@ impl Rider {
     /// The wheel by itself: with one gear on a road, and whenever the legs do not drive it.
     fn turn_the_wheel(&mut self, seconds: f64) {
         let is_driven = self.is_on_one_gear();
-        if !is_driven && self.cadence > 0.0 && self.soft.is_none() {
+        if !is_driven && self.pushes() && self.soft.is_none() {
             // It runs on until the legs have come up to it.
             let is_ahead = |plant: &RoadPlant| f64::from(plant.speed().0) > self.driven_speed();
             if !self.plant.as_ref().is_some_and(is_ahead) {
@@ -208,21 +215,22 @@ impl Rider {
     /// The rider turns the cranks like this from now on.
     pub(super) fn set_cadence(&mut self, rpm: f64) {
         let was_soft = self.soft.take().is_some();
-        let was_resting = self.cadence <= 0.0 || was_soft;
+        // The wheel goes on from the speed it has, unless it is his legs that give it.
+        let was_apart = self.cadence <= 0.0 || was_soft;
         let speed = MetresPerSecond(self.wheel_speed() as f32);
         self.cadence = rpm.max(0.0);
-        self.turning_since = (rpm > 0.0).then(|| self.turning_since.unwrap_or_else(Instant::now));
+        self.pushing_since = (rpm > 0.0).then(|| self.pushing_since.unwrap_or_else(Instant::now));
         if rpm <= 0.0 {
             self.power = 0.0;
             self.plant = Some(RoadPlant::rolling(self.config, speed));
-        } else if !was_resting {
+        } else if !was_apart {
             self.plant = None;
         }
     }
 
-    /// For how long the legs have been turning.
+    /// For how long the legs have been pushing.
     pub(super) fn turning_for(&self) -> Duration {
-        self.turning_since.map_or(Duration::ZERO, |at| at.elapsed())
+        self.pushing_since.map_or(Duration::ZERO, |at| at.elapsed())
     }
 
     /// What he gives on a trainer with one gear.
@@ -314,5 +322,65 @@ impl Noise {
     pub(super) fn jitter(&mut self, amplitude: i16) -> i16 {
         let span = u64::from(amplitude.unsigned_abs()) * 2 + 1;
         (self.next() % span) as i16 - amplitude
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coach_core::units::Watts;
+
+    use super::*;
+
+    /// On a trainer with one gear whose wheel stands, and he rests.
+    fn at_a_standstill() -> (Rider, Instant) {
+        let mut rider = Rider::new();
+        (rider.has_one_gear, rider.pushes_on) = (true, true);
+        rider.set_cadence(0.0);
+        let now = rider.updated + Duration::from_secs(120);
+        rider.advance(now);
+        assert_eq!((rider.wheel_speed(), rider.cadence), (0.0, 0.0));
+        (rider, now)
+    }
+
+    /// Legs that have only begun to push turn nothing and make no power yet, and push all the same: on a
+    /// road, and also if the trainer is told to brake with so many watts before they have moved it.
+    #[test]
+    fn who_begins_to_push_on_a_standing_wheel_sets_it_off() {
+        let road = Load::Road(SimulationParameters::default());
+        for load in [None, Some(road), Some(Load::Power(Watts(150)))] {
+            let (mut rider, mut now) = at_a_standstill();
+            rider.set_cadence(85.0);
+            now += Duration::from_millis(10);
+            rider.advance(now);
+            assert_eq!((rider.power, rider.cadence), (0.0, 0.0));
+            rider.meets(load, now);
+            rider.advance(now + Duration::from_secs(10));
+            assert!(rider.power > 100.0, "{load:?}: {} W", rider.power);
+            assert!(rider.cadence > 40.0, "{load:?}: {} rpm", rider.cadence);
+            assert!(rider.wheel_speed() > 4.0, "{load:?}");
+        }
+    }
+
+    /// A slope that is more than he can turn stops him. He goes on pushing, and is off again when it is less.
+    #[test]
+    fn who_is_brought_to_a_stand_goes_on_when_he_can() {
+        let slope = |percent: f32| {
+            Some(Load::Road(SimulationParameters {
+                grade: GradePercent(percent),
+                ..SimulationParameters::default()
+            }))
+        };
+        let (mut rider, mut now) = at_a_standstill();
+        rider.set_cadence(85.0);
+        for (percent, turns) in [(0.0, true), (16.0, false), (0.0, true)] {
+            rider.meets(slope(percent), now);
+            now += Duration::from_secs(60);
+            rider.advance(now);
+            assert_eq!(rider.cadence > 40.0, turns, "{percent} %");
+            assert_eq!(rider.power > 100.0, turns, "{percent} %");
+        }
+        rider.set_cadence(0.0);
+        rider.advance(now + Duration::from_secs(300));
+        assert_eq!((rider.power, rider.wheel_speed()), (0.0, 0.0));
     }
 }
