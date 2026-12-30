@@ -1233,10 +1233,22 @@ async fn turning_the_mirror_on_says_beforehand_how_much_goes() {
     );
     tokio::time::sleep(Duration::from_secs(4000)).await;
     assert_eq!(server.requests("DELETE"), 0);
+    // Waited for in the store: a deletion that is done need not change what is shown.
+    let (told, mut written) = tokio::sync::mpsc::unbounded_channel();
+    app.store().on_change(move |_| {
+        let _ = told.send(());
+    });
     app.set_setting("sync.calendar", SettingValue::Bool(true))
         .await
         .unwrap();
-    until(app, |_| server.requests("DELETE") == 1).await;
+    let deleted = async {
+        while server.requests("DELETE") == 0 {
+            written.recv().await.unwrap();
+        }
+    };
+    let deleted = tokio::time::timeout(Duration::from_secs(600), deleted).await;
+    assert!(deleted.is_ok(), "{:?}", app.sync().latest());
+    assert_eq!(server.requests("DELETE"), 1);
     app.close().await;
 }
 
