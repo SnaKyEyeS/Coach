@@ -7,7 +7,7 @@ const USUAL := Vector2i(1280, 720)
 
 
 ## The pages that take the window.
-const FILLING := ["ride"]
+const FILLING := ["getting_ready", "ride"]
 
 
 func _ids() -> Array:

@@ -68,6 +68,8 @@ func compose() -> Control:
 	var right := PreRideColumn.new(preparation, route, core, shell.is_ready_for_commands(),
 		_race_card(race, preparation.get("missing", [])) if race != null else null)
 	right.devices_wanted.connect(func() -> void: shell.go("devices"))
+	right.rider_wanted.connect(func() -> void: shell.go("rider"))
+	right.start_wanted.connect(shell.start_ride)
 	right.picker_wanted.connect(open_picker)
 	if layout_key().ends_with("short"):
 		right.start_first()
@@ -152,7 +154,7 @@ func _ride(preparation: Dictionary) -> Control:
 	var ride: Variant = preparation.get("ride")
 	if not ride:
 		return UI.vbox(8, [back, UI.label("Nothing chosen", "H1"),
-			UI.paragraph("Choose a session in the calendar.", "Muted")])
+			UI.paragraph("Choose a session in the calendar, or start any ride from Home.", "Muted")])
 	var workout: Variant = ride.get("workout")
 	var facts := PackedStringArray()
 	if workout:

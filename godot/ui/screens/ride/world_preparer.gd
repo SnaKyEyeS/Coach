@@ -29,13 +29,13 @@ func _ready() -> void:
 	# At once, before the ride screen asks for its own world: two builds at a
 	# time would share the engine's caches.
 	shell.going.connect(func(to: String) -> void:
-		if to == "ride" and _working:
+		if to in Shell.FULL and _working:
 			_stop())
 
 
 func _process(delta: float) -> void:
 	var ride: Variant = shell.core.content("ride")
-	if not (ride is String and ride == "idle") or shell.screen_name == "ride":
+	if not (ride is String and ride == "idle") or shell.screen_name in Shell.FULL:
 		if _working:
 			_stop()
 		_wait = DELAY
