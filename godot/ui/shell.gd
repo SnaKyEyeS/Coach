@@ -971,7 +971,7 @@ func _is_in_drawer() -> bool:
 func _step_beside_drawer(key: InputEventKey) -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus == null or popover != null or editor_dialog != null or closing_box != null \
-			or not coach_open or _is_full() or focus is TextEdit:
+			or not coach_open or _is_full() or focus is TextEdit and not focus is GrowingField:
 		return false
 	for way: Array in [["ui_focus_next", &"find_next_valid_focus"], ["ui_focus_prev", &"find_prev_valid_focus"]]:
 		if not key.is_action_pressed(way[0], true, true):
@@ -985,7 +985,7 @@ func _step_beside_drawer(key: InputEventKey) -> bool:
 			next.grab_focus()
 		return true
 	# In a field and on a slider the arrows are its own.
-	if focus is LineEdit or focus is Range:
+	if focus is LineEdit or focus is TextEdit or focus is Range:
 		return false
 	for way: Array in [["ui_left", SIDE_LEFT], ["ui_right", SIDE_RIGHT], ["ui_up", SIDE_TOP], ["ui_down", SIDE_BOTTOM]]:
 		if key.is_action_pressed(way[0], true, true):

@@ -40,7 +40,7 @@ var _core: CoreProxy
 var _chat: CoachChat
 var _messages := VBoxContainer.new()
 var _scroll := ScrollContainer.new()
-var _field := LineEdit.new()
+var _field := GrowingField.new(Tokens.TARGET_LARGE)
 var _send: Button
 var _stop: Button
 var _new: Button
@@ -88,26 +88,22 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 			bar.value = bar.max_value)
 	bar.value_changed.connect(func(value: float) -> void: _at_end = value >= bar.max_value - bar.page - 8.0)
 
-	_field.theme_type_variation = "Message"
 	_field.placeholder_text = "Ask your coach…"
-	_field.custom_minimum_size = Vector2(80, Tokens.TARGET_LARGE)
-	_field.text = chat.draft
+	_field.put(chat.draft)
 	_field.set_meta("focus_key", "coach message")
-	KeptFocus.as_note(_field)
-	# It has the keyboard as the panel opens and keeps its draft: Escape is for
-	# the panel.
-	_field.set_meta("escape_passes", true)
-	# The words after Enter are for the coach too.
-	_field.keep_editing_on_text_submit = true
-	_field.text_changed.connect(func(text: String) -> void: chat.draft = text)
-	_field.text_submitted.connect(func(_text: String) -> void: _submit())
+	# It keeps its draft, and Escape in it is the panel's, as from anywhere in it.
+	_field.typed.connect(func(words: String) -> void: chat.draft = words)
+	_field.submitted.connect(_submit)
 	UI.expand(_field)
 	_send = UI.button("→", "Primary", _submit, Tokens.TARGET_LARGE)
 	_send.custom_minimum_size.x = Tokens.TARGET_LARGE
+	# Beside a field of several lines, the buttons stay at its foot.
+	_send.size_flags_vertical = Control.SIZE_SHRINK_END
 	_send.tooltip_text = "Send"
 	_send.add_theme_font_size_override("font_size", 18)
 	_stop = UI.button("Stop", "", func() -> void: _chat.stop(), Tokens.TARGET_LARGE)
 	_stop.tooltip_text = "Stop the answer"
+	_stop.size_flags_vertical = Control.SIZE_SHRINK_END
 	_chips.add_theme_constant_override("h_separation", 8)
 	_chips.add_theme_constant_override("v_separation", 8)
 	var row := UI.margin(UI.vbox(10, [_chips, UI.hbox(8, [_field, _send, _stop])]), 12, 12)
@@ -178,13 +174,12 @@ func _exit_tree() -> void:
 ## The rider has asked for it: it looks whether the coach can be talked to, shows
 ## what is to be sent and takes the keyboard.
 func opened() -> void:
-	_field.text = _chat.draft
+	_field.put(_chat.draft)
 	_chat.check()
 	if view == "earlier":
 		_chat.list_conversations()
 	_update()
 	_focus_first.call_deferred()
-	_field.set_deferred("caret_column", _field.text.length())
 
 
 ## The conversation has its field take the keyboard; the other pages their name
@@ -244,8 +239,6 @@ func _keep_keyboard() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus == null or (is_ancestor_of(focus) and not focus.is_visible_in_tree()):
 		_focus_first()
-		if view == "talk":
-			_field.edit()
 
 
 ## Escape in the field that answers a proposal, or in a note's, leaves that
@@ -267,7 +260,7 @@ func _input(event: InputEvent) -> void:
 func _draw_chat() -> void:
 	# What was typed at the home page's field is in the draft.
 	if _field.text != _chat.draft:
-		_field.text = _chat.draft
+		_field.put(_chat.draft)
 	# A look at a ride gives way to what the rider sends: nothing to stop first.
 	_send.visible = not _chat.holds()
 	_stop.visible = _chat.holds()
@@ -586,7 +579,7 @@ func _bubble(text: String) -> Control:
 	var bubble := UI.panel("Bubble", words)
 	# At most 85 % of the column, and no wider than the words.
 	var widest := (COACH_TEXT_WIDTH - 28.0) * 0.85
-	words.custom_minimum_size.x = ceilf(minf(widest, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 1.0))
+	words.custom_minimum_size.x = ceilf(minf(widest, font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 1.0))
 	words.size_flags_horizontal = Control.SIZE_FILL
 	bubble.size_flags_horizontal = Control.SIZE_SHRINK_END
 	return bubble

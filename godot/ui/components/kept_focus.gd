@@ -28,6 +28,8 @@ class Held:
 	var is_line := false
 	var is_editing := false
 	var caret := 0
+	## The caret's line, in a field of several.
+	var row := -1
 	var unsent: Variant = null
 	## What the field had before what is in it was typed; null if nothing was.
 	var before: Variant = null
@@ -52,6 +54,10 @@ static func hold(root: Node) -> Held:
 	var held := mark(root)
 	if not held:
 		return null
+	var area := root.get_viewport().gui_get_focus_owner() as GrowingField
+	if area:
+		held.row = area.get_caret_line()
+		held.caret = area.get_caret_column()
 	var line := root.get_viewport().gui_get_focus_owner() as LineEdit
 	if line:
 		held.is_line = true
@@ -81,6 +87,10 @@ static func give_back(root: Node, held: Held) -> bool:
 	if not node:
 		return false
 	node.grab_focus(not held.is_ring_shown)
+	var area := node as GrowingField
+	if area and held.row >= 0:
+		area.set_caret_line(held.row)
+		area.set_caret_column(held.caret)
 	var line := node as LineEdit
 	if line and held.is_line:
 		if held.unsent != null:

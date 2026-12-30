@@ -6,8 +6,8 @@ const Summary := preload("res://ui/tests/test_summary.gd")
 const DayCell := preload("res://ui/screens/plan_grid/day_cell.gd")
 
 
-func _field(stage: Stage) -> LineEdit:
-	for node: LineEdit in stage.shell.coach_panel.find_children("*", "LineEdit", true, false):
+func _field(stage: Stage) -> GrowingField:
+	for node: TextEdit in stage.shell.coach_panel.find_children("*", "TextEdit", true, false):
 		if str(node.get_meta("focus_key", "")) == "coach message":
 			return node
 	return null

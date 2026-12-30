@@ -4,8 +4,8 @@ extends TestCase
 const PAGES := ["home", "calendar", "plans", "workouts", "settings", "rider", "devices"]
 
 
-func _field(stage: Stage) -> LineEdit:
-	for node: LineEdit in stage.shell.coach_panel.find_children("*", "LineEdit", true, false):
+func _field(stage: Stage) -> GrowingField:
+	for node: TextEdit in stage.shell.coach_panel.find_children("*", "TextEdit", true, false):
 		if str(node.get_meta("focus_key", "")) == "coach message" and node.is_visible_in_tree():
 			return node
 	return null
@@ -303,7 +303,7 @@ func test_a_field_and_its_button_are_level() -> void:
 			if not answer.is_empty():
 				(answer[0] as Button).pressed.emit()
 				await stage.frames(10)
-				var given: Array = stage.shell.coach_panel.find_children("*", "LineEdit", true, false).filter(
+				var given: Array = stage.shell.coach_panel.find_children("*", "TextEdit", true, false).filter(
 					func(node: Node) -> bool: return node.has_meta("answer_of"))
 				check(given.size() == 1, how + ": its field")
 				if given.size() == 1:
