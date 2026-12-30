@@ -65,8 +65,9 @@ func mark_rect() -> Rect2:
 ## The mark is part of the card, so that it takes no drag from it: the press says
 ## which of the two was meant.
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		on_mark = differs and mark_rect().has_point(event.position)
+	var button := event as InputEventMouseButton
+	if button != null and button.button_index == MOUSE_BUTTON_LEFT and button.pressed:
+		on_mark = differs and mark_rect().has_point(button.position)
 	elif event is InputEventKey:
 		on_mark = false
 
