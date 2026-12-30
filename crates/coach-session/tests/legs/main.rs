@@ -964,7 +964,7 @@ fn what_is_taken_off_for_a_drive_that_begins_anew_is_back_soon() {
 /// most on 5 kg: whom the brake had stopped did not set off again.
 /// (From the second reading of issue 115, 2026-12-30. Simulated.)
 #[test]
-#[ignore = "open: 212 W in one order on 5 kg, 155 on 10, 123 on 20, 94 on 62"]
+#[ignore = "issue 151, open: 212 W in one order on 5 kg, 155 on 10, 123 on 20, 94 on 62"]
 fn a_climb_that_was_taken_off_on_a_stopped_wheel_comes_back_under_the_bound() {
     let mut bad = Vec::new();
     for trainer in [TRAINERS[4], TRAINERS[3], TRAINERS[2], TRAINERS[0]] {

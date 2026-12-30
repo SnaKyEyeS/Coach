@@ -237,7 +237,6 @@ async fn who_gives_up_on_a_wheel_that_a_brake_holds_rests() {
 
 /// A brake with a target in watts brings legs that give nothing to those watts, with cranks that stand.
 #[tokio::test(start_paused = true)]
-#[ignore = "open, seen in no ride: watts with cranks that stand, until the wheel has slowed"]
 async fn legs_without_power_give_none_to_a_target_in_watts() {
     let bench = Bench::new(62.0).await;
     bench.slope(0.0).await;
@@ -258,7 +257,7 @@ async fn legs_without_power_give_none_to_a_target_in_watts() {
 
 /// Told twice in one moment that he pedals, on a wheel that stands.
 #[tokio::test(start_paused = true)]
-#[ignore = "open, older than issue 115, seen in no ride: the wheel that stood turns at 10.6 m/s at once"]
+#[ignore = "issue 153: older than issue 115, seen in no ride: the wheel that stood turns at 10.6 m/s at once"]
 async fn who_starts_twice_in_one_moment_sets_the_wheel_off_once() {
     let bench = Bench::new(62.0).await;
     bench.slope(0.0).await;
@@ -272,7 +271,7 @@ async fn who_starts_twice_in_one_moment_sets_the_wheel_off_once() {
 
 /// He hardly pushes, and a hill holds the wheel.
 #[tokio::test(start_paused = true)]
-#[ignore = "open, older than issue 115: 20 W at 0 rpm"]
+#[ignore = "issue 153: older than issue 115: 20 W at 0 rpm"]
 async fn soft_legs_that_turn_nothing_give_nothing() {
     let bench = Bench::new(62.0).await;
     bench.is_stopped_by_a_hill().await;

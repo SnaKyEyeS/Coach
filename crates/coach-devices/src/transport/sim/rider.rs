@@ -43,7 +43,7 @@ pub struct Written {
     pub is_vendors: bool,
     /// How fast the cranks turned, in rpm, whatever any sensor made of it.
     pub cadence: f64,
-    /// For how long they had been turning.
+    /// For how long they had been pushing: on a wheel that stands the cranks turn a little later.
     pub turning_for: Duration,
 }
 
@@ -118,12 +118,12 @@ impl Rider {
         self.turn_the_wheel(seconds);
         if self.is_on_one_gear() || self.soft.is_some() {
             // The plant says the power and the cadence.
-        } else if self.pushes() {
+        } else if self.cadence > 0.0 {
             let target = self.effort();
             let lag = self.own.map_or(LAG_SECONDS, |own| own.lag);
             self.power += (target - self.power) * (1.0 - (-seconds / lag).exp());
         } else {
-            // Legs at rest make no power, whatever the trainer asks for.
+            // Cranks that stand make no power, whatever the trainer asks for.
             self.power = 0.0;
         }
         let cadence = self.counted_cadence();
