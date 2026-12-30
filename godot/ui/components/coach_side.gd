@@ -6,9 +6,17 @@ extends Container
 ##
 ## The drawer is made wider by dragging its left edge: from `Tokens.COACH_WIDTH`,
 ## which it has by itself, to `WIDEST` of the window. The width the rider chose
-## stays when a smaller window allows less, for as long as the app runs (the
-## interface keeps nothing of its own: that would be a setting of the core's).
+## stays when a smaller window allows less. The core keeps it between starts: it
+## is told here (`set_width`), and says what the rider chose by `width_chosen`
+## and `width_reset`.
 
+## The rider has dragged the drawer to this width and let go.
+signal width_chosen(width: int)
+## The rider wants the width it has by itself.
+signal width_reset
+
+## The setting of the core's that keeps the width.
+const SETTING := "interface.coach_width"
 ## How long it takes to slide in or out.
 const SLIDE_S := 0.15
 ## The most of the window the drawer is dragged to.
@@ -18,8 +26,10 @@ const WIDEST := 2.0 / 3.0
 var page := MarginContainer.new()
 var panel: Control
 var grip := EdgeGrip.new()
-## The width the rider chose.
+## The width the rider chose, and the one of it that the core was last heard or
+## told to keep.
 var _chosen := float(Tokens.COACH_WIDTH)
+var _kept := float(Tokens.COACH_WIDTH)
 ## 0 makes it come and go at once (tests and captures).
 var slide_s := SLIDE_S
 var _open := false
@@ -41,7 +51,15 @@ func _init(shown: Control) -> void:
 	add_child(grip)
 	panel.visibility_changed.connect(func() -> void: grip.visible = panel.visible)
 	grip.moved.connect(func(x: float) -> void: _choose(size.x - x))
-	grip.reset.connect(_choose.bind(float(Tokens.COACH_WIDTH)))
+	grip.released.connect(func() -> void:
+		if _chosen != _kept:
+			_kept = _chosen
+			width_chosen.emit(int(_chosen)))
+	grip.reset.connect(func() -> void:
+		_chosen = Tokens.COACH_WIDTH
+		_kept = _chosen
+		queue_sort()
+		width_reset.emit())
 	page.minimum_size_changed.connect(update_minimum_size)
 
 
@@ -75,6 +93,16 @@ func set_aside(on: bool) -> void:
 	panel.visible = _open and not on
 
 
+## The width the core keeps; 0 for none chosen. It is held to the window only as
+## it is shown. While the edge is held, the hand has the say.
+func set_width(kept: int) -> void:
+	if grip.is_held():
+		return
+	_chosen = maxf(kept, Tokens.COACH_WIDTH)
+	_kept = _chosen
+	queue_sort()
+
+
 ## How wide the drawer is in this window.
 func pane_width() -> float:
 	return minf(_held(_chosen), size.x - Tokens.SPACE.xl)
@@ -85,7 +113,7 @@ func _held(wide: float) -> float:
 
 
 func _choose(wide: float) -> void:
-	_chosen = _held(wide)
+	_chosen = roundf(_held(wide))
 	queue_sort()
 
 

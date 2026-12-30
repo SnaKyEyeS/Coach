@@ -1348,8 +1348,11 @@ Append here: date, author, decision, why.
   - The drawer is made wider by dragging its left edge, from the width it had, which stays
     the default, to two thirds of the window; a double click gives the default back. It
     still lies over the page, whose layout does not change.
-  - The width is kept while the app runs, not between starts: the interface keeps nothing of
-    its own, and what is remembered is a setting in the core's store. The place for it is a
-    setting of the interface beside the zoom (`coach-core/src/model/settings.rs`).
-  - Shown in the fixtures suite and in captures; not seen on a real screen, and no input
+  - The width is kept between starts, as a setting of the core's beside the zoom
+    (`interface.coach_width`), sent when a drag ends. It is in the units the interface is laid
+    out in, which the zoom scales. 0 means none chosen: the width the drawer has by itself
+    stays the interface's own, like every other size of its layout. The core refuses what is
+    below 0 or above 8000; the interface holds the width to its window and does not write that
+    back. The settings screen has no row for it. No migration: settings are stored by key.
+  - Shown in the fixtures suite, against the real host with simulated devices, and in captures; not seen on a real screen, and no input
     method or clipboard paste was tried.

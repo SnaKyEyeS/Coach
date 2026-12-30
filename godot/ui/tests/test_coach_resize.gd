@@ -161,7 +161,8 @@ func test_a_session_is_not_carried_from_the_edge() -> void:
 	await carry(stage, _grip(stage), from + Vector2(-300, 120))
 	check(not stage.gui_is_dragging() and stage.shell.coach_panel.visible, "nothing carried")
 	await let_go(stage, from + Vector2(-300, 120))
-	equal(stage.fixture.sent.size(), before, "nothing moved")
+	var sent: Array = stage.fixture.sent.slice(before).map(func(c: Dictionary) -> String: return c.keys()[0])
+	equal(sent, ["set_setting"], "the width alone: no session moved")
 
 
 func _talk(stage: Stage) -> void:
@@ -205,3 +206,111 @@ func test_no_text_is_selected_by_dragging_the_edge() -> void:
 	for answer: RichTextLabel in stage.shell.coach_panel.find_children("*", "RichTextLabel", true, false):
 		equal(answer.get_selected_text(), "", "no selection")
 	check(stage.shell.coach_panel.find_children("*", "RichTextLabel", true, false).size() > 0, "an answer is there")
+
+
+func _commands(stage: Stage) -> Array:
+	return stage.fixture.sent.filter(func(command: Dictionary) -> bool:
+		var body: Variant = command.values()[0] if command.size() == 1 else null
+		return body is Dictionary and body.get("key") == CoachSide.SETTING)
+
+
+func _kept(stage: Stage) -> int:
+	return int(stage.shell.setting(CoachSide.SETTING, -1))
+
+
+func test_the_width_at_start_is_the_core_s() -> void:
+	var fixture := Stage.Fixture.new("mockup", "ready")
+	fixture.set_setting(CoachSide.SETTING, 612)
+	var stage := Stage.new(Vector2i(1440, 900), "mockup", "ready", "dark", fixture)
+	add_child(stage)
+	await stage.frames(6)
+	stage.shell.toggle_coach(true)
+	await stage.frames(8)
+	equal(_pane(stage).size.x, 612.0, "as kept")
+	equal(fixture.sent.filter(func(c: Dictionary) -> bool: return c.has("set_setting")), [], "nothing written")
+	remove_child(stage)
+	stage.queue_free()
+
+
+func test_a_width_the_core_says_later_is_taken() -> void:
+	var stage := await _drawer_at()
+	equal([_kept(stage), _pane(stage).size.x], [0, NARROW], "none chosen")
+	stage.fixture.set_setting(CoachSide.SETTING, 500)
+	await stage.frames(5)
+	equal(_pane(stage).size.x, 500.0, "as said")
+
+
+func test_a_drag_s_end_sends_the_width_once_and_nothing_before() -> void:
+	var stage := await _drawer_at()
+	var from := middle_of(_grip(stage))
+	stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+	pointer(stage, from)
+	pointer(stage, from, true)
+	for x: float in [from.x - 40.0, from.x - 90.0, from.x - 200.0]:
+		pointer(stage, Vector2(x, from.y))
+		await stage.frames(3)
+	equal(_commands(stage), [], "nothing while it is held")
+	await let_go(stage, Vector2(from.x - 200.0, from.y))
+	equal(_commands(stage), [{"set_setting": {"key": CoachSide.SETTING, "value": int(NARROW) + 200}}], "once")
+	equal(_kept(stage), int(NARROW) + 200, "kept")
+	stage.click(middle_of(_grip(stage)))
+	await stage.frames(5)
+	equal(_commands(stage).size(), 1, "a click sends nothing")
+
+
+func test_a_drawer_closed_under_the_hand_still_tells_its_width() -> void:
+	var stage := await _drawer_at()
+	var from := middle_of(_grip(stage))
+	stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+	pointer(stage, from)
+	pointer(stage, from, true)
+	pointer(stage, from - Vector2(100, 0))
+	await stage.frames(3)
+	stage.shell.toggle_coach(false)
+	await stage.frames(5)
+	equal(_commands(stage), [{"set_setting": {"key": CoachSide.SETTING, "value": int(NARROW) + 100}}], "told")
+
+
+func test_a_double_click_gives_the_default_back_to_the_core() -> void:
+	var stage := await _drawer_at()
+	await _pull(stage, 500.0)
+	var at := middle_of(_grip(stage))
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.double_click = pressed
+		event.position = at
+		event.global_position = at
+		stage.push_input(event, true)
+	await stage.frames(5)
+	equal(_commands(stage).back(), {"reset_setting": {"key": CoachSide.SETTING}}, "reset")
+	equal(_commands(stage).size(), 2, "and no width with it")
+	equal([_kept(stage), _pane(stage).size.x], [0, NARROW], "none chosen again")
+
+
+func test_a_kept_width_the_window_does_not_allow_is_held_and_not_written() -> void:
+	var stage := await _drawer_at(Vector2i(900, 900))
+	stage.fixture.set_setting(CoachSide.SETTING, 3000)
+	await stage.frames(6)
+	equal(_pane(stage).size.x, 600.0, "two thirds of the window")
+	stage.click(middle_of(_grip(stage)))
+	await stage.frames(5)
+	equal([_commands(stage), _kept(stage)], [[], 3000], "nothing written")
+	stage.set_window(Vector2i(1440, 900))
+	await stage.frames(8)
+	equal(_pane(stage).size.x, 960.0, "more with more room")
+
+
+func test_the_settings_page_has_no_row_for_the_width() -> void:
+	var stage := await open()
+	check(stage.fixture.object_of("settings").items.any(
+		func(item: Dictionary) -> bool: return item.key == CoachSide.SETTING), "the core has it")
+	for page: String in ["settings", "coach_settings"]:
+		stage.shell.go(page)
+		await stage.frames(8)
+		var rows: Array = stage.shell.screen.find_children("*", "Control", true, false) \
+			.filter(func(node: Node) -> bool: return node.has_meta("setting")) \
+			.map(func(node: Node) -> String: return str(node.get_meta("setting")))
+		check(not rows.is_empty() and not rows.has(CoachSide.SETTING), page + ": no row of it")
+		check(not stage.texts().contains("coach's drawer"), page + ": nor its name")

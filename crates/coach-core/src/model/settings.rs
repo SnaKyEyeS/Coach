@@ -622,6 +622,21 @@ pub static THEME: Setting<String> = Setting::choice(
 /// The size of the interface (decision 84).
 pub static ZOOM: Setting<i64> = Setting::integer("interface.zoom", "Zoom", "", 100, (50, 300), "%");
 
+/// How wide the rider dragged the coach's drawer, in the units the interface is laid out
+/// in, which its zoom scales: the same share of its words shows at every size.
+///
+/// 0 until he drags it: how wide the drawer is by itself is the interface's own, as every
+/// other size of its layout is. It also holds the width to the window it is in. It is set
+/// by dragging, so the settings screen has no row for it.
+pub static COACH_WIDTH: Setting<i64> = Setting::integer(
+    "interface.coach_width",
+    "Width of the coach's drawer",
+    "0 until you drag it.",
+    0,
+    (0, 8000),
+    "",
+);
+
 /// Every setting, in the order of the settings screen.
 pub static ALL: &[&SettingSpec] = &[
     &COACH_FREEDOM.spec,
@@ -645,6 +660,7 @@ pub static ALL: &[&SettingSpec] = &[
     &STRAVA_PUBLISH.spec,
     &THEME.spec,
     &ZOOM.spec,
+    &COACH_WIDTH.spec,
     &COACH_ANSWER_WAIT.spec,
     &COACH_MODEL.spec,
     &COACH_EFFORT.spec,
@@ -700,6 +716,21 @@ mod tests {
         };
         assert!(number.check(&SettingValue::Integer(2)).is_ok());
         assert!(number.check(&SettingValue::Number(f64::NAN)).is_err());
+    }
+
+    #[test]
+    fn the_drawer_s_width_is_none_until_dragged_and_within_limits() {
+        assert_eq!(COACH_WIDTH.spec.default_value(), SettingValue::Integer(0));
+        assert_eq!(COACH_WIDTH.spec.group(), "interface");
+        let check = |width| check("interface.coach_width", &SettingValue::Integer(width));
+        assert!(check(0).is_ok() && check(940).is_ok() && check(8000).is_ok());
+        assert!(check(-1).is_err() && check(8001).is_err());
+        assert!(
+            COACH_WIDTH
+                .spec
+                .check(&SettingValue::Number(500.5))
+                .is_err()
+        );
     }
 
     #[test]

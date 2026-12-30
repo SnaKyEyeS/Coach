@@ -142,8 +142,8 @@ marked.
   says whether an answer is being made or something waits unread (`coach_chat.gd`).
   Tab and the arrows do not go to what lies more than half under it. While something is
   carried over the page it is out of the way, and comes back when that is put down.
-  Its left edge (`edge_grip.gd`) drags it wider; the width is the interface's for as long
-  as it runs.
+  Its left edge (`edge_grip.gd`) drags it wider; the core keeps the width
+  (`interface.coach_width`, 0 until one is chosen), and the settings screen has no row for it.
 - What is written to the coach in a sentence is written in a `GrowingField`: Enter sends,
   Shift+Enter makes a new line.
 - Its head names three pages, switched as the pages under a title are (`title_switch.gd`):

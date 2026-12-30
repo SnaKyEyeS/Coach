@@ -113,6 +113,9 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	coach_panel.command_wanted.connect(carry_out)
 	chat.changed.connect(_show_coach_state)
 	_side = CoachSide.new(coach_panel)
+	_side.width_chosen.connect(func(width: int) -> void:
+		core.act("set_setting", {"key": CoachSide.SETTING, "value": width}))
+	_side.width_reset.connect(func() -> void: core.act("reset_setting", {"key": CoachSide.SETTING}))
 	_body = _side.page
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_back.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -152,6 +155,7 @@ func _ready() -> void:
 	resized.connect(_on_resized)
 	get_viewport().gui_focus_changed.connect(KeptFocus.took_keyboard)
 	_apply_zoom()
+	_apply_coach_width()
 	screen_name = "home"
 	_apply_theme()
 	_follow_ride()
@@ -810,6 +814,7 @@ func _on_changed(area: String) -> void:
 			_follow_sign_in()
 		"settings":
 			_apply_zoom()
+			_apply_coach_width()
 			if _wanted_dark() != Tokens.dark:
 				_apply_theme()
 		"devices", "sync":
@@ -878,6 +883,10 @@ func _apply_theme() -> void:
 
 func zoom_percent() -> int:
 	return clampi(int(setting("interface.zoom", 100)), Tokens.ZOOM_RANGE.x, Tokens.ZOOM_RANGE.y)
+
+
+func _apply_coach_width() -> void:
+	_side.set_width(int(setting(CoachSide.SETTING, 0)))
 
 
 func _apply_zoom() -> void:
