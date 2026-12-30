@@ -2,6 +2,10 @@ extends SettingsPage
 ## The rider's figures with their history, the zones and the proposals that wait
 ## for an answer. Reads `rider`, `proposals` and, for today's date, `calendar`.
 
+## By field: what was typed and refused, and why, said at the field.
+var _refused := {}
+
+
 func watched() -> Array[String]:
 	return ["rider", "proposals"]
 
@@ -74,15 +78,26 @@ func _field(rider: Dictionary, label: String, field: String) -> TextField:
 	var value := Format.plain(current.value.get(field)) if current else ""
 	var input := TextField.new(label, value, field)
 	input.committed.connect(_set_figure.bind(field))
+	_say_refusal(input, field)
 	UI.expand(input)
 	return input
 
 
+func _say_refusal(input: TextField, field: String) -> void:
+	if not _refused.has(field):
+		return
+	input.refuse(_refused[field].why, _refused[field].typed)
+	input.refused_read.connect(func() -> void: _refused.erase(field))
+
+
 func _set_figure(text: String, field: String) -> void:
+	_refused.erase(field)
 	var number := text.replace(",", ".")
 	if not number.is_valid_float():
 		if not text.is_empty():
-			core.failed.emit("“%s” is not a number." % text)
+			var why := "“%s” is not a number." % text
+			_refused[field] = {"why": why, "typed": text}
+			core.failed.emit(why)
 		else:
 			core.failed.emit("Left empty: the old value stays.")
 		refresh()
@@ -93,6 +108,9 @@ func _set_figure(text: String, field: String) -> void:
 	var today: String = core.object("calendar").get("today", Time.get_date_string_from_system())
 	var result: Dictionary = await core.act("set_figure", {"from": today, "value": {field: value}})
 	if not result.get("ok", false) and is_inside_tree():
+		var why := str(result.get("failure", {}).get("message", ""))
+		if why:
+			_refused[field] = {"why": why, "typed": text}
 		refresh()
 
 

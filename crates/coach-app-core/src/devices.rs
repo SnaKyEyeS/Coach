@@ -54,6 +54,9 @@ pub struct DevicesState {
     pub bar: Arc<[StatusItem]>,
     /// To search, or to stop that.
     pub offers: Vec<Offer>,
+    /// That the trainer's power counts because there is no power meter, whatever the
+    /// rider prefers. None with a meter, or without a trainer.
+    pub stand_in_text: Option<String>,
 }
 
 impl DevicesState {
@@ -667,6 +670,16 @@ fn sentence_of(words: &[String]) -> String {
     text
 }
 
+/// That the trainer's power counts for want of a meter: said where the rider's choice
+/// of the pedals is shown, which stays as it is.
+pub(crate) fn stand_in(states: &[DeviceState]) -> Option<String> {
+    let trainer = holder(states, DeviceRole::Trainer)
+        .filter(|trainer| trainer.can(Capability::Power))?;
+    holder(states, DeviceRole::PowerReference)
+        .is_none_or(|meter| meter.source == trainer.source)
+        .then(|| "No power meter: the trainer's power counts for now.".to_owned())
+}
+
 fn show(core: &Core, states: &[DeviceState]) {
     let remembered: Arc<[DeviceCard]> = states.iter().map(|s| card(core, s)).collect();
     let status = [
@@ -704,6 +717,7 @@ fn show(core: &Core, states: &[DeviceState]) {
             .collect();
         shown.remembered = remembered;
         shown.bar = Arc::clone(&status);
+        shown.stand_in_text = stand_in(states);
         shown.status = status;
         if shown.offers.is_empty() {
             shown.set_search(shown.search.clone());

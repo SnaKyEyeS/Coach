@@ -1407,7 +1407,10 @@ async fn nothing_is_left_for_the_interface_to_word() {
         "Following · week 3 of 17 · We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days"
     );
     let system = app.system().latest();
-    assert_eq!(system.coach_status, "Not looked at yet.");
+    assert_eq!(
+        system.coach_status,
+        "Not checked yet: opening the coach checks it."
+    );
     assert_eq!(app.sync().latest().account_text, "Not connected");
     let settings = app.settings().latest();
     let section = |key: &str| {

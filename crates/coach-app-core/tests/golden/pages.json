@@ -67198,6 +67198,7 @@
     "revision": 4,
     "state": {
       "plan": {
+        "empty_text": "Follow a plan to fill your calendar. Your coach makes them.",
         "goals": [
           {
             "days_to_goal": 39,
@@ -67505,6 +67506,7 @@
     "revision": 6,
     "state": {
       "plan": {
+        "empty_text": "Follow a plan to fill your calendar. Your coach makes them.",
         "goals": [
           {
             "days_to_goal": 39,
@@ -68057,6 +68059,7 @@
     "revision": 7,
     "state": {
       "plan": {
+        "empty_text": "Follow a plan to fill your calendar. Your coach makes them.",
         "goals": [
           {
             "days_to_goal": 39,
@@ -80052,7 +80055,7 @@
     }
   },
   "preparation, a planned test": {
-    "revision": 12,
+    "revision": 14,
     "state": {
       "preparation": {
         "can_start": true,
@@ -80104,6 +80107,7 @@
         "failure": null,
         "failure_text": null,
         "intensity_percent": 100,
+        "is_ftp_asked": false,
         "missing": [],
         "place": "numbers",
         "power_from": "power_meter",
@@ -80963,6 +80967,7 @@
             "refused_text": null
           }
         ],
+        "stand_in_text": null,
         "start_offer": {
           "about_text": null,
           "action": "start",
@@ -82129,7 +82134,7 @@
     }
   },
   "preparation, a test": {
-    "revision": 11,
+    "revision": 13,
     "state": {
       "preparation": {
         "can_start": true,
@@ -82181,6 +82186,7 @@
         "failure": null,
         "failure_text": null,
         "intensity_percent": 100,
+        "is_ftp_asked": false,
         "missing": [],
         "place": "numbers",
         "power_from": "power_meter",
@@ -83040,6 +83046,7 @@
             "refused_text": null
           }
         ],
+        "stand_in_text": null,
         "start_offer": {
           "about_text": null,
           "action": "start",

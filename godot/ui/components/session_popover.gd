@@ -145,16 +145,10 @@ func _head(ride: Dictionary) -> Control:
 	var title := UI.paragraph(ride.title, "Title", 1.2)
 	var left := UI.vbox(6, [UI.hbox(10, [swatch, title]), UI.paragraph(str(ride.facts_text), "Muted")])
 	UI.expand(left)
-	var hint := PanelContainer.new()
-	hint.add_theme_stylebox_override("panel", ThemeBuilder.pad(
-		ThemeBuilder.box(Color.TRANSPARENT, Tokens.c("line_strong"), 4), 8, 2))
-	hint.add_child(UI.label("Esc", "TinyMuted"))
-	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
 	close.set_meta("focus_key", "close")
-	var right := UI.hbox(10, [hint, close])
-	right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	return UI.hbox(16, [left, right])
+	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return UI.hbox(16, [left, close])
 
 
 func _figures(ride: Dictionary) -> Control:
@@ -209,10 +203,10 @@ func _chart(ride: Dictionary) -> Control:
 		{"values": series.power_w, "low": 0, "high": series.power_scale_w, "colour": Tokens.c("power"), "area": true},
 		{"values": series.heart_rate, "low": hr[0], "high": hr[1], "colour": Tokens.c("heart")},
 	]
-	var legend := UI.flow(18, [
-		_key(Tokens.c("power"), str(series.power_legend_text)),
-		_key(Tokens.c("heart"), str(series.heart_rate_legend_text)),
-	])
+	var legend := UI.flow(18, [_key(Tokens.c("power"), str(series.power_legend_text))])
+	# A key is for a line that is drawn: a ride without a strap has none.
+	if series.heart_rate.any(func(beat: Variant) -> bool: return beat != null):
+		legend.add_child(_key(Tokens.c("heart"), str(series.heart_rate_legend_text)))
 	UI.expand(legend)
 	var span := UI.label("0:00 – " + Format.span(ride.figures.get("elapsed")), "TinyMuted")
 	return UI.vbox(8, [chart, UI.hbox(18, [legend, span])])
@@ -284,6 +278,7 @@ func _below(ride: Dictionary) -> Control:
 		parts.append(rows)
 	if not CoachLookCard.asks(ride):
 		var coach := UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit())
+		coach.name = "AskCoach"
 		coach.set_meta("focus_key", "ride coach")
 		coach.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		parts.append(coach)

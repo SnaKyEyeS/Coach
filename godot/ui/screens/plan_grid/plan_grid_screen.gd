@@ -33,7 +33,7 @@ var _hint_text: Label
 
 
 func watched() -> Array[String]:
-	return ["plan_grid", "library"]
+	return ["plan_grid", "library", "system"]
 
 
 func _ready() -> void:
@@ -126,7 +126,7 @@ func _head(grid: Dictionary) -> Control:
 		Tokens.BAR_BUTTON)
 	ask.name = "Ask"
 	ask.set_meta("focus_key", "ask the coach")
-	line.add_child(ask)
+	line.add_child(UI.asks_coach(ask, core.object("system")))
 	var done := UI.button("Done", "Primary", _done, Tokens.BAR_BUTTON)
 	done.name = "Done"
 	done.custom_minimum_size.x = 96

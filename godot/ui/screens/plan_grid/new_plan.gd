@@ -35,7 +35,7 @@ func _init(core: CoreProxy) -> void:
 	length.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_labelled("Length", length)
 	var goal := _field("Goal", "Name of the event")
-	var day := _field("GoalDate", "3 Apr 2027")
+	var day := _field("GoalDate", "Day month year")
 	day.custom_minimum_size.x = 130
 	add_child(UI.hbox(10, [UI.expand(UI.vbox(4, [UI.label("Goal (optional)", "SmallMuted"), goal])),
 		UI.vbox(4, [UI.label("Its date", "SmallMuted"), day])]))

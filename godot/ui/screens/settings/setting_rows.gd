@@ -24,6 +24,10 @@ func _setting(item: Dictionary, words_wide := 220.0) -> Control:
 	var words := UI.vbox(2, [UI.paragraph(str(item.label), "", 1.3)])
 	if str(item.help):
 		words.add_child(UI.paragraph(str(item.help), "SmallMuted", 1.4))
+	# The pedals are chosen and there are none: what counts meanwhile.
+	var stand_in := Format.text(core.object("devices"), "stand_in_text")
+	if str(item.key) == "ride.power_source" and stand_in and str(item.value) == "power_meter":
+		words.add_child(UI.paragraph(stand_in, "Small", 1.4))
 	var unavailable := Format.text(item, "unavailable_text")
 	if unavailable:
 		var why := UI.paragraph(unavailable, "SmallMuted", 1.4)
@@ -54,7 +58,8 @@ func _control(item: Dictionary) -> Control:
 					else:
 						_give(key, value == "true"))
 		"choice":
-			return _choice(key, item.options)
+			# What cannot be had lights nothing: none of it is what happens.
+			return _choice(key, item.options, Format.text(item, "unavailable_text") != "")
 		"integer":
 			return _number(key, item, true)
 		"number":
@@ -84,7 +89,7 @@ func choose_folder(key: String, title: String, current: String) -> void:
 
 ## One of the core's offers, each with its own command. More than three go in a
 ## list that opens; long names otherwise stand one under the other.
-func _choice(key: String, offers: Array) -> Control:
+func _choice(key: String, offers: Array, is_unavailable := false) -> Control:
 	if offers.size() > 3:
 		return _list(key, offers)
 	var options: Array = []
@@ -94,7 +99,7 @@ func _choice(key: String, offers: Array) -> Control:
 		var value := str(offer.command.set_setting.value)
 		options.append([value, str(offer.label)])
 		length += str(offer.label).length()
-		if offer.is_chosen:
+		if offer.is_chosen and not is_unavailable:
 			current = value
 	var choose := func(value: String) -> void:
 		for offer: Dictionary in offers:

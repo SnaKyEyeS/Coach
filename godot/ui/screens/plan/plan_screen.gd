@@ -23,7 +23,7 @@ var _drag: DragMove
 
 
 func watched() -> Array[String]:
-	return ["open_plan", "proposals"]
+	return ["open_plan", "proposals", "system"]
 
 
 func layout_key() -> String:
@@ -306,7 +306,7 @@ func _ask_button(is_followed: bool) -> Button:
 		Tokens.TARGET_LARGE)
 	ask.name = "Ask"
 	ask.set_meta("focus_key", "ask the coach")
-	return ask
+	return UI.asks_coach(ask, core.object("system"))
 
 
 func _read_notes(notes: String) -> void:

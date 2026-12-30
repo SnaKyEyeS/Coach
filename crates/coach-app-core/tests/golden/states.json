@@ -3,6 +3,7 @@
     "revision": 8,
     "state": {
       "calendar": {
+        "empty_text": null,
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -606,7 +607,7 @@
                     ],
                     "description": "",
                     "drag": null,
-                    "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 14 · Done",
+                    "facts_text": "Tue 22 Dec 2026 · 11 min 40 s · load 14 · Done",
                     "is_imported": false,
                     "load_label": "Load 14",
                     "moved_from": null,
@@ -619,8 +620,8 @@
                       "distance_m": 5524.844137879679,
                       "distance_text": "5.5 km",
                       "duration": {
-                        "s": 701.0,
-                        "text": "11 min 41 s"
+                        "s": 700.0,
+                        "text": "11 min 40 s"
                       },
                       "load": 14.181886264339157,
                       "load_text": "14",
@@ -816,10 +817,10 @@
               "done_load": 14.181886264339157,
               "done_load_text": "14",
               "done_time": {
-                "s": 701.0,
-                "text": "11 min 41 s"
+                "s": 700.0,
+                "text": "11 min 40 s"
               },
-              "headline_text": "11 min 41 s",
+              "headline_text": "11 min 40 s",
               "planned_load": 334.5300834887048,
               "planned_load_text": "335",
               "planned_time": {
@@ -1214,6 +1215,7 @@
     "revision": 6,
     "state": {
       "calendar": {
+        "empty_text": null,
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -2302,6 +2304,7 @@
     "revision": 14,
     "state": {
       "calendar": {
+        "empty_text": null,
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -2743,7 +2746,7 @@
                     ],
                     "description": "",
                     "drag": null,
-                    "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 14 · Done",
+                    "facts_text": "Tue 22 Dec 2026 · 11 min 40 s · load 14 · Done",
                     "is_imported": false,
                     "load_label": "Load 14",
                     "moved_from": null,
@@ -2756,8 +2759,8 @@
                       "distance_m": 5524.844137879679,
                       "distance_text": "5.5 km",
                       "duration": {
-                        "s": 701.0,
-                        "text": "11 min 41 s"
+                        "s": 700.0,
+                        "text": "11 min 40 s"
                       },
                       "load": 14.181886264339157,
                       "load_text": "14",
@@ -2811,27 +2814,27 @@
                         "has_height": true,
                         "is_free": false,
                         "left": 0.0,
-                        "left_height": 0.46380952,
+                        "left_height": 0.4652381,
                         "right": 0.57142854,
-                        "right_height": 0.46380952,
+                        "right_height": 0.4652381,
                         "zone": 1
                       },
                       {
                         "has_height": true,
                         "is_free": false,
                         "left": 0.57142854,
-                        "left_height": 0.5157143,
+                        "left_height": 0.51714283,
                         "right": 0.68571424,
-                        "right_height": 0.5157143,
+                        "right_height": 0.51714283,
                         "zone": 1
                       },
                       {
                         "has_height": true,
                         "is_free": false,
                         "left": 0.68571424,
-                        "left_height": 0.5790476,
+                        "left_height": 0.5809524,
                         "right": 0.8,
-                        "right_height": 0.5790476,
+                        "right_height": 0.5809524,
                         "zone": 2
                       }
                     ],
@@ -2845,19 +2848,19 @@
                     "moved_from_text": null,
                     "notes": "",
                     "numbers": {
-                      "average_heart_rate": 116.40190476190476,
+                      "average_heart_rate": 116.44952380952381,
                       "average_heart_rate_text": "116 bpm",
-                      "distance_m": 3832.9822739454685,
+                      "distance_m": 3843.571774787493,
                       "distance_text": "3.8 km",
                       "duration": {
                         "s": 525.0,
                         "text": "8 min 45 s"
                       },
-                      "load": 4.181577085508537,
+                      "load": 4.192516905466761,
                       "load_text": "4",
                       "no_ftp_text": null,
-                      "normalized_power_text": "112 W",
-                      "normalized_power_w": 112.45038508861502
+                      "normalized_power_text": "113 W",
+                      "normalized_power_w": 112.59738505903006
                     },
                     "offers": [
                       {
@@ -3124,15 +3127,15 @@
                 "Load 18",
                 "of 7 h 05 planned"
               ],
-              "done_distance_m": 9357.826411825146,
+              "done_distance_m": 9368.415912667171,
               "done_distance_text": "9.4 km",
-              "done_load": 18.363463349847695,
+              "done_load": 18.374403169805916,
               "done_load_text": "18",
               "done_time": {
-                "s": 1226.0,
-                "text": "20 min 26 s"
+                "s": 1225.0,
+                "text": "20 min 25 s"
               },
-              "headline_text": "20 min 26 s",
+              "headline_text": "20 min 25 s",
               "planned_load": 291.5311652864371,
               "planned_load_text": "292",
               "planned_time": {
@@ -3527,6 +3530,7 @@
     "revision": 2,
     "state": {
       "calendar": {
+        "empty_text": "Nothing here yet. Follow a plan, or just ride.",
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -3751,6 +3755,7 @@
     "revision": 7,
     "state": {
       "calendar": {
+        "empty_text": null,
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -5984,7 +5989,7 @@
     }
   },
   "devices, after the ride": {
-    "revision": 10,
+    "revision": 12,
     "state": {
       "devices": {
         "bar": [
@@ -6359,6 +6364,7 @@
         "search": "idle",
         "search_state": "idle",
         "search_text": null,
+        "stand_in_text": null,
         "status": [
           {
             "connection": "connected",
@@ -6389,7 +6395,7 @@
     }
   },
   "devices, before the ride": {
-    "revision": 7,
+    "revision": 9,
     "state": {
       "devices": {
         "bar": [
@@ -6782,6 +6788,7 @@
         "search": "searching",
         "search_state": "searching",
         "search_text": "Searching…",
+        "stand_in_text": null,
         "status": [
           {
             "connection": "connected",
@@ -6860,6 +6867,7 @@
         "search": "idle",
         "search_state": "idle",
         "search_text": null,
+        "stand_in_text": null,
         "status": [
           {
             "connection": null,
@@ -6890,7 +6898,7 @@
     }
   },
   "devices, in the ride": {
-    "revision": 9,
+    "revision": 11,
     "state": {
       "devices": {
         "bar": [
@@ -7265,6 +7273,7 @@
         "search": "idle",
         "search_state": "idle",
         "search_text": null,
+        "stand_in_text": null,
         "status": [
           {
             "connection": "connected",
@@ -9239,6 +9248,7 @@
       "home": {
         "coach": {
           "about_text": null,
+          "fallback_text": null,
           "line": {
             "at_unix_ms": 1797957000000,
             "day": "Tue 22 Dec",
@@ -9922,6 +9932,7 @@
         "today": {
           "empty_text": null,
           "head_text": null,
+          "missing_text": null,
           "sessions": [
             {
               "about_text": "3 × 10 min at 183–193 W with 5 min easy between",
@@ -10448,6 +10459,7 @@
       "home": {
         "coach": {
           "about_text": null,
+          "fallback_text": null,
           "line": {
             "at_unix_ms": 1797957000000,
             "day": "Tue 22 Dec",
@@ -11076,6 +11088,7 @@
         "today": {
           "empty_text": null,
           "head_text": null,
+          "missing_text": null,
           "sessions": [
             {
               "about_text": null,
@@ -11568,6 +11581,7 @@
       "home": {
         "coach": {
           "about_text": null,
+          "fallback_text": null,
           "line": null,
           "proposals": 0,
           "proposals_text": null
@@ -11595,6 +11609,7 @@
       "home": {
         "coach": {
           "about_text": null,
+          "fallback_text": null,
           "line": {
             "at_unix_ms": 1797957000000,
             "day": "Tue 22 Dec",
@@ -12223,6 +12238,7 @@
         "today": {
           "empty_text": null,
           "head_text": null,
+          "missing_text": null,
           "sessions": [
             {
               "about_text": null,
@@ -15019,7 +15035,7 @@
           "next_name": null,
           "next_target": null,
           "pause": null,
-          "place_line": "Flat road · before the start · 170 m · 21.0 km/h · 0 m climbed",
+          "place_line": "Flat road · before the start",
           "power_3s_w": 153,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
@@ -15112,7 +15128,7 @@
             "lap_distance_text": "170 m",
             "lap_distance_word_text": "before the start",
             "lap_text": "before the start",
-            "line_text": "Flat road · before the start · 170 m · 21.0 km/h · 0 m climbed",
+            "line_text": "Flat road · before the start",
             "position": 0.9666677,
             "steepness": "easy",
             "to_go_m": 5166.6615144461975,
@@ -15329,7 +15345,7 @@
           "next_name": null,
           "next_target": null,
           "pause": null,
-          "place_line": "Flat road · lap 1 · 960 m · 34.1 km/h · 0 m climbed",
+          "place_line": "Flat road · lap 1",
           "power_3s_w": 151,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
@@ -15445,7 +15461,7 @@
             "lap_distance_text": "960 m",
             "lap_distance_word_text": "of lap 1",
             "lap_text": "lap 1",
-            "line_text": "Flat road · lap 1 · 960 m · 34.1 km/h · 0 m climbed",
+            "line_text": "Flat road · lap 1",
             "position": 0.19278774,
             "steepness": "easy",
             "to_go_m": 4036.0613521938203,
@@ -15508,7 +15524,7 @@
     }
   },
   "live_ride, in a world": {
-    "revision": 6514,
+    "revision": 6500,
     "state": {
       "live_ride": {
         "ride": {
@@ -15518,27 +15534,27 @@
           "adherence_w": null,
           "ahead": [
             {
-              "gradient_percent": 2.9585118,
+              "gradient_percent": 2.96833,
               "in_m": 0.0,
               "steepness": "easy"
             },
             {
-              "gradient_percent": -5.833959,
+              "gradient_percent": -5.8274174,
               "in_m": 200.0,
               "steepness": "downhill"
             },
             {
-              "gradient_percent": -5.705411,
+              "gradient_percent": -5.7122,
               "in_m": 400.0,
               "steepness": "downhill"
             }
           ],
           "alerts": [],
-          "altitude_m": 17.566608576713076,
+          "altitude_m": 17.551310655090617,
           "cadence_rpm": 84.979256,
-          "climbed_m": 17.36339322668346,
-          "course_position": 0.32795104,
-          "distance_m": 308.9298813328022,
+          "climbed_m": 17.347808332984336,
+          "course_position": 0.32771835,
+          "distance_m": 308.7106896437149,
           "distance_number_text": "0.3",
           "distance_text": "310 m",
           "elapsed": {
@@ -15615,7 +15631,7 @@
             "rear": 19,
             "text": "50 × 19"
           },
-          "gradient_percent": 6.9910126,
+          "gradient_percent": 6.9964695,
           "graph": {
             "from": 0.0,
             "high_m": 80.14776547171273,
@@ -15627,33 +15643,33 @@
             "shows": "road",
             "to": 668.0
           },
-          "heart_rate": 162,
+          "heart_rate": 161,
           "heart_rate_zone": 4,
-          "held": 6.9910126,
+          "held": 6.9964695,
           "held_kind": "slope",
           "held_text": "7.0 %",
           "intensity_percent": 100,
           "is_paused": false,
           "lap": 0,
-          "lap_distance_m": 308.9298813328022,
+          "lap_distance_m": 308.7106896437149,
           "lap_text": "lap 1",
           "matching": null,
           "matching_state": null,
           "matching_text": null,
-          "needle": 0.77248675,
+          "needle": 0.7619048,
           "next_aim": null,
           "next_length": null,
           "next_name": null,
           "next_target": null,
           "pause": null,
-          "place_line": "The Round Hill · lap 1 · 310 m · 16.2 km/h · 17 m climbed",
-          "power_3s_w": 292,
+          "place_line": "The Round Hill · lap 1",
+          "power_3s_w": 288,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
           "power_source": "Power meter",
           "power_source_kind": "power_meter",
           "power_source_text": "Pedals",
-          "power_w": 288,
+          "power_w": 287,
           "power_zone": 6,
           "progress": "riding",
           "race": null,
@@ -15662,57 +15678,57 @@
           "road": {
             "ahead": [
               {
-                "gradient_percent": 2.9585118,
+                "gradient_percent": 2.96833,
                 "in_m": 0.0,
                 "steepness": "easy"
               },
               {
-                "gradient_percent": -5.833959,
+                "gradient_percent": -5.8274174,
                 "in_m": 200.0,
                 "steepness": "downhill"
               },
               {
-                "gradient_percent": -5.705411,
+                "gradient_percent": -5.7122,
                 "in_m": 400.0,
                 "steepness": "downhill"
               }
             ],
-            "altitude_m": 17.566608576713076,
+            "altitude_m": 17.551310655090617,
             "climb": {
-              "done_m": 250.9298813328022,
+              "done_m": 250.7106896437149,
               "facts_text": "160 m · 6 m to the top",
-              "height_left_m": 6.284706852835267,
+              "height_left_m": 6.300004774457726,
               "index": 0,
               "stage": "climbing",
               "text": "250 m into the climb",
               "to_foot_m": 0.0,
-              "to_top_m": 159.0701186671978,
+              "to_top_m": 159.2893103562851,
               "to_top_text": "160 m to the top"
             },
-            "climbed_m": 17.36339322668346,
+            "climbed_m": 17.347808332984336,
             "climbed_text": "17 m",
-            "gradient_percent": 6.9910126,
+            "gradient_percent": 6.9964695,
             "gradient_text": "7.0 %",
             "lap": 0,
-            "lap_distance_m": 308.9298813328022,
+            "lap_distance_m": 308.7106896437149,
             "lap_distance_text": "310 m",
             "lap_distance_word_text": "of lap 1",
             "lap_text": "lap 1",
-            "line_text": "The Round Hill · lap 1 · 310 m · 16.2 km/h · 17 m climbed",
-            "position": 0.32795104,
+            "line_text": "The Round Hill · lap 1",
+            "position": 0.32771835,
             "steepness": "hard",
-            "to_go_m": 633.0701186671978,
+            "to_go_m": 633.2893103562851,
             "to_go_text": "630 m",
             "to_go_word_text": "to the lap's end"
           },
           "second_power_from": "trainer",
           "second_power_from_text": "Trainer",
           "second_power_source": "Trainer",
-          "second_power_w": 281,
-          "speed_kmh": 16.152103,
-          "speed_mps": 4.486696,
-          "speed_number_text": "16.2",
-          "speed_text": "16.2 km/h",
+          "second_power_w": 282,
+          "speed_kmh": 16.023882,
+          "speed_mps": 4.4510784,
+          "speed_number_text": "16.0",
+          "speed_text": "16.0 km/h",
           "standstill": null,
           "step": null,
           "step_average_w": 240,
@@ -15728,8 +15744,8 @@
           "target_mark": null,
           "target_w": null,
           "target_zone": null,
-          "temperature_c": 21.5,
-          "to_go_m": 633.0701186671978,
+          "temperature_c": 21.54,
+          "to_go_m": 633.2893103562851,
           "zone_times": [
             {
               "share": 0.0,
@@ -15740,18 +15756,18 @@
               "zone": 1
             },
             {
-              "share": 0.08571429,
+              "share": 0.042857144,
               "time": {
-                "s": 6.0,
-                "text": "0:06"
+                "s": 3.0,
+                "text": "0:03"
               },
               "zone": 2
             },
             {
-              "share": 0.114285715,
+              "share": 0.15714286,
               "time": {
-                "s": 8.0,
-                "text": "0:08"
+                "s": 11.0,
+                "text": "0:11"
               },
               "zone": 3
             }
@@ -15899,7 +15915,7 @@
           "next_name": null,
           "next_target": null,
           "pause": null,
-          "place_line": "Demo loop · 5.5 km · 13.5 km/h · 31 m climbed",
+          "place_line": "Demo loop",
           "power_3s_w": 299,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
@@ -15951,7 +15967,7 @@
             "lap_distance_text": "5.5 km",
             "lap_distance_word_text": "ridden",
             "lap_text": null,
-            "line_text": "Demo loop · 5.5 km · 13.5 km/h · 31 m climbed",
+            "line_text": "Demo loop",
             "position": 0.18931521,
             "steepness": "steep",
             "to_go_m": 23674.506626040482,
@@ -16014,7 +16030,7 @@
     }
   },
   "live_ride, paused": {
-    "revision": 6159,
+    "revision": 6145,
     "state": {
       "live_ride": {
         "ride": {
@@ -16042,14 +16058,14 @@
           "alerts": [],
           "altitude_m": 25.00000000000001,
           "cadence_rpm": 0.0,
-          "climbed_m": 2.8138723256906116e-14,
-          "course_position": 0.13177052,
-          "distance_m": 3848.1071289547745,
-          "distance_number_text": "3.8",
-          "distance_text": "3.8 km",
+          "climbed_m": 2.7684210869670782e-14,
+          "course_position": 0.13187854,
+          "distance_m": 3851.261844270459,
+          "distance_number_text": "3.9",
+          "distance_text": "3.9 km",
           "elapsed": {
-            "s": 526.0,
-            "text": "8:46"
+            "s": 525.0,
+            "text": "8:45"
           },
           "gears": null,
           "gradient_percent": 0.0,
@@ -16072,7 +16088,7 @@
           "intensity_percent": 100,
           "is_paused": true,
           "lap": null,
-          "lap_distance_m": 3848.1071289547745,
+          "lap_distance_m": 3851.261844270459,
           "lap_text": null,
           "matching": "resistance free",
           "matching_state": "on",
@@ -16083,14 +16099,14 @@
           "next_name": null,
           "next_target": null,
           "pause": "not_pedalling",
-          "place_line": "Demo loop · 3.8 km · 0.0 km/h · 0 m climbed",
+          "place_line": "Demo loop",
           "power_3s_w": 0,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
           "power_source": "Power meter",
           "power_source_kind": "power_meter",
           "power_source_text": "Pedals",
-          "power_w": 3,
+          "power_w": 0,
           "power_zone": null,
           "progress": "paused_not_pedalling",
           "race": null,
@@ -16119,26 +16135,26 @@
             ],
             "altitude_m": 25.00000000000001,
             "climb": null,
-            "climbed_m": 2.8138723256906116e-14,
+            "climbed_m": 2.7684210869670782e-14,
             "climbed_text": "0 m",
             "gradient_percent": 0.0,
             "gradient_text": "0.0 %",
             "lap": null,
-            "lap_distance_m": 3848.1071289547745,
-            "lap_distance_text": "3.8 km",
+            "lap_distance_m": 3851.261844270459,
+            "lap_distance_text": "3.9 km",
             "lap_distance_word_text": "ridden",
             "lap_text": null,
-            "line_text": "Demo loop · 3.8 km · 0.0 km/h · 0 m climbed",
-            "position": 0.13177052,
+            "line_text": "Demo loop",
+            "position": 0.13187854,
             "steepness": "easy",
-            "to_go_m": 25354.99002837451,
+            "to_go_m": 25351.835313058822,
             "to_go_text": "25 km",
             "to_go_word_text": "to go"
           },
           "second_power_from": "trainer",
           "second_power_from_text": "Trainer",
           "second_power_source": "Trainer",
-          "second_power_w": -3,
+          "second_power_w": 0,
           "speed_kmh": 0.0,
           "speed_mps": 0.0,
           "speed_number_text": "0.0",
@@ -16171,19 +16187,19 @@
           "target_mark": 0.2777778,
           "target_w": 105,
           "target_zone": 1,
-          "temperature_c": 21.52,
-          "to_go_m": 25354.99002837451,
+          "temperature_c": 21.47,
+          "to_go_m": 25351.835313058822,
           "zone_times": [
             {
-              "share": 0.6958175,
+              "share": 0.6933333,
               "time": {
-                "s": 366.0,
-                "text": "6:06"
+                "s": 364.0,
+                "text": "6:04"
               },
               "zone": 1
             },
             {
-              "share": 0.3041825,
+              "share": 0.30476192,
               "time": {
                 "s": 160.0,
                 "text": "2:40"
@@ -16191,10 +16207,10 @@
               "zone": 2
             },
             {
-              "share": 0.0,
+              "share": 0.0019047619,
               "time": {
-                "s": 0.0,
-                "text": "0:00"
+                "s": 1.0,
+                "text": "0:01"
               },
               "zone": 3
             }
@@ -17053,6 +17069,7 @@
     "revision": 6,
     "state": {
       "plan": {
+        "empty_text": "Follow a plan to fill your calendar. Your coach makes them.",
         "goals": [
           {
             "days_to_goal": 40,
@@ -17297,6 +17314,7 @@
     "revision": 5,
     "state": {
       "plan": {
+        "empty_text": "Follow a plan to fill your calendar. Your coach makes them.",
         "goals": [
           {
             "days_to_goal": 40,
@@ -17541,6 +17559,7 @@
     "revision": 2,
     "state": {
       "plan": {
+        "empty_text": "Follow a plan to fill your calendar. Your coach makes them.",
         "goals": [],
         "goals_title_text": "Goal",
         "plans": []
@@ -17551,6 +17570,7 @@
     "revision": 5,
     "state": {
       "plan": {
+        "empty_text": "Follow a plan to fill your calendar. Your coach makes them.",
         "goals": [
           {
             "days_to_goal": 40,
@@ -18418,7 +18438,7 @@
     }
   },
   "preparation, after a test": {
-    "revision": 11,
+    "revision": 15,
     "state": {
       "preparation": {
         "can_start": true,
@@ -18509,6 +18529,7 @@
         "failure": null,
         "failure_text": null,
         "intensity_percent": 100,
+        "is_ftp_asked": false,
         "missing": [],
         "place": {
           "course": {
@@ -18738,6 +18759,7 @@
             "refused_text": null
           }
         ],
+        "stand_in_text": null,
         "start_offer": {
           "about_text": null,
           "action": "start",
@@ -18785,7 +18807,7 @@
                   "s": 460.0,
                   "text": "7:40"
                 },
-                "best_w": 143.13333333333333,
+                "best_w": 143.15,
                 "ftp_w": 107,
                 "protocol": "ramp",
                 "reasoning": "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W."
@@ -19074,7 +19096,7 @@
     }
   },
   "preparation, after the ride": {
-    "revision": 9,
+    "revision": 13,
     "state": {
       "preparation": {
         "can_start": true,
@@ -19165,6 +19187,7 @@
         "failure": null,
         "failure_text": null,
         "intensity_percent": 100,
+        "is_ftp_asked": false,
         "missing": [],
         "place": {
           "course": {
@@ -19278,6 +19301,7 @@
             "refused_text": null
           }
         ],
+        "stand_in_text": null,
         "start_offer": {
           "about_text": null,
           "action": "start",
@@ -19295,7 +19319,7 @@
     }
   },
   "preparation, before the ride": {
-    "revision": 8,
+    "revision": 12,
     "state": {
       "preparation": {
         "can_start": true,
@@ -19386,6 +19410,7 @@
         "failure": null,
         "failure_text": null,
         "intensity_percent": 100,
+        "is_ftp_asked": false,
         "missing": [],
         "place": {
           "course": {
@@ -19499,6 +19524,7 @@
             "refused_text": null
           }
         ],
+        "stand_in_text": null,
         "start_offer": {
           "about_text": null,
           "action": "start",
@@ -19568,6 +19594,7 @@
         "failure": null,
         "failure_text": null,
         "intensity_percent": 100,
+        "is_ftp_asked": false,
         "missing": [
           "Nothing is chosen yet.",
           "No power meter set up: search in Devices."
@@ -19664,13 +19691,14 @@
             "refused_text": null
           }
         ],
+        "stand_in_text": null,
         "start_offer": null,
         "test_page": null
       }
     }
   },
   "preparation, in a world": {
-    "revision": 20,
+    "revision": 24,
     "state": {
       "preparation": {
         "can_start": true,
@@ -19761,6 +19789,7 @@
         "failure": null,
         "failure_text": null,
         "intensity_percent": 100,
+        "is_ftp_asked": false,
         "missing": [],
         "place": {
           "world": "round_hill"
@@ -19872,6 +19901,7 @@
             "refused_text": null
           }
         ],
+        "stand_in_text": null,
         "start_offer": {
           "about_text": null,
           "action": "start",
@@ -19889,7 +19919,7 @@
     }
   },
   "preparation, in the ride": {
-    "revision": 8,
+    "revision": 12,
     "state": {
       "preparation": {
         "can_start": true,
@@ -19980,6 +20010,7 @@
         "failure": null,
         "failure_text": null,
         "intensity_percent": 100,
+        "is_ftp_asked": false,
         "missing": [],
         "place": {
           "course": {
@@ -20093,6 +20124,7 @@
             "refused_text": null
           }
         ],
+        "stand_in_text": null,
         "start_offer": {
           "about_text": null,
           "action": "start",
@@ -32258,13 +32290,13 @@
         "coach": "unknown",
         "coach_is_trouble": false,
         "coach_state": "unknown",
-        "coach_state_text": "Not looked at yet.",
-        "coach_status": "Not looked at yet.",
+        "coach_state_text": "Not checked yet: opening the coach checks it.",
+        "coach_status": "Not checked yet: opening the coach checks it.",
         "coach_text": null,
         "data_directory": "/home/rider/coach/data",
         "data_directory_path": "/home/rider/coach/data",
         "data_size": "23 MB",
-        "data_size_bytes": 23221853,
+        "data_size_bytes": 23425569,
         "data_size_text": "23 MB",
         "services_down": [],
         "theme": "system",
@@ -32283,14 +32315,14 @@
         "coach": "unknown",
         "coach_is_trouble": false,
         "coach_state": "unknown",
-        "coach_state_text": "Not looked at yet.",
-        "coach_status": "Not looked at yet.",
+        "coach_state_text": "Not checked yet: opening the coach checks it.",
+        "coach_status": "Not checked yet: opening the coach checks it.",
         "coach_text": null,
         "data_directory": "/home/rider/coach/data",
         "data_directory_path": "/home/rider/coach/data",
-        "data_size": "259 kB",
-        "data_size_bytes": 259376,
-        "data_size_text": "259 kB",
+        "data_size": "309 kB",
+        "data_size_bytes": 308816,
+        "data_size_text": "309 kB",
         "services_down": [],
         "theme": "system",
         "unavailable": [],
@@ -32353,8 +32385,8 @@
         "coach": "unknown",
         "coach_is_trouble": false,
         "coach_state": "unknown",
-        "coach_state_text": "Not looked at yet.",
-        "coach_status": "Not looked at yet.",
+        "coach_state_text": "Not checked yet: opening the coach checks it.",
+        "coach_status": "Not checked yet: opening the coach checks it.",
         "coach_text": null,
         "data_directory": "/home/rider/coach/data",
         "data_directory_path": "/home/rider/coach/data",
@@ -32378,14 +32410,14 @@
         "coach": "unknown",
         "coach_is_trouble": false,
         "coach_state": "unknown",
-        "coach_state_text": "Not looked at yet.",
-        "coach_status": "Not looked at yet.",
+        "coach_state_text": "Not checked yet: opening the coach checks it.",
+        "coach_status": "Not checked yet: opening the coach checks it.",
         "coach_text": null,
         "data_directory": "/home/rider/coach/data",
         "data_directory_path": "/home/rider/coach/data",
-        "data_size": "259 kB",
-        "data_size_bytes": 259376,
-        "data_size_text": "259 kB",
+        "data_size": "309 kB",
+        "data_size_bytes": 308816,
+        "data_size_text": "309 kB",
         "services_down": [],
         "theme": "system",
         "unavailable": [],

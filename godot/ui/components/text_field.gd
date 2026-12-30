@@ -4,6 +4,8 @@ extends VBoxContainer
 ## pressed Enter or left it.
 
 signal committed(text: String)
+## The rider types again in a field that says why it refused.
+signal refused_read
 
 var edit := LineEdit.new()
 var _was := ""
@@ -21,6 +23,30 @@ func _init(label: String, value: String, key: String) -> void:
 	edit.text_submitted.connect(func(_text: String) -> void: commit())
 	edit.focus_exited.connect(commit)
 	add_child(edit)
+
+
+## Says why what was typed is refused, under the field and over what is below it:
+## nothing moves. What was typed stays; typing takes the words away.
+func refuse(why: String, typed: String) -> void:
+	take_back(typed)
+	var note := PanelContainer.new()
+	note.name = "Refused"
+	note.add_theme_stylebox_override("panel", ThemeBuilder.pad(
+		ThemeBuilder.box(Tokens.c("card_head"), Tokens.c("warning"), 6), 8, 5))
+	var words := UI.paragraph(why, "Small", 1.3)
+	words.add_theme_color_override("font_color", Tokens.c("warning"))
+	note.add_child(words)
+	note.z_index = 10
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edit.add_child(note)
+	var place := func() -> void:
+		note.position = Vector2(0, edit.size.y + 4)
+		note.size = Vector2(maxf(edit.size.x, 220.0), 0)
+	edit.resized.connect(place)
+	place.call()
+	edit.text_changed.connect(func(_text: String) -> void:
+		refused_read.emit()
+		note.queue_free(), CONNECT_ONE_SHOT)
 
 
 ## What has been typed and not yet given, or null. Taken by a screen that is

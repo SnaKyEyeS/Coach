@@ -129,8 +129,14 @@ async fn first_start_the_coach_row_is_not_empty_after_the_first_ride() {
     bench.app.act(RideAction::Save);
     bench.end().await.ride.unwrap();
     let state = home(&bench.app).await;
-    let words = coach_words(&state);
-    assert!(words.0.is_some() || words.1.is_some(), "{words:?}");
+    // Nothing was said by the coach, and this is no first start any more: the row says
+    // what can be asked. (What was said last in a conversation would stand here; the
+    // interface has it.)
+    assert_eq!(coach_words(&state), (None, None));
+    assert_eq!(
+        state.coach.fallback_text.as_deref(),
+        Some("Ask about your rides, your form or a plan.")
+    );
 }
 
 /// With no Claude on the computer the home page does not promise a plan from it.
@@ -142,10 +148,44 @@ async fn first_start_the_coach_promises_nothing_without_claude() {
         .set_coach_connection(CoachConnection::NotInstalled);
     let state = home(&bench.app).await;
     let words = coach_words(&state);
-    assert!(
-        !words.1.unwrap_or_default().contains("I'll plan it"),
-        "{words:?}"
+    assert_eq!(
+        words,
+        (
+            None,
+            Some("Make a plan or import one on the Plans page. Or just ride.")
+        )
     );
+    let calendar = area(&bench, "plan")["empty_text"].to_string();
+    assert!(calendar.contains("New plan"), "{calendar}");
+    assert!(!calendar.contains("coach"), "{calendar}");
+    // With Claude there, the coach is offered as before.
+    bench
+        .app
+        .set_coach_connection(CoachConnection::Ready { subscription: None });
+    let state = home(&bench.app).await;
+    assert_eq!(
+        coach_words(&state).1,
+        Some("Tell me your goal and I'll plan it. Or just ride.")
+    );
+}
+
+/// The session of today says what is missing to ride it, and no more once nothing is.
+#[tokio::test(start_paused = true)]
+async fn first_start_todays_session_says_what_is_missing() {
+    let bench = first();
+    common::follow_example(&bench.app).await;
+    let missing = async || home(&bench.app).await.today.clone().unwrap().missing_text;
+    assert_eq!(
+        missing().await.as_deref(),
+        Some("To ride it: FTP not set and no trainer connected.")
+    );
+    bench.connect().await;
+    assert_eq!(
+        missing().await.as_deref(),
+        Some("To ride it: FTP not set, and its targets are shares of it.")
+    );
+    bench.set_rider(190).await;
+    assert_eq!(missing().await, None);
 }
 
 /// The step that is done does not go on telling how to do it.
@@ -172,6 +212,10 @@ async fn first_start_a_refused_heart_rate_is_named() {
     .unwrap();
     let refused = bench.app.dispatch(command).await.map(|_| ()).unwrap_err();
     assert!(!refused.to_string().contains("That figure"), "{refused}");
+    assert!(
+        refused.to_string().contains("maximum heart rate"),
+        "{refused}"
+    );
 }
 
 /// The picker of worlds says a line under each name: not the name again.
@@ -190,4 +234,37 @@ fn first_start_every_world_says_what_it_is() {
         }
     }
     assert!(same.is_empty(), "{same:?}");
+}
+
+/// A trainer without pedals: its power counts, the rider's choice of the pedals stays,
+/// and the pages say which is which.
+#[tokio::test(start_paused = true)]
+async fn first_start_a_trainer_alone_is_said_to_give_the_power() {
+    let bench = first();
+    let empty = bench.app.calendar().latest().empty_text.clone();
+    assert_eq!(
+        empty.as_deref(),
+        Some("Nothing here yet. Follow a plan, or just ride.")
+    );
+    bench.app.search_devices();
+    let mut devices = bench.app.devices();
+    let found = devices.until(|state| state.nearby.len() == 3).await;
+    let found = found.unwrap().clone();
+    let trainer = found.nearby.iter().find(|near| near.name == "SIM Trainer");
+    let address = trainer.unwrap().address.clone();
+    bench.app.remember_device(&*address).await.unwrap();
+    let words = "No power meter: the trainer's power counts for now.";
+    let shown = devices.until(|state| state.stand_in_text.is_some()).await;
+    assert_eq!(shown.unwrap().stand_in_text.as_deref(), Some(words));
+    send(&bench, json!({"choose": {"ride": "free"}})).await;
+    let prepared = bench.app.preparation().latest();
+    assert_eq!(prepared.stand_in_text.as_deref(), Some(words));
+    // The choice of the pedals stays his.
+    assert_eq!(area(&bench, "preparation")["power_source"], "power_meter");
+    // With his pedals there, nothing stands in for them.
+    for other in found.nearby.iter().filter(|near| near.address != address) {
+        bench.app.remember_device(&*other.address).await.unwrap();
+    }
+    let gone = devices.until(|state| state.stand_in_text.is_none()).await;
+    assert!(gone.is_some());
 }

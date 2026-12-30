@@ -459,8 +459,8 @@ func _blocker(failure: Dictionary) -> Control:
 	var parts: Array = []
 	match state:
 		"not_installed":
-			parts = [UI.paragraph("Claude Code is not installed", "Subtitle", 1.3),
-				UI.paragraph(words, "Muted", 1.45),
+			# The core's words say what is wrong: it is said once.
+			parts = [UI.paragraph(words, "", 1.45),
 				UI.paragraph("Installing it takes a terminal.", "SmallMuted", 1.45), _check_again(),
 				UI.button("How to install it", "", func() -> void: OS.shell_open(HELP))]
 		"not_signed_in":

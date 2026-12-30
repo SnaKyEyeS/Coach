@@ -40,6 +40,22 @@ static func button(text: String, variation := "", pressed := Callable(), height 
 	return node
 
 
+## Whether there is no Claude Code on this computer, by the `system` area: then
+## nothing of the coach's is promised outside its own pane.
+static func has_no_claude(system: Dictionary) -> bool:
+	return str(system.get("coach_state", "")) == "not_installed"
+
+
+## `button`, one that asks the coach: with no Claude Code it is not the leading
+## one, is not to be pressed, and says why.
+static func asks_coach(button: Button, system: Dictionary) -> Button:
+	if button and has_no_claude(system):
+		button.disabled = true
+		button.theme_type_variation = ""
+		button.tooltip_text = str(system.get("coach_text", ""))
+	return button
+
+
 ## A square button that holds one sign.
 static func icon_button(sign_text: String, name_of: String, pressed: Callable, size := 18,
 		variation := "Quiet") -> Button:

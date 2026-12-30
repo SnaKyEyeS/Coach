@@ -1411,3 +1411,17 @@ Append here: date, author, decision, why.
   - The page says the watts it begins with and no load; the ride screen draws the workout's
     shape without zones and without shares of FTP.
   - A ride recorded before keeps what it was recorded with. No migration.
+- 2026-12-30, the agent: with no Claude Code on the computer, the app says so once, in the
+  coach's pane, and promises nothing elsewhere (issue 164): the home and Plans pages lead
+  with what works, and a button that asks the coach is off and says why. A look at a ride
+  that could not be made says why, and that it was tried again.
+- 2026-12-30, the agent: a ramp test stopped before three whole minutes of the ramp, after
+  its warm-up, gives no result and proposes no FTP (issue 164). The 20-minute test already
+  gave none unless its twenty minutes were ridden.
+- 2026-12-30, the agent: a ride with a world is started only once the world is built
+  (issue 164). The waiting is the interface's, before it asks the core to start: the core
+  knows nothing of it, so no ride waits for a window, and the trainer is told nothing that
+  it was not told before, only later. Going back starts nothing; a world that cannot be
+  built does not hold the ride up.
+- 2026-12-30, the agent: with the pedals chosen and no power meter, the pages say that the
+  trainer's power counts for now; the choice stays the rider's (issue 164).

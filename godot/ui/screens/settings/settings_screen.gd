@@ -19,7 +19,7 @@ var _key := LineEdit.new()
 
 
 func watched() -> Array[String]:
-	return ["settings", "sync", "system", "gearing", "strava"]
+	return ["settings", "sync", "system", "gearing", "strava", "devices"]
 
 
 func layout_key() -> String:

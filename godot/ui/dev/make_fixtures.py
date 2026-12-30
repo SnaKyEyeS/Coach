@@ -113,7 +113,7 @@ def calendar():
                     "title": "Sweet spot 3 × 12 min",
                     "notes": "3 × 12 min at 167–175 W with 5 min easy between",
                     "duration": span(4200, "1 h 10"), "workout": workout()}
-    return {"today": "2026-12-23", "weeks": weeks, "next": next_session}
+    return {"today": "2026-12-23", "weeks": weeks, "next": next_session, "empty_text": None}
 
 
 def workout():
@@ -170,7 +170,7 @@ def review(ride_card, title, when):
 def devices():
     status = [("trainer", "KICKR CORE", "connected"), ("power_reference", "Assioma pedals", "connected"),
               ("heart_rate", "Polar H10", "searching")]
-    return {"remembered": [], "nearby": [], "search": "searching",
+    return {"remembered": [], "nearby": [], "search": "searching", "stand_in_text": None,
             "status": [{"role": r, "device": d, "connection": c} for r, d, c in status]}
 
 
@@ -183,7 +183,8 @@ def preparation(session):
             "place": "numbers", "course": None, "power_source": "power_meter", "intensity_percent": 100,
             "devices": [{"role": r, "device": d, "connection": c, "text": t, "battery_percent": b, "battery_low_text": None,
                          "is_required": q} for r, d, c, t, b, q in rows],
-            "can_start": True, "missing": [], "remarks": [], "failure": None}
+            "can_start": True, "missing": [], "remarks": [], "failure": None,
+            "stand_in_text": None, "is_ftp_asked": False}
 
 
 def rider():
@@ -1296,7 +1297,8 @@ def coach_slot(text=None, day=None, proposals=0, about=None):
         line = {"at_unix_ms": 1797957000000, "day": day, "written_text": day, "text": text, "undo": None,
                 "offers": []}
     said = None if not proposals else "1 proposed change" if proposals == 1 else f"{proposals} proposed changes"
-    return {"line": line, "about_text": about, "proposals": proposals, "proposals_text": said}
+    return {"line": line, "about_text": about, "fallback_text": None, "proposals": proposals,
+            "proposals_text": said}
 
 
 def first_steps(name=None):
@@ -1339,7 +1341,8 @@ def home(data):
                                                        "2026-12-27")}
     base = {"layout": "today", "heading_text": "Friday 25 December",
             "line_text": "Week 3 of 17 · 99 days to We Ride Flanders 160 km",
-            "today": {"sessions": [ride_it], "sessions_text": None, "head_text": None, "empty_text": None},
+            "today": {"sessions": [ride_it], "sessions_text": None, "head_text": None, "empty_text": None,
+                      "missing_text": None},
             "tomorrow": None, "goals_line_text": goals_line(goals), "no_plan_text": None, "quick_starts": quick_starts(data), "ftp": None,
             "goals": goals, "goals_title_text": states["plan"]["goals_title_text"],
             "last_ride": last_ride(done23, "Endurance, Zone 2", "hairpins"),
@@ -1365,7 +1368,8 @@ def home(data):
     PLAN_NAMES[second["session"]] = "Spring Hills Gran Fondo"
     two["today"] = {"sessions": [ride_it, home_session(second, "Tempo 2 × 16", "1 h 00 · estimated load 60",
                                                        None, "Spring Hills Gran Fondo", False)],
-                    "sessions_text": "2 sessions · 2 h 10", "head_text": None, "empty_text": None}
+                    "sessions_text": "2 sessions · 2 h 10", "head_text": None, "empty_text": None,
+                    "missing_text": None}
     two["week"] = week_strip(data, "2026-12-25", "today",
                              dict(plan_week, **{"2026-12-25": [today, second]}),
                              "2 h 20 of 7 h 00 planned · load 123")
@@ -1374,7 +1378,7 @@ def home(data):
     rest.update({"layout": "rest", "heading_text": "Thursday 24 December", "goals_line_text": goals_line(goals, True),
                  "line_text": "Week 3 of 17 · 100 days to We Ride Flanders 160 km",
                  "today": {"sessions": [], "sessions_text": None, "head_text": "Nothing planned today",
-                           "empty_text": "Rest day"},
+                           "empty_text": "Rest day", "missing_text": None},
                  "tomorrow": {"line_text": "Tomorrow: Sweet spot 3 × 12 · 1 h 10", "blocks": today["blocks"]},
                  "week": week_strip(data, "2026-12-24", "today", plan_week,
                                     "2 h 20 of 6 h 00 planned · load 123")})

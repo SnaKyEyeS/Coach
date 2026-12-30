@@ -1626,6 +1626,11 @@ class CalendarState:
 			var value: Variant = raw["next"]
 			return NextSession.new(value) if value is Dictionary else null
 
+	## With nothing in the weeks shown and nothing to come: the ways on. A text, or null.
+	var empty_text: Variant:
+		get:
+			return raw["empty_text"]
+
 
 ## What goes with a card that is dragged.
 class CardDrag:
@@ -2175,6 +2180,12 @@ class CoachSlot:
 		get:
 			return raw["about_text"]
 
+	## What is said when there is neither a word of the coach's, on the page or said last in a
+	## conversation, nor `about_text`: the row is never empty. A text, or null.
+	var fallback_text: Variant:
+		get:
+			return raw["fallback_text"]
+
 	## How many changes of his wait for an answer.
 	var proposals: int:
 		get:
@@ -2644,6 +2655,12 @@ class DevicesState:
 			for one: Dictionary in raw["offers"]:
 				all.append(Offer.new(one))
 			return all
+
+	## That the trainer's power counts because there is no power meter, whatever the rider prefers.
+	## None with a meter, or without a trainer. A text, or null.
+	var stand_in_text: Variant:
+		get:
+			return raw["stand_in_text"]
 
 
 ## Something to do about a difference.
@@ -3987,6 +4004,11 @@ class HomeToday:
 	var empty_text: Variant:
 		get:
 			return raw["empty_text"]
+
+	## What is missing to ride what is still to ride: an FTP, a trainer. A text, or null.
+	var missing_text: Variant:
+		get:
+			return raw["missing_text"]
 
 
 ## What tomorrow holds, in a line.
@@ -6515,6 +6537,12 @@ class PlanState:
 		get:
 			return raw["goals_title_text"]
 
+	## What is said in place of the list while there is no plan, with the ways to one that work on
+	## this computer.
+	var empty_text: String:
+		get:
+			return raw["empty_text"]
+
 
 ## A week of a plan.
 class PlanWeek:
@@ -6766,6 +6794,16 @@ class PreparationState:
 	var failure: Variant:
 		get:
 			return raw["failure"]
+
+	## With the pedals chosen and no power meter: that the trainer's power counts. A text, or null.
+	var stand_in_text: Variant:
+		get:
+			return raw["stand_in_text"]
+
+	## Whether what is missing or remarked asks for the FTP, which is set on the Rider page.
+	var is_ftp_asked: bool:
+		get:
+			return raw["is_ftp_asked"]
 
 
 ## A step of a workout as it is laid out on the strip.

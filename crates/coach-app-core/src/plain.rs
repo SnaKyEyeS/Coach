@@ -207,6 +207,11 @@ fn figure(field: &str) -> &'static str {
         "indoor_ftp_w" => "The indoor FTP",
         "weight_kg" => "The weight",
         "height_cm" => "The height",
+        "birth_year" => "The birth year",
+        "max_heart_rate" => "The maximum heart rate",
+        "threshold_heart_rate" => "The threshold heart rate",
+        "resting_heart_rate" => "The resting heart rate",
+        "mass_kg" => "The bike's weight",
         "week" => "The week",
         _ => "That figure",
     }

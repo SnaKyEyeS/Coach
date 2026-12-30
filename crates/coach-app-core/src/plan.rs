@@ -21,6 +21,7 @@ use crate::follow::opens_ending_on_goal;
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 use crate::ride::write_sparing;
+use crate::system::CoachConnection;
 use crate::view::format::{count, day, day_of_year, length};
 use crate::wire::Span;
 
@@ -33,6 +34,9 @@ pub struct PlanState {
     pub goals: Vec<GoalLine>,
     /// What stands over them: "Goal", or "Goals".
     pub goals_title_text: String,
+    /// What is said in place of the list while there is no plan, with the ways to one that
+    /// work on this computer.
+    pub empty_text: String,
 }
 
 /// A plan in the list.
@@ -453,7 +457,14 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<PlanState> {
     // The followed ones first, each in the order they were made.
     let mut rows = rows;
     rows.sort_by_key(|row| !row.is_followed);
+    let has_no_claude = core.states.system.latest().coach == CoachConnection::NotInstalled;
     Ok(PlanState {
+        empty_text: if has_no_claude {
+            "Follow a plan to fill your calendar. Make one with New plan, or import one."
+        } else {
+            "Follow a plan to fill your calendar. Your coach makes them."
+        }
+        .to_owned(),
         goals_title_text: if goals.len() > 1 { "Goals" } else { "Goal" }.to_owned(),
         goals,
         plans: rows.into(),

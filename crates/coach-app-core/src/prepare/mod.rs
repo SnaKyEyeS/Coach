@@ -371,6 +371,11 @@ pub struct PreparationState {
     pub remarks: Arc<[String]>,
     /// Why the last start failed.
     pub failure: Option<String>,
+    /// With the pedals chosen and no power meter: that the trainer's power counts.
+    pub stand_in_text: Option<String>,
+    /// Whether what is missing or remarked asks for the FTP, which is set on the Rider
+    /// page.
+    pub is_ftp_asked: bool,
 }
 
 impl Default for PreparationState {
@@ -392,6 +397,8 @@ impl Default for PreparationState {
             intensity_percent: 100,
             devices: Arc::default(),
             can_start: false,
+            stand_in_text: None,
+            is_ftp_asked: false,
             missing: Arc::default(),
             remarks: Arc::default(),
             failure: None,
@@ -852,6 +859,11 @@ pub(crate) fn show(core: &Core) {
     remarks.extend(devices.iter().filter_map(remark));
     let missing: Arc<[String]> = made.problems.iter().cloned().chain(missing).collect();
     let state = PreparationState {
+        stand_in_text: (source == PowerSource::PowerMeter)
+            .then(|| crate::devices::stand_in(&states))
+            .flatten(),
+        is_ftp_asked: missing.iter().any(|sentence| sentence == NO_FTP)
+            || remarks.iter().any(|sentence| sentence == RIDDEN_WITHOUT_FTP),
         can_start: made.ride.is_some() && missing.is_empty(),
         ride: made.ride.clone(),
         place: prepared.place.clone(),

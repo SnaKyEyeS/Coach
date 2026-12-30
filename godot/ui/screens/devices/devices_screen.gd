@@ -219,5 +219,9 @@ func _power_source() -> Control:
 			var choice := Segmented.new(options, str(item.value))
 			choice.chosen.connect(func(value: String) -> void:
 				core.act("set_setting", {"key": POWER_SOURCE, "value": value}))
-			return UI.flow(16, [UI.vbox(2, [UI.label(str(item.label)), UI.label(str(item.help), "SmallMuted")]), choice])
+			var words := UI.vbox(2, [UI.label(str(item.label)), UI.label(str(item.help), "SmallMuted")])
+			var stand_in := Format.text(core.object("devices"), "stand_in_text")
+			if stand_in and str(item.value) == "power_meter":
+				words.add_child(UI.label(stand_in, "Small"))
+			return UI.flow(16, [words, choice])
 	return null
