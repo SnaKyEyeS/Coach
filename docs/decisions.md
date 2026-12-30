@@ -1346,3 +1346,39 @@ Append here: date, author, decision, why.
     a Mac's result is there about when Linux's is.
   - `macos` stays outside the rule on `develop`. What stands is that a red or cut run on a
     Mac is read before a merge.
+- 2026-12-30, the agent, on the owner's decision (issue 113): the quality of the worlds decides
+  the graphics card. Settings offers "Low", "Medium" and "High"; Low and Medium start on the
+  integrated card, High on the dedicated one. There is no setting for the card, and no machine
+  is refused High.
+  - The engine takes a card by a number at its start, and the numbering is not to be trusted:
+    the system can reorder it, and with no number the engine takes the dedicated card. So a
+    card is told by what it is. The interface reports the kind and name of the card it runs on;
+    the core, which holds the whole rule, remembers for this computer what each number gave and
+    has the app started again on another number until the kind fits or every number was tried.
+  - The launcher does the starting again, as it is what waits for the interface (a `--demo`
+    run removes its data when the interface ends). It knows nothing of the rule: two files of
+    the data directory tell it the number to start on and whether to start again. The engine
+    cannot restart itself without leaving the launcher behind.
+  - Only an interface that has just started is moved, never during a ride. A chain of starts
+    is bounded in the core and again in the launcher, whatever the system answers.
+  - A change of level that changes the card waits for the next start, and the worlds are drawn
+    as before until then: "Applies the next time you open Coach." Without a dedicated card
+    High is drawn on the card there is: "No dedicated graphics card found. High may not run
+    smoothly." A computer's first "High" shows the first line, its next start finds out.
+  - A card that cannot run must not leave an app that cannot be opened, and a window that is
+    closed early must not be taken for one. The two are told apart by how the engine ends,
+    as measured on a display off screen: status 0 for a quit, also on a number beyond the
+    last card; status 1 where no window can be opened (no card that can present to the
+    display, no display); no failure where Vulkan cannot be had, as the engine then draws
+    with OpenGL, which the core sees by the card's kind.
+  - So the launcher goes back to number 0 only after an interface that failed before it told
+    its card (not after a quit, a signal from outside, or a `coach-host launch` that never
+    became the interface, which has a status of its own, 69), and the number is held against
+    the card only if number 0 then comes up. It is tried again when another quality is
+    chosen. A crash by a signal (a driver) counts as failing; that was not provoked.
+  - With `ENGINE` set, on macOS (the package is for Apple Silicon, one card) and where the
+    interface is started without the launcher, nothing is moved.
+  - A card added without the others changing their numbers is not noticed until the file of
+    what was seen is deleted.
+  - No migration: the setting is stored as a word, and has one more.
+  - Shown in tests; not yet tried on a computer with two cards.

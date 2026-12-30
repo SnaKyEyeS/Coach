@@ -20,6 +20,7 @@ use coach_app_core::CourseChoice;
 use coach_app_core::command::{Answer, CarryOnFrom, Command, Failure, FailureKind};
 use coach_app_core::devices::DeviceUse;
 use coach_app_core::ftp_test::FtpProtocol;
+use coach_app_core::graphics::GraphicsKind;
 use coach_app_core::plan_grid::{NewSession, PlanEdit};
 use coach_app_core::prepare::{Place, PowerSource, RideChoice, RideOverrides};
 use coach_app_core::proposals::ProposalCard;
@@ -329,6 +330,12 @@ fn commands() -> Vec<Command> {
         },
         C::ReloadWorlds,
         C::MeasureData,
+        C::ReportGraphics {
+            number: Some(0),
+            name: "A graphics card".to_owned(),
+            kind: GraphicsKind::Integrated,
+            is_at_start: true,
+        },
         C::CoachCalls { limit: 20 },
         C::EditLogEntry {
             id: id("note"),
@@ -1064,6 +1071,15 @@ async fn every_state_answer_and_failure_can_be_sent() {
     post["file_path"] = format!("{folder}/{file}").into();
     post["folder_path"] = folder.into();
     states.insert("strava_post, made ready".to_owned(), ready);
+    let report = Command::ReportGraphics {
+        number: None,
+        name: "A graphics card".to_owned(),
+        kind: GraphicsKind::Integrated,
+        is_at_start: true,
+    };
+    let told = other.dispatch(report).await.unwrap();
+    let json = round_trip(&told);
+    answers.insert(name(&json), json);
     let path = common::EXAMPLE_PLAN.to_owned();
     let imported = other.dispatch(Command::ImportFile { path }).await.unwrap();
     let json = round_trip(&imported);

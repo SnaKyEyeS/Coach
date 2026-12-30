@@ -36,6 +36,10 @@ const DATA_DIR: &str = "COACH_DATA_DIR";
 const WORLDS_DIR: &str = "COACH_WORLDS_DIR";
 /// Tells the interface which build of the host it was started with.
 const BUILD_VARIABLE: &str = "COACH_BUILD";
+/// The exit status of `launch` when it could not become the interface; any other is the
+/// interface's own. The launcher tells by it that a graphics card is not to blame
+/// (`packaging/launch.sh`).
+const NOT_LAUNCHED: u8 = 69;
 
 #[derive(Parser)]
 #[command(name = "coach-host", version, about = "Coach's background program")]
@@ -290,10 +294,15 @@ fn carry_out(cli: Cli) -> Result<ExitCode, Error> {
             Ok(ExitCode::SUCCESS)
         }
         Some(Command::Launch { interface }) => {
-            runtime.block_on(start(&settled))?;
+            let started = runtime.block_on(start(&settled));
             drop(runtime);
-            become_interface(&settled, &interface)?;
-            Ok(ExitCode::SUCCESS)
+            match started.and_then(|_| become_interface(&settled, &interface)) {
+                Ok(()) => Ok(ExitCode::SUCCESS),
+                Err(error) => {
+                    let _ = writeln!(std::io::stderr(), "error: {error}");
+                    Ok(ExitCode::from(NOT_LAUNCHED))
+                }
+            }
         }
     }
 }

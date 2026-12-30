@@ -94,8 +94,8 @@ Not changed:
 - Development tools only: `godot/ui/dev/slot_test.sh` (`date +%s.%N`),
   `godot/ui/tests/worlds_exit.sh` (`timeout`), `godot/ui/dev/measure.gd` and
   `godot/core/tests/measure.gd` (`/proc`), and `--gpu-index 0` in the capture scripts.
-- `godot/run.sh` passes `--gpu-index 0` unless `ENGINE` says otherwise (expected to be
-  harmless with one GPU).
+- `godot/run.sh` passes `--gpu-index 0` unless `ENGINE` or the app's launcher says
+  otherwise; on a Mac the launcher does not.
 - `godot/ui/quit.gd`, which ends a Godot that hangs while it quits, acts on Linux only.
 - `packaging/install.sh` (desktop entry) and `packaging/macos/` (a package **built on
   Linux**, not a way to develop on a Mac) are Linux's.

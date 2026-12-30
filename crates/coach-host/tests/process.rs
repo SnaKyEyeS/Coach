@@ -242,6 +242,26 @@ async fn the_launcher_starts_the_host_and_becomes_the_interface() {
     wait_for_end(&address).await;
 }
 
+/// What the interface ends with is passed on; a launch that never became it says so with a
+/// status of its own, which the launcher of the app reads.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_that_does_not_become_the_interface_has_a_status_of_its_own() {
+    let bench = Bench::new();
+    let arguments = [
+        "launch",
+        "--sim",
+        "--grace",
+        "5",
+        "--",
+        "/no/such/interface",
+    ];
+    let launched = bench.run(&arguments);
+    assert_eq!(launched.status.code(), Some(69));
+    let address = find(&bench.runtime, &bench.data).await.unwrap();
+    kill_process(pid(&address), Signal::TERM).unwrap();
+    wait_for_end(&address).await;
+}
+
 /// Has the address file say that the host is of another build.
 fn pretend_another_build(bench: &Bench) {
     let file = bench.runtime.address_file(&bench.data);
