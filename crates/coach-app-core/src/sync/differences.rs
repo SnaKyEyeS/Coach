@@ -451,7 +451,11 @@ fn differs(
         parts.join(", ")
     };
     let (here, there) = if is_named_otherwise {
-        let kind = theirs.category.as_deref().map(kind_name).unwrap_or_default();
+        let kind = theirs
+            .category
+            .as_deref()
+            .map(kind_name)
+            .unwrap_or_default();
         (
             named(ours.date, ours.title.trim(), ours.duration_s, "Workout"),
             named(theirs.date, title, theirs.duration_s, &kind),

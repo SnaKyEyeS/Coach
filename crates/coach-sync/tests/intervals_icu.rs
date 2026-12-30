@@ -351,13 +351,11 @@ fn a_new_session_is_created_under_our_name_for_it_and_no_uid() {
 /// it is its own. A workout is what every entry of the app is.
 #[test]
 fn a_length_and_a_kind_of_entry_are_read_where_they_are_somebodys() {
-    let entry = |more: &str| {
-        format!(r#"{{"id": 1, "start_date_local": "2026-12-26T00:00:00"{more}}}"#)
-    };
+    let entry =
+        |more: &str| format!(r#"{{"id": 1, "start_date_local": "2026-12-26T00:00:00"{more}}}"#);
     let stepless = entry(r#", "category": "NOTE", "moving_time": 7200, "workout_doc": {}"#);
-    let stepped = entry(
-        r#", "category": "WORKOUT", "moving_time": 600, "workout_doc": {"steps": [{}]}"#,
-    );
+    let stepped =
+        entry(r#", "category": "WORKOUT", "moving_time": 600, "workout_doc": {"steps": [{}]}"#);
     let server = Server::new(&[json(&stepless), json(&stepped)]);
     let client = server.client();
     let read = |_| {

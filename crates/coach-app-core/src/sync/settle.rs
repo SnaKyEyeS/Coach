@@ -21,7 +21,8 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use super::differences::{
-    ALL_DELETED, DifferenceAction, DifferenceEffect, Seen, SyncDifference, figure_key, figures, list, ride_key, session_key,
+    ALL_DELETED, DifferenceAction, DifferenceEffect, Seen, SyncDifference, figure_key, figures,
+    list, ride_key, session_key,
 };
 use super::{Client, NO_ACCOUNT, ask};
 use crate::app::{App, Core, lock};

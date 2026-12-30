@@ -66,8 +66,8 @@ use content::{Agreed, hash_of};
 
 pub use annotations::AnnotationStatus;
 pub use reconcile::{Difference, ReconcileError};
-pub use rides::{RideSpan, is_one_ride};
 use rides::{Found, is_found};
+pub use rides::{RideSpan, is_one_ride};
 
 /// What is sent of a ride, for a platform that is to get something else than the ride's own
 /// file, name and note.
@@ -1199,9 +1199,7 @@ impl SyncQueue {
                         let replaced = self.target.text_of(session).ok();
                         let replaced = replaced.filter(|_| state.remote_id.is_some());
                         state.content_hash = Some(match (agreed, replaced) {
-                            (Some(agreed), Some(text)) => {
-                                agreed.refusing(ours, &text).to_string()
-                            }
+                            (Some(agreed), Some(text)) => agreed.refusing(ours, &text).to_string(),
                             (Some(agreed), None) => agreed.with_ours(ours).to_string(),
                             (None, _) => ours,
                         });

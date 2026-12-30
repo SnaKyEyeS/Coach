@@ -664,9 +664,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         _ if count == 0 && seen.session_problem.is_some() => "could not be compared".to_owned(),
         _ if count == 0 && refused > 0 => format!("{refused} refused"),
         // Changed here since it was compared: what goes there for it is not noted yet.
-        _ if count == 0 && mirrors && core.sync.is_uncompared() => {
-            "sending".to_owned()
-        }
+        _ if count == 0 && mirrors && core.sync.is_uncompared() => "sending".to_owned(),
         _ if count == 0 => "in sync".to_owned(),
         (_, Some(Halt::Offline)) => format!("{count} waiting for a connection"),
         _ => format!("{count} waiting"),

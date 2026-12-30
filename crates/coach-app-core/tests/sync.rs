@@ -2762,7 +2762,10 @@ async fn a_duration_or_a_category_changed_there_is_not_replaced_unasked() {
     let app = &bench.app;
     let asked = app.sync().latest().differences.clone();
     let asked: Vec<_> = asked.iter().map(|d| (d.session, &*d.what_text)).collect();
-    assert_eq!(asked, [(Some(session), "length changed and kind changed there")]);
+    assert_eq!(
+        asked,
+        [(Some(session), "length changed and kind changed there")]
+    );
     app.move_session(session, TODAY.tomorrow().unwrap())
         .await
         .unwrap();
