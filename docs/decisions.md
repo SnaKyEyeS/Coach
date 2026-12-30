@@ -1227,3 +1227,14 @@ Append here: date, author, decision, why.
 - 2026-12-29, the agent: a plan file that says the same as a plan here makes nothing, and the
   app says which plan it is. Both are compared as they would be exported, so a plan changed
   since is another one and no migration is needed.
+- 2026-12-30, the agent: what the rider reads of a failure is a plain sentence (issue 145).
+  - The sentences are made in one place, `coach-app-core`'s `plain`, from the kind of failure:
+    no path of a check, no name of a field or type, no library's words. The errors keep those
+    (their `Debug` text and source, a failure's `details`), and the coach's tools still answer
+    Claude with the check's own words.
+  - A refused file is told by its name, what kind of fault it has and, where it helps, which
+    session, workout, step or line; only the first fault is told.
+  - A reason a service gave is shown if it is words; one that looks like the output of a check
+    (a status, a field and its fault) is "no reason given".
+  - Left as they were: the alerts about the trainer's load, which are reviewed text, and what
+    the host program says when it cannot start, which no page shows.
