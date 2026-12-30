@@ -21,6 +21,7 @@ use crate::calendar::{CalendarCard, Moved, make_move, monday, session_card};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::plan::{
     self, PlanProgress, Stands, WeekSum, asked, date_in, hours_text, numbers, week_sums, weeks_text,
 };
@@ -638,7 +639,7 @@ pub(crate) fn refresh(core: &Core) {
         }),
         // What was shown stays.
         Ok(Err(error)) => core.notice(error.to_string()),
-        Err(error) => core.notice(error.to_string()),
+        Err(error) => core.notice(plain::store(&error)),
     }
 }
 

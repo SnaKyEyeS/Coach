@@ -16,6 +16,7 @@ use crate::app::{App, Core};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::reply::Reply;
 use crate::ride::write_sparing;
 use crate::view::format::{count, day, day_of_year};
@@ -151,7 +152,7 @@ fn chosen(plan: &Plan, today: Date, wish: Wish) -> Result<Start> {
     let goal = plan.goal.as_ref().and_then(|goal| goal.date);
     let start = follow
         .start(plan.weeks, goal, today)
-        .map_err(AppError::Invalid)?;
+        .map_err(|why| AppError::Invalid(plain::following(&why)))?;
     if monday_of(start.starts) != start.starts {
         return Err(AppError::Invalid(
             "A following begins on a Monday.".to_owned(),
@@ -177,7 +178,7 @@ fn placed(
         Err(
             refusal @ (coach_store::Error::Invalid { .. }
             | coach_store::Error::GoalNotAfterStart { .. }),
-        ) => return Ok((Vec::new(), Some(refusal.to_string()))),
+        ) => return Ok((Vec::new(), Some(plain::store(&refusal)))),
         Err(error) => return Err(error.into()),
     }
     let days = writer

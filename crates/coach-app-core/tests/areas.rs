@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use coach_app_core::calendar::CardStatus;
+use coach_app_core::command::Failure;
 use coach_app_core::devices::{Connection, DeviceUse, DevicesState, LiveValue, SearchState};
 use coach_app_core::ftp_test::FtpProtocol;
 use coach_app_core::library::{FileImport, LibraryFilter};
@@ -308,9 +309,14 @@ async fn files_of_every_kind_are_taken_in() {
         .await
         .unwrap_err()
         .to_string();
-    assert!(error.starts_with("x.json: steps[0].target"), "{error}");
-    let error = app.check_workout(wrong).await.unwrap_err().to_string();
-    assert!(error.contains("steps[0].target"), "{error}");
+    assert_eq!(error, "x.json cannot be imported: step 1 is not right.");
+    // Whoever checks a workout gets every place.
+    let failure = Failure::from(&app.check_workout(wrong).await.unwrap_err());
+    assert!(
+        failure.details[0].starts_with("steps[0].target"),
+        "{:?}",
+        failure.details
+    );
     let right = wrong.replace("900", "100");
     let check = app.check_workout(right).await.unwrap();
     assert_eq!(check.preview.load.map(f64::round), Some(17.0));
@@ -888,7 +894,7 @@ async fn an_applied_proposal_is_taken_back_or_says_why_not() {
     let error = app.undo(made.id).await.unwrap_err().to_string();
     assert_eq!(
         error,
-        "it cannot be taken back: \"Sweet spot 3 × 10\" has been changed since"
+        "It cannot be taken back: \"Sweet spot 3 × 10\" has been changed since."
     );
     app.close().await;
 }

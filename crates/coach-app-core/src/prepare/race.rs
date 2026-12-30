@@ -75,7 +75,7 @@ pub(crate) fn ground(core: &Core) -> Result<Option<Ground>> {
     let mass = overrides.weight_kg.map(f64::from).or(today.weight_kg);
     let road = match road(core, &place) {
         Ok(Some(course)) => Ok(course),
-        Ok(None) => flat_lap().map_err(|error| format!("There is no road: {error}.")),
+        Ok(None) => flat_lap().map_err(|_| "There is no road.".to_owned()),
         Err(error) => Err(error.to_string()),
     };
     Ok(Some(Ground {

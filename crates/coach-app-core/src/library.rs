@@ -12,7 +12,7 @@ use coach_core::workout::Workout;
 use coach_store::Reader;
 use coach_sync::format::{WorkoutFormat, read as read_workout};
 use coach_sync::ride::{ImportOptions, Imported, import_ride};
-use coach_sync::route::import_route;
+use coach_sync::route::{RouteError, import_route};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +21,7 @@ use crate::command::Command;
 use crate::context::CourseChoice;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::prepare::RideChoice;
 use crate::preview::{Judge, WorkoutPreview};
 use crate::reply::{Reply, Watch};
@@ -375,11 +376,18 @@ pub(crate) fn take_in(core: &Arc<Core>, bytes: &[u8], name: &str) -> Result<File
     // What to call a workout or a course whose file has no name for it.
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
     let texts = |left_out: Vec<coach_core::problem::Problem>| -> Vec<String> {
-        left_out.iter().map(ToString::to_string).collect()
+        let mut said: Vec<String> = left_out.iter().map(plain::left_out).collect();
+        said.dedup();
+        said
     };
     let start = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).to_lowercase();
     if start.contains("<gpx") {
-        let (record, route) = import_route(&core.store, bytes, stem)?;
+        // A fault of the file is told with the file's name.
+        let (record, route) =
+            import_route(&core.store, bytes, stem).map_err(|error| match error {
+                RouteError::File(problems) => file(problems),
+                error => error.into(),
+            })?;
         let left_out = texts(route.left_out);
         let mut sentence = format!("Imported the route “{}”.", record.data.name);
         if !route.has_altitude {

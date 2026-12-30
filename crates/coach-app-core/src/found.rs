@@ -21,6 +21,7 @@ use crate::command::Command;
 use crate::error::AppError;
 use crate::library::{FileImport, take_in};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::reply::{Reply, Watch};
 use crate::view::format::{distance, height};
 
@@ -108,7 +109,8 @@ impl Found {
         let written = fs::write(&unfinished, bytes).and_then(|()| fs::rename(unfinished, path));
         if let Err(error) = written {
             core.notice(format!(
-                "Seen routes could not be saved: {error}. They will be offered again."
+                "Seen routes could not be saved: {}. They will be offered again.",
+                plain::io(&error)
             ));
         }
     }
@@ -253,7 +255,7 @@ fn look(core: &Core) {
             let why = match error.kind() {
                 std::io::ErrorKind::NotFound => "is not there".to_owned(),
                 std::io::ErrorKind::PermissionDenied => "may not be read".to_owned(),
-                _ => format!("cannot be read ({error})"),
+                _ => "cannot be read".to_owned(),
             };
             found.problem = Some(format!("The folder {path} {why}. Trying again."));
         }

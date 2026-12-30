@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::review::{FitFile, Publication, Transfer};
 use crate::strava_post;
 
@@ -150,9 +151,12 @@ pub(crate) fn intervals(ride: OnIntervals<'_>) -> Option<ServiceRow> {
         Transfer::Waiting { problem, .. } => {
             waiting(service, problem.as_deref(), "Key no longer accepted")
         }
-        Transfer::Refused(why) => {
-            row(service, RowStatus::Trouble, format!("Refused: {why}")).with(send("Try again"))
-        }
+        Transfer::Refused(why) => row(
+            service,
+            RowStatus::Trouble,
+            format!("Refused: {}", plain::attempt(why)),
+        )
+        .with(send("Try again")),
     })
 }
 
@@ -205,7 +209,7 @@ pub(crate) fn strava(
             let text = if why == UNFINISHED {
                 "Strava has not finished it".to_owned()
             } else {
-                format!("Refused: {why}")
+                format!("Refused: {}", plain::attempt(why))
             };
             let row = row(service, RowStatus::Trouble, text);
             Some(row.with(strava_post::send(id, "Try again")))

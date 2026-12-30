@@ -357,11 +357,12 @@ pub(crate) const UNREADABLE: &str = "The file of this route cannot be read.";
 pub(crate) fn unreadable(core: &Core, choice: &CourseChoice, cause: &AppError) -> String {
     match choice {
         CourseChoice::Library(id) => {
+            let cause = cause.detail();
             (core.options.log)(&format!("the route {id} cannot be read: {cause}"));
             UNREADABLE.to_owned()
         }
         // Only for development tools, whose user wants to know.
-        CourseChoice::MadeUp(_) => format!("This road cannot be made: {cause}."),
+        CourseChoice::MadeUp(_) => cause.to_string(),
     }
 }
 
@@ -378,8 +379,9 @@ pub(crate) fn load(core: &Core, choice: &CourseChoice) -> Result<Loaded> {
                 .iter()
                 .map(|&(length, gradient)| (Metres(length), GradePercent(gradient)))
                 .collect();
-            let course = Course::from_gradients(&stretches)
-                .map_err(|error| AppError::Ride(error.to_string()))?;
+            let course = Course::from_gradients(&stretches).map_err(|error| {
+                AppError::Invalid(format!("This road cannot be made: {error}."))
+            })?;
             (MADE_UP.to_owned(), course, Vec::new())
         }
     };

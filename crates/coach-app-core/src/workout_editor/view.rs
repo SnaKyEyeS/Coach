@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::{DraftChange, Edge, Session, StepChange};
 use crate::command::Command;
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::preview::{Judge, WorkoutPreview};
 use crate::view::format::length;
 use crate::view::strip::{Block, ZoneNumber, power_zone};
@@ -580,11 +581,9 @@ fn said(problems: &[DraftProblem], node: Option<NodeId>, fields: &[&str]) -> Opt
     let found: Vec<String> = problems
         .iter()
         .filter(|problem| problem.node == node && fields.contains(&problem.field.as_str()))
-        .map(|problem| match problem.field.as_str() {
-            "name" => format!("Name: {}.", problem.message),
-            "description" => format!("Description: {}.", problem.message),
-            "tags" => format!("Tags: {}.", problem.message),
-            _ => sentence(&problem.message),
+        .map(|problem| {
+            let field = problem.field.as_str();
+            plain::text_value(field, &problem.message).unwrap_or_else(|| sentence(&problem.message))
         })
         .collect();
     (!found.is_empty()).then(|| found.join(" "))

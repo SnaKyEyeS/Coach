@@ -262,7 +262,7 @@ async fn what_cannot_be_followed_is_refused() {
         json!({"preview_follow": {"id": id, "starts": null, "ends_on_goal": ends_on_goal,
                                   "from_week": from_week}})
     };
-    refused(&bench, preview(plan, false, 4), "there is no week 4").await;
+    refused(&bench, preview(plan, false, 4), "There is no week 4").await;
     let follow_from = |starts: &str, week: u16| json!({"follow_plan": {"id": plan, "starts": starts, "from_week": week}});
     refused(&bench, follow_from("2026-12-29", 1), "Monday").await;
     refused(&bench, follow_from("2026-12-28", 4), "week 4").await;

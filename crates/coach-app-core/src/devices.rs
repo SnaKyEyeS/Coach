@@ -61,7 +61,7 @@ impl DevicesState {
         self.search_text = match &search {
             Search::Idle => None,
             Search::Searching => Some("Searching…".to_owned()),
-            Search::Failed(why) => Some(format!("Devices cannot be searched for: {why}")),
+            Search::Failed(why) => Some(format!("Devices cannot be searched for. {why}")),
         };
         self.search_state = match &search {
             Search::Idle => SearchState::Idle,

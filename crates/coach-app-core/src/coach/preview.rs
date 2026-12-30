@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core, Rider};
 use crate::calendar::{monday, session_numbers};
 use crate::error::Result;
+use crate::plain;
 use crate::reply::Reply;
 use crate::view::format::{count, day, days, whole};
 use crate::wire::Span;
@@ -307,7 +308,7 @@ impl Rehearsal {
                 .collect();
             let (after, refused) = match writer.accept(proposal, "") {
                 Ok(_) => (entries(writer)?, None),
-                Err(error) => (now.clone(), Some(error.to_string())),
+                Err(error) => (now.clone(), Some(plain::store(&error))),
             };
             Ok(Self {
                 now,
@@ -501,7 +502,7 @@ fn summary(
     today: Date,
 ) -> Vec<String> {
     if let Some(why) = &rehearsal.refused {
-        return vec![format!("Cannot be applied now: {why}.")];
+        return vec![format!("Cannot be applied now. {why}")];
     }
     let mut summary = notes(rehearsal, changes);
     let parts: Vec<String> = [

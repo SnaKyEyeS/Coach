@@ -39,6 +39,7 @@ use tokio::task::spawn_blocking;
 
 use crate::bluetooth::Bluetooth;
 use crate::error::{AppError, Result};
+use crate::plain;
 use crate::preview::Judge;
 use crate::reply::Reply;
 use crate::view::format::moment;
@@ -331,7 +332,7 @@ impl Core {
         if is_any(&[Settings]) {
             self.show(&states.worlds, |reader| worlds::load(self, reader, false));
             if let Err(error) = self.store.read(|reader| Ok(self.show_system(reader))) {
-                self.notice(error.to_string());
+                self.notice(plain::store(&error));
             }
         }
         // Virtual gears decide which tests can be ridden.
@@ -428,7 +429,7 @@ impl Core {
             Ok(Ok(new)) => state.publish(new),
             // What was shown stays.
             Ok(Err(error)) => self.notice(error.to_string()),
-            Err(error) => self.notice(error.to_string()),
+            Err(error) => self.notice(plain::store(&error)),
         }
     }
 }
@@ -480,7 +481,7 @@ async fn heartbeat(core: Weak<Core>, mut today: Date) {
                 Ok(())
             });
             if let Err(error) = noted {
-                core.notice(error.to_string());
+                core.notice(plain::store(&error));
             }
             Box::new(|| {})
         }));
@@ -601,7 +602,9 @@ impl App {
             }
         });
         if let Some(problem) = core.store.backup_problem() {
-            core.notice(format!("Your data could not be copied today: {problem}"));
+            // Why is the system's or the database's own words.
+            (core.options.log)(&format!("no copy of today: {problem}"));
+            core.notice("Your data could not be copied today.");
         }
         // Without them the app works as well.
         if let Err(error) = starters::offer(&core) {

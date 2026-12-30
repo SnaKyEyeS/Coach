@@ -18,6 +18,7 @@ use crate::context::{CourseChoice, RideContext};
 use crate::error::{AppError, Result};
 use crate::ftp_test::FtpProtocol;
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::reply::Reply;
 use crate::view::format::day;
 use crate::{ftp_test, look, measure, proposals, review};
@@ -91,9 +92,10 @@ pub(super) fn bring_home(
                             )
                         }
                         Err(why) => {
-                            end.problems.push(format!(
-                                "Ride saved, FIT file failed: {why}. Retried at next start."
-                            ));
+                            (core.options.log)(&format!("no FIT file: {why}"));
+                            end.problems.push(
+                                "Ride saved, FIT file failed. Retried at next start.".to_owned(),
+                            );
                             let make = Command::MakeFitFile { id: ride };
                             end.offers.push(Offer::new(
                                 Action::MakeFile,
@@ -111,7 +113,7 @@ pub(super) fn bring_home(
                 }
                 Err(error) => {
                     end.problems.push(format!(
-                        "Ride recorded, not in the calendar: {error}. Retried at next start."
+                        "Ride recorded, not in the calendar. Retried at next start. {error}"
                     ));
                     let title = "Ride recorded, not in the calendar yet";
                     (RideResult::NotInCalendar, title)
@@ -120,7 +122,10 @@ pub(super) fn bring_home(
         }
         Ok(None) => {
             if let Err(error) = RideContext::delete(dir) {
-                end.problems.push(error.to_string());
+                end.problems.push(format!(
+                    "Could not delete the ride's files: {}.",
+                    plain::io(&error)
+                ));
             }
             // He knows what he has discarded.
             if was_discarded {
@@ -133,7 +138,8 @@ pub(super) fn bring_home(
         }
         Err(SessionError::Delete(error)) => {
             end.problems.push(format!(
-                "Could not delete the ride's files: {error}. It will be offered again."
+                "Could not delete the ride's files: {}. It will be offered again.",
+                plain::io(&error)
             ));
             (RideResult::NotDeleted, "Ride not deleted")
         }
@@ -141,8 +147,14 @@ pub(super) fn bring_home(
             // As after a crash: the rider decides, and need not start the app again
             // for it.
             crate::launch::offer(core, dir);
+            let why = match &error {
+                SessionError::Unfinished { source, .. } => {
+                    format!("Not saved: {}.", plain::recording(source))
+                }
+                _ => "Not saved.".to_owned(),
+            };
             end.problems.push(format!(
-                "Not saved: {error}. The recording is safe; see the interrupted ride."
+                "{why} The recording is safe; see the interrupted ride."
             ));
             (RideResult::NotSaved, "Ride not saved yet")
         }
@@ -248,7 +260,8 @@ fn make_file(core: &Core, id: Id<Ride>, dir: &RideDir) {
             let date = core.store.read(|reader| reader.get(id));
             let date = date.map_or_else(|_| String::new(), |ride| day(ride.data.facts.date));
             core.notice(format!(
-                "FIT file for {date} failed: {error}. The ride is saved; retried at next start."
+                "FIT file for {date} failed: {}. The ride is saved; retried at next start.",
+                plain::recording(&error)
             ));
         }
     }
@@ -288,7 +301,8 @@ impl App {
                 let ride = core.store.read(|reader| reader.get(id))?;
                 let dir = core.store.ride_dir(&ride.data);
                 export(&dir).map_err(|error| {
-                    AppError::Ride(format!("the FIT file could not be made: {error}"))
+                    let why = plain::recording(&error);
+                    AppError::Unwritten(format!("The FIT file cannot be made: {why}."))
                 })?;
                 has_file(core, id);
                 Ok(dir.fit_path())

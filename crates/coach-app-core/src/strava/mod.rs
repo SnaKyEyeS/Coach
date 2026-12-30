@@ -33,6 +33,7 @@ use crate::app::{App, Core, lock};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::reply::{Reply, Watch};
 use crate::{review, strava_post};
 
@@ -204,7 +205,7 @@ impl Composer for Posts {
 
 fn client(core: &Arc<Core>, kept: &Kept, generation: u64) -> Result<Client> {
     let application = Application::new(&kept.client_id, &kept.client_secret)
-        .map_err(|error| AppError::Account(error.to_string()))?;
+        .map_err(|error| AppError::Account(plain::sentence(&error.to_string())))?;
     let clock = Arc::clone(&core.options.clock);
     let keeper = KeeperOf {
         keeper: Arc::clone(&core.strava.keeper),
@@ -303,7 +304,8 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
     let report = match result {
         Ok(Ok(report)) => report,
         Ok(Err(error)) => {
-            core.notice(format!("Nothing could be sent to Strava: {error}"));
+            let why = plain::store(&error);
+            core.notice(format!("Nothing could be sent to Strava. {why}"));
             RunReport::default()
         }
         Err(_) => RunReport::default(),
@@ -566,7 +568,7 @@ fn signed_in(
             Ok(())
         }
         Err(error) => {
-            lock(&core.strava.inner).problem = Some(format!("The link was not saved: {error}"));
+            lock(&core.strava.inner).problem = Some(format!("The link was not saved. {error}"));
             Ok(())
         }
     }

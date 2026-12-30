@@ -34,6 +34,7 @@ use crate::course::{self, CourseView, Loaded};
 use crate::error::{AppError, Result};
 use crate::ftp_test::{self, FtpProtocol};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::preview::{Judge, WorkoutPreview, asks_for_power, resolve, targets};
 use crate::reply::{Reply, Watch};
 use crate::rider::{self, default_bike};
@@ -164,7 +165,7 @@ impl RideOverrides {
         let weight = self.weight_kg.map(f64::from);
         let weight = weight.map(|kg| ProfileValue::Weight(kg).validate());
         for checked in [ftp, weight].into_iter().flatten() {
-            checked.map_err(|problems| AppError::Invalid(format!("{problems}.")))?;
+            checked.map_err(|problems| AppError::Invalid(plain::invalid("figure", &problems)))?;
         }
         Ok(())
     }

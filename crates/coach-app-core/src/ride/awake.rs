@@ -40,10 +40,10 @@ async fn take(core: Weak<Core>, is_told: Arc<AtomicBool>, what: Wakefulness) -> 
             let trouble = "Keep the lid open: closing it puts the computer to sleep.".to_owned();
             (awake, is_lid_free.then_some(trouble))
         }
-        Err(error) => {
-            let trouble = format!(
-                "Cannot keep the computer awake ({error}). Leave the lid open and stop it sleeping."
-            );
+        Err(_) => {
+            let trouble = "Cannot keep the computer awake. Leave the lid open and stop it \
+                           sleeping."
+                .to_owned();
             (None, Some(trouble))
         }
     };

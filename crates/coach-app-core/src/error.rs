@@ -6,7 +6,11 @@ use coach_session::StartError;
 use coach_sync::ride::ImportError;
 use coach_sync::route::RouteError;
 
-/// Why a command was not carried out. Its text is meant for the rider.
+use crate::plain;
+
+/// Why a command was not carried out. Its text is meant for the rider: a plain sentence,
+/// made in `plain` from the kind of failure. What a developer needs is in the value (its
+/// `Debug` text and its source).
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     /// The app is closing, or a defect ended the command early.
@@ -25,7 +29,7 @@ pub enum AppError {
     #[error("{}", .0.join(" "))]
     NotReady(Vec<String>),
     /// The ride could not start.
-    #[error(transparent)]
+    #[error("{}", plain::start(.0))]
     Start(#[from] StartError),
     /// A device cannot be used so.
     #[error(transparent)]
@@ -34,13 +38,13 @@ pub enum AppError {
     #[error("the trainer could not be released: {0}. Unplug it for a moment.")]
     NotReleased(coach_devices::control::ControlError),
     /// Devices cannot be searched for.
-    #[error(transparent)]
+    #[error("{}", plain::transport(.0))]
     Search(#[from] coach_devices::transport::TransportError),
     /// There is no such device.
     #[error("the device is not known")]
     UnknownDevice,
     /// A file is not what it should be.
-    #[error("{name}: {problems}")]
+    #[error("{}", plain::file(name, problems))]
     File {
         /// The file.
         name: String,
@@ -48,32 +52,43 @@ pub enum AppError {
         problems: Problems,
     },
     /// A course cannot be taken in or read.
-    #[error(transparent)]
+    #[error("{}", plain::route(.0))]
     Course(#[from] RouteError),
     /// A ride cannot be taken in.
-    #[error(transparent)]
+    #[error("{}", plain::import(.0))]
     Import(#[from] ImportError),
     /// The store refused, for instance because somebody else has changed the
     /// thing meanwhile ([`coach_store::Error::Stale`]).
-    #[error(transparent)]
+    #[error("{}", plain::store(.0))]
     Store(#[from] coach_store::Error),
     /// A ride's files cannot be used.
-    #[error("the ride's files cannot be used: {0}")]
+    #[error("The ride's files cannot be used.")]
     Ride(String),
+    /// Something could not be written. Why, in a sentence.
+    #[error("{0}")]
+    Unwritten(String),
     /// The identifier or key of an account cannot be one.
     #[error("{0}")]
     Account(String),
     /// intervals.icu did not answer as hoped.
-    #[error("intervals.icu: {0}")]
+    #[error("{}", plain::platform(.0))]
     Platform(coach_sync::platform::PlatformError),
     /// A file cannot be read or written.
-    #[error("{name}: {source}")]
+    #[error("{name} cannot be used: {}.", plain::io(source))]
     Io {
         /// The file.
         name: String,
         /// Why.
         source: std::io::Error,
     },
+}
+
+impl AppError {
+    /// What a developer needs of it, for a log: the words of what lies under it.
+    #[must_use]
+    pub fn detail(&self) -> String {
+        std::error::Error::source(self).map_or_else(|| self.to_string(), ToString::to_string)
+    }
 }
 
 /// What a command gives.

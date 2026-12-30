@@ -29,6 +29,7 @@ use crate::error::{AppError, Result};
 use crate::ftp_test::{self, FtpProtocol, FtpResult, TestStretch};
 use crate::look::{self, CoachLook};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::prepare::RidePage;
 use crate::preview::{ZoneTime, zone_times};
 use crate::race_setup::field_of;
@@ -979,7 +980,9 @@ impl Publication {
             Self::Wanted(Transfer::Refused(why)) if why == UNFINISHED => {
                 "Strava has not finished it".to_owned()
             }
-            Self::Wanted(Transfer::Refused(why)) => format!("Strava did not take it: {why}"),
+            Self::Wanted(Transfer::Refused(why)) => {
+                format!("Strava did not take it: {}", plain::attempt(why))
+            }
         }
     }
 }
@@ -997,7 +1000,7 @@ fn waiting_for_strava(problem: &str) -> String {
     } else if is(PlatformError::RateLimited { retry_after: None }) {
         "Waiting: Strava's limit is reached".to_owned()
     } else {
-        format!("Sent to Strava later: {problem}")
+        format!("Sent to Strava later: {}", plain::attempt(problem))
     }
 }
 
@@ -1371,7 +1374,7 @@ impl App {
         self.submit(move |core| {
             let ride = core.store.read(|reader| reader.get(id))?;
             fit_path(core, &ride.data)
-                .ok_or_else(|| AppError::Ride("there is no FIT file".to_owned()))
+                .ok_or_else(|| AppError::Unwritten("There is no FIT file.".to_owned()))
         })
     }
 

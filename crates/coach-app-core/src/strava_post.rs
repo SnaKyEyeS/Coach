@@ -31,6 +31,7 @@ use crate::context::{CourseChoice, RideContext};
 use crate::course::{self, Loaded};
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::reply::{Reply, Watch};
 use crate::review::{self, RideReview};
 use crate::route_preview::RoutePreview;
@@ -447,9 +448,11 @@ fn make(core: &Core, id: Id<Ride>) -> Result<StravaPost> {
     let name = place.name().unwrap_or(&title);
     let stem = file_stem(&format!("{} {name}", data.facts.date));
     let path = save(&folder, &stem, &file).map_err(|error| {
-        let folder = folder.display();
-        AppError::Ride(format!(
-            "the file could not be written to {folder}: {error}"
+        let name = folder.file_name().unwrap_or(folder.as_os_str());
+        AppError::Unwritten(format!(
+            "The file cannot be written to {}: {}.",
+            name.to_string_lossy(),
+            plain::io(&error)
         ))
     })?;
     let preview = ridden(&ride, name, road.as_ref()).map(|ridden| ridden.preview());

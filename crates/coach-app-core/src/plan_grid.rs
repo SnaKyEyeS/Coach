@@ -19,6 +19,7 @@ use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::open_plan::{self, OpenedPlan, day_name, with_workout};
+use crate::plain;
 use crate::plan;
 use crate::reply::{Reply, Watch};
 use crate::ride::write_sparing;
@@ -490,7 +491,7 @@ fn publish(core: &Core, id: Id<Plan>) {
         }),
         // What was shown stays.
         Ok(Err(error)) => core.notice(error.to_string()),
-        Err(error) => core.notice(error.to_string()),
+        Err(error) => core.notice(plain::store(&error)),
     }
 }
 
@@ -746,7 +747,7 @@ fn of_the_dialog(problems: &Problems) -> String {
         "name" => "The plan's name is too long.".to_owned(),
         "goal.name" => "The goal's name is too long.".to_owned(),
         "weeks" => "Choose how many weeks the plan has.".to_owned(),
-        _ => format!("{problem}."),
+        _ => plain::invalid("plan", &Problems::one(&problem.path, &problem.message)),
     });
     said.collect::<Vec<_>>().join(" ")
 }

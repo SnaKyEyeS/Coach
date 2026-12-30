@@ -257,10 +257,12 @@ impl<R: AsyncRead + Unpin> Reader<'_, R> {
         let begun = if *self.shared.phase.borrow() == Phase::Open {
             serde_json::from_value::<Command>(command)
                 .map(|command| self.shared.app.dispatch(command))
-                .map_err(|error| {
-                    refused(
+                .map_err(|error| Failure {
+                    // The reason names fields and types: not for the rider to read.
+                    details: vec![error.to_string()],
+                    ..refused(
                         FailureKind::Invalid,
-                        format!("the command is not understood: {error}"),
+                        "Coach did not understand that. Restart it if this goes on.".to_owned(),
                     )
                 })
         } else {

@@ -140,6 +140,7 @@ pub mod notices;
 pub mod offer;
 pub mod open_page;
 pub mod open_plan;
+mod plain;
 pub mod plan;
 pub mod plan_grid;
 pub mod prepare;

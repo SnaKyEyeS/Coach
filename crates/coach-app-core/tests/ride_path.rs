@@ -89,7 +89,7 @@ async fn a_ride_is_in_the_calendar_also_without_its_fit_file() {
     let end = bench.end().await;
     assert_eq!(end.title, "Ride saved, without its FIT file");
     assert!(
-        end.problems[0].starts_with("Ride saved, FIT file failed: "),
+        end.problems[0] == "Ride saved, FIT file failed. Retried at next start.",
         "{:?}",
         end.problems
     );

@@ -103,7 +103,8 @@ pub enum HostError {
         holder: Option<Holder>,
     },
     /// The data cannot be opened.
-    #[error(transparent)]
+    // For the log and a terminal: no page shows it, so the cause stands as it is.
+    #[error("{}", .0.detail())]
     App(#[from] AppError),
     /// The lock, the socket or the address file cannot be made.
     #[error("the host cannot be reached at {}: {source}", .path.display())]
