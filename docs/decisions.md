@@ -1307,4 +1307,5 @@ Append here: date, author, decision, why.
     scenes it is up to 62 W more, and the same nine break their limits before and after. In
     200 long rides one order adds 408 W where the largest was 222: a hill at the road's own
     pace with real gears, on which the matrix sets no limit for a single order. The rides of
-    the other 20,605 are the same.
+    the other 20,605 are the same. (About five of the matrix's 8,295 scenes are not the same
+    twice with one and the same code either, before and after.)
