@@ -28,6 +28,7 @@
 
 mod account;
 mod differences;
+mod settle;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -57,8 +58,12 @@ use crate::reply::{Reply, Watch};
 use account::Wishes;
 pub(crate) use account::{is_of_account, open, set_wish, wish, wish_unavailable};
 pub use coach_sync::secret::Secret;
-pub use differences::{DifferenceAction, DifferenceKind, DifferenceSide, Settled, SyncDifference};
+pub use differences::{
+    DifferenceAction, DifferenceEffect, DifferenceKind, DifferenceSide, SyncDifference,
+};
 use differences::{NotCompared, Seen};
+use settle::Choices;
+pub use settle::{DifferenceAnswer, DifferenceResult, DifferencesFoot};
 
 /// Changes that come one after the other are sent together.
 const SETTLE: Duration = Duration::from_secs(1);
@@ -120,8 +125,8 @@ pub struct SyncOverview {
     pub held_back_text: Option<String>,
     /// How many it has refused, as a sentence; none if none.
     pub refused_text: Option<String>,
-    /// What to say of a difference that changed while the rider was asked about it.
-    pub changed_text: String,
+    /// What settling would do, and the button that does it.
+    pub foot: DifferencesFoot,
     /// What to say of a difference that was shown and is gone without his answer.
     pub gone_text: String,
     /// When that was looked at last.
@@ -181,6 +186,8 @@ pub(crate) struct Sync {
     progress: Mutex<Progress>,
     /// What was found there when it was looked at.
     seen: Mutex<Seen>,
+    /// What the rider has chosen to do about the differences.
+    choices: Mutex<Choices>,
     /// The calendar has changed since it was compared with what was sent.
     calendar_changed: AtomicBool,
     /// What the rider wants sent to the account.
@@ -195,6 +202,7 @@ impl Default for Sync {
             epoch: AtomicU64::default(),
             progress: Mutex::default(),
             seen: Mutex::default(),
+            choices: Mutex::default(),
             calendar_changed: AtomicBool::new(true),
             wishes: Mutex::default(),
             wake: Arc::default(),
@@ -243,6 +251,7 @@ impl Sync {
         *lock(&self.client) = client.map(|client| Client { epoch, ..client });
         *lock(&self.progress) = Progress::default();
         *lock(&self.seen) = Seen::default();
+        lock(&self.choices).forget();
         self.calendar_has_changed();
     }
 
@@ -604,7 +613,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let last = states.iter().filter_map(|state| state.last_sync).max();
     let now = core.now();
     let count = u32::try_from(waiting.len()).unwrap_or(u32::MAX);
-    let differences = differences::list(core, reader, &seen)?;
+    let mut differences = differences::list(core, reader, &seen)?;
+    let foot = settle::show(core, &mut differences, &seen);
     // One that has a row is told there, where it can be answered.
     let rows = differences::with_a_row(&differences, &seen);
     let has_no_row = |state: &&SyncState| match state.entity {
@@ -622,6 +632,10 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         (_, Some(Halt::Offline)) if count == 0 => "no connection".to_owned(),
         _ if count == 0 && seen.session_problem.is_some() => "could not be compared".to_owned(),
         _ if count == 0 && refused > 0 => format!("{refused} refused"),
+        // Changed here since it was compared: what goes there for it is not noted yet.
+        _ if count == 0 && mirrors && core.sync.calendar_changed.load(Ordering::Relaxed) => {
+            "sending".to_owned()
+        }
         _ if count == 0 => "in sync".to_owned(),
         (_, Some(Halt::Offline)) => format!("{count} waiting for a connection"),
         _ => format!("{count} waiting"),
@@ -662,8 +676,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         differences,
         held_back_text,
         refused_text: (refused > 0).then(|| format!("{refused} refused by {NAME}.")),
-        changed_text: differences::CHANGED_TEXT.to_owned(),
-        gone_text: differences::GONE_TEXT.to_owned(),
+        foot,
+        gone_text: settle::GONE_TEXT.to_owned(),
         compared_unix_ms: seen.compared_at.map(|at| at.as_millisecond()),
         compare_problem,
         is_busy: progress.is_busy,

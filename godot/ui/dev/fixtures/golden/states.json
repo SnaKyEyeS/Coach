@@ -31977,13 +31977,16 @@
       "sync": {
         "account": "not_connected",
         "account_text": "Not connected",
-        "changed_text": "This changed meanwhile. Look again.",
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": null,
         "compared_unix_ms": null,
         "differences": [],
         "differences_text": null,
+        "foot": {
+          "line": "Nothing left to settle.",
+          "settle": null
+        },
         "gone_text": "Not asked any more.",
         "held_back_text": null,
         "is_busy": false,
@@ -32009,13 +32012,16 @@
       "sync": {
         "account": "connected",
         "account_text": "Connected · in sync",
-        "changed_text": "This changed meanwhile. Look again.",
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": null,
         "compared_unix_ms": null,
         "differences": [],
         "differences_text": null,
+        "foot": {
+          "line": "Nothing left to settle.",
+          "settle": null
+        },
         "gone_text": "Not asked any more.",
         "held_back_text": null,
         "is_busy": false,
@@ -32078,13 +32084,16 @@
       "sync": {
         "account": "not_connected",
         "account_text": "Not connected",
-        "changed_text": "This changed meanwhile. Look again.",
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": null,
         "compared_unix_ms": null,
         "differences": [],
         "differences_text": null,
+        "foot": {
+          "line": "Nothing left to settle.",
+          "settle": null
+        },
         "gone_text": "Not asked any more.",
         "held_back_text": null,
         "is_busy": false,
@@ -32105,26 +32114,27 @@
     }
   },
   "sync, connected": {
-    "revision": 41,
+    "revision": 52,
     "state": {
       "sync": {
         "account": "connected",
         "account_text": "Connected · 78 refused",
-        "changed_text": "This changed meanwhile. Look again.",
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": "today 17:50",
-        "compared_unix_ms": 1797958246000,
+        "compared_unix_ms": 1797958243000,
         "differences": [
           {
             "day_text": null,
             "here": {
-              "done_text": "Left as it is.",
+              "caption": "both stay as they are",
+              "chosen": false,
+              "effect": "leaves",
               "offer": {
                 "about_text": null,
                 "action": "ignore",
                 "command": {
-                  "settle_difference": {
+                  "choose_difference": {
                     "action": "leave",
                     "id": "figure:ftp_w",
                     "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d"
@@ -32136,24 +32146,24 @@
                 "label": "Leave it",
                 "refused_text": null
               },
-              "text": "210 W",
-              "yes_text": null
+              "text": "210 W"
             },
             "id": "figure:ftp_w",
             "kind": "figure",
             "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d",
             "name": "FTP",
-            "proposal": null,
-            "proposal_text": null,
+            "note_text": null,
             "session": null,
             "session_text": null,
             "there": {
-              "done_text": null,
+              "caption": "",
+              "chosen": false,
+              "effect": "takes_over",
               "offer": {
                 "about_text": null,
                 "action": "take_theirs",
                 "command": {
-                  "settle_difference": {
+                  "choose_difference": {
                     "action": "take_theirs",
                     "id": "figure:ftp_w",
                     "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d"
@@ -32165,20 +32175,21 @@
                 "label": "Take it over",
                 "refused_text": null
               },
-              "text": "220 W",
-              "yes_text": null
+              "text": "220 W"
             },
             "what_text": "Your profile"
           },
           {
             "day_text": "Sun 13 Dec, 09:00",
             "here": {
-              "done_text": "Left as it is.",
+              "caption": "stays only there",
+              "chosen": false,
+              "effect": "leaves",
               "offer": {
                 "about_text": null,
                 "action": "ignore",
                 "command": {
-                  "settle_difference": {
+                  "choose_difference": {
                     "action": "leave",
                     "id": "ride:i55",
                     "mark": "a1f4d89682e39f7d71c588095c0e59e2"
@@ -32190,24 +32201,24 @@
                 "label": "Leave it",
                 "refused_text": null
               },
-              "text": "Not here",
-              "yes_text": null
+              "text": "Not here"
             },
             "id": "ride:i55",
             "kind": "ride",
             "mark": "a1f4d89682e39f7d71c588095c0e59e2",
             "name": "Sunday ride",
-            "proposal": null,
-            "proposal_text": null,
+            "note_text": null,
             "session": null,
             "session_text": null,
             "there": {
-              "done_text": "Taken in.",
+              "caption": "",
+              "chosen": false,
+              "effect": "takes_over",
               "offer": {
                 "about_text": null,
                 "action": "take_theirs",
                 "command": {
-                  "settle_difference": {
+                  "choose_difference": {
                     "action": "take_theirs",
                     "id": "ride:i55",
                     "mark": "a1f4d89682e39f7d71c588095c0e59e2"
@@ -32219,13 +32230,25 @@
                 "label": "Take it in",
                 "refused_text": null
               },
-              "text": "2 h 01",
-              "yes_text": null
+              "text": "2 h 01"
             },
             "what_text": "only there"
           }
         ],
         "differences_text": "2 differences with intervals.icu",
+        "foot": {
+          "line": "Nothing is written until you press Settle.",
+          "settle": {
+            "about_text": null,
+            "action": "settle",
+            "command": null,
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Settle",
+            "refused_text": "Choose a value first."
+          }
+        },
         "gone_text": "Not asked any more.",
         "held_back_text": "1 recent ride cannot be read from there (e.g. from Strava). Import its file.",
         "is_busy": false,
@@ -32251,13 +32274,16 @@
       "sync": {
         "account": "not_connected",
         "account_text": "Not connected",
-        "changed_text": "This changed meanwhile. Look again.",
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": null,
         "compared_unix_ms": null,
         "differences": [],
         "differences_text": null,
+        "foot": {
+          "line": "Nothing left to settle.",
+          "settle": null
+        },
         "gone_text": "Not asked any more.",
         "held_back_text": null,
         "is_busy": false,
@@ -32283,13 +32309,16 @@
       "sync": {
         "account": "not_connected",
         "account_text": "Not connected",
-        "changed_text": "This changed meanwhile. Look again.",
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": null,
         "compared_unix_ms": null,
         "differences": [],
         "differences_text": null,
+        "foot": {
+          "line": "Nothing left to settle.",
+          "settle": null
+        },
         "gone_text": "Not asked any more.",
         "held_back_text": null,
         "is_busy": false,

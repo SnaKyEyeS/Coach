@@ -31,6 +31,8 @@ var starts_again := false
 var fail_with := ""
 ## What the next ride's end says went wrong.
 var problems: Array = []
+## The differences that are refused when they are settled, by id: why.
+var refused_answers := {}
 var status := "ready"
 
 var _content := {}
@@ -135,7 +137,9 @@ func differ(only: Array = [], held_back := false) -> void:
 	set_area("sync", sync)
 
 
-func _set_differences(rows: Array) -> void:
+## As the core: the rows, what is chosen in them marked, and the foot's line and
+## button for that.
+func _set_differences(rows: Array, settled := 0) -> void:
 	var sync := object_of("sync").duplicate(true)
 	sync.differences = rows
 	var said := "%d to settle" % rows.size() if rows.size() else "in sync"
@@ -145,37 +149,109 @@ func _set_differences(rows: Array) -> void:
 	sync.differences_text = null
 	if rows.size():
 		sync.differences_text = "%d difference%s with intervals.icu" % [rows.size(), "" if rows.size() == 1 else "s"]
+	sync.foot = _foot(rows, settled)
 	set_area("sync", sync)
 
 
-## As the core: what takes a figure or a session over waits as a proposal, any
-## other answer takes the difference away.
-func _settle(id: String, action: String) -> void:
+func _foot(rows: Array, settled: int) -> Dictionary:
+	var answers: Array = []
+	var counts := {}
+	for row: Dictionary in rows:
+		for side: Dictionary in [row.here, row.there]:
+			if not side.chosen:
+				continue
+			var how_many := 4 if str(row.id) == "deleted_here" else 1
+			counts[side.effect] = int(counts.get(side.effect, 0)) + how_many
+			var action := "keep_mine" if side.offer.action == "keep_mine" else \
+				"leave" if side.offer.action == "ignore" else "take_theirs"
+			answers.append({"id": row.id, "mark": row.mark, "action": action})
+	var line := "Nothing is written until you press Settle."
+	if rows.is_empty():
+		return {"line": "Nothing left to settle.", "settle": null}
+	if not answers.is_empty():
+		var parts: Array = [
+			_phrase(counts, [["replaces_there", "replaces %d"], ["sends_again", "sends %d again"],
+				["deletes_there", "deletes %d"]], " on intervals.icu."),
+			_phrase(counts, [["takes_over", "takes %d over"], ["deletes_here", "deletes %d"]], " here.")]
+		var left := int(counts.get("leaves", 0))
+		if left > 0:
+			parts.append("Leaves %d as %s." % [left, "it is" if left == 1 else "they are"])
+		line = " ".join(parts.filter(func(part: String) -> bool: return not part.is_empty()))
+	elif settled > 0:
+		line = "%d settled. The rest waits for later." % settled
+	var settle := _plain_offer("settle", "Settle", null)
+	if answers.is_empty():
+		settle.refused_text = "Choose a value first."
+	else:
+		settle = _plain_offer("settle", "Settle %d" % answers.size(),
+			{"settle_differences": {"answers": answers}})
+	return {"line": line, "settle": settle}
+
+
+func _phrase(counts: Dictionary, verbs: Array, end: String) -> String:
+	var said: Array = []
+	for one: Array in verbs:
+		if int(counts.get(one[0], 0)) > 0:
+			said.append(str(one[1]) % int(counts[one[0]]))
+	if said.is_empty():
+		return ""
+	var last: String = said.pop_back()
+	var joined := last if said.is_empty() else ", ".join(said) + " and " + last
+	return joined.left(1).to_upper() + joined.substr(1) + end
+
+
+func _forget_difference_choices() -> void:
+	for row: Dictionary in object_of("sync").get("differences", []):
+		for side: Dictionary in [row.here, row.there]:
+			if side.chosen:
+				_choose_difference(str(row.id), null)
+		row.note_text = null
+
+
+## Chooses a side, or with no action takes the choice back.
+func _choose_difference(id: String, action: Variant) -> void:
 	var rows: Array = object_of("sync").get("differences", []).duplicate(true)
-	for row: Dictionary in rows.duplicate():
+	for row: Dictionary in rows:
 		if str(row.id) != id:
 			continue
-		var side: Dictionary = row.here if action != "take_theirs" else row.there
-		if side.done_text != null:
-			rows.erase(row)
-		else:
-			row.proposal = _propose(row)
-			row.proposal_text = "Taken over. It changes here when you apply it."
-			row.there.offer = null
+		row.note_text = null
+		for name_of: String in ["here", "there"]:
+			var side: Dictionary = row[name_of]
+			var offered := "leave" if side.offer.action == "ignore" else str(side.offer.action)
+			side.chosen = action != null and offered == str(action)
+			var command := {"id": id, "mark": row.mark}
+			if not side.chosen:
+				command.action = offered
+			side.offer.command = {"choose_difference": command}
 	_set_differences(rows)
 
 
-func _propose(row: Dictionary) -> String:
-	var proposals: Dictionary = _content.proposals.duplicate(true)
-	var made: Dictionary = proposals.pending[0].duplicate(true)
-	made.id = "01a29e96-9b40-7000-8000-00000000d%03d" % (proposals.pending.size() + proposals.recent.size())
-	made.source = "sync"
-	made.changes = ["%s: %s" % [row.name, row.there.text]]
-	made.offers = [_plain_offer("accept", "Apply", {"accept": {"id": made.id}}),
-		_plain_offer("decline", "Decline", {"decline": {"id": made.id, "note": ""}})]
-	proposals.pending.append(made)
-	set_area("proposals", proposals)
-	return made.id
+## As the core: what is answered is done and its row goes; what is named in
+## `refused_answers` is refused with that sentence.
+func _settle(answers: Array) -> Array:
+	var rows: Array = object_of("sync").get("differences", []).duplicate(true)
+	var results: Array = []
+	var settled := 0
+	for answer: Dictionary in answers:
+		var id := str(answer.id)
+		var why: Variant = refused_answers.get(id)
+		results.append({"id": id, "refused_text": why})
+		for row: Dictionary in rows.duplicate():
+			if str(row.id) != id:
+				continue
+			if why == null:
+				rows.erase(row)
+				settled += 1
+			else:
+				row.note_text = why
+				for name_of: String in ["here", "there"]:
+					var side: Dictionary = row[name_of]
+					if side.chosen:
+						side.chosen = false
+						side.offer.command.choose_difference.action = \
+							"leave" if side.offer.action == "ignore" else side.offer.action
+	_set_differences(rows, settled)
+	return results
 
 
 ## As after a crash: a ride waits to be decided on.
@@ -248,6 +324,8 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 		if name_of in ["move_session", "move_plan_session"]:
 			result.answer = {"moved": {"id": str(command[name_of].id), "text": _moved_text,
 				"undo": {"label": "Undo", "command": {"undo_move": {"id": 1}}}}}
+		if name_of == "settle_differences":
+			result.answer = {"settled": _settle(command.settle_differences.answers)}
 		if name_of == "preview_follow":
 			result.answer = {"follow": _follow_dialog(command.preview_follow)}
 		if name_of == "create_plan":
@@ -266,8 +344,12 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 
 func _apply(name_of: String, arguments: Dictionary) -> void:
 	match name_of:
-		"settle_difference":
-			_settle(str(arguments.id), str(arguments.action))
+		"choose_difference":
+			_choose_difference(str(arguments.id), arguments.get("action"))
+		"settle_differences":
+			pass
+		"forget_difference_choices":
+			_forget_difference_choices()
 		"open_ride":
 			var ride: Variant = _data.reviews.get(str(arguments.id))
 			if ride == null:
@@ -336,19 +418,6 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 		"accept", "decline":
 			_answer_proposal(str(arguments.id), "accepted" if name_of == "accept" else "declined",
 				str(arguments.get("note", "")))
-			var rows: Array = object_of("sync").get("differences", []).duplicate(true)
-			for row: Dictionary in rows.duplicate():
-				if str(row.proposal) != str(arguments.id):
-					continue
-				if name_of == "accept":
-					rows.erase(row)
-				else:
-					row.proposal = null
-					row.proposal_text = null
-					row.there.offer = _data.differences.rows.filter(
-						func(one: Dictionary) -> bool: return one.id == row.id)[0].there.offer
-			if not object_of("sync").get("differences", []).is_empty():
-				_set_differences(rows)
 		"edit_log_entry", "delete_log_entry":
 			_change_note(str(arguments.id), arguments.get("text"))
 		"undo":
@@ -894,17 +963,20 @@ func _import_route(path: String) -> void:
 
 ## Adds a copy of the first workout under the file's name, as the rider's own.
 func _import_workout(path: String) -> Dictionary:
+	var name_of := path.get_file().get_basename()
+	# A scenario without a library has nothing to show it in.
 	var library: Dictionary = object_of("library").duplicate(true)
-	var workout: Dictionary = library.workouts[0].duplicate(true)
-	workout.id = "file-" + path.get_file().get_basename()
-	workout.name = path.get_file().get_basename()
-	workout.plan = null
-	workout.group = "own"
-	workout.group_text = "Your own"
-	library.workouts.push_front(workout)
-	set_area("library", library)
-	return {"workout": {"workout": workout.id, "left_out": [],
-		"text": "Imported the workout “%s”." % workout.name}}
+	if library.has("workouts"):
+		var workout: Dictionary = library.workouts[0].duplicate(true)
+		workout.id = "file-" + name_of
+		workout.name = name_of
+		workout.plan = null
+		workout.group = "own"
+		workout.group_text = "Your own"
+		library.workouts.push_front(workout)
+		set_area("library", library)
+	return {"workout": {"workout": "file-" + name_of, "left_out": [],
+		"text": "Imported the workout “%s”." % name_of}}
 
 
 ## A note of the coach's gets another text, or goes if `text` is null.

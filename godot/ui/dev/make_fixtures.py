@@ -340,57 +340,53 @@ def differences(cal):
     coming = [(day["date"], c) for week in cal["weeks"] for day in week["days"] for c in day["cards"]
               if c["session"] and c["status"] == "planned" and day["date"] >= today]
 
-    def side(identity, mark, text, action=None, label=None, done=None, question=None, yes=None):
-        kinds = {"keep_mine": "keep_mine", "take_theirs": "take_theirs", "leave": "ignore"}
-        said = None
-        if action:
-            said = offer(kinds[action], label,
-                         {"settle_difference": {"id": identity, "mark": mark, "action": action}},
-                         confirm_text=question)
-        return {"text": text, "offer": said, "yes_text": yes, "done_text": done}
+    kinds = {"keep_mine": "keep_mine", "take_theirs": "take_theirs", "leave": "ignore"}
+
+    def side(identity, mark, text, action, label, effect, caption=""):
+        command = {"choose_difference": {"id": identity, "mark": mark, "action": action}}
+        return {"text": text, "caption": caption, "chosen": False, "effect": effect,
+                "offer": offer(kinds[action], label, command)}
 
     def row(identity, kind, name, day_text, what, here, there, session=None):
         mark = f"mark of {identity}"
-        sides = [side(identity, mark, *here), side(identity, mark, *there)]
         return {"id": identity, "mark": mark, "kind": kind, "name": name, "day_text": day_text,
-                "what_text": what, "here": sides[0], "there": sides[1], "session": session,
+                "what_text": what, "here": side(identity, mark, *here),
+                "there": side(identity, mark, *there), "session": session,
                 "session_text": f"Differs from intervals.icu: {what}." if session else None,
-                "proposal_text": None, "proposal": None}
+                "note_text": None}
 
     def session(at, kind, what, here, there):
         date, card_ = coming[at]
         day_text = f"{dt.date.fromisoformat(date):%a} {int(date[8:])} {dt.date.fromisoformat(date):%b}"
+        here, there = [[day_text if one == "DAY" else one for one in part] for part in (here, there)]
         return row(f"session:{card_['session']}", kind, card_["title"], day_text, what,
-                   [day_text if one == "DAY" else one for one in here[:1]] + here[1:], there,
-                   card_["session"])
+                   here, there, card_["session"])
 
-    keep = ["keep_mine", "Keep mine and send it again", "Kept yours. It is sent there.",
-            "Replace it on intervals.icu with yours?", "Replace"]
+    keep = ["keep_mine", "Keep mine and send it again", "replaces_there", "replaces theirs"]
     rows = [
-        row("ride:i55", "ride", "Sunday ride", "Sun 20 Dec, 09:00", "only there",
-            ["Not here", "leave", "Leave it", "Left as it is."],
-            ["2 h 01", "take_theirs", "Take it in", "Taken in."]),
-        session(0, "session_changed", "moved there", ["DAY", *keep],
-                ["Sat 26 Dec", "take_theirs", "Take it over"]),
-        session(1, "session_changed", "steps or text changed there",
-                ["Your steps", "keep_mine", "Keep mine and replace the steps there",
-                 "Kept yours. It is sent there.", "Replace the steps on intervals.icu with yours?",
-                 "Replace"],
-                ["Other steps or text", "take_theirs", "Leave the steps there as they are",
-                 "Left the steps there."]),
-        session(2, "session_changed_both", "changed on both sides",
-                ["Endurance, Zone 2", *keep],
-                ["Endurance 1 h 30", "take_theirs", "Take theirs"]),
         row("deleted_here", "session_still_there", "4 sessions", "Mon 4 Jan to Sun 10 Jan",
             "deleted here",
-            ["Deleted", "keep_mine", "Delete them there too", "To be deleted there.",
-             "Delete these 4 sessions on intervals.icu?", "Delete"],
-            ["Still there", "take_theirs", "Leave them there", "Left there."]),
+            ["Deleted", "keep_mine", "Delete them there too", "deletes_there", "deletes them there"],
+            ["Still there", "take_theirs", "Leave them there", "leaves", "stay only there"]),
+        session(0, "session_changed", "moved there", ["DAY", *keep],
+                ["Sat 26 Dec", "take_theirs", "Take it over", "takes_over"]),
+        session(1, "session_changed", "steps or text changed there",
+                ["Your steps", "keep_mine", "Keep mine and replace the steps there",
+                 "replaces_there", "replaces theirs"],
+                ["Other steps or text", "take_theirs", "Leave the steps there as they are",
+                 "leaves", "they stay different"]),
+        session(2, "session_changed_both", "changed on both sides",
+                ["Endurance, Zone 2", *keep],
+                ["Endurance 1 h 30", "take_theirs", "Take theirs", "takes_over"]),
         row("figure:ftp_w", "figure", "FTP", None, "Your profile",
-            ["210 W", "leave", "Leave it", "Left as it is."], ["220 W", "take_theirs", "Take it over"]),
+            ["210 W", "leave", "Leave it", "leaves", "both stay as they are"],
+            ["220 W", "take_theirs", "Take it over", "takes_over"]),
         row("figure:weight_kg", "figure", "Weight", None, "Your profile",
-            ["72 kg", "leave", "Leave it", "Left as it is."],
-            ["71.5 kg", "take_theirs", "Take it over"]),
+            ["72 kg", "leave", "Leave it", "leaves", "both stay as they are"],
+            ["71.5 kg", "take_theirs", "Take it over", "takes_over"]),
+        row("ride:i55", "ride", "Sunday ride", "Sun 20 Dec, 09:00", "only there",
+            ["Not here", "leave", "Leave it", "leaves", "stays only there"],
+            ["2 h 01", "take_theirs", "Take it in", "takes_over"]),
     ]
     return {"rows": rows, "held_back_text":
             "1 recent ride cannot be read from there (e.g. from Strava). Import its file."}
@@ -588,7 +584,7 @@ def core_words(data):
 
     states["sync"].update({"account_text": "Connected · in sync", "differences_text": None,
                            "held_back_text": None, "refused_text": None,
-                           "changed_text": "This changed meanwhile. Look again.",
+                           "foot": {"line": "Nothing left to settle.", "settle": None},
                            "gone_text": "Not asked any more."})
     states["system"]["coach_status"] = "Claude Code is signed in, with a Team subscription."
 

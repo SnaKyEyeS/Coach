@@ -427,6 +427,8 @@ class Action:
 	const YES := "yes"
 	## Say no to a question.
 	const NO := "no"
+	## Do what was chosen about the differences.
+	const SETTLE := "settle"
 	## Have it here as it is at the other side.
 	const TAKE_THEIRS := "take_theirs"
 	## Have it at the other side as it is here.
@@ -617,6 +619,22 @@ class DeviceUse:
 	const CADENCE := "cadence"
 	## It stays connected and has no part of its own.
 	const NOTHING := "nothing"
+
+
+## What an answer comes to: what is written on intervals.icu, what here, or neither.
+class DifferenceEffect:
+	## What is there is replaced by ours.
+	const REPLACES_THERE := "replaces_there"
+	## Ours is sent there once more.
+	const SENDS_AGAIN := "sends_again"
+	## It is deleted there.
+	const DELETES_THERE := "deletes_there"
+	## What is there is taken over here; a ride is taken in.
+	const TAKES_OVER := "takes_over"
+	## It is deleted here.
+	const DELETES_HERE := "deletes_here"
+	## Neither side changes.
+	const LEAVES := "leaves"
 
 
 ## What a difference is about.
@@ -2635,7 +2653,7 @@ class DevicesState:
 			return all
 
 
-## One side of a difference.
+## One side of a difference: a value to choose.
 class DifferenceSide:
 	extends Read
 
@@ -2644,22 +2662,42 @@ class DifferenceSide:
 		get:
 			return raw["text"]
 
-	## The answer that keeps this side's; none if there is nothing to choose. One that deletes or
-	## replaces something on intervals.icu has a question to ask first. May be null.
+	## What to say under it: that choosing it deletes something, or does not make the two sides the
+	## same; empty otherwise.
+	var caption: String:
+		get:
+			return raw["caption"]
+
+	## It is chosen, and is done when the rider settles.
+	var chosen: bool:
+		get:
+			return raw["chosen"]
+
+	## What choosing it comes to. A word of `DifferenceEffect`.
+	var effect: String:
+		get:
+			return raw["effect"]
+
+	## Chooses it, or takes the choice back if it is chosen. Nothing is written by it.
 	var offer: Offer:
 		get:
-			var value: Variant = raw["offer"]
+			return Offer.new(raw["offer"])
+
+
+## The foot of the list: what settling would do, and the button that does it.
+class DifferencesFoot:
+	extends Read
+
+	## What the choices come to, or what was settled last, or that nothing is written yet.
+	var line: String:
+		get:
+			return raw["line"]
+
+	## Settles what is chosen; refused while nothing is. None without any difference. May be null.
+	var settle: Offer:
+		get:
+			var value: Variant = raw["settle"]
 			return Offer.new(value) if value is Dictionary else null
-
-	## What the button says that answers that question with yes: "Delete". A text, or null.
-	var yes_text: Variant:
-		get:
-			return raw["yes_text"]
-
-	## What to say once the answer is given; none if a proposal comes of it. A text, or null.
-	var done_text: Variant:
-		get:
-			return raw["done_text"]
 
 
 ## An edge of the shape that is held.
@@ -10417,12 +10455,12 @@ class SyncDifference:
 		get:
 			return raw["what_text"]
 
-	## How it is here, and the answer that keeps that.
+	## How it is here, and the choice that keeps that.
 	var here: DifferenceSide:
 		get:
 			return DifferenceSide.new(raw["here"])
 
-	## How it is at intervals.icu, and the answer that keeps that.
+	## How it is at intervals.icu, and the choice that keeps that.
 	var there: DifferenceSide:
 		get:
 			return DifferenceSide.new(raw["there"])
@@ -10438,16 +10476,11 @@ class SyncDifference:
 		get:
 			return raw["session_text"]
 
-	## What to say while a proposal waits. A text, or null.
-	var proposal_text: Variant:
+	## Why what was chosen of it is not chosen any more, or was not done; none otherwise. A text, or
+	## null.
+	var note_text: Variant:
 		get:
-			return raw["proposal_text"]
-
-	## The proposal that waits for the rider's answer, if he has chosen to take it over. An
-	## identifier, or null.
-	var proposal: Variant:
-		get:
-			return raw["proposal"]
+			return raw["note_text"]
 
 
 ## The connection to intervals.icu.
@@ -10574,10 +10607,10 @@ class SyncOverview:
 		get:
 			return raw["refused_text"]
 
-	## What to say of a difference that changed while the rider was asked about it.
-	var changed_text: String:
+	## What settling would do, and the button that does it.
+	var foot: DifferencesFoot:
 		get:
-			return raw["changed_text"]
+			return DifferencesFoot.new(raw["foot"])
 
 	## What to say of a difference that was shown and is gone without his answer.
 	var gone_text: String:

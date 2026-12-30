@@ -20,15 +20,16 @@ use coach_app_core::ride::RideAction;
 use coach_app_core::settings::SettingItem;
 use coach_app_core::sync::{AccountState, Secret};
 use coach_app_core::sync::{
-    DifferenceAction, DifferenceKind, Settled, SyncDifference, SyncOverview,
+    DifferenceAction, DifferenceAnswer, DifferenceEffect, DifferenceKind, SyncDifference,
+    SyncOverview,
 };
 use coach_app_core::{App, AppError};
 use coach_core::model::settings::{SettingValue, UPLOAD_RIDES};
 use coach_core::model::{
-    Change, Draft, Id, PlannedSession, ProfileField, ProfileValue, ProposalStatus, Ride,
-    SessionStatus, SettingChange, Source, SyncState,
+    Change, Draft, Id, PlannedSession, ProfileEntry, ProfileField, ProfileValue, ProposalStatus,
+    Ride, SessionStatus, SettingChange, Source, SyncState,
 };
-use common::{Bench, TODAY, clock, options};
+use common::{Bench, SettleOne as _, TODAY, clock, options};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -438,7 +439,7 @@ async fn the_calendar_is_mirrored_as_it_changes() {
     app.sync_now().await.unwrap();
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!(server.requests("DELETE"), 1);
-    app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs)
+    app.settle_one(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs)
         .await
         .unwrap();
     assert!(still(&app.sync().latest()).is_none());
@@ -470,7 +471,7 @@ async fn the_calendar_is_mirrored_as_it_changes() {
     until(app, |s| s.waiting == 0 && !s.is_busy).await;
     let deleted = server.requests("DELETE");
     assert!(deleted > 50, "{deleted}");
-    app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs)
+    app.settle_one(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs)
         .await
         .unwrap();
     app.sync_now().await.unwrap();
@@ -737,9 +738,7 @@ fn row(d: &SyncDifference) -> [&str; 5] {
 
 /// The answers of a row, that which keeps ours first.
 fn offers(d: &SyncDifference) -> impl Iterator<Item = &Offer> {
-    [&d.here, &d.there]
-        .into_iter()
-        .filter_map(|side| side.offer.as_ref())
+    [&d.here, &d.there].into_iter().map(|side| &side.offer)
 }
 
 fn labels(d: &SyncDifference) -> Vec<&str> {
@@ -751,17 +750,9 @@ fn labels_of_two(d: &SyncDifference) -> [&str; 2] {
     [labels[0], labels[1]]
 }
 
-/// What is asked once more before each side's answer is sent.
-fn questions(d: &SyncDifference) -> [Option<&str>; 2] {
-    [&d.here, &d.there].map(|side| side.offer.as_ref()?.confirm_text.as_deref())
-}
-
-fn actions(d: &SyncDifference) -> Vec<DifferenceAction> {
-    let action = |offer: &Offer| {
-        let command = serde_json::to_value(offer.command.as_ref()?).ok()?;
-        serde_json::from_value(command["settle_difference"]["action"].clone()).ok()
-    };
-    offers(d).filter_map(action).collect()
+/// What is said under each side.
+fn captions(d: &SyncDifference) -> [&str; 2] {
+    [&d.here, &d.there].map(|side| &*side.caption)
 }
 
 /// Waits for an overview like this, for a while.
@@ -830,27 +821,14 @@ async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
     assert_eq!(app.sync().latest().account_text, "Connected");
     assert_eq!(next().title, ours.title);
 
-    // Taken over it is a proposal, and nothing has changed yet.
-    let take = Command::SettleDifference {
-        id: shown.id.clone(),
-        mark: shown.mark.clone(),
-        action: DifferenceAction::TakeTheirs,
+    // Settled it is taken over at once: no proposal waits.
+    let take = Command::SettleDifferences {
+        answers: vec![DifferenceAnswer {
+            id: shown.id.clone(),
+            mark: shown.mark.clone(),
+            action: DifferenceAction::TakeTheirs,
+        }],
     };
-    let Answer::Proposed(made) = app.dispatch(take.clone()).await.unwrap() else {
-        panic!("no proposal");
-    };
-    assert_eq!(made.status, ProposalStatus::Pending);
-    assert_eq!(next().title, ours.title);
-    let state = app.sync().latest();
-    let waiting = of_kind(&state, DifferenceKind::SessionChanged).unwrap();
-    assert_eq!(waiting.proposal, Some(made.id));
-    assert_eq!(labels(waiting), ["Keep mine and send it again"]);
-    assert_eq!(
-        waiting.proposal_text.as_deref(),
-        Some("Taken over. It changes here when you apply it.")
-    );
-    let again = Failure::from(&app.dispatch(take).await.unwrap_err());
-    assert_eq!(again.kind, FailureKind::NotNow);
     let workout = || {
         let read = app.store().read(|reader| reader.get(ours.id));
         read.unwrap().data.workout.unwrap()
@@ -858,10 +836,21 @@ async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
     // Taken over, it keeps its workout and which one that is.
     let held = workout();
     assert!(held.origin.is_some());
-    app.accept(made.id).await.unwrap();
+    let Answer::Settled(results) = app.dispatch(take.clone()).await.unwrap() else {
+        panic!("no results");
+    };
+    assert_eq!(results[0].refused_text, None);
+    assert!(app.proposals().latest().pending.is_empty());
     assert_eq!(workout(), held);
     assert_eq!(next().title, "Moved by hand");
     assert_eq!(next().date, TODAY.tomorrow().unwrap());
+    let Answer::Settled(again) = app.dispatch(take).await.unwrap() else {
+        panic!("no results");
+    };
+    assert_eq!(
+        again[0].refused_text.as_deref(),
+        Some("This difference is not there any more.")
+    );
     let is_settled =
         |s: &SyncOverview| s.differences.is_empty() && s.status == "in sync" && !s.is_busy;
     until(app, is_settled).await;
@@ -898,9 +887,9 @@ async fn a_session_changed_there_is_told_and_becomes_a_proposal() {
         ["Keep it and send it again", "Delete it here too"]
     );
     // Nothing is replaced or deleted there by either.
-    assert_eq!(questions(shown), [None, None]);
+    assert_eq!(captions(shown), ["", "deletes it here"]);
     assert_eq!(server.requests("POST"), sent);
-    app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
+    app.settle_one(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
         .await
         .unwrap();
     until(app, is_settled).await;
@@ -940,11 +929,8 @@ async fn what_was_changed_on_both_sides_is_not_replaced_unasked() {
         labels(&shown),
         ["Keep mine and send it again", "Take theirs"]
     );
-    assert_eq!(
-        questions(&shown),
-        [Some("Replace it on intervals.icu with yours?"), None]
-    );
-    assert_eq!(shown.here.yes_text.as_deref(), Some("Replace"));
+    assert_eq!(captions(&shown), ["replaces theirs", ""]);
+    assert_eq!(shown.here.effect, DifferenceEffect::ReplacesThere);
     // However long it takes, and also for another run of the app.
     app.sync_now().await.unwrap();
     tokio::time::sleep(Duration::from_secs(7200)).await;
@@ -963,7 +949,7 @@ async fn what_was_changed_on_both_sides_is_not_replaced_unasked() {
     let shown = both(&*until(app, |s| both(s).is_some() && !s.is_busy).await).unwrap();
     assert_eq!(server.requests("PUT"), 0);
 
-    app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
+    app.settle_one(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
         .await
         .unwrap();
     until(app, |s| {
@@ -1131,15 +1117,16 @@ async fn figures_and_rides_there_are_told_without_changing_anything() {
 
     let settle = |id: &str| {
         let mark = mark_of(app, id);
-        app.settle_difference(id, mark, DifferenceAction::TakeTheirs)
+        app.settle_one(id, mark, DifferenceAction::TakeTheirs)
     };
-    settle("figure:ftp_w").await.unwrap();
     let ftp = || bench.rider_value(ProfileField::Ftp);
     assert_eq!(ftp(), Some(ProfileValue::Ftp(190)));
-    let pending = app.proposals().latest().pending[0].clone();
-    assert_eq!(pending.changes, ["FTP 190 → 200 W"]);
-    app.accept(pending.id).await.unwrap();
+    settle("figure:ftp_w").await.unwrap();
+    // At once: nothing waits for another answer. It can be undone like any change.
     assert_eq!(ftp(), Some(ProfileValue::Ftp(200)));
+    assert!(app.proposals().latest().pending.is_empty());
+    let decided = app.proposals().latest().recent[0].clone();
+    assert_eq!(decided.changes, ["FTP 190 → 200 W"]);
     assert!(
         !app.sync()
             .latest()
@@ -1415,14 +1402,12 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     let shown = changed(&*until(app, |s| changed(s).is_some()).await).unwrap();
     assert_eq!(shown.what_text, "moved there, steps or text next");
     // Ours goes there whole: the day is replaced along with the steps.
-    let asked = "Replace the day and the steps on intervals.icu with yours?";
-    assert_eq!(questions(&shown), [Some(asked), None]);
+    let said = ["replaces their day and steps", "the steps stay different"];
+    assert_eq!(captions(&shown), said);
     // The day is taken over. The steps are still in question, and nothing replaces them.
-    let take = app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs);
-    let Settled::Proposed(made) = take.await.unwrap() else {
-        panic!("no proposal");
-    };
-    app.accept(made.id).await.unwrap();
+    let take = app.settle_one(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs);
+    take.await.unwrap();
+    assert!(app.proposals().latest().pending.is_empty());
     let both = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChangedBoth).cloned();
     let shown = both(&*until(app, |s| both(s).is_some()).await).unwrap();
     assert_eq!(
@@ -1441,15 +1426,15 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     assert_eq!(server.requests("PUT"), 0);
 
     // Left there; the next change here asks again.
-    let left = app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs);
-    assert_eq!(left.await.unwrap(), Settled::Done);
+    let left = app.settle_one(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs);
+    left.await.unwrap();
     app.sync_now().await.unwrap();
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert!(app.sync().latest().differences.is_empty());
     app.move_session(next.id, TODAY).await.unwrap();
     let shown = both(&*until(app, |s| both(s).is_some()).await).unwrap();
     assert_eq!(server.requests("PUT"), 0);
-    app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
+    app.settle_one(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
         .await
         .unwrap();
     until(app, |s| {
@@ -1479,7 +1464,7 @@ async fn what_is_kept_while_the_sides_are_compared_is_never_called_in_sync_unsen
     let (asked, let_go) = server.hold_listing();
     app.sync_now().await.unwrap();
     asked.await.unwrap();
-    app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
+    app.settle_one(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
         .await
         .unwrap();
     let state = until(app, |s| s.is_busy && s.waiting == 1).await;
@@ -1591,26 +1576,11 @@ async fn differ(server: &Server, app: &App, how: Differ) -> (String, String) {
 struct Outcome {
     /// Written there: POST, PUT, DELETE.
     written: [usize; 3],
-    /// A proposal waits, and the difference is shown with it.
-    proposes: bool,
 }
 
-const NOTHING: Outcome = Outcome {
-    written: [0, 0, 0],
-    proposes: false,
-};
-const PROPOSED: Outcome = Outcome {
-    written: [0, 0, 0],
-    proposes: true,
-};
-const POSTED: Outcome = Outcome {
-    written: [1, 0, 0],
-    proposes: false,
-};
-const PUT: Outcome = Outcome {
-    written: [0, 1, 0],
-    proposes: false,
-};
+const NOTHING: Outcome = Outcome { written: [0, 0, 0] };
+const POSTED: Outcome = Outcome { written: [1, 0, 0] };
+const PUT: Outcome = Outcome { written: [0, 1, 0] };
 
 /// The rider answers while a comparison is held open; then the comparison ends.
 async fn answer_while_compared(
@@ -1625,19 +1595,11 @@ async fn answer_while_compared(
         let now = writes(server);
         [0, 1, 2].map(|i| now[i] - before[i])
     };
-    let again = || app.settle_difference(id, mark, action);
+    let again = || app.settle_one(id, mark, action);
     let is_as_answered = |state: &SyncOverview| {
         let shown = state.differences.iter().find(|d| d.id == id);
-        let pending = app.proposals().latest().pending.len();
-        if outcome.proposes {
-            let shown = shown.expect("shown until the proposal is answered");
-            assert!(shown.proposal.is_some(), "{shown:?}");
-            assert!(!actions(shown).contains(&action), "{shown:?}");
-            assert_eq!(pending, 1);
-        } else {
-            assert_eq!(shown, None, "answered and asked again");
-            assert_eq!(pending, 0);
-        }
+        assert_eq!(shown, None, "answered and asked again");
+        assert!(app.proposals().latest().pending.is_empty());
     };
 
     let (asked, let_go) = server.hold_listing();
@@ -1687,18 +1649,18 @@ macro_rules! answered_while_compared {
 
 answered_while_compared! {
     compared_keep_mine_and_send_it_again: ChangedThere, KeepMine, PUT;
-    compared_take_it_over: ChangedThere, TakeTheirs, PROPOSED;
+    compared_take_it_over: ChangedThere, TakeTheirs, PUT;
     compared_leave_the_steps_there: TextChangedThere, TakeTheirs, NOTHING;
     compared_keep_mine_and_replace_the_steps: TextChangedThere, KeepMine, PUT;
     compared_keep_mine_of_both: ChangedBoth, KeepMine, PUT;
-    compared_take_theirs_of_both: ChangedBoth, TakeTheirs, PROPOSED;
+    compared_take_theirs_of_both: ChangedBoth, TakeTheirs, PUT;
     compared_keep_it_and_send_it_again: DeletedThere, KeepMine, POSTED;
-    compared_delete_it_here_too: DeletedThere, TakeTheirs, PROPOSED;
+    compared_delete_it_here_too: DeletedThere, TakeTheirs, NOTHING;
     compared_delete_it_there_too: DeletedHere, KeepMine,
-        Outcome { written: [0, 0, 1], proposes: false };
+        Outcome { written: [0, 0, 1] };
     compared_leave_it_there: DeletedHere, TakeTheirs, NOTHING;
     compared_delete_them_there_too: ManyDeletedHere, KeepMine,
-        Outcome { written: [0, 0, 4], proposes: false };
+        Outcome { written: [0, 0, 4] };
     compared_leave_them_there: ManyDeletedHere, TakeTheirs, NOTHING;
 }
 
@@ -1710,7 +1672,7 @@ async fn compared_take_over_a_figure_and_take_in_a_ride() {
     let file = std::fs::read(path).unwrap();
     elsewhere.app.close().await;
 
-    for (id, proposes) in [("figure:ftp_w", true), ("ride:i55", false)] {
+    for id in ["figure:ftp_w", "ride:i55"] {
         let server = Server::new();
         *server.behaviour.file.lock().unwrap() = file.clone();
         *server.behaviour.activities.lock().unwrap() = vec![json!({"id": "i55",
@@ -1725,10 +1687,7 @@ async fn compared_take_over_a_figure_and_take_in_a_ride() {
         connect(app).await;
         let is_shown = |s: &SyncOverview| s.differences.iter().any(|d| d.id == id);
         until(app, |s| is_shown(s) && s.waiting == 0 && !s.is_busy).await;
-        let outcome = Outcome {
-            proposes,
-            ..NOTHING
-        };
+        let outcome = NOTHING;
         let asked = (id, &*mark_of(app, id));
         answer_while_compared(&server, app, asked, DifferenceAction::TakeTheirs, outcome).await;
         app.close().await;
@@ -1831,7 +1790,7 @@ async fn an_answer_right_after_the_comparison_is_sent_once() {
         move_another(app).await;
         sending.await.unwrap();
         let before = writes(&server);
-        let keep = || app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+        let keep = || app.settle_one(&*id, &*mark, DifferenceAction::KeepMine);
         keep().await.unwrap();
         assert!(keep().await.is_err(), "{how:?}: answered twice");
         let_go.send(()).unwrap();
@@ -1873,7 +1832,7 @@ async fn what_changes_there_once_more_before_it_is_sent_is_asked_about() {
         let (asked, let_go) = server.hold(LISTING);
         app.sync_now().await.unwrap();
         asked.await.unwrap();
-        app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine)
+        app.settle_one(&*id, &*mark, DifferenceAction::KeepMine)
             .await
             .unwrap();
         let (looked, let_look) = server.hold(LOOK);
@@ -1934,8 +1893,8 @@ async fn an_answer_that_comes_after_the_first_was_sent_is_refused() {
             app.sync_now().await.unwrap();
             asked.await.unwrap();
             let (noted, go_on) = hold_after_write(app);
-            let answer = app.settle_difference(&*id, &*mark, KeepMine);
-            let old = app.settle_difference(&*id, &*mark, second);
+            let answer = app.settle_one(&*id, &*mark, KeepMine);
+            let old = app.settle_one(&*id, &*mark, second);
             noted.await.unwrap();
             let_go.send(()).unwrap();
             block_until("the first is sent", || {
@@ -1967,8 +1926,12 @@ async fn an_answer_to_what_the_page_showed_before_does_not_replace_what_is_there
     let shown = shown.differences.iter().find(|d| d.id == id).unwrap();
     // As the page sends it.
     let mut commands = offers(shown).filter_map(|o| o.command.clone());
-    let keep = commands.find(|c| c["settle_difference"]["action"] == "keep_mine");
-    let keep: Command = serde_json::from_value(keep.unwrap().into()).unwrap();
+    let keep = commands.find(|c| c["choose_difference"]["action"] == "keep_mine");
+    let choose: Command = serde_json::from_value(keep.unwrap().into()).unwrap();
+    app.dispatch(choose).await.unwrap();
+    // "Settle" as the page has it then.
+    let settle = app.sync().latest().foot.settle.clone().unwrap();
+    let keep: Command = serde_json::from_value(settle.command.unwrap().into()).unwrap();
     server.edit("Theirs", |event| event["name"] = "Not seen yet".into());
     app.sync_now().await.unwrap();
     let is_new = |s: &SyncOverview| {
@@ -1977,13 +1940,15 @@ async fn an_answer_to_what_the_page_showed_before_does_not_replace_what_is_there
             .any(|d| d.there.text.contains("Not seen yet"))
     };
     until(app, |s| is_new(s) && !s.is_busy).await;
-    let refused = app.dispatch(keep).await;
-    assert_eq!(told(refused), CHANGED);
+    let Ok(Answer::Settled(results)) = app.dispatch(keep).await else {
+        panic!("no results");
+    };
+    assert_eq!(results[0].refused_text.as_deref(), Some(CHANGED));
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!(server.requests("PUT"), 0, "replaced, and never seen");
     // The question as it is now is on the page, and can be answered.
     let mark = mark_of(app, &id);
-    app.settle_difference(&*id, mark, DifferenceAction::KeepMine)
+    app.settle_one(&*id, mark, DifferenceAction::KeepMine)
         .await
         .unwrap();
     until(app, |s| {
@@ -2024,14 +1989,14 @@ async fn an_answer_about_several_counts_only_for_the_several_that_were_shown() {
             })
             .await;
             let written = writes(&server);
-            let old = app.settle_difference(&*id, &*mark, action);
+            let old = app.settle_one(&*id, &*mark, action);
             assert_eq!(told(old.await), CHANGED, "{is_one_more}, {action:?}");
             tokio::time::sleep(Duration::from_secs(60)).await;
             assert_eq!(writes(&server), written);
             assert!(app.sync().latest().differences.iter().any(|d| d.id == id));
             // As they are now, they can be answered.
             let mark = mark_of(app, &id);
-            app.settle_difference(&*id, mark, action).await.unwrap();
+            app.settle_one(&*id, mark, action).await.unwrap();
             assert!(app.sync().latest().differences.iter().all(|d| d.id != id));
             app.close().await;
         }
@@ -2073,7 +2038,7 @@ async fn an_answer_about_a_figure_or_a_ride_counts_only_for_what_was_shown() {
     })
     .await;
     for (id, mark) in both.into_iter().zip(marks) {
-        let old = app.settle_difference(id, mark, DifferenceAction::TakeTheirs);
+        let old = app.settle_one(id, mark, DifferenceAction::TakeTheirs);
         assert_eq!(told(old.await), CHANGED, "{id}");
     }
     assert!(app.proposals().latest().pending.is_empty());
@@ -2084,19 +2049,20 @@ async fn an_answer_about_a_figure_or_a_ride_counts_only_for_what_was_shown() {
 #[tokio::test(start_paused = true)]
 async fn two_answers_at_once_count_as_one() {
     use DifferenceAction::{KeepMine, TakeTheirs};
-    for (first, second, written, pending) in [
-        (KeepMine, KeepMine, [0, 1, 0], 0),
-        (KeepMine, TakeTheirs, [0, 1, 0], 0),
-        (TakeTheirs, TakeTheirs, [0, 0, 0], 1),
-        // He has thought better of it: the proposal is answered by that.
-        (TakeTheirs, KeepMine, [0, 1, 0], 0),
+    for (first, second, written) in [
+        (KeepMine, KeepMine, [0, 1, 0]),
+        (KeepMine, TakeTheirs, [0, 1, 0]),
+        // What was taken over is sent back as it now is here.
+        (TakeTheirs, TakeTheirs, [0, 1, 0]),
+        // The first counts: the difference is not there for the second.
+        (TakeTheirs, KeepMine, [0, 1, 0]),
     ] {
         let server = Server::new();
         let (bench, id, mark) = differing(&server, Differ::ChangedThere).await;
         let app = &bench.app;
         let before = writes(&server);
-        let one = app.settle_difference(&*id, &*mark, first);
-        let other = app.settle_difference(&*id, &*mark, second);
+        let one = app.settle_one(&*id, &*mark, first);
+        let other = app.settle_one(&*id, &*mark, second);
         one.await.unwrap();
         let _ = other.await;
         tokio::time::sleep(Duration::from_secs(60)).await;
@@ -2104,7 +2070,7 @@ async fn two_answers_at_once_count_as_one() {
         let now = writes(&server);
         let name = format!("{first:?}, {second:?}");
         assert_eq!([0, 1, 2].map(|i| now[i] - before[i]), written, "{name}");
-        assert_eq!(app.proposals().latest().pending.len(), pending, "{name}");
+        assert!(app.proposals().latest().pending.is_empty(), "{name}");
         app.close().await;
     }
 }
@@ -2122,7 +2088,7 @@ async fn asked_otherwise_meanwhile(how: Differ, action: DifferenceAction, within
     asked.await.unwrap();
     let before = writes(&server);
     let (noted, go_on) = hold_after_write(app);
-    let answer = app.settle_difference(&*id, &*mark, action);
+    let answer = app.settle_one(&*id, &*mark, action);
     noted.await.unwrap();
     match how {
         Differ::TextChangedThere => server.edit(&ours, |event| {
@@ -2246,7 +2212,7 @@ async fn a_mark_holds_through_comparisons_and_a_restart() {
         .await;
         assert_eq!(mark_of(app, &id), mark, "{how:?}, in another run");
         let before = writes(&server);
-        app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine)
+        app.settle_one(&*id, &*mark, DifferenceAction::KeepMine)
             .await
             .unwrap();
         tokio::time::sleep(Duration::from_secs(60)).await;
@@ -2289,7 +2255,7 @@ async fn an_answer_is_refused_for_every_change_there_that_it_would_undo() {
             });
             look_again(app).await;
             let (there, before) = (server.entry(session), writes(&server));
-            let answer = app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+            let answer = app.settle_one(&*id, &*mark, DifferenceAction::KeepMine);
             let answer = answer.await;
             tokio::time::sleep(Duration::from_secs(60)).await;
             until(app, |s| !s.is_busy && s.waiting == 0).await;
@@ -2348,7 +2314,7 @@ async fn an_answer_is_refused_when_two_entries_there_have_changed_places() {
         (&other, &other_mark),
         (&one, &other_mark),
     ] {
-        let old = app.settle_difference(&**id, &**mark, DifferenceAction::KeepMine);
+        let old = app.settle_one(&**id, &**mark, DifferenceAction::KeepMine);
         assert_eq!(told(old.await), CHANGED);
     }
     tokio::time::sleep(Duration::from_secs(60)).await;
@@ -2393,7 +2359,7 @@ async fn one_of_several_that_is_back_here_is_not_deleted_there() {
         let before = writes(&server);
         // Before anything is compared again.
         let undone = app.undo(removal);
-        let answer = app.settle_difference(&*id, &*shown.mark, action);
+        let answer = app.settle_one(&*id, &*shown.mark, action);
         undone.await.unwrap();
         answer.await.unwrap();
         tokio::time::sleep(Duration::from_secs(60)).await;
@@ -2426,7 +2392,7 @@ async fn an_answer_to_a_group_that_is_none_any_more_deletes_nothing() {
     assert_ne!(shown, "");
     let before = writes(&server);
     let undone = app.undo(removal);
-    let answer = app.settle_difference(&*name, &*shown, DifferenceAction::KeepMine);
+    let answer = app.settle_one(&*name, &*shown, DifferenceAction::KeepMine);
     undone.await.unwrap();
     assert!(answer.await.is_err());
     look_again(app).await;
@@ -2449,7 +2415,7 @@ async fn an_answer_to_a_group_that_is_none_any_more_deletes_nothing() {
     assert_eq!(state.differences.iter().filter(single).count(), 3);
     let before = writes(&server);
     for action in [DifferenceAction::KeepMine, DifferenceAction::TakeTheirs] {
-        let old = app.settle_difference(&*id, &*mark, action);
+        let old = app.settle_one(&*id, &*mark, action);
         assert!(old.await.is_err());
     }
     look_again(app).await;
@@ -2489,7 +2455,7 @@ async fn an_answer_noted_before_the_comparison_has_ended_replaces_nothing_unseen
         app.sync_now().await.unwrap();
         asked.await.unwrap();
         let before = writes(&server);
-        app.settle_difference(&*id, &*mark, action).await.unwrap();
+        app.settle_one(&*id, &*mark, action).await.unwrap();
         let (field, unseen, name) = match how {
             Differ::TextChangedThere => ("description", "- 4x20m 95%", ours.as_str()),
             _ => ("name", "Not seen yet", "Theirs"),
@@ -2549,7 +2515,7 @@ async fn an_answer_whose_question_is_replaced_right_before_it_is_noted_is_refuse
         let others = others.unwrap();
         let skip = app.skip_session(others[1].id);
         skipped.await.unwrap();
-        let answer = app.settle_difference(&*id, &*mark, action);
+        let answer = app.settle_one(&*id, &*mark, action);
         // It asks for the look-up, which waits; then the next command does.
         tokio::task::yield_now().await;
         let (moved, go_on) = hold_calendar_write(app);
@@ -2602,15 +2568,15 @@ async fn an_answer_without_a_mirror_or_an_account_does_nothing() {
             // Both on their way at once.
             if leaves {
                 let left = app.disconnect_intervals();
-                let answer = app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+                let answer = app.settle_one(&*id, &*mark, DifferenceAction::KeepMine);
                 left.await.unwrap();
                 assert!(answer.await.is_err(), "{how:?}");
                 app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
-                let early = app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+                let early = app.settle_one(&*id, &*mark, DifferenceAction::KeepMine);
                 assert!(early.await.is_err(), "{how:?}");
             } else {
                 let off = app.set_setting("sync.calendar", SettingValue::Bool(false));
-                let answer = app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+                let answer = app.settle_one(&*id, &*mark, DifferenceAction::KeepMine);
                 off.await.unwrap();
                 assert!(answer.await.is_err(), "{how:?}");
             }
@@ -2668,7 +2634,7 @@ async fn a_refused_answer_about_a_ride_or_a_figure_shows_what_is_there_now() {
     // As the page has them before any press: one refusal has all of it made again.
     let before = both.map(|id| mark_of(app, id));
     for (id, shown) in both.into_iter().zip(before) {
-        let answer = app.settle_difference(id, &*shown, DifferenceAction::TakeTheirs);
+        let answer = app.settle_one(id, &*shown, DifferenceAction::TakeTheirs);
         assert_eq!(told(answer.await), CHANGED, "{id}");
         if mark_of(app, id) == shown {
             stuck.push(id);
@@ -2696,7 +2662,7 @@ async fn an_answer_that_could_not_be_noted_is_still_to_be_given() {
         let trigger = format!("CREATE TRIGGER {name} BEFORE {event} ON sync_state {is_third}");
         database.execute_batch(&trigger).unwrap();
     }
-    let answer = app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+    let answer = app.settle_one(&*id, &*mark, DifferenceAction::KeepMine);
     assert!(answer.await.is_err());
     database
         .execute_batch("DROP TRIGGER on_update; DROP TRIGGER on_insert;")
@@ -2717,7 +2683,7 @@ async fn an_answer_to_one_deletion_there_is_none_to_the_next() {
     let server = Server::new();
     let (bench, id, mark) = differing(&server, Differ::DeletedThere).await;
     let app = &bench.app;
-    let keep = || app.settle_difference(&*id, &*mark, DifferenceAction::KeepMine);
+    let keep = || app.settle_one(&*id, &*mark, DifferenceAction::KeepMine);
     keep().await.unwrap();
     look_again(app).await;
     assert_eq!(mark_of(app, &id), "");
@@ -2781,9 +2747,7 @@ async fn an_answer_is_refused_when_the_duration_or_the_category_there_has_change
     let app = &bench.app;
     assert_ne!(shown, "");
     let id = format!("session:{session}");
-    let _ = app
-        .settle_difference(id, shown, DifferenceAction::KeepMine)
-        .await;
+    let _ = app.settle_one(id, shown, DifferenceAction::KeepMine).await;
     look_again(app).await;
     let there = server.entry(session).unwrap();
     let there = ["moving_time", "category"].map(|key| there[key].clone());
@@ -3361,6 +3325,8 @@ async fn the_card_that_takes_one_session_off_says_that_it_leaves_intervals_too()
     app.close().await;
 }
 
+const RIDDEN: &str = "Finish or discard the current ride first.";
+
 /// He deleted at intervals.icu the session that he is riding, and takes that over: it waits
 /// until the ride is saved, like every other way to lose it.
 #[tokio::test(start_paused = true)]
@@ -3389,11 +3355,10 @@ async fn a_deletion_taken_over_from_there_waits_for_the_ride() {
         gone.cloned()
     };
     let shown = is_gone(&*until(app, |s| is_gone(s).is_some()).await).unwrap();
-    let settled = app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs);
-    let Settled::Proposed(made) = settled.await.unwrap() else {
-        panic!("it is taken over by a proposal");
-    };
-    app.accept(made.id).await.unwrap_err();
+    let settled = app.settle_one(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs);
+    assert_eq!(told(settled.await), RIDDEN);
+    assert!(app.proposals().latest().pending.is_empty());
+    assert!(app.store().read(|r| r.get(next.id)).is_ok());
     let end = bench.end().await;
     let entry = app.store().read(|r| r.get(next.id)).unwrap();
     assert_eq!(entry.data.ride, end.ride);
@@ -3511,7 +3476,7 @@ async fn steps_left_there_are_asked_about_again_before_a_changed_workout_replace
     until_in_sync(app).await;
     let next = app.calendar().latest().next.clone().unwrap();
     let (id, mark) = differ(&server, app, Differ::TextChangedThere).await;
-    app.settle_difference(&*id, &*mark, DifferenceAction::TakeTheirs)
+    app.settle_one(&*id, &*mark, DifferenceAction::TakeTheirs)
         .await
         .unwrap();
     until_in_sync(app).await;
@@ -3605,7 +3570,7 @@ async fn a_move_into_the_past_of_one_changed_there_waits_for_the_rider() {
     assert_eq!(writes(&server), before);
     let state = app.sync().latest();
     let shown = of_kind(&state, DifferenceKind::SessionChangedBoth).unwrap();
-    app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
+    app.settle_one(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
         .await
         .unwrap();
     look_again(app).await;
@@ -3657,7 +3622,7 @@ async fn an_answer_from_before_a_move_into_the_past_counts_until_it_is_asked_ane
         let shown_as = |kind| of_kind(&app.sync().latest(), kind).unwrap().clone();
         let shown = shown_as(DifferenceKind::SessionChanged);
         let settle = |shown: &SyncDifference, action| {
-            app.settle_difference(shown.id.as_str(), shown.mark.as_str(), action)
+            app.settle_one(shown.id.as_str(), shown.mark.as_str(), action)
         };
         let before = writes(&server);
         app.move_session(next, yesterday).await.unwrap();
@@ -3678,11 +3643,7 @@ async fn an_answer_from_before_a_move_into_the_past_counts_until_it_is_asked_ane
         assert_eq!(writes(&server), before);
         // Theirs, taken over, is there and here on its day.
         let shown = shown_as(DifferenceKind::SessionChangedBoth);
-        let settled = settle(&shown, DifferenceAction::TakeTheirs).await.unwrap();
-        let Settled::Proposed(made) = settled else {
-            panic!("{settled:?}");
-        };
-        app.accept(made.id).await.unwrap();
+        settle(&shown, DifferenceAction::TakeTheirs).await.unwrap();
         look_again(app).await;
         let ours = app.store().read(|r| r.get(next)).unwrap().data;
         assert_eq!((&*ours.title, ours.date.to_string()), ("Theirs", there));
@@ -3735,16 +3696,11 @@ async fn a_session_deleted_here_is_a_row_with_its_question() {
         ]
     );
     assert_eq!(labels(shown), ["Delete it there too", "Leave it there"]);
+    assert_eq!(captions(shown), ["deletes it there", "stays only there"]);
     assert_eq!(
-        questions(shown),
-        [Some("Delete it on intervals.icu?"), None]
+        [shown.here.effect, shown.there.effect],
+        [DifferenceEffect::DeletesThere, DifferenceEffect::Leaves]
     );
-    assert_eq!(shown.here.yes_text.as_deref(), Some("Delete"));
-    assert_eq!(
-        shown.here.done_text.as_deref(),
-        Some("To be deleted there.")
-    );
-    assert_eq!(shown.there.done_text.as_deref(), Some("Left there."));
     // There is no card of it in the calendar.
     assert_eq!((shown.session, &shown.session_text), (None, &None));
     app.close().await;
@@ -3766,10 +3722,7 @@ async fn several_deleted_here_are_one_row_that_asks_for_all() {
         "{shown:?}"
     );
     assert_eq!(labels(shown), ["Delete them there too", "Leave them there"]);
-    assert_eq!(
-        questions(shown),
-        [Some("Delete these 4 sessions on intervals.icu?"), None]
-    );
+    assert_eq!(captions(shown), ["deletes them there", "stay only there"]);
     // One row, one to settle.
     assert_eq!(state.state_text, "1 to settle");
     app.close().await;
@@ -3793,14 +3746,27 @@ async fn what_is_left_as_it_is_is_asked_again_only_when_it_changes_there() {
     let proposals = || app.proposals().latest().pending.len();
 
     // With a proposal that waits to take the figure over, which leaving it answers.
-    let take = DifferenceAction::TakeTheirs;
-    let shown = mark_of(app, "figure:ftp_w");
-    app.settle_difference("figure:ftp_w", shown, take)
-        .await
-        .unwrap();
+    let made = app.store().write(|writer| {
+        let value = ProfileValue::Ftp(200);
+        let change = Change::SetProfile(ProfileEntry {
+            from: TODAY,
+            value,
+            note: String::new(),
+        });
+        let draft = Draft {
+            changes: vec![change],
+            reason: "From there.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        };
+        writer.propose(Source::Sync, draft)
+    });
+    made.unwrap();
+    app.close_plan().await.unwrap();
     assert_eq!(proposals(), 1);
     for id in ["figure:ftp_w", "figure:max_heart_rate", "ride:i55"] {
-        app.settle_difference(id, mark_of(app, id), DifferenceAction::Leave)
+        app.settle_one(id, mark_of(app, id), DifferenceAction::Leave)
             .await
             .unwrap();
         assert_eq!(mark_of(app, id), "", "{id}");
@@ -3851,7 +3817,7 @@ async fn only_figures_and_rides_can_be_left() {
     let server = Server::new();
     let (bench, id, mark) = differing(&server, Differ::ChangedThere).await;
     let app = &bench.app;
-    let leave = app.settle_difference(&*id, &*mark, DifferenceAction::Leave);
+    let leave = app.settle_one(&*id, &*mark, DifferenceAction::Leave);
     assert_eq!(
         told(leave.await),
         "That cannot be done about this difference."
