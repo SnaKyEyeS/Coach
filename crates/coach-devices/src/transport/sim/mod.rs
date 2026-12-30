@@ -233,6 +233,12 @@ impl SimTransport {
         }
     }
 
+    /// Test hook: a device advertises another name, or a blank one. The hooks still know
+    /// it by its own.
+    pub fn advertise_as(&self, name: &str, advertised: &'static str) {
+        self.with(name, |p| p.advertised_name = advertised);
+    }
+
     /// Test hook: the link to a device drops.
     pub fn drop_link(&self, name: &str) {
         self.with(name, Peripheral::close);

@@ -47,7 +47,8 @@ impl fmt::Display for DeviceId {
 pub struct Discovery {
     /// Its identifier.
     pub id: DeviceId,
-    /// Its advertised name, if any.
+    /// Its advertised name, if any. Never a blank one: every transport gives what it hears
+    /// through [`first_name`].
     pub name: Option<String>,
     /// Signal strength in dBm, if it was just heard.
     pub rssi: Option<i16>,
@@ -69,6 +70,13 @@ impl Discovery {
     pub fn label(&self) -> &str {
         self.name.as_deref().unwrap_or(&self.id.0)
     }
+}
+
+/// The first of the names that a device gives itself in which there is something to read. A
+/// blank one is no name: whoever asks for a name then sees a device without one.
+fn first_name(names: impl IntoIterator<Item = Option<String>>) -> Option<String> {
+    let mut names = names.into_iter().flatten();
+    names.find(|name| !name.trim().is_empty())
 }
 
 /// What can be done with a characteristic.
@@ -269,5 +277,15 @@ mod tests {
         assert_eq!(short_uuid(uuid), Some(0x2A37));
         let vendor = Uuid::from_u128(0xA026_E005_0A7D_4AB3_97FA_F150_0F9F_EB8B);
         assert_eq!(short_uuid(vendor), None);
+    }
+
+    #[test]
+    fn a_blank_name_is_no_name() {
+        let of = |names: [Option<&str>; 2]| first_name(names.map(|name| name.map(str::to_owned)));
+        assert_eq!(of([Some(""), None]), None);
+        assert_eq!(of([Some("  "), Some("")]), None);
+        assert_eq!(of([Some(" "), Some("Strap")]).as_deref(), Some("Strap"));
+        // What there is to read is left as it is.
+        assert_eq!(of([Some("A "), Some("B")]).as_deref(), Some("A "));
     }
 }

@@ -19,7 +19,7 @@ use crate::button::Button;
 use crate::control::{Load, ResistanceLevel};
 use crate::transport::{
     Characteristic, CharacteristicId, DeviceId, Discovery, Notifications, Properties, Service,
-    TransportError, uuid16,
+    TransportError, first_name, uuid16,
 };
 use crate::zwift::{self, Model, message};
 
@@ -92,6 +92,8 @@ pub(super) struct Indication {
 pub(super) struct Peripheral {
     pub(super) id: DeviceId,
     pub(super) name: &'static str,
+    /// What it says its name is: that one, unless a test has it say another.
+    pub(super) advertised_name: &'static str,
     kind: Kind,
     pub(super) services: Vec<Service>,
     values: HashMap<Uuid, Vec<u8>>,
@@ -214,6 +216,7 @@ impl Peripheral {
         Self {
             id: DeviceId(id.to_owned()),
             name,
+            advertised_name: name,
             kind,
             services,
             values,
@@ -495,7 +498,7 @@ impl Peripheral {
     pub(super) fn discovery(&self) -> Discovery {
         Discovery {
             id: self.id.clone(),
-            name: Some(self.name.to_owned()),
+            name: first_name([Some(self.advertised_name.to_owned())]),
             rssi: Some(-55),
             services: self.advertised.clone(),
             maker_data: self.maker_data(),
