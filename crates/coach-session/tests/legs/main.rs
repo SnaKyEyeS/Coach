@@ -956,6 +956,43 @@ fn what_is_taken_off_for_a_drive_that_begins_anew_is_back_soon() {
     assert!(verdict.gone.much < 7.0, "{:?}", verdict.gone);
 }
 
+/// Real gears, a climb of 12 % in too hard a gear, and he takes a breath: the brake stops the wheel. As soon as his
+/// legs are known to stand all of the climb is taken off, and if they stood for less than a second and a half it does
+/// not count as a rest: it comes back at the road's own pace of 2 % a second and not under the bound, though he has had
+/// none of it. A light wheel is off with nothing on it meanwhile, and has 650 W three seconds later. The judge calls it
+/// no blow, for by its own measure he has not rested either. With the simulated rider of before issue 115 it was 74 W at
+/// most on 5 kg: whom the brake had stopped did not set off again.
+/// (From the second reading of issue 115, 2026-12-30. Simulated.)
+#[test]
+#[ignore = "issue 151, open: 212 W in one order on 5 kg, 155 on 10, 123 on 20, 94 on 62"]
+fn a_climb_that_was_taken_off_on_a_stopped_wheel_comes_back_under_the_bound() {
+    let mut bad = Vec::new();
+    for trainer in [TRAINERS[4], TRAINERS[3], TRAINERS[2], TRAINERS[0]] {
+        let rests = [0.6, 1.0, 1.4].map(|long| Event {
+            name: "takes a breath",
+            timeline: vec![(0.0, Do::Rest), (long, Do::Ride)],
+        });
+        let scenes = rests.iter().flat_map(|first| {
+            (0..20).map(|moment| Scene {
+                rider: rider(400.0, Some(0)),
+                trainer,
+                first: first.clone(),
+                phase: 0.05 * f64::from(moment),
+                ..Scene::quiet(Kind::Real, (12.0, 12.0))
+            })
+        });
+        let scenes: Vec<Scene> = scenes.collect();
+        let verdicts = play_all(&scenes).into_iter();
+        let one = verdicts.map(|verdict| verdict.one);
+        let most = one.max_by(|a, b| a.much.total_cmp(&b.much)).unwrap();
+        println!("{}: {most:.0?}", trainer.name);
+        if most.much > USUAL.blow {
+            bad.push(format!("{}: {most:.0?}", trainer.name));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// What stays: with real gears a hill keeps the road's own pace of 2 % a second for legs that drive
 /// the wheel, and that is 200 W and more at speed. On and off every one and a half seconds is no
 /// rest, and a meter that says nothing while they turn softly tells nobody. The trainer is one of
