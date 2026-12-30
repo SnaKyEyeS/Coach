@@ -1285,6 +1285,23 @@ Append here: date, author, decision, why.
   - intervals.icu: nothing in the synchronisation changed. A mirrored calendar sends each
     changed session to come as an edit of its event; a copy sends nothing. Shown against
     the stand-in server only.
+- 2026-12-30, the agent: a session moved to a day that is over is moved there as well
+  (issue 109).
+  - A comparison looked only at the days from today on, by the day here, so such a move was
+    never sent and the service kept the session on a day to come.
+  - A session that was changed here, is on an earlier day by now, and is still there on a day
+    to come, is compared and sent like any other: one request that changes its entry. Changed
+    there as well, it is asked about, and nothing is sent before the answer.
+  - What is past on both sides is left as before: not sent after a move within the past, and
+    not deleted when the session is deleted here. Nor is anything made anew for one that is
+    gone there, or is there on a day that is over: the day of the entry itself decides.
+  - Before the calendar is mirrored, such a move is counted among what goes, and the question
+    says "up to": whether the entry is still on a day to come is only known there.
+  - A comparison deletes there only what it has seen on a day to come; a session deleted here
+    while it was under way waits for the next one.
+  - What is being sent to an entry is kept until the answer comes. If only the answer is lost,
+    what is there is not put to the rider as a change of his.
+  - Shown in tests against stand-in servers; not verified with the real service.
 - 2026-12-30, the agent: the simulated rider sets off at whatever moment he starts (issue 115).
   - The fault was the simulated rider's alone; no trainer was told anything wrong. The
     simulation goes on in steps of 50 ms, whenever a sensor tells something or a test looks.

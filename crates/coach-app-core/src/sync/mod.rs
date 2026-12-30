@@ -670,26 +670,33 @@ fn would_mirror(core: &Core, reader: &Reader<'_>) -> Result<Option<(u32, u32)>> 
 /// What to ask before the calendar is mirrored: what that does now, and from now on. None
 /// if it is mirrored, or without an account.
 pub(crate) fn confirm_mirror(core: &Core, reader: &Reader<'_>) -> Result<Option<String>> {
-    Ok(would_mirror(core, reader)?.map(|(sent, deleted)| {
-        let now = match sent {
-            0 => format!("Send planned sessions to {NAME}? None are new yet"),
-            1 => format!("Send 1 planned session to your {NAME} calendar now"),
-            sent => format!("Send {sent} planned sessions to your {NAME} calendar now"),
-        };
-        let after = "every change from now on";
-        let mut text = if sent == 0 {
-            format!("{now}; {after} is sent.")
-        } else {
-            format!("{now}, and {after}?")
-        };
-        text.push_str(" Deleting here deletes there too, unless changed there");
-        text.push_str(&match deleted {
-            0 => ".".to_owned(),
-            1 => ": including the one already deleted.".to_owned(),
-            deleted => format!(": including the {deleted} already deleted."),
-        });
-        text
-    }))
+    let Some((sent, deleted)) = would_mirror(core, reader)? else {
+        return Ok(None);
+    };
+    // Of those moved into the past only the platform knows whether they are sent.
+    let moved_back = match core.sync.client() {
+        Some(client) => client.queue.count_moved_back(reader, core.today())?,
+        None => 0,
+    };
+    let up_to = if moved_back > 0 { "up to " } else { "" };
+    let now = match sent {
+        0 => format!("Send planned sessions to {NAME}? None are new yet"),
+        1 => format!("Send {up_to}1 planned session to your {NAME} calendar now"),
+        sent => format!("Send {up_to}{sent} planned sessions to your {NAME} calendar now"),
+    };
+    let after = "every change from now on";
+    let mut text = if sent == 0 {
+        format!("{now}; {after} is sent.")
+    } else {
+        format!("{now}, and {after}?")
+    };
+    text.push_str(" Deleting here deletes there too, unless changed there");
+    text.push_str(&match deleted {
+        0 => ".".to_owned(),
+        1 => ": including the one already deleted.".to_owned(),
+        deleted => format!(": including the {deleted} already deleted."),
+    });
+    Ok(Some(text))
 }
 
 /// What the rider is still to be asked about the account.
