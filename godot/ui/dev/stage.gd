@@ -96,7 +96,7 @@ func find_text(text: String, under: Node = null) -> Control:
 ## Every visible text, for asking what a screen says.
 func texts() -> String:
 	var all := PackedStringArray()
-	for type in ["Button", "Label", "RichTextLabel", "LineEdit"]:
+	for type in ["Button", "Label", "RichTextLabel", "LineEdit", "TextEdit"]:
 		for node in shell.find_children("*", type, true, false):
 			if node.is_visible_in_tree():
 				all.append((node as RichTextLabel).get_parsed_text() if node is RichTextLabel else str(node.get("text")))

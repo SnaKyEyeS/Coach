@@ -122,38 +122,41 @@ func _closed(words: String) -> Label:
 ## In the buttons' place: a field for why not, sent with Enter or the arrow, and
 ## the way back.
 func _answer_row(id: String, draft: String) -> Control:
-	var field := LineEdit.new()
-	field.theme_type_variation = "Message"
-	field.max_length = LONGEST_ANSWER
-	field.text = draft
-	field.custom_minimum_size = Vector2(80, SLIM)
+	var field := GrowingField.new(SLIM)
+	field.longest = LONGEST_ANSWER
+	field.put(draft)
 	field.set_meta("focus_key", "answer field " + id)
 	field.set_meta("answer_of", id)
-	KeptFocus.as_note(field)
-	field.keep_editing_on_text_submit = true
 	# The caption says that a paste was cut, in its own place.
 	var caption := UI.label(CAPTION, "TinyMuted")
-	field.text_changed.connect(func(words: String) -> void:
+	field.typed.connect(func(words: String) -> void:
 		if words.length() < LONGEST_ANSWER:
 			caption.text = CAPTION
-		answer_typed.emit(id, words))
-	field.text_change_rejected.connect(func(left_out: String) -> void:
+		answer_typed.emit(id, words.left(LONGEST_ANSWER)))
+	field.cut.connect(func(count: int) -> void:
 		# One letter too many is typing, not a paste.
-		if left_out.length() > 1:
+		if count > 1:
 			caption.text = CUT)
 	var send_it := func() -> void:
-		if not field.text.strip_edges().is_empty():
-			answered_in_words.emit(id, field.text.strip_edges())
-	field.text_submitted.connect(func(_words: String) -> void: send_it.call())
+		var words := field.text.left(LONGEST_ANSWER).strip_edges()
+		if not words.is_empty():
+			answered_in_words.emit(id, words)
+	field.submitted.connect(send_it)
+	# As it grows at the thread's end, the whole of it stays in sight.
+	field.resized.connect(func() -> void:
+		if field.has_focus() and field.size.y > SLIM:
+			_show_whole.call_deferred(caption))
 	UI.expand(field)
 	var send := UI.button("→", "Primary", send_it, SLIM)
 	send.custom_minimum_size.x = SLIM
 	send.add_theme_font_size_override("font_size", 16)
 	send.tooltip_text = "Send"
+	send.size_flags_vertical = Control.SIZE_SHRINK_END
 	send.set_meta("focus_key", "answer send " + id)
 	send.set_meta("answer_of", id)
 	var back := UI.icon_button("×", "Back", func() -> void: answer_left.emit(id), 18)
 	back.custom_minimum_size = Vector2(28, SLIM)
+	back.size_flags_vertical = Control.SIZE_SHRINK_END
 	back.set_meta("focus_key", "answer back " + id)
 	back.set_meta("answer_of", id)
 	for state in ["normal", "hover", "pressed"]:
@@ -161,6 +164,15 @@ func _answer_row(id: String, draft: String) -> Control:
 	# Little between them: the caption then fits in the thread's margin, and
 	# nothing above has to give way.
 	return UI.vbox(3, [UI.hbox(6, [field, send, back]), caption])
+
+
+## Scrolls the thread so that `last` is seen.
+func _show_whole(last: Control) -> void:
+	var around := get_parent()
+	while around != null and not around is ScrollContainer:
+		around = around.get_parent()
+	if around != null and last.is_inside_tree():
+		(around as ScrollContainer).ensure_control_visible(last)
 
 
 ## A button in the core's words, off with its reason if it is refused.

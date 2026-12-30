@@ -1382,3 +1382,23 @@ Append here: date, author, decision, why.
     what was seen is deleted.
   - No migration: the setting is stored as a word, and has one more.
   - Shown in tests; not yet tried on a computer with two cards.
+- 2026-12-30, the agent: the coach's fields wrap and grow, and the drawer can be widened
+  (issue 157).
+  - A field that takes a sentence to the coach is one component: the message, and the answer
+    in words to a proposal. It is a line high at rest, grows to eight lines and then scrolls.
+    Enter sends, the keypad's too; Shift+Enter makes a new line; Tab goes on; a blank one is
+    not sent. While an input method composes, the keys are left to it. A note keeps its own
+    field, where Enter is a new line and "Save" gives it; a sign-in code is one word.
+  - In a window so low that eight lines and the suggestions do not fit, it stops growing
+    sooner and scrolls.
+  - The drawer is made wider by dragging its left edge, from the width it had, which stays
+    the default, to two thirds of the window; a double click gives the default back. It
+    still lies over the page, whose layout does not change.
+  - The width is kept between starts, as a setting of the core's beside the zoom
+    (`interface.coach_width`), sent when a drag ends. It is in the units the interface is laid
+    out in, which the zoom scales. 0 means none chosen: the width the drawer has by itself
+    stays the interface's own, like every other size of its layout. The core refuses what is
+    below 0 or above 8000; the interface holds the width to its window and does not write that
+    back. The settings screen has no row for it. No migration: settings are stored by key.
+  - Shown in the fixtures suite, against the real host with simulated devices, and in
+    captures; not seen on a real screen, and no input method or clipboard paste was tried.

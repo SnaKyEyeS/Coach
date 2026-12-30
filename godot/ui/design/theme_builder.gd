@@ -313,15 +313,12 @@ static func _inputs(theme: Theme) -> void:
 	for item in ["font_color", "font_hover_color"]:
 		theme.set_color(item, "PopupMenu", Tokens.c("text"))
 	theme.set_constant("v_separation", "PopupMenu", 12)
-	theme.set_type_variation("Message", "LineEdit")
-	theme.set_stylebox("normal", "Message", pad(box(Tokens.c("bg"), Tokens.c("line_strong")), 14, 8))
 	theme.set_color("font_color", "LineEdit", Tokens.c("text"))
 	theme.set_color("font_uneditable_color", "LineEdit", Tokens.c("text_soft"))
 	theme.set_color("font_placeholder_color", "LineEdit", Tokens.c("muted"))
 	theme.set_color("caret_color", "LineEdit", Tokens.c("text"))
 	theme.set_color("selection_color", "LineEdit", Color(Tokens.c("accent"), 0.35))
 	theme.set_font_size("font_size", "LineEdit", Tokens.size("input"))
-	theme.set_font_size("font_size", "Message", Tokens.size("body"))
 	# A field of several lines, as a note's.
 	theme.set_stylebox("normal", "TextEdit", pad(box(Tokens.c("bg"), Tokens.c("line_strong")), 10, 8))
 	theme.set_stylebox("focus", "TextEdit", field_ring(8))
@@ -329,6 +326,11 @@ static func _inputs(theme: Theme) -> void:
 	theme.set_color("caret_color", "TextEdit", Tokens.c("text"))
 	theme.set_color("selection_color", "TextEdit", Color(Tokens.c("accent"), 0.35))
 	theme.set_font_size("font_size", "TextEdit", Tokens.size("body"))
+	theme.set_color("font_placeholder_color", "TextEdit", Tokens.c("muted"))
+	# A message to the coach (`GrowingField`, which sets the room above and under).
+	theme.set_type_variation("Message", "TextEdit")
+	for state in ["normal", "read_only"]:
+		theme.set_stylebox(state, "Message", pad(box(Tokens.c("bg"), Tokens.c("line_strong")), 14, 8))
 	theme.set_font("normal_font", "RichTextLabel", Fonts.face("regular"))
 	theme.set_font("bold_font", "RichTextLabel", Fonts.face("semibold"))
 	theme.set_font("mono_font", "RichTextLabel", Fonts.face("mono"))

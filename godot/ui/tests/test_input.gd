@@ -93,7 +93,7 @@ func test_coach_panel_typed_into_and_closed() -> void:
 		stage.fixture.chat().delay = 0.0
 		var ask: Control = stage.find_text("Ask your coach…")
 		await _click_on(stage, ask)
-		var input := stage.gui_get_focus_owner() as LineEdit
+		var input := stage.gui_get_focus_owner() as GrowingField
 		check(input != null, "the panel opens ready to type at %d %%" % zoom)
 		if not input:
 			continue

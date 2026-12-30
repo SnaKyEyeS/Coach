@@ -113,6 +113,9 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 	coach_panel.command_wanted.connect(carry_out)
 	chat.changed.connect(_show_coach_state)
 	_side = CoachSide.new(coach_panel)
+	_side.width_chosen.connect(func(width: int) -> void:
+		core.act("set_setting", {"key": CoachSide.SETTING, "value": width}))
+	_side.width_reset.connect(func() -> void: core.act("reset_setting", {"key": CoachSide.SETTING}))
 	_body = _side.page
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_back.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -152,6 +155,7 @@ func _ready() -> void:
 	resized.connect(_on_resized)
 	get_viewport().gui_focus_changed.connect(KeptFocus.took_keyboard)
 	_apply_zoom()
+	_apply_coach_width()
 	screen_name = "home"
 	_apply_theme()
 	_follow_ride()
@@ -810,6 +814,7 @@ func _on_changed(area: String) -> void:
 			_follow_sign_in()
 		"settings":
 			_apply_zoom()
+			_apply_coach_width()
 			if _wanted_dark() != Tokens.dark:
 				_apply_theme()
 		"devices", "sync":
@@ -878,6 +883,10 @@ func _apply_theme() -> void:
 
 func zoom_percent() -> int:
 	return clampi(int(setting("interface.zoom", 100)), Tokens.ZOOM_RANGE.x, Tokens.ZOOM_RANGE.y)
+
+
+func _apply_coach_width() -> void:
+	_side.set_width(int(setting(CoachSide.SETTING, 0)))
 
 
 func _apply_zoom() -> void:
@@ -971,7 +980,7 @@ func _is_in_drawer() -> bool:
 func _step_beside_drawer(key: InputEventKey) -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus == null or popover != null or editor_dialog != null or closing_box != null \
-			or not coach_open or _is_full() or focus is TextEdit:
+			or not coach_open or _is_full() or focus is TextEdit and not focus is GrowingField:
 		return false
 	for way: Array in [["ui_focus_next", &"find_next_valid_focus"], ["ui_focus_prev", &"find_prev_valid_focus"]]:
 		if not key.is_action_pressed(way[0], true, true):
@@ -985,7 +994,7 @@ func _step_beside_drawer(key: InputEventKey) -> bool:
 			next.grab_focus()
 		return true
 	# In a field and on a slider the arrows are its own.
-	if focus is LineEdit or focus is Range:
+	if focus is LineEdit or focus is TextEdit or focus is Range:
 		return false
 	for way: Array in [["ui_left", SIDE_LEFT], ["ui_right", SIDE_RIGHT], ["ui_up", SIDE_TOP], ["ui_down", SIDE_BOTTOM]]:
 		if key.is_action_pressed(way[0], true, true):

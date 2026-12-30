@@ -9,6 +9,8 @@ extends "res://ui/screens/settings/strava_card.gd"
 ## the card of the section the core gives it; another section gets its own.
 const LEFT := ["Display", "Riding"]
 const INTERVALS := "intervals.icu"
+## Set where they are used, not by a row here: the drawer's width is dragged.
+const ELSEWHERE := [CoachSide.SETTING]
 
 ## The fields of the account. The key's is kept from one rebuild to the next and
 ## emptied once sent: the key is in no other place here.
@@ -53,6 +55,8 @@ func compose() -> Control:
 	var cards := {}
 	var strava: Array = []
 	for item in items:
+		if str(item.key) in ELSEWHERE:
+			continue
 		if Format.text(item, "group") == GROUP:
 			strava.append(item)
 			continue

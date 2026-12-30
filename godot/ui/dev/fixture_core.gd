@@ -304,6 +304,10 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			if _content.get("settings", {"items": []}).items.any(
 					func(item: Dictionary) -> bool: return item.key == arguments.key):
 				set_setting(str(arguments.key), arguments.value)
+		"reset_setting":
+			for item: Dictionary in _content.get("settings", {"items": []}).items:
+				if item.key == arguments.key:
+					set_setting(str(item.key), item.default)
 		"measure_data", "sync_now":
 			pass
 		"move_session":

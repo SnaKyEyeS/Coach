@@ -112,16 +112,15 @@ func test_a_refused_answer_says_why_and_a_taken_one_closes_the_card() -> void:
 	await _drawer(stage)
 	(_keyed(stage, "answer " + PROPOSAL) as Button).pressed.emit()
 	await stage.frames(6)
-	var field := _keyed(stage, "answer field " + PROPOSAL) as LineEdit
+	var field := _keyed(stage, "answer field " + PROPOSAL) as GrowingField
 	field.text = "Too much"
-	field.text_changed.emit(field.text)
 	stage.fixture.fail_with = "This proposal is no longer waiting."
-	field.text_submitted.emit(field.text)
+	field.submitted.emit()
 	await stage.frames(10)
 	check("This proposal is no longer waiting." in stage.texts(), "said")
 	check(not stage.shell.chat.answered.has(PROPOSAL), "not marked")
-	field = _keyed(stage, "answer field " + PROPOSAL) as LineEdit
-	field.text_submitted.emit(field.text)
+	field = _keyed(stage, "answer field " + PROPOSAL) as GrowingField
+	field.submitted.emit()
 	await stage.frames(10)
 	check(stage.shell.chat.answered.has(PROPOSAL), "marked once taken")
 	check(_keyed(stage, "answer field " + PROPOSAL) == null, "the field goes")
@@ -132,19 +131,20 @@ func test_a_paste_that_is_cut_is_said_in_the_caption_s_place() -> void:
 	await _drawer(stage)
 	(_keyed(stage, "answer " + PROPOSAL) as Button).pressed.emit()
 	await stage.frames(6)
-	var field := _keyed(stage, "answer field " + PROPOSAL) as LineEdit
-	equal(field.max_length, 500, "room")
+	var field := _keyed(stage, "answer field " + PROPOSAL) as GrowingField
+	equal(field.longest, 500, "room")
 	var caption := stage.find_text(ProposalPanel.CAPTION) as Label
-	var around := [field.get_global_rect(), caption.get_global_rect().position]
 	field.grab_focus()
-	field.edit()
-	field.insert_text_at_caret("x".repeat(600))
+	# Enough that it is as high as it gets before the paste that is cut.
+	field.insert_text_at_caret("x".repeat(450))
+	await stage.frames(6)
+	var around := [field.get_global_rect(), caption.get_global_rect().position]
+	field.insert_text_at_caret("x".repeat(100))
 	await stage.frames(4)
 	equal(field.text.length(), 500, "cut")
 	equal(caption.text, ProposalPanel.CUT, "and said")
 	equal([field.get_global_rect(), caption.get_global_rect().position], around, "nothing moved")
-	field.delete_text(0, 10)
-	field.text_changed.emit(field.text)
+	field.put("x".repeat(490))
 	await stage.frames(4)
 	equal(caption.text, ProposalPanel.CAPTION, "gone with a change")
 
@@ -231,10 +231,9 @@ func test_an_answer_nobody_waits_for_is_shown_where_it_is_sent() -> void:
 	await _drawer(stage)
 	(_keyed(stage, "answer " + PROPOSAL) as Button).pressed.emit()
 	await stage.frames(6)
-	var field := _keyed(stage, "answer field " + PROPOSAL) as LineEdit
+	var field := _keyed(stage, "answer field " + PROPOSAL) as GrowingField
 	field.text = "I am away"
-	field.text_changed.emit(field.text)
-	field.text_submitted.emit(field.text)
+	field.submitted.emit()
 	await stage.frames(12)
 	var sent := _told(stage, "answer")
 	equal(sent.size(), 1, "one answer")

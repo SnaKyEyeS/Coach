@@ -299,6 +299,7 @@ def settings():
         ("interface.theme", "Theme", "", "system",
          options(("system", "As the desktop"), ("dark", "Dark"), ("light", "Light"))),
         ("interface.zoom", "Zoom", "", 100, number(50, 300, "%")),
+        ("interface.coach_width", "Width of the coach's drawer", "0 until you drag it.", 0, number(0, 8000, "")),
     ]
     return {"items": [{"key": k, "group": k.split(".")[0], "label": l, "help": h, "form": f, "default": v,
                        "value": v, "is_set": False} for k, l, h, v, f in items]}
