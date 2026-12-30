@@ -1,6 +1,7 @@
 //! Reading.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 use coach_core::model::settings::{self, Setting, SettingSpec, SettingType, SettingValue};
 use coach_core::model::{
@@ -406,6 +407,19 @@ impl<'a> Reader<'a> {
         )?;
         waiting.sort_by_key(|state| state.data.pending.as_ref().map(|pending| pending.since));
         Ok(waiting)
+    }
+
+    /// What the rider has left as it is of an account's, each with the mark of what was
+    /// there then: see [`Writer::leave_alone`](crate::Writer::leave_alone).
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn left_alone(&self, account: &str) -> Result<BTreeMap<String, String>, Error> {
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT difference, mark FROM left_alone WHERE account = ?1")?;
+        let rows = statement.query_map([account], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Whether the library has had its turn for the workouts that come with the app; see

@@ -323,6 +323,42 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// Notes that the rider leaves `difference` of an account as it is while what is there
+    /// has this `mark`.
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn leave_alone(
+        &mut self,
+        account: &str,
+        difference: &str,
+        mark: &str,
+    ) -> Result<(), Error> {
+        self.connection().execute(
+            "INSERT INTO left_alone (account, difference, mark, left_ms) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (account, difference) DO UPDATE
+             SET mark = excluded.mark, left_ms = excluded.left_ms",
+            (account, difference, mark, self.now.as_millisecond()),
+        )?;
+        self.touched.insert(Area::Sync);
+        Ok(())
+    }
+
+    /// Forgets that he left it: what is there has changed since.
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn forget_left_alone(&mut self, account: &str, difference: &str) -> Result<(), Error> {
+        let gone = self.connection().execute(
+            "DELETE FROM left_alone WHERE account = ?1 AND difference = ?2",
+            (account, difference),
+        )?;
+        if gone > 0 {
+            self.touched.insert(Area::Sync);
+        }
+        Ok(())
+    }
+
     /// Puts the workouts that come with the app into the library, once in the life of the
     /// data, each unless a workout of the library has its name already. With none to give
     /// the turn is still to come. How many were put in.

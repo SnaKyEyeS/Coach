@@ -23,7 +23,7 @@ static func open(shell: Shell, core: CoreProxy, heading: String, cards: Array,
 		card.plan_name = entries[i].plan_name
 		box.add_child(UI.rule())
 		if card.get("ride") == null:
-			var body := PlannedPopover.new(card, true)
+			var body := PlannedPopover.new(card, true, shell.difference_of(str(card.session)))
 			PlannedPopup.wire(shell, body)
 			box.add_child(body)
 		else:

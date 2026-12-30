@@ -42,18 +42,18 @@ func page_width() -> String:
 
 func compose() -> Control:
 	var ask := UI.button("Ask the coach for a plan", "Primary",
-		func() -> void: shell.ask_coach(), Tokens.TARGET)
+		func() -> void: shell.ask_coach(), Tokens.BAR_BUTTON)
 	ask.name = "AskForPlan"
 	ask.set_meta("focus_key", "ask for a plan")
-	var bring := UI.button("Import…", "", ask_for_file, Tokens.TARGET)
+	var bring := UI.button("Import…", "", ask_for_file, Tokens.BAR_BUTTON)
 	bring.name = "Import"
 	bring.set_meta("focus_key", "import")
 	bring.disabled = not shell.is_ready_for_commands() or shell.imports.is_running()
-	var make := UI.button("New plan", "", ask_for_new, Tokens.TARGET)
+	var make := UI.button("New plan", "", ask_for_new, Tokens.BAR_BUTTON)
 	make.name = "NewPlan"
 	make.set_meta("focus_key", "new plan")
 	make.disabled = not shell.is_ready_for_commands()
-	var column := UI.vbox(8, [UI.hbox(8, [UI.expand(UI.label("Plans", "H1")), ask, make, bring])])
+	var column := UI.vbox(8, [UI.page_heading([UI.label("Plans", "H1")], [ask, make, bring])])
 	var report := shell.imports.report()
 	if report:
 		column.add_child(report)

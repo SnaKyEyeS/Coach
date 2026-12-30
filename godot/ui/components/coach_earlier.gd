@@ -1,12 +1,12 @@
 class_name CoachEarlier
 extends VBoxContainer
 ## The drawer's list of earlier conversations, under the headings the core gives
-## them, and the way to a new one. A row's "…" offers to delete it.
+## them, and the way to a new one. A row's bin deletes it, after asking.
 
 signal chosen(id: String)
 signal new_wanted
 signal delete_wanted(id: String)
-## A menu to hang under `corner`, and its end.
+## A question to hang under `corner`, and its end.
 signal menu_wanted(content: Control, corner: Vector2)
 signal menu_done
 
@@ -62,8 +62,12 @@ func refresh() -> void:
 			group = heading
 		var id := str(line.id)
 		var row := Row.new(line, id == _chat.shown_conversation())
+		# The chat refuses it while it is answering in it.
+		if id == _chat.answering_conversation():
+			row.bin.disabled = true
+			row.bin.tooltip_text = "The coach is still answering in it."
 		row.chosen.connect(func() -> void: chosen.emit(id))
-		row.more.pressed.connect(func() -> void: _menu(row, line))
+		row.bin.pressed.connect(func() -> void: _ask(row, line))
 		_list.add_child(row)
 	KeptFocus.give_back(self, held)
 
@@ -77,27 +81,28 @@ func _say(words: String) -> void:
 	_list.add_child(UI.margin(UI.paragraph(words, "Muted"), 8, 0))
 
 
-func _menu(row: Row, line: Dictionary) -> void:
+func _ask(row: Row, line: Dictionary) -> void:
 	var id := str(line.id)
 	var offer := CoreTypes.Offer.new({"action": CoreTypes.Action.DELETE, "label": "Delete",
 		"command": {"delete": id}, "confirm_text": str(line.get("delete_confirm_text", "")),
-		# The chat refuses it while it is answering in it.
-		"refused_text": "The coach is still answering in it." if id == _chat.answering_conversation() else null,
-		"about_text": null, "is_advised": false, "is_chosen": false})
-	var menu := OfferMenu.new([offer] as Array[CoreTypes.Offer])
-	menu.picked.connect(func(_command: Variant) -> void:
+		"refused_text": null, "about_text": null, "is_advised": false, "is_chosen": false})
+	var question := OfferMenu.question(offer)
+	question.picked.connect(func(_command: Variant) -> void:
 		menu_done.emit()
 		delete_wanted.emit(id))
-	var at := row.more.get_global_rect()
-	menu_wanted.emit(menu, Vector2(at.end.x, at.end.y))
+	question.declined.connect(func() -> void: menu_done.emit())
+	var at := row.bin.get_global_rect()
+	menu_wanted.emit(question, Vector2(at.end.x, at.end.y))
 
 
 ## One conversation: its title, cut with an ellipsis, and the day, in whose place
-## the "…" shows under the pointer or with the keyboard.
+## the bin shows under the pointer or with the keyboard.
 class Row extends Control:
 	signal chosen
 
-	var more: Button
+	const BIN_EXTENT := Vector2(36, 27)
+
+	var bin: BinButton
 	var _title: Button
 	var _day: Label
 	var _current := false
@@ -121,16 +126,14 @@ class Row extends Control:
 		_day.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_day.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_day.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		more = UI.button("…", "Quiet", Callable(), 26)
-		more.set_meta("focus_key", "more " + id)
-		more.tooltip_text = "More"
-		more.custom_minimum_size.x = 30
-		more.add_theme_color_override("font_color", Tokens.c("text"))
-		for one: Control in [_title, _day, more]:
+		bin = BinButton.new(BIN_EXTENT)
+		bin.set_meta("focus_key", "delete " + id)
+		bin.accessibility_name = "Delete: " + str(line.title)
+		for one: Control in [_title, _day, bin]:
 			add_child(one)
 		custom_minimum_size.y = ROW_HEIGHT
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		for one: Control in [self, _title, more]:
+		for one: Control in [self, _title, bin]:
 			one.mouse_entered.connect(_look_later)
 			one.mouse_exited.connect(_look_later)
 			one.focus_entered.connect(_look_later)
@@ -149,9 +152,9 @@ class Row extends Control:
 		_title.size = Vector2(maxf(0.0, size.x - wide - 16.0), size.y)
 		_day.position = Vector2(size.x - wide - 8.0, 0)
 		_day.size = Vector2(wide, size.y)
-		var button := more.get_combined_minimum_size()
-		more.position = Vector2(size.x - button.x - 2.0, (size.y - button.y) / 2.0).round()
-		more.size = button
+		var button := bin.get_combined_minimum_size()
+		bin.position = Vector2(size.x - button.x - 2.0, (size.y - button.y) / 2.0).round()
+		bin.size = button
 
 	func _look_later() -> void:
 		_look.call_deferred()
@@ -159,11 +162,11 @@ class Row extends Control:
 	func _look() -> void:
 		if not is_inside_tree():
 			return
-		_active = _title.has_focus(true) or more.has_focus(true) \
+		_active = _title.has_focus(true) or bin.has_focus(true) \
 			or get_global_rect().has_point(get_global_mouse_position())
 		_day.visible = not _active
 		# Unseen it can still be reached with Tab.
-		more.modulate.a = 1.0 if _active else 0.0
+		bin.modulate.a = 1.0 if _active else 0.0
 		queue_redraw()
 
 	func is_active() -> bool:

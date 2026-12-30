@@ -1402,3 +1402,85 @@ Append here: date, author, decision, why.
     back. The settings screen has no row for it. No migration: settings are stored by key.
   - Shown in the fixtures suite, against the real host with simulated devices, and in
     captures; not seen on a real screen, and no input method or clipboard paste was tried.
+- 2026-12-30, the agent: the differences with intervals.icu have one place where they are
+  answered (issue 156).
+  - While differences wait, the bottom bar says how many ("7 to settle") on every page and
+    is pressed to open their list; "in sync" is not said then. The settings' count opens the
+    same list.
+  - A row: the name and what happened, how it is here and how it is there, and each answer
+    under the side it keeps; none is chosen beforehand. What deletes or replaces something on
+    the service asks once more in the row. A refusal is said in the row. An answered row
+    stays, saying what was done, until the list is closed. What is taken over is a proposal,
+    applied or declined in the row.
+  - A figure and a ride that is only there can be left as they are ("Leave it"). That is
+    kept in the store (migration 13), with what was there then; it is asked about again once
+    that is something else there.
+  - Rides that cannot be read from there are told under the list and are not counted.
+  - A planned session that differs has a mark on its card in the Calendar, which opens the
+    list at its row; its pop-up says it in a line. Nothing is answered in the Calendar.
+  - What is sent to the service, and when, is unchanged.
+  - After an independent read the same day:
+    - A question is of what was asked: it keeps the answer offered then, and is taken back
+      once the row is told otherwise or goes. "Cancel" stands where the pressed button was,
+      as large, and the yes in the other side's column, so a double click answers nothing.
+      After a press the dialog stays where it is and no row gets lower.
+    - Every row has the same three columns at every zoom: a button whose words do not fit
+      wraps them. The title and the cross stay above the list, which scrolls.
+    - The question before ours replaces theirs names all of it: day, name and steps.
+    - An answered row says so only while what was answered is still what is asked; one
+      that is asked once more, as after a refused deletion, can be answered again. A row
+      that goes without an answer says "Not asked any more."
+    - "Apply" stands in a row only if it would do what the row shows now.
+    - What the service refused is still told while differences wait: under the list and in
+      the settings' line. What has a row is told by it and not counted as well.
+- 2026-12-30, the agent: a menu of one entry is a button (issue 163).
+  - A thing on which only one action is ever offered has that action's own button, not a "…"
+    that opens a menu of one: an icon where the action has an obvious one (deleting: a bin),
+    its word otherwise. A thing that can offer several in some states keeps its menu.
+  - Applied to the coach's earlier conversations: a row's bin, where the "…" was, asks the
+    same question at once, so deleting takes two clicks. While the coach is answering in a
+    conversation its bin is disabled and says why.
+  - The other "…" menus (a note, a workout, a plan, a week of the grid, a step of the workout
+    editor) offer two entries or more and are unchanged.
+  - The bin is drawn by the interface, in the quiet colour, and in the colour of taking away
+    under the pointer and with the keyboard.
+  - Shown in the fixtures suite and in captures; not seen on a real screen.
+- 2026-12-30, the agent: the differences with intervals.icu are chosen first and settled
+  together. This replaces, of the entry for issue 156, the buttons under each side, the
+  question asked in a row, the proposal applied in the row and the answered row that stays.
+  - A row shows the two values. Pressing one chooses it, pressing it again takes that back.
+    Where the choice does not leave both sides the same, or deletes something, a few words
+    under the value say so, always.
+  - At the foot one line says what the choices come to, beside "Settle N". Nothing is written
+    before it is pressed. Settling is the rider's consent: what is taken over changes at
+    once, and can be undone like any change. It is refused while the session is ridden.
+  - Choices are not kept: closing the list forgets them, and a choice is dropped, and its
+    row says so, once the question is another.
+  - Settled rows leave the list; a refused one stays with why. The dialog keeps its size
+    while rows are left, so the button does not move. A session that was both moved and
+    rewritten there comes back as a row for its text, as before.
+  - After a change here that has not been compared with the service yet, the state is not
+    called "in sync".
+  - Shown in the fixtures suite and in captures; not seen on a real screen.
+- 2026-12-30, the agent: files are imported from the Calendar too, and by dropping them on
+  the window.
+  - "Import…" stands in the Calendar's heading row, ending where Sunday's column does.
+  - Files dropped on any page are imported as by that button; not during a ride or while the
+    core is away. Where the page does not list what came in, the bottom bar says it.
+  - No overlay shows while files hover: the engine (Godot 4.7) tells of a drop only, not of
+    files being held over the window.
+  - The buttons at the head of the Calendar, Workouts and Plans have one height, the slim one.
+  - The drop itself was not tried from a file manager.
+- 2026-12-30, the agent: of a planned session's entry at intervals.icu the kind and, where
+  its text has no steps, the length are read like the day and the name (issue 141). With
+  steps the service works the length out from them, so it is nobody's there.
+  - A change of either is a difference: nothing replaces it before the rider has said so.
+  - Taking theirs takes the length into the session. A session has no kind of its own, so a
+    kind that is taken over stays on the entry and is not set again; keeping ours makes the
+    entry a workout.
+  - A replacement the service refuses for good is a row again, and is counted as refused.
+  - Not tried against the real service: how it marks the steps of an entry, and whether it
+    takes an empty length.
+- 2026-12-30, the agent: "sending" lasts from a change of the calendar until a comparison
+  that began after it has ended and noted what goes; a change during a comparison waits for
+  the next one. What cannot be compared says so instead.

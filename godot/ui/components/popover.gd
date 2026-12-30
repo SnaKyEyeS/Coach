@@ -27,6 +27,13 @@ var _panel := PanelContainer.new()
 var _scroll := ScrollContainer.new()
 var _width := 960.0
 var _scrim := Button.new()
+## What stays above and below what scrolls; null if nothing does.
+var _above: MarginContainer
+var _below: MarginContainer
+## The dialog's top, once it is to stay there; negative: in the middle.
+var _stays_at := -1.0
+## The room beside the content is the same with a scroll bar and without.
+var _is_steady := false
 ## Where the menu's right edge and top go; `Vector2.INF` for a dialog.
 var _corner := Vector2.INF
 ## Keeps the content clear of the scroll bar while there is one.
@@ -58,6 +65,8 @@ func _init(content: Control, width := 960.0) -> void:
 	_panel.name = "Panel"
 	_panel.focus_mode = Control.FOCUS_CLICK
 	add_child(_panel)
+	# In another window it is put anew.
+	resized.connect(func() -> void: _stays_at = -1.0)
 	resized.connect(_place)
 
 
@@ -118,6 +127,53 @@ func _input(event: InputEvent) -> void:
 	(all[to] as Control).grab_focus()
 
 
+## Escape, for a content that has something of its own to take back first: true
+## if it did, and the pop-up stays.
+func escape() -> bool:
+	return false
+
+
+## Puts `head` above what scrolls: a title and its cross are then always whole,
+## however little room there is.
+func set_head(head: Control) -> void:
+	_above = _pin(head, "top")
+	_above.get_parent().move_child(_above, 0)
+
+
+## Puts `foot` below what scrolls, to be whole as `set_head`'s is.
+func set_foot(foot: Control) -> void:
+	_below = _pin(foot, "bottom")
+
+
+func _pin(part: Control, edge: String) -> MarginContainer:
+	var holder := MarginContainer.new()
+	for side: String in ["left", edge, "right"]:
+		holder.add_theme_constant_override("margin_" + side, RING)
+	holder.add_child(part)
+	part.minimum_size_changed.connect(_place)
+	if _scroll.get_parent() == _panel:
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 0)
+		_panel.remove_child(_scroll)
+		_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		box.add_child(_scroll)
+		_panel.add_child(box)
+	_scroll.get_parent().add_child(holder)
+	return holder
+
+
+## For a content that changes under the pointer: its width never changes with
+## what is in it.
+func steady() -> void:
+	_is_steady = true
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+
+
+## Keeps the dialog's top where it is now, whatever grows or shrinks in it.
+func stay() -> void:
+	_stays_at = _panel.position.y
+
+
 ## Hangs it as a menu whose top right corner is at `corner`.
 func drop_from(corner: Vector2) -> void:
 	_corner = corner
@@ -166,11 +222,18 @@ func _place() -> void:
 	var wide := minf(asked if asked > 0.0 else _width, size.x * 0.94)
 	var padding := _panel.get_theme_stylebox("panel").get_minimum_size().y
 	var tall := content.get_combined_minimum_size().y + 2 * RING + padding
+	for pinned: Control in [_above, _below]:
+		if pinned:
+			tall += pinned.get_combined_minimum_size().y
 	var high := minf(tall, size.y - 2.0 * EDGE)
 	_panel.position = ((size - Vector2(wide, high)) / 2.0).round()
+	if _stays_at >= 0.0:
+		high = minf(tall, size.y - _stays_at - EDGE)
+		_panel.position.y = _stays_at
 	if _corner != Vector2.INF:
 		high = minf(tall, size.y - _corner.y - EDGE)
 		_panel.position = Vector2(clampf(_corner.x - wide, EDGE, maxf(EDGE, size.x - wide - EDGE)),
 			_corner.y).round()
 	_panel.size = Vector2(wide, high)
-	_gutter.add_theme_constant_override("margin_right", RING + (14 if tall > _panel.size.y else 0))
+	var is_cut := tall > _panel.size.y and not _is_steady
+	_gutter.add_theme_constant_override("margin_right", RING + (14 if is_cut else 0))

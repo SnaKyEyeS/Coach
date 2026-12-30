@@ -333,6 +333,65 @@ def offer(action, label, command, **more):
             "about_text": None, "is_advised": False, "is_chosen": False, **more}
 
 
+def differences(cal):
+    """What differs with intervals.icu, one of each kind, in the words of the core's tests
+    (`crates/coach-app-core/tests/sync.rs`). Those of a session are of cards of the calendar."""
+    today = cal["today"]
+    coming = [(day["date"], c) for week in cal["weeks"] for day in week["days"] for c in day["cards"]
+              if c["session"] and c["status"] == "planned" and day["date"] >= today]
+
+    kinds = {"keep_mine": "keep_mine", "take_theirs": "take_theirs", "leave": "ignore"}
+
+    def side(identity, mark, text, action, label, effect, caption=""):
+        command = {"choose_difference": {"id": identity, "mark": mark, "action": action}}
+        return {"text": text, "caption": caption, "chosen": False, "effect": effect,
+                "offer": offer(kinds[action], label, command)}
+
+    def row(identity, kind, name, day_text, what, here, there, session=None):
+        mark = f"mark of {identity}"
+        return {"id": identity, "mark": mark, "kind": kind, "name": name, "day_text": day_text,
+                "what_text": what, "here": side(identity, mark, *here),
+                "there": side(identity, mark, *there), "session": session,
+                "session_text": f"Differs from intervals.icu: {what}." if session else None,
+                "note_text": None}
+
+    def session(at, kind, what, here, there):
+        date, card_ = coming[at]
+        day_text = f"{dt.date.fromisoformat(date):%a} {int(date[8:])} {dt.date.fromisoformat(date):%b}"
+        here, there = [[day_text if one == "DAY" else one for one in part] for part in (here, there)]
+        return row(f"session:{card_['session']}", kind, card_["title"], day_text, what,
+                   here, there, card_["session"])
+
+    keep = ["keep_mine", "Keep mine and send it again", "replaces_there", "replaces theirs"]
+    rows = [
+        row("deleted_here", "session_still_there", "4 sessions", "Mon 4 Jan to Sun 10 Jan",
+            "deleted here",
+            ["Deleted", "keep_mine", "Delete them there too", "deletes_there", "deletes them there"],
+            ["Still there", "take_theirs", "Leave them there", "leaves", "stay only there"]),
+        session(0, "session_changed", "moved there", ["DAY", *keep],
+                ["Sat 26 Dec", "take_theirs", "Take it over", "takes_over"]),
+        session(1, "session_changed", "steps or text changed there",
+                ["Your steps", "keep_mine", "Keep mine and replace the steps there",
+                 "replaces_there", "replaces theirs"],
+                ["Other steps or text", "take_theirs", "Leave the steps there as they are",
+                 "leaves", "they stay different"]),
+        session(2, "session_changed_both", "changed on both sides",
+                ["Endurance, Zone 2", *keep],
+                ["Endurance 1 h 30", "take_theirs", "Take theirs", "takes_over"]),
+        row("figure:ftp_w", "figure", "FTP", None, "Your profile",
+            ["210 W", "leave", "Leave it", "leaves", "both stay as they are"],
+            ["220 W", "take_theirs", "Take it over", "takes_over"]),
+        row("figure:weight_kg", "figure", "Weight", None, "Your profile",
+            ["72 kg", "leave", "Leave it", "leaves", "both stay as they are"],
+            ["71.5 kg", "take_theirs", "Take it over", "takes_over"]),
+        row("ride:i55", "ride", "Sunday ride", "Sun 20 Dec, 09:00", "only there",
+            ["Not here", "leave", "Leave it", "leaves", "stays only there"],
+            ["2 h 01", "take_theirs", "Take it in", "takes_over"]),
+    ]
+    return {"rows": rows, "held_back_text":
+            "1 recent ride cannot be read from there (e.g. from Strava). Import its file."}
+
+
 def ridden_workout(names):
     """The workout of the ride as the core lays it out: SS12, step by step."""
     total = sum(s[0] for s in SS12) * 60
@@ -523,7 +582,10 @@ def core_words(data):
         one["can_publish"] = False
         one["publication_question"] = None
 
-    states["sync"].update({"account_text": "Connected", "differences_text": None})
+    states["sync"].update({"account_text": "Connected · in sync", "differences_text": None,
+                           "held_back_text": None, "refused_text": None,
+                           "foot": {"line": "Nothing left to settle.", "settle": None},
+                           "gone_text": "Not asked any more."})
     states["system"]["coach_status"] = "Claude Code is signed in, with a Team subscription."
 
     for zone in states["rider"]["power_zones"]:
@@ -1455,6 +1517,7 @@ def main():
     }
     data["season"] = pages["open_plan, a season"]["plan"]["id"]
     core_words(data)
+    data["differences"] = differences(data["states"]["calendar"])
     unfinished = data["unfinished"]
     on = unfinished["carrying_on"]
     directory = unfinished["directory"]
