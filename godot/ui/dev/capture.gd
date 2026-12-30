@@ -31,6 +31,9 @@ var _shots := {
 	"differences-asking": ["mockup", "ready", _differ.bind("asking")],
 	"differences-refused": ["mockup", "ready", _differ.bind("refused")],
 	"differences-answered": ["mockup", "ready", _differ.bind("answered")],
+	"differences-taken-back": ["mockup", "ready", _differ.bind("taken-back")],
+	"differences-gone": ["mockup", "ready", _differ.bind("gone")],
+	"differences-turned-down": ["mockup", "ready", _differ.bind("turned-down")],
 	"differences-proposal": ["mockup", "ready", _differ.bind("proposal")],
 	"differences-at-row": ["mockup", "ready", _differ.bind("at")],
 	"differences-calendar": ["mockup", "ready", _differ.bind("calendar")],
@@ -266,6 +269,24 @@ func _differ(stage: Stage, state: String) -> void:
 			_press_in(stage, "differences figure:weight_kg here")
 		"proposal":
 			_press_in(stage, "differences %s there" % rows[1].id)
+		"taken-back":
+			_press_in(stage, "differences deleted_here here")
+			await stage.frames(4)
+			var told: Array = stage.fixture.object_of("sync").differences.duplicate(true)
+			for row: Dictionary in told:
+				if str(row.id) == "deleted_here":
+					row.mark = "another"
+					row.name = "5 sessions"
+			stage.fixture._set_differences(told)
+		"gone":
+			stage.fixture._set_differences(rows.filter(
+				func(row: Dictionary) -> bool: return str(row.id) != "deleted_here").duplicate(true))
+		"turned-down":
+			# What the service refused, told under the list.
+			var sync: Dictionary = stage.fixture.object_of("sync").duplicate(true)
+			sync.refused_text = "1 refused by intervals.icu."
+			sync.held_back_text = stage.fixture._data.differences.held_back_text
+			stage.fixture.set_area("sync", sync)
 
 
 func _press_in(stage: Stage, key: String) -> void:

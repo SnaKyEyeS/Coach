@@ -10459,8 +10459,8 @@ class SyncOverview:
 		get:
 			return raw["account"]
 
-	## How that stands, in words: "Connected · in sync"; only "Connected" while differences wait,
-	## which `differences_text` tells.
+	## How that stands, in words: "Connected · in sync". While differences wait, which
+	## `differences_text` tells, only "Connected", and how many were refused if any.
 	var account_text: String:
 		get:
 			return raw["account_text"]
@@ -10568,6 +10568,21 @@ class SyncOverview:
 	var held_back_text: Variant:
 		get:
 			return raw["held_back_text"]
+
+	## How many it has refused, as a sentence; none if none. A text, or null.
+	var refused_text: Variant:
+		get:
+			return raw["refused_text"]
+
+	## What to say of a difference that changed while the rider was asked about it.
+	var changed_text: String:
+		get:
+			return raw["changed_text"]
+
+	## What to say of a difference that was shown and is gone without his answer.
+	var gone_text: String:
+		get:
+			return raw["gone_text"]
 
 	## When that was looked at last. An int, or null.
 	var compared_unix_ms: Variant:

@@ -341,7 +341,13 @@ pub(super) fn list(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<
             continue;
         };
         if ours.data.status == SessionStatus::Planned {
-            let proposal = proposed(&|change| session_of(change) == Some(ours.id));
+            // One made of an older state of it is not the row's: "Apply" beside what is
+            // there now would make something else of it.
+            let proposal = take_over(difference, &ours).and_then(|now| {
+                proposals
+                    .iter()
+                    .find(|p| p.data.draft.changes == now.changes)
+            });
             differences.extend(session(difference, &ours, proposal));
         }
     }
@@ -412,6 +418,8 @@ struct Differs {
     there: String,
     /// The day or the name is another one there, which can be taken over.
     is_named_otherwise: bool,
+    /// What to ask before ours takes the place of theirs: all that is replaced there.
+    ask: &'static str,
 }
 
 /// `None` if they do not differ by now.
@@ -454,11 +462,22 @@ fn differs(
     } else {
         ("Your steps".to_owned(), "Other steps or text".to_owned())
     };
+    // Ours goes there whole: its day and name along with its steps.
+    let ask = match (is_text_changed, is_moved, is_renamed) {
+        (false, ..) => "Replace it on intervals.icu with yours?",
+        (true, true, true) => {
+            "Replace the day, the name and the steps on intervals.icu with yours?"
+        }
+        (true, true, false) => "Replace the day and the steps on intervals.icu with yours?",
+        (true, false, true) => "Replace the name and the steps on intervals.icu with yours?",
+        (true, false, false) => "Replace the steps on intervals.icu with yours?",
+    };
     Some(Differs {
         what: format!("{how}{next}"),
         here,
         there,
         is_named_otherwise,
+        ask,
     })
 }
 
@@ -497,21 +516,15 @@ fn session(
         } => {
             let is_both = kind == DifferenceKind::SessionChangedBoth;
             let differs = differs(&ours.data, theirs, *is_text_changed, is_both)?;
-            let (keep, ask) = if *is_text_changed {
-                (
-                    "Keep mine and replace the steps there",
-                    "Replace the steps on intervals.icu with yours?",
-                )
+            let keep = if *is_text_changed {
+                "Keep mine and replace the steps there"
             } else {
-                (
-                    "Keep mine and send it again",
-                    "Replace it on intervals.icu with yours?",
-                )
+                "Keep mine and send it again"
             };
             let done = Some("Kept yours. It is sent there.");
             let here = question
                 .side(differs.here, KeepMine, keep, done)
-                .asking(ask, "Replace");
+                .asking(differs.ask, "Replace");
             let there = if differs.is_named_otherwise {
                 let take = if is_both {
                     "Take theirs"
@@ -891,8 +904,11 @@ fn ask_again(
     rider: &RemoteRider,
     rides: &[RemoteActivity],
 ) -> Result<()> {
-    let left = core.store.read(|reader| reader.left_alone(account))?;
-    if left.is_empty() {
+    if core
+        .store
+        .read(|reader| reader.left_alone(account))?
+        .is_empty()
+    {
         return Ok(());
     }
     // All that is set there, whatever ours are.
@@ -911,15 +927,15 @@ fn ask_again(
             rides.get(*id).is_some_and(|now| now != *mark)
         }
     };
-    let changed: Vec<&String> = left.iter().filter(has_changed).map(|(id, _)| id).collect();
-    if !changed.is_empty() {
-        core.store.write(|writer| {
-            for id in &changed {
-                writer.forget_left_alone(account, id)?;
-            }
-            Ok(())
-        })?;
-    }
+    // Read and forgotten in one write: what he leaves meanwhile, of what is there now,
+    // is not forgotten for what he left of it before.
+    core.store.write(|writer| {
+        let left = writer.left_alone(account)?;
+        for (id, _) in left.iter().filter(has_changed) {
+            writer.forget_left_alone(account, id)?;
+        }
+        Ok(())
+    })?;
     Ok(())
 }
 
@@ -1034,7 +1050,11 @@ enum Task {
 }
 
 const SETTLED: AppError = AppError::NotNow("This difference is not there any more.");
-const CHANGED: AppError = AppError::NotNow("This changed meanwhile. Look again.");
+/// Said of an answer to what is asked no more, also where a question is taken back.
+pub(super) const CHANGED_TEXT: &str = "This changed meanwhile. Look again.";
+/// Said of a difference that is gone without an answer.
+pub(super) const GONE_TEXT: &str = "No longer differs.";
+const CHANGED: AppError = AppError::NotNow(CHANGED_TEXT);
 const NO_CHOICE: AppError = AppError::NotNow("That cannot be done about this difference.");
 
 impl App {
@@ -1066,6 +1086,9 @@ impl App {
                 }
                 Task::Figure(value) => {
                     app.submit(move |core| {
+                        if !core.sync.is_current(&client) {
+                            return Err(NO_ACCOUNT);
+                        }
                         let today = core.today();
                         let made = core
                             .store

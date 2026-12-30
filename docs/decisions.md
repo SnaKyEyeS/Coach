@@ -1353,3 +1353,13 @@ Append here: date, author, decision, why.
   - A planned session that differs has a mark on its card in the Calendar, which opens the
     list at its row; its pop-up says it in a line. Nothing is answered in the Calendar.
   - What is sent to the service, and when, is unchanged.
+  - After an independent read the same day:
+    - A question is of what was asked: it keeps the answer offered then, and is taken back
+      once the row is told otherwise or goes. "Cancel" stands where the pressed button was,
+      so a double click answers nothing.
+    - The question before ours replaces theirs names all of it: day, name and steps.
+    - An answered row says so only while what was answered is still what is asked. A row
+      that goes without an answer says "No longer differs."
+    - "Apply" stands in a row only if it would do what the row shows now.
+    - What the service refused is still told while differences wait: under the list and in
+      the settings' line.

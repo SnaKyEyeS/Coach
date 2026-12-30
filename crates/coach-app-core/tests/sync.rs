@@ -1414,10 +1414,9 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     let changed = |s: &SyncOverview| of_kind(s, DifferenceKind::SessionChanged).cloned();
     let shown = changed(&*until(app, |s| changed(s).is_some()).await).unwrap();
     assert_eq!(shown.what_text, "moved there, steps or text next");
-    assert_eq!(
-        questions(&shown),
-        [Some("Replace the steps on intervals.icu with yours?"), None]
-    );
+    // Ours goes there whole: the day is replaced along with the steps.
+    let asked = "Replace the day and the steps on intervals.icu with yours?";
+    assert_eq!(questions(&shown), [Some(asked), None]);
     // The day is taken over. The steps are still in question, and nothing replaces them.
     let take = app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs);
     let Settled::Proposed(made) = take.await.unwrap() else {

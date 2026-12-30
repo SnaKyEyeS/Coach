@@ -74,8 +74,8 @@ const MIRRORED_DAYS: i64 = 400;
 pub struct SyncOverview {
     /// The account.
     pub account: AccountState,
-    /// How that stands, in words: "Connected · in sync"; only "Connected" while
-    /// differences wait, which `differences_text` tells.
+    /// How that stands, in words: "Connected · in sync". While differences wait, which
+    /// `differences_text` tells, only "Connected", and how many were refused if any.
     pub account_text: String,
     /// How many differences there are, in words: "3 differences with intervals.icu". None
     /// if there are none.
@@ -118,6 +118,12 @@ pub struct SyncOverview {
     pub differences: Vec<SyncDifference>,
     /// What is there that cannot be read, and so cannot be answered; none if nothing is.
     pub held_back_text: Option<String>,
+    /// How many it has refused, as a sentence; none if none.
+    pub refused_text: Option<String>,
+    /// What to say of a difference that changed while the rider was asked about it.
+    pub changed_text: String,
+    /// What to say of a difference that was shown and is gone without his answer.
+    pub gone_text: String,
     /// When that was looked at last.
     pub compared_unix_ms: Option<i64>,
     /// Why it could not be looked at; none if it could, or was not tried.
@@ -635,6 +641,10 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         account_text: match account {
             AccountState::NotConnected => "Not connected".to_owned(),
             AccountState::KeyRefused => "The key is no longer accepted".to_owned(),
+            // What waits for him is told beside it; what was refused is told nowhere else.
+            AccountState::Connected if !differences.is_empty() && refused > 0 => {
+                format!("Connected · {refused} refused")
+            }
             AccountState::Connected if !differences.is_empty() => "Connected".to_owned(),
             AccountState::Connected => format!("Connected · {status}"),
         },
@@ -645,6 +655,9 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         },
         differences,
         held_back_text,
+        refused_text: (refused > 0).then(|| format!("{refused} refused by {NAME}.")),
+        changed_text: differences::CHANGED_TEXT.to_owned(),
+        gone_text: differences::GONE_TEXT.to_owned(),
         compared_unix_ms: seen.compared_at.map(|at| at.as_millisecond()),
         compare_problem,
         is_busy: progress.is_busy,

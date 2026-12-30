@@ -266,6 +266,7 @@ fn back_to_version_9(root: &TempDir) {
              CREATE INDEX planned_session_date ON planned_session (date);
              CREATE INDEX planned_session_plan ON planned_session (plan);
              DROP TABLE plan_session;
+             DROP TABLE left_alone;
              UPDATE plan SET data = json_set(json_remove(data, '$.weeks', '$.standing'),
                                              '$.is_archived', json('false'));
              DELETE FROM migration WHERE version >= 10;",
