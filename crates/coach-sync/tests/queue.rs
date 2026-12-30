@@ -2892,7 +2892,6 @@ impl Bench {
 /// Past on both sides and other than it was agreed; deleted here, and taken back while the
 /// comparison has found it over there. Without that comparison it is left as it is.
 #[test]
-#[ignore = "issue 109's cure: every difference of a session of the past is sent, not only one moved back"]
 fn what_is_past_on_both_sides_and_taken_back_while_compared_is_left() {
     let bench = Bench::new();
     let id = bench.synced();
@@ -2909,7 +2908,6 @@ fn what_is_past_on_both_sides_and_taken_back_while_compared_is_left() {
 
 /// An entry that begins the evening before the first day may be listed with that day.
 #[test]
-#[ignore = "issue 109's cure: that an entry is listed is taken for its being on a day to come"]
 fn an_entry_of_the_day_before_that_is_listed_all_the_same_is_left() {
     struct Wide<'a>(&'a Fake);
     impl SessionSource for Wide<'_> {
@@ -2934,7 +2932,6 @@ fn an_entry_of_the_day_before_that_is_listed_all_the_same_is_left() {
 /// Past on both sides and as it was, and deleted here while the two are compared: what was
 /// deleted here a moment earlier or later stays there.
 #[test]
-#[ignore = "older than issue 109: a session of the past deleted during a comparison is deleted there"]
 fn a_session_of_the_past_deleted_here_while_compared_stays_there() {
     let bench = Bench::new();
     let id = bench.synced();
@@ -2952,7 +2949,6 @@ fn a_session_of_the_past_deleted_here_while_compared_stays_there() {
 /// A move got there and its answer was lost; he then takes the move back here. What is
 /// there is what the app itself has sent.
 #[test]
-#[ignore = "older than issue 109: a change whose answer was lost is asked about as if he had made it there"]
 fn a_move_whose_answer_was_lost_is_not_put_to_him_as_a_change_of_his_there() {
     for day in [DAY, GONE] {
         let bench = Bench::new();
@@ -2970,7 +2966,6 @@ fn a_move_whose_answer_was_lost_is_not_put_to_him_as_a_change_of_his_there() {
 
 /// How many are sent when the calendar is mirrored again is said to him before he says yes.
 #[test]
-#[ignore = "issue 109's cure: a move into the past is not among those that are said to be sent"]
 fn a_move_into_the_past_is_counted_among_what_would_be_sent() {
     let bench = Bench::new();
     let id = bench.synced_on(COMING);

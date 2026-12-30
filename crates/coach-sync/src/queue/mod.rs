@@ -39,7 +39,7 @@ mod content;
 mod reconcile;
 mod rides;
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -221,6 +221,8 @@ pub struct SyncQueue {
     /// Where the rider is: platforms give the time of a ride by the clock on the wall.
     zone: TimeZone,
     running: Arc<Mutex<()>>,
+    /// The sessions whose entry the last comparison saw on a day from its first one on.
+    ahead: Arc<Mutex<HashSet<Id<PlannedSession>>>>,
     composer: Option<Arc<dyn Composer>>,
 }
 
@@ -294,6 +296,7 @@ impl SyncQueue {
             key: key.into(),
             zone: TimeZone::system(),
             running: Arc::default(),
+            ahead: Arc::default(),
             composer: None,
         }
     }
@@ -446,7 +449,7 @@ impl SyncQueue {
     /// # Errors
     /// [`coach_store::Error`].
     pub fn send_calendar(&self, first: Date, last: Date) -> Result<usize, coach_store::Error> {
-        self.send_calendar_but(first, last, &[])
+        self.note_calendar(first, last, &[], false, |_| {})
     }
 
     /// As [`send_calendar`](Self::send_calendar), without the sessions that are
@@ -482,6 +485,18 @@ impl SyncQueue {
         differences: &[Difference],
         tell: impl FnOnce(Vec<Difference>),
     ) -> Result<usize, coach_store::Error> {
+        self.note_calendar(first, last, differences, true, tell)
+    }
+
+    /// Without a comparison (`is_compared` false) whatever was deleted here is noted.
+    fn note_calendar(
+        &self,
+        first: Date,
+        last: Date,
+        differences: &[Difference],
+        is_compared: bool,
+        tell: impl FnOnce(Vec<Difference>),
+    ) -> Result<usize, coach_store::Error> {
         self.store.write(|writer| {
             for record in writer.sync_waiting(self.key())? {
                 if is_back(writer, &record.data)? {
@@ -514,9 +529,11 @@ impl SyncQueue {
             let is_held = |id| asked.iter().any(|d| d.session() == id);
             let mut count = 0;
             let mut sessions = told_sessions(writer, first, last)?;
-            // And those of the differences that are before these days by now.
+            // And, before these days, those moved back and those the rider is asked about.
             for found in differences {
-                if let Some(mut session) = writer.find(found.session())?
+                let id = found.session();
+                if (matches!(found, Difference::MovedBack { .. }) || is_held(id))
+                    && let Some(mut session) = writer.find(id)?
                     && session.data.date < first
                 {
                     session.data = as_told(writer, session.data)?;
@@ -540,7 +557,13 @@ impl SyncQueue {
                     count += 1;
                 }
             }
-            count += self.delete_there(writer, is_held)?;
+            // What the comparison has not seen there on a day to come waits for the next
+            // one: it may be of the past there.
+            let is_left = |id| {
+                let ahead = self.ahead.lock().unwrap_or_else(PoisonError::into_inner);
+                is_held(id) || (is_compared && !ahead.contains(&id))
+            };
+            count += self.delete_there(writer, is_left)?;
             tell(asked);
             Ok(count)
         })
@@ -557,7 +580,7 @@ impl SyncQueue {
         first: Date,
         last: Date,
     ) -> Result<usize, coach_store::Error> {
-        let mut count = 0;
+        let mut count = self.count_moved_back(reader, first)?;
         for session in told_sessions(reader, first, last)? {
             let state = self.state(reader, EntityLink::Session(session.id))?;
             if session.data.status == SessionStatus::Planned
@@ -567,6 +590,20 @@ impl SyncQueue {
             }
         }
         Ok(count)
+    }
+
+    /// How many of those that [`count_calendar`](Self::count_calendar) counts were changed
+    /// here and are before `first`. They are sent if what is there of them is still on a
+    /// day from `first` on, which only the platform knows.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn count_moved_back(
+        &self,
+        reader: &Reader<'_>,
+        first: Date,
+    ) -> Result<usize, coach_store::Error> {
+        Ok(self.changed_before(reader, first)?.len())
     }
 
     /// Takes back whatever waits: nothing of it goes there any more unless it is asked for
@@ -804,12 +841,17 @@ impl SyncQueue {
                 describing(&mut state, note.as_deref());
             }
             if let Task::Session { session } = &task
-                && is_first
-                && state.remote_id.is_none()
                 && let Ok(text) = self.target.text_of(session)
             {
                 // If the answer is lost, this tells what is there from what was made of it.
-                state.content_hash = Some(Agreed::to_be_sent(session, &text).to_string());
+                if state.remote_id.is_some() {
+                    let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
+                    if let Some(agreed) = agreed {
+                        state.content_hash = Some(agreed.sending(session, &text).to_string());
+                    }
+                } else if is_first {
+                    state.content_hash = Some(Agreed::to_be_sent(session, &text).to_string());
+                }
             }
             let state = writer.set_sync_state(state)?.data;
             Ok(Some(Job { state, task }))
@@ -1205,9 +1247,15 @@ enum Outcome {
 /// Whether a session is as it was sent last. One that was refused counts as sent: it is
 /// not tried again until it changes, and its hash is kept for that.
 fn is_as_sent(state: &SyncState, session: &PlannedSession) -> bool {
-    let hash = state.content_hash.as_deref();
-    let ours = hash.and_then(|hash| hash.split('.').next());
-    ours == Some(&*hash_of(session))
+    let Some(hash) = state.content_hash.as_deref() else {
+        return false;
+    };
+    let ours = hash_of(session);
+    match Agreed::parse(hash) {
+        Some(agreed) => agreed.is_current(&ours),
+        // What was refused of one that had never been there: our hash alone.
+        None => hash == ours,
+    }
 }
 
 /// Whether trying again later makes sense.

@@ -374,7 +374,9 @@ fn session(
         // Told by `still_there`: there is no session here to hold it against.
         Difference::DeletedHere { .. } => return None,
         // Never asked.
-        Difference::Over { .. } | Difference::MovedBack { .. } => return None,
+        Difference::Over { .. } | Difference::MovedBack { .. } => {
+            return None;
+        }
         Difference::ChangedBoth {
             theirs,
             is_text_changed,

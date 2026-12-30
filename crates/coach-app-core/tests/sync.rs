@@ -3499,7 +3499,6 @@ async fn an_answer_from_before_a_move_into_the_past_counts_until_it_is_asked_ane
 /// Moved while the calendar is not mirrored. Before he has it mirrored again he is told how
 /// many sessions go there at once.
 #[tokio::test(start_paused = true)]
-#[ignore = "issue 109's cure: the move is sent, and he was told that nothing is new"]
 async fn a_move_into_the_past_is_told_before_the_calendar_is_mirrored_again() {
     let server = Server::new();
     let (bench, next) = in_sync_with_the_next(&server).await;

@@ -34,6 +34,9 @@
 //!
 //! Entries of the calendar there that the app did not make are left alone.
 
+use std::collections::HashSet;
+use std::sync::PoisonError;
+
 use coach_core::model::{
     EntityLink, Id, PlannedSession, Record, SessionStatus, SyncOperation, SyncState,
 };
@@ -126,7 +129,7 @@ pub enum ReconcileError {
 }
 
 /// A session of ours that is there, or may be.
-struct Known {
+pub(super) struct Known {
     id: Id<PlannedSession>,
     remote_id: String,
     agreed: Agreed,
@@ -255,7 +258,9 @@ impl SyncQueue {
             ))
         })?;
         let mut differences = Vec::new();
+        let mut ahead = HashSet::new();
         if known.is_empty() && moved_back.is_empty() && orphans.is_empty() {
+            self.saw_ahead(ahead);
             return Ok(differences);
         }
         let theirs = source.sessions(first, last)?;
@@ -265,15 +270,22 @@ impl SyncQueue {
                 // Not in these days: moved out of them, or gone.
                 None => source.session(&known.remote_id)?,
             };
+            if remote.as_ref().is_some_and(|remote| remote.date >= first) {
+                ahead.insert(known.id);
+            }
             differences.extend(difference(&known, remote));
         }
         // Only what is listed, so still there on a day to come: what is not is gone or in
         // the past there, and is not looked after.
         for known in moved_back {
-            let Some(remote) = theirs.iter().find(|remote| remote.id == known.remote_id) else {
+            // A listing may hold a little more than the days asked for.
+            let is_it =
+                |remote: &&RemoteSession| remote.id == known.remote_id && remote.date >= first;
+            let Some(remote) = theirs.iter().find(is_it) else {
                 continue;
             };
             let session = known.id;
+            ahead.insert(session);
             differences.push(
                 difference(&known, Some(remote.clone()))
                     .unwrap_or(Difference::MovedBack { session }),
@@ -292,6 +304,7 @@ impl SyncQueue {
             };
             match remote {
                 Some(theirs) if theirs.date >= first => {
+                    ahead.insert(id);
                     differences.extend(deleted_here(id, &state.data, theirs));
                 }
                 Some(_) => differences.push(Difference::Over { session: id }),
@@ -301,7 +314,12 @@ impl SyncQueue {
                 }),
             }
         }
+        self.saw_ahead(ahead);
         Ok(differences)
+    }
+
+    fn saw_ahead(&self, sessions: HashSet<Id<PlannedSession>>) {
+        *self.ahead.lock().unwrap_or_else(PoisonError::into_inner) = sessions;
     }
 
     fn known(
@@ -325,7 +343,7 @@ impl SyncQueue {
 
     /// The sessions still to do before `first` that are not as they were when both sides
     /// last agreed.
-    fn changed_before(
+    pub(super) fn changed_before(
         &self,
         reader: &Reader<'_>,
         first: Date,
@@ -345,7 +363,7 @@ impl SyncQueue {
                 continue;
             }
             let known = Known::of(id, state.data, as_told(reader, record.data)?);
-            changed.extend(known.filter(|known| hash_of(&known.ours) != known.agreed.ours));
+            changed.extend(known.filter(|known| !known.agreed.is_current(&hash_of(&known.ours))));
         }
         Ok(changed)
     }
@@ -581,7 +599,9 @@ impl SyncQueue {
 fn is_changed_there(state: &SyncState, theirs: &RemoteSession) -> bool {
     let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
     agreed.is_none_or(|agreed| {
-        agreed.is_text_theirs() || agreed.is_changed_there(&Agreed::of_theirs(theirs))
+        let now = Agreed::of_theirs(theirs);
+        let agreed = agreed.seeing(&now);
+        agreed.is_text_theirs() || agreed.is_changed_there(&now)
     })
 }
 
@@ -619,7 +639,8 @@ fn difference(known: &Known, remote: Option<RemoteSession>) -> Option<Difference
             remote_id: Some(known.remote_id.clone()),
         });
     };
-    let (agreed, now) = (&known.agreed, Agreed::of_theirs(&theirs));
+    let now = Agreed::of_theirs(&theirs);
+    let agreed = &known.agreed.seeing(&now);
     let is_changed_here = hash_of(&known.ours) != agreed.ours;
     // A text that was left to him is in question again when ours is to be sent.
     let is_text_changed =
