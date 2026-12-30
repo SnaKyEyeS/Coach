@@ -1306,8 +1306,8 @@ Append here: date, author, decision, why.
     than any did in the same ride before, within the limits that stood. In ten times as many
     scenes it is up to 62 W more, and the same nine break their limits before and after. The
     rides of the other 20,605 are the same.
-  - Of 200 long rides 14 changed. One of them (number 142) had met the very fault of the
-    issue, at a start. In another (72) the longest time against next to nothing went from 20
+  - Of 200 long rides 13 changed (the reader below counted 14). One of them (number 142) had
+    met the very fault of the issue, at a start. In another (72) the longest time against next to nothing went from 20
     to 36 s; 42 are allowed. The largest single order in a changed one is 408 W, for 222
     before: a hill at the road's own pace with real gears, and a brake that makes 1.3 times
     what it is told. That is no new height: the rider of before had orders of up to 463 W of
