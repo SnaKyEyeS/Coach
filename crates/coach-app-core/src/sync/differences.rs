@@ -703,11 +703,7 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
         .map(|(difference, theirs, is_changed)| {
             let id = session_key(difference.session());
             let title = theirs.title.trim();
-            let name = if title.is_empty() {
-                "A session"
-            } else {
-                title
-            };
+            let name = if title.is_empty() { "A session" } else { title };
             let mut told = row(id, mark(difference), 1, name.to_owned(), day(theirs.date));
             if is_changed {
                 "Still there, changed".clone_into(&mut told.there.text);

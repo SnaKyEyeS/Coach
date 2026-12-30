@@ -740,7 +740,9 @@ fn row(d: &SyncDifference) -> [&str; 5] {
 
 /// The answers of a row, that which keeps ours first.
 fn offers(d: &SyncDifference) -> impl Iterator<Item = &Offer> {
-    [&d.here, &d.there].into_iter().filter_map(|side| side.offer.as_ref())
+    [&d.here, &d.there]
+        .into_iter()
+        .filter_map(|side| side.offer.as_ref())
 }
 
 fn labels(d: &SyncDifference) -> Vec<&str> {
@@ -1417,10 +1419,7 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     assert_eq!(shown.what_text, "moved there, steps or text next");
     assert_eq!(
         questions(&shown),
-        [
-            Some("Replace the steps on intervals.icu with yours?"),
-            None
-        ]
+        [Some("Replace the steps on intervals.icu with yours?"), None]
     );
     // The day is taken over. The steps are still in question, and nothing replaces them.
     let take = app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::TakeTheirs);
@@ -1432,11 +1431,7 @@ async fn steps_rewritten_there_are_asked_about_until_the_rider_has_said() {
     let shown = both(&*until(app, |s| both(s).is_some()).await).unwrap();
     assert_eq!(
         row(&shown)[2..],
-        [
-            "changed on both sides",
-            "Your steps",
-            "Other steps or text"
-        ]
+        ["changed on both sides", "Your steps", "Other steps or text"]
     );
     assert_eq!(
         labels(&shown),
@@ -3662,7 +3657,10 @@ async fn a_session_deleted_here_is_a_row_with_its_question() {
         [Some("Delete it on intervals.icu?"), None]
     );
     assert_eq!(shown.here.yes_text.as_deref(), Some("Delete"));
-    assert_eq!(shown.here.done_text.as_deref(), Some("To be deleted there."));
+    assert_eq!(
+        shown.here.done_text.as_deref(),
+        Some("To be deleted there.")
+    );
     assert_eq!(shown.there.done_text.as_deref(), Some("Left there."));
     // There is no card of it in the calendar.
     assert_eq!((shown.session, &shown.session_text), (None, &None));
@@ -3749,9 +3747,8 @@ async fn what_is_left_as_it_is_is_asked_again_only_when_it_changes_there() {
     *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "210"));
     *server.behaviour.activities.lock().unwrap() = activity("Another name");
     app.sync_now().await.unwrap();
-    let ids = |s: &SyncOverview| -> Vec<String> {
-        s.differences.iter().map(|d| d.id.clone()).collect()
-    };
+    let ids =
+        |s: &SyncOverview| -> Vec<String> { s.differences.iter().map(|d| d.id.clone()).collect() };
     let state = until(app, |s| s.differences.len() == 2 && !s.is_busy).await;
     assert_eq!(ids(&state), ["figure:ftp_w", "ride:i55"]);
     *server.behaviour.rider.lock().unwrap() = None;
@@ -3772,7 +3769,10 @@ async fn only_figures_and_rides_can_be_left() {
     let (bench, id, mark) = differing(&server, Differ::ChangedThere).await;
     let app = &bench.app;
     let leave = app.settle_difference(&*id, &*mark, DifferenceAction::Leave);
-    assert_eq!(told(leave.await), "That cannot be done about this difference.");
+    assert_eq!(
+        told(leave.await),
+        "That cannot be done about this difference."
+    );
     assert_eq!(mark_of(app, &id), mark);
     app.close().await;
 }

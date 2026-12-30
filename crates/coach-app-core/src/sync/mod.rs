@@ -57,9 +57,7 @@ use crate::reply::{Reply, Watch};
 use account::Wishes;
 pub(crate) use account::{is_of_account, open, set_wish, wish, wish_unavailable};
 pub use coach_sync::secret::Secret;
-pub use differences::{
-    DifferenceAction, DifferenceKind, DifferenceSide, Settled, SyncDifference,
-};
+pub use differences::{DifferenceAction, DifferenceKind, DifferenceSide, Settled, SyncDifference};
 use differences::{NotCompared, Seen};
 
 /// Changes that come one after the other are sent together.
