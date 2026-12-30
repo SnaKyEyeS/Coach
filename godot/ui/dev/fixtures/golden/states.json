@@ -32096,15 +32096,15 @@
     }
   },
   "sync, connected": {
-    "revision": 44,
+    "revision": 48,
     "state": {
       "sync": {
         "account": "connected",
         "account_text": "Connected",
         "compare_problem": null,
         "compare_problem_text": null,
-        "compared_text": "today 17:50",
-        "compared_unix_ms": 1797958246000,
+        "compared_text": "today 18:09",
+        "compared_unix_ms": 1797959358000,
         "differences": [
           {
             "day_text": null,
@@ -32158,7 +32158,7 @@
               "text": "220 W",
               "yes_text": null
             },
-            "what_text": "your profile"
+            "what_text": "Your profile"
           },
           {
             "day_text": "Sun 13 Dec, 09:00",
