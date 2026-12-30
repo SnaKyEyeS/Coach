@@ -89,6 +89,23 @@ pub struct EditorView {
     pub save: Offer,
     /// Leaving without keeping it, which asks if something would be lost.
     pub cancel: Offer,
+    /// What saving asks before anything is written, while it is not answered.
+    pub question: Option<SaveQuestion>,
+}
+
+/// Saving a workout that sessions to come ride: what becomes of them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SaveQuestion {
+    /// How many sessions ride it, and of what: "Used by 6 sessions of Spring".
+    pub title_text: String,
+    /// The two answers, told.
+    pub text: String,
+    /// Keep the sessions as they are and save this as a new workout.
+    pub copy: Offer,
+    /// Change it in the sessions still to come too.
+    pub change: Offer,
+    /// Back to the editor, nothing saved.
+    pub dismiss: Offer,
 }
 
 /// The shape of the workout, drawn large.
@@ -1012,5 +1029,24 @@ pub(super) fn view(session: &Session, judge: &Judge) -> EditorView {
         is_changed,
         save: save.unless(refusal(draft)),
         cancel,
+        question: session.question.as_ref().map(|question| SaveQuestion {
+            title_text: question.title_text.clone(),
+            text: question.text.clone(),
+            copy: Offer::new(
+                Action::Duplicate,
+                "Save as a copy",
+                Command::SaveWorkoutDraftAsCopy,
+            ),
+            change: Offer::new(
+                Action::Save,
+                question.change_label,
+                Command::SaveWorkoutDraftInSessions,
+            ),
+            dismiss: Offer::new(
+                Action::CallOff,
+                "Keep editing",
+                command(DraftChange::KeepEditing),
+            ),
+        }),
     }
 }

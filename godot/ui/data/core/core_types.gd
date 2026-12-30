@@ -2795,6 +2795,12 @@ class EditorView:
 		get:
 			return Offer.new(raw["cancel"])
 
+	## What saving asks before anything is written, while it is not answered. May be null.
+	var question: SaveQuestion:
+		get:
+			var value: Variant = raw["question"]
+			return SaveQuestion.new(value) if value is Dictionary else null
+
 
 ## One effort of a ride.
 class Effort:
@@ -9559,6 +9565,36 @@ class Row:
 			for one: Dictionary in raw["offers"]:
 				all.append(Offer.new(one))
 			return all
+
+
+## Saving a workout that sessions to come ride: what becomes of them.
+class SaveQuestion:
+	extends Read
+
+	## How many sessions ride it, and of what: "Used by 6 sessions of Spring".
+	var title_text: String:
+		get:
+			return raw["title_text"]
+
+	## The two answers, told.
+	var text: String:
+		get:
+			return raw["text"]
+
+	## Keep the sessions as they are and save this as a new workout.
+	var copy: Offer:
+		get:
+			return Offer.new(raw["copy"])
+
+	## Change it in the sessions still to come too.
+	var change: Offer:
+		get:
+			return Offer.new(raw["change"])
+
+	## Back to the editor, nothing saved.
+	var dismiss: Offer:
+		get:
+			return Offer.new(raw["dismiss"])
 
 
 ## One zone on the bar. Positions are fractions of the bar's width.

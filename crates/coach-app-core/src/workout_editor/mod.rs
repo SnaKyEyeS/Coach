@@ -5,16 +5,19 @@
 //! refusal in it is worked out here; an interface draws it and sends what the hand did
 //! ([`DraftChange`]).
 //!
-//! A session of the calendar holds its own copy of its workout, so saving changes none
-//! that is already planned.
+//! A session holds its own copy of its workout. Saving a workout that sessions to come
+//! ride asks first: whether they get it too, or whether it is kept as a new workout and
+//! they stay as they are (`used.rs` says which those are). What was ridden never
+//! changes.
 
 mod drag;
+mod used;
 mod view;
 
 pub use drag::Edge;
 pub use view::{
     Bracket, Chosen, ChosenKind, DragView, EditorView, Mark, Number, RepeatFields, Row, RowKind,
-    Shape, ShapeBlock, StepFields, Tick, WorkoutEditorState,
+    SaveQuestion, Shape, ShapeBlock, StepFields, Tick, WorkoutEditorState,
 };
 
 use std::sync::Arc;
@@ -30,6 +33,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core, lock};
 use crate::error::{AppError, Result};
 use crate::reply::{Reply, Watch};
+use crate::ride::write_sparing;
 
 /// Longest name a workout may have, in characters, as the format has it.
 const LONGEST_NAME: usize = 200;
@@ -110,6 +114,8 @@ pub enum DraftChange {
         /// Which field, and what.
         change: StepChange,
     },
+    /// Takes away the question that saving asked, and saves nothing.
+    KeepEditing,
     /// Takes this one as the chosen; none for none.
     Choose(Option<NodeId>),
     /// Takes hold of an edge of a block of the shape.
@@ -189,6 +195,8 @@ pub(crate) struct Session {
     /// Why the workout it was opened on cannot be written any more: it was changed or
     /// deleted meanwhile. What was made can still be kept, as a copy.
     overtaken: Option<&'static str>,
+    /// What saving asks, while the rider has not answered.
+    question: Option<used::Question>,
 }
 
 impl Session {
@@ -202,6 +210,7 @@ impl Session {
             chosen,
             drag: None,
             overtaken: None,
+            question: None,
         }
     }
 
@@ -231,7 +240,9 @@ impl Session {
             self.drag = None;
         }
         let gone = || AppError::NotNow("that step is not there any more");
+        let before = self.question.is_some().then(|| self.draft.workout());
         match change {
+            C::KeepEditing => self.question = None,
             C::Name(name) => self.draft.name = name.trim().to_owned(),
             C::Description(text) => self.draft.description = text.trim().to_owned(),
             C::AddTag(tag) => {
@@ -284,6 +295,10 @@ impl Session {
             C::DragStart { block, edge } => self.drag_start(block, edge, judge)?,
             C::Drag(to) => self.drag_to(to, judge)?,
             C::DragEnd { keep } => self.drag_end(keep),
+        }
+        // Anything edited: the question was about what is no longer there.
+        if before.is_some_and(|before| before != self.draft.workout()) {
+            self.question = None;
         }
         Ok(())
     }
@@ -361,7 +376,125 @@ fn copy_name(name: &str) -> String {
     format!("{kept}{COPY}")
 }
 
+/// The workout `id` as it was opened, or why it cannot be written over.
+fn unchanged_since(
+    reader: &coach_store::Reader<'_>,
+    id: Id<LibraryWorkout>,
+    seen: u32,
+) -> std::result::Result<(), coach_store::Error> {
+    let current = reader.get(id)?.revision;
+    if current == seen {
+        Ok(())
+    } else {
+        Err(coach_store::Error::Stale {
+            what: "workout",
+            seen,
+            current,
+        })
+    }
+}
+
 impl Core {
+    /// Saves the draft: in the sessions to come too if `in_sessions`; else it asks first
+    /// if any ride the workout.
+    fn save_draft(&self, in_sessions: bool) -> Result<()> {
+        let mut editor = lock(&self.editor);
+        let session = editor
+            .as_mut()
+            .ok_or(AppError::NotNow("no workout is being edited"))?;
+        if let Some(why) = view::refusal(&session.draft) {
+            return Err(AppError::Invalid(why));
+        }
+        let workout = session.draft.workout();
+        let written = match &session.origin {
+            Origin::New => {
+                let data = LibraryWorkout {
+                    code: None,
+                    plan: None,
+                    workout,
+                };
+                self.store
+                    .write(|writer| writer.insert(Source::User, data).map(drop))
+                    .map(|()| None)
+                    .map_err(AppError::from)
+            }
+            Origin::Old {
+                id,
+                revision,
+                code,
+                plan,
+            } => {
+                let (id, revision) = (*id, *revision);
+                let data = LibraryWorkout {
+                    code: code.clone(),
+                    plan: *plan,
+                    workout,
+                };
+                let write = |writer: &mut coach_store::Writer<'_>| {
+                    data.validate()
+                        .map_err(|problems| coach_store::Error::Invalid {
+                            what: "workout",
+                            problems,
+                        })?;
+                    let uses = if in_sessions {
+                        Some(used::Uses::of(writer, id, writer.today())?)
+                    } else {
+                        None
+                    };
+                    let record = writer.update(id, data.clone(), Some(revision))?;
+                    uses.map_or(Ok(()), |uses| uses.renew(writer, &record))
+                };
+                let question = if in_sessions || !session.is_changed() {
+                    Ok(None)
+                } else {
+                    self.store
+                        .read(|reader| {
+                            unchanged_since(reader, id, revision)?;
+                            let today = self.today();
+                            Ok(used::Uses::of(reader, id, today)?.question())
+                        })
+                        .map_err(AppError::from)
+                };
+                match question {
+                    Ok(None) if in_sessions => {
+                        // A session that is being ridden is not changed under the rider.
+                        write_sparing(self, write).map(|()| None)
+                    }
+                    Ok(None) => self
+                        .store
+                        .write(write)
+                        .map(|()| None)
+                        .map_err(AppError::from),
+                    asked => asked,
+                }
+            }
+        };
+        match written {
+            Ok(None) => *editor = None,
+            Ok(question) => session.question = question,
+            Err(error) => {
+                session.question = None;
+                if let AppError::Store(error) = &error {
+                    session.overtaken = match error {
+                        coach_store::Error::Stale {
+                            what: "workout", ..
+                        } => Some("This workout was changed meanwhile."),
+                        coach_store::Error::NotFound {
+                            what: "workout", ..
+                        } => Some("This workout was deleted meanwhile."),
+                        _ => None,
+                    };
+                }
+                drop(editor);
+                self.show_editor();
+                return Err(error);
+            }
+        }
+        drop(editor);
+        self.show_editor();
+        Ok(())
+    }
+
     /// Makes the state again from the open draft.
     pub(crate) fn show_editor(&self) {
         let session = lock(&self.editor).clone();
@@ -437,65 +570,16 @@ impl App {
     }
 
     /// Writes the draft into the library and closes the editor. A new workout is the
-    /// rider's own; one that was changed stays whose it was.
+    /// rider's own; one that was changed stays whose it was. A changed workout that
+    /// sessions to come ride is not written yet: the editor asks what becomes of them.
     pub fn save_workout_draft(&self) -> Reply<()> {
-        self.submit(move |core| {
-            let mut editor = lock(&core.editor);
-            let session = editor
-                .as_mut()
-                .ok_or(AppError::NotNow("no workout is being edited"))?;
-            if let Some(why) = view::refusal(&session.draft) {
-                return Err(AppError::Invalid(why));
-            }
-            let workout = session.draft.workout();
-            let written = core.store.write(|writer| {
-                match &session.origin {
-                    Origin::New => {
-                        let data = LibraryWorkout {
-                            code: None,
-                            plan: None,
-                            workout,
-                        };
-                        writer.insert(Source::User, data)?;
-                    }
-                    Origin::Old {
-                        id,
-                        revision,
-                        code,
-                        plan,
-                    } => {
-                        let data = LibraryWorkout {
-                            code: code.clone(),
-                            plan: *plan,
-                            workout,
-                        };
-                        data.validate()
-                            .map_err(|problems| coach_store::Error::Invalid {
-                                what: "workout",
-                                problems,
-                            })?;
-                        writer.update(*id, data, Some(*revision))?;
-                    }
-                }
-                Ok(())
-            });
-            if let Err(error) = written {
-                session.overtaken = match error {
-                    coach_store::Error::Stale { .. } => Some("This workout was changed meanwhile."),
-                    coach_store::Error::NotFound { .. } => {
-                        Some("This workout was deleted meanwhile.")
-                    }
-                    _ => None,
-                };
-                drop(editor);
-                core.show_editor();
-                return Err(error.into());
-            }
-            *editor = None;
-            drop(editor);
-            core.show_editor();
-            Ok(())
-        })
+        self.submit(move |core| core.save_draft(false))
+    }
+
+    /// Writes the draft into the library and into every session to come that rides the
+    /// workout, and closes the editor.
+    pub fn save_workout_draft_in_sessions(&self) -> Reply<()> {
+        self.submit(move |core| core.save_draft(true))
     }
 
     /// Writes the draft as a new workout, what it was opened on left as it is, and

@@ -216,6 +216,7 @@ fn commands() -> Vec<Command> {
         },
         C::SaveWorkoutDraft,
         C::SaveWorkoutDraftAsCopy,
+        C::SaveWorkoutDraftInSessions,
         C::CloseWorkoutEditor,
         C::DeleteCourse { id: id("course") },
         C::CreatePlan {
@@ -919,6 +920,14 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let of = EditorOpen::New;
     ask(Command::OpenWorkoutEditor { of }).await;
     whole("empty");
+    // The same workout changed and saved: sessions to come ride it, so it is asked.
+    let of = EditorOpen::Edit(sweet.unwrap().id);
+    ask(Command::OpenWorkoutEditor { of }).await;
+    change(step(3, StepChange::AddCadence)).await;
+    ask(Command::SaveWorkoutDraft).await;
+    whole("used");
+    let mut asking = round_trip(&app.snapshot(Area::WorkoutEditor));
+    shorten(&mut asking);
     write_golden(&[("editor.json", &editors)], &[bench.root.path()]);
     check_golden::<Snapshot>("editor.json", &editors);
     ask(Command::CloseWorkoutEditor).await;
@@ -1032,6 +1041,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     states.insert("open_plan, open".to_owned(), open_plan);
     states.insert("plan_grid, open".to_owned(), plan_grid);
     states.insert("workout_editor, open".to_owned(), editor);
+    states.insert("workout_editor, asking".to_owned(), asking);
     states.insert("found_routes, some".to_owned(), found_routes);
     states.insert("launch, after a crash in a workout".to_owned(), crashed);
     let directory = other.launched().latest().unfinished[0].directory.clone();

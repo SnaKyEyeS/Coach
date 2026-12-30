@@ -206,6 +206,8 @@ pub enum Command {
     },
     SaveWorkoutDraft,
     SaveWorkoutDraftAsCopy,
+    /// The answer "change them too" to what saving asked.
+    SaveWorkoutDraftInSessions,
     CloseWorkoutEditor,
     DeleteCourse {
         id: Id<CourseInfo>,
@@ -716,6 +718,9 @@ impl App {
             }
             C::SaveWorkoutDraft => self.answer(self.save_workout_draft(), done),
             C::SaveWorkoutDraftAsCopy => self.answer(self.save_workout_draft_as_copy(), done),
+            C::SaveWorkoutDraftInSessions => {
+                self.answer(self.save_workout_draft_in_sessions(), done)
+            }
             C::CloseWorkoutEditor => self.answer(self.close_workout_editor(), done),
             C::DeleteCourse { id } => self.answer(self.delete_course(id), done),
             C::CreatePlan {
