@@ -261,7 +261,13 @@ async fn each_command_has_one_answer_and_mistakes_have_words() {
     match raw.hear().await {
         Some(FromHost::Failure { id: 1, failure }) => {
             assert_eq!(failure.kind, FailureKind::Invalid);
-            assert!(failure.message.contains("sideways"), "{}", failure.message);
+            // What was sent is for the log of whoever wrote the client, not for a page.
+            assert!(!failure.message.contains("sideways"), "{}", failure.message);
+            assert!(
+                failure.details[0].contains("sideways"),
+                "{:?}",
+                failure.details
+            );
         }
         other => panic!("{other:?}"),
     }

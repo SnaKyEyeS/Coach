@@ -51,6 +51,7 @@ use crate::app::{App, Core, lock};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::reply::{Reply, Watch};
 
 use account::Wishes;
@@ -331,7 +332,7 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
     let report = match result {
         Ok(Ok(report)) => report,
         Ok(Err(error)) => {
-            core.notice(format!("Nothing could be sent to intervals.icu: {error}"));
+            core.notice(format!("Nothing could be sent to intervals.icu. {error}"));
             RunReport::default()
         }
         Err(_) => RunReport::default(),
@@ -458,8 +459,13 @@ pub(crate) fn upload_text(status: &SyncStatus, now: &Zoned) -> Option<String> {
         SyncStatus::Waiting {
             problem: Some(problem),
             ..
-        } => format!("Waiting to be sent to {NAME}, tried again later: {problem}"),
-        SyncStatus::Refused { reason } => format!("Refused by {NAME}: {reason}"),
+        } => format!(
+            "Waiting to be sent to {NAME}, tried again later: {}",
+            plain::attempt(problem)
+        ),
+        SyncStatus::Refused { reason } => {
+            format!("Refused by {NAME}: {}", plain::attempt(reason))
+        }
     })
 }
 
@@ -488,7 +494,10 @@ pub(crate) fn annotation_text(status: &AnnotationStatus) -> Option<String> {
         }
         AnnotationStatus::Waiting {
             problem: Some(problem),
-        } => format!("Your notes are waiting to go to {NAME}: {problem}"),
+        } => format!(
+            "Your notes are waiting to go to {NAME}: {}",
+            plain::attempt(problem)
+        ),
         AnnotationStatus::Told(there) => {
             let felt = there.feel.is_some() || there.exertion.is_some();
             match (felt, there.description.is_some()) {
@@ -517,6 +526,7 @@ pub(crate) fn annotation_text(status: &AnnotationStatus) -> Option<String> {
             format!("{NAME} has another {listed} for this ride, kept there")
         }
         AnnotationStatus::Refused { reason } => {
+            let reason = plain::attempt(reason);
             format!("What you say of this ride was not taken by {NAME}: {reason}")
         }
     })
@@ -540,6 +550,11 @@ pub(crate) fn new_state(platform: &str, entity: EntityLink) -> SyncState {
         upload: None,
         last_error: None,
     }
+}
+
+/// What an attempt met, as a sentence of its own.
+fn said(problem: &str) -> String {
+    plain::sentence(&plain::attempt(problem))
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
@@ -606,12 +621,12 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let compare_problem = seen.session_problem.or(seen.problem);
     let problem = waiting.iter().find_map(|state| state.last_error.clone());
     Ok(SyncOverview {
-        problem_text: problem.clone(),
+        problem_text: problem.as_deref().map(said),
         state_text: status.clone(),
         last_sent_unix_ms: last.map(|at| at.as_millisecond()),
         last_sent_text: last.map(in_words),
         compared_text: seen.compared_at.map(in_words),
-        compare_problem_text: compare_problem.clone(),
+        compare_problem_text: compare_problem.as_deref().map(said),
         account,
         account_text: match account {
             AccountState::NotConnected => "Not connected".to_owned(),

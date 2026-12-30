@@ -172,9 +172,13 @@ pub(super) fn command(config: &ClaudeConfig) -> Result<Command, Failure> {
 pub(super) fn cannot_start(error: &io::Error) -> Failure {
     match error.kind() {
         io::ErrorKind::NotFound => Failure::not_installed(),
-        kind => Failure::new(
+        io::ErrorKind::PermissionDenied => Failure::new(
             FailureKind::Stopped,
-            format!("Claude Code cannot be started: {kind}."),
+            "Claude Code cannot be started: it may not be run.",
+        ),
+        _ => Failure::new(
+            FailureKind::Stopped,
+            "Claude Code cannot be started. Install it again.",
         ),
     }
 }
@@ -310,7 +314,7 @@ impl State {
                 self.session = None;
                 match self.attempt(config, said, cancel, events).await {
                     Attempt::Over(last) => last,
-                    Attempt::SessionLost => TurnEvent::Failed(stopped(None)),
+                    Attempt::SessionLost => TurnEvent::Failed(stopped()),
                 }
             }
         }
@@ -440,14 +444,14 @@ impl State {
                 })
             }
             Ending::Closed => {
-                let (status, is_refused) = match self.child.take() {
+                let is_refused = match self.child.take() {
                     Some(mut running) => {
-                        let status = timeout(PATIENCE, running.child.wait()).await;
+                        // Waited for, so that nothing is left of it.
+                        let _ = timeout(PATIENCE, running.child.wait()).await;
                         let refusal = timeout(PATIENCE, running.refusal).await;
-                        let is_refused = matches!(refusal, Ok(Ok(true)));
-                        (status.ok().and_then(Result::ok), is_refused)
+                        matches!(refusal, Ok(Ok(true)))
                     }
-                    None => (None, false),
+                    None => false,
                 };
                 if is_interrupted {
                     Attempt::Over(TurnEvent::Cancelled)
@@ -457,7 +461,7 @@ impl State {
                 } else if is_resuming && !turn.reading.is_begun {
                     Attempt::SessionLost
                 } else {
-                    Attempt::Over(TurnEvent::Failed(stopped(status)))
+                    Attempt::Over(TurnEvent::Failed(stopped()))
                 }
             }
             // The child answered the interrupt and goes on.
@@ -528,11 +532,10 @@ fn outdated() -> Failure {
     Failure::new(FailureKind::Outdated, "Update Claude Code, then try again.")
 }
 
-fn stopped(status: Option<std::process::ExitStatus>) -> Failure {
-    let how = status.map_or_else(String::new, |status| format!(" ({status})"));
+fn stopped() -> Failure {
     Failure::new(
         FailureKind::Stopped,
-        format!("Claude Code stopped without an answer{how}. Try again."),
+        "Claude Code stopped without an answer. Try again.",
     )
 }
 

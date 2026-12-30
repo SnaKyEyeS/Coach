@@ -765,18 +765,12 @@ async fn figures_that_nobody_has_are_not_taken() {
     let app = &bench.app;
     let before = race(app);
     for (figures, sentence) in [
-        (
-            json!({"ftp_w": 40}),
-            "ftp_w: must be from 50 to 600, not 40.",
-        ),
-        (json!({"ftp_w": -5}), "ftp_w: must not be -5."),
-        (
-            json!({"ftp_w": 700}),
-            "ftp_w: must be from 50 to 600, not 700.",
-        ),
+        (json!({"ftp_w": 40}), "The FTP must be from 50 to 600."),
+        (json!({"ftp_w": -5}), "The FTP cannot be -5."),
+        (json!({"ftp_w": 700}), "The FTP must be from 50 to 600."),
         (
             json!({"weight_kg": 25.0}),
-            "weight_kg: must be from 30 to 200, not 25.",
+            "The weight must be from 30 to 200.",
         ),
     ] {
         let command = json!({"override_ride": {"overrides": figures}});

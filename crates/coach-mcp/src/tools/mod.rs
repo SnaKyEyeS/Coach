@@ -93,8 +93,9 @@ impl From<AppError> for ToolError {
     fn from(error: AppError) -> Self {
         use coach_store::Error as Store;
         match &error {
+            // The coach is a program's reader: it keeps the check's own words.
             AppError::Store(
-                Store::Invalid { .. }
+                inner @ (Store::Invalid { .. }
                 | Store::NotFound { .. }
                 | Store::Stale { .. }
                 | Store::NotPending(_)
@@ -102,10 +103,9 @@ impl From<AppError> for ToolError {
                 | Store::Ridden
                 | Store::DoneStays
                 | Store::GoalNotAfterStart { .. }
-                | Store::Setting(_),
-            )
-            | AppError::NotNow(_)
-            | AppError::Closed => Self(error.to_string()),
+                | Store::Setting(_)),
+            ) => Self(inner.to_string()),
+            AppError::NotNow(_) | AppError::Closed => Self(error.to_string()),
             AppError::File { problems, .. } => Self(problems.to_string()),
             _ => Self::new("the app cannot do that: its data or its files cannot be used"),
         }

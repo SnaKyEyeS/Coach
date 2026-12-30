@@ -715,10 +715,7 @@ async fn the_effort_the_rider_chooses_is_used_from_the_next_message() {
     set("high").await.unwrap();
     // What Claude Code does not know is not taken, and what was chosen stays.
     let why = set("heroic").await.unwrap_err().to_string();
-    assert!(
-        why.contains("must be one of low, medium, high, xhigh, max"),
-        "{why}"
-    );
+    assert_eq!(why, "“The coach's effort” cannot be set to that.");
     for text in ["two", "three"] {
         bench.send(text);
         bench.turn().await;

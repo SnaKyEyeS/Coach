@@ -129,6 +129,6 @@ func _export_plan(command: Variant, file_name: String) -> void:
 func write_export(path: String) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if not file:
-		core.failed.emit("The file could not be written: %s" % error_string(FileAccess.get_open_error()))
+		core.failed.emit("The file could not be written. Choose another folder.")
 		return
 	file.store_string(_export)

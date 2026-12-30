@@ -10,7 +10,7 @@ use coach_core::metrics::mean;
 use coach_core::model::{DeviceRole, Id, Ride};
 use coach_core::units::Watts;
 use coach_record::journal::{Role, StepRecord, TargetRecord};
-use coach_record::recover::{Content, examine};
+use coach_record::recover::{Content, FinaliseError, examine};
 use coach_record::store::RideDir;
 use coach_record::{LONGEST_GAP, Ride as Replayed};
 use coach_store::{Area, Reindex};
@@ -27,6 +27,7 @@ use crate::efforts::{self, Effort};
 use crate::error::{AppError, Result};
 use crate::ftp_test::{self, FtpProtocol};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::prepare::{DeviceReadiness, readiness, usual_source};
 use crate::preview::{asks_for_power, resolve};
 use crate::reply::{Reply, Watch};
@@ -183,7 +184,7 @@ pub(crate) fn start(app: &App) {
             }
             this.measure_data();
             if let Err(error) = ftp_test::find_past(&this) {
-                this.notice(format!("Your past tests cannot be read: {error}"));
+                this.notice(format!("Your past tests cannot be read. {error}"));
             }
             this.touch(&[Area::Rides]);
         });
@@ -206,12 +207,14 @@ fn index(core: &Core) {
     let report = match core.store.index_rides(Reindex::Changed) {
         Ok(report) => report,
         Err(error) => {
-            core.notice(format!("The rides cannot be looked at: {error}"));
+            let why = plain::store(&error);
+            core.notice(format!("The rides cannot be looked at. {why}"));
             return;
         }
     };
     for (ride, reason) in report.unreadable {
-        core.notice(format!("The ride {ride} cannot be read: {reason}"));
+        (core.options.log)(&format!("a ride cannot be read: {reason}"));
+        core.notice(format!("The ride {ride} cannot be read."));
     }
     if let Err(error) = finish_what_was_left(core, &report.added) {
         core.notice(error.to_string());
@@ -224,7 +227,8 @@ fn find_unfinished(app: &App) {
     let dirs = match core.store.ride_store().unfinished() {
         Ok(dirs) => dirs,
         Err(error) => {
-            core.notice(format!("The rides cannot be looked at: {error}"));
+            let why = plain::io(&error);
+            core.notice(format!("The rides cannot be looked at: {why}."));
             return;
         }
     };
@@ -254,7 +258,7 @@ fn find_unfinished(app: &App) {
             Err(error) => {
                 let name = name_of(&dir);
                 core.notice(format!(
-                    "The interrupted ride {name} cannot be read: {error}"
+                    "The interrupted ride {name} cannot be read. {error}"
                 ));
             }
         }
@@ -273,7 +277,7 @@ fn save_what_is_over(app: &App, dir: RideDir) {
     let saved = app.submit(move |core| {
         if let Err(error) = keep(core, &dir) {
             core.notice(format!(
-                "The ride {} is over and could not be saved: {error}",
+                "The ride {} is over and could not be saved. {error}",
                 name_of(&dir)
             ));
             offer(core, &dir);
@@ -297,7 +301,7 @@ pub(crate) fn offer(core: &Core, dir: &RideDir) {
         }),
         // Its files stay where they are, and are looked at again at the next start.
         Ok(None) => {}
-        Err(error) => core.notice(format!("The ride {} cannot be read: {error}", name_of(dir))),
+        Err(error) => core.notice(format!("The ride {} cannot be read. {error}", name_of(dir))),
     }
     core.ride_in_hand_changed();
 }
@@ -319,13 +323,20 @@ pub(crate) fn cannot_carry_on(core: &Core, dir: &RideDir, why: &str) {
     core.ride_in_hand_changed();
 }
 
+fn sentence_of_recording(error: &FinaliseError) -> String {
+    plain::sentence(plain::recording(error))
+}
+
 fn name_of(dir: &RideDir) -> String {
     let name = dir.path().file_name().unwrap_or_default();
     name.to_string_lossy().into_owned()
 }
 
 fn delete(dir: &RideDir) -> Result<()> {
-    let fail = |error: std::io::Error| AppError::Ride(error.to_string());
+    let fail = |error: std::io::Error| {
+        let why = plain::io(&error);
+        AppError::Unwritten(format!("The ride's files cannot be deleted: {why}."))
+    };
     dir.clone().delete().map_err(fail)?;
     RideContext::delete(dir).map_err(fail)
 }
@@ -341,7 +352,9 @@ struct Found {
 
 /// The ride in a directory; `None` if nothing was ridden.
 fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
-    let ride = match examine(dir).map_err(|error| AppError::Ride(error.to_string()))? {
+    let examined =
+        examine(dir).map_err(|error| AppError::Unwritten(sentence_of_recording(&error)))?;
+    let ride = match examined {
         Content::Ride(ride) => ride,
         Content::Nothing => return Ok(None),
     };

@@ -226,6 +226,8 @@ fn placed(frame: &Frame, tile: Tile, path: &std::path::Path) -> MapTile {
 fn problem(error: &TileError) -> String {
     match error {
         TileError::Paused => "No map: the map server is paused after a failure.".to_owned(),
+        TileError::Disk(_) => "There is no map: it cannot be kept on disk.".to_owned(),
+        TileError::Refused(_) => "There is no map: the map server refuses to answer.".to_owned(),
         error => format!("There is no map: {error}."),
     }
 }

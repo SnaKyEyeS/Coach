@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use super::{Client, NO_ACCOUNT, ask};
 use crate::app::{App, Core};
 use crate::error::{AppError, Result};
+use crate::plain;
 use crate::private_file;
 use crate::reply::Reply;
 
@@ -189,7 +190,7 @@ fn kept(core: &Core) -> Result<Option<Kept>> {
 
 fn client(core: &Core, kept: &Kept) -> Result<Client> {
     let account = Account::new(&kept.athlete_id, kept.api_key.reveal())
-        .map_err(|error| AppError::Account(error.to_string()))?;
+        .map_err(|error| AppError::Account(plain::sentence(&error.to_string())))?;
     let platform = match &core.options.intervals_server {
         Some(server) => IntervalsIcu::at(server, &account),
         None => IntervalsIcu::new(&account),

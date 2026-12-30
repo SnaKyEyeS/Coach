@@ -206,13 +206,13 @@ impl Core {
             let last = last.to_zoned(self.now().time_zone().clone());
             last.strftime("%a %-d %b %Y, %H:%M").to_string()
         });
-        match (self.store.backup_problem(), when) {
-            (None, Some(when)) => format!("Last copy: {when}."),
-            (None, None) => "First copy at the next start.".to_owned(),
-            (Some(problem), Some(when)) => {
-                format!("Today's copy failed: {problem}. Last: {when}.")
-            }
-            (Some(problem), None) => format!("Copy failed: {problem}."),
+        // Why is in the log.
+        let has_failed = self.store.backup_problem().is_some();
+        match (has_failed, when) {
+            (false, Some(when)) => format!("Last copy: {when}."),
+            (false, None) => "First copy at the next start.".to_owned(),
+            (true, Some(when)) => format!("Today's copy failed. Last: {when}."),
+            (true, None) => "Copy failed.".to_owned(),
         }
     }
 

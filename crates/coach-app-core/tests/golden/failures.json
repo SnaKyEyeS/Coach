@@ -5,7 +5,7 @@
       "steps: is missing"
     ],
     "kind": "bad_file",
-    "message": "the workout: name: is missing; steps: is missing"
+    "message": "The workout cannot be imported: it has no name."
   },
   "closed": {
     "details": [],
@@ -15,7 +15,7 @@
   "conflict": {
     "details": [],
     "kind": "conflict",
-    "message": "the proposal is Accepted already"
+    "message": "The proposal is accepted already."
   },
   "device": {
     "details": [],
@@ -27,12 +27,12 @@
       "value.ftp_w: must be from 50 to 600, not 9"
     ],
     "kind": "invalid",
-    "message": "profile value is not valid: value.ftp_w: must be from 50 to 600, not 9"
+    "message": "The FTP must be from 50 to 600."
   },
   "not_found": {
     "details": [],
     "kind": "not_found",
-    "message": "there is no planned session 01a29eb2-1280-7e1e-9a59-3660d841c7f6"
+    "message": "The session is gone."
   },
   "not_now": {
     "details": [],
@@ -49,21 +49,21 @@
   "offline": {
     "details": [],
     "kind": "offline",
-    "message": "intervals.icu: no connection: the server cannot be found"
+    "message": "intervals.icu cannot be reached: are you online?"
   },
   "platform": {
     "details": [],
     "kind": "platform",
-    "message": "intervals.icu: the server has a fault (status 503)"
+    "message": "intervals.icu has a fault. Try again later."
   },
   "storage": {
     "details": [],
     "kind": "storage",
-    "message": "nowhere: No such file or directory (os error 2)"
+    "message": "nowhere cannot be used: it is not there."
   },
   "unauthorised": {
     "details": [],
     "kind": "unauthorised",
-    "message": "intervals.icu: the credentials were refused"
+    "message": "intervals.icu did not accept the key."
   }
 }

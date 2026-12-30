@@ -590,7 +590,9 @@ impl From<&AppError> for Failure {
                 }
                 _ => FailureKind::Storage,
             },
-            AppError::Ride(_) | AppError::Io { .. } => FailureKind::Storage,
+            AppError::Ride(_) | AppError::Unwritten(_) | AppError::Io { .. } => {
+                FailureKind::Storage
+            }
             AppError::Account(_) => FailureKind::Invalid,
             AppError::Platform(error) => match error {
                 PlatformError::Offline(_) | PlatformError::NoAnswer(_) => FailureKind::Offline,

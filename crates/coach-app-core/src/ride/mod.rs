@@ -1015,7 +1015,7 @@ impl App {
             });
             if let Err(error) = written.await {
                 core.notice(format!(
-                    "The ride could not be carried on after a crash: {error}"
+                    "The ride could not be carried on after a crash. {error}"
                 ));
             }
         }
@@ -1203,7 +1203,7 @@ async fn after_a_defect(app: &App, dir: RideDir) {
     });
     core.urgent(match kept.await {
         Ok(_) => "Coach crashed and ended the ride. It is saved.".to_owned(),
-        Err(error) => format!("Coach had a defect and ended the ride: {error}"),
+        Err(error) => format!("Coach had a defect and ended the ride. {error}"),
     });
     has_ended(core, RideStage::Idle);
     // Nobody has heard whether the trainer took its release.
