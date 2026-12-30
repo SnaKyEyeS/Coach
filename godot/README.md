@@ -205,9 +205,12 @@ numbering is the system's, so the card is told by what it is
 4. Where there is no card of the kind wanted it stays on the best there is, and "High"
    says under the setting that there is no dedicated card.
 
-An interface that ends without having told its card, on another number than 0, is started
-again on 0 (the card may not be able to open a window), and that number is left alone until
-another quality is chosen.
+A card that cannot open a window ends the engine with a failing status. An interface that
+fails so before it has told its card, on another number than 0, is started again on 0; if
+that comes up, the number is left alone until another quality is chosen. A window that is
+closed, however early, and a crash later on say nothing of the card. Where Vulkan itself
+cannot be had, the engine does not fail: it draws with OpenGL and says no kind of card,
+which the core takes for a card that is not the one wanted.
 
 With `ENGINE` set, on macOS (one card), and wherever the interface is started without the
 launcher, nothing is moved.

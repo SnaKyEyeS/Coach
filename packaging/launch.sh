@@ -50,16 +50,27 @@ coach_card_in() {
 	esac
 }
 
+# Whether the interface ended of a fault of its own, by its exit status: not after a
+# window that was closed (0), nor when it was ended from outside (SIGHUP, SIGINT, SIGTERM,
+# and SIGKILL, with which godot/ui/quit.gd ends a quit that hangs), nor when coach-host or
+# godot/run.sh never got as far as the engine (69).
+coach_has_failed() {
+	case "$1" in
+	0 | 69 | 129 | 130 | 137 | 143) return 1 ;;
+	esac
+}
+
 # Starts the background program, with the options given, and runs the interface until it
 # ends. The graphics card it is on follows from the quality of the worlds: the background
 # program leaves the number to start on in <data>/graphics-card, and asks for another
-# start with <data>/graphics-card-restart. An interface that ends without having told its
-# card (<data>/graphics-card-untold is still there) on another number than 0 may not be
-# able to run on that card: it is started on 0, and told of (graphics-card-failed)
+# start with <data>/graphics-card-restart. An interface that fails without having told its
+# card (<data>/graphics-card-untold is still there) on another number than 0, and then
+# comes up on 0, cannot run on that card: the background program is told of it
+# (graphics-card-failed). A window that is closed, however early, says nothing of a card
 # (crates/coach-app-core/src/graphics.rs). The card is left alone with ENGINE, which
 # names the engine's options, and on macOS, where there is one.
 coach_run() {
-	local data card next status starts=0
+	local data card next status starts=0 given_up=
 	if [ -n "${ENGINE:-}" ] || [ "$(uname)" = Darwin ]; then
 		unset COACH_CARD
 		coach_interface
@@ -79,7 +90,15 @@ coach_run() {
 		starts=$((starts + 1))
 		next="$(coach_card_in "$data/graphics-card-restart")"
 		rm -f "$data/graphics-card-restart"
-		if [ -z "$next" ] && [ "$card" != 0 ] && [ -f "$data/graphics-card-untold" ]; then
+		if [ -n "$given_up" ] && [ -f "$data/graphics-card-untold" ]; then
+			# Nothing came up on card 0 either: it was not that card's doing.
+			rm -f "$data/graphics-card-failed"
+			echo "$given_up" >"$data/graphics-card"
+		fi
+		given_up=
+		if [ -z "$next" ] && [ "$card" != 0 ] && [ -f "$data/graphics-card-untold" ] &&
+			coach_has_failed "$status"; then
+			given_up="$card"
 			echo "$card" >"$data/graphics-card-failed"
 			echo 0 >"$data/graphics-card"
 			echo "coach: nothing came up on graphics card $card; starting on card 0..." >&2

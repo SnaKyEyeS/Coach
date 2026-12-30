@@ -129,17 +129,30 @@ mod launcher {
     /// Runs `packaging/launch.sh` with a background program that is a script: it writes
     /// down the card of each start, and asks for another as `orders` say, one each time.
     ///
-    /// An interface tells its card, but for one on a card of `broken`.
+    /// An interface tells its card and ends with status 7, but on the cards of `end`.
     fn run(start: Option<&str>, orders: &[&str], engine: &str) -> (Vec<String>, i32) {
-        run_broken(start, orders, engine, "no card").0
+        run_ending(start, orders, engine, End::default()).ran
     }
 
-    fn run_broken(
-        start: Option<&str>,
-        orders: &[&str],
-        engine: &str,
-        broken: &str,
-    ) -> ((Vec<String>, i32), Option<String>) {
+    /// How the interface ends on some cards, instead.
+    #[derive(Default)]
+    struct End {
+        /// Which: a shell pattern.
+        cards: &'static str,
+        status: i32,
+        /// Whether it has told its card by then.
+        has_told: bool,
+    }
+
+    struct Ran {
+        /// The card of each start, and the status of the launcher.
+        ran: (Vec<String>, i32),
+        /// What is left in `graphics-card-failed` and in `graphics-card`.
+        failed: Option<String>,
+        start: Option<String>,
+    }
+
+    fn run_ending(start: Option<&str>, orders: &[&str], engine: &str, end: End) -> Ran {
         let root = tempfile::tempdir().unwrap();
         let data = root.path().join("data");
         fs::create_dir(&data).unwrap();
@@ -151,7 +164,9 @@ mod launcher {
         let script = "#!/usr/bin/env bash\n\
             root=\"$(dirname \"$0\")\"\n\
             echo \"${COACH_CARD-none}\" >>\"$root/starts\"\n\
-            [ \"${COACH_CARD-none}\" != \"$BROKEN\" ] || exit 1\n\
+            case \"${COACH_CARD-none}\" in\n\
+            $CARDS) [ -z \"$TOLD\" ] || rm -f \"$COACH_DATA_DIR/graphics-card-untold\"; exit \"$STATUS\" ;;\n\
+            esac\n\
             rm -f \"$COACH_DATA_DIR/graphics-card-untold\"\n\
             next=\"$(sed -n \"$(wc -l <\"$root/starts\")p\" \"$root/orders\")\"\n\
             [ -z \"$next\" ] || echo \"$next\" >\"$COACH_DATA_DIR/graphics-card-restart\"\n\
@@ -169,26 +184,86 @@ mod launcher {
             .arg(&host)
             .env("COACH_DATA_DIR", &data)
             .env("ENGINE", engine)
-            .env("BROKEN", broken)
+            .env(
+                "CARDS",
+                if end.cards.is_empty() {
+                    "no-card"
+                } else {
+                    end.cards
+                },
+            )
+            .env("STATUS", end.status.to_string())
+            .env("TOLD", if end.has_told { "1" } else { "" })
             .env_remove("COACH_CARD")
             .output()
             .unwrap()
             .status;
         let starts = fs::read_to_string(root.path().join("starts")).unwrap();
         let starts = starts.lines().map(str::to_owned).collect();
-        let failed = fs::read_to_string(data.join("graphics-card-failed")).ok();
-        ((starts, status.code().unwrap()), failed)
+        let left = |name: &str| {
+            let text = fs::read_to_string(data.join(name)).ok();
+            text.map(|text| text.trim().to_owned())
+        };
+        Ran {
+            ran: (starts, status.code().unwrap()),
+            failed: left("graphics-card-failed"),
+            start: left("graphics-card"),
+        }
+    }
+
+    fn end(cards: &'static str, status: i32, has_told: bool) -> End {
+        End {
+            cards,
+            status,
+            has_told,
+        }
+    }
+
+    fn cards(of: &[&str]) -> Vec<String> {
+        of.iter().map(|card| (*card).to_owned()).collect()
     }
 
     #[test]
     #[cfg(not(target_os = "macos"))]
-    fn a_card_nothing_comes_up_on_is_given_up_for_card_0() {
-        let (ran, failed) = run_broken(Some("1\n"), &[], "", "1");
-        assert_eq!(ran, (vec!["1".into(), "0".into()], 7));
-        assert_eq!(failed.as_deref(), Some("1\n"));
-        // Card 0 itself is not tried again.
-        let (ran, failed) = run_broken(None, &[], "", "0");
-        assert_eq!((ran, failed), ((vec!["0".into()], 1), None));
+    fn a_card_is_given_up_when_the_interface_fails_on_it_and_comes_up_on_card_0() {
+        // An error of the engine, an abort, a fault of a driver.
+        for status in [1, 134, 139] {
+            let ran = run_ending(Some("1\n"), &[], "", end("1", status, false));
+            assert_eq!(ran.ran, (cards(&["1", "0"]), 7), "{status}");
+            assert_eq!(ran.failed.as_deref(), Some("1"), "{status}");
+            assert_eq!(ran.start.as_deref(), Some("0"), "{status}");
+        }
+    }
+
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn a_window_closed_or_ended_before_it_told_says_nothing_of_the_card() {
+        // Closed, ended from outside, and never started.
+        for status in [0, 69, 129, 130, 137, 143] {
+            let ran = run_ending(Some("1\n"), &[], "", end("1", status, false));
+            assert_eq!(ran.ran, (cards(&["1"]), status), "{status}");
+            assert_eq!((ran.failed, ran.start.as_deref()), (None, Some("1")));
+        }
+    }
+
+    #[test]
+    fn a_crash_after_the_card_was_told_is_not_the_card_s_doing() {
+        let ran = run_ending(Some("0\n"), &[], "", end("*", 139, true));
+        assert_eq!(ran.ran.1, 139);
+        assert_eq!(ran.ran.0.len(), 1);
+        assert_eq!(ran.failed, None);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn what_fails_on_card_0_too_is_not_held_against_the_other() {
+        // No display, say.
+        let ran = run_ending(Some("1\n"), &[], "", end("*", 1, false));
+        assert_eq!(ran.ran, (cards(&["1", "0"]), 1));
+        assert_eq!((ran.failed, ran.start.as_deref()), (None, Some("1")));
+        // And card 0 itself is not tried twice.
+        let ran = run_ending(None, &[], "", end("0", 1, false));
+        assert_eq!((ran.ran, ran.failed), ((cards(&["0"]), 1), None));
     }
 
     #[test]

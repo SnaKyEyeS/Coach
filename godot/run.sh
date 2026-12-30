@@ -4,7 +4,8 @@
 #   ./run.sh --core=fixture --ride --world
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/engine.sh"
-godot="$(godot_engine)" || exit 1
+# 69, as when `coach-host launch` cannot become the interface: no card is to blame.
+godot="$(godot_engine)" || exit 69
 # Godot run like this does not look for new scripts itself: imported again
 # whenever one is newer than the last import (-L: the worlds' harness reaches them by links).
 cache="$here/.godot/global_script_class_cache.cfg"

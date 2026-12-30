@@ -1355,9 +1355,17 @@ Append here: date, author, decision, why.
     as before until then: "Applies the next time you open Coach." Without a dedicated card
     High is drawn on the card there is: "No dedicated graphics card found. High may not run
     smoothly." A computer's first "High" shows the first line, its next start finds out.
-  - A card on which no interface comes up (a driver that fails) must not leave an app that
-    cannot be opened: the launcher goes back to number 0, and that number is left alone until
-    another quality is chosen.
+  - A card that cannot run must not leave an app that cannot be opened, and a window that is
+    closed early must not be taken for one. The two are told apart by how the engine ends,
+    as measured on a display off screen: status 0 for a quit, also on a number beyond the
+    last card; status 1 where no window can be opened (no card that can present to the
+    display, no display); no failure where Vulkan cannot be had, as the engine then draws
+    with OpenGL, which the core sees by the card's kind.
+  - So the launcher goes back to number 0 only after an interface that failed before it told
+    its card (not after a quit, a signal from outside, or a `coach-host launch` that never
+    became the interface, which has a status of its own, 69), and the number is held against
+    the card only if number 0 then comes up. It is tried again when another quality is
+    chosen. A crash by a signal (a driver) counts as failing; that was not provoked.
   - With `ENGINE` set, on macOS (the package is for Apple Silicon, one card) and where the
     interface is started without the launcher, nothing is moved.
   - A card added without the others changing their numbers is not noticed until the file of

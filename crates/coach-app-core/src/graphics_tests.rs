@@ -201,6 +201,20 @@ fn a_number_that_fails_is_left_until_another_quality_is_chosen() {
     assert_eq!(seen.decide(Dedicated, 0, built_in, true), Some(1));
 }
 
+/// Where the card of a number cannot be used by Vulkan, the engine draws with OpenGL on
+/// what that has, and says no kind: the app moves to a card that works.
+#[test]
+fn a_card_the_engine_only_reaches_without_vulkan_is_left() {
+    let built_in = card(Integrated, "built in");
+    let mut seen = seen_of(&[(0, built_in.clone()), (1, card(Dedicated, "added"))]);
+    let fallback = card(Other, "without Vulkan");
+    assert_eq!(seen.decide(Dedicated, 1, fallback.clone(), true), Some(0));
+    assert_eq!(seen.decide(Dedicated, 0, built_in.clone(), true), Some(2));
+    assert_eq!(seen.decide(Dedicated, 2, fallback, true), Some(0));
+    assert_eq!(seen.decide(Dedicated, 0, built_in, true), None);
+    assert!(seen.is_missing(Dedicated));
+}
+
 fn running(card: GraphicsKind, can_move: bool) -> Running {
     let mut running = Running::default();
     running.is_on(card, can_move);
