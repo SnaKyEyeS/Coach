@@ -1471,3 +1471,16 @@ Append here: date, author, decision, why.
     files being held over the window.
   - The buttons at the head of the Calendar, Workouts and Plans have one height, the slim one.
   - The drop itself was not tried from a file manager.
+- 2026-12-30, the agent: of a planned session's entry at intervals.icu the kind and, where
+  its text has no steps, the length are read like the day and the name (issue 141). With
+  steps the service works the length out from them, so it is nobody's there.
+  - A change of either is a difference: nothing replaces it before the rider has said so.
+  - Taking theirs takes the length into the session. A session has no kind of its own, so a
+    kind that is taken over stays on the entry and is not set again; keeping ours makes the
+    entry a workout.
+  - A replacement the service refuses for good is a row again, and is counted as refused.
+  - Not tried against the real service: how it marks the steps of an entry, and whether it
+    takes an empty length.
+- 2026-12-30, the agent: "sending" lasts from a change of the calendar until a comparison
+  that began after it has ended and noted what goes; a change during a comparison waits for
+  the next one. What cannot be compared says so instead.

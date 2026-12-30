@@ -122,6 +122,11 @@ accepted, so that it can be undone. The interface lists the rows in one dialog
 Calendar, and forgets the choices when it is closed. A figure or a ride that was left as it is is
 kept in the store with its mark and asked about again once the mark is another.
 
+Of a planned session the queue (`coach-sync/src/queue/`) keeps what both sides had when they
+last agreed, and compares each side with its own. What can be taken over is the day, the name,
+the kind of entry and, of an entry without steps, the length; the text is only ever replaced or
+left.
+
 ## Starter workouts
 
 `examples/workouts/`: files in the workout format, targets in per cent of FTP. The library
