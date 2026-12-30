@@ -616,6 +616,13 @@ fn session_mark(
             theirs.duration_s
         ])
     });
+    // Where only the text is in question nothing of ours is at stake: whether ours was
+    // changed here meanwhile, also by taking the rest of theirs over, makes it no other
+    // question.
+    let kind = match kind {
+        DifferenceKind::SessionChangedBoth if !is_renamed => DifferenceKind::SessionChanged,
+        kind => kind,
+    };
     content_mark(&json!([
         kind,
         difference.session(),

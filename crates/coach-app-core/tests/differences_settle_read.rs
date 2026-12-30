@@ -752,7 +752,6 @@ async fn a_day_taken_over_leaves_the_rewritten_steps_and_asks_about_them() {
 /// The row that is left after its day was taken over is there at once. What he chooses of
 /// it then is still chosen when the next comparison has ended: nothing has changed there.
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 5: what is taken over here changes the mark of the row that is left"]
 async fn what_is_chosen_of_the_steps_right_after_the_day_was_taken_stays_chosen() {
     let server = Server::new();
     let (bench, ids) = in_sync(&server).await;
