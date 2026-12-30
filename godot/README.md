@@ -180,11 +180,37 @@ core's speed, cadence, gradient and distance, gives it the room the tiles leave,
 pauses it with the ride and frees it when the ride ends, which may be while it
 builds. The "Building…" note stays until a frame of the scene has been drawn.
 Headless (the tests) it draws a plain backdrop. The quality is the core's setting
-`worlds.quality`; the project setting `coach/world_layout` (`approved`, the
+`worlds.quality`, as the core's `worlds` state says it is to be drawn now (below); the project setting `coach/world_layout` (`approved`, the
 mock-up, or `compact`; also `-- --world-layout=compact`) chooses the layout. The
 panels over a world take `panel_colour` of its `world.json`. They are drawn by
 `ride_layout.gd`, apart from the pieces on them, so that numbers that are faded
 keep their ground.
+
+### The graphics card
+
+"Low" and "Medium" are drawn on the integrated card, "High" on the dedicated one; there
+is no setting for the card. The engine takes a card by a number when it starts, and the
+numbering is the system's, so the card is told by what it is
+(`crates/coach-app-core/src/graphics.rs`, which holds the whole rule):
+
+1. The launcher (`packaging/launch.sh`, of `./coach` and of the installed `coach`)
+   starts the engine on the number in `<data>/graphics-card`, else 0, and names it in
+   `COACH_CARD`.
+2. `ui/graphics_card.gd` tells the core what runs there (`report_graphics`).
+3. If it is the wrong kind, the core answers that the app is to end, and leaves the
+   number to try in `<data>/graphics-card-restart`; the launcher starts it again. Only an
+   interface that has just started is moved, never during a ride, and at most a few times
+   in a row. The core keeps what it saw (`<data>/graphics-card.json`; delete it to have
+   the cards looked at afresh, as after adding one).
+4. Where there is no card of the kind wanted it stays on the best there is, and "High"
+   says under the setting that there is no dedicated card.
+
+An interface that ends without having told its card, on another number than 0, is started
+again on 0 (the card may not be able to open a window), and that number is left alone until
+another quality is chosen.
+
+With `ENGINE` set, on macOS (one card), and wherever the interface is started without the
+launcher, nothing is moved.
 
 With the real core, `screens/ride/world_preparer.gd` generates the worlds that
 have no cache yet, one at a time while nobody rides, and says so above the device
