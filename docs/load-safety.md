@@ -238,7 +238,7 @@ much more of every order, until the power meter has found it out.
 | `coach-session/src/machine/tests/shelter.rs`, `shelter/arriving.rs`, `shelter/hills.rs`, `shelter/trainers.rs` | Loads that arrive, hills by the road's measure, odd trainers |
 | `coach-session/src/machine/tests/race/load.rs` | What a race tells the trainer |
 | `coach-session/tests/session.rs` | The whole chain: session, device layer, simulated trainer |
-| `coach-devices/tests/sim_rider.rs`, `transport/sim/rider.rs` | The simulated rider himself: he sets off at whatever moment he starts |
+| `coach-devices/tests/sim_rider.rs`, `sim_rider_second.rs`, `transport/sim/rider.rs` | The simulated rider himself: he sets off at whatever moment he starts |
 
 The simulators: `coach-core/src/gears/sim.rs` (`RoadPlant`, a road trainer with a flywheel
 **and a freewheel**; legs that give nothing stand still and the wheel runs on),
@@ -604,7 +604,9 @@ Each with its figure in the table `WIDER` of the matrix.
   descent, 50 s elsewhere.
 - **Climbs come late with virtual gears**: the load waits while the legs slow, which on a
   climb they always do: half of a climb of 6 % after a descent of 6 % after some 27 s.
-- **Real gears**: a hill brings up to 330 W in one order at speed, its own 2 % a second. On
+- **Real gears**: a hill brings up to 356 W in one order at speed, its own 2 % a second, with a
+  brake that makes what it is told, and 463 W with one that makes 1.3 times as much (simulated:
+  the most in ten times the scenes of the matrix). On
   flywheels under about 55 kg that is harsher than a road (1.8 times at 35 kg, 2.75 at 20).
 - **How much a brake is off** is still learned as if the flywheel had 62 kg, and only from stretches
   with an even load, which a person on a light wheel seldom gives.

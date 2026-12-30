@@ -1304,8 +1304,18 @@ Append here: date, author, decision, why.
     the matrix (`coach-session/tests/legs`), mostly with real gears from 4 up to 12 %, a brake
     that he could not turn had stopped him. They go on now, and an order adds up to 31 W more
     than any did in the same ride before, within the limits that stood. In ten times as many
-    scenes it is up to 62 W more, and the same nine break their limits before and after. In
-    200 long rides one order adds 408 W where the largest was 222: a hill at the road's own
-    pace with real gears, on which the matrix sets no limit for a single order. The rides of
-    the other 20,605 are the same. (About five of the matrix's 8,295 scenes are not the same
-    twice with one and the same code either, before and after.)
+    scenes it is up to 62 W more, and the same nine break their limits before and after. The
+    rides of the other 20,605 are the same.
+  - Of 200 long rides 14 changed. One of them (number 142) had met the very fault of the
+    issue, at a start. In another (72) the longest time against next to nothing went from 20
+    to 36 s; 42 are allowed. The largest single order in a changed one is 408 W, for 222
+    before: a hill at the road's own pace with real gears, and a brake that makes 1.3 times
+    what it is told. That is no new height: the rider of before had orders of up to 463 W of
+    the same kind.
+  - It was read independently the same day, in simulation: to land with conditions, all of
+    them text and issues, and all met. The reader confirmed the 26 with a count of his own.
+    About five of the matrix's 8,295 scenes are not the same twice with one and the same code
+    either; he found why (two things that come in the same instant, in `rig.rs`: issue 152).
+  - He found, too: with real gears a climb that was taken off a stopped wheel comes back at
+    the road's pace and not under the bound (issue 151, the program's, older, open), and two
+    small faults of the simulated rider, older (issue 153, open).
