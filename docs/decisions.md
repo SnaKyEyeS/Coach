@@ -1222,3 +1222,21 @@ Append here: date, author, decision, why.
     meanwhile is asked about as deleted there.
   - The interface shows how many differences there are and offers nothing about them yet.
   Shown in tests against stand-in servers; not verified with the real service.
+
+- 2026-12-30, the agent: a command about a device is answered once it is written down (issue 144).
+  - The cause: "Use it", a new name and a new use changed the devices in memory and answered; a
+    task of its own wrote them to the store a moment later. If the app closed within that
+    moment (some 20 ms where it was measured, longer on a busy computer), the write came
+    behind the last work and was never done. A rider could so lose a device he had just
+    chosen, or its new name or use. A test that failed by chance showed it: the program was
+    wrong, not the test.
+  - The cure: these commands write the store first, then change the devices in memory, then
+    answer. If the write fails, the command says so and nothing has changed. Forgetting a
+    device goes in the same order; one that a ride takes in between stays.
+  - What a device tells of itself (what it can do, its battery, when it was last there, the
+    role it takes by nature) is still written by that task, as it is at the moment of
+    writing, so that it takes nothing back that a command has written. If the app closes
+    before, it is learned again.
+  - The orders to a trainer are the same: the first minute of a workout, a slope and a free
+    ride that start right after their devices are chosen is held to what it was before
+    (`crates/coach-app-core/tests/first_orders.rs`). In simulation only.
