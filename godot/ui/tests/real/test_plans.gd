@@ -3,9 +3,11 @@ extends RealCase
 ## the calendar page, opened, and stopped.
 
 
-## A plan of three weeks whose goal is a year off.
-func _plan_file() -> String:
-	var goal := Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system()) + 365 * 86400)
+## A plan of three weeks with a goal so many days off; the dialog of following
+## opens on ending there.
+func _plan_file(days_off := 365) -> String:
+	var today := Time.get_unix_time_from_datetime_string(Time.get_date_string_from_system())
+	var goal := Time.get_date_string_from_unix_time(int(today) + days_off * 86400)
 	var path := OS.get_environment("COACH_TEST_ROOT").path_join("real-plan.json")
 	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify({"format": "coach-plan", "version": 2,
 		"name": "Real", "weeks": 3, "goal": {"name": "Real day", "date": goal},
@@ -55,7 +57,8 @@ func test_a_plan_is_followed_and_stopped_from_the_pages() -> void:
 func test_today_s_session_dragged_away_leaves_a_rest_day_at_once() -> void:
 	var stage := await open_real("today_moved")
 	var core := stage.core
-	await core.act("import_file", {"path": _plan_file()})
+	# Ending on a goal 20 days off, it begins with the next Monday, or today on one.
+	await core.act("import_file", {"path": _plan_file(20)})
 	stage.shell.go("plans")
 	await until(func() -> bool: return says("Not followed"), "the plan is listed")
 	press("more " + str(core.object("plan").plans[0].id))

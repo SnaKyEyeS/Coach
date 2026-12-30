@@ -80,13 +80,15 @@ func _show(said: Dictionary) -> void:
 		box.button_pressed = said.ends_on_goal
 		box.disabled = not said.can_end_on_goal
 		box.set_meta("focus_key", "follow goal")
-		box.toggled.connect(func(on: bool) -> void:
-			if on:
-				_choose({"starts": null, "from_week": null, "ends_on_goal": true})
-			else:
-				_choose({}))
+		box.toggled.connect(func(_on: bool) -> void: _send(said.goal_offer.command))
 		add_child(UI.margin(box, LABEL_WIDTH + 2, 0, 0, 0))
 	var words := PackedStringArray()
+	var past := Format.text(said, "past_goal_text")
+	if past:
+		var warns := UI.paragraph(past, "", 1.45)
+		warns.name = "PastGoal"
+		warns.add_theme_color_override("font_color", Tokens.c("warning"))
+		add_child(warns)
 	for key: String in ["goal_passed_text", "places_text", "left_out_text", "shared_days_text", "mirror_text"]:
 		var one := Format.text(said, key)
 		if one:

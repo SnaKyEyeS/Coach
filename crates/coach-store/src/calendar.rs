@@ -81,8 +81,28 @@ fn export_session(session: PlanSession, library: &[PlanWorkout]) -> FileSession 
 }
 
 impl Writer<'_> {
+    /// The plan here that says just what the file says, if there is one. Both are compared
+    /// as they would be exported, the file's after being taken in on trial: so how a file
+    /// is written plays no part, and a plan that was changed since is another one. Whether
+    /// it is followed, and what became of it in the calendar, play no part either.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`], or another [`Error`].
+    pub fn plan_saying(&mut self, file: &PlanFile) -> Result<Option<Record<Plan>>, Error> {
+        let wanted = self.rehearse(|writer| {
+            let made = writer.import_plan(Source::Import, file)?;
+            writer.export_plan(made.plan)
+        })?;
+        for plan in self.all::<Plan>()? {
+            if self.export_plan(plan.id)? == wanted {
+                return Ok(Some(plan));
+            }
+        }
+        Ok(None)
+    }
+
     /// Adds a plan with its workouts and sessions, not followed: nothing of it is on the
-    /// calendar. Importing a file twice gives two plans.
+    /// calendar. Adding a file twice gives two plans: see [`plan_saying`](Self::plan_saying).
     ///
     /// # Errors
     /// [`Error::Invalid`], or another [`Error`].

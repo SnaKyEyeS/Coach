@@ -17256,7 +17256,7 @@
                 "action": "follow",
                 "command": {
                   "preview_follow": {
-                    "ends_on_goal": false,
+                    "ends_on_goal": true,
                     "from_week": null,
                     "id": "01a29e96-9b40-7000-8000-000000000008",
                     "starts": null
@@ -17500,7 +17500,7 @@
                 "action": "follow",
                 "command": {
                   "preview_follow": {
-                    "ends_on_goal": false,
+                    "ends_on_goal": true,
                     "from_week": null,
                     "id": "01a29e96-9b40-7000-8000-000000000008",
                     "starts": null
@@ -17754,7 +17754,7 @@
                 "action": "follow",
                 "command": {
                   "preview_follow": {
-                    "ends_on_goal": false,
+                    "ends_on_goal": true,
                     "from_week": null,
                     "id": "01a29e96-9b40-7000-8000-000000000008",
                     "starts": null

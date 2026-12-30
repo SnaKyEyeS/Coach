@@ -237,6 +237,23 @@
       "end_on_goal_text": "So that it ends on the goal, Sat 3 Apr 2027",
       "ends_on_goal": false,
       "from_week": 1,
+      "goal_offer": {
+        "about_text": null,
+        "action": "follow",
+        "command": {
+          "preview_follow": {
+            "ends_on_goal": true,
+            "from_week": null,
+            "id": "01a29e96-9b40-7000-8000-000000000008",
+            "starts": null
+          }
+        },
+        "confirm_text": null,
+        "is_advised": false,
+        "is_chosen": false,
+        "label": "So that it ends on the goal, Sat 3 Apr 2027",
+        "refused_text": null
+      },
       "goal_passed_text": null,
       "left_out_text": null,
       "mirror_text": null,
@@ -273,6 +290,7 @@
         "label": "Follow from Mon 28 Dec",
         "refused_text": null
       },
+      "past_goal_text": "Runs past the goal, Sat 3 Apr 2027.",
       "places_text": "81 sessions go on the calendar, from Tue 29 Dec to Thu 22 Apr.",
       "plan": "01a29e96-9b40-7000-8000-000000000008",
       "shared_days_text": "Another plan also has sessions on Tue 29 Dec, Wed 30 Dec, Thu 31 Dec and 63 more days.",
@@ -300,9 +318,10 @@
   "imported": {
     "imported": {
       "plan": {
-        "plan": "01a2a3bc-f740-72d9-8a90-fbf1b04f6607",
+        "is_known": true,
+        "plan": "01a29e96-9b40-7518-a1fd-3ce51295d8bf",
         "sessions": 81,
-        "text": "Imported a plan: 13 workouts, 81 sessions. Not followed yet.",
+        "text": "This plan is already here: Ronde van Vlaanderen 160 km.",
         "workouts": 13
       }
     }
