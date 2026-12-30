@@ -128,16 +128,10 @@ impl Stage {
         });
         let lap_text = laps.map(road::lap_text);
         let speed_kmh = ride.speed.map(|speed| speed.0 * 3.6);
-        let place_line = self.course.as_ref().map(|course| {
-            let in_lap = laps.map(|course| course.distance_in_lap.0.abs());
-            place_line(
-                &course.view.name,
-                lap_text.as_deref(),
-                in_lap.or(ride.distance.map(|_| on_the_road(ride))),
-                speed_kmh,
-                ride.course.map(|course| course.climbed.0),
-            )
-        });
+        let place_line = self
+            .course
+            .as_ref()
+            .map(|course| place_line(&course.view.name, lap_text.as_deref()));
         let (step, next) = (ride.current_step(), ride.next_step());
         let next_length = next.map(|step| length(step.length()));
         let next_aim = next.map(|step| target_text(ride, step.target, false));

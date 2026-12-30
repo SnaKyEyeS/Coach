@@ -135,27 +135,11 @@ pub fn height(metres: f64) -> String {
     format!("{metres:.0} m")
 }
 
-/// Where in a world the ride is, in one line: "The Round Hill · lap 2 · 940 m · 28.3 km/h
-/// · 40 m climbed". What is not known is left out.
+/// Where in a world the ride is, in one line: "The Round Hill · lap 2". Speed, distance
+/// and height climbed are figures of their own on the ride's screen, and not said twice.
 #[must_use]
-pub fn place_line(
-    world: &str,
-    lap: Option<&str>,
-    metres: Option<f64>,
-    speed_kmh: Option<f32>,
-    climbed_m: Option<f64>,
-) -> String {
-    [
-        Some(world.to_owned()),
-        lap.map(str::to_owned),
-        metres.map(distance),
-        speed_kmh.map(|speed| format!("{speed:.1} km/h")),
-        climbed_m.map(|metres| format!("{metres:.0} m climbed")),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" · ")
+pub fn place_line(world: &str, lap: Option<&str>) -> String {
+    lap.map_or_else(|| world.to_owned(), |lap| format!("{world} · {lap}"))
 }
 
 /// Shown where a value is missing.
@@ -225,18 +209,11 @@ mod tests {
                 "0 m", "940 m", "1.0 km", "1.4 km", "9.9 km", "10 km", "31 km"
             ]
         );
-        let line = place_line(
-            "The Round Hill",
-            Some("lap 2"),
-            Some(470.0),
-            Some(28.34),
-            Some(39.6),
-        );
         assert_eq!(
-            line,
-            "The Round Hill · lap 2 · 470 m · 28.3 km/h · 40 m climbed"
+            place_line("The Round Hill", Some("lap 2")),
+            "The Round Hill · lap 2"
         );
-        assert_eq!(place_line("The Climb", None, None, None, None), "The Climb");
+        assert_eq!(place_line("The Climb", None), "The Climb");
     }
 
     #[test]
