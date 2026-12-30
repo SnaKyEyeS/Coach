@@ -3323,3 +3323,83 @@ async fn steps_left_there_are_asked_about_again_before_a_changed_workout_replace
     assert_eq!(theirs.unwrap()["description"], "- 3x20m 95%");
     app.close().await;
 }
+
+// ---- A session moved to a day that is over (issue 109) --------------------------------
+
+/// The day of the entry of a session there.
+fn day_there(server: &Server, id: Id<PlannedSession>) -> String {
+    let start = server.entry(id).unwrap()["start_date_local"].clone();
+    start.as_str().unwrap()[..10].to_owned()
+}
+
+/// An app in sync with the example plan; and its next session.
+async fn in_sync_with_the_next(server: &Server) -> (Bench, Id<PlannedSession>) {
+    let bench = bench(server);
+    same_rider(&bench).await;
+    common::follow_example(&bench.app).await;
+    connect(&bench.app).await;
+    until_in_sync(&bench.app).await;
+    let next = bench.app.calendar().latest().next.clone().unwrap().id;
+    (bench, next)
+}
+
+/// Moved while the two sides are compared, or compared again while the move is being
+/// sent: it goes there once, and nothing is asked.
+#[tokio::test(start_paused = true)]
+async fn a_move_into_the_past_is_sent_once_and_asks_nothing() {
+    let yesterday = TODAY.yesterday().unwrap();
+    for held in [LISTING, "PUT"] {
+        let server = Server::new();
+        let (bench, next) = in_sync_with_the_next(&server).await;
+        let app = &bench.app;
+        let before = writes(&server);
+        let (asked, let_go) = server.hold(held);
+        if held == LISTING {
+            app.sync_now().await.unwrap();
+        } else {
+            app.move_session(next, yesterday).await.unwrap();
+        }
+        asked.await.unwrap();
+        if held == LISTING {
+            app.move_session(next, yesterday).await.unwrap();
+        } else {
+            app.sync_now().await.unwrap();
+        }
+        let_go.send(()).unwrap();
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        look_again(app).await;
+        look_again(app).await;
+        assert_eq!(day_there(&server, next), yesterday.to_string(), "{held}");
+        let now = writes(&server);
+        let written = [0, 1, 2].map(|i| now[i] - before[i]);
+        assert_eq!(written, [0, 1, 0], "{held}");
+        let state = app.sync().latest();
+        assert_eq!(state.differences, [], "{held}");
+        assert_eq!(state.status, "in sync", "{held}");
+        app.close().await;
+    }
+}
+
+/// Changed there as well: nothing is replaced until he has said, and then it goes once.
+#[tokio::test(start_paused = true)]
+async fn a_move_into_the_past_of_one_changed_there_waits_for_the_rider() {
+    let yesterday = TODAY.yesterday().unwrap();
+    let server = Server::new();
+    let (bench, next) = in_sync_with_the_next(&server).await;
+    let app = &bench.app;
+    server.edit_entry(next, |event| event["name"] = "Theirs".into());
+    let before = writes(&server);
+    app.move_session(next, yesterday).await.unwrap();
+    look_again(app).await;
+    assert_eq!(writes(&server), before);
+    let state = app.sync().latest();
+    let shown = of_kind(&state, DifferenceKind::SessionChangedBoth).unwrap();
+    app.settle_difference(&*shown.id, &*shown.mark, DifferenceAction::KeepMine)
+        .await
+        .unwrap();
+    look_again(app).await;
+    assert_eq!(day_there(&server, next), yesterday.to_string());
+    assert_eq!(server.requests("PUT"), before[1] + 1);
+    assert_eq!(app.sync().latest().differences, []);
+    app.close().await;
+}
