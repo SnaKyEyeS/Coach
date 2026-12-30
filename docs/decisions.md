@@ -1302,6 +1302,40 @@ Append here: date, author, decision, why.
   - What is being sent to an entry is kept until the answer comes. If only the answer is lost,
     what is there is not put to the rider as a change of his.
   - Shown in tests against stand-in servers; not verified with the real service.
+- 2026-12-30, the agent: the simulated rider sets off at whatever moment he starts (issue 115).
+  - The fault was the simulated rider's alone; no trainer was told anything wrong. The
+    simulation goes on in steps of 50 ms, whenever a sensor tells something or a test looks.
+    If he started on a standing wheel 25 ms or less before that, no step was made, the wheel
+    still stood and so did the cranks. That the cranks stood was then read as "he rests", and
+    he never pushed again. A test whose ride began so saw a rider who stands.
+  - The cure: whether he pushes is what he does, and is kept apart from how fast the cranks
+    turn, which is what comes of it. He pushes from when he starts until he rests, whatever
+    the wheel does. No moment is treated specially, and the clock is not touched.
+  - It follows that a rider whom a brake brings to a stand goes on pushing too, and is off
+    again when the load is one that he can turn. Before, he stood for good, by the same
+    misreading.
+  - It changes what the load's tests can see, so every simulated rider of the tests of the
+    devices, the session, the app and the host was watched for a moment at which the code of
+    before would have taken him for one who rests. No expected value, hash or limit was
+    changed. Of 20,631 on a trainer with one gear 26 had one, and none of them at a start: in
+    the matrix (`coach-session/tests/legs`), mostly with real gears from 4 up to 12 %, a brake
+    that he could not turn had stopped him. They go on now, and an order adds up to 31 W more
+    than any did in the same ride before, within the limits that stood. In ten times as many
+    scenes it is up to 62 W more, and the same nine break their limits before and after. The
+    rides of the other 20,605 are the same.
+  - Of 200 long rides 13 changed (the reader below counted 14). One of them (number 142) had
+    met the very fault of the issue, at a start. In another (72) the longest time against next to nothing went from 20
+    to 36 s; 42 are allowed. The largest single order in a changed one is 408 W, for 222
+    before: a hill at the road's own pace with real gears, and a brake that makes 1.3 times
+    what it is told. That is no new height: the rider of before had orders of up to 463 W of
+    the same kind.
+  - It was read independently the same day, in simulation: to land with conditions, all of
+    them text and issues, and all met. The reader confirmed the 26 with a count of his own.
+    About five of the matrix's 8,295 scenes are not the same twice with one and the same code
+    either; he found why (two things that come in the same instant, in `rig.rs`: issue 152).
+  - He found, too: with real gears a climb that was taken off a stopped wheel comes back at
+    the road's pace and not under the bound (issue 151, the program's, older, open), and two
+    small faults of the simulated rider, older (issue 153, open).
 - 2026-12-30, the agent: the differences with intervals.icu have one place where they are
   answered (issue 156).
   - While differences wait, the bottom bar says how many ("7 to settle") on every page and
