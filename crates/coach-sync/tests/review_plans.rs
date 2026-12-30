@@ -87,6 +87,7 @@ impl SyncTarget for Platform {
             has_steps: false,
             duration_s: None,
             is_kind_kept: false,
+            is_replacement_refused: false,
         };
         events.insert(id, event.clone());
         Ok(event)

@@ -1533,7 +1533,6 @@ async fn a_deletion_that_is_refused_there_is_asked_again_and_the_others_are_done
 /// The service refuses for good to replace one. It is still different there: something
 /// says so where he settled it, by the name of that session.
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 2: a replacement that the service refuses for good has no row; it is only counted"]
 async fn a_replacement_that_is_refused_there_is_still_told_as_different() {
     let server = Server::new();
     let (bench, ids) = in_sync(&server).await;
@@ -1566,6 +1565,71 @@ async fn a_replacement_that_is_refused_there_is_still_told_as_different() {
         "it says: {}",
         state.foot.line
     );
+}
+
+/// The replacement of rewritten steps is refused: leaving them as they are is then one
+/// answer, and nothing is sent; keeping ours again, once it is taken, the other.
+#[tokio::test(start_paused = true)]
+async fn what_becomes_of_a_refused_replacement_is_what_he_answers() {
+    for (side, sent, name_there) in [(There, 0, "Theirs"), (Here, 1, "ours")] {
+        let server = Server::new();
+        let (bench, ids) = in_sync(&server).await;
+        let app = &bench.app;
+        server.edit(ids[0], |event| {
+            event["name"] = "Theirs".into();
+            event["description"] = "- 3x20m 95%".into();
+        });
+        look_again(app).await;
+        let name = row_name(ids[0]);
+        choose(app, &name, Here).await;
+        server.goes_wrong(|line, _| line.starts_with("PUT").then_some(Wrong::Status(422)));
+        assert_eq!(refused(&settle(app).await), NONE);
+        let state = settled(app).await;
+        server.is_well();
+        let row = row_of(app, &name).unwrap();
+        assert_eq!(row.what_text, "refused by intervals.icu");
+        assert_eq!(state.refused, 1);
+        let before = server.writes();
+        choose(app, &name, side).await;
+        assert_eq!(refused(&settle(app).await), NONE);
+        settled(app).await;
+        let state = look_again(app).await;
+        assert_eq!(server.since(before), [0, sent, 0], "{side:?}");
+        let there = server.entries(ids[0]).remove(0);
+        let ours = session_of(app, ids[0]).unwrap().title;
+        let expected = if side == Here { &ours } else { name_there };
+        assert_eq!(there["name"], expected, "{side:?}");
+        assert_eq!(state.refused, 0, "{side:?}");
+        if side == There {
+            assert_eq!(ours, "Theirs");
+            assert_eq!(there["description"], "- 3x20m 95%", "not written over");
+            // The steps are still another: asked as what they are now.
+            let row = row_of(app, &name).unwrap();
+            assert_eq!(row.what_text, "steps or text changed there");
+        } else {
+            assert_eq!(rows(app), [""; 0]);
+        }
+        app.close().await;
+    }
+}
+
+/// What the service refuses of something that was never there has no row: with nothing
+/// else to answer, the list says that it was refused.
+#[tokio::test(start_paused = true)]
+async fn the_list_does_not_say_that_nothing_is_left_while_something_was_refused() {
+    let server = Server::new();
+    let (bench, ids) = in_sync(&server).await;
+    let app = &bench.app;
+    server.goes_wrong(|line, _| line.starts_with("POST").then_some(Wrong::Status(422)));
+    server.delete(ids[0]);
+    look_again(app).await;
+    choose(app, &row_name(ids[0]), Here).await;
+    assert_eq!(refused(&settle(app).await), NONE);
+    let state = settled(app).await;
+    let told = "1 refused by intervals.icu.";
+    assert_eq!(rows(app), [""; 0]);
+    assert_eq!((&*state.foot.line, state.refused), (told, 1));
+    app.close().await;
 }
 
 // ---- What the status says -------------------------------------------------------------

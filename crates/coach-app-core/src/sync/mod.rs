@@ -89,7 +89,8 @@ pub struct SyncOverview {
     pub is_busy: bool,
     /// How many things wait to be sent.
     pub waiting: u32,
-    /// How many it has refused, of those that have no row among the differences.
+    /// How many it has refused, of those that have no row among the differences, and of
+    /// those whose replacement it refused, which have one.
     pub refused: u32,
     /// Why what waits has not been sent; none if it was not tried, or nothing waits.
     pub problem: Option<String>,
@@ -436,8 +437,8 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
         core.sync.is_current(client) && is_wished
     };
     let mut report = client.queue.run_only(is_wanted)?;
-    if report.held > 0 {
-        // Changed there since: compared again, it is a difference.
+    if report.held > 0 || report.refused > 0 {
+        // Changed there since, or refused: compared again, it is a difference.
         core.sync.calendar_has_changed();
     }
     report.halt = report.halt.or_else(|| halt(&problem?));
@@ -639,7 +640,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let count = u32::try_from(waiting.len()).unwrap_or(u32::MAX);
     let mut differences = differences::list(core, reader, &seen)?;
     let all_deleted = differences::still_deleted(reader, &seen.sessions)?.len();
-    let foot = settle::show(core, &mut differences, all_deleted);
+    let mut foot = settle::show(core, &mut differences, all_deleted);
     // One that has a row is told there, where it can be answered.
     let rows = differences::with_a_row(&differences, &seen);
     let has_no_row = |state: &&SyncState| match state.entity {
@@ -648,6 +649,11 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     };
     let refused = states.iter().filter(is_refused).filter(has_no_row).count();
     let refused = u32::try_from(refused).unwrap_or(u32::MAX);
+    let refused_text = (refused > 0).then(|| format!("{refused} refused by {NAME}."));
+    // With nothing to answer, that is not all there is to say.
+    if let Some(text) = refused_text.as_ref().filter(|_| differences.is_empty()) {
+        foot.line.clone_from(text);
+    }
     let held_back_text = differences::held_back(core, reader, &seen)?;
     let status = match (account, &progress.halt) {
         (AccountState::NotConnected, _) => "not connected".to_owned(),
@@ -700,7 +706,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         },
         differences,
         held_back_text,
-        refused_text: (refused > 0).then(|| format!("{refused} refused by {NAME}.")),
+        refused_text,
         foot,
         gone_text: settle::GONE_TEXT.to_owned(),
         compared_unix_ms: seen.compared_at.map(|at| at.as_millisecond()),

@@ -31,6 +31,7 @@ fn theirs() -> RemoteSession {
         has_steps: false,
         duration_s: None,
         is_kind_kept: false,
+        is_replacement_refused: false,
     }
 }
 

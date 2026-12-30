@@ -29,6 +29,9 @@ pub(super) struct Agreed {
     /// The kind of entry there is one the rider has taken over, by a hash of it: it is no
     /// difference, and is not set back.
     kept: Option<String>,
+    /// The platform refused for good to have ours there in place of what is there: a hash
+    /// of the text that was to be there.
+    refused: Option<String>,
     /// The rider has left the text there as it is, which is not ours: it is not replaced
     /// by the next change here without asking him again.
     is_text_theirs: bool,
@@ -49,6 +52,8 @@ const MOST_SENT: usize = 2;
 
 /// Marks a text that is theirs, in what is stored.
 const THEIRS: &str = "~";
+/// Stands before the text that was refused.
+const REFUSED: char = '!';
 /// Stands before the kind of entry that is left as it is.
 const KEPT: char = '^';
 
@@ -85,8 +90,39 @@ impl Agreed {
             head: head_of(theirs.date, &theirs.title, kind, theirs.duration_s),
             text: short(theirs.description.trim().as_bytes()),
             kept: None,
+            refused: None,
             is_text_theirs: false,
             sent: Vec::new(),
+        }
+    }
+
+    /// The same after the platform refused to have ours, with this text, there instead.
+    pub(super) fn refusing(self, ours: String, text: &str) -> Self {
+        Self {
+            refused: Some(short(text.trim().as_bytes())),
+            ..self.with_ours(ours)
+        }
+    }
+
+    /// Of ours with this hash, if replacing what is there with it was refused: whether the
+    /// text there is another than was to be.
+    pub(super) fn refused_text(&self, ours: &str, now: &Self) -> Option<bool> {
+        let refused = self.refused.as_ref().filter(|_| self.ours == ours)?;
+        Some(*refused != now.text)
+    }
+
+    /// The same, after theirs was taken over of a replacement that was refused, which made
+    /// ours this: the text there is not replaced, and is asked about if it is another.
+    pub(super) fn having_taken(&self, theirs: &RemoteSession, ours: String) -> Self {
+        let now = Self::of_theirs(theirs);
+        Self {
+            ours,
+            head: now.head,
+            text: self.refused.clone().unwrap_or(now.text),
+            refused: None,
+            is_text_theirs: false,
+            sent: Vec::new(),
+            ..self.clone()
         }
     }
 
@@ -122,6 +158,7 @@ impl Agreed {
             head: head_of(ours.date, &ours.title, kept.clone(), length),
             text: short(text.trim().as_bytes()),
             kept,
+            refused: None,
             is_text_theirs: false,
             sent: Vec::new(),
         }
@@ -154,6 +191,7 @@ impl Agreed {
                 head: sent.head.clone(),
                 text: sent.text.clone(),
                 kept: self.kept.clone(),
+                refused: None,
                 is_text_theirs: false,
                 sent: Vec::new(),
             },
@@ -188,6 +226,7 @@ impl Agreed {
     pub(super) fn with_ours(self, ours: String) -> Self {
         Self {
             ours,
+            refused: None,
             sent: Vec::new(),
             ..self
         }
@@ -201,10 +240,15 @@ impl Agreed {
             Some((head, kept)) => (head.to_owned(), Some(kept.to_owned())),
             None => (head, None),
         };
+        let (ours, refused) = match ours.split_once(REFUSED) {
+            Some((ours, text)) => (ours.to_owned(), Some(text.to_owned())),
+            None => (ours, None),
+        };
         let mut agreed = Self {
             ours,
             head,
             kept,
+            refused,
             is_text_theirs: hash.is_some(),
             text: hash.map_or_else(|| text.clone(), str::to_owned),
             sent: Vec::new(),
@@ -239,7 +283,11 @@ impl Agreed {
 impl std::fmt::Display for Agreed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mark = if self.is_text_theirs { THEIRS } else { "" };
-        write!(f, "{}.{}", self.ours, self.head)?;
+        write!(f, "{}", self.ours)?;
+        if let Some(refused) = &self.refused {
+            write!(f, "{REFUSED}{refused}")?;
+        }
+        write!(f, ".{}", self.head)?;
         if let Some(kept) = &self.kept {
             write!(f, "{KEPT}{kept}")?;
         }

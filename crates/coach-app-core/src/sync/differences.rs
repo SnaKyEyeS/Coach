@@ -342,13 +342,26 @@ pub(super) fn list(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<
 }
 
 /// The sessions that have a row: one of their own, or the one of all that were deleted here.
+/// Not one whose replacement was refused: that is counted as refused as well.
 pub(super) fn with_a_row(
     differences: &[SyncDifference],
     seen: &Seen,
 ) -> BTreeSet<Id<PlannedSession>> {
+    let refused: BTreeSet<_> = seen
+        .sessions
+        .iter()
+        .filter(|difference| {
+            matches!(
+                difference,
+                Difference::ChangedBoth { theirs, .. } if theirs.is_replacement_refused
+            )
+        })
+        .map(Difference::session)
+        .collect();
     let own = differences
         .iter()
-        .filter_map(|difference| difference.session);
+        .filter_map(|difference| difference.session)
+        .filter(move |session| !refused.contains(session));
     let deleted = deleted_here(&seen.sessions).map(|(difference, ..)| difference.session());
     own.chain(deleted).collect()
 }
@@ -410,14 +423,16 @@ fn differs(
     .into_iter()
     .filter_map(|(is_it, word)| is_it.then_some(word))
     .collect();
+    let is_refused = theirs.is_replacement_refused;
     let how = match done.split_last() {
+        _ if is_refused => format!("refused by {NAME}"),
         _ if is_changed_here => "changed on both sides".to_owned(),
         None => "steps or text changed there".to_owned(),
         Some((last, [])) => format!("{last} there"),
         Some((last, rest)) => format!("{} and {last} there", rest.join(", ")),
     };
     // The steps are in the text, which cannot be read back: asked about after the rest.
-    let next = if is_named_otherwise && is_text_changed {
+    let next = if is_named_otherwise && is_text_changed && !is_refused {
         ", steps or text next"
     } else {
         ""
@@ -583,6 +598,10 @@ fn session_mark(
         Difference::DeletedThere { remote_id, .. } => remote_id.as_deref(),
         _ => None,
     };
+    let is_refused = matches!(
+        difference,
+        Difference::ChangedBoth { theirs, .. } if theirs.is_replacement_refused
+    );
     let (theirs, flag) = match difference {
         Difference::DeletedThere { .. }
         | Difference::Over { .. }
@@ -629,7 +648,8 @@ fn session_mark(
         flag,
         is_renamed,
         gone,
-        theirs
+        theirs,
+        is_refused
     ]))
 }
 

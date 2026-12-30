@@ -1196,9 +1196,14 @@ impl SyncQueue {
                         // See `send_calendar`. What is known of theirs stays known.
                         let ours = hash_of(session);
                         let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
-                        state.content_hash = Some(match agreed {
-                            Some(agreed) => agreed.with_ours(ours).to_string(),
-                            None => ours,
+                        let replaced = self.target.text_of(session).ok();
+                        let replaced = replaced.filter(|_| state.remote_id.is_some());
+                        state.content_hash = Some(match (agreed, replaced) {
+                            (Some(agreed), Some(text)) => {
+                                agreed.refusing(ours, &text).to_string()
+                            }
+                            (Some(agreed), None) => agreed.with_ours(ours).to_string(),
+                            (None, _) => ours,
                         });
                     }
                     writer.set_sync_state(state)?;

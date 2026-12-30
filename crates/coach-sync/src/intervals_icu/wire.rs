@@ -295,6 +295,7 @@ impl From<Event> for RemoteSession {
             has_steps,
             duration_s,
             is_kind_kept: false,
+            is_replacement_refused: false,
         }
     }
 }

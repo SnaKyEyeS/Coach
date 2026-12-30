@@ -659,7 +659,7 @@ fn settle_sessions(
                 if let Err(refused) = apply(core, writer, &taking)? {
                     return Ok(Err(refused));
                 }
-                client.queue.keep_their_kind_in(writer, difference)?;
+                client.queue.took_over_in(writer, difference)?;
                 taken.push(difference.clone());
                 return Ok(Ok(()));
             }

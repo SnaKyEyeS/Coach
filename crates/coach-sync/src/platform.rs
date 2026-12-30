@@ -140,6 +140,9 @@ pub struct RemoteSession {
     /// Not the platform's: the rider has taken this kind of entry over, so that it is no
     /// difference. Set by the queue.
     pub is_kind_kept: bool,
+    /// Not the platform's either: ours was to replace this, and it refused that for good.
+    /// Set by the queue.
+    pub is_replacement_refused: bool,
 }
 
 impl RemoteSession {

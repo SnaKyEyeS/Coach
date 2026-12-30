@@ -519,13 +519,14 @@ impl SyncQueue {
         Ok(true)
     }
 
-    /// Notes that the kind of entry there is taken over with what the caller has taken
-    /// over of a session, in the write in which it did. Nothing else is noted: taken back
-    /// here, it is asked again.
+    /// Notes what goes with what the caller has taken over of a session, in the write in
+    /// which it did: the kind of entry there; and of a replacement that was refused, that
+    /// ours is not to be sent after all. Nothing else is noted: taken back here, it is
+    /// asked again.
     ///
     /// # Errors
     /// [`coach_store::Error`].
-    pub fn keep_their_kind_in(
+    pub fn took_over_in(
         &self,
         writer: &mut Writer<'_>,
         difference: &Difference,
@@ -537,11 +538,21 @@ impl SyncQueue {
         };
         let link = EntityLink::Session(difference.session());
         let mut state = self.state(writer, link)?;
-        let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
-        let Some(agreed) = agreed.filter(|_| theirs.category.is_some()) else {
+        let Some(mut agreed) = state.content_hash.as_deref().and_then(Agreed::parse) else {
             return Ok(());
         };
-        state.content_hash = Some(agreed.keeping_their_kind(theirs).to_string());
+        if theirs.is_replacement_refused {
+            let ours = writer.get(difference.session())?.data;
+            let ours = hash_of(&as_told(writer, ours)?);
+            agreed = agreed.having_taken(theirs, ours);
+            state.last_error = None;
+        } else if theirs.category.is_none() {
+            return Ok(());
+        }
+        if theirs.category.is_some() {
+            agreed = agreed.keeping_their_kind(theirs);
+        }
+        state.content_hash = Some(agreed.to_string());
         writer.set_sync_state(state)?;
         Ok(())
     }
@@ -686,6 +697,19 @@ fn difference(known: &Known, remote: Option<RemoteSession>) -> Option<Difference
     let now = Agreed::of_theirs(&theirs);
     let agreed = &known.agreed.seeing(&now);
     theirs.is_kind_kept = agreed.is_kept_kind(theirs.category.as_deref());
+    // What was to replace it was refused: he is told, and says what becomes of it.
+    let refused = agreed.refused_text(&hash_of(&known.ours), &now);
+    theirs.is_replacement_refused = false;
+    if let Some(is_text_changed) = refused
+        && (is_text_changed || !theirs.is_named_as(&known.ours))
+    {
+        theirs.is_replacement_refused = true;
+        return Some(Difference::ChangedBoth {
+            session,
+            theirs,
+            is_text_changed,
+        });
+    }
     let is_changed_here = hash_of(&known.ours) != agreed.ours;
     // A text that was left to him is in question again when ours is to be sent.
     let is_text_changed =
