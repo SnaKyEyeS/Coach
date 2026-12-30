@@ -1336,3 +1336,13 @@ Append here: date, author, decision, why.
   - He found, too: with real gears a climb that was taken off a stopped wheel comes back at
     the road's pace and not under the bound (issue 151, the program's, older, open), and two
     small faults of the simulated rider, older (issue 153, open).
+- 2026-12-30, the agent: GitHub's Mac job runs the gate in the same parts as Linux's, side
+  by side, with one job `macos` that is green only if each part is (issue 160).
+  - In one job the whole gate had come to take 72 to 90 minutes on a Mac runner, at a limit
+    of 90: since the evening of 29 December every run was cut in its last step, the worlds'
+    check, with all before it passed in the runs that were read. Nothing failed; nothing
+    was told either, and changes were merged without a finished run on a Mac.
+  - A longer limit would have kept one slow job that is read late or not at all. In parts
+    a Mac's result is there about when Linux's is.
+  - `macos` stays outside the rule on `develop`. What stands is that a red or cut run on a
+    Mac is read before a merge.
