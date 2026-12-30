@@ -188,8 +188,13 @@ pub(crate) struct Sync {
     seen: Mutex<Seen>,
     /// What the rider has chosen to do about the differences.
     choices: Mutex<Choices>,
-    /// The calendar has changed since it was compared with what was sent.
+    /// The calendar is to be compared with what was sent.
     calendar_changed: AtomicBool,
+    /// How often there was something here that may have to be sent.
+    changes: AtomicU64,
+    /// The same as far as a comparison has ended that began after it. Until the two are
+    /// equal, what goes there for a change is not noted, and nothing is said to be in sync.
+    compared: AtomicU64,
     /// What the rider wants sent to the account.
     wishes: Mutex<Wishes>,
     wake: Arc<Notify>,
@@ -204,6 +209,8 @@ impl Default for Sync {
             seen: Mutex::default(),
             choices: Mutex::default(),
             calendar_changed: AtomicBool::new(true),
+            changes: AtomicU64::new(1),
+            compared: AtomicU64::default(),
             wishes: Mutex::default(),
             wake: Arc::default(),
         }
@@ -219,8 +226,18 @@ impl Drop for Sync {
 
 impl Sync {
     pub(crate) fn calendar_has_changed(&self) {
+        self.changes.fetch_add(1, Ordering::Relaxed);
+        self.compare_soon();
+    }
+
+    fn compare_soon(&self) {
         self.calendar_changed.store(true, Ordering::Relaxed);
         self.wake.notify_one();
+    }
+
+    /// Whether a change here has not been held against what is there yet.
+    fn is_uncompared(&self) -> bool {
+        self.compared.load(Ordering::Relaxed) != self.changes.load(Ordering::Relaxed)
     }
 
     /// What the rider wants sent to the account.
@@ -241,7 +258,7 @@ impl Sync {
     /// Looks there again, soon.
     fn look_again(&self) {
         lock(&self.seen).is_out_of_date();
-        self.calendar_has_changed();
+        self.compare_soon();
     }
 
     /// Goes on with another account, or none.
@@ -377,9 +394,13 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
 fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
     let mirrors = core.sync.wishes().mirrors();
     let (first, last) = mirrored_days(core);
+    // Read before the flag: what changes from here on is not covered by this comparison.
+    let changes = core.sync.changes.load(Ordering::Relaxed);
     let has_changed = core.sync.calendar_changed.swap(false, Ordering::Relaxed);
     let mut problem = if is_due {
-        differences::look(core, client)?
+        differences::look(core, client).inspect_err(|_| {
+            core.sync.calendar_changed.store(true, Ordering::Relaxed);
+        })?
     } else {
         None
     };
@@ -387,7 +408,10 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
     let mut is_compared = false;
     if mirrors && (is_due || has_changed || client.queue.has_waiting_sessions()?) {
         match differences::compare(core, client, first, last) {
-            Ok(()) => is_compared = true,
+            Ok(()) => {
+                is_compared = true;
+                core.sync.compared.store(changes, Ordering::Relaxed);
+            }
             Err(error) => {
                 core.sync.calendar_changed.store(true, Ordering::Relaxed);
                 if let NotCompared::Platform(error) = error {
@@ -633,7 +657,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         _ if count == 0 && seen.session_problem.is_some() => "could not be compared".to_owned(),
         _ if count == 0 && refused > 0 => format!("{refused} refused"),
         // Changed here since it was compared: what goes there for it is not noted yet.
-        _ if count == 0 && mirrors && core.sync.calendar_changed.load(Ordering::Relaxed) => {
+        _ if count == 0 && mirrors && core.sync.is_uncompared() => {
             "sending".to_owned()
         }
         _ if count == 0 => "in sync".to_owned(),

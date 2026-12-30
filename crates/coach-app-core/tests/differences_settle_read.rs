@@ -1494,7 +1494,6 @@ async fn a_replacement_that_is_refused_there_is_still_told_as_different() {
 /// A session is moved, and the comparison that this starts takes its time. Until ours is
 /// there nothing says "in sync".
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 6: during the comparison the status is in sync, with a change that is not sent"]
 async fn nothing_says_in_sync_while_a_change_waits_for_the_comparison() {
     let server = Server::new();
     let (bench, ids) = in_sync(&server).await;
