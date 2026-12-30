@@ -238,6 +238,7 @@ much more of every order, until the power meter has found it out.
 | `coach-session/src/machine/tests/shelter.rs`, `shelter/arriving.rs`, `shelter/hills.rs`, `shelter/trainers.rs` | Loads that arrive, hills by the road's measure, odd trainers |
 | `coach-session/src/machine/tests/race/load.rs` | What a race tells the trainer |
 | `coach-session/tests/session.rs` | The whole chain: session, device layer, simulated trainer |
+| `coach-devices/tests/sim_rider.rs`, `transport/sim/rider.rs` | The simulated rider himself: he sets off at whatever moment he starts |
 
 The simulators: `coach-core/src/gears/sim.rs` (`RoadPlant`, a road trainer with a flywheel
 **and a freewheel**; legs that give nothing stand still and the wheel runs on),
@@ -245,7 +246,10 @@ The simulators: `coach-core/src/gears/sim.rs` (`RoadPlant`, a road trainer with 
 `coach-devices/src/transport/sim/`, which ride on the same `RoadPlant`.
 
 A simulator can be wrong and hide a fault: it has happened here. Change it with the same
-care as the rule.
+care as the rule. Until 30.12 the simulated rider stood for good if he started on a standing
+wheel less than half a step (25 ms) before the simulation was next looked at: nothing was then
+asked of the trainer, so a test saw no load at all (issue 115). The same befell him when a brake
+stopped him on a climb. He pushes now until he rests.
 
 ### The permanent matrix
 
