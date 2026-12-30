@@ -1336,3 +1336,20 @@ Append here: date, author, decision, why.
   - He found, too: with real gears a climb that was taken off a stopped wheel comes back at
     the road's pace and not under the bound (issue 151, the program's, older, open), and two
     small faults of the simulated rider, older (issue 153, open).
+- 2026-12-30, the agent: the coach's fields wrap and grow, and the drawer can be widened
+  (issue 157).
+  - A field that takes a sentence to the coach is one component: the message, and the answer
+    in words to a proposal. It is a line high at rest, grows to eight lines and then scrolls.
+    Enter sends, the keypad's too; Shift+Enter makes a new line; Tab goes on; a blank one is
+    not sent. While an input method composes, the keys are left to it. A note keeps its own
+    field, where Enter is a new line and "Save" gives it; a sign-in code is one word.
+  - In a window so low that eight lines and the suggestions do not fit, it stops growing
+    sooner and scrolls.
+  - The drawer is made wider by dragging its left edge, from the width it had, which stays
+    the default, to two thirds of the window; a double click gives the default back. It
+    still lies over the page, whose layout does not change.
+  - The width is kept while the app runs, not between starts: the interface keeps nothing of
+    its own, and what is remembered is a setting in the core's store. The place for it is a
+    setting of the interface beside the zoom (`coach-core/src/model/settings.rs`).
+  - Shown in the fixtures suite and in captures; not seen on a real screen, and no input
+    method or clipboard paste was tried.
