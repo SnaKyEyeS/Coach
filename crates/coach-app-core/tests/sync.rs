@@ -1091,11 +1091,11 @@ async fn figures_and_rides_there_are_told_without_changing_anything() {
     assert_eq!(
         rows,
         [
-            ["FTP", "", "your profile", "190 W", "200 W"],
+            ["FTP", "", "Your profile", "190 W", "200 W"],
             [
                 "Maximum heart rate",
                 "",
-                "your profile",
+                "Your profile",
                 "not set",
                 "191 bpm"
             ],

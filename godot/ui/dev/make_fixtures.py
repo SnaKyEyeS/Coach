@@ -385,9 +385,9 @@ def differences(cal):
             ["Deleted", "keep_mine", "Delete them there too", "To be deleted there.",
              "Delete these 4 sessions on intervals.icu?", "Delete"],
             ["Still there", "take_theirs", "Leave them there", "Left there."]),
-        row("figure:ftp_w", "figure", "FTP", None, "your profile",
+        row("figure:ftp_w", "figure", "FTP", None, "Your profile",
             ["210 W", "leave", "Leave it", "Left as it is."], ["220 W", "take_theirs", "Take it over"]),
-        row("figure:weight_kg", "figure", "Weight", None, "your profile",
+        row("figure:weight_kg", "figure", "Weight", None, "Your profile",
             ["72 kg", "leave", "Leave it", "Left as it is."],
             ["71.5 kg", "take_theirs", "Take it over"]),
     ]

@@ -114,7 +114,7 @@ func _columns(named: Control, here: Control, there: Control, down: int) -> Contr
 	var cells: Array = []
 	for one: Array in [[named, NAME_SHARE], [here, 1.0], [there, 1.0]]:
 		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", 8)
+		cell.add_theme_constant_override("separation", 6)
 		cell.custom_minimum_size.x = 20
 		if one[0]:
 			cell.add_child(one[0])
@@ -160,14 +160,14 @@ func _row(id: String, now: Variant) -> Control:
 	var outline: StyleBox = ThemeBuilder.box(Color.TRANSPARENT, Tokens.c("accent"), 8, 2) \
 		if id == _at else StyleBoxEmpty.new()
 	row.add_theme_stylebox_override("panel", ThemeBuilder.pad(outline, 0, 0))
-	row.add_child(_columns(named, sides.here, sides.there, 10))
+	row.add_child(_columns(named, sides.here, sides.there, 7))
 	return row
 
 
 ## What a side has, and under it what can be answered.
 func _side(id: String, difference: Dictionary, side: String, is_open: bool) -> VBoxContainer:
 	var told: Dictionary = difference[side]
-	var box := UI.vbox(8, [])
+	var box := UI.vbox(6, [])
 	var asked := str(_asking.get(id, ""))
 	var offer: Variant = told.get("offer")
 	if is_open and asked == side and offer != null:

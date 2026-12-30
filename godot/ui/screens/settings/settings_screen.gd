@@ -141,7 +141,7 @@ func _intervals(items: Array) -> Control:
 			var open := UI.button(differences, "Link", func() -> void: shell.open_differences())
 			open.set_meta("focus_key", "settings differences")
 			open.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			before.append(open)
+			before.append(UI.margin(open, -6, 0, 0, 0))
 		elif held_back:
 			before.append(UI.paragraph(held_back, "SmallMuted", 1.4))
 		var now := UI.button("Sync now", "", func() -> void: core.act("sync_now"))

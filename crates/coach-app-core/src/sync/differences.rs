@@ -769,7 +769,7 @@ fn figure(
         kind: DifferenceKind::Figure,
         name: field_name(field).to_owned(),
         day_text: None,
-        what_text: "your profile".to_owned(),
+        what_text: "Your profile".to_owned(),
         here,
         there,
         session: None,
