@@ -314,7 +314,7 @@ impl Question<'_> {
 /// What is different now.
 pub(super) fn list(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<SyncDifference>> {
     let mut differences = Vec::new();
-    differences.extend(still_there(&seen.sessions));
+    differences.extend(still_there(reader, &seen.sessions)?);
     for difference in &seen.sessions {
         let Some(ours) = reader.find(difference.session())? else {
             continue;
@@ -652,9 +652,24 @@ pub(super) fn deleted_here(
     })
 }
 
+/// Of those that were found deleted here, the ones that still are: one may have been taken
+/// back since the last comparison.
+pub(super) fn still_deleted<'a>(
+    reader: &Reader<'_>,
+    sessions: &'a [Difference],
+) -> Result<Vec<(&'a Difference, &'a RemoteSession, bool)>> {
+    let mut still = Vec::new();
+    for found in deleted_here(sessions) {
+        if reader.find(found.0.session())?.is_none() {
+            still.push(found);
+        }
+    }
+    Ok(still)
+}
+
 /// The sessions that were deleted here and are still there, because the rider is to say
 /// what becomes of them.
-fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
+fn still_there(reader: &Reader<'_>, sessions: &[Difference]) -> Result<Vec<SyncDifference>> {
     let mark =
         |difference: &Difference| session_mark(DifferenceKind::SessionStillThere, difference, None);
     let row = |id: String, mark: String, how_many: usize, name: String, days: String| {
@@ -695,8 +710,10 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
             note_text: None,
         }
     };
-    let deleted: Vec<_> = deleted_here(sessions).collect();
-    if deleted.len() > MOST_DELETED {
+    let deleted = still_deleted(reader, sessions)?;
+    // Told in one by how many were found, so that the row does not fall apart under the
+    // rider's eyes when one of them comes back.
+    if deleted_here(sessions).count() > MOST_DELETED && !deleted.is_empty() {
         let dates = || deleted.iter().map(|(_, theirs, _)| theirs.date);
         let days = match (dates().min(), dates().max()) {
             (Some(first), Some(last)) if first != last => {
@@ -713,9 +730,9 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
         if deleted.iter().any(|(.., is_changed)| *is_changed) {
             "Still there, some changed".clone_into(&mut told.there.text);
         }
-        return vec![told];
+        return Ok(vec![told]);
     }
-    deleted
+    let rows = deleted
         .into_iter()
         .map(|(difference, theirs, is_changed)| {
             let id = session_key(difference.session());
@@ -729,7 +746,8 @@ fn still_there(sessions: &[Difference]) -> Vec<SyncDifference> {
             }
             told
         })
-        .collect()
+        .collect();
+    Ok(rows)
 }
 
 /// The figures there that are others than ours, as far as the app would take them.

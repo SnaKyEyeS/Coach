@@ -21,8 +21,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use super::differences::{
-    ALL_DELETED, DifferenceAction, DifferenceEffect, Seen, SyncDifference, deleted_here,
-    figure_key, figures, list, ride_key, session_key,
+    ALL_DELETED, DifferenceAction, DifferenceEffect, SyncDifference, figure_key, figures, list, ride_key, session_key,
 };
 use super::{Client, NO_ACCOUNT, ask};
 use crate::app::{App, Core, lock};
@@ -101,7 +100,7 @@ const NO_CHOICE: AppError = AppError::NotNow("That cannot be done about this dif
 pub(super) fn show(
     core: &Core,
     differences: &mut [SyncDifference],
-    seen: &Seen,
+    all_deleted: usize,
 ) -> DifferencesFoot {
     let mut choices = lock(&core.sync.choices);
     let Choices { chosen, noted, .. } = &mut *choices;
@@ -124,7 +123,7 @@ pub(super) fn show(
             continue;
         };
         let how_many = if difference.id == ALL_DELETED {
-            deleted_here(&seen.sessions).count()
+            all_deleted
         } else {
             1
         };

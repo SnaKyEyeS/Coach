@@ -774,7 +774,6 @@ async fn what_is_chosen_of_the_steps_right_after_the_day_was_taken_stays_chosen(
 /// One of four that were deleted here is back, and nothing has been compared since: the
 /// line says how many are deleted there.
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 7: one that is back here is counted until the next comparison"]
 async fn the_foot_does_not_count_one_that_is_back_here() {
     let server = Server::new();
     let (bench, ids) = in_sync(&server).await;

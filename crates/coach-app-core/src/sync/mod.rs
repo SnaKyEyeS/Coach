@@ -638,7 +638,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let now = core.now();
     let count = u32::try_from(waiting.len()).unwrap_or(u32::MAX);
     let mut differences = differences::list(core, reader, &seen)?;
-    let foot = settle::show(core, &mut differences, &seen);
+    let all_deleted = differences::still_deleted(reader, &seen.sessions)?.len();
+    let foot = settle::show(core, &mut differences, all_deleted);
     // One that has a row is told there, where it can be answered.
     let rows = differences::with_a_row(&differences, &seen);
     let has_no_row = |state: &&SyncState| match state.entity {
