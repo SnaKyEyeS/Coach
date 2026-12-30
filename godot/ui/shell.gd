@@ -89,6 +89,8 @@ var _body: MarginContainer
 var _preparing := ""
 var _layers := Control.new()
 var _failure := ""
+## What an import brought, where the page does not list it itself.
+var _imported := ""
 ## The core's process ended while a ride was on, and whether that is still to say.
 var _core_died := false
 var _died_note := false
@@ -152,6 +154,8 @@ func _ready() -> void:
 	notices.dismissed.connect(_dismiss)
 	status.message.dismissed.connect(_dismiss)
 	status.differences_wanted.connect(func() -> void: open_differences())
+	imports.changed.connect(_on_imports)
+	get_window().files_dropped.connect(drop_files)
 	DisplayServer.set_system_theme_change_callback(_apply_theme)
 	resized.connect(_on_resized)
 	get_viewport().gui_focus_changed.connect(KeptFocus.took_keyboard)
@@ -180,6 +184,7 @@ func go(to: String, args := {}) -> void:
 		to = "home"
 	close_popover()
 	forget_move()
+	_imported = ""
 	# A ride takes the screen whatever is on it; what is not saved waits in the core.
 	if screen and to != screen_name and to != "ride" and screen.holds_back(go.bind(to, args)):
 		return
@@ -689,6 +694,8 @@ func _refresh_notices() -> void:
 	var passing: Array = []
 	if _failure:
 		passing.append({"key": "failure", "urgent": false, "text": _failure})
+	if _imported:
+		passing.append({"key": "imported", "urgent": false, "text": _imported})
 	if not moved.is_empty():
 		var command: Variant = moved.undo.command
 		passing.append({"key": null, "urgent": false, "text": str(moved.text),
@@ -777,6 +784,8 @@ func _dismiss(key: Variant) -> void:
 		return
 	if key == "died":
 		_died_note = false
+	elif key == "imported":
+		_imported = ""
 	else:
 		_failure = ""
 	_refresh_notices()
@@ -804,6 +813,26 @@ func _on_connection(status: String) -> void:
 	refresh_chrome()
 	if screen:
 		screen.queue_refresh()
+
+
+## Files dropped on the window, whatever page it shows, are imported as by
+## "Import…"; not while a ride is on screen or the core is away.
+func drop_files(paths: PackedStringArray) -> void:
+	if screen_name != "ride" and is_ready_for_commands():
+		imports.start(core, paths)
+
+
+## The pages with "Import…" at the head of their lists say themselves what came
+## in; elsewhere the bar does. A file refused alone is told as a failure.
+func _on_imports() -> void:
+	_imported = ""
+	if not imports.is_running() and not imports.came.is_empty() \
+			and not screen_name in ["workouts", "plans"]:
+		if imports.total == 1:
+			_imported = str(imports.came[0].imported.values()[0].text)
+		else:
+			_imported = " ".join(imports.said_all() + imports.refused)
+	_refresh_notices()
 
 
 func _on_failure(message: String) -> void:
