@@ -39,6 +39,7 @@ use tokio::task::spawn_blocking;
 
 use crate::bluetooth::Bluetooth;
 use crate::error::{AppError, Result};
+use crate::graphics;
 use crate::plain;
 use crate::preview::Judge;
 use crate::reply::Reply;
@@ -177,6 +178,8 @@ pub(crate) struct Core {
     /// The trace of the last ride on the home page, read once.
     pub(crate) traces: Arc<Mutex<home::Traces>>,
     pub(crate) worlds: Mutex<worlds::Catalogue>,
+    /// The interface that is running, as far as its graphics card goes.
+    pub(crate) graphics: Mutex<graphics::Running>,
     pub(crate) maps: Mutex<maps::Maps>,
     pub(crate) found: Mutex<found::Found>,
     pub(crate) race_times: Arc<Mutex<race_setup::Times>>,
@@ -420,6 +423,13 @@ impl Core {
         }
     }
 
+    /// Makes again what depends on the card the interface is on.
+    pub(crate) fn show_graphics(&self) {
+        let states = &self.states;
+        self.show(&states.settings, |reader| settings::load(self, reader));
+        self.show(&states.worlds, |reader| worlds::load(self, reader, false));
+    }
+
     fn show<T: PartialEq + Default>(
         &self,
         state: &State<T>,
@@ -576,6 +586,7 @@ impl App {
             replays: Mutex::default(),
             traces: Arc::default(),
             worlds: Mutex::default(),
+            graphics: Mutex::default(),
             maps: Mutex::default(),
             found: Mutex::default(),
             race_times: Arc::default(),

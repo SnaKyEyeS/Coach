@@ -5,7 +5,7 @@ use std::sync::Arc;
 use coach_core::model::Source;
 use coach_core::model::settings::{
     ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue,
-    ZOOM,
+    WORLDS_QUALITY, ZOOM,
 };
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core};
 use crate::command::Command;
 use crate::error::Result;
+use crate::graphics;
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 use crate::sync;
@@ -239,7 +240,10 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 }
                 _ => value,
             };
-            let help = if is_publish && is_linked {
+            let help = if key == WORLDS_QUALITY.spec.key {
+                let chosen = String::from_value(value.clone()).unwrap_or_default();
+                graphics::note(core, &chosen)
+            } else if is_publish && is_linked {
                 ""
             } else {
                 state.spec.help

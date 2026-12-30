@@ -130,6 +130,7 @@ pub mod follow;
 pub mod found;
 pub mod ftp_test;
 pub mod gearing;
+pub mod graphics;
 pub mod home;
 pub mod launch;
 pub mod library;

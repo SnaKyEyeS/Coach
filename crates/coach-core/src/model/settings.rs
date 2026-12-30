@@ -535,14 +535,19 @@ pub static MAPS_SERVER: Setting<String> = Setting::text(
 );
 
 /// How much of the machine the worlds may use. The values are tiers of the renderer
-/// (`WorldView.prepare`); it has one more, "high", that needs a way to choose the card first.
-/// No help: the label and the words of the values are all there is to say.
+/// (`WorldView.prepare`). "high" is for a dedicated graphics card: which card the
+/// interface runs on follows from this (`coach-app-core`, `graphics`). No help of its own:
+/// the app says there what the card calls for.
 pub static WORLDS_QUALITY: Setting<String> = Setting::choice(
     "worlds.quality",
     "Quality of the worlds",
     "",
     "medium",
-    &[option("low", "Low"), option("medium", "Medium")],
+    &[
+        option("low", "Low"),
+        option("medium", "Medium"),
+        option("high", "High"),
+    ],
 );
 
 /// Whether finished rides go to intervals.icu.

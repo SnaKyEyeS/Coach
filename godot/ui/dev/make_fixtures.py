@@ -290,7 +290,7 @@ def settings():
          "power_meter", options(("power_meter", "Pedals"), ("trainer", "Trainer"))),
         ("route.smoothing", "Smoothing of routes", "Higher values soften short climbs.", 75,
          number(0, 300, "m")),
-        ("worlds.quality", "Quality of the worlds", "", "medium", options(("low", "Low"), ("medium", "Medium"))),
+        ("worlds.quality", "Quality of the worlds", "", "medium", options(("low", "Low"), ("medium", "Medium"), ("high", "High"))),
         ("routes.folder", "Folder watched for routes",
          "New GPX files in it are offered to you.", "", "folder"),
         ("sync.rides", "Send rides to intervals.icu", "", "ask",

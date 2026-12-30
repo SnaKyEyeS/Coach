@@ -60,6 +60,7 @@ use crate::anchor::Anchor;
 use crate::app::{App, Core, lock};
 use crate::course::{self, Frame, Loaded};
 use crate::error::Result;
+use crate::graphics;
 use crate::reply::{Reply, Watch};
 use crate::route_preview::MapBackdrop;
 use crate::view::format::{climbs_text, distance, height};
@@ -92,8 +93,9 @@ pub struct WorldsState {
     pub directory_from: Option<WorldsFrom>,
     /// That in a sentence: "The app's own, installed with it."
     pub directory_text: String,
-    /// How well they are to be drawn: a tier of the renderer, as the setting
-    /// `worlds.quality` has it.
+    /// How well they are to be drawn now: a tier of the renderer, as the setting
+    /// `worlds.quality` has it, or had it while a change waits for the next start
+    /// ([`graphics`](crate::graphics)).
     pub quality: String,
     /// The worlds, by name.
     pub worlds: Vec<WorldCard>,
@@ -617,7 +619,7 @@ pub(crate) fn road_of(core: &Core, world: &str) -> Option<Loaded> {
 /// Looks for the worlds, unless that was done in this directory already.
 pub(crate) fn load(core: &Core, reader: &Reader<'_>, is_forced: bool) -> Result<WorldsState> {
     let (directory, directory_from) = place(core).unzip();
-    let quality = reader.setting(&WORLDS_QUALITY)?;
+    let quality = graphics::drawn(core, &reader.setting(&WORLDS_QUALITY)?);
     let mut catalogue = lock(&core.worlds);
     if is_forced || catalogue.directory != directory {
         *catalogue = directory.map(look_in).unwrap_or_default();
