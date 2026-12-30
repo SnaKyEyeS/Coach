@@ -10,6 +10,9 @@ use crate::physics::{EQUIPMENT_MASS, RidingParameters};
 use crate::problem::{Report, Validate};
 use crate::sample::Capability;
 
+/// Longest name of a device, its own or the rider's, in characters.
+pub const LONGEST_DEVICE_NAME: usize = LINE;
+
 /// A bicycle, real or virtual: what decides how fast a power takes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -198,9 +201,9 @@ pub struct Device {
 impl Validate for Device {
     fn check(&self, report: &mut Report) {
         report.title("address", &self.address, LINE);
-        report.title("name", &self.name, LINE);
+        report.title("name", &self.name, LONGEST_DEVICE_NAME);
         if let Some(label) = &self.label {
-            report.title("label", label, LINE);
+            report.title("label", label, LONGEST_DEVICE_NAME);
         }
         report.field("roles", |report| {
             for (index, role) in self.roles.iter().enumerate() {

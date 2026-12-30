@@ -20,7 +20,7 @@ use tokio::time::Instant;
 
 use super::{
     Characteristic, CharacteristicId, Connection, DeviceId, Discovery, LinkState, Notifications,
-    Properties, Scan, Service, Transport, TransportError, WriteKind,
+    Properties, Scan, Service, Transport, TransportError, WriteKind, first_name,
 };
 use crate::capture::{CaptureSession, Kind, Record};
 
@@ -156,7 +156,7 @@ impl ReplayTransport {
             .iter()
             .map(|device| {
                 let tape = Tape {
-                    name: Some(device.name.clone()).filter(|name| !name.is_empty()),
+                    name: first_name([Some(device.name.clone())]),
                     ..Tape::default()
                 };
                 (DeviceId(device.id.clone()), tape)

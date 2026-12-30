@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::gatt::service as svc;
-use coach_core::model::{Device, DeviceRole, Source};
+use coach_core::model::{Device, DeviceRole, LONGEST_DEVICE_NAME, Source};
 use coach_core::sample::Capability;
 use coach_core::units::Instant;
-use coach_devices::hub::{DeviceState, LeaseState, Link, Timed, found};
+use coach_devices::hub::{DeviceState, HubError, LeaseState, Link, Timed, found};
 use coach_devices::profile::is_usable;
 use coach_devices::select::{SelectError, find, one_of_each_kind, scan_for};
 use coach_devices::transport::Discovery;
@@ -817,10 +817,10 @@ pub(crate) fn start(app: &App) -> Result<()> {
                         has_changed(device, &state.known) || *link != state.link
                     });
                     if is_news {
-                        let device = state.known.clone();
-                        kept.insert(device.address.clone(), (device.clone(), state.link));
+                        let address = state.known.address.clone();
+                        kept.insert(address.clone(), (state.known.clone(), state.link));
                         App::of(&core)
-                            .submit(move |core| keep(core, device))
+                            .submit(move |core| keep(core, &address))
                             .forget();
                     }
                 }
@@ -840,22 +840,36 @@ pub(crate) fn start(app: &App) -> Result<()> {
     Ok(())
 }
 
-/// Writes a device down, unless it was forgotten meanwhile.
-fn keep(core: &Arc<Core>, device: Device) -> Result<()> {
-    let states = core.hub.states();
-    let address = &device.address;
-    if !states.borrow().iter().any(|s| s.known.address == *address) {
-        return Ok(());
+/// Writes down what a device has told of itself, unless it was forgotten meanwhile. As it
+/// is by now, not as it was when this was asked for: a command may have written since.
+fn keep(core: &Core, address: &str) -> Result<()> {
+    match state_of(core, address) {
+        Ok(state) => write_down(core, vec![state.known]),
+        Err(_) => Ok(()),
     }
+}
+
+/// Writes devices down, all or none. One that is there like this already stays as it is.
+///
+/// A command that changes what is remembered does this before it changes the hub and
+/// before it answers: what the rider was told is kept, whatever becomes of the app, and
+/// where it cannot be kept, he is told that and nothing has changed.
+fn write_down(core: &Core, devices: Vec<Device>) -> Result<()> {
     core.store.write(|writer| {
         let known = writer.all::<Device>()?;
-        match known
-            .iter()
-            .find(|known| known.data.address == device.address)
-        {
-            Some(known) => writer.update(known.id, device, None).map(|_| ()),
-            None => writer.insert(Source::User, device).map(|_| ()),
+        for device in devices {
+            let old = known.iter().find(|old| old.data.address == device.address);
+            match old {
+                Some(old) if old.data == device => {}
+                Some(old) => {
+                    writer.update(old.id, device, None)?;
+                }
+                None => {
+                    writer.insert(Source::User, device)?;
+                }
+            }
         }
+        Ok(())
     })?;
     Ok(())
 }
@@ -934,7 +948,7 @@ impl App {
                 .iter()
                 .find(|device| device.address == address)
                 .ok_or(AppError::UnknownDevice)?;
-            core.hub.remember(Device {
+            let device = Device {
                 address: device.address.clone(),
                 name: device.name.clone(),
                 label: None,
@@ -942,7 +956,9 @@ impl App {
                 roles: Vec::new(),
                 last_seen: None,
                 battery_percent: None,
-            });
+            };
+            write_down(core, vec![device.clone()])?;
+            core.hub.remember(device);
             show_now(core);
             Ok(())
         })
@@ -954,12 +970,23 @@ impl App {
         self.submit(move |core| {
             let state = state_of(core, &address)?;
             if !used_as.is_possible(&state.known.capabilities) {
-                return Err(coach_devices::hub::HubError::Incapable.into());
+                return Err(HubError::Incapable.into());
             }
+            let roles = used_as.roles(&state.known.capabilities);
+            let changed = core.hub.known().into_iter().filter_map(|mut device| {
+                if device.address == address {
+                    device.roles.clone_from(&roles);
+                    return Some(device);
+                }
+                let had = device.roles.len();
+                device.roles.retain(|role| !roles.contains(role));
+                (device.roles.len() < had).then_some(device)
+            });
+            write_down(core, changed.collect())?;
             for role in &state.known.roles {
                 core.hub.assign(*role, None)?;
             }
-            for role in used_as.roles(&state.known.capabilities) {
+            for role in roles {
                 core.hub.assign(role, Some(state.source))?;
             }
             show_now(core);
@@ -967,15 +994,26 @@ impl App {
         })
     }
 
-    /// Gives a device a name of the rider's own, or takes it away.
+    /// Gives a device a name of the rider's own. None, or one with nothing in it, takes that
+    /// away: the device's own shows again.
     pub fn name_device(&self, address: impl Into<String>, name: Option<String>) -> Reply<()> {
         let address = address.into();
         self.submit(move |core| {
             let state = state_of(core, &address)?;
-            core.hub.remember(Device {
+            let name = name.map(|name| name.trim().to_owned());
+            let name = name.filter(|name| !name.is_empty());
+            let length = name.as_ref().map_or(0, |name| name.chars().count());
+            if length > LONGEST_DEVICE_NAME {
+                return Err(AppError::Invalid(format!(
+                    "A name has at most {LONGEST_DEVICE_NAME} characters, not {length}."
+                )));
+            }
+            let device = Device {
                 label: name,
                 ..state.known
-            });
+            };
+            write_down(core, vec![device.clone()])?;
+            core.hub.remember(device);
             show_now(core);
             Ok(())
         })
@@ -987,12 +1025,19 @@ impl App {
         let address = address.into();
         self.submit(move |core| {
             let state = state_of(core, &address)?;
-            core.hub.forget(state.source)?;
+            if state.lease != LeaseState::Free {
+                return Err(HubError::InUse.into());
+            }
             core.store.write(|writer| {
                 let known = writer.all::<Device>()?;
                 let known = known.iter().find(|known| known.data.address == address);
                 known.map_or(Ok(()), |known| writer.delete::<Device>(known.id))
             })?;
+            if let Err(refusal) = core.hub.forget(state.source) {
+                // It was lent in between: it stays.
+                write_down(core, vec![state.known])?;
+                return Err(refusal.into());
+            }
             show_now(core);
             Ok(())
         })
@@ -1119,4 +1164,295 @@ async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::sync::Mutex;
+
+    use coach_devices::hub::ControlLease;
+    use coach_devices::transport::sim::{
+        HEART_RATE, HEART_RATE_ADDRESS, PEDALS, SimTransport, TRAINER, TRAINER_ADDRESS,
+    };
+    use coach_store::DataDir;
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::app::{DeviceSource, Options};
+
+    /// An app on simulated devices, with all three of them found.
+    async fn app_with_devices_around() -> (App, TempDir) {
+        let root = tempfile::tempdir().unwrap();
+        let data = DataDir::at(root.path().join("data"));
+        let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
+        app.search_devices();
+        let mut devices = app.devices();
+        let found = devices.until(|state| state.nearby.len() == 3).await;
+        assert!(found.is_some());
+        app.stop_search();
+        (app, root)
+    }
+
+    /// The same with all three used, connected and written down.
+    async fn app_with_devices() -> (App, TempDir) {
+        let (app, root) = app_with_devices_around().await;
+        for near in app.devices().latest().nearby.iter() {
+            app.remember_device(&*near.address).await.unwrap();
+        }
+        let mut devices = app.devices();
+        let connected = devices
+            .until(|state| {
+                state.remembered.len() == 3
+                    && state
+                        .remembered
+                        .iter()
+                        .all(|card| card.used_as != DeviceUse::Nothing)
+            })
+            .await;
+        assert!(connected.is_some());
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert_eq!(stored(&app).await.unwrap().len(), 3);
+        (app, root)
+    }
+
+    fn address_of(app: &App, name: &str) -> String {
+        let state = app.devices().latest();
+        let card = state.remembered.iter().find(|card| card.name == name);
+        card.unwrap().address.clone()
+    }
+
+    /// What the store has once every command given before is answered, and nothing later.
+    ///
+    /// The commands are carried out in the order in which they were given. Given right after
+    /// another command, without waiting for that one, this one comes before whatever that
+    /// one sets off elsewhere: it sees what the store would keep if the app ended with the
+    /// other's answer, as closing does with its last command.
+    fn stored(app: &App) -> Reply<Vec<Device>> {
+        app.submit(|core| {
+            let known = core.store.read(|reader| reader.all::<Device>())?;
+            Ok(known.into_iter().map(|record| record.data).collect())
+        })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_is_written_down_when_its_use_is_answered() {
+        let (app, _root) = app_with_devices_around().await;
+        let near = app.devices().latest().nearby[0].clone();
+        let (used, stored) = (app.remember_device(&*near.address), stored(&app));
+        used.await.unwrap();
+        let stored = stored.await.unwrap();
+        let addresses: Vec<_> = stored.iter().map(|device| &*device.address).collect();
+        assert_eq!(addresses, [&*near.address]);
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_s_name_is_written_down_when_it_is_answered() {
+        let (app, _root) = app_with_devices().await;
+        let strap = address_of(&app, HEART_RATE);
+        let named = app.name_device(&*strap, Some("My strap".to_owned()));
+        let stored = stored(&app);
+        named.await.unwrap();
+        let stored = stored.await.unwrap();
+        let strap = stored.iter().find(|device| device.address == strap);
+        assert_eq!(strap.unwrap().label.as_deref(), Some("My strap"));
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_a_device_is_used_for_is_written_down_when_it_is_answered() {
+        let (app, _root) = app_with_devices().await;
+        let (trainer, pedals) = (address_of(&app, TRAINER), address_of(&app, PEDALS));
+        let used = app.use_device(&*trainer, DeviceUse::Power);
+        let stored = stored(&app);
+        used.await.unwrap();
+        let stored = stored.await.unwrap();
+        let roles = |address: &str| {
+            let device = stored.iter().find(|device| device.address == address);
+            device.unwrap().roles.clone()
+        };
+        // Whoever had the use loses it in the same write.
+        assert_eq!(
+            (roles(&trainer), roles(&pedals)),
+            (vec![DeviceRole::PowerReference], Vec::new())
+        );
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_cannot_be_written_down_is_told_and_changes_nothing() {
+        let (app, root) = app_with_devices().await;
+        let (trainer, strap) = (address_of(&app, TRAINER), address_of(&app, HEART_RATE));
+        app.forget_device(&*strap).await.unwrap();
+        app.search_devices();
+        let mut devices = app.devices();
+        let found = devices.until(|state| state.nearby.len() == 1).await;
+        assert!(found.is_some());
+        app.stop_search();
+        // Another program, or a full disk: no device can be written any more.
+        let database = rusqlite::Connection::open(root.path().join("data/coach.db")).unwrap();
+        for what in ["INSERT", "UPDATE", "DELETE"] {
+            let refuse = format!(
+                "CREATE TRIGGER no_{what} BEFORE {what} ON device
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END"
+            );
+            database.execute(&refuse, []).unwrap();
+        }
+
+        let rows = |devices: Vec<Device>| -> Vec<_> {
+            let row = |device: Device| (device.address, device.label, device.roles);
+            devices.into_iter().map(row).collect()
+        };
+        let before = (
+            rows(app.core().hub.known()),
+            rows(stored(&app).await.unwrap()),
+        );
+        assert_eq!(before.0, before.1);
+        for refused in [
+            app.remember_device(&*strap),
+            app.name_device(&*trainer, Some("Mine".to_owned())),
+            app.use_device(&*trainer, DeviceUse::Power),
+            app.forget_device(&*trainer),
+        ] {
+            let error = refused.await.unwrap_err();
+            assert!(matches!(error, AppError::Store(_)), "{error:?}");
+        }
+        let after = (
+            rows(app.core().hub.known()),
+            rows(stored(&app).await.unwrap()),
+        );
+        assert_eq!(after, before);
+        let shown = app.devices().latest();
+        assert_eq!((shown.remembered.len(), shown.nearby.len()), (2, 1));
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_emptied_name_gives_the_device_its_own_again() {
+        let (app, _root) = app_with_devices().await;
+        let strap = address_of(&app, HEART_RATE);
+        let shown = || {
+            let state = app.devices().latest();
+            let mut cards = state.remembered.iter();
+            cards
+                .find(|card| card.address == strap)
+                .unwrap()
+                .name
+                .clone()
+        };
+        for emptied in [None, Some(""), Some("  \t")] {
+            let mine = Some("  My strap ".to_owned());
+            app.name_device(&*strap, mine).await.unwrap();
+            assert_eq!(shown(), "My strap");
+            let emptied = emptied.map(str::to_owned);
+            app.name_device(&*strap, emptied).await.unwrap();
+            assert_eq!(shown(), HEART_RATE);
+            let stored = stored(&app).await.unwrap();
+            let strap = stored.iter().find(|device| device.address == strap);
+            assert_eq!(strap.unwrap().label, None);
+        }
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_name_that_is_too_long_is_refused_in_words() {
+        let (app, _root) = app_with_devices().await;
+        let strap = address_of(&app, HEART_RATE);
+        // Letters are counted, not bytes, and not the spaces around.
+        let longest = "é".repeat(LONGEST_DEVICE_NAME);
+        let named = app.name_device(&*strap, Some(format!(" {longest} ")));
+        named.await.unwrap();
+        let refused = app.name_device(&*strap, Some(format!("{longest}é")));
+        assert_eq!(
+            refused.await.unwrap_err().to_string(),
+            "A name has at most 200 characters, not 201."
+        );
+        assert_eq!(address_of(&app, &longest), strap);
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_with_a_blank_name_is_used_like_one_without() {
+        let root = tempfile::tempdir().unwrap();
+        let data = DataDir::at(root.path().join("data"));
+        let sim = SimTransport::new(1);
+        sim.advertise_as(TRAINER, "");
+        sim.advertise_as(HEART_RATE, "  ");
+        let devices = DeviceSource::Other(Arc::new(sim));
+        let app = App::attach(Options::new(data, devices)).unwrap();
+        app.search_devices();
+        let mut devices = app.devices();
+        let found = devices.until(|state| state.nearby.len() == 3).await;
+        let nearby = Arc::clone(&found.unwrap().nearby);
+        for address in [TRAINER_ADDRESS, HEART_RATE_ADDRESS] {
+            let near = nearby.iter().find(|near| near.address == address);
+            assert_eq!(near.unwrap().name, address);
+            let (used, stored) = (app.remember_device(address), stored(&app));
+            used.await.unwrap();
+            let stored = stored.await.unwrap();
+            let device = stored.iter().find(|device| device.address == address);
+            assert_eq!(device.unwrap().name, address);
+        }
+        app.stop_search();
+        // Each is seen for what it is, and takes its part.
+        let used = devices.until(|state| {
+            let uses: Vec<_> = state.remembered.iter().map(|card| card.used_as).collect();
+            uses == [DeviceUse::Trainer, DeviceUse::HeartRate]
+        });
+        for card in used.await.unwrap().remembered.iter() {
+            assert_eq!(card.name, card.address);
+        }
+        app.close().await;
+    }
+
+    /// What is new of a device may be seen before a command changes it, and be written
+    /// after: it must not bring back what was before the command.
+    #[tokio::test(start_paused = true)]
+    async fn news_of_a_device_take_no_command_back() {
+        let (app, _root) = app_with_devices().await;
+        let strap = address_of(&app, HEART_RATE);
+        // The queue stands still, the name waits in it.
+        let (go_on, gate) = std::sync::mpsc::channel();
+        let standing = app.submit(move |_| Ok(gate.recv().is_ok()));
+        let named = app.name_device(&*strap, Some("My strap".to_owned()));
+        // The follower sees the strap with its old name, and queues that behind.
+        let hub = &app.core().hub;
+        hub.assign(DeviceRole::HeartRate, None).unwrap();
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        let stored = stored(&app);
+        go_on.send(()).unwrap();
+        assert!(standing.await.unwrap());
+        named.await.unwrap();
+        let stored = stored.await.unwrap();
+        let strap = stored.iter().find(|device| device.address == strap);
+        assert_eq!(strap.unwrap().label.as_deref(), Some("My strap"));
+        app.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_trainer_that_is_lent_while_it_is_being_forgotten_stays() {
+        let (app, _root) = app_with_devices().await;
+        let trainer = address_of(&app, TRAINER);
+        let source = state_of(app.core(), &trainer).unwrap().source;
+        // As the store has let go of it, and before the hub does, a ride takes it.
+        let lease: Arc<Mutex<Option<ControlLease>>> = Arc::default();
+        let (hub, lent) = (app.core().hub.clone(), Arc::clone(&lease));
+        app.core().store.on_change(move |_| {
+            let mut lent = lock(&lent);
+            if lent.is_none() {
+                let runtime = tokio::runtime::Handle::current();
+                *lent = Some(runtime.block_on(hub.lease(source)).unwrap());
+            }
+        });
+        let refused = app.forget_device(&*trainer).await.unwrap_err();
+        assert!(matches!(refused, AppError::Device(HubError::InUse)));
+        assert!(state_of(app.core(), &trainer).is_ok());
+        let stored = stored(&app).await.unwrap();
+        assert!(stored.iter().any(|device| device.address == trainer));
+        lock(&lease).take();
+        app.close().await;
+    }
 }

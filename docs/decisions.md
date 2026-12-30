@@ -1227,6 +1227,28 @@ Append here: date, author, decision, why.
 - 2026-12-29, the agent: a plan file that says the same as a plan here makes nothing, and the
   app says which plan it is. Both are compared as they would be exported, so a plan changed
   since is another one and no migration is needed.
+- 2026-12-30, the agent: a command about a device is answered once it is written down (issue 144).
+  - The cause: "Use it", a new name and a new use changed the devices in memory and answered; a
+    task of its own wrote them to the store a moment later. If the app closed within that
+    moment (some 20 ms where it was measured, longer on a busy computer), the write came
+    behind the last work and was never done. A rider could so lose a device he had just
+    chosen, or its new name or use. A test that failed by chance showed it: the program was
+    wrong, not the test.
+  - The cure: these commands write the store first, then change the devices in memory, then
+    answer. If the write fails, the command says so and nothing has changed. Forgetting a
+    device goes in the same order; one that a ride takes in between stays.
+  - What a device tells of itself (what it can do, its battery, when it was last there, the
+    role it takes by nature) is still written by that task, as it is at the moment of
+    writing, so that it takes nothing back that a command has written. If the app closes
+    before, it is learned again.
+  - The orders to a trainer are the same: the first minute of a workout, a slope and a free
+    ride that start right after their devices are chosen is held to what it was before
+    (`crates/coach-app-core/tests/first_orders.rs`). In simulation only.
+  - A blank name is no name. A device that advertises one is found, shown and used under its
+    address, like one that advertises none; that is settled where each transport takes the
+    name in. No kind of device is recognised by its name, so no order depends on it. A name of
+    the rider's is trimmed; an emptied one gives the device its own back, and one that is too
+    long is refused in a sentence.
 - 2026-12-30, the agent: what the rider reads of a failure is a plain sentence (issue 145).
   - The sentences are made in one place, `coach-app-core`'s `plain`, from the kind of failure:
     no path of a check, no name of a field or type, no library's words. The errors keep those
