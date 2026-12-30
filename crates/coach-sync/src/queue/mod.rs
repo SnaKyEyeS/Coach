@@ -66,7 +66,7 @@ use content::{Agreed, hash_of};
 
 pub use annotations::AnnotationStatus;
 pub use reconcile::{Difference, ReconcileError};
-pub use rides::RideSpan;
+pub use rides::{RideSpan, is_one_ride};
 use rides::{Found, is_found};
 
 /// What is sent of a ride, for a platform that is to get something else than the ride's own

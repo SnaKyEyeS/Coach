@@ -819,7 +819,6 @@ fn draft(change: Change) -> Draft {
 /// Two recorders have sent the same ride: two rows. He takes both in. The line says that
 /// two are taken over, and either two are, or it is not called gone without a reason.
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 4: the foot says two are taken over; one is, and the other is said to be gone"]
 async fn the_same_ride_twice_there_is_taken_in_once_and_the_foot_says_so() {
     let file = some_file().await;
     let server = Server::new();
@@ -844,6 +843,35 @@ async fn the_same_ride_twice_there_is_taken_in_once_and_the_foot_says_so() {
     assert_eq!(taken, 1, "one ride, not two");
     assert_eq!(left, [""; 0]);
     assert_eq!(refused(&results), NONE, "it said: {said}");
+}
+
+/// Of one ride that is listed twice, taking one in and doing anything about the other are
+/// not chosen together; leaving both is.
+#[tokio::test(start_paused = true)]
+async fn of_one_ride_listed_twice_only_one_choice_that_takes_it_in_stands() {
+    let server = Server::new();
+    let (bench, _) = in_sync(&server).await;
+    let app = &bench.app;
+    *server.behaviour.activities.lock().unwrap() = ["i55", "i56"]
+        .map(|id| {
+            json!({"id": id, "start_date_local": "2026-12-22T17:30:00", "type": "Ride",
+                "name": "Evening ride", "elapsed_time": 2700})
+        })
+        .to_vec();
+    look_again(app).await;
+    let chosen = || {
+        let of = |id| row_of(app, id).unwrap();
+        [RIDE, "ride:i56"].map(|id| (of(id).here.chosen, of(id).there.chosen))
+    };
+    choose(app, RIDE, There).await;
+    choose(app, "ride:i56", Here).await;
+    assert_eq!(chosen(), [(false, false), (true, false)]);
+    choose(app, RIDE, Here).await;
+    assert_eq!(chosen(), [(true, false), (true, false)]);
+    choose(app, "ride:i56", There).await;
+    assert_eq!(chosen(), [(false, false), (false, true)]);
+    assert_eq!(line(app), "Takes 1 over here.");
+    app.close().await;
 }
 
 /// He changed the duration there along with the day, and takes theirs: what he takes over

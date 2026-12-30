@@ -16,12 +16,12 @@ use coach_core::model::{
 use coach_store::{Area, Writer};
 use coach_sync::intervals_icu::NAME;
 use coach_sync::platform::ActivitySource as _;
-use coach_sync::queue::Difference;
+use coach_sync::queue::{Difference, is_one_ride};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use super::differences::{
-    ALL_DELETED, DifferenceAction, DifferenceEffect, SyncDifference, figure_key, figures, list, ride_key, session_key,
+    ALL_DELETED, DifferenceAction, DifferenceEffect, Seen, SyncDifference, figure_key, figures, list, ride_key, session_key,
 };
 use super::{Client, NO_ACCOUNT, ask};
 use crate::app::{App, Core, lock};
@@ -283,11 +283,18 @@ impl App {
                 Some(action) => answerable(&shown(core)?, &id, &mark, action),
                 None => Ok(()),
             };
+            let seen = lock(&core.sync.seen).clone();
             let mut choices = lock(&core.sync.choices);
             choices.settled = 0;
             choices.noted.remove(&id);
             match (action, &checked) {
                 (Some(action), Ok(())) => {
+                    // Of one ride that is listed twice only one is taken in.
+                    choices.chosen.retain(|other, (_, chosen)| {
+                        let takes = DifferenceAction::TakeTheirs;
+                        let is_one_taken = action == takes || *chosen == takes;
+                        !(is_one_taken && *other != id && is_listed_twice(&seen, &id, other))
+                    });
                     choices.chosen.insert(id, (mark, action));
                 }
                 (Some(_), Err(_)) => {
@@ -344,6 +351,14 @@ impl App {
                 .await
         })
     }
+}
+
+/// Whether these two differences are of one ride there.
+fn is_listed_twice(seen: &Seen, one: &str, other: &str) -> bool {
+    let ride = |id: &str| seen.rides.iter().find(|ride| ride_key(&ride.id) == id);
+    ride(one)
+        .zip(ride(other))
+        .is_some_and(|(one, other)| is_one_ride(one, other))
 }
 
 /// Of the answers, the rides that are to be taken in: the difference, and what it is
