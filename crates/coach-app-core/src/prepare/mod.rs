@@ -376,6 +376,10 @@ pub struct PreparationState {
     /// Whether what is missing or remarked asks for the FTP, which is set on the Rider
     /// page.
     pub is_ftp_asked: bool,
+    /// What the loading screen of a world says it is doing.
+    pub loading_text: String,
+    /// And what the rider does once the world is there.
+    pub set_off_text: String,
 }
 
 impl Default for PreparationState {
@@ -399,6 +403,8 @@ impl Default for PreparationState {
             can_start: false,
             stand_in_text: None,
             is_ftp_asked: false,
+            loading_text: LOADING.to_owned(),
+            set_off_text: SET_OFF.to_owned(),
             missing: Arc::default(),
             remarks: Arc::default(),
             failure: None,
@@ -858,6 +864,8 @@ pub(crate) fn show(core: &Core) {
     remarks.extend(devices.iter().filter_map(remark));
     let missing: Arc<[String]> = made.problems.iter().cloned().chain(missing).collect();
     let state = PreparationState {
+        loading_text: LOADING.to_owned(),
+        set_off_text: SET_OFF.to_owned(),
         stand_in_text: (source == PowerSource::PowerMeter)
             .then(|| crate::devices::stand_in(&states))
             .flatten(),
@@ -898,6 +906,10 @@ pub(crate) fn show(core: &Core) {
     drop(prepared);
     core.states.preparation.publish(state);
 }
+
+const LOADING: &str = "Loading the world";
+/// True of a ride and of a race, whose neutral start the pedals set off as well.
+const SET_OFF: &str = "Once the world is ready, pedal to set off.";
 
 /// Said before a ride without a workout of a rider without an FTP, above the button
 /// that goes to set it.

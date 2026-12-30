@@ -6805,6 +6805,16 @@ class PreparationState:
 		get:
 			return raw["is_ftp_asked"]
 
+	## What the loading screen of a world says it is doing.
+	var loading_text: String:
+		get:
+			return raw["loading_text"]
+
+	## And what the rider does once the world is there.
+	var set_off_text: String:
+		get:
+			return raw["set_off_text"]
+
 
 ## A step of a workout as it is laid out on the strip.
 class PreviewStep:

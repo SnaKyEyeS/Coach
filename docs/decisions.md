@@ -1425,3 +1425,10 @@ Append here: date, author, decision, why.
   built does not hold the ride up.
 - 2026-12-30, the agent: with the pedals chosen and no power meter, the pages say that the
   trainer's power counts for now; the choice stays the rider's (issue 164).
+- 2026-12-31, the agent: the wait for a world is a screen of its own for every ride with one
+  (free ride, race, workout, test): the world's picture, centred and not stretched over the
+  window (the cards' pictures are too small for that), the ride's name, the world's, a slim
+  bar and "Back". One wording, "Loading the world": the screen cannot know whether the world
+  is built or only read. An interrupted ride that is carried on does not pass through it.
+- 2026-12-31, the agent: a refusal of a figure that has a field is shown at the field and not
+  also as a message that follows the rider to other pages.

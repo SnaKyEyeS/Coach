@@ -18530,6 +18530,7 @@
         "failure_text": null,
         "intensity_percent": 100,
         "is_ftp_asked": false,
+        "loading_text": "Loading the world",
         "missing": [],
         "place": {
           "course": {
@@ -18759,6 +18760,7 @@
             "refused_text": null
           }
         ],
+        "set_off_text": "Once the world is ready, pedal to set off.",
         "stand_in_text": null,
         "start_offer": {
           "about_text": null,
@@ -18807,7 +18809,7 @@
                   "s": 460.0,
                   "text": "7:40"
                 },
-                "best_w": 143.15,
+                "best_w": 143.06666666666666,
                 "ftp_w": 107,
                 "protocol": "ramp",
                 "reasoning": "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W."
@@ -19188,6 +19190,7 @@
         "failure_text": null,
         "intensity_percent": 100,
         "is_ftp_asked": false,
+        "loading_text": "Loading the world",
         "missing": [],
         "place": {
           "course": {
@@ -19301,6 +19304,7 @@
             "refused_text": null
           }
         ],
+        "set_off_text": "Once the world is ready, pedal to set off.",
         "stand_in_text": null,
         "start_offer": {
           "about_text": null,
@@ -19411,6 +19415,7 @@
         "failure_text": null,
         "intensity_percent": 100,
         "is_ftp_asked": false,
+        "loading_text": "Loading the world",
         "missing": [],
         "place": {
           "course": {
@@ -19524,6 +19529,7 @@
             "refused_text": null
           }
         ],
+        "set_off_text": "Once the world is ready, pedal to set off.",
         "stand_in_text": null,
         "start_offer": {
           "about_text": null,
@@ -19595,6 +19601,7 @@
         "failure_text": null,
         "intensity_percent": 100,
         "is_ftp_asked": false,
+        "loading_text": "Loading the world",
         "missing": [
           "Nothing is chosen yet.",
           "No power meter set up: search in Devices."
@@ -19691,6 +19698,7 @@
             "refused_text": null
           }
         ],
+        "set_off_text": "Once the world is ready, pedal to set off.",
         "stand_in_text": null,
         "start_offer": null,
         "test_page": null
@@ -19790,6 +19798,7 @@
         "failure_text": null,
         "intensity_percent": 100,
         "is_ftp_asked": false,
+        "loading_text": "Loading the world",
         "missing": [],
         "place": {
           "world": "round_hill"
@@ -19901,6 +19910,7 @@
             "refused_text": null
           }
         ],
+        "set_off_text": "Once the world is ready, pedal to set off.",
         "stand_in_text": null,
         "start_offer": {
           "about_text": null,
@@ -20011,6 +20021,7 @@
         "failure_text": null,
         "intensity_percent": 100,
         "is_ftp_asked": false,
+        "loading_text": "Loading the world",
         "missing": [],
         "place": {
           "course": {
@@ -20124,6 +20135,7 @@
             "refused_text": null
           }
         ],
+        "set_off_text": "Once the world is ready, pedal to set off.",
         "stand_in_text": null,
         "start_offer": {
           "about_text": null,

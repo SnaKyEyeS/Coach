@@ -260,3 +260,15 @@ func _messages(stage: Stage) -> Array:
 			if label.is_visible_in_tree() and label.text:
 				said.append(label.text)
 	return said
+
+
+## In a low window the picture gives way, and the page asks for no more than there is.
+func test_first_start_the_loading_screen_fits_a_low_window() -> void:
+	var stage := await open(Vector2i(960, 600))
+	await _started_in_a_world(stage)
+	await stage.frames(20)
+	equal(stage.shell.screen_name, "getting_ready", "the world first")
+	var back := stage.shell.screen.find_child("Back", true, false) as Control
+	check(back != null and back.get_global_rect().end.y <= 600.0,
+		"the way back is in the window: %s" % (back.get_global_rect() if back else null))
+	WorldSlot.stand_in = Callable()

@@ -80108,6 +80108,7 @@
         "failure_text": null,
         "intensity_percent": 100,
         "is_ftp_asked": false,
+        "loading_text": "Loading the world",
         "missing": [],
         "place": "numbers",
         "power_from": "power_meter",
@@ -80967,6 +80968,7 @@
             "refused_text": null
           }
         ],
+        "set_off_text": "Once the world is ready, pedal to set off.",
         "stand_in_text": null,
         "start_offer": {
           "about_text": null,
@@ -82187,6 +82189,7 @@
         "failure_text": null,
         "intensity_percent": 100,
         "is_ftp_asked": false,
+        "loading_text": "Loading the world",
         "missing": [],
         "place": "numbers",
         "power_from": "power_meter",
@@ -83046,6 +83049,7 @@
             "refused_text": null
           }
         ],
+        "set_off_text": "Once the world is ready, pedal to set off.",
         "stand_in_text": null,
         "start_offer": {
           "about_text": null,

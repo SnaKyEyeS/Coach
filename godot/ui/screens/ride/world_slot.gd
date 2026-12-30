@@ -10,6 +10,8 @@ extends Control
 
 ## The world is there, or it will not come.
 signal settled
+## The world being built is so far along.
+signal progressed
 
 const SCENE := "res://world/world_view.tscn"
 ## The field of a world's `world.json` with the colour of the panels over it.
@@ -22,6 +24,8 @@ const RACE_CAMERA := Vector2(-1.3, 1.2)
 ## A test's view in the place of a world's, made by this; none outside tests.
 static var stand_in := Callable()
 var world_id := ""
+## How much of the world has been built, of 1.
+var share := 0.0
 var title := ""
 ## How it is drawn, as the setting `worlds.quality` says.
 var quality := ""
@@ -60,6 +64,7 @@ func show_world(id: String, name_of: String) -> void:
 		return
 	release()
 	world_id = id
+	share = 0.0
 	_colour = _declared_colour(id)
 	queue_redraw()
 	if not can_draw():
@@ -78,6 +83,8 @@ func _make_view() -> Control:
 	view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	view.connect("progress", func(value: float) -> void:
 		_note = "Building %s… %d %%" % [title, int(value * 100.0)]
+		share = value
+		progressed.emit()
 		queue_redraw())
 	view.connect("world_ready", func(_info: Dictionary) -> void: _show_when_drawn(view))
 	view.connect("error", func(_message: String) -> void:

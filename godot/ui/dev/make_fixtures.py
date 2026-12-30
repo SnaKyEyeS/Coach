@@ -184,7 +184,9 @@ def preparation(session):
             "devices": [{"role": r, "device": d, "connection": c, "text": t, "battery_percent": b, "battery_low_text": None,
                          "is_required": q} for r, d, c, t, b, q in rows],
             "can_start": True, "missing": [], "remarks": [], "failure": None,
-            "stand_in_text": None, "is_ftp_asked": False}
+            "stand_in_text": None, "is_ftp_asked": False,
+            "loading_text": "Loading the world",
+            "set_off_text": "Once the world is ready, pedal to set off."}
 
 
 def rider():
