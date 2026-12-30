@@ -93,8 +93,8 @@ func test_answer_takes_the_buttons_place_and_nothing_above_moves() -> void:
 		await _press(stage, "answer " + PROPOSAL)
 		card = _card(stage)
 		equal(_above(card), before, "%s: opened, nothing above moved" % window)
-		var field := _of(stage, "answer field " + PROPOSAL) as LineEdit
-		check(field.has_focus() and field.is_editing(), "%s: the field has the keyboard" % window)
+		var field := _of(stage, "answer field " + PROPOSAL) as GrowingField
+		check(field.has_focus(), "%s: the field has the keyboard" % window)
 		check(_of(stage, "accept " + PROPOSAL) == null, "%s: in the buttons' place" % window)
 		var caption := stage.find_text("Declines this and tells your coach why.") as Label
 		var scroll := stage.shell.coach_panel.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
@@ -127,35 +127,33 @@ func test_escape_leaves_the_answer_first_and_then_the_drawer() -> void:
 func test_an_empty_answer_does_nothing_and_what_is_typed_stays() -> void:
 	var stage := await _proposal()
 	await _press(stage, "answer " + PROPOSAL)
-	var field := _of(stage, "answer field " + PROPOSAL) as LineEdit
+	var field := _of(stage, "answer field " + PROPOSAL) as GrowingField
 	field.text = "   "
-	field.text_submitted.emit(field.text)
+	field.submitted.emit()
 	await _press(stage, "answer send " + PROPOSAL)
 	equal(_sent(stage, "decline"), [], "nothing sent")
-	field = _of(stage, "answer field " + PROPOSAL) as LineEdit
+	field = _of(stage, "answer field " + PROPOSAL) as GrowingField
 	field.text = "Later"
-	field.text_changed.emit("Later")
 	stage.shell.toggle_coach(false)
 	await stage.frames(3)
 	stage.shell.toggle_coach(true)
 	await stage.frames(6)
 	stage.shell.chat.changed.emit()
 	await stage.frames(3)
-	equal((_of(stage, "answer field " + PROPOSAL) as LineEdit).text, "Later", "kept")
-	equal((_of(stage, "answer field " + PROPOSAL) as LineEdit).max_length, ProposalPanel.LONGEST_ANSWER, "capped")
+	equal((_of(stage, "answer field " + PROPOSAL) as GrowingField).text, "Later", "kept")
+	equal((_of(stage, "answer field " + PROPOSAL) as GrowingField).longest, ProposalPanel.LONGEST_ANSWER, "capped")
 
 
 func test_enter_or_the_arrow_declines_with_the_words_and_leaves_one_line() -> void:
 	for by_arrow: bool in [false, true]:
 		var stage := await _proposal()
 		await _press(stage, "answer " + PROPOSAL)
-		var field := _of(stage, "answer field " + PROPOSAL) as LineEdit
+		var field := _of(stage, "answer field " + PROPOSAL) as GrowingField
 		field.text = "  " + WHY + " "
-		field.text_changed.emit(field.text)
 		if by_arrow:
 			await _press(stage, "answer send " + PROPOSAL)
 		else:
-			field.text_submitted.emit(field.text)
+			field.submitted.emit()
 			await stage.frames(6)
 		equal(stage.fixture.chat().commands.filter(
 			func(c: Variant) -> bool: return c is Dictionary and c.has("answer")).map(
@@ -192,9 +190,9 @@ func test_the_answer_goes_on_after_it_and_a_new_proposal_comes_below() -> void:
 	stage.fixture.set_area("proposals", proposals)
 	await stage.frames(6)
 	await _press(stage, "answer " + PROPOSAL)
-	var field := _of(stage, "answer field " + PROPOSAL) as LineEdit
+	var field := _of(stage, "answer field " + PROPOSAL) as GrowingField
 	field.text = WHY
-	field.text_submitted.emit(WHY)
+	field.submitted.emit()
 	await stage.frames(4)
 	coach._say({"text": {"conversation": coach.ID, "text": "Then Sunday."}})
 	await stage.frames(6)

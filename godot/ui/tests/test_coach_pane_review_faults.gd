@@ -21,7 +21,6 @@ func _send_button(stage: Stage) -> Button:
 func _enter_in_field(stage: Stage, text: String) -> void:
 	var field := _field(stage)
 	field.grab_focus()
-	field.edit()
 	await _type(stage, text)
 	stage.key(KEY_ENTER)
 	await stage.frames(5)

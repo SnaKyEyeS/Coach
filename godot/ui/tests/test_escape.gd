@@ -11,18 +11,18 @@ func _owner(stage: Stage) -> Control:
 
 ## The field takes the keyboard as it does from the rider, and `text` is typed
 ## over what it had.
-func _type(stage: Stage, field: LineEdit, text: String) -> void:
+func _type(stage: Stage, field: Control, text: String) -> void:
 	field.grab_focus()
 	await stage.frames(2)
-	check(field.is_editing(), "typing in %s" % field.get_meta("focus_key", "?"))
-	field.select_all()
+	check(field.has_focus() and (not field is LineEdit or field.is_editing()), "typing in %s" % field.get_meta("focus_key", "?"))
+	field.call("select_all")
 	for letter in text:
 		var event := InputEventKey.new()
 		event.unicode = letter.unicode_at(0)
 		event.pressed = true
 		stage.push_input(event, true)
 	await stage.frames(2)
-	equal(field.text, text, "typed")
+	equal(field.get("text"), text, "typed")
 
 
 func _escape(stage: Stage) -> void:
@@ -33,6 +33,14 @@ func _escape(stage: Stage) -> void:
 func _field(stage: Stage, key: String) -> LineEdit:
 	for node: LineEdit in stage.shell.find_children("*", "LineEdit", true, false):
 		if str(node.get_meta("focus_key", "")) == key and node.is_visible_in_tree():
+			return node
+	return null
+
+
+## The coach's field, which is of several lines.
+func _message(stage: Stage) -> GrowingField:
+	for node: TextEdit in stage.shell.coach_panel.find_children("*", "TextEdit", true, false):
+		if str(node.get_meta("focus_key", "")) == "coach message" and node.is_visible_in_tree():
 			return node
 	return null
 
@@ -192,15 +200,15 @@ func test_the_message_to_the_coach_is_not_lost() -> void:
 	var stage := await open()
 	stage.shell.ask_coach()
 	await stage.frames(10)
-	await _type(stage, _field(stage, "coach message"), "About Friday")
+	await _type(stage, _message(stage), "About Friday")
 	var count := stage.fixture.sent.size()
 	await _escape(stage)
-	check(_field(stage, "coach message") == null, "the panel is closed")
+	check(_message(stage) == null, "the panel is closed")
 	equal(stage.shell.chat.draft, "About Friday", "the draft")
 	equal(stage.fixture.sent.slice(count), [], "nothing sent")
 	stage.shell.toggle_coach(true)
 	await stage.frames(8)
-	equal(_field(stage, "coach message").text, "About Friday", "there again")
+	equal(_message(stage).text, "About Friday", "there again")
 
 
 ## The account's two are given only with Connect: what is typed in them is a

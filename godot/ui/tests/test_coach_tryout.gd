@@ -55,12 +55,11 @@ func _decline_sent(stage: Stage) -> Array:
 		func(c: Variant) -> bool: return c is Dictionary and c.has("answer"))
 
 
-func _answering(stage: Stage, words: String) -> LineEdit:
+func _answering(stage: Stage, words: String) -> GrowingField:
 	(_key_of(stage, "answer " + PROPOSAL) as Button).pressed.emit()
 	await stage.frames(6)
-	var field := _key_of(stage, "answer field " + PROPOSAL) as LineEdit
-	field.text = words
-	field.text_changed.emit(words)
+	var field := _key_of(stage, "answer field " + PROPOSAL) as GrowingField
+	field.put(words)
 	return field
 
 
@@ -123,10 +122,10 @@ func test_words_of_an_answer_that_was_refused_are_kept() -> void:
 	var stage := await _pane_with_calendar()
 	var field := await _answering(stage, "Not Saturday, I'm away")
 	stage.fixture.fail_with = "This proposal is no longer waiting."
-	field.text_submitted.emit(field.text)
+	field.submitted.emit()
 	await stage.frames(10)
 	check(_key_of(stage, "answer field " + PROPOSAL) != null, "the field stays open")
-	equal((_key_of(stage, "answer field " + PROPOSAL) as LineEdit).text, "Not Saturday, I'm away", "with them")
+	equal((_key_of(stage, "answer field " + PROPOSAL) as GrowingField).text, "Not Saturday, I'm away", "with them")
 	equal(stage.shell.chat.answer_drafts.get(PROPOSAL, ""), "Not Saturday, I'm away", "the words")
 
 
@@ -134,7 +133,6 @@ func test_enter_twice_at_once_declines_once() -> void:
 	var stage := await _pane_with_calendar()
 	var field := await _answering(stage, "No")
 	field.grab_focus()
-	field.edit()
 	stage.key(KEY_ENTER)
 	stage.key(KEY_ENTER)
 	await stage.frames(8)
@@ -176,7 +174,6 @@ func test_the_rider_can_send_in_the_conversation_of_a_look_that_runs() -> void:
 func _type_and_enter(stage: Stage, words: String) -> void:
 	var field := _field(stage)
 	field.grab_focus()
-	field.edit()
 	await _type(stage, words)
 	stage.key(KEY_ENTER)
 	await stage.frames(5)

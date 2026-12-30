@@ -479,6 +479,14 @@
       "workout": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
     }
   },
+  "report_graphics": {
+    "report_graphics": {
+      "is_at_start": true,
+      "kind": "integrated",
+      "name": "A graphics card",
+      "number": 0
+    }
+  },
   "reset_setting": {
     "reset_setting": {
       "key": "interface.zoom"

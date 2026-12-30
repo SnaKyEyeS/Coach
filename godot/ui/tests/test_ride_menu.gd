@@ -102,7 +102,7 @@ func test_r_opens_and_closes_it() -> void:
 
 func test_an_r_that_is_typed_opens_nothing() -> void:
 	var stage := await _with_the_coach()
-	var inputs := stage.shell.coach_panel.find_children("*", "LineEdit", true, false)
+	var inputs := stage.shell.coach_panel.find_children("*", "TextEdit", true, false)
 	check(not inputs.is_empty(), "the coach's input")
 	if inputs.is_empty():
 		return

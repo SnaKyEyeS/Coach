@@ -96,9 +96,25 @@ jobs:
       - run: nix build .#default -L --cores 4
 
   # The same gate in the same shell on a Mac (Apple Silicon), as a contributor there has
-  # it. The rule on develop asks for `linux` only: a runner is no Mac with a screen, and a
+  # it, in the same parts as on Linux: in one job it no longer ended within a job's time.
+  # The rule on develop asks for `linux` only: a runner is no Mac with a screen, and a
   # red run here is read before a merge, not waited out.
-  macos:
+  macos-part:
+    name: macos-part (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: tests-session
+            parts: tests-session
+          - name: tests-rest
+            parts: tests-rest
+          - name: lint
+            parts: clippy format
+          - name: interface
+            parts: build interface real-host
+          - name: worlds
+            parts: worlds
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -107,15 +123,29 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.name != 'worlds'
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
-          restore-keys: cargo-nix-${{ runner.os }}-
-      - run: nix develop -c ./check
+          key: cargo-nix-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+          restore-keys: cargo-nix-${{ runner.os }}-${{ matrix.name }}-
+      - run: nix develop -c ./check ${{ matrix.parts }}
         env:
           COACH_JOBS: "3"
           # A runner draws the interface's tests at half a laptop's pace.
           COACH_TEST_LIMIT: "120"
+
+  # One name for the Mac's parts, as `linux` is for Linux's: success only if each succeeded.
+  macos:
+    needs: macos-part
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "macos-part: $RESULT"
+          test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.macos-part.result }}

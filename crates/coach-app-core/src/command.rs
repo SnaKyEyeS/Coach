@@ -21,6 +21,7 @@ use crate::devices::DeviceUse;
 use crate::error::AppError;
 use crate::fitness::FitnessState;
 use crate::follow::FollowDialog;
+use crate::graphics::GraphicsKind;
 use crate::library::{FileImport, WorkoutCheck};
 use crate::maps::MapLook;
 use crate::plan_grid::PlanEdit;
@@ -360,6 +361,12 @@ pub enum Command {
     // Worlds and data.
     ReloadWorlds,
     MeasureData,
+    ReportGraphics {
+        number: Option<u32>,
+        name: String,
+        kind: GraphicsKind,
+        is_at_start: bool,
+    },
     // Before the ride.
     Choose {
         ride: RideChoice,
@@ -475,6 +482,8 @@ pub enum Command {
 pub enum Answer {
     /// It is done; the states show it.
     Done,
+    /// Whether the interface is to end now, to be started again on another graphics card.
+    StartAgain(bool),
     /// What was moved, and how to take it back.
     Moved(Box<Moved>),
     /// The session that was made.
@@ -805,6 +814,15 @@ impl App {
             ),
             C::ReloadWorlds => self.answer(self.reload_worlds(), done),
             C::MeasureData => self.answer(self.measure_data(), done),
+            C::ReportGraphics {
+                number,
+                name,
+                kind,
+                is_at_start,
+            } => {
+                let report = self.report_graphics(number, name, kind, is_at_start);
+                self.answer(report, Answer::StartAgain)
+            }
             C::Choose { ride, place } => self.answer(self.choose_at(ride, place), done),
             C::ChoosePlace { place } => self.answer(self.choose_place(place), done),
             C::OpenRoutes => self.answer(self.open_routes(), done),

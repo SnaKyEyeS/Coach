@@ -11552,8 +11552,8 @@ class WorldsState:
 		get:
 			return raw["directory_text"]
 
-	## How well they are to be drawn: a tier of the renderer, as the setting `worlds.quality` has
-	## it.
+	## How well they are to be drawn now: a tier of the renderer, as the setting `worlds.quality`
+	## has it, or had it while a change waits for the next start (`graphics`).
 	var quality: String:
 		get:
 			return raw["quality"]

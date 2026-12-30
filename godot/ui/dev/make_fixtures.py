@@ -290,7 +290,7 @@ def settings():
          "power_meter", options(("power_meter", "Pedals"), ("trainer", "Trainer"))),
         ("route.smoothing", "Smoothing of routes", "Higher values soften short climbs.", 75,
          number(0, 300, "m")),
-        ("worlds.quality", "Quality of the worlds", "", "medium", options(("low", "Low"), ("medium", "Medium"))),
+        ("worlds.quality", "Quality of the worlds", "", "medium", options(("low", "Low"), ("medium", "Medium"), ("high", "High"))),
         ("routes.folder", "Folder watched for routes",
          "New GPX files in it are offered to you.", "", "folder"),
         ("sync.rides", "Send rides to intervals.icu", "", "ask",
@@ -299,6 +299,7 @@ def settings():
         ("interface.theme", "Theme", "", "system",
          options(("system", "As the desktop"), ("dark", "Dark"), ("light", "Light"))),
         ("interface.zoom", "Zoom", "", 100, number(50, 300, "%")),
+        ("interface.coach_width", "Width of the coach's drawer", "0 until you drag it.", 0, number(0, 8000, "")),
     ]
     return {"items": [{"key": k, "group": k.split(".")[0], "label": l, "help": h, "form": f, "default": v,
                        "value": v, "is_set": False} for k, l, h, v, f in items]}

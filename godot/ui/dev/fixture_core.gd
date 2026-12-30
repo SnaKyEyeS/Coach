@@ -25,6 +25,8 @@ const NOT_STARTED := "Pedal to start the ride first."
 ## Every command sent, for tests.
 
 var sent: Array[Dictionary] = []
+## What the core answers an interface that tells its graphics card.
+var starts_again := false
 ## The next commands fail with this message.
 var fail_with := ""
 ## What the next ride's end says went wrong.
@@ -252,6 +254,8 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 			result.answer = {"made_plan": str(_data.open_plans.empty_grid.id)}
 		if name_of == "export_plan":
 			result.answer = {"text": "{}"}
+		if name_of == "report_graphics":
+			result.answer = {"start_again": starts_again}
 		if name_of == "release_trainer":
 			result.answer = {"trainer_released": "The trainer is free."}
 		# A workout file only: a route's answer is read by nobody.
@@ -369,6 +373,10 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			if _content.get("settings", {"items": []}).items.any(
 					func(item: Dictionary) -> bool: return item.key == arguments.key):
 				set_setting(str(arguments.key), arguments.value)
+		"reset_setting":
+			for item: Dictionary in _content.get("settings", {"items": []}).items:
+				if item.key == arguments.key:
+					set_setting(str(item.key), item.default)
 		"measure_data", "sync_now":
 			pass
 		"move_session":
