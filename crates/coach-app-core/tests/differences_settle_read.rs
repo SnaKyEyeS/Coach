@@ -53,6 +53,10 @@ struct Behaviour {
     activities: Mutex<Vec<Value>>,
     /// The file of each of them.
     file: Mutex<Vec<u8>>,
+    /// It says no length of any entry: what an app that did not read lengths made of them.
+    hides_lengths: AtomicBool,
+    /// Its answer to a write has the entry without what it has read in the text.
+    answers_without_steps: AtomicBool,
     /// What goes wrong with a request, by its first line and its body; none: nothing.
     fault: Mutex<Option<Fault>>,
     /// Holds the next request that begins so: see [`Server::hold`].
@@ -100,12 +104,18 @@ impl Behaviour {
         let mut events = self.events.lock().unwrap();
         let known = events.iter().position(|event| event["id"] == json!(id));
         match (method, id, known) {
-            ("GET", None, _) => (200, json(listed(&events, query))),
+            ("GET", None, _) => {
+                let listed = listed(&events, query).into_iter();
+                (
+                    200,
+                    json(listed.map(|event| self.told(event, true)).collect()),
+                )
+            }
             ("POST", ..) => {
                 let mut event: Value = serde_json::from_slice(body).unwrap();
                 event["id"] = number.into();
                 events.push(event.clone());
-                (200, json(event))
+                (200, json(self.told(event, false)))
             }
             (_, _, None) => (404, b"{}".to_vec()),
             ("PUT", _, Some(at)) => {
@@ -113,24 +123,44 @@ impl Behaviour {
                 for (key, value) in changes.as_object().unwrap() {
                     events[at][key] = value.clone();
                 }
-                (200, json(events[at].clone()))
+                (200, json(self.told(events[at].clone(), false)))
             }
             ("DELETE", _, Some(at)) => (200, json(events.remove(at))),
-            (_, _, Some(at)) => (200, json(events[at].clone())),
+            (_, _, Some(at)) => (200, json(self.told(events[at].clone(), true))),
         }
+    }
+
+    /// An entry as it is told: with the steps that are in its text, from which its length is
+    /// worked out whatever was given for it.
+    fn told(&self, mut event: Value, is_read: bool) -> Value {
+        let text = event["description"].as_str().unwrap_or_default();
+        let steps = text.lines().filter(|line| line.starts_with("- ")).count();
+        if steps > 0 {
+            event["moving_time"] = (601 * steps).into();
+            let steps = vec![json!({"duration": 601}); steps];
+            event["workout_doc"] = json!({"steps": steps, "duration": event["moving_time"]});
+        }
+        let entry = event.as_object_mut().unwrap();
+        if self.hides_lengths.load(Ordering::Relaxed) {
+            entry.remove("moving_time");
+        }
+        if !is_read && self.answers_without_steps.load(Ordering::Relaxed) {
+            entry.remove("workout_doc");
+        }
+        event
     }
 }
 
-/// The events of the days that are asked for, both ends included.
-fn listed(events: &[Value], query: &str) -> Value {
+/// The events of the days and of the kind that are asked for, both ends included.
+fn listed(events: &[Value], query: &str) -> Vec<Value> {
     let day = |name: &str| {
         let mut parts = query.split('&').filter_map(|part| part.split_once('='));
         parts.find(|(key, _)| *key == name).unwrap().1
     };
-    let (oldest, newest) = (day("oldest"), day("newest"));
+    let (oldest, newest, kind) = (day("oldest"), day("newest"), day("category"));
     let is_asked = |event: &&Value| {
         let day = &event["start_date_local"].as_str().unwrap()[..10];
-        (oldest..=newest).contains(&day)
+        (oldest..=newest).contains(&day) && event["category"] == kind
     };
     events.iter().filter(is_asked).cloned().collect()
 }
@@ -1831,4 +1861,680 @@ async fn rounds(count: u32, told: &mpsc::Sender<u32>) {
     until(app, |s| !s.is_busy).await;
     app.close().await;
     told.send(count).unwrap();
+}
+
+// ---- The length and the kind of an entry ----------------------------------------------
+
+/// What every write from now on is sent with: its first line and its body.
+fn watched(server: &Server) -> Arc<Mutex<Vec<(String, Value)>>> {
+    let bodies = Arc::new(Mutex::new(Vec::new()));
+    let kept = Arc::clone(&bodies);
+    server.goes_wrong(move |line, body| {
+        if !line.starts_with("GET") {
+            let body = serde_json::from_slice(body).unwrap_or_default();
+            kept.lock().unwrap().push((line.to_owned(), body));
+        }
+        None
+    });
+    bodies
+}
+
+/// An app in sync whose first eight sessions have no workout: the first six are an hour
+/// long, the other two have no length.
+async fn in_sync_without_steps(server: &Server) -> (Bench, Vec<Id<PlannedSession>>) {
+    let (bench, ids) = in_sync(server).await;
+    let app = &bench.app;
+    for (at, id) in ids[..8].iter().enumerate() {
+        let plain = |session: &mut PlannedSession| {
+            session.workout = None;
+            session.test = None;
+            session.notes = "Outdoors.".to_owned();
+            session.duration_s = (at < 6).then_some(3600);
+        };
+        app.store().write(|writer| writer.edit(*id, plain)).unwrap();
+    }
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    // As they are when the app makes them.
+    let mut events = server.behaviour.events.lock().unwrap();
+    for event in events.iter_mut() {
+        if event["description"] == "Outdoors." {
+            event.as_object_mut().unwrap().remove("workout_doc");
+        }
+    }
+    drop(events);
+    (bench, ids)
+}
+
+const A_DAY: &str = "2027-02-10T00:00:00";
+
+/// With steps the length is worked out there: another one than ours, or one that was given
+/// besides, is no difference, and nothing of it is sent back.
+#[tokio::test(start_paused = true)]
+async fn the_length_of_an_entry_with_steps_is_no_difference_and_is_never_sent() {
+    let server = Server::new();
+    let (bench, ids) = in_sync(&server).await;
+    let app = &bench.app;
+    let sent = watched(&server);
+    server.edit(ids[0], |event| event["moving_time"] = 7200.into());
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    app.move_session(ids[0], jiff::civil::date(2027, 2, 10))
+        .await
+        .unwrap();
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    let sent = sent.lock().unwrap().clone();
+    app.close().await;
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    let mut keys: Vec<&String> = sent[0].1.as_object().unwrap().keys().collect();
+    keys.sort();
+    let expected = [
+        "category",
+        "description",
+        "external_id",
+        "name",
+        "start_date_local",
+    ];
+    assert_eq!(keys, expected);
+    assert_eq!(sent[0].1["category"], "WORKOUT");
+}
+
+/// Without steps, however the service says that there are none: a length that was changed
+/// there is asked about and not written over, and taken with theirs; the next change here
+/// carries it.
+#[tokio::test(start_paused = true)]
+async fn the_length_of_an_entry_without_steps_is_asked_about_and_taken() {
+    let server = Server::new();
+    let (bench, ids) = in_sync_without_steps(&server).await;
+    let app = &bench.app;
+    let docs = [
+        None,
+        Some(Value::Null),
+        Some(json!({})),
+        Some(json!({"steps": []})),
+        Some(json!({"steps": null, "duration": 7200})),
+    ];
+    for (id, doc) in ids.iter().zip(&docs) {
+        server.edit(*id, |event| {
+            event["moving_time"] = 7200.into();
+            if let Some(doc) = doc {
+                event["workout_doc"] = doc.clone();
+            }
+        });
+    }
+    let before = server.writes();
+    look_again(app).await;
+    for id in &ids[..5] {
+        let row = row_of(app, &row_name(*id)).unwrap();
+        assert_eq!(row.what_text, "length changed there");
+        assert_ne!(row.here.text, row.there.text);
+        choose(app, &row_name(*id), There).await;
+    }
+    assert_eq!(rows(app).len(), 5);
+    assert_eq!(
+        server.since(before),
+        [0; 3],
+        "nothing before he has said so"
+    );
+    assert_eq!(line(app), "Takes 5 over here.");
+    assert_eq!(refused(&settle(app).await), NONE);
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    for id in &ids[..5] {
+        assert_eq!(session_of(app, *id).unwrap().duration_s, Some(7200));
+        assert_eq!(server.entries(*id)[0]["moving_time"], 7200);
+    }
+    let sent = watched(&server);
+    app.move_session(ids[0], jiff::civil::date(2027, 2, 10))
+        .await
+        .unwrap();
+    look_again(app).await;
+    let sent = sent.lock().unwrap().clone();
+    assert_eq!(rows(app), [""; 0]);
+    app.close().await;
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].1["moving_time"], 7200);
+}
+
+/// The length was taken away there: absent, none or nought. Asked; ours puts it back, and
+/// theirs takes it away here.
+#[tokio::test(start_paused = true)]
+async fn a_length_that_was_taken_away_there_is_asked_about() {
+    let server = Server::new();
+    let (bench, ids) = in_sync_without_steps(&server).await;
+    let app = &bench.app;
+    for (id, at) in ids[..6].iter().zip(0..) {
+        server.edit(*id, |event| match at % 3 {
+            0 => {
+                event.as_object_mut().unwrap().remove("moving_time");
+            }
+            1 => event["moving_time"] = Value::Null,
+            _ => event["moving_time"] = 0.into(),
+        });
+    }
+    let before = server.writes();
+    look_again(app).await;
+    assert_eq!(rows(app).len(), 6);
+    assert_eq!(server.since(before), [0; 3]);
+    for (at, id) in ids[..6].iter().enumerate() {
+        let row = row_of(app, &row_name(*id)).unwrap();
+        assert_eq!(row.there.text, "No length");
+        choose(app, &row_name(*id), if at < 3 { Here } else { There }).await;
+    }
+    assert_eq!(refused(&settle(app).await), NONE);
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    for (at, id) in ids[..6].iter().enumerate() {
+        let ours = session_of(app, *id).unwrap().duration_s;
+        let there = server.entries(*id)[0]["moving_time"].as_u64();
+        if at < 3 {
+            assert_eq!((ours, there), (Some(3600), Some(3600)));
+        } else {
+            assert_eq!((ours, there.unwrap_or(0)), (None, 0));
+        }
+    }
+    app.close().await;
+}
+
+/// Ours has no length and he has given it one there: kept as ours is, it is taken away
+/// there; theirs, it is ours. What has none on either side is sent none and nothing to
+/// clear.
+#[tokio::test(start_paused = true)]
+async fn a_length_is_cleared_there_only_where_he_keeps_ours_without_one() {
+    let server = Server::new();
+    let (bench, ids) = in_sync_without_steps(&server).await;
+    let app = &bench.app;
+    let sent = watched(&server);
+    app.move_session(ids[6], jiff::civil::date(2027, 2, 10))
+        .await
+        .unwrap();
+    look_again(app).await;
+    {
+        let sent = sent.lock().unwrap();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.get("moving_time"), None, "{sent:?}");
+    }
+    for id in &ids[6..8] {
+        server.edit(*id, |event| event["moving_time"] = 7200.into());
+    }
+    look_again(app).await;
+    assert_eq!(rows(app).len(), 2);
+    assert_eq!(sent.lock().unwrap().len(), 1, "nothing unasked");
+    // A change here of the same session changes nothing of that: it is asked still.
+    app.move_session(ids[6], jiff::civil::date(2027, 2, 12))
+        .await
+        .unwrap();
+    look_again(app).await;
+    assert_eq!(rows(app).len(), 2);
+    assert_eq!(sent.lock().unwrap().len(), 1, "nothing unasked");
+    choose(app, &row_name(ids[6]), Here).await;
+    choose(app, &row_name(ids[7]), There).await;
+    assert_eq!(refused(&settle(app).await), NONE);
+    look_again(app).await;
+    let sent = sent.lock().unwrap().clone();
+    assert_eq!(rows(app), [""; 0]);
+    let theirs = session_of(app, ids[7]).unwrap().duration_s;
+    let kept = server.entries(ids[7])[0]["moving_time"].clone();
+    app.close().await;
+    assert_eq!(theirs, Some(7200));
+    assert_eq!(kept, 7200);
+    let cleared: Vec<_> = sent
+        .iter()
+        .filter(|(_, body)| body.get("moving_time") == Some(&Value::Null))
+        .collect();
+    assert_eq!(cleared.len(), 1, "{sent:?}");
+}
+
+/// Day, length and kind at once. Theirs: all three are his, and stay through whatever is
+/// changed here next, also through a lost answer. Ours: all three are ours again.
+#[tokio::test(start_paused = true)]
+async fn day_length_and_kind_changed_at_once_go_one_way_or_the_other() {
+    let server = Server::new();
+    let (bench, ids) = in_sync_without_steps(&server).await;
+    let app = &bench.app;
+    for id in &ids[..2] {
+        server.edit(*id, |event| {
+            event["start_date_local"] = A_DAY.into();
+            event["moving_time"] = 7200.into();
+            event["category"] = "RACE_A".into();
+        });
+    }
+    let before = server.writes();
+    look_again(app).await;
+    assert_eq!(server.since(before), [0; 3]);
+    let row = row_of(app, &row_name(ids[0])).unwrap();
+    assert_eq!(
+        row.what_text,
+        "moved, length changed and kind changed there"
+    );
+    let ours = session_of(app, ids[0]).unwrap();
+    choose(app, &row_name(ids[0]), Here).await;
+    choose(app, &row_name(ids[1]), There).await;
+    assert_eq!(refused(&settle(app).await), NONE);
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    let there = |id| {
+        let entry = server.entries(id).remove(0);
+        let day = entry["start_date_local"].as_str().unwrap()[..10].to_owned();
+        let kind = entry["category"].as_str().unwrap().to_owned();
+        (day, entry["moving_time"].clone(), kind)
+    };
+    let of_ours = (ours.date.to_string(), json!(3600), "WORKOUT".to_owned());
+    assert_eq!(there(ids[0]), of_ours);
+    let theirs = ("2027-02-10".to_owned(), json!(7200), "RACE_A".to_owned());
+    assert_eq!(there(ids[1]), theirs);
+    // A change here, whose answer is lost.
+    let mut left = 1;
+    server.goes_wrong(move |line, _| {
+        let is_it = line.starts_with("PUT") && left > 0;
+        left -= i32::from(is_it);
+        is_it.then_some(Wrong::Unanswered)
+    });
+    app.move_session(ids[1], jiff::civil::date(2027, 2, 12))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(3600)).await;
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    let moved = ("2027-02-12".to_owned(), json!(7200), "RACE_A".to_owned());
+    assert_eq!(there(ids[1]), moved);
+    // Another kind again is another question.
+    server.edit(ids[1], |event| event["category"] = "NOTE".into());
+    let before = server.writes();
+    look_again(app).await;
+    assert_eq!(rows(app), [row_name(ids[1])]);
+    app.move_session(ids[1], jiff::civil::date(2027, 2, 13))
+        .await
+        .unwrap();
+    look_again(app).await;
+    assert_eq!(server.since(before), [0; 3]);
+    choose(app, &row_name(ids[1]), Here).await;
+    assert_eq!(refused(&settle(app).await), NONE);
+    look_again(app).await;
+    let back = ("2027-02-13".to_owned(), json!(7200), "WORKOUT".to_owned());
+    assert_eq!(there(ids[1]), back);
+    // One whose kind was taken over and that is deleted here is deleted there.
+    server.edit(ids[2], |event| event["category"] = "NOTE".into());
+    look_again(app).await;
+    choose(app, &row_name(ids[2]), There).await;
+    assert_eq!(refused(&settle(app).await), NONE);
+    app.delete_session(ids[2]).await.unwrap();
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    assert_eq!(server.entries(ids[2]), [] as [Value; 0]);
+    app.close().await;
+}
+
+/// Taken over with the day and undone: the day is ours again, there too, and the kind that
+/// he gave it there is not set back by that.
+#[tokio::test(start_paused = true)]
+async fn undoing_what_was_taken_over_does_not_set_the_kind_back_unasked() {
+    for is_compared in [false, true] {
+        let server = Server::new();
+        let (bench, ids) = in_sync(&server).await;
+        let app = &bench.app;
+        server.edit(ids[0], |event| {
+            event["start_date_local"] = A_DAY.into();
+            event["category"] = "NOTE".into();
+        });
+        look_again(app).await;
+        let name = row_name(ids[0]);
+        choose(app, &name, There).await;
+        assert_eq!(refused(&settle(app).await), NONE);
+        if is_compared {
+            look_again(app).await;
+        }
+        let done = app.proposals().latest().recent[0].id;
+        app.undo(done).await.unwrap();
+        look_again(app).await;
+        let kind = server.entries(ids[0])[0]["category"].clone();
+        app.close().await;
+        assert_eq!(kind, "NOTE", "compared: {is_compared}");
+    }
+}
+
+/// A length there that ours cannot have: refused in words, and nothing changes.
+#[tokio::test(start_paused = true)]
+async fn a_length_that_ours_cannot_have_is_refused_and_changes_nothing() {
+    let server = Server::new();
+    let (bench, ids) = in_sync_without_steps(&server).await;
+    let app = &bench.app;
+    server.edit(ids[0], |event| event["moving_time"] = 20.into());
+    server.edit(ids[1], |event| event["moving_time"] = 7200.into());
+    look_again(app).await;
+    let kept = session_of(app, ids[0]);
+    let before = server.writes();
+    for id in &ids[..2] {
+        choose(app, &row_name(*id), There).await;
+    }
+    let results = settle(app).await;
+    let name = row_name(ids[0]);
+    let refused = refused(&results);
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(refused[0].0, name);
+    look_again(app).await;
+    assert_eq!(session_of(app, ids[0]), kept);
+    assert_eq!(rows(app), [name]);
+    // That of the other goes back as it was taken over.
+    assert_eq!(server.since(before), [0, 1, 0]);
+    assert_eq!(server.entries(ids[0])[0]["moving_time"], 20);
+    assert!(app.proposals().latest().pending.is_empty());
+    app.close().await;
+}
+
+/// Day, text, length and kind were changed there. What ours says of itself, that it
+/// replaces theirs, does not name some of that and leave out the rest.
+#[tokio::test(start_paused = true)]
+#[ignore = "finding 12: with a day and a text, the length and the kind that ours replaces are left out"]
+async fn ours_says_of_all_that_it_replaces() {
+    let server = Server::new();
+    let (bench, ids) = in_sync_without_steps(&server).await;
+    let app = &bench.app;
+    server.edit(ids[0], |event| {
+        event["start_date_local"] = A_DAY.into();
+        event["moving_time"] = 7200.into();
+        event["category"] = "NOTE".into();
+        event["description"] = "Indoors.".into();
+    });
+    look_again(app).await;
+    let row = row_of(app, &row_name(ids[0])).unwrap();
+    app.close().await;
+    let said = row.here.caption;
+    let names_all = said.contains("length") && said.contains("kind");
+    assert!(said == "replaces theirs" || names_all, "only: {said}");
+}
+
+/// What a new entry is made with, word for word as before lengths and kinds were read.
+#[tokio::test(start_paused = true)]
+async fn a_new_entry_is_made_with_what_it_always_was() {
+    let server = Server::new();
+    let (bench, ids) = in_sync_without_steps(&server).await;
+    let app = &bench.app;
+    // One that had another kind and length there, too: made anew it has neither.
+    server.edit(ids[0], |event| event["category"] = "NOTE".into());
+    look_again(app).await;
+    choose(app, &row_name(ids[0]), There).await;
+    assert_eq!(refused(&settle(app).await), NONE);
+    look_again(app).await;
+    for id in [ids[0], ids[6], ids[8]] {
+        server.delete(id);
+    }
+    look_again(app).await;
+    let sent = watched(&server);
+    for id in [ids[0], ids[6], ids[8]] {
+        choose(app, &row_name(id), Here).await;
+    }
+    assert_eq!(refused(&settle(app).await), NONE);
+    look_again(app).await;
+    let sent = sent.lock().unwrap().clone();
+    let ours = [ids[0], ids[6], ids[8]].map(|id| (id, session_of(app, id).unwrap()));
+    app.close().await;
+    assert_eq!(sent.len(), 3, "{sent:?}");
+    for (id, session) in ours {
+        let name = format!("coach-session-{id}");
+        let (line, body) = sent
+            .iter()
+            .find(|(_, b)| b["external_id"] == *name)
+            .unwrap();
+        assert!(line.starts_with("POST"), "{line}");
+        let mut expected = json!({
+            "category": "WORKOUT",
+            "type": "Ride",
+            "start_date_local": format!("{}T00:00:00", session.date),
+            "name": session.title,
+            "description": body["description"],
+            "external_id": name,
+        });
+        if let Some(length) = session.duration_s {
+            expected["moving_time"] = length.into();
+        }
+        assert_eq!(*body, expected);
+    }
+}
+
+/// An account as an app left it that did not read lengths. With steps, as every session of
+/// a plan with workouts has: nothing is asked, a change here goes there and what is deleted
+/// here is deleted there.
+#[tokio::test(start_paused = true)]
+async fn entries_with_steps_from_before_lengths_were_read_ask_nothing() {
+    let server = Server::new();
+    server
+        .behaviour
+        .hides_lengths
+        .store(true, Ordering::Relaxed);
+    let (bench, ids) = in_sync(&server).await;
+    let app = &bench.app;
+    let how_many = server.behaviour.events.lock().unwrap().len();
+    assert!(how_many > 60, "{how_many}");
+    server
+        .behaviour
+        .hides_lengths
+        .store(false, Ordering::Relaxed);
+    let before = server.writes();
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    assert_eq!(server.since(before), [0; 3]);
+    app.move_session(ids[0], jiff::civil::date(2027, 2, 10))
+        .await
+        .unwrap();
+    for id in &ids[1..6] {
+        app.delete_session(*id).await.unwrap();
+    }
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    assert_eq!(server.since(before), [0, 1, 5]);
+    app.close().await;
+}
+
+/// The same without steps and with a length: nothing is asked of those that stay as they
+/// are; one that is changed or deleted here is asked about, and nothing replaces it.
+#[tokio::test(start_paused = true)]
+async fn entries_without_steps_from_before_lengths_were_read_are_asked_about_one_by_one() {
+    let server = Server::new();
+    server
+        .behaviour
+        .hides_lengths
+        .store(true, Ordering::Relaxed);
+    let (bench, ids) = in_sync_without_steps(&server).await;
+    let app = &bench.app;
+    server
+        .behaviour
+        .hides_lengths
+        .store(false, Ordering::Relaxed);
+    let before = server.writes();
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0], "none that is as it was");
+    app.move_session(ids[0], jiff::civil::date(2027, 2, 10))
+        .await
+        .unwrap();
+    app.delete_session(ids[1]).await.unwrap();
+    // One without a length is as it always was.
+    app.move_session(ids[6], jiff::civil::date(2027, 2, 11))
+        .await
+        .unwrap();
+    look_again(app).await;
+    assert_eq!(server.since(before), [0, 1, 0]);
+    let mut shown = rows(app);
+    shown.sort();
+    let mut expected = [row_name(ids[0]), row_name(ids[1])];
+    expected.sort();
+    assert_eq!(shown, expected);
+    for id in [ids[0], ids[1]] {
+        choose(app, &row_name(id), Here).await;
+    }
+    assert_eq!(refused(&settle(app).await), NONE);
+    look_again(app).await;
+    // Answered once, it is as every other.
+    app.move_session(ids[0], jiff::civil::date(2027, 2, 14))
+        .await
+        .unwrap();
+    look_again(app).await;
+    assert_eq!(rows(app), [""; 0]);
+    app.close().await;
+}
+
+/// The answer to a write says the length and not yet the steps, which are there when it is
+/// read. The length of what has a workout is nobody's: it does not make a difference of
+/// what the app itself has sent.
+#[tokio::test(start_paused = true)]
+#[ignore = "finding 11: the length of what has a workout is part of what was agreed, if the answer to the write has no steps"]
+async fn an_answer_to_a_write_without_the_steps_makes_no_difference_later() {
+    let server = Server::new();
+    let lean = &server.behaviour.answers_without_steps;
+    lean.store(true, Ordering::Relaxed);
+    let (bench, ids) = in_sync(&server).await;
+    let app = &bench.app;
+    let before = server.writes();
+    app.move_session(ids[0], jiff::civil::date(2027, 2, 10))
+        .await
+        .unwrap();
+    app.delete_session(ids[1]).await.unwrap();
+    look_again(app).await;
+    let (shown, written) = (rows(app), server.since(before));
+    app.close().await;
+    assert_eq!(shown, [""; 0]);
+    assert_eq!(written, [0, 1, 1]);
+}
+
+// ---- "sending", and what comes back --------------------------------------------------
+
+/// Two changes in a row, of which the second comes while the first is compared; then a
+/// comparison that fails twice, with a change in between. At no moment is anything said to
+/// be in sync that is not there, and in the end it is.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_in_sync_before_the_last_of_several_changes_is_there() {
+    const LISTING: &str = "GET /api/v1/athlete/i7/events?";
+    let server = Server::new();
+    let (bench, ids) = in_sync(&server).await;
+    let app = &bench.app;
+    let day = |at: i8| jiff::civil::date(2027, 2, at);
+    let is_there = |id, at: i8| {
+        let there = server.entries(id)[0]["start_date_local"].clone();
+        there.as_str().unwrap().starts_with(&day(at).to_string())
+    };
+    let status = || app.sync().latest().status.clone();
+
+    let (asked, let_go) = server.hold(LISTING);
+    app.move_session(ids[0], day(10)).await.unwrap();
+    assert_eq!(status(), "sending");
+    asked.await.unwrap();
+    app.move_session(ids[1], day(11)).await.unwrap();
+    assert_eq!(status(), "sending");
+    let_go.send(()).unwrap();
+    until(app, |s| {
+        let all = is_there(ids[0], 10) && is_there(ids[1], 11);
+        assert!(all || s.status != "in sync", "{s:?}");
+        s.status == "in sync"
+    })
+    .await;
+
+    let failing = Arc::new(AtomicU32::new(2));
+    let left = Arc::clone(&failing);
+    server.goes_wrong(move |line, _| {
+        let is_it = line.starts_with(LISTING) && left.load(Ordering::Relaxed) > 0;
+        if is_it {
+            left.fetch_sub(1, Ordering::Relaxed);
+        }
+        is_it.then_some(Wrong::Status(503))
+    });
+    app.move_session(ids[0], day(12)).await.unwrap();
+    until(app, |s| s.status == "could not be compared" && !s.is_busy).await;
+    app.move_session(ids[1], day(13)).await.unwrap();
+    until(app, |s| {
+        let all = is_there(ids[0], 12) && is_there(ids[1], 13);
+        assert!(all || s.status != "in sync", "{s:?}");
+        s.status == "in sync"
+    })
+    .await;
+    assert_eq!(failing.load(Ordering::Relaxed), 0);
+    settled(app).await;
+    assert_eq!(status(), "in sync");
+    app.close().await;
+}
+
+/// The answer to four that were deleted here, from before one of them came back: that one
+/// is neither deleted there nor forgotten, whichever answer it was, also if it comes back
+/// only after the press; and the others are done.
+#[tokio::test(start_paused = true)]
+async fn an_old_answer_to_the_group_leaves_the_one_that_is_back() {
+    for side in [Here, There] {
+        for is_back_first in [true, false] {
+            let server = Server::new();
+            let (bench, ids) = in_sync(&server).await;
+            let app = &bench.app;
+            let mut last = None;
+            for id in &ids[..4] {
+                server.edit(*id, |event| event["name"] = "Theirs".into());
+                let change = Change::RemoveSession {
+                    id: *id,
+                    revision: None,
+                };
+                let made = app.store().write(|writer| {
+                    let made = writer.propose(Source::Coach, draft(change))?;
+                    writer.accept(made.id, "")
+                });
+                last = Some(made.unwrap().id);
+            }
+            look_again(app).await;
+            choose(app, GROUP, side).await;
+            let old = answers(app);
+            let before = server.writes();
+            if is_back_first {
+                app.undo(last.unwrap()).await.unwrap();
+                let results = app.settle_differences(old).await.unwrap();
+                assert_eq!(refused(&results), NONE);
+            } else {
+                let settling = app.settle_differences(old);
+                let undone = app.undo(last.unwrap());
+                assert_eq!(refused(&settling.await.unwrap()), NONE);
+                undone.await.unwrap();
+            }
+            look_again(app).await;
+            look_again(app).await;
+            let name = format!("{side:?}, back first: {is_back_first}");
+            assert!(session_of(app, ids[3]).is_some(), "{name}");
+            assert_eq!(server.entries(ids[3]).len(), 1, "{name}");
+            assert_eq!(server.entries(ids[3])[0]["name"], "Theirs", "{name}");
+            let deleted = if side == Here { 3 } else { 0 };
+            assert_eq!(server.since(before)[2], deleted, "{name}");
+            app.close().await;
+        }
+    }
+}
+
+/// A replacement that is refused is tried once, however often it is compared, also in
+/// another run; a change here tries once more.
+#[tokio::test(start_paused = true)]
+async fn a_refused_replacement_is_not_tried_again_by_itself() {
+    let server = Server::new();
+    let (bench, ids) = in_sync(&server).await;
+    let app = &bench.app;
+    server.goes_wrong(|line, _| line.starts_with("PUT").then_some(Wrong::Status(422)));
+    let before = server.writes();
+    app.move_session(ids[0], jiff::civil::date(2027, 2, 10))
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        look_again(app).await;
+    }
+    assert_eq!(server.since(before), [0, 1, 0]);
+    let name = row_name(ids[0]);
+    let row = row_of(app, &name).unwrap();
+    assert_eq!(row.what_text, "refused by intervals.icu");
+    app.close().await;
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+    again.intervals_server = Some(server.address.clone());
+    let app = App::attach(again).unwrap();
+    until(&app, |s| !s.differences.is_empty() && !s.is_busy).await;
+    look_again(&app).await;
+    assert_eq!(server.since(before), [0, 1, 0], "in another run");
+    server.is_well();
+    app.move_session(ids[0], jiff::civil::date(2027, 2, 11))
+        .await
+        .unwrap();
+    let state = look_again(&app).await;
+    assert_eq!(server.since(before), [0, 2, 0]);
+    assert_eq!((rows(&app), state.refused), (Vec::new(), 0));
+    app.close().await;
 }
