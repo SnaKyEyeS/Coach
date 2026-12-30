@@ -66,7 +66,7 @@ impl Behaviour {
     fn reply(&self, line: &str, number: usize, body: &[u8]) -> (u32, Vec<u8>) {
         let mut parts = line.split(' ');
         let (method, path) = (parts.next().unwrap(), parts.next().unwrap());
-        let path = path.split('?').next().unwrap();
+        let (path, query) = path.split_once('?').unwrap_or((path, ""));
         let json = |value: Value| value.to_string().into_bytes();
         if path.ends_with("/file") {
             return (200, self.file.lock().unwrap().clone());
@@ -107,7 +107,7 @@ impl Behaviour {
                     arrived.send(()).unwrap();
                     release.recv().unwrap();
                 }
-                (200, json(events.clone().into()))
+                (200, json(listed(&events, query)))
             }
             ("POST", ..) => {
                 let mut event: Value = serde_json::from_slice(body).unwrap();
@@ -127,6 +127,20 @@ impl Behaviour {
             (_, _, Some(at)) => (200, json(events[at].clone())),
         }
     }
+}
+
+/// The events of the days that are asked for, both ends included.
+fn listed(events: &[Value], query: &str) -> Value {
+    let day = |name: &str| {
+        let mut parts = query.split('&').filter_map(|part| part.split_once('='));
+        parts.find(|(key, _)| *key == name).unwrap().1
+    };
+    let (oldest, newest) = (day("oldest"), day("newest"));
+    let is_asked = |event: &&Value| {
+        let day = &event["start_date_local"].as_str().unwrap()[..10];
+        (oldest..=newest).contains(&day)
+    };
+    events.iter().filter(is_asked).cloned().collect()
 }
 
 /// A server that answers as intervals.icu does, as far as the app asks.
@@ -3401,5 +3415,106 @@ async fn a_move_into_the_past_of_one_changed_there_waits_for_the_rider() {
     assert_eq!(day_there(&server, next), yesterday.to_string());
     assert_eq!(server.requests("PUT"), before[1] + 1);
     assert_eq!(app.sync().latest().differences, []);
+    app.close().await;
+}
+
+// ---- Reading of issue 109's cure ------------------------------------------------------
+
+/// Taken back with "Undo" after it was sent: it is there again on its day, by one more
+/// request.
+#[tokio::test(start_paused = true)]
+async fn a_move_into_the_past_that_is_undone_is_undone_there() {
+    let yesterday = TODAY.yesterday().unwrap();
+    let server = Server::new();
+    let (bench, next) = in_sync_with_the_next(&server).await;
+    let app = &bench.app;
+    let (day, before) = (day_there(&server, next), writes(&server));
+    let moved = app.move_session(next, yesterday).await.unwrap().unwrap();
+    look_again(app).await;
+    assert_eq!(day_there(&server, next), yesterday.to_string());
+    let undo = Value::Object(moved.undo.command.unwrap());
+    app.dispatch(serde_json::from_value(undo).unwrap())
+        .await
+        .unwrap();
+    look_again(app).await;
+    look_again(app).await;
+    assert_eq!(day_there(&server, next), day);
+    assert_eq!(writes(&server), [before[0], before[1] + 2, before[2]]);
+    assert_eq!(app.sync().latest().differences, []);
+    app.close().await;
+}
+
+/// Changed there and shown, and then moved here into the past. An answer right after the
+/// move is about what is still there, and counts. Once it was looked again, it is changed on
+/// both sides, and the answer to what was shown before does not count.
+#[tokio::test(start_paused = true)]
+async fn an_answer_from_before_a_move_into_the_past_counts_until_it_is_asked_anew() {
+    let yesterday = TODAY.yesterday().unwrap();
+    for is_asked_anew in [false, true] {
+        let server = Server::new();
+        let (bench, next) = in_sync_with_the_next(&server).await;
+        let app = &bench.app;
+        let there = day_there(&server, next);
+        server.edit_entry(next, |event| event["name"] = "Theirs".into());
+        look_again(app).await;
+        let shown_as = |kind| of_kind(&app.sync().latest(), kind).unwrap().clone();
+        let shown = shown_as(DifferenceKind::SessionChanged);
+        let settle = |shown: &SyncDifference, action| {
+            app.settle_difference(shown.id.as_str(), shown.mark.as_str(), action)
+        };
+        let before = writes(&server);
+        app.move_session(next, yesterday).await.unwrap();
+        if !is_asked_anew {
+            settle(&shown, DifferenceAction::KeepMine).await.unwrap();
+            look_again(app).await;
+            assert_eq!(day_there(&server, next), yesterday.to_string());
+            assert_eq!(writes(&server), [before[0], before[1] + 1, before[2]]);
+            assert_eq!(app.sync().latest().differences, []);
+            app.close().await;
+            continue;
+        }
+        look_again(app).await;
+        for action in [DifferenceAction::KeepMine, DifferenceAction::TakeTheirs] {
+            settle(&shown, action).await.unwrap_err();
+        }
+        look_again(app).await;
+        assert_eq!(writes(&server), before);
+        // Theirs, taken over, is there and here on its day.
+        let shown = shown_as(DifferenceKind::SessionChangedBoth);
+        let settled = settle(&shown, DifferenceAction::TakeTheirs).await.unwrap();
+        let Settled::Proposed(made) = settled else {
+            panic!("{settled:?}");
+        };
+        app.accept(made.id).await.unwrap();
+        look_again(app).await;
+        let ours = app.store().read(|r| r.get(next)).unwrap().data;
+        assert_eq!((&*ours.title, ours.date.to_string()), ("Theirs", there));
+        assert_eq!(server.entry(next).unwrap()["name"], "Theirs");
+        assert_eq!(day_there(&server, next), ours.date.to_string());
+        assert_eq!(app.sync().latest().differences, []);
+        app.close().await;
+    }
+}
+
+/// Moved while the calendar is not mirrored. Before he has it mirrored again he is told how
+/// many sessions go there at once.
+#[tokio::test(start_paused = true)]
+#[ignore = "issue 109's cure: the move is sent, and he was told that nothing is new"]
+async fn a_move_into_the_past_is_told_before_the_calendar_is_mirrored_again() {
+    let server = Server::new();
+    let (bench, next) = in_sync_with_the_next(&server).await;
+    let app = &bench.app;
+    let mirror = |is: bool| app.set_setting("sync.calendar", SettingValue::Bool(is));
+    mirror(false).await.unwrap();
+    app.move_session(next, TODAY.yesterday().unwrap())
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let before = writes(&server);
+    let told = app.sync().latest().would_mirror;
+    mirror(true).await.unwrap();
+    look_again(app).await;
+    let sent = writes(&server)[1] - before[1];
+    assert_eq!(told, Some(u32::try_from(sent).unwrap()));
     app.close().await;
 }
