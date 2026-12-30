@@ -3,13 +3,23 @@ extends Container
 ## The screen's place and, over its right edge, the coach's drawer. The screen
 ## always has the whole place: the drawer lies over it and slides in and out.
 ## Nothing is dimmed, and the screen is used where it shows.
+##
+## The drawer is made wider by dragging its left edge: from `Tokens.COACH_WIDTH`,
+## which it has by itself, to `WIDEST` of the window. The width the rider chose
+## stays when a smaller window allows less, for as long as the app runs (the
+## interface keeps nothing of its own: that would be a setting of the core's).
 
 ## How long it takes to slide in or out.
 const SLIDE_S := 0.15
+## The most of the window the drawer is dragged to.
+const WIDEST := 2.0 / 3.0
 
 ## The screen goes in here.
 var page := MarginContainer.new()
 var panel: Control
+var grip := EdgeGrip.new()
+## The width the rider chose.
+var _chosen := float(Tokens.COACH_WIDTH)
 ## 0 makes it come and go at once (tests and captures).
 var slide_s := SLIDE_S
 var _open := false
@@ -27,6 +37,11 @@ func _init(shown: Control) -> void:
 	clip_contents = true
 	add_child(page)
 	add_child(panel)
+	grip.visible = false
+	add_child(grip)
+	panel.visibility_changed.connect(func() -> void: grip.visible = panel.visible)
+	grip.moved.connect(func(x: float) -> void: _choose(size.x - x))
+	grip.reset.connect(_choose.bind(float(Tokens.COACH_WIDTH)))
 	page.minimum_size_changed.connect(update_minimum_size)
 
 
@@ -60,6 +75,20 @@ func set_aside(on: bool) -> void:
 	panel.visible = _open and not on
 
 
+## How wide the drawer is in this window.
+func pane_width() -> float:
+	return minf(_held(_chosen), size.x - Tokens.SPACE.xl)
+
+
+func _held(wide: float) -> float:
+	return clampf(wide, Tokens.COACH_WIDTH, maxf(Tokens.COACH_WIDTH, floorf(size.x * WIDEST)))
+
+
+func _choose(wide: float) -> void:
+	_chosen = _held(wide)
+	queue_sort()
+
+
 func _slide_to(share: float) -> void:
 	_in = share
 	queue_sort()
@@ -73,5 +102,7 @@ func _notification(what: int) -> void:
 	if what != NOTIFICATION_SORT_CHILDREN:
 		return
 	fit_child_in_rect(page, Rect2(Vector2.ZERO, size))
-	var wide := minf(Tokens.COACH_WIDTH, size.x - Tokens.SPACE.xl)
-	fit_child_in_rect(panel, Rect2(size.x - wide * _in, 0, wide, size.y))
+	var wide := pane_width()
+	var left := size.x - wide * _in
+	fit_child_in_rect(panel, Rect2(left, 0, wide, size.y))
+	fit_child_in_rect(grip, Rect2(left - EdgeGrip.WIDE / 2.0, 0, EdgeGrip.WIDE, size.y))

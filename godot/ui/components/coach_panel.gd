@@ -19,7 +19,6 @@ signal command_wanted(command: Variant)
 
 const VIEWS := [["talk", "Coach"], ["earlier", "Earlier"], ["notes", "Notes"]]
 
-const COACH_TEXT_WIDTH := 372.0
 ## The height of a suggestion.
 const CHIP := 30
 ## Where Anthropic says how to install and sign in (not checked from here).
@@ -124,6 +123,7 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 			menu_wanted.emit(content, corner))
 		page.menu_done.connect(func() -> void: menu_done.emit())
 		page.visible = false
+	row.minimum_size_changed.connect(func() -> void: _make_room.call_deferred())
 	_under = [UI.rule(), row]
 	add_child(UI.vbox(0, [head, UI.rule(), _scroll, _under[0], row, _earlier, _notes]))
 
@@ -133,11 +133,22 @@ func _ready() -> void:
 	_core.changed.connect(_on_area)
 	_core.connection_changed.connect(func(_status: String) -> void: _update())
 	visibility_changed.connect(_update)
+	(get_parent() as Control).resized.connect(func() -> void: _make_room.call_deferred())
 
 
 func _on_area(area: String) -> void:
 	if area == "coach_notes" and view == "notes":
 		_update()
+
+
+## In a low window the message field stops growing before the drawer would be
+## higher than its place.
+func _make_room() -> void:
+	if not is_visible_in_tree():
+		return
+	var rest := get_combined_minimum_size().y - _field.get_combined_minimum_size().y
+	var more := (get_parent() as Control).size.y - rest - Tokens.TARGET_LARGE
+	_field.most = clampi(floori(more / _field.get_line_height()) + 1, 1, GrowingField.MOST)
 
 
 ## Shows one of the three pages.
@@ -364,7 +375,7 @@ func _rebuild() -> void:
 		var is_last: bool = is_same(turn, _chat.turns[-1])
 		match turn.who:
 			"rider":
-				_messages.add_child(_bubble(turn.text))
+				_messages.add_child(CoachBubble.new(turn.text))
 			"note":
 				_messages.add_child(UI.paragraph(turn.text, "SmallMuted"))
 			"app":
@@ -571,18 +582,6 @@ func _models(setting: Dictionary) -> Control:
 		pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		pills.append(pill)
 	return UI.vbox(6, pills)
-
-
-func _bubble(text: String) -> Control:
-	var font := Fonts.face()
-	var words := UI.paragraph(text, "", 1.45)
-	var bubble := UI.panel("Bubble", words)
-	# At most 85 % of the column, and no wider than the words.
-	var widest := (COACH_TEXT_WIDTH - 28.0) * 0.85
-	words.custom_minimum_size.x = ceilf(minf(widest, font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 1.0))
-	words.size_flags_horizontal = Control.SIZE_FILL
-	bubble.size_flags_horizontal = Control.SIZE_SHRINK_END
-	return bubble
 
 
 func _answer(text: String) -> RichTextLabel:

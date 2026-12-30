@@ -133,6 +133,27 @@ func test_it_grows_to_eight_lines_then_scrolls_and_shrinks_again() -> void:
 	equal(thread.size.y, room, "and the thread has its room")
 
 
+func test_in_a_low_window_it_stops_before_the_drawer_is_too_high() -> void:
+	var stage := await _ready_to_write()
+	stage.set_window(Vector2i(1280, 720))
+	stage.fixture.set_setting("interface.zoom", 200)
+	await stage.frames(8)
+	stage.shell.chat.start_anew()
+	await stage.frames(5)
+	stage.fixture.chat()._say({"suggestions": [{"text": "How was my week?"},
+		{"text": "What should I ride today if I only have an hour?"}, {"text": "Move my long ride to Sunday"}]})
+	await stage.frames(5)
+	var field := await _write(stage, _lines(12))
+	await stage.frames(6)
+	var panel := stage.shell.coach_panel
+	equal(panel.size.y, (panel.get_parent() as Control).size.y, "as high as its place")
+	check(field.most < GrowingField.MOST and field.most > 1, "fewer lines: %d" % field.most)
+	equal(field.size.y, _high(field, field.most), "as high as those")
+	stage.fixture.set_setting("interface.zoom", 100)
+	await stage.frames(10)
+	equal(field.size.y, _high(field, GrowingField.MOST), "eight again with room")
+
+
 func test_typed_line_by_line_the_first_stays_in_sight() -> void:
 	var stage := await _ready_to_write()
 	await _type(stage, "One")

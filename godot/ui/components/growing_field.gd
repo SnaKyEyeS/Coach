@@ -1,7 +1,7 @@
 class_name GrowingField
 extends TextEdit
 ## A field for a sentence to the coach: its words wrap, and it grows with them
-## from one line to `MOST` of them, then scrolls. Enter sends, Shift+Enter makes
+## from one line to `most` of them, then scrolls. Enter sends, Shift+Enter makes
 ## a new line, Tab goes on. While an input method is composing, the keys are its
 ## own. The room above and under its words is its own, from its theme's type
 ## "Message".
@@ -17,6 +17,13 @@ signal cut(count: int)
 
 ## The most lines it shows.
 const MOST := 8
+
+## The most lines it shows where it is: fewer than `MOST` where there is no room.
+var most := MOST:
+	set(value):
+		if value != most:
+			most = value
+			_fit_soon()
 
 ## The most characters it holds; 0 for no end to them.
 var longest := 0
@@ -111,11 +118,11 @@ func _fit() -> void:
 	if not is_inside_tree():
 		return
 	var lines := shown_lines()
-	var high := float(_one + (mini(lines, MOST) - 1) * get_line_height())
+	var high := float(_one + (mini(lines, most) - 1) * get_line_height())
 	if custom_minimum_size.y != high:
 		# The new size brings it here once more.
 		custom_minimum_size.y = high
-	elif lines <= MOST:
+	elif lines <= most:
 		# It had scrolled to the caret before it had grown.
 		scroll_vertical = 0
 	else:
