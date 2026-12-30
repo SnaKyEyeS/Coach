@@ -10514,7 +10514,8 @@ class SyncOverview:
 		get:
 			return int(raw["waiting"])
 
-	## How many it has refused, of those that have no row among the differences.
+	## How many it has refused, of those that have no row among the differences, and of those whose
+	## replacement it refused, which have one.
 	var refused: int:
 		get:
 			return int(raw["refused"])
