@@ -15,7 +15,7 @@ and a sky, and a rider rides it at a speed given from outside.
     ENGINE="--gpu-index 0 --rendering-method forward_plus" ./run.sh --quality high   # the dedicated card's
     ./run.sh --bench 16 [--report FILE]        # frame times over the whole route
     tools/bench_all.sh [--seconds N] [--out FILE] [WORLD...]   # every world, quiet machine
-    ENGINE="--gpu-index 1" ./run.sh ...        # another GPU (default: device 0)
+    ENGINE="--gpu-index 1" ./run.sh ...        # another GPU (default: number 0, whatever it is)
     ./run.sh --hud                             # the app's tiles and the free rectangle over the picture
     ./run.sh --sheet DIR --every 100           # one film-camera frame every 100 m of the route
     ./run.sh --world NAME --prepare            # fill the geometry cache and quit (works --headless)
@@ -65,6 +65,8 @@ time under 12 ms, at most 1200 draw calls in a frame, 3 million triangles, 300,0
   in the sun. A world tunes it with `"high"` in `settings()`: `shade`, `leaf_shade` (what a shadow
   multiplies by, linear), `elevation` (of the shadowing sun, degrees, at least), `reach` (m), `air`
   (`density`, `colour`, `sun`).
+- in the app the rider chooses the tier in Settings, and it decides the graphics card: see
+  `godot/README.md`. These tools do not: they take the card and the tier they are told.
 - candidates for that level, off until one is measured and chosen (flags of the harness, keys of
   `WorldView.options`): `contact` (planted things darker at their foot), `glow-more` (a stronger
   bloom on the brightest), `long-shadows` (a lower, farther, softer sun shadow), and lit shafts, which

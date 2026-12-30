@@ -45,8 +45,9 @@ tested.
 - **Bluetooth**: BlueZ, which is a service of the system (NixOS:
   `hardware.bluetooth.enable = true;`), and D-Bus.
 - **Graphics**: a Vulkan driver (NixOS: `hardware.graphics.enable = true;`), and a Wayland or
-  X11 session. It draws on the first graphics card, the integrated one where there are two;
-  `ENGINE="--gpu-index 1" coach` picks another. A system whose drivers are much newer than
+  X11 session. The quality of the worlds, in Settings, decides the graphics card: the
+  integrated one for Low and Medium, the dedicated one, if there is one, for High.
+  `ENGINE="--gpu-index 1" coach` names one instead. A system whose drivers are much newer than
   the nixpkgs of the lock may fail to load them: update Coach, or use `follows`.
 - On a Linux that is not NixOS the system's graphics drivers are not found by a Nix program
   without a helper such as nixGL. Not tried.
