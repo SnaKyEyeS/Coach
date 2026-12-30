@@ -893,10 +893,15 @@ async fn the_same_answer_twice_about_a_figure_or_a_ride_counts_once() {
     for id in [FTP, RIDE] {
         let mark = mark_of(app, id);
         let take = || app.settle_one(id, &*mark, DifferenceAction::TakeTheirs);
+        // Each reads the file of a ride on its own, so either may be done first: the
+        // other is then refused.
         let (one, other) = (take(), take());
-        one.await.unwrap();
-        let _ = other.await;
+        let answers = [one.await, other.await];
+        let done = answers.iter().filter(|answer| answer.is_ok()).count();
+        assert_eq!(done, 1, "{id}: {answers:?}");
     }
+    let fetched = server.requests("GET /api/v1/activity/i55/file");
+    assert!((1..=2).contains(&fetched), "{fetched}");
     settled(app).await;
     let rides = app.store().read(|r| r.all::<Ride>()).unwrap();
     assert_eq!(rides.len(), 1, "taken in once");
