@@ -388,12 +388,21 @@ fn settle_all(
     // Unless the list was closed meanwhile.
     if choices.forgotten == forgotten {
         choices.settled = 0;
-        for result in &results {
-            choices.chosen.remove(&result.id);
+        for (answer, result) in answers.iter().zip(&results) {
+            // One that was made anew meanwhile is not what was settled here.
+            let answered = (answer.mark.clone(), answer.action);
+            let is_newer = choices
+                .chosen
+                .get(&answer.id)
+                .is_some_and(|chosen| *chosen != answered);
+            if !is_newer {
+                choices.chosen.remove(&result.id);
+            }
             match &result.refused_text {
-                Some(why) => {
+                Some(why) if !is_newer => {
                     choices.noted.insert(result.id.clone(), why.clone());
                 }
+                Some(_) => {}
                 None => choices.settled += 1,
             }
         }

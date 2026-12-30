@@ -1095,7 +1095,6 @@ async fn both(app: &App, given: &[DifferenceAnswer]) {
 /// While a ride's file is read he chooses another row, and one that is being settled is
 /// asked anew and chosen again: the end of the first press takes neither choice away.
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 8: the end of a settle takes back a choice that was made anew meanwhile"]
 async fn what_is_chosen_during_a_settle_is_still_chosen_after_it() {
     let file = some_file().await;
     let server = Server::new();
