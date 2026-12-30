@@ -1409,3 +1409,33 @@ fn a_store_of_version_12_keeps_every_row_and_has_left_nothing() {
         [(FTP.to_owned(), "two".to_owned())]
     );
 }
+
+// ---- 8. Second read, of the cures -----------------------------------------------------
+
+/// Deleted here, and the service refuses to delete it, twice: after "Delete it there too" it
+/// is asked again, and it is the very same question, with the same mark. So whoever shows it
+/// cannot tell by the mark alone that his answer came to nothing.
+#[tokio::test(start_paused = true)]
+async fn a_deletion_that_is_refused_twice_is_asked_again_with_the_same_mark() {
+    let server = Server::new();
+    let bench = bench(&server);
+    same_rider(&bench).await;
+    let app = &bench.app;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let next = app.calendar().latest().next.clone().unwrap().id;
+    let id = format!("session:{next}");
+    server.behaviour.writes.store(422, Ordering::Relaxed);
+    app.delete_session(next).await.unwrap();
+    settled(app).await;
+    look_again(app).await;
+    let first = row_of(app, &id).unwrap();
+    press(app, &id, Side::Here).await.unwrap();
+    assert_eq!(row_of(app, &id), None, "answered");
+    settled(app).await;
+    look_again(app).await;
+    let again = row_of(app, &id).unwrap();
+    app.close().await;
+    assert_eq!(again, first);
+}

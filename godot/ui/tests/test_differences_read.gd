@@ -301,3 +301,114 @@ func test_each_mark_opens_its_own_row() -> void:
 			equal(row.get_theme_stylebox("panel") is StyleBoxFlat, row.name == StringName("Row " + id.validate_node_name()),
 				"outlined: " + row.name)
 		check(stage.shell.popover._scroll.get_global_rect().encloses(_row(stage, id).get_global_rect()), "and in view")
+
+
+# ---- Second read, of the cures ----
+
+## The same double click in a smaller window, at the zooms the app offers, and of a
+## session with a long name: wherever the button was pressed, the yes is not there.
+func test_the_yes_is_not_under_the_pressed_button_at_any_zoom_or_name() -> void:
+	for window: Vector2i in [Vector2i(960, 600), Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		for zoom: float in [0.8, 1.0, 1.25, 1.5, 1.75]:
+			for long: bool in [false, true]:
+				var stage := await open(window)
+				stage.set_zoom(zoom)
+				stage.fixture.differ()
+				if long:
+					var sync: Dictionary = stage.fixture.object_of("sync").duplicate(true)
+					for one: Dictionary in sync.differences:
+						if str(one.id) in [MOVED, STEPS]:
+							one.here.text = "Fri 25 Dec, Sweet spot with long recoveries, then an easy ride home along the river and a few sprints"
+					stage.fixture.set_area("sync", sync)
+				stage.shell.open_differences()
+				await stage.frames(5)
+				for id: String in [GROUP, MOVED, STEPS]:
+					var button := _button(stage, id + " here")
+					stage.shell.popover._scroll.ensure_control_visible(button)
+					await stage.frames(3)
+					var was := button.get_global_rect()
+					await _press(stage, id + " here")
+					var yes := _button(stage, id + " yes").get_global_rect()
+					check(not yes.intersects(was), "%s at %s, zoom %s%s: the yes %s over the pressed %s" % [
+						id, window, zoom, ", a long name" if long else "", yes, was])
+					await _press(stage, id + " no")
+
+
+## And with real clicks: at the usual size and zoom, low on the left of "Keep mine and
+## replace the steps there", where "Cancel" fills the line and the yes goes under it.
+func test_a_double_click_low_on_the_button_answers_nothing() -> void:
+	var stage := await _listed()
+	var button := _button(stage, STEPS + " here")
+	stage.shell.popover._scroll.ensure_control_visible(button)
+	await stage.frames(3)
+	var on := button.get_global_rect()
+	var at := on.position + on.size * Vector2(0.15, 0.8)
+	var from := stage.fixture.sent.size()
+	stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+	for click in 2:
+		pointer(stage, at, true)
+		await stage.frames(1)
+		pointer(stage, at, false)
+		await stage.frames(6)
+	equal(stage.fixture.sent.slice(from), [], "nothing is sent by a double click")
+
+
+## An answer that came to nothing (the service refuses to delete it, again): the core has
+## taken the row away and asks the very same once more, with the same mark. The row is
+## not to go on saying that it is to be deleted.
+func test_a_row_that_comes_back_the_same_after_its_answer_can_be_answered() -> void:
+	var stage := await _listed()
+	var row: Dictionary = _difference(stage, GROUP).duplicate(true)
+	await _press(stage, GROUP + " here")
+	await _press(stage, GROUP + " yes")
+	check(_words(_row(stage, GROUP)).contains("To be deleted there."), "answered")
+	check(_difference(stage, GROUP).is_empty(), "and the core has it no more")
+	await _with(stage, row)
+	var words := _words(_row(stage, GROUP))
+	check(not words.contains("To be deleted there."), "it is asked again: " + words)
+	check(_button(stage, GROUP + " here") != null, "and it can be answered")
+
+
+## Of four that were deleted here one is settled elsewhere: the core tells the other three
+## one by one, and the row of the four goes. They still differ.
+func test_a_group_that_is_told_one_by_one_is_not_said_to_differ_no_longer() -> void:
+	var stage := await _listed()
+	var group: Dictionary = _difference(stage, GROUP).duplicate(true)
+	var rows: Array = stage.fixture.object_of("sync").differences.filter(
+		func(one: Dictionary) -> bool: return str(one.id) != GROUP).duplicate(true)
+	for at in 3:
+		var one: Dictionary = group.duplicate(true)
+		one.id = "session:of the group %d" % at
+		one.name = "Endurance %d" % at
+		rows.append(one)
+	stage.fixture._set_differences(rows)
+	await stage.frames(5)
+	var words := _words(_row(stage, GROUP))
+	check(not words.contains("No longer differs."), "three of them still do: " + words)
+
+
+## Every kind of question, on every row that asks one: told otherwise by its mark alone,
+## it is taken back, and the next yes gives back the new mark only after it was asked anew.
+## By the pointer or the keyboard, and in a list that was opened again.
+func test_no_question_outlives_its_mark_in_any_row() -> void:
+	for id: String in [GROUP, MOVED, STEPS, "session:01a29e96-9b40-7000-8000-00000000000d"]:
+		var stage := await _listed()
+		await _press(stage, id + " here")
+		_button(stage, id + " yes").grab_focus()
+		var row := _difference(stage, id)
+		await _is_now(stage, id, "second", str(row.name), str(row.there.text))
+		var from := stage.fixture.sent.size()
+		check(_button(stage, id + " yes") == null, id + ": taken back")
+		check(_words(_row(stage, id)).contains("This changed meanwhile. Look again."), id + ": and says so")
+		stage.key(KEY_ENTER)
+		await stage.frames(5)
+		equal(stage.fixture.sent.slice(from), [], id + ": Enter answers nothing")
+		await _press(stage, id + " here")
+		# Settings or the Calendar's mark: another list in place of this one.
+		stage.shell.open_differences(id)
+		await stage.frames(5)
+		check(_button(stage, id + " yes") == null, id + ": not asked in the new list")
+		await _is_now(stage, id, "third", str(row.name), str(row.there.text))
+		await _press(stage, id + " here")
+		await _press(stage, id + " yes")
+		equal(_marks_sent(stage, from), ["third"], id + ": the mark that was asked about")
