@@ -128,9 +128,6 @@ func _intervals(items: Array) -> Control:
 			UI.paragraph(str(question.rides), "Muted", 1.45), UI.flow(10, answers)])))
 	var dot := DeviceStatus.Dot.new(Tokens.c("good" if connected else "muted"), not connected)
 	var line := Format.text(sync, "account_text")
-	var status := Format.text(sync, "state_text")
-	if connected and status:
-		line += " · " + status
 	var before: Array = [UI.hbox(10, [dot, UI.expand(UI.paragraph(line, "", 1.3))])]
 	var problem := Format.text(sync, "problem_text", Format.text(sync, "compare_problem_text"))
 	if problem:
@@ -139,8 +136,14 @@ func _intervals(items: Array) -> Control:
 		before.append(why)
 	if connected:
 		var differences := Format.text(sync, "differences_text")
+		var held_back := Format.text(sync, "held_back_text")
 		if differences:
-			before.append(UI.label(differences, "Muted"))
+			var open := UI.button(differences, "Link", func() -> void: shell.open_differences())
+			open.set_meta("focus_key", "settings differences")
+			open.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			before.append(open)
+		elif held_back:
+			before.append(UI.paragraph(held_back, "SmallMuted", 1.4))
 		var now := UI.button("Sync now", "", func() -> void: core.act("sync_now"))
 		now.disabled = sync.get("is_busy", false)
 		var leave := UI.button("Disconnect", "", func() -> void: core.act("disconnect_intervals"))

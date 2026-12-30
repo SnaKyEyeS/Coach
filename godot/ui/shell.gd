@@ -148,6 +148,7 @@ func _ready() -> void:
 	add_child(_moved_timer)
 	notices.dismissed.connect(_dismiss)
 	status.message.dismissed.connect(_dismiss)
+	status.differences_wanted.connect(func() -> void: open_differences())
 	DisplayServer.set_system_theme_change_callback(_apply_theme)
 	resized.connect(_on_resized)
 	get_viewport().gui_focus_changed.connect(KeptFocus.took_keyboard)
@@ -499,6 +500,19 @@ func open_menu(content: Control, corner: Vector2, width := 210.0) -> void:
 	var layer := Popover.new(content, width)
 	layer.drop_from(corner - _layers.global_position + Vector2(0, 4))
 	open_popover(layer)
+
+
+## The differences with intervals.icu; with a difference's id, shown at its row.
+func open_differences(id := "") -> void:
+	open_popover(DifferencesDialog.new(self, id))
+
+
+## The difference of a planned session, as `sync` tells it; {} if it has none.
+func difference_of(session: String) -> Dictionary:
+	for difference: Dictionary in core.object("sync").get("differences", []):
+		if str(difference.get("session")) == session:
+			return difference
+	return {}
 
 
 ## Who has the keyboard now has it again when the pop-up has gone, or those
@@ -920,7 +934,8 @@ func _input(event: InputEvent) -> void:
 		elif line and line.is_editing() and not line.has_meta("escape_passes"):
 			KeptFocus.leave_field(line)
 		elif popover:
-			close_popover()
+			if not popover.escape():
+				close_popover()
 		elif editor_dialog:
 			editor_dialog.editor.escape()
 		elif coach_open and not _is_full() and _is_in_drawer():

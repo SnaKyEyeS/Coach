@@ -8,8 +8,21 @@ const PAD_X := 10.0
 ## The head is narrower inside, so that time and distance stand side by side.
 const HEAD_X := 7.0
 const STRIP := 26.0
+## The mark of a card that differs from intervals.icu: its place in the top right
+## corner, and the room around it that takes the pointer.
+const MARK_AT := 12.0
+const MARK := 4.5
+const MARK_ROOM := 24.0
 
 var card: Dictionary
+## It differs from intervals.icu: it carries the mark.
+var differs := false:
+	set(on):
+		if differs != on:
+			differs = on
+			queue_redraw()
+## The last press was on the mark.
+var on_mark := false
 var _planned := false
 var _metrics: Array = []  # [text, colour]
 var _rows: Array = []
@@ -43,6 +56,19 @@ func _init(data: Dictionary) -> void:
 			queue_redraw())
 	mouse_entered.connect(queue_redraw)
 	mouse_exited.connect(queue_redraw)
+
+
+func mark_rect() -> Rect2:
+	return Rect2(size.x - MARK_ROOM, 0, MARK_ROOM, MARK_ROOM)
+
+
+## The mark is part of the card, so that it takes no drag from it: the press says
+## which of the two was meant.
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		on_mark = differs and mark_rect().has_point(event.position)
+	elif event is InputEventKey:
+		on_mark = false
 
 
 ## Inside a narrow day the words take the margin's room.
@@ -145,3 +171,5 @@ func _draw() -> void:
 	draw_multiline_string(Fonts.face(), Vector2(x, y + 12.0), card.title, HORIZONTAL_ALIGNMENT_LEFT,
 		width, 12, 4, Tokens.c("text"),
 		TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE)
+	if differs:
+		Draw.dot(self, Vector2(size.x - MARK_AT, MARK_AT), MARK, Tokens.c("warning"))

@@ -122,6 +122,60 @@ func show_home(name_of: String) -> void:
 	set_area("home", _data.homes[name_of].duplicate(true))
 
 
+## intervals.icu differs: all the kinds that are told one in a row, or those
+## `only` names, and as the core then words the sync.
+func differ(only: Array = [], held_back := false) -> void:
+	var rows: Array = _data.differences.rows.filter(
+		func(row: Dictionary) -> bool: return only.is_empty() or str(row.id) in only or str(row.kind) in only)
+	_set_differences(rows.duplicate(true))
+	var sync := object_of("sync").duplicate(true)
+	sync.held_back_text = _data.differences.held_back_text if held_back else null
+	set_area("sync", sync)
+
+
+func _set_differences(rows: Array) -> void:
+	var sync := object_of("sync").duplicate(true)
+	sync.differences = rows
+	var said := "%d to settle" % rows.size() if rows.size() else "in sync"
+	sync.state_text = said
+	sync.status = said
+	sync.account_text = "Connected" if rows.size() else "Connected · in sync"
+	sync.differences_text = null
+	if rows.size():
+		sync.differences_text = "%d difference%s with intervals.icu" % [rows.size(), "" if rows.size() == 1 else "s"]
+	set_area("sync", sync)
+
+
+## As the core: what takes a figure or a session over waits as a proposal, any
+## other answer takes the difference away.
+func _settle(id: String, action: String) -> void:
+	var rows: Array = object_of("sync").get("differences", []).duplicate(true)
+	for row: Dictionary in rows.duplicate():
+		if str(row.id) != id:
+			continue
+		var side: Dictionary = row.here if action != "take_theirs" else row.there
+		if side.done_text != null:
+			rows.erase(row)
+		else:
+			row.proposal = _propose(row)
+			row.proposal_text = "Taken over. It changes here when you apply it."
+			row.there.offer = null
+	_set_differences(rows)
+
+
+func _propose(row: Dictionary) -> String:
+	var proposals: Dictionary = _content.proposals.duplicate(true)
+	var made: Dictionary = proposals.pending[0].duplicate(true)
+	made.id = "01a29e96-9b40-7000-8000-00000000d%03d" % (proposals.pending.size() + proposals.recent.size())
+	made.source = "sync"
+	made.changes = ["%s: %s" % [row.name, row.there.text]]
+	made.offers = [_plain_offer("accept", "Apply", {"accept": {"id": made.id}}),
+		_plain_offer("decline", "Decline", {"decline": {"id": made.id, "note": ""}})]
+	proposals.pending.append(made)
+	set_area("proposals", proposals)
+	return made.id
+
+
 ## As after a crash: a ride waits to be decided on.
 func interrupt() -> void:
 	set_area("launch", {"is_ready": true, "unfinished": [_data.unfinished]})
@@ -208,6 +262,8 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 
 func _apply(name_of: String, arguments: Dictionary) -> void:
 	match name_of:
+		"settle_difference":
+			_settle(str(arguments.id), str(arguments.action))
 		"open_ride":
 			var ride: Variant = _data.reviews.get(str(arguments.id))
 			if ride == null:
@@ -276,6 +332,19 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 		"accept", "decline":
 			_answer_proposal(str(arguments.id), "accepted" if name_of == "accept" else "declined",
 				str(arguments.get("note", "")))
+			var rows: Array = object_of("sync").get("differences", []).duplicate(true)
+			for row: Dictionary in rows.duplicate():
+				if str(row.proposal) != str(arguments.id):
+					continue
+				if name_of == "accept":
+					rows.erase(row)
+				else:
+					row.proposal = null
+					row.proposal_text = null
+					row.there.offer = _data.differences.rows.filter(
+						func(one: Dictionary) -> bool: return one.id == row.id)[0].there.offer
+			if not object_of("sync").get("differences", []).is_empty():
+				_set_differences(rows)
 		"edit_log_entry", "delete_log_entry":
 			_change_note(str(arguments.id), arguments.get("text"))
 		"undo":

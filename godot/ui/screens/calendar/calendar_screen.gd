@@ -7,8 +7,22 @@ const PlannedPopup := preload("res://ui/components/planned_popup.gd")
 const RidePopup := preload("res://ui/components/ride_popup.gd")
 
 
+var _grid: CalendarView
+
+
 func watched() -> Array[String]:
 	return ["calendar"]
+
+
+## The marks follow the sync without the page being made anew.
+func _ready() -> void:
+	super()
+	core.changed.connect(_on_sync)
+
+
+func _on_sync(area: String) -> void:
+	if area == "sync" and is_instance_valid(_grid):
+		_grid.mark(core.object("sync").get("differences", []))
 
 
 func layout_key() -> String:
@@ -33,6 +47,9 @@ func compose() -> Control:
 	grid.opened.connect(func(id: String) -> void: RidePopup.open(shell, core, id))
 	grid.planned_opened.connect(func(card: Dictionary, _date: String) -> void:
 		PlannedPopup.open(shell, card))
+	grid.difference_wanted.connect(shell.open_differences)
+	grid.mark(core.object("sync").get("differences", []))
+	_grid = grid
 	var month := UI.vbox(8, [_heading(calendar), _sideways(grid, drag.over(grid))])
 	var page := UI.scroll(UI.margin(month, 24, 20, 24, 16))
 	page.set_meta("scroll_key", "calendar")

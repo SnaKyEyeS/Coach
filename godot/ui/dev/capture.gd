@@ -25,6 +25,17 @@ var _shots := {
 	"home-no-trace": ["mockup", "ready", _home_day.bind("no-trace")],
 	"home-interrupted": ["mockup", "ready", _recover.bind(false)],
 	"calendar": ["mockup", "ready", _page.bind("calendar")],
+	"differences-bar": ["mockup", "ready", _differ.bind("bar")],
+	"differences-seven": ["mockup", "ready", _differ.bind("seven")],
+	"differences-one": ["mockup", "ready", _differ.bind("one")],
+	"differences-asking": ["mockup", "ready", _differ.bind("asking")],
+	"differences-refused": ["mockup", "ready", _differ.bind("refused")],
+	"differences-answered": ["mockup", "ready", _differ.bind("answered")],
+	"differences-proposal": ["mockup", "ready", _differ.bind("proposal")],
+	"differences-at-row": ["mockup", "ready", _differ.bind("at")],
+	"differences-calendar": ["mockup", "ready", _differ.bind("calendar")],
+	"differences-popup": ["mockup", "ready", _differ.bind("popup")],
+	"differences-settings": ["mockup", "ready", _differ.bind("settings")],
 	"calendar-popover": ["mockup", "ready", _popover],
 	"calendar-planned": ["mockup", "ready", _planned],
 	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
@@ -217,6 +228,52 @@ func _settings(stage: Stage, account: String) -> void:
 	sync.account_text = "Connected" if account == "connected" else "Not connected"
 	stage.fixture.set_area("sync", sync)
 	stage.shell.go("settings")
+
+
+## The differences with intervals.icu: in the bar, in their list and its
+## states, and on the calendar's cards.
+func _differ(stage: Stage, state: String) -> void:
+	stage.fixture.differ(["figure:ftp_w"] if state == "one" else [], state == "seven")
+	await stage.frames(3)
+	if state == "bar":
+		return
+	if state == "settings":
+		stage.shell.go("settings")
+		return
+	if state in ["calendar", "popup", "at"]:
+		stage.shell.go("calendar")
+		await stage.frames(6)
+		if state == "calendar":
+			return
+		var card: SessionCard = stage.shell.find_children("*", "BaseButton", true, false).filter(
+			func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).differs)[0]
+		if state == "at":
+			card.on_mark = true
+		card.pressed.emit()
+		return
+	stage.shell.open_differences()
+	await stage.frames(5)
+	var rows: Array = stage.fixture.object_of("sync").differences
+	match state:
+		"asking":
+			_press_in(stage, "differences deleted_here here")
+		"refused":
+			stage.fixture.fail_with = "This changed meanwhile. Look again."
+			_press_in(stage, "differences %s there" % rows[1].id)
+		"answered":
+			_press_in(stage, "differences deleted_here there")
+			await stage.frames(4)
+			_press_in(stage, "differences figure:weight_kg here")
+		"proposal":
+			_press_in(stage, "differences %s there" % rows[1].id)
+
+
+func _press_in(stage: Stage, key: String) -> void:
+	for button: Button in stage.shell.popover.find_children("*", "Button", true, false):
+		if str(button.get_meta("focus_key", "")) == key and not button.is_queued_for_deletion():
+			button.pressed.emit()
+			return
+	push_error("no button " + key)
 
 
 ## The keyboard on one of the names that switch between the pages.

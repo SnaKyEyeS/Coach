@@ -4,6 +4,8 @@ extends VBoxContainer
 
 signal opened(ride: String)
 signal planned_opened(card: Dictionary, date: String)
+## The mark of a card was pressed: the difference of this id.
+signal difference_wanted(id: String)
 
 const DAYS := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const WEEK_WIDTH := 120
@@ -14,6 +16,10 @@ const COMPACT_BELOW := 900.0
 
 var _compact := false
 var _drag: DragMove
+## The cards of planned sessions, by the session.
+var _sessions := {}
+## The difference of each that differs, by the session.
+var _differences := {}
 
 
 func _init(calendar: Dictionary, compact: bool, drag: DragMove) -> void:
@@ -33,6 +39,17 @@ func _init(calendar: Dictionary, compact: bool, drag: DragMove) -> void:
 		row.add_child(_totals(week.totals))
 		add_child(row)
 	add_child(_legend())
+
+
+## Marks the cards of the sessions that differ, as `sync` tells them.
+func mark(differences: Array) -> void:
+	_differences.clear()
+	for difference: Dictionary in differences:
+		if difference.get("session") != null:
+			_differences[str(difference.session)] = difference.id
+	for session: String in _sessions:
+		var view: SessionCard = _sessions[session]
+		view.differs = _differences.has(session)
 
 
 ## Seven equal columns, whatever is in them.
@@ -63,12 +80,16 @@ func _day(day: Dictionary, is_today: bool) -> PanelContainer:
 	for card in day.cards:
 		var view := SessionCard.new(card)
 		view.pressed.connect(func() -> void:
-			if card.get("ride") != null:
+			if view.on_mark and view.differs:
+				view.on_mark = false
+				difference_wanted.emit(str(_differences[str(card.session)]))
+			elif card.get("ride") != null:
 				opened.emit(str(card.ride))
 			else:
 				planned_opened.emit(card, str(day.date)))
 		box.add_child(view)
 		if card.get("session") != null:
+			_sessions[str(card.session)] = view
 			var carry: Variant = card.get("drag")
 			_drag.lift(view, str(card.session), {} if carry == null else
 				{"move": "calendar", "date": str(day.date), "note": Format.text(carry, "note_text")}, panel)

@@ -118,6 +118,12 @@ func _input(event: InputEvent) -> void:
 	(all[to] as Control).grab_focus()
 
 
+## Escape, for a content that has something of its own to take back first: true
+## if it did, and the pop-up stays.
+func escape() -> bool:
+	return false
+
+
 ## Hangs it as a menu whose top right corner is at `corner`.
 func drop_from(corner: Vector2) -> void:
 	_corner = corner
