@@ -53,7 +53,8 @@ pub use recovery::{Recovered, recover_unfinished};
 pub use refusal::Refusal;
 pub use roles::{Assignment, RoleError, Roles};
 pub use session::{
-    Beginning, Outcome, SavedRide, Session, SessionError, Setup, StartError, WallClock,
+    Beginning, Commands, Outcome, SavedRide, Session, SessionError, Setup, StartError, Verdict,
+    WallClock,
 };
 pub use sleep::{SleepMeter, SystemSleep};
 pub use snapshot::{

@@ -13,8 +13,8 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use coach_app_core::prepare::RideChoice;
-use coach_app_core::ride::{Progress, RideAction, RideStage};
-use coach_app_core::{App, DeviceSource};
+use coach_app_core::ride::{Progress, RideAction, RideResult, RideStage};
+use coach_app_core::{App, DeviceSource, Reply};
 use coach_core::model::{DeviceRole, ProfileValue};
 use coach_devices::button::Button;
 use coach_devices::hub::{DeviceHub, DeviceState, LeaseState, Link};
@@ -167,8 +167,8 @@ async fn app_with_devices() -> Ridden {
 }
 
 /// From the start on: when the first command of the rider's was answered, whatever the answer,
-/// and when a pause was first accepted.
-async fn first_heard(app: &App) -> (Duration, Duration) {
+/// and when a pause was first accepted. The start itself is answered once every page says it.
+async fn first_heard(app: &App) -> (Duration, Duration, Reply<()>) {
     let begun = Instant::now();
     let started = app.start_ride();
     let mut heard = None;
@@ -181,8 +181,7 @@ async fn first_heard(app: &App) -> (Duration, Duration) {
         assert!(begun.elapsed() < Duration::from_secs(60), "{answer:?}");
         tokio::time::sleep(millis(5)).await;
     };
-    started.await.unwrap();
-    (heard.unwrap(), paused)
+    (heard.unwrap(), paused, started)
 }
 
 async fn put_away(app: &App) {
@@ -210,7 +209,9 @@ fn a_new_ride_hears_its_first_pause_soon_while_devices_come_and_go() {
         for _ in 0..12 {
             app.choose(RideChoice::Free).await.unwrap();
             app.search_devices().forget();
-            times.push(first_heard(&app).await);
+            let (heard, paused, started) = first_heard(&app).await;
+            started.await.unwrap();
+            times.push((heard, paused));
             put_away(&app).await;
         }
         is_over.store(true, Ordering::SeqCst);
@@ -231,40 +232,74 @@ fn a_new_ride_hears_its_first_pause_soon_while_devices_come_and_go() {
 }
 
 /// The home page is made again once the ride's session is there, and is slow. The trainer is
-/// the ride's by then, and takes on its load.
+/// the ride's by then and takes on its load as soon as he pedals: the ride must hear him.
 #[test]
-#[ignore = "finding 4, older than the queue: a new ride hears nothing until a job has written its context"]
 fn a_new_ride_hears_its_first_pause_soon_though_the_home_page_is_slow() {
-    let (heard, load) = on_two_threads(async {
-        let Ridden { app, sim, hold, .. } = app_with_devices().await;
+    let (heard, paused, was_held) = on_two_threads(async {
+        let Ridden { app, hold, .. } = app_with_devices().await;
         app.choose(RideChoice::Free).await.unwrap();
         assert!(hold.until_ridden.set(app.hub().clone()).is_ok());
         hold.millis.store(4000, Ordering::SeqCst);
-        let begun = Instant::now();
-        let started = app.start_ride();
-        let asked = app.ask(RideAction::Pause);
-        let load = async {
-            while hold.is_on() || begun.elapsed() < millis(500) {
-                if sim.load().is_some() {
-                    return Some(begun.elapsed());
-                }
-                tokio::time::sleep(millis(5)).await;
-            }
-            None
+        let mut states = app.hub().states();
+        let page = async {
+            let is_taken = |states: &Arc<[DeviceState]>| {
+                states.iter().any(|state| state.lease != LeaseState::Free)
+            };
+            states.wait_for(is_taken).await.unwrap();
+            // Whatever has made it, the page is made now: the rider's weight is on it.
+            app.set_figure(ProfileValue::Weight(61.0), None).forget();
         };
-        let load = load.await;
-        let _ = asked.await;
-        let heard = begun.elapsed();
+        let ((heard, paused, started), ()) = tokio::join!(first_heard(&app), page);
+        let was_held = hold.is_on();
         started.await.unwrap();
         put_away(&app).await;
         app.close().await;
-        (heard, load)
+        (heard, paused, was_held)
     });
-    println!("heard after {heard:?}; the trainer took a load after {load:?}");
-    assert!(
-        heard < Duration::from_secs(1),
-        "{heard:?}, loaded after {load:?}"
-    );
+    println!("heard after {heard:?}, paused after {paused:?}, page still made: {was_held}");
+    assert!(heard < Duration::from_secs(1), "{heard:?}");
+    // The ride begins with the first sign of the legs, after a second.
+    assert!(paused < Duration::from_secs(2), "{paused:?}");
+    assert!(was_held);
+}
+
+/// The same, and he ends the ride while that page is still being made: the trainer is freed at
+/// once, what the ride was started as stands beside its journal already, and it is saved.
+#[test]
+fn a_ride_that_ends_while_its_first_page_is_made_is_saved_as_what_it_was() {
+    on_two_threads(async {
+        let Ridden { app, sim, hold, .. } = app_with_devices().await;
+        app.choose(RideChoice::Slope(2.0)).await.unwrap();
+        assert!(hold.until_ridden.set(app.hub().clone()).is_ok());
+        hold.millis.store(60_000, Ordering::SeqCst);
+        app.start_ride().forget();
+        while sim.load().is_none() || !hold.is_on() {
+            tokio::time::sleep(millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let rides = std::fs::read_dir(app.store().data_dir().rides()).unwrap();
+        let dir = rides.last().unwrap().unwrap().path();
+        let started_as = dir.join("started-as.json");
+        assert!(started_as.is_file());
+
+        let asked = Instant::now();
+        app.ask(RideAction::Save).await.unwrap();
+        while sim.load().is_some() {
+            tokio::time::sleep(millis(1)).await;
+        }
+        assert!(asked.elapsed() < Duration::from_secs(1), "{asked:?}");
+        assert!(hold.is_on());
+        hold.end();
+        let mut stage = app.ride();
+        let over = stage.until(|stage| matches!(stage, RideStage::Over(_)));
+        let over = over.await.unwrap();
+        let RideStage::Over(end) = &*over else {
+            unreachable!()
+        };
+        assert_eq!(end.result, RideResult::Saved, "{end:?}");
+        assert!(started_as.is_file());
+        app.close().await;
+    });
 }
 
 /// What a rider asks of a ride that is on and what he must be told of it, with the queue and

@@ -1562,3 +1562,11 @@ Append here: date, author, decision, why.
   `spawn_blocking`, never by a task alone. Otherwise the runtime sees nothing at work, and the
   paused clock of a test runs on for as long as the disk takes: rides were saved minutes after
   they had ended.
+- 2026-12-31, the agent: a ride hears its rider from its first moment (issue 172). What it was
+  started as is written beside the journal when that is made, before the ride's loop runs,
+  and no longer by the queue of commands afterwards. So no ride is on without it, and nothing
+  waits for it. A command goes from whoever gives it straight to the ride; the task that
+  shows the ride only answers for it. What is asked between "Start" and the ride's being
+  there is kept and told to it at once, in order: a pause is refused, for there is nothing to
+  pause; an end or a discard makes it a ride that never began, of which nothing is kept and
+  of which the trainer hears nothing.
