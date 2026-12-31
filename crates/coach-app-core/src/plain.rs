@@ -7,13 +7,12 @@
 //! What a program reads (the coach's tools, the command line, `details` of a
 //! [`Failure`](crate::command::Failure)) keeps the errors' own words.
 
-use std::io::{self, ErrorKind};
+use std::io;
 
 use coach_core::model::settings::{self, SettingError, SettingKind};
 use coach_core::model::{ProblemKind, ProposalStatus, SyncProblem};
 use coach_core::problem::{Problem, Problems};
 use coach_core::units::Instant;
-use coach_devices::control::ControlError;
 use coach_devices::transport::TransportError;
 use coach_record::ReplayError;
 use coach_record::journal::{ReadError, WriteError};
@@ -46,13 +45,7 @@ fn capitalised(text: &str) -> String {
 
 /// Why the disk did not do as asked, as the end of a sentence.
 pub(crate) fn io(error: &io::Error) -> &'static str {
-    match error.kind() {
-        ErrorKind::NotFound => "it is not there",
-        ErrorKind::PermissionDenied => "it may not be opened",
-        ErrorKind::StorageFull => "the disk is full",
-        ErrorKind::ReadOnlyFilesystem => "the disk cannot be written to",
-        _ => "the disk did not do as asked",
-    }
+    coach_record::disk_in_plain_words(error)
 }
 
 /// Why a ride and a session can no longer be linked.
@@ -457,24 +450,6 @@ pub(crate) fn replay(error: &ReplayError) -> &'static str {
     match error {
         ReplayError::Io(error) => io(error),
         ReplayError::NothingRecorded => "nothing was recorded",
-    }
-}
-
-/// What the trainer did not do, as the end of a sentence.
-pub(crate) fn control(error: &ControlError) -> &'static str {
-    match error {
-        ControlError::NotConnected => "it is not connected",
-        ControlError::Taken => "another app has it",
-        ControlError::NotSupported => "it does not support that",
-        ControlError::InvalidParameter => "it rejected the value",
-        ControlError::OperationFailed => "it could not do it",
-        ControlError::ControlNotPermitted => {
-            "it refused control, so another app or a phone may have it"
-        }
-        ControlError::UnknownResult(_) => "its answer was not understood",
-        ControlError::Timeout => "it did not answer in time",
-        ControlError::Overtaken => "it was told something newer",
-        ControlError::Transport(_) => "Bluetooth did not work",
     }
 }
 

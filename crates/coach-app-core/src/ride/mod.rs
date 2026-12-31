@@ -965,7 +965,7 @@ impl App {
                         let origin = if as_prepared {
                             Origin::Prepared
                         } else {
-                            started_as(&core, &dir)?
+                            started_as(core, &dir)?
                         };
                         let beginning = Beginning::CarryOn { ride: dir, how };
                         Ok((prepare::launch(core, origin)?, beginning))

@@ -943,6 +943,7 @@ async fn ask<T: Send + 'static>(
 }
 
 #[cfg(test)]
+#[allow(clippy::panic)]
 mod run_tests {
     use super::*;
 

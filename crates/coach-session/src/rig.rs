@@ -133,7 +133,7 @@ async fn carry_out(
         // back, or the trainer ours again.
         Err(ControlError::NotConnected | ControlError::Taken) => Reply::Kept,
         Err(ControlError::Overtaken) if is_overtaken() => return None,
-        Err(error) => Reply::Failed(error.to_string()),
+        Err(error) => Reply::Error(error),
     };
     Some(Answer {
         number,

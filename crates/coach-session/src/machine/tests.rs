@@ -10,7 +10,7 @@ use coach_core::control::{MatchState, PowerMatchConfig};
 use coach_core::course::Course;
 use coach_core::units::{GradePercent, Metres, MetresPerSecond};
 use coach_core::workout::{self, Limits, Target, Workout};
-use coach_devices::control::{RELEASE_ANSWERED_WITHIN, ResistanceLevel};
+use coach_devices::control::{ControlError, RELEASE_ANSWERED_WITHIN, ResistanceLevel};
 use coach_devices::transport::TransportError;
 use coach_record::journal::{ControllerRecord, FinishCause, PauseCause as Pause};
 
@@ -1642,6 +1642,23 @@ fn a_meter_that_reads_half_is_reported() -> TestResult {
     assert_eq!(bench.alerts(), [Alert::ReferenceImplausible]);
     let control = bench.machine.snapshot().control.ok_or("no control")?;
     assert_eq!(control.correction, 0.0);
+    Ok(())
+}
+
+#[test]
+fn what_the_trainer_answered_is_told_in_our_words_and_journalled_in_its_own() -> TestResult {
+    let mut bench = Bench::riding(0)?;
+    bench.new_orders();
+    bench.answers = Answers::ByHand;
+    bench.answers_with(power(50), Reply::Error(ControlError::UnknownResult(5)));
+    assert_eq!(
+        bench.alerts(),
+        [Alert::TrainerNotObeying {
+            reason: "its answer was not understood".into()
+        }]
+    );
+    let records = format!("{:?}", bench.records());
+    assert!(records.contains("unknown result code 0x05"), "{records}");
     Ok(())
 }
 

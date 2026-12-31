@@ -36,7 +36,7 @@ pub enum AppError {
     #[error("{}", plain::sentence(&.0.to_string()))]
     Device(#[from] HubError),
     /// The trainer did not take its release.
-    #[error("The trainer could not be released: {}. Unplug it for a moment.", plain::control(.0))]
+    #[error("The trainer could not be released: {}. Unplug it for a moment.", .0.in_plain_words())]
     NotReleased(#[source] coach_devices::control::ControlError),
     /// Devices cannot be searched for.
     #[error("{}", plain::transport(.0))]

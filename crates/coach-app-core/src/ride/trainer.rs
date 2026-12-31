@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core, lock};
 use crate::devices::{display_name, state_of};
 use crate::error::AppError;
-use crate::plain;
 use crate::reply::Reply;
 
 /// How long to wait before a trainer that has just dropped out is looked for again.
@@ -83,7 +82,7 @@ pub(crate) async fn free_as_soon_as_it_is_there(core: Weak<Core>, address: Strin
         let failure = match this.hub.lease(source).await {
             Ok(lease) => release(lease).await.err().map(|error| {
                 (this.options.log)(&format!("the trainer could not be released: {error}"));
-                plain::control(&error).to_owned()
+                error.in_plain_words().to_owned()
             }),
             // It has just dropped out, or was let go of.
             Err(HubError::NotConnected | HubError::Unknown) => {

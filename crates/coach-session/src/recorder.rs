@@ -198,10 +198,15 @@ fn write<S: Sink>(
             // One bad value; the journal itself is fine.
             Err(WriteError::Unreadable) => {}
             Err(WriteError::Io(error)) => {
+                let said = coach_record::disk_in_plain_words(&error).to_owned();
                 let error = error.to_string();
+                if failure.is_none() {
+                    // For the log: the journal may never take it.
+                    eprintln!("the ride's journal cannot be written: {error}");
+                }
                 let lost = failure.take().map_or(0, |(_, lost)| lost);
                 failure = Some((error.clone(), lost + u64::from(written.is_some())));
-                let _ = report.send(Err(error));
+                let _ = report.send(Err(said));
             }
         }
     }
@@ -313,7 +318,7 @@ pub(crate) mod tests {
             for _ in 0..4 {
                 recorder.tick(Instant(second * 1000));
                 settle(&recorder);
-                assert!(recorder.health().is_err(), "after {second} s");
+                assert_eq!(recorder.health(), Err("the disk is full".to_owned()));
             }
         }
         disk.fails.store(false, Ordering::Relaxed);
@@ -325,7 +330,12 @@ pub(crate) mod tests {
         assert_eq!(recorder.health(), Ok(()));
         // The hole is told in the journal.
         let content = String::from_utf8(disk.content.lock().map_err(|_| "poisoned")?.clone())?;
-        assert!(content.contains("28 entries lost"), "{content}");
+        // In the system's words.
+        let raw = io::Error::from(io::ErrorKind::StorageFull).to_string();
+        assert!(
+            content.contains(&format!("28 entries lost: {raw}")),
+            "{content}"
+        );
         Ok(())
     }
 

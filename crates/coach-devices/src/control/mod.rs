@@ -58,6 +58,25 @@ pub enum ControlError {
     Transport(#[from] TransportError),
 }
 
+impl ControlError {
+    /// What the trainer did not do, in words for the rider, as the end of a sentence.
+    #[must_use]
+    pub fn in_plain_words(&self) -> &'static str {
+        match self {
+            Self::NotConnected => "it is not connected",
+            Self::Taken => "another app has it",
+            Self::NotSupported => "it does not support that",
+            Self::InvalidParameter => "it rejected the value",
+            Self::OperationFailed => "it could not do it",
+            Self::ControlNotPermitted => "it refused control",
+            Self::UnknownResult(_) => "its answer was not understood",
+            Self::Timeout => "it did not answer in time",
+            Self::Overtaken => "it was told something newer",
+            Self::Transport(_) => "Bluetooth did not work",
+        }
+    }
+}
+
 /// One way of taking the load off a trainer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReleaseStep {
