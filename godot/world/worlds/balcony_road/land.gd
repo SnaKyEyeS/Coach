@@ -431,14 +431,6 @@ func open_side(s: float) -> float:
 	return 1.0 if drop_at(s, 1.0) - wall_at(s, 1.0) >= drop_at(s, -1.0) - wall_at(s, -1.0) else -1.0
 
 
-## open_side averaged along the road, for the camera.
-func lean_side(s: float) -> float:
-	var v := 0.0
-	for k in range(-4, 5):
-		v += open_side(s + k * 12.0)
-	return v / 9.0
-
-
 ## Not a canopy here: the shade band a buttress throws across the road, coded
 ## as 0.5 + side * amount / 2 for the road shader.
 func canopy(s: float) -> float:

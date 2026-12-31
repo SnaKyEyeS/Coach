@@ -27,7 +27,7 @@ Refactor to keep it so. In practice:
 
 One way on Linux (x86-64) and on a Mac (Apple Silicon): [Nix](https://nixos.org/download/)
 with flakes, and nothing else to install. `nix develop` gives the toolchain of the flake's
-lock: Rust with clippy and rustfmt, pkg-config, and on Linux mold, clang and D-Bus, for
+lock: Rust with clippy and rustfmt, pkg-config, Python 3, and on Linux mold, clang and D-Bus, for
 Bluetooth. Graphics need no library from the shell. Godot is not in the shell: `godot/engine.sh` fetches the one of
 the same lock, unless `$GODOT` names another or a Godot 4.7 is on the `PATH` or in
 `/Applications`. `./coach` and `./check` enter the shell by themselves when there is no
@@ -191,7 +191,7 @@ A test that asks a real service or a real account is marked `#[ignore]` and stay
   COACH_WRITE_RECORDINGS=1 cargo test -p coach-host --test record   # recordings of a host
   ```
 
-  In this order. The second needs `python3`, which the dev shell does not bring. These
+  In this order. The second needs `python3`, which the dev shell brings. These
   commands were read in the code, not run for this page. `coach-chat` has golden files of its own
   (`COACH_WRITE_GOLDEN=1 cargo test -p coach-chat --test wire`). The worlds' `world.json`
   and maps are made by tools in `godot/world/tools/`.

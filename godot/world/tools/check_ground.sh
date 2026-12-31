@@ -5,7 +5,8 @@
 # the run itself failed). GODOT and WESTON name the two if already built.
 set -uo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-godot="${GODOT:-$(nix build --no-link --print-out-paths 'nixpkgs#godot_4^out')/bin/godot}"
+. "$here/../engine.sh"
+godot="$(godot_engine)" || exit 2
 weston="${WESTON:-$(nix build --no-link --print-out-paths 'nixpkgs#weston^out')/bin/weston}"
 socket="check-ground-$$"
 log="$(mktemp)"

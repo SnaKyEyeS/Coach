@@ -142,13 +142,6 @@ func card(mat: String, p: Vector3, size: float, mass: Vector3, shade: float, swa
 	index(mat, i, i + 2, i + 3)
 
 
-func triangle_count() -> int:
-	var n := 0
-	for s in _surfaces.values():
-		n += s.i.size() / 3
-	return n
-
-
 func build(material: Callable) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for mat in _surfaces:

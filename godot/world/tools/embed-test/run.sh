@@ -6,7 +6,11 @@
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
 world="$(cd "$here/../.." && pwd)"
-godot="${1:-${GODOT:-$(nix build --no-link --print-out-paths 'nixpkgs#godot_4^out')/bin/godot}}"
+godot="${1:-}"
+if [ -z "$godot" ]; then
+	. "$world/../engine.sh"
+	godot="$(godot_engine)" || exit 2
+fi
 build="$(mktemp -d /tmp/coach-embed.XXXXXX)"
 python3 -I "$world/tools/relative_paths.py" --check
 mkdir -p "$build/vendor/coach-world"

@@ -320,7 +320,7 @@ Run it after a change to how a world looks or to its route.
 
 ## The stand-alone harness
 
-`run.sh` is a thin program (`core/main.gd`) around the same scene, for builders, reviewers and tests.
+`run.sh` is a thin program (`harness/main.gd`) around the same scene, for builders, reviewers and tests.
 
 | argument (after `--`) | meaning |
 |---|---|
@@ -359,9 +359,9 @@ frame time means; the window's size; the renderer: a windowed tool run without
 The harness keeps all of that apart for the price of `project.godot`, `main.tscn` and the links.
 
     world_view.tscn  the one scene a host instances
-    harness/         project.godot, main.tscn and links: the stand-alone project
+    harness/         project.godot, main.tscn, main.gd and links: the stand-alone project
     core/            shared by all worlds: the view, route, landscape, terrain, scatter helper,
-                     camera, rider, the riders of a race, cache; main.gd is the harness
+                     camera, rider, the riders of a race, cache
     kits/<manner>/   generators and shaders shared by the worlds of one manner
     worlds/<name>/   everything that belongs to one world; no world reads another's files
 
