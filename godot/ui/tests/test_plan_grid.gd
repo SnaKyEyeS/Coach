@@ -183,6 +183,24 @@ func test_a_ride_without_a_workout_and_a_test_are_added() -> void:
 	check(stage.shell.popover != null and stage.texts().contains("No."), "a refusal is said in it")
 
 
+func test_a_test_is_named_as_the_core_tells_it() -> void:
+	var stage := await _at()
+	var grid: Dictionary = stage.fixture.object_of("plan_grid").duplicate(true)
+	var told: Dictionary
+	for week: Dictionary in grid.grid.weeks:
+		for day: Dictionary in week.days:
+			for session: Dictionary in day.sessions:
+				if told.is_empty():
+					told = session
+	told.is_test = true
+	told.title = "FTP ramp test, indoors"
+	stage.fixture.set_area("plan_grid", grid)
+	await stage.frames(5)
+	var tile: Variant = stage.shell.screen.find_child("Session " + str(told.id), true, false)
+	await stage.frames(2)
+	equal(tile.drawn_title, "FTP ramp test, indoors", "as told")
+
+
 func test_a_session_s_menu_by_the_keyboard() -> void:
 	var stage := await _at()
 	var cell := _cells(stage, true)[0] as DayCell

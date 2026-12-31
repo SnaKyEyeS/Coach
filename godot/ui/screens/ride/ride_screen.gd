@@ -21,7 +21,9 @@ var shows_chrome := false
 var _fit_made := ""
 var _asked_for := ""
 var overlay: Overlay
+## The zone bar of this ride: from the setting, then as the rider switches it.
 var _by_time := false
+var _bar_chosen := false
 ## The last snapshot, kept for the confirmation at the end and while the core
 ## is away.
 var last_live := {}
@@ -81,6 +83,9 @@ func compose() -> Control:
 	var set_up: Variant = core.object("ride_setup").get("ride")
 	if set_up:
 		last_setup = set_up
+		if not _bar_chosen:
+			_bar_chosen = true
+			_by_time = set_up.get("zone_bar_by_time", false)
 	var live: Variant = core.object("live_ride").get("ride")
 	if live:
 		last_live = live
