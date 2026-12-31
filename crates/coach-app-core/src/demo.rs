@@ -315,6 +315,7 @@ fn ride(
     let fail = |error: &dyn std::fmt::Display| AppError::Ride {
         cause: None,
         reason: error.to_string(),
+        is_passing: false,
     };
     let protocol = FtpProtocol::default();
     let workout: Option<Workout> = session.data.workout_by(protocol).map(Cow::into_owned);

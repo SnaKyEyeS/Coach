@@ -69,6 +69,8 @@ pub enum AppError {
         cause: Option<&'static str>,
         /// Why, whole: for the log.
         reason: String,
+        /// The disk did not do as asked with a file that is there: it may do so later.
+        is_passing: bool,
     },
     /// Something could not be written. Why, in a sentence.
     #[error("{0}")]
@@ -107,11 +109,18 @@ impl Core {
     pub(crate) fn ride_fault(
         &self,
         cause: Option<&'static str>,
-        reason: &dyn std::fmt::Display,
+        reason: &(dyn std::error::Error + 'static),
     ) -> AppError {
+        let is_passing = std::iter::successors(Some(reason), |error| error.source())
+            .find_map(|error| error.downcast_ref::<std::io::Error>())
+            .is_some_and(|error| error.kind() != std::io::ErrorKind::NotFound);
         let reason = reason.to_string();
         (self.options.log)(&format!("the ride's files cannot be used: {reason}"));
-        AppError::Ride { cause, reason }
+        AppError::Ride {
+            cause,
+            reason,
+            is_passing,
+        }
     }
 }
 

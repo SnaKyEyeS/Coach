@@ -964,6 +964,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
                     None => race::flat_lap().map_err(|error| AppError::Ride {
                         cause: None,
                         reason: error.to_string(),
+                        is_passing: false,
                     })?,
                 };
                 race = Some((ridden, road));

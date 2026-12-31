@@ -193,7 +193,11 @@ fn setup(core: &Core) -> Setup {
 /// tried again, anything else is said to the rider and the ride is given up.
 fn compose_error(error: AppError) -> ComposeError {
     match error {
-        AppError::Store(_) | AppError::Closed => ComposeError::Local(error.detail()),
+        AppError::Store(_)
+        | AppError::Closed
+        | AppError::Ride {
+            is_passing: true, ..
+        } => ComposeError::Local(error.detail()),
         _ => ComposeError::Cannot(error.to_string()),
     }
 }

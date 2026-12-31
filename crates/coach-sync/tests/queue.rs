@@ -18,6 +18,7 @@ use coach_core::units::Instant;
 use coach_core::workout::{Step, Target, Workout};
 use coach_record::journal::{Athlete, Body, Entry, FinishCause, Header};
 use coach_record::recover::finalise;
+use coach_store::imports::ORIGINAL_FILE;
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
     ActivityContent, ActivitySource, AnnotationTarget, Annotations, PlatformError, Pushed,
@@ -3397,7 +3398,6 @@ fn a_store_that_cannot_be_written_does_not_use_up_the_attempts_of_a_note() {
 /// The file of a ride is there and cannot be read for now, as with a disk that answers with
 /// an error: this computer's own fault, like the store's. It is tried again, not given up.
 #[test]
-#[ignore = "found in the read of `consolidation-faults`: it is refused for good, as if it had no file"]
 fn a_ride_whose_file_cannot_be_read_for_now_is_not_given_up() {
     let bench = Bench::new();
     let ride = bench.ride();
@@ -3414,6 +3414,20 @@ fn a_ride_whose_file_cannot_be_read_for_now_is_not_given_up() {
     bench.wait(7 * 3600);
     assert!(matches!(status, SyncStatus::Waiting { .. }), "{status:?}");
     assert_eq!(bench.run().done, 1);
+}
+
+/// Of an imported ride what was imported is sent. If that cannot be read for now, no other
+/// file goes in its place.
+#[test]
+fn an_import_that_cannot_be_read_for_now_is_not_replaced_by_another_file() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    let original = bench.store.ride_dir(&ride.data).path().join(ORIGINAL_FILE);
+    fs::create_dir(&original).unwrap();
+    bench.queue.send_ride(ride.id).unwrap();
+    assert_eq!((bench.run().failed, bench.sent()), (1, 0));
+    let pending = bench.ride_state(&ride).unwrap().pending.unwrap();
+    assert_eq!(pending.attempts, 0);
 }
 
 /// Makes the store fail while the platform is asked for its rides, once.

@@ -16,6 +16,10 @@
 //! | has a fault, gave no answer, or one that is not understood | waits, twice as long each time, from one minute to six hours; after twelve attempts it is given up |
 //! | refuses | is given up at once, with the reason; the others go on |
 //!
+//! If this computer cannot read what is to be sent, the store or a ride's file, that is no
+//! attempt, and it is tried again a minute later. Only a ride whose file does not exist is
+//! given up.
+//!
 //! What was given up is sent again when it is asked for again.
 //!
 //! # Never twice
@@ -42,6 +46,7 @@ mod rides;
 
 use std::collections::{HashSet, VecDeque};
 use std::fs;
+use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -1031,9 +1036,7 @@ impl SyncQueue {
                         external_id,
                         name: name.clone(),
                         description: note.clone().unwrap_or_default(),
-                        file: ride_file(dir).ok_or_else(|| {
-                            PlatformError::Refused("the ride has no FIT file".to_owned())
-                        })?,
+                        file: ride_file(dir)?,
                         is_virtual: false,
                     },
                 };
@@ -1476,9 +1479,15 @@ impl Arrival for SyncState {
     }
 }
 
-/// The file to send: of an imported ride what was imported.
-fn ride_file(dir: &RideDir) -> Option<Vec<u8>> {
-    fs::read(dir.path().join(ORIGINAL_FILE))
-        .or_else(|_| fs::read(dir.fit_path()))
-        .ok()
+/// The file to send: of an imported ride what was imported. One that is there and cannot be
+/// read may be read later; a ride that has none is given up.
+fn ride_file(dir: &RideDir) -> Result<Vec<u8>, SendError> {
+    for path in [dir.path().join(ORIGINAL_FILE), dir.fit_path()] {
+        match fs::read(&path) {
+            Ok(file) => return Ok(file),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(SendError::Local(format!("{}: {error}", path.display()))),
+        }
+    }
+    Err(PlatformError::Refused("the ride has no FIT file".to_owned()).into())
 }

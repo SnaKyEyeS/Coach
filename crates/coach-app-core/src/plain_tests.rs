@@ -340,6 +340,7 @@ fn every_other_kind_of_failure_is_a_plain_sentence() {
     said(AppError::Ride {
         cause: None,
         reason: RAW.to_owned(),
+        is_passing: false,
     });
     said(AppError::Io {
         name: "A.gpx".to_owned(),

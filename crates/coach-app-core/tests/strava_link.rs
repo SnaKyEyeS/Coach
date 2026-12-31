@@ -808,7 +808,6 @@ async fn a_sent_ride_that_cannot_be_noted_in_its_own_files_is_logged() {
 /// The recording of a ride cannot be read for now, as with a disk that answers with an error:
 /// this computer's own fault. The ride goes to Strava once it can be read, and is not given up.
 #[tokio::test(start_paused = true)]
-#[ignore = "found in the read of `consolidation-faults`: it is given up at once"]
 async fn a_ride_whose_recording_cannot_be_read_for_now_is_not_given_up() {
     let linked = linked().await;
     let (bench, stand) = (&linked.bench, &linked.stand);
@@ -847,4 +846,38 @@ async fn a_ride_whose_recording_cannot_be_read_for_now_is_not_given_up() {
         .unwrap_or_else(|_| panic!("{command}"));
     app.open_ride(id).await.unwrap();
     assert_eq!(uploads(stand), 1, "{}", row(app, "strava"));
+}
+
+/// The recording is gone for good: the ride is given up at once, and he reads why.
+#[tokio::test(start_paused = true)]
+async fn a_ride_whose_recording_is_gone_is_given_up_with_the_reason() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    let id = ride(bench).await;
+    let command = row(app, "strava")["offer"]["command"].clone();
+    let rides = fs::read_dir(app.data_directory().join("rides")).unwrap();
+    let journal = rides.last().unwrap().unwrap().path().join("journal.jsonl");
+    // Another ride, so that the first is read from the disk again.
+    pass(Duration::from_secs(3600)).await;
+    ride(bench).await;
+    let away = journal.with_extension("away");
+    fs::rename(&journal, &away).unwrap();
+    send(app, &command).await.unwrap();
+    let is_said = || {
+        let log = linked.log.lock().unwrap().join("\n");
+        log.contains("cannot be used")
+    };
+    until(app, "tried", is_said).await;
+    pass(Duration::from_secs(30)).await;
+    // Back, only so that the page of the ride can be opened.
+    fs::rename(&away, &journal).unwrap();
+    pass(Duration::from_secs(6 * 3600)).await;
+    app.open_ride(id).await.unwrap();
+    let row = row(app, "strava");
+    assert_eq!(uploads(stand), 0, "{row}");
+    assert_eq!(
+        row["state_text"],
+        "Refused: The ride's files cannot be used: it is not there"
+    );
 }
