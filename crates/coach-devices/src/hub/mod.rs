@@ -21,6 +21,10 @@
 //!   the hub stores, if it is given a file for them.
 //!
 //! All events are stamped by the hub's one clock.
+//!
+//! **Everything runs in the runtime that the hub was made in**, whoever calls it from where:
+//! the links, the drivers, a trainer's orders and their answers, its release. So whoever makes
+//! the hub decides which threads the devices depend on ([`DeviceHub::runtime`]).
 
 mod board;
 mod debts;
@@ -31,6 +35,7 @@ mod state;
 use std::sync::Arc;
 
 use coach_core::sample::SourceId;
+use tokio::runtime::Handle;
 use tokio::sync::{mpsc, watch};
 
 use crate::clock::SessionClock;
@@ -98,6 +103,8 @@ pub enum HubError {
 pub type Listener = mpsc::UnboundedReceiver<DeviceEvent>;
 
 struct Core {
+    /// Where all of its tasks run.
+    runtime: Handle,
     transport: Arc<dyn Transport>,
     clock: SessionClock,
     options: HubOptions,
@@ -147,14 +154,16 @@ pub struct DeviceHub {
 }
 
 impl DeviceHub {
-    /// A hub without devices. Must be called inside a tokio runtime.
+    /// A hub without devices. Must be called inside a tokio runtime, which is the one that
+    /// everything of its devices runs in from then on.
     #[must_use]
     pub fn new(transport: Arc<dyn Transport>, options: HubOptions) -> Self {
         let (events, mut incoming) = mpsc::unbounded_channel();
         let board = Arc::new(Board::new());
         let (taking, debts) = (Arc::clone(&board), Arc::clone(&options.debts));
+        let runtime = Handle::current();
         // Ends when the hub and its last device are gone; so do the listeners.
-        tokio::spawn(async move {
+        runtime.spawn(async move {
             while let Some(event) = incoming.recv().await {
                 taking.take(&event);
                 if let DeviceEvent::Notice {
@@ -169,6 +178,7 @@ impl DeviceHub {
         });
         Self {
             core: Arc::new(Core {
+                runtime,
                 transport,
                 clock: SessionClock::start(),
                 options,
@@ -177,6 +187,13 @@ impl DeviceHub {
                 shared: Shared::default(),
             }),
         }
+    }
+
+    /// The runtime of the devices. What has to go on for as long as a trainer is commanded
+    /// runs there too.
+    #[must_use]
+    pub fn runtime(&self) -> &Handle {
+        &self.core.runtime
     }
 
     /// The clock that stamps every event.
@@ -191,10 +208,19 @@ impl DeviceHub {
     ///
     /// If scanning cannot start.
     pub async fn scan(&self) -> Result<Scan, TransportError> {
-        let mut found = self.core.transport.scan().await?;
+        // Not in the caller's runtime: the first to need the system's Bluetooth decides where
+        // its connection lives, for the devices too.
+        let transport = Arc::clone(&self.core.transport);
+        let scan = self
+            .core
+            .runtime
+            .spawn(async move { transport.scan().await });
+        let mut found = scan
+            .await
+            .map_err(|error| TransportError::Backend(error.to_string()))??;
         let (sender, receiver) = mpsc::unbounded_channel();
         let board = Arc::clone(&self.core.board);
-        tokio::spawn(async move {
+        self.core.runtime.spawn(async move {
             loop {
                 let discovery = tokio::select! {
                     () = sender.closed() => break,
@@ -344,7 +370,8 @@ impl DeviceHub {
     // ---- What they say ------------------------------------------------------
 
     /// Every device as it is, in the order they were added, whenever something
-    /// changes: several times a second.
+    /// changes: several times a second. Copy what is borrowed and let go of it at once: the
+    /// devices wait for whoever holds it.
     #[must_use]
     pub fn states(&self) -> watch::Receiver<Arc<[DeviceState]>> {
         self.core.board.states()
@@ -409,7 +436,7 @@ impl DeviceHub {
                     Arc::clone(debts),
                 );
                 entry.state.lease = LeaseState::Held;
-                Ok(Some(ControlLease::new(control, free)))
+                Ok(Some(ControlLease::new(control, free, &self.core.runtime)))
             })?;
             match lease {
                 Some(lease) => {

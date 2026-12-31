@@ -51,7 +51,7 @@ impl Keeper {
             },
             id: DeviceId(state.known.address.clone()),
         };
-        let task = tokio::spawn(async move {
+        let task = core.runtime.spawn(async move {
             if let Some(previous) = previous {
                 // Dead or done: either way it holds the device no more.
                 let _ = previous.await;

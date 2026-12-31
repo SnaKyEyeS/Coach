@@ -12,6 +12,7 @@ mod offers;
 mod race;
 mod road;
 mod spare;
+pub(crate) mod thread;
 mod trainer;
 mod workout;
 
@@ -966,8 +967,8 @@ impl App {
         }
     }
 
-    pub(crate) async fn end_ride_and_wait(&self) {
-        self.act(RideAction::Save);
+    /// Waits until no ride is on, and the last one has been brought home.
+    pub(crate) async fn without_a_ride(&self) {
         let mut ride = self.ride();
         ride.until(|stage| !stage.is_active()).await;
     }
@@ -1270,10 +1271,16 @@ async fn after_a_defect(app: &App, dir: RideDir) {
     // In real time: that is a thread's work, not a task's.
     let started = std::time::Instant::now();
     // Without a journal there was no ride.
-    while let Ok(is_being_recorded) = dir.is_being_recorded()
-        && (is_being_recorded || !dir.state().exported)
-        && started.elapsed() < PATIENCE
-    {
+    let is_at_work = |dir: RideDir| {
+        dir.is_being_recorded()
+            .is_ok_and(|is_being_recorded| is_being_recorded || !dir.state().exported)
+    };
+    while started.elapsed() < PATIENCE {
+        let dir = dir.clone();
+        let looked = tokio::task::spawn_blocking(move || is_at_work(dir));
+        if !looked.await.unwrap_or(false) {
+            break;
+        }
         tokio::time::sleep(LOOK).await;
     }
     let kept = app.submit(move |core| {
@@ -1347,7 +1354,7 @@ fn given_up((steps, next): &(Range<usize>, usize), ride: &RideSnapshot) -> Optio
 }
 
 #[cfg(test)]
-#[expect(clippy::unwrap_used, reason = "tests")]
+#[expect(clippy::unwrap_used, clippy::panic, reason = "tests")]
 mod tests {
     use coach_core::model::ProfileValue;
     use coach_devices::transport::sim::SimTransport;
@@ -1396,6 +1403,61 @@ mod tests {
             assert_eq!(known.len(), rides);
             let notices = app.notices().latest();
             assert!(notices.notices[0].text.contains("It is saved"));
+        }
+        app.close().await;
+    }
+
+    /// On the thread that the host gives it: another task that dies there takes nothing with
+    /// it, and when what shows the ride dies, the ride ends, frees the trainer and is kept, and
+    /// the next one starts. In real time, which is the thread's.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_defect_on_the_rides_own_thread_costs_neither() {
+        let soon = Duration::from_secs(20);
+        let root = tempfile::tempdir().unwrap();
+        let sim = SimTransport::new(3);
+        let source = DeviceSource::Other(Arc::new(sim.clone()));
+        let rides = crate::RideThread::start().unwrap();
+        let mut options = Options::new(DataDir::at(root.path()), source);
+        options.rides = Some(rides.handle().clone());
+        let app = App::attach(options).unwrap();
+        for figure in [ProfileValue::Ftp(190), ProfileValue::Weight(60.0)] {
+            app.set_figure(figure, None).await.unwrap();
+        }
+        app.search_devices().await.unwrap();
+        let mut devices = app.devices();
+        let found = devices.until(|state| state.nearby.len() == 3).await;
+        for device in found.unwrap().nearby.iter() {
+            app.remember_device(&*device.address).await.unwrap();
+        }
+        let mut states = app.hub().states();
+        let is_there =
+            |s: &coach_devices::hub::DeviceState| s.link == coach_devices::hub::Link::Connected;
+        let all = states.wait_for(|states| states.iter().all(is_there));
+        drop(all.await.unwrap());
+        app.choose(RideChoice::Slope(3.0)).await.unwrap();
+        for kept in 1..=2 {
+            app.start_ride().await.unwrap();
+            let mut live = app.live_ride();
+            let died = rides
+                .handle()
+                .spawn(async { panic!("asked for by a test") });
+            assert!(died.await.is_err());
+            let ridden = live.until(|state| {
+                let ride = state.ride.as_ref();
+                ride.is_some_and(|ride| ride.elapsed.time() >= Duration::from_secs(2))
+            });
+            tokio::time::timeout(soon, ridden).await.unwrap().unwrap();
+            assert!(sim.load().is_some());
+            drop(app.command(DEFECT()));
+            let mut stage = app.ride();
+            let over = async {
+                stage.until(|stage| *stage != RideStage::Riding).await;
+                stage.until(|stage| !stage.is_active()).await;
+            };
+            tokio::time::timeout(soon, over).await.unwrap();
+            assert_eq!(sim.load(), None);
+            let known = app.store().read(|r| r.all::<Ride>()).unwrap();
+            assert_eq!(known.len(), kept);
         }
         app.close().await;
     }

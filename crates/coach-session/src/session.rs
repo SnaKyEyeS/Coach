@@ -222,6 +222,10 @@ impl Session {
     /// Starts recording and waits for the rider. Borrows from the hub what the
     /// devices say and, if the ride commands a trainer, its control.
     ///
+    /// The ride runs in the hub's runtime ([`DeviceHub::runtime`]), whoever starts it: its
+    /// loop, the orders to the trainer and the release at the end. What may wait for a disk
+    /// has threads of its own there.
+    ///
     /// # Errors
     /// [`StartError`].
     pub async fn start(hub: &DeviceHub, setup: Setup) -> Result<Self, StartError> {
@@ -309,6 +313,8 @@ impl Session {
                 created.await??
             }
         };
+        // Where the devices are: nothing between the ride and its trainer runs elsewhere.
+        let _there = hub.runtime().enter();
         let mut recorder = Recorder::start(writer).map_err(WriteError::Io)?;
         if let Some(message) = forgotten {
             let entry = Entry::new(frame.now(), Body::Diagnostic { message });
@@ -324,8 +330,8 @@ impl Session {
         ))
     }
 
-    /// Starts the tasks of a session that has everything it needs. `first` is what
-    /// the machine wants done before anything happens.
+    /// Starts the tasks of a session that has everything it needs, in the runtime this is
+    /// called in. `first` is what the machine wants done before anything happens.
     fn launch(
         (machine, first): (RideMachine, Vec<Effect>),
         lease: Option<ControlLease>,
@@ -720,8 +726,7 @@ mod tests {
                 store: store.clone(),
             };
             let begun = tokio::time::Instant::now();
-            let session =
-                Session::start_remembering(&hub, setup, read, Box::new(|_| {})).await?;
+            let session = Session::start_remembering(&hub, setup, read, Box::new(|_| {})).await?;
             tokio::time::sleep(Duration::from_secs(30)).await;
             let loads = sim.loads().into_iter();
             let loads = loads.map(|held| (held.at.duration_since(begun), held.load));

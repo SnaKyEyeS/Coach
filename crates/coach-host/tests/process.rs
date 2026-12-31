@@ -88,6 +88,24 @@ async fn wait_for_end(address: &HostAddress) {
     .await;
 }
 
+/// The program gives the ride and its devices, the clients, and the app's other work threads
+/// of their own: what `blocked.rs` tries holds for it.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_ride_the_clients_and_the_work_have_threads_of_their_own() {
+    let bench = Bench::new();
+    let address = bench.host().await;
+    let tasks = std::fs::read_dir(format!("/proc/{}/task", address.pid)).unwrap();
+    let names: Vec<String> = tasks
+        .filter_map(|task| std::fs::read_to_string(task.ok()?.path().join("comm")).ok())
+        .collect();
+    let count = |name: &str| names.iter().filter(|given| given.trim() == name).count();
+    assert_eq!(count("coach-ride"), 1, "{names:?}");
+    assert!(count("coach-work") >= 2, "{names:?}");
+    kill_process(pid(&address), Signal::TERM).unwrap();
+    wait_for_end(&address).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_signal_ends_the_ride_and_then_the_host() {
     for signal in [Signal::TERM, Signal::INT, Signal::HUP] {

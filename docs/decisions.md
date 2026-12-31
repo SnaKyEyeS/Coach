@@ -1570,3 +1570,13 @@ Append here: date, author, decision, why.
   there is kept and told to it at once, in order: a pause is refused, for there is nothing to
   pause; an end or a discard makes it a ride that never began, of which nothing is kept and
   of which the trainer hears nothing.
+- 2026-12-31, the agent: a ride has a thread of its own (issue 172), with the devices and
+  nothing else on it: the ride's loop, the orders and their answers, the readings, the
+  Bluetooth connection, the release. Before, two calls that blocked anywhere in the app held all
+  of that up, and with it the rider's pause. More threads for all were no cure, for as many
+  calls stop them; a loop outside the async runtime would have been safe from the app and still
+  waited for Bluetooth, which lives in it. The place is given with the app's options, so tests
+  keep one runtime and one clock. The host's clients and signals have a thread of their own too: a pause
+  pressed on the screen, and a stop of the host, reach the ride while the app's threads stand
+  still. What the screen shows is not protected: it waits then. At the app's end the ride is told
+  first, before anything is waited for.

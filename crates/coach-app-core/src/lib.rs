@@ -173,3 +173,4 @@ pub use coach_store::DataDir;
 pub use context::CourseChoice;
 pub use error::{AppError, Result};
 pub use reply::{Reply, Watch};
+pub use ride::thread::RideThread;
