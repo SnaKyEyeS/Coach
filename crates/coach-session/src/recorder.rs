@@ -354,13 +354,22 @@ pub(crate) mod tests {
         const NAME: &str =
             "recorder::tests::a_disk_too_full_for_the_log_as_well_does_not_end_the_journal";
         if std::env::var_os(CHILD).is_none() {
-            let child = std::process::Command::new(std::env::current_exe()?)
-                .args(["--exact", NAME, "--include-ignored", "--nocapture"])
-                .env(CHILD, "1")
-                .stderr(std::fs::File::options().write(true).open("/dev/full")?)
-                .output()?;
-            let said = String::from_utf8_lossy(&child.stdout);
-            assert!(child.status.success(), "{said}");
+            let full = std::fs::File::options().write(true).open("/dev/full")?;
+            // And one where whoever took the lines is gone.
+            let (reader, gone) = io::pipe()?;
+            drop(reader);
+            for (what, takes_nothing) in [
+                ("full", std::process::Stdio::from(full)),
+                ("gone", std::process::Stdio::from(gone)),
+            ] {
+                let child = std::process::Command::new(std::env::current_exe()?)
+                    .args(["--exact", NAME, "--nocapture"])
+                    .env(CHILD, "1")
+                    .stderr(takes_nothing)
+                    .output()?;
+                let said = String::from_utf8_lossy(&child.stdout);
+                assert!(child.status.success(), "{what}: {said}");
+            }
             return Ok(());
         }
         let within_a_while = |is_so: &mut dyn FnMut() -> bool| {

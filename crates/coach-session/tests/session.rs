@@ -2308,3 +2308,49 @@ async fn a_ride_on_a_usual_wheel_is_the_same_after_others_have_shown_it() {
     let (second, _) = on_a_wheel(62.0, &store, None).await;
     assert_eq!(first, second);
 }
+
+/// Paused while the trainer is away, and the trainer comes back and does not take its RELEASE:
+/// it holds the load of before. What the rider is told of it must not say the contrary.
+#[tokio::test(start_paused = true)]
+#[ignore = "found in the second look at `consolidation-faults`: it says that the load is not back"]
+async fn a_release_that_is_refused_after_an_outage_is_not_told_as_a_load_that_is_missing() {
+    for refusal in [
+        Some(ResultCode::OperationFailed),
+        Some(ResultCode::ControlNotPermitted),
+        None,
+    ] {
+        let bench = Bench::new();
+        let session = bench.ride(&short()).await;
+        seconds(60).await;
+        match refusal {
+            Some(result) => {
+                for op_code in 0x00..=0x14 {
+                    bench.sim.always_answer(TRAINER, op_code, result);
+                }
+            }
+            None => bench.sim.silence_control(TRAINER, true),
+        }
+        bench.sim.drop_link(TRAINER);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        session.send(RideCommand::Pause);
+        let mut told = Vec::new();
+        for _ in 0..20_000 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            for alert in session.snapshot().alerts.iter() {
+                if let Alert::TrainerNotObeying { reason } = alert {
+                    let reason = reason.to_string();
+                    match told.last_mut() {
+                        Some((last, steps)) if *last == reason => *steps += 1,
+                        _ => told.push((reason, 1)),
+                    }
+                }
+            }
+        }
+        // The words, and for how many steps of 5 ms they stood.
+        println!("{refusal:?}: {told:?}; it holds {:?}", bench.sim.load());
+        assert!(bench.sim.load().is_some());
+        for (reason, _) in told {
+            assert_ne!(reason, "it did not take its load back", "{refusal:?}");
+        }
+    }
+}
