@@ -9,6 +9,9 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+# The Agent Client Protocol, for the coach's agents. Without its feature `process`, which brings an
+# executor of its own. It turns on `preserve_order` of serde_json for the whole workspace.
+agent-client-protocol = "=5.10.0"
 coach-app-core = { path = "crates/coach-app-core" }
 coach-chat = { path = "crates/coach-chat" }
 coach-mcp = { path = "crates/coach-mcp" }
@@ -48,6 +51,7 @@ tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = "0.7"
+tracing = { version = "0.1", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 uuid = "1"
 

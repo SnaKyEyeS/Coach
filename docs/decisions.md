@@ -1595,3 +1595,24 @@ Append here: date, author, decision, why.
   files of the worlds and of the interface. The command line lost `coach rides`,
   `coach export` and `coach recover`: the app lists rides, makes their files by itself and
   offers to save an interrupted one. Nothing a rider meets and no order to a trainer changes.
+- 2026-12-31, the agent: a client of the Agent Client Protocol in `coach-chat` (`acp/`), so that
+  the coach can be an agent of any vendor. Nothing in the app uses it yet and nothing a rider
+  meets changes.
+  - The protocol is the official crate, `agent-client-protocol` 5.10.0 (Apache-2.0), without
+    its features: started by `process`, an agent would run on a second executor (`async-io`).
+    The app starts the program itself with tokio and gives the crate its lines. None of the
+    crate's types leaves the module, for its major versions come often.
+  - The crate turns on `preserve_order` of `serde_json`, which holds for every crate that is
+    built with it: a JSON value keeps the order in which it was made and is no longer sorted.
+    Whether it is on depends on which packages are built together. So nothing may depend on
+    that order: the examples and recordings that tests write are sorted by the tests.
+  - One task owns the agent; nothing takes a lock. What hears the agent only puts it into a
+    queue; the end of a turn comes through that queue too, behind what was said before it; the
+    queue is kept short by not reading on; the task waits for all that can happen at once. A
+    turn that is cancelled is waited for, else the agent is killed, with every process it
+    started.
+  - Leave is given for the app's own tools, once for each call and never for always; for
+    anything else it is refused and the turn goes on. No files and no terminal are offered.
+    The server's secret goes over the pipe, never into an argument, a variable or a file.
+  - The tests' agent is a script in the tree that speaks the protocol. Its shapes are the
+    schema's; no real agent has been run with this client (unverified).

@@ -1,0 +1,572 @@
+//! The connection to an agent: its lines, one queue for all it says, and the opening of a
+//! session. See the rules in [`acp`](super).
+
+use std::io;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use agent_client_protocol::schema::ProtocolVersion;
+use agent_client_protocol::v1::schema::{
+    AgentCapabilities, CancelNotification, HttpHeader, Implementation, InitializeRequest,
+    LoadSessionRequest, McpServer, McpServerHttp, NewSessionRequest, PromptRequest, PromptResponse,
+    RequestPermissionRequest, ResumeSessionRequest, SessionNotification, SystemPrompt,
+    SystemPromptMode,
+};
+use agent_client_protocol::{
+    Agent, Client, Dispatch, ErrorCode, Lines, TransportFrame, is_incoming_transport_closed,
+    on_receive_dispatch, v1,
+};
+use coach_mcp::Endpoint;
+use futures::channel::mpsc as lines;
+use futures::{SinkExt as _, Stream, StreamExt as _};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
+use tokio::process::{ChildStdin, ChildStdout};
+use tokio::sync::{Notify, mpsc};
+use tokio_util::sync::CancellationToken;
+
+use super::failure;
+use super::permission::Responder;
+use super::profile::{AgentError, Profile};
+use crate::backend::{Failure, FailureKind};
+use crate::program;
+
+/// How many messages of an agent may wait to be taken before no more is read.
+const MOST_WAITING: usize = 64;
+/// The longest line that is read. The app's tools answer with far less.
+const LONGEST_LINE: usize = 4 << 20;
+
+/// What an agent says, in the order in which it says it.
+pub(super) enum Heard {
+    /// It is ready to be talked to, or will not be.
+    Ready(Result<Opened, Trouble>),
+    /// Something of a session.
+    Update(Box<SessionNotification>),
+    /// It asks leave for a call.
+    Permission(Box<RequestPermissionRequest>, Responder),
+    /// The end of the turn.
+    Answer(Result<PromptResponse, Trouble>),
+    /// Something else of the protocol. It lives.
+    Other,
+}
+
+/// Why an agent did not do what it was asked.
+pub(super) enum Trouble {
+    /// It is gone.
+    Closed,
+    /// It says it cannot.
+    Failed(Failure),
+}
+
+impl Trouble {
+    fn of(profile: &Profile, error: &agent_client_protocol::Error) -> Self {
+        if is_incoming_transport_closed(error) {
+            Self::Closed
+        } else {
+            Self::Failed(failure::answered(profile, &agent_error(error)))
+        }
+    }
+}
+
+fn agent_error(error: &agent_client_protocol::Error) -> AgentError {
+    AgentError {
+        code: error.code.value(),
+        message: error.message.clone(),
+        data: error.data.clone(),
+    }
+}
+
+/// What an agent is started for.
+#[derive(Debug, Clone)]
+pub(super) enum Purpose {
+    /// To see whether it runs.
+    Look,
+    /// To talk, in this session if there is one.
+    Talk(Option<String>),
+}
+
+/// An agent that is ready.
+pub(super) struct Opened {
+    /// What it says of its version.
+    pub(super) version: String,
+    /// The session, if it was started to talk.
+    pub(super) talk: Option<Talk>,
+}
+
+/// A session of an agent.
+#[derive(Clone)]
+pub(super) struct Talk {
+    agent: v1::ConnectionTo<Agent>,
+    /// Without a hold on it: the queue has to end when the connection does.
+    queue: mpsc::WeakUnboundedSender<Heard>,
+    gate: Arc<Gate>,
+    profile: Arc<Profile>,
+    /// The agent's name of it.
+    pub(super) session: String,
+    /// Whether it is an earlier one, taken up.
+    pub(super) is_resumed: bool,
+    /// Whether the agent has been told who the coach is. If not, the first message says it.
+    pub(super) is_briefed: bool,
+}
+
+impl Talk {
+    /// Begins a turn. Its end comes through the queue, behind all that was said in it.
+    pub(super) fn prompt(&self, text: String) {
+        let Some(sender) = self.queue.upgrade() else {
+            return;
+        };
+        let queue = Queue {
+            sender,
+            gate: Arc::clone(&self.gate),
+        };
+        let profile = Arc::clone(&self.profile);
+        let request = PromptRequest::new(self.session.clone(), vec![text.into()]);
+        // The callback holds the connection's reading until it has returned, and is chosen
+        // before the request is written: nothing can come between.
+        let sent = self
+            .agent
+            .prepare_request(request)
+            .on_receiving_result(async move |answer| {
+                let answer = answer.map_err(|error| Trouble::of(&profile, &error));
+                queue.put(Heard::Answer(answer));
+                Ok(())
+            });
+        // If the connection is gone, the end of the queue tells.
+        drop(sent);
+    }
+
+    /// Asks for the end of the turn.
+    pub(super) fn cancel(&self) {
+        let _ = self
+            .agent
+            .send_notification(CancelNotification::new(self.session.clone()));
+    }
+}
+
+/// Holds the reading of an agent's output while too much of it waits.
+#[derive(Default)]
+struct Gate {
+    waiting: AtomicUsize,
+    freed: Notify,
+}
+
+impl Gate {
+    async fn open(&self) {
+        while self.waiting.load(Ordering::SeqCst) >= MOST_WAITING {
+            // A permit is kept if it was freed just now.
+            self.freed.notified().await;
+        }
+    }
+
+    fn put(&self) {
+        self.waiting.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn take(&self) {
+        if self.waiting.fetch_sub(1, Ordering::SeqCst) == MOST_WAITING {
+            self.freed.notify_one();
+        }
+    }
+}
+
+/// Where what is heard goes in. Putting never waits: the gate keeps it short.
+#[derive(Clone)]
+struct Queue {
+    sender: mpsc::UnboundedSender<Heard>,
+    gate: Arc<Gate>,
+}
+
+impl Queue {
+    fn put(&self, heard: Heard) {
+        self.gate.put();
+        // Nobody listens any more: the child is being ended.
+        let _ = self.sender.send(heard);
+    }
+}
+
+/// Where it comes out.
+pub(super) struct Hearing {
+    receiver: mpsc::UnboundedReceiver<Heard>,
+    gate: Arc<Gate>,
+}
+
+impl Hearing {
+    /// The next thing the agent says; none if it is gone.
+    pub(super) async fn next(&mut self) -> Option<Heard> {
+        let heard = self.receiver.recv().await;
+        self.gate.take_of(heard)
+    }
+
+    /// The next thing that is there already.
+    pub(super) fn waiting(&mut self) -> Option<Option<Heard>> {
+        match self.receiver.try_recv() {
+            Ok(heard) => Some(self.gate.take_of(Some(heard))),
+            Err(mpsc::error::TryRecvError::Disconnected) => Some(None),
+            Err(mpsc::error::TryRecvError::Empty) => None,
+        }
+    }
+}
+
+impl Gate {
+    fn take_of(&self, heard: Option<Heard>) -> Option<Heard> {
+        if heard.is_some() {
+            self.take();
+        }
+        heard
+    }
+}
+
+/// One line without its end; none at the end of the output. Of one that is too long nothing
+/// is kept but that it was there.
+async fn line(output: &mut (impl AsyncBufRead + Unpin)) -> io::Result<Option<Vec<u8>>> {
+    let mut line = Vec::new();
+    let mut is_some = false;
+    let mut is_too_long = false;
+    loop {
+        let part = output.fill_buf().await?;
+        if part.is_empty() {
+            return Ok(is_some.then_some(line));
+        }
+        is_some = true;
+        let end = part.iter().position(|byte| *byte == b'\n');
+        let more = &part[..end.unwrap_or(part.len())];
+        is_too_long |= line.len() + more.len() > LONGEST_LINE;
+        if is_too_long {
+            line = Vec::new();
+        } else {
+            line.extend_from_slice(more);
+        }
+        let read = end.map_or(part.len(), |end| end + 1);
+        output.consume(read);
+        if end.is_some() {
+            return Ok(Some(line));
+        }
+    }
+}
+
+/// The messages in an agent's output. Lines that are none are passed over here: the crate
+/// would answer each with an error, and they are no sign of life.
+fn messages(output: ChildStdout, gate: Arc<Gate>) -> impl Stream<Item = io::Result<String>> + Send {
+    futures::stream::unfold(BufReader::new(output), move |mut output| {
+        let gate = Arc::clone(&gate);
+        async move {
+            loop {
+                gate.open().await;
+                let line = line(&mut output).await.ok()??;
+                let line = String::from_utf8_lossy(&line).into_owned();
+                if matches!(TransportFrame::parse_json(&line), TransportFrame::Single(_)) {
+                    return Some((Ok(line), output));
+                }
+                if !line.trim().is_empty() {
+                    tracing::debug!(bytes = line.len(), "a line of the agent's is no message");
+                }
+            }
+        }
+    })
+}
+
+/// Writes to the agent until it is told to close its input or nothing more can come.
+async fn write(
+    mut input: ChildStdin,
+    mut messages: lines::UnboundedReceiver<String>,
+    close: CancellationToken,
+) {
+    let writing = async {
+        while let Some(mut message) = messages.next().await {
+            message.push('\n');
+            input.write_all(message.as_bytes()).await?;
+            input.flush().await?;
+        }
+        Ok::<_, io::Error>(())
+    };
+    let _ = close.run_until_cancelled(writing).await;
+    drop(input);
+    // If the agent does not read any more, the end of its output tells. Until then what it
+    // still says is heard, so nothing fails on this side.
+    while messages.next().await.is_some() {}
+}
+
+/// Takes what the agent sends and puts it into the queue. It runs inside the connection's
+/// loop: it must return at once.
+fn hear(queue: &Queue, message: v1::Dispatch) -> Result<(), agent_client_protocol::Error> {
+    match message {
+        Dispatch::Response(answer, waiting) => return waiting.route_with_result(answer),
+        Dispatch::Notification(note) => {
+            let (method, params) = note.into_parts();
+            let update = (method == "session/update")
+                .then(|| serde_json::from_value::<SessionNotification>(params).ok())
+                .flatten();
+            queue.put(update.map_or_else(
+                || {
+                    tracing::debug!(method, "a notification that is not known here");
+                    Heard::Other
+                },
+                |update| Heard::Update(Box::new(update)),
+            ));
+        }
+        Dispatch::Request(request, responder) => {
+            let (method, params) = request.into_parts();
+            if method != "session/request_permission" {
+                tracing::debug!(method, "a request that is not known here");
+                responder.respond_with_error(ErrorCode::METHOD_NOT_FOUND.into())?;
+                queue.put(Heard::Other);
+                return Ok(());
+            }
+            match serde_json::from_value::<RequestPermissionRequest>(params) {
+                Ok(request) => {
+                    queue.put(Heard::Permission(Box::new(request), responder.cast()));
+                }
+                Err(_) => {
+                    responder.respond_with_error(ErrorCode::INVALID_PARAMS.into())?;
+                    queue.put(Heard::Other);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What is needed to open a session.
+pub(super) struct Opening {
+    pub(super) profile: Arc<Profile>,
+    pub(super) purpose: Purpose,
+    /// The empty directory of the app's that the agent works in.
+    pub(super) workspace: PathBuf,
+    /// The app's tools.
+    pub(super) server: Endpoint,
+}
+
+/// Runs the connection over a child's pipes until its output ends. The task that runs this
+/// owns the pipes.
+pub(super) fn connect(
+    (input, output): (ChildStdin, ChildStdout),
+    opening: Opening,
+    close: CancellationToken,
+) -> (Hearing, impl Future<Output = ()> + Send + 'static) {
+    let gate = Arc::new(Gate::default());
+    let (sender, receiver) = mpsc::unbounded_channel();
+    let hearing = Hearing {
+        receiver,
+        gate: Arc::clone(&gate),
+    };
+    let (to_agent, to_write) = lines::unbounded();
+    let transport = Lines::new(
+        to_agent.sink_map_err(io::Error::other),
+        Box::pin(messages(output, Arc::clone(&gate))),
+    );
+    let queue = Queue { sender, gate };
+    let hearer = queue.clone();
+    let talking = async move {
+        let ended = Client
+            .v1()
+            .name("coach")
+            .on_receive_dispatch(
+                async move |message: v1::Dispatch, _agent| hear(&hearer, message),
+                on_receive_dispatch!(),
+            )
+            .connect_with(transport, async move |agent| {
+                let ready = open(&agent, opening, &queue).await;
+                queue.put(Heard::Ready(ready));
+                drop(queue);
+                agent.incoming_closed().await;
+                Ok(())
+            })
+            .await;
+        if let Err(error) = ended {
+            tracing::debug!(
+                code = error.code.value(),
+                "the connection to the agent broke"
+            );
+        }
+    };
+    let running = async move {
+        tokio::join!(talking, write(input, to_write, close));
+    };
+    (hearing, running)
+}
+
+/// The first words with an agent: what it can do, and the session.
+async fn open(
+    agent: &v1::ConnectionTo<Agent>,
+    opening: Opening,
+    queue: &Queue,
+) -> Result<Opened, Trouble> {
+    let profile = &opening.profile;
+    // What the client offers stays empty: no files, no terminal, nothing to fill in.
+    let hello = InitializeRequest::new(ProtocolVersion::V1)
+        .client_info(Implementation::new("coach", env!("CARGO_PKG_VERSION")));
+    let hello = agent.send_request(hello).block_task().await;
+    let hello = hello.map_err(|error| match Trouble::of(profile, &error) {
+        // Whatever it says to this, the two do not speak the same protocol.
+        Trouble::Failed(_) => Trouble::Failed(failure::of(profile, FailureKind::Outdated)),
+        Trouble::Closed => Trouble::Closed,
+    })?;
+    let version = hello.agent_info.map_or_else(
+        || profile.name.clone(),
+        |agent| format!("{} {}", agent.name, agent.version),
+    );
+    let Purpose::Talk(session) = opening.purpose.clone() else {
+        return Ok(Opened {
+            version,
+            talk: None,
+        });
+    };
+    let can = hello.agent_capabilities;
+    if !can.mcp_capabilities.http {
+        let failure = failure::of(profile, FailureKind::NoTools);
+        return Err(Trouble::Failed(failure));
+    }
+    let setup = Setup::new(&opening, &can);
+    let is_briefed = setup.system_prompt.is_some();
+    let resumed = match session {
+        Some(session) => setup
+            .resume(agent, &can, &session)
+            .await?
+            .then_some(session),
+        None => None,
+    };
+    let is_resumed = resumed.is_some();
+    let session = match resumed {
+        Some(session) => session,
+        None => setup
+            .begin(agent)
+            .await
+            .map_err(|error| Trouble::of(profile, &error))?,
+    };
+    let talk = Talk {
+        agent: agent.clone(),
+        queue: queue.sender.downgrade(),
+        gate: Arc::clone(&queue.gate),
+        profile: Arc::clone(profile),
+        session,
+        is_resumed,
+        is_briefed,
+    };
+    Ok(Opened {
+        version,
+        talk: Some(talk),
+    })
+}
+
+/// What a session is given, whether it is new or taken up.
+struct Setup<'a> {
+    opening: &'a Opening,
+    servers: Vec<McpServer>,
+    system_prompt: Option<SystemPrompt>,
+}
+
+impl<'a> Setup<'a> {
+    fn new(opening: &'a Opening, can: &AgentCapabilities) -> Self {
+        let secret = format!("Bearer {}", opening.server.secret);
+        let server = McpServerHttp::new(coach_mcp::SERVER_NAME, opening.server.url.clone())
+            .headers(vec![HttpHeader::new("Authorization", secret)]);
+        let system_prompt = can.session_capabilities.system_prompt.as_ref().map(|can| {
+            let can_override = can
+                .mode
+                .as_ref()
+                .is_some_and(|mode| mode.override_.is_some());
+            let mode = if can_override {
+                SystemPromptMode::Override
+            } else {
+                SystemPromptMode::Append
+            };
+            SystemPrompt::new(vec![program::instructions().into()]).mode(mode)
+        });
+        Self {
+            opening,
+            servers: vec![McpServer::Http(server)],
+            system_prompt,
+        }
+    }
+
+    async fn begin(
+        &self,
+        agent: &v1::ConnectionTo<Agent>,
+    ) -> Result<String, agent_client_protocol::Error> {
+        let request = NewSessionRequest::new(self.opening.workspace.clone())
+            .mcp_servers(self.servers.clone())
+            .system_prompt(self.system_prompt.clone())
+            .meta(self.opening.profile.session_meta.clone());
+        let session = agent.send_request(request).block_task().await?;
+        Ok(session.session_id.0.to_string())
+    }
+
+    /// Takes an earlier session up. Whether it could: one that is not there any more is given
+    /// up, but not for a login that is missing.
+    async fn resume(
+        &self,
+        agent: &v1::ConnectionTo<Agent>,
+        can: &AgentCapabilities,
+        session: &str,
+    ) -> Result<bool, Trouble> {
+        let profile = &self.opening.profile;
+        let workspace = self.opening.workspace.clone();
+        let error = if can.session_capabilities.resume.is_some() {
+            let request = ResumeSessionRequest::new(session.to_owned(), workspace)
+                .mcp_servers(self.servers.clone())
+                .system_prompt(self.system_prompt.clone())
+                .meta(profile.session_meta.clone());
+            agent.send_request(request).block_task().await.err()
+        } else if can.load_session {
+            // It says all of the conversation again, before its answer: nobody is in a turn
+            // then, so that is not heard.
+            let request = LoadSessionRequest::new(session.to_owned(), workspace)
+                .mcp_servers(self.servers.clone())
+                .system_prompt(self.system_prompt.clone())
+                .meta(profile.session_meta.clone());
+            agent.send_request(request).block_task().await.err()
+        } else {
+            return Ok(false);
+        };
+        let Some(error) = error else {
+            return Ok(true);
+        };
+        match Trouble::of(profile, &error) {
+            Trouble::Failed(failure) if failure.kind != FailureKind::NotLoggedIn => Ok(false),
+            trouble => Err(trouble),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn lines_are_read_whole_and_one_without_end_is_not_kept() {
+        let long = "x".repeat(LONGEST_LINE + 1);
+        let output = format!("one\n\n{long}\ntwo\nthr");
+        let mut output = BufReader::with_capacity(1000, output.as_bytes());
+        let mut read = Vec::new();
+        while let Ok(Some(line)) = line(&mut output).await {
+            read.push(String::from_utf8_lossy(&line).into_owned());
+        }
+        assert_eq!(read, ["one", "", "", "two", "thr"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn nothing_more_is_read_while_too_much_waits() {
+        let gate = Gate::default();
+        let is_open = async || {
+            let open = tokio::time::timeout(Duration::from_secs(1), gate.open());
+            open.await.is_ok()
+        };
+        for _ in 1..MOST_WAITING {
+            gate.put();
+        }
+        assert!(is_open().await);
+        gate.put();
+        assert!(!is_open().await);
+        gate.put();
+        gate.take();
+        assert!(!is_open().await);
+        // Freed while somebody waits, and while nobody does.
+        let (opened, ()) = tokio::join!(is_open(), async { gate.take() });
+        assert!(opened);
+        gate.put();
+        gate.take();
+        assert!(is_open().await);
+    }
+}

@@ -1,0 +1,468 @@
+//! The task that owns the agent. See the rules in [`acp`](super).
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::Duration;
+
+use agent_client_protocol::v1::schema::{RequestPermissionRequest, StopReason};
+use futures::StreamExt as _;
+use futures::future::BoxFuture;
+use futures::stream::FuturesUnordered;
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::{Instant, sleep_until};
+use tokio_util::sync::CancellationToken;
+
+use super::AcpConfig;
+use super::child::Running;
+use super::connection::{Heard, Purpose, Talk, Trouble};
+use super::failure;
+use super::permission::{self, Permission, PermissionAsked, Responder};
+use super::updates::Reading;
+use crate::backend::{Failure, FailureKind, Said, Start, TurnEvent, Usage};
+use crate::{context, program};
+
+/// What the driver is asked to do. It does one after the other.
+pub(super) enum Order {
+    /// Have an agent ready for this conversation, or for the one it has.
+    Prepare(Option<Start>),
+    /// Pass a message on and tell what comes of it.
+    Turn(Message),
+    /// End the agent; then say so.
+    Shutdown(oneshot::Sender<()>),
+}
+
+/// A message of the rider's and whoever waits for the answer.
+pub(super) struct Message {
+    /// Another conversation, if it is the first message of one.
+    pub(super) start: Option<Start>,
+    pub(super) said: Said,
+    pub(super) cancel: CancellationToken,
+    pub(super) events: mpsc::Sender<TurnEvent>,
+}
+
+/// The conversation and its agent.
+pub(super) struct Driver {
+    config: Arc<AcpConfig>,
+    child: Option<Running>,
+    session: Option<String>,
+    /// The rider's model and effort. Not told to an agent yet; another choice is another
+    /// child, as it will have to be.
+    chosen: (String, String),
+}
+
+/// How one attempt at a turn went.
+enum Attempt {
+    Over(TurnEvent),
+    /// The agent ended as it was to take the session up.
+    SessionLost,
+}
+
+/// How the listening in a turn ended.
+enum Ending {
+    /// The agent said that the turn is over.
+    Answered(StopReason),
+    /// It did not do it.
+    Trouble(Trouble),
+    /// It took too long.
+    TimedOut,
+}
+
+/// The next thing the child says; for ever nothing without one.
+async fn heard(child: &mut Option<Running>) -> Option<Heard> {
+    match child {
+        Some(child) => child.hearing.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+impl Driver {
+    pub(super) fn new(config: Arc<AcpConfig>) -> Self {
+        Self {
+            config,
+            child: None,
+            session: None,
+            chosen: Default::default(),
+        }
+    }
+
+    /// Does what it is asked, until nobody can ask any more.
+    pub(super) async fn run(mut self, mut orders: mpsc::UnboundedReceiver<Order>) {
+        loop {
+            let opening = self.child.as_ref().filter(|child| child.talk.is_none());
+            let opens_by = opening.map(|child| child.opens_by);
+            tokio::select! {
+                order = orders.recv() => match order {
+                    Some(Order::Prepare(start)) => {
+                        self.begin(start).await;
+                        // What is wrong is said when a message is sent.
+                        let _ = self.ensure();
+                    }
+                    Some(Order::Turn(message)) => self.turn(message).await,
+                    Some(Order::Shutdown(done)) => {
+                        self.stop().await;
+                        let _ = done.send(());
+                    }
+                    None => break,
+                },
+                heard = heard(&mut self.child) => {
+                    let _ = self.take(heard).await;
+                }
+                () = sleep_until(opens_by.unwrap_or_else(Instant::now)), if opens_by.is_some() => {
+                    self.kill().await;
+                }
+            }
+        }
+        self.stop().await;
+    }
+
+    async fn stop(&mut self) {
+        if let Some(child) = self.child.take() {
+            child.stop().await;
+        }
+    }
+
+    async fn kill(&mut self) {
+        if let Some(child) = self.child.take() {
+            child.kill().await;
+        }
+    }
+
+    /// Another conversation: the child knows the one before. One that was started for
+    /// just this and has not been spoken to is kept.
+    async fn begin(&mut self, start: Option<Start>) {
+        let Some(start) = start else {
+            return;
+        };
+        let chosen = (start.model, start.effort);
+        let is_unused = self.child.as_ref().is_some_and(|child| !child.is_used);
+        // Until a turn the session is the one that was asked for, even where the child has
+        // found it lost: it stands for it.
+        let is_same = self.session == start.session && self.chosen == chosen;
+        if !(is_unused && is_same) {
+            self.stop().await;
+        }
+        self.session = start.session;
+        self.chosen = chosen;
+    }
+
+    /// Starts a child if none runs.
+    fn ensure(&mut self) -> Result<(), Failure> {
+        if self.child.is_none() {
+            let purpose = Purpose::Talk(self.session.clone());
+            self.child = Some(Running::start(&self.config, purpose)?);
+        }
+        Ok(())
+    }
+
+    /// Deals with what is heard outside a turn.
+    async fn take(&mut self, heard: Option<Heard>) -> Result<(), Trouble> {
+        match heard {
+            None | Some(Heard::Ready(Err(Trouble::Closed))) => {
+                self.kill().await;
+                Err(Trouble::Closed)
+            }
+            Some(Heard::Ready(Err(trouble))) => {
+                self.kill().await;
+                Err(trouble)
+            }
+            Some(Heard::Ready(Ok(opened))) => {
+                if let Some(child) = &mut self.child {
+                    child.talk = opened.talk;
+                }
+                Ok(())
+            }
+            // There is no turn that it could be for.
+            Some(Heard::Permission(request, responder)) => {
+                permission::answer(responder, &request.options, None);
+                Ok(())
+            }
+            Some(Heard::Update(_) | Heard::Answer(..) | Heard::Other) => Ok(()),
+        }
+    }
+
+    /// Passes a message on. Its last event is sent by a task of its own: nobody may be
+    /// reading, and the driver goes on.
+    async fn turn(&mut self, message: Message) {
+        self.begin(message.start.clone()).await;
+        let mut unread = VecDeque::new();
+        let last = match self.attempt(&message, &mut unread).await {
+            Attempt::Over(last) => last,
+            Attempt::SessionLost => {
+                self.session = None;
+                match self.attempt(&message, &mut unread).await {
+                    Attempt::Over(last) => last,
+                    Attempt::SessionLost => self.failed(FailureKind::Stopped),
+                }
+            }
+        };
+        unread.push_back(last);
+        let events = message.events;
+        tokio::spawn(async move {
+            for event in unread {
+                if events.send(event).await.is_err() {
+                    return;
+                }
+            }
+        });
+    }
+
+    fn failed(&self, kind: FailureKind) -> TurnEvent {
+        TurnEvent::Failed(failure::of(&self.config.profile, kind))
+    }
+
+    /// One go at a turn: a child is there and open, it is given the message, it is listened
+    /// to, and what that came to is dealt with.
+    async fn attempt(&mut self, message: &Message, unread: &mut VecDeque<TurnEvent>) -> Attempt {
+        if message.cancel.is_cancelled() {
+            return Attempt::Over(TurnEvent::Cancelled);
+        }
+        // What was said since the last turn is not of this one; and one that has gone
+        // meanwhile makes room for another.
+        while let Some(heard) = self
+            .child
+            .as_mut()
+            .and_then(|child| child.hearing.waiting())
+        {
+            let _ = self.take(heard).await;
+        }
+        if let Err(failure) = self.ensure() {
+            return Attempt::Over(TurnEvent::Failed(failure));
+        }
+        let talk = match self.open(&message.cancel).await {
+            Ok(talk) => talk,
+            Err(attempt) => return attempt,
+        };
+        let Some(child) = &mut self.child else {
+            return Attempt::Over(self.failed(FailureKind::Stopped));
+        };
+        // It remembers nothing before its first message in a session that is new.
+        let is_first = !std::mem::replace(&mut child.is_used, true);
+        let text = compose(&message.said, &talk, is_first && !talk.is_resumed);
+        talk.prompt(text);
+        let mut turn = Turn::new(&self.config);
+        turn.unread
+            .push_back(TurnEvent::Session(talk.session.clone()));
+        let ending = turn.listen(child, &talk, message).await;
+        turn.settle().await;
+        let is_interrupted = turn.interrupted.is_some();
+        let took = turn.began.elapsed();
+        unread.append(&mut turn.unread);
+        Attempt::Over(self.conclude(ending, is_interrupted, took).await)
+    }
+
+    /// Waits until the child is ready to be talked to. A cancelled turn leaves it at that:
+    /// the next one finds it further on.
+    async fn open(&mut self, cancel: &CancellationToken) -> Result<Talk, Attempt> {
+        loop {
+            let Some(child) = &mut self.child else {
+                return Err(Attempt::Over(self.failed(FailureKind::Stopped)));
+            };
+            if let Some(talk) = &child.talk {
+                self.session = Some(talk.session.clone());
+                return Ok(talk.clone());
+            }
+            let resumes = child.resumes;
+            let heard = tokio::select! {
+                heard = child.hearing.next() => heard,
+                () = cancel.cancelled() => return Err(Attempt::Over(TurnEvent::Cancelled)),
+                () = sleep_until(child.opens_by) => {
+                    self.kill().await;
+                    return Err(Attempt::Over(self.failed(FailureKind::Stalled)));
+                }
+            };
+            match self.take(heard).await {
+                Ok(()) => {}
+                Err(Trouble::Failed(failure)) => {
+                    return Err(Attempt::Over(TurnEvent::Failed(failure)));
+                }
+                Err(Trouble::Closed) if resumes => return Err(Attempt::SessionLost),
+                Err(Trouble::Closed) => {
+                    return Err(Attempt::Over(self.failed(FailureKind::Stopped)));
+                }
+            }
+        }
+    }
+
+    /// What the end of the listening means for the turn and for the child.
+    async fn conclude(
+        &mut self,
+        ending: Ending,
+        is_interrupted: bool,
+        took: Duration,
+    ) -> TurnEvent {
+        let last = match ending {
+            // It has done as it was told, however it says so, and goes on.
+            Ending::Answered(_) | Ending::Trouble(Trouble::Failed(_)) if is_interrupted => {
+                TurnEvent::Cancelled
+            }
+            Ending::Answered(StopReason::EndTurn | StopReason::MaxTokens) => {
+                TurnEvent::Ended(Usage {
+                    duration_ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+                    ..Usage::default()
+                })
+            }
+            Ending::Answered(StopReason::Cancelled) => TurnEvent::Cancelled,
+            Ending::Answered(StopReason::MaxTurnRequests) => self.failed(FailureKind::TooMuch),
+            // It refuses, or gives a reason that is not known here.
+            Ending::Answered(_) => TurnEvent::Failed(Failure::new(
+                FailureKind::Service,
+                "The coach did not answer that. Ask in another way.",
+            )),
+            Ending::Trouble(Trouble::Failed(failure)) => TurnEvent::Failed(failure),
+            Ending::Trouble(Trouble::Closed) => self.failed(FailureKind::Stopped),
+            Ending::TimedOut => self.failed(FailureKind::Stalled),
+        };
+        if matches!(last, TurnEvent::Failed(_)) {
+            // One that failed is not trusted to do better, nor to pick up a new login.
+            self.kill().await;
+        }
+        if is_interrupted {
+            TurnEvent::Cancelled
+        } else {
+            last
+        }
+    }
+}
+
+/// What the agent is told: before the rider's words what it does not know.
+fn compose(said: &Said, talk: &Talk, is_new: bool) -> String {
+    let mut text = match &said.if_forgotten {
+        Some(forgotten) if is_new => context::with(forgotten, &said.text),
+        _ => said.text.clone(),
+    };
+    if is_new && !talk.is_briefed {
+        text = format!("{}\n\n{text}", program::instructions());
+    }
+    // Agents take a slash at the beginning for a command of their own.
+    if text.trim_start().starts_with('/') {
+        text = format!("The rider says: {text}");
+    }
+    text
+}
+
+/// What is known of the turn that is listened to.
+struct Turn<'a> {
+    config: &'a AcpConfig,
+    reading: Reading,
+    /// What has not been passed on yet.
+    unread: VecDeque<TurnEvent>,
+    /// The requests for leave that are not decided. Each answers itself.
+    asked: FuturesUnordered<BoxFuture<'static, ()>>,
+    /// Has them all answered.
+    is_over: CancellationToken,
+    began: Instant,
+    heard: Instant,
+    interrupted: Option<Instant>,
+}
+
+impl<'a> Turn<'a> {
+    fn new(config: &'a AcpConfig) -> Self {
+        let now = Instant::now();
+        Self {
+            config,
+            reading: Reading::default(),
+            unread: VecDeque::new(),
+            asked: FuturesUnordered::new(),
+            is_over: CancellationToken::new(),
+            began: now,
+            heard: now,
+            interrupted: None,
+        }
+    }
+
+    /// When the waiting ends.
+    fn deadline(&self) -> Instant {
+        if let Some(at) = self.interrupted {
+            return at + self.config.interrupt_limit;
+        }
+        let end = self.began + self.config.turn_limit;
+        if !self.unread.is_empty() {
+            // It is not the agent that is slow.
+            return end;
+        }
+        let limit = if self.reading.has_open_calls() || !self.asked.is_empty() {
+            self.config.tool_limit
+        } else {
+            self.config.silence_limit
+        };
+        end.min(self.heard + limit)
+    }
+
+    /// Waits for everything at once, and for nothing in particular, until the turn is over.
+    async fn listen(&mut self, child: &mut Running, talk: &Talk, message: &Message) -> Ending {
+        loop {
+            let deadline = self.deadline();
+            tokio::select! {
+                room = message.events.reserve(), if !self.unread.is_empty() => match room {
+                    Ok(room) => {
+                        if let Some(event) = self.unread.pop_front() {
+                            room.send(event);
+                        }
+                        self.heard = Instant::now();
+                    }
+                    Err(_) => self.unread.clear(),
+                },
+                heard = child.hearing.next(), if self.unread.is_empty() => {
+                    self.heard = Instant::now();
+                    match heard {
+                        None => return Ending::Trouble(Trouble::Closed),
+                        Some(Heard::Answer(answer)) => {
+                            return match answer {
+                                Ok(answer) => Ending::Answered(answer.stop_reason),
+                                Err(trouble) => Ending::Trouble(trouble),
+                            };
+                        }
+                        Some(Heard::Update(said)) if *said.session_id.0 == *talk.session => {
+                            self.unread
+                                .extend(self.reading.update(&self.config.profile, &said.update));
+                        }
+                        Some(Heard::Permission(request, responder)) => {
+                            self.ask(&request, responder);
+                        }
+                        // Of a session that it began itself, or not known here.
+                        Some(_) => {}
+                    }
+                }
+                Some(()) = self.asked.next(), if !self.asked.is_empty() => {
+                    self.heard = Instant::now();
+                }
+                () = message.cancel.cancelled(), if self.interrupted.is_none() => {
+                    talk.cancel();
+                    self.is_over.cancel();
+                    self.interrupted = Some(Instant::now());
+                }
+                () = sleep_until(deadline) => return Ending::TimedOut,
+            }
+        }
+    }
+
+    /// Has a request for leave decided, beside everything else.
+    fn ask(&mut self, request: &RequestPermissionRequest, responder: Responder) {
+        let tool = self
+            .reading
+            .asked_for(&self.config.profile, &request.tool_call);
+        let options = request.options.clone();
+        let Some(tool) = tool else {
+            permission::answer(responder, &options, Some(Permission::Reject));
+            return;
+        };
+        let decision = (self.config.decide)(PermissionAsked { tool });
+        let is_over = self.is_over.clone();
+        let withdrawn = responder.cancellation();
+        self.asked.push(Box::pin(async move {
+            let permission = tokio::select! {
+                biased;
+                () = is_over.cancelled() => None,
+                () = withdrawn.cancelled() => None,
+                permission = decision => Some(permission),
+            };
+            permission::answer(responder, &options, permission);
+        }));
+    }
+
+    /// Answers what is still asked: nothing is left open behind a turn.
+    async fn settle(&mut self) {
+        self.is_over.cancel();
+        while self.asked.next().await.is_some() {}
+    }
+}
