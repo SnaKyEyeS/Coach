@@ -974,8 +974,10 @@ async fn until_it_waits(bench: &Bench) -> u64 {
     let waiting = async {
         loop {
             let count = bench.file("flood.txt").parse::<u64>().ok();
-            if count.is_some() && count == before {
-                return count.unwrap();
+            if let Some(count) = count
+                && before == Some(count)
+            {
+                return count;
             }
             before = count;
             tokio::time::sleep(Duration::from_millis(500)).await;
