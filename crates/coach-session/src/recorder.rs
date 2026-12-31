@@ -13,7 +13,9 @@ use std::time::{Duration, Instant as RealInstant};
 
 use coach_core::units::Instant;
 use coach_record::journal::{Body, Entry, JournalWriter, Sink, WriteError};
+use tokio::runtime::Handle;
 use tokio::sync::watch;
+use tokio::task::spawn_blocking;
 
 /// Most entries kept waiting for the disk: hours of riding.
 const CAPACITY: usize = 100_000;
@@ -61,10 +63,16 @@ pub(crate) struct Recorder {
 pub(crate) struct Closed(watch::Receiver<bool>);
 
 impl Closed {
-    /// Waits for it.
+    /// Waits for it, on a thread that may wait. The journal's own thread is none of the
+    /// runtime's: awaited in a task it would look as if nothing was at work, and a paused
+    /// clock would run on, minutes for a slow disk, while the ride is being closed.
     pub(crate) async fn wait(mut self) {
-        // The sender goes with the thread: gone is closed as well.
-        let _ = self.0.wait_for(|&is_closed| is_closed).await;
+        let runtime = Handle::current();
+        let closed = spawn_blocking(move || {
+            // The sender goes with the thread: gone is closed as well.
+            let _ = runtime.block_on(self.0.wait_for(|&is_closed| is_closed));
+        });
+        let _ = closed.await;
     }
 }
 
@@ -328,6 +336,33 @@ pub(crate) mod tests {
         let content = String::from_utf8(disk.content.lock().map_err(|_| "poisoned")?.clone())?;
         assert!(content.contains("15 entries lost"), "{content}");
         assert_eq!(content.matches("\"power\"").count(), 11);
+        Ok(())
+    }
+
+    /// The time of a test is its own: it does not run on while a slow disk closes the
+    /// journal, whatever else has timers then.
+    #[tokio::test(start_paused = true)]
+    async fn a_paused_clock_stands_while_the_journal_is_closed() -> TestResult {
+        let disk = Disk::default();
+        let (mut recorder, closed) = Recorder::start(disk.writer()?)?;
+        let ticking = tokio::spawn(async {
+            loop {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        });
+        disk.hangs.store(true, Ordering::Relaxed);
+        recorder.record(entry(1));
+        drop(recorder);
+        let hangs = Arc::clone(&disk.hangs);
+        let slow = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            hangs.store(false, Ordering::Relaxed);
+        });
+        let before = tokio::time::Instant::now();
+        closed.wait().await;
+        assert_eq!(before.elapsed(), Duration::ZERO);
+        assert!(slow.is_finished());
+        ticking.abort();
         Ok(())
     }
 

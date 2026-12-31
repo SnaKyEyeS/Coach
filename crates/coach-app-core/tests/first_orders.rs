@@ -34,9 +34,8 @@ async fn orders_of(ride: RideChoice) -> String {
 ///
 /// The orders are stamped from when the simulated legs began, and tokio's clock here moves
 /// on whenever everything waits: what is waited for before a ride must be there the moment
-/// it is true. The hub's states are. What the app shows of the devices can for one step
-/// show what was true just before (a command and the hub's watcher both publish it), and
-/// to wait for that is to wait, on a busy machine, for the next second.
+/// it is true. The hub's states are. What the app shows of the devices follows by a job,
+/// a moment later.
 async fn connected(app: &App) {
     let mut states = app.hub().states();
     let there = states.wait_for(|states| {

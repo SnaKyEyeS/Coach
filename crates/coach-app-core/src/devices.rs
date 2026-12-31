@@ -1496,6 +1496,29 @@ mod tests {
         app.close().await;
     }
 
+    /// The time of a test does not run on while a job is at work, whoever has queued it: here
+    /// the watcher of the hub, whose devices tick all the time.
+    #[tokio::test(start_paused = true)]
+    async fn a_paused_clock_stands_while_the_devices_are_shown() {
+        let (app, _root) = app_with_devices().await;
+        app.submit(|_| Ok(())).await.unwrap();
+        let core = app.core();
+        let (looked, has_looked) = tokio::sync::oneshot::channel();
+        let looked = Mutex::new(Some(looked));
+        *lock(&core.after_look) = Some(Arc::new(move || {
+            let first = lock(&looked).take();
+            if let Some(looked) = first {
+                looked.send(tokio::time::Instant::now()).unwrap();
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        }));
+        core.hub.assign(DeviceRole::PowerReference, None).unwrap();
+        let begun = has_looked.await.unwrap();
+        app.submit(|_| Ok(())).await.unwrap();
+        assert_eq!(begun.elapsed(), Duration::ZERO);
+        app.close().await;
+    }
+
     /// A search that was followed by another has nothing more to say, whatever its task had
     /// still under way.
     /// The page was left before the search was begun, behind a long command: the order
