@@ -352,15 +352,7 @@ impl App {
     /// Parts a ride and the session it was said to be: the session is to do again, on
     /// the day it was on before. He is not asked about the ride again.
     pub fn unlink_ride(&self, ride: Id<Ride>) -> Reply<()> {
-        self.submit(move |core| {
-            write_sparing(core, |writer| {
-                if let Some(session) = writer.session_of_ride(ride)? {
-                    writer.edit(session.id, PlannedSession::release_ride)?;
-                    writer.refuse_link(ride)?;
-                }
-                Ok(())
-            })
-        })
+        self.submit(move |core| write_sparing(core, |writer| writer.unlink_ride(ride)))
     }
 
     /// Ticks a ride in the question, or takes the tick away.

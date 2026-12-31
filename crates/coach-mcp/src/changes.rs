@@ -349,10 +349,13 @@ async fn one(
                 return Err(ToolError::new("the session is not waiting for a ride"));
             }
             let ride = app.ride_review(ride_id, 0).await?;
+            if !ride.is_imported {
+                return Err(ToolError::new("only a ride from a file can be linked"));
+            }
             if ride.planned.is_some() {
                 return Err(ToolError::new("the ride is linked to a session already"));
             }
-            session.fulfil(ride_id, Some(ride.started_at.date()));
+            session.fulfil(ride_id, Some(ride.started_at.date()), true);
             working.sessions.insert(id, Some(session));
             Change::LinkRide {
                 id,

@@ -3,7 +3,7 @@
 
 use coach_core::model::{
     FileSession, Id, LibraryWorkout, Plan, PlanFile, PlanSession, PlanWorkout, PlannedSession,
-    PlannedTest, PlannedWorkout, Record, Ride, Source, WorkoutRef,
+    PlannedTest, PlannedWorkout, Record, Ride, RideOrigin, Source, WorkoutRef,
 };
 use coach_core::problem::Validate as _;
 use jiff::civil::Date;
@@ -195,7 +195,17 @@ impl Writer<'_> {
         ride: Id<Ride>,
     ) -> Result<Record<PlannedSession>, Error> {
         // One that is not there is told by the link.
-        let on = self.find(ride)?.map(|ride| ride.data.facts.date);
-        self.edit(id, |session| session.fulfil(ride, on))
+        let known = self.find(ride)?.map(|ride| ride.data);
+        let on = known.as_ref().map(|ride| ride.facts.date);
+        let from_file = known.is_some_and(|ride| ride.origin == RideOrigin::Import);
+        // What a plan holds it for is noted with a link that may be taken back.
+        let held_by_plan = match self.find(id)? {
+            Some(session) => from_file && self.is_held(&session.data)?,
+            None => false,
+        };
+        self.edit(id, |session| {
+            session.fulfil(ride, on, from_file);
+            session.held_by_plan = held_by_plan;
+        })
     }
 }

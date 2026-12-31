@@ -584,6 +584,57 @@ async fn what_was_not_linked_is_named_with_its_reason() {
     app.close().await;
 }
 
+/// Unlinking after the plan has let the session go leaves what would be there had the two
+/// never been linked: no session to do, and the ride.
+async fn unlinked_after(let_go: &str) {
+    let bytes = fit_of(TODAY).await;
+    let bench = Bench::new();
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    follow_example(app).await;
+    flush(app).await;
+    let sessions = stored(app).0;
+    let (id, one) = sessions
+        .iter()
+        .find(|(_, session)| session.date > TODAY && session.slot.is_some())
+        .unwrap();
+    let id: Id<PlannedSession> = id.parse().unwrap();
+    let plan = one.plan.unwrap();
+    let ride = take_in(app, &bytes).await;
+    moved(app, &link(&[(ride, id)])).await;
+    match let_go {
+        "stopped" => app.stop_plan(plan).await.unwrap(),
+        _ => app.delete_plan(plan).await.unwrap(),
+    }
+    flush(app).await;
+    assert_eq!(session(app, id).await.ride, Some(ride), "{let_go}");
+    app.unlink_ride(ride).await.unwrap();
+    flush(app).await;
+    let (sessions, rides) = stored(app);
+    let left: Vec<_> = sessions
+        .iter()
+        .filter(|(of, session)| *of == id.to_string() || session.ride.is_some())
+        .collect();
+    assert!(left.is_empty(), "{let_go}: {left:?}");
+    let to_do: Vec<_> = sessions
+        .iter()
+        .filter(|(_, session)| session.plan == Some(plan) || session.date > TODAY)
+        .collect();
+    assert!(to_do.is_empty(), "{let_go}: {to_do:?}");
+    assert_eq!(rides.len(), 1, "{let_go}");
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn unlinking_after_the_plan_was_stopped_leaves_nothing_to_do() {
+    unlinked_after("stopped").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn unlinking_after_the_plan_was_deleted_leaves_nothing_to_do() {
+    unlinked_after("deleted").await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_deleted_session_does_not_stop_the_others_of_link_n() {
     link_n_after("deleted session").await;
@@ -764,5 +815,35 @@ async fn link_tick_undo_close_and_imports_at_once_do_not_hang() {
             .unwrap_or_else(|_| panic!("hangs in round {round}"));
     }
     assert_eq!(session(app, sessions[1]).await.ride, None);
+    app.close().await;
+}
+
+/// A ride the app recorded by riding a session: nothing about it is as a link is.
+#[tokio::test(start_paused = true)]
+async fn a_session_ridden_in_the_app_is_not_unlinked_and_keeps_the_day_it_was_ridden() {
+    let bench = Bench::ready().await;
+    let app = &bench.app;
+    let (spot, _) = session_with_workout(app).await;
+    app.move_session(spot, TOMORROW).await.unwrap();
+    app.choose(RideChoice::Session(spot)).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(40)).await;
+    app.act(RideAction::Save);
+    let own = bench.end().await.ride.unwrap();
+    let done = session(app, spot).await;
+    assert_eq!(
+        (done.date, done.day_before_ride, done.ride),
+        (TODAY, None, Some(own))
+    );
+    assert_eq!(app.ride_review(own, 10).await.unwrap().unlink, None);
+    app.unlink_ride(own).await.unwrap();
+    assert_eq!(session(app, spot).await, done);
+    app.delete_ride(own).await.unwrap();
+    flush(app).await;
+    let freed = session(app, spot).await;
+    assert_eq!(
+        (freed.date, freed.status, freed.ride),
+        (TODAY, SessionStatus::Planned, None)
+    );
     app.close().await;
 }

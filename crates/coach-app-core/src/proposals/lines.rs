@@ -6,7 +6,7 @@ use std::sync::Arc;
 use coach_core::model::settings::{SettingKind, SettingValue, find};
 use coach_core::model::{
     Change, EntityLink, Follow, GoalEvent, Id, LibraryWorkout, Phase, Plan, PlanDay, PlanFile,
-    PlanSession, PlannedSession, Profile, ProfileEntry, ProfileValue, Reversal, Ride,
+    PlanSession, PlannedSession, Profile, ProfileEntry, ProfileValue, Reversal, Ride, RideOrigin,
     SessionStatus, SettingChange,
 };
 use coach_core::workout::Workout;
@@ -484,7 +484,10 @@ pub(super) fn describe(change: &Change, profile: &Profile, things: &Before<'_>) 
             );
             let text = format!("{which} is linked to {title}");
             let new = old.clone().map(|mut session| {
-                session.fulfil(*ride, ride_of.map(|ride| ride.facts.date));
+                let from_file = ride_of
+                    .as_ref()
+                    .is_some_and(|ride| ride.origin == RideOrigin::Import);
+                session.fulfil(*ride, ride_of.map(|ride| ride.facts.date), from_file);
                 session
             });
             session(things, old.as_ref(), new.as_ref(), text)

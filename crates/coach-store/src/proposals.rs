@@ -970,6 +970,7 @@ fn replan(current: &mut PlannedSession, proposed: &PlannedSession) {
         slot: current.slot,
         moved_from: current.moved_from,
         day_before_ride: current.day_before_ride,
+        held_by_plan: current.held_by_plan,
         status: current.status,
         ride: current.ride,
         ..proposed.clone()

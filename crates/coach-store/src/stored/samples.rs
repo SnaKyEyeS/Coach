@@ -257,6 +257,7 @@ fn session(title: &str) -> PlannedSession {
         ride: None,
         moved_from: Some(date(2026, 12, 25)),
         day_before_ride: Some(date(2026, 12, 25)),
+        held_by_plan: true,
     }
 }
 

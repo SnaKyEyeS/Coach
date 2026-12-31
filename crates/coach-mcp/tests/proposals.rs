@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_app_core::coach::SessionChange;
+use coach_app_core::library::FileImport;
 use coach_app_core::proposals::ProposalCard;
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue};
 use coach_core::model::{ProfileField, ProfileValue, SessionStatus};
@@ -767,13 +768,33 @@ async fn a_link_of_a_ride_is_proposed_and_always_asked() {
 
     let ride_id = ride.as_str().unwrap().parse().unwrap();
     let session_id = session.as_str().unwrap().parse().unwrap();
-    bench.app.unlink_ride(ride_id).await.unwrap();
+    // One the app recorded is what it was ridden as: it is not the coach's to link.
+    let (next, _, _) = next_session(&bench).await;
+    let of_own = json!({"reason": "It was that session.",
+        "changes": [{"link_ride": {"id": next, "ride_id": ride}}]});
+    let refused = bench.call("propose", of_own).await;
+    assert_eq!(
+        refused.error(),
+        "changes[0]: only a ride from a file can be linked"
+    );
+
+    // The same ride as one from a file, which is no session's until it is said to be.
+    let file = bench.app.fit_file(ride_id).await.unwrap();
+    let bytes = std::fs::read(file).unwrap();
+    bench.app.delete_ride(ride_id).await.unwrap();
+    let taken = bench.app.import("ride.fit", bytes).await.unwrap();
+    let FileImport::Ride { ride: ride_id, .. } = taken else {
+        panic!("not a ride: {taken:?}");
+    };
+    let ride = json!(ride_id);
     let parted = entries(&bench).await;
     let alone = parted
         .iter()
         .find(|entry| entry["ride_id"] == ride)
         .unwrap();
     assert_eq!(alone["linked_to_a_session"], false);
+    let link = json!({"reason": "It was that session.",
+        "changes": [{"link_ride": {"id": session, "ride_id": ride}}]});
 
     // However free the coach is, the rider is asked.
     let told = bench.get("propose", link).await;

@@ -604,8 +604,8 @@ fn ride_card(record: &Record<Ride>, rider: &Rider) -> CalendarCard {
     }
 }
 
-/// Tells each ride that was no session which of the sessions still to do it can be
-/// dropped on.
+/// Tells each ride from a file that was no session which of the sessions still to do it can
+/// be dropped on. One the app recorded has no link to take back, so none to make so.
 fn offer_links(core: &Core, days: &mut BTreeMap<Date, Day>) {
     let ridden = in_hand(core);
     let open: Vec<(Date, Id<PlannedSession>, String)> = days
@@ -618,7 +618,8 @@ fn offer_links(core: &Core, days: &mut BTreeMap<Date, Day>) {
     for day in days.values_mut() {
         let date = day.date;
         for card in &mut day.cards {
-            let (None, Some(ride)) = (card.session, card.ride) else {
+            let ride = card.ride.filter(|_| card.is_imported);
+            let (None, Some(ride)) = (card.session, ride) else {
                 continue;
             };
             card.link_targets = open

@@ -1104,7 +1104,9 @@ pub(crate) fn review(
         .as_ref()
         .and_then(|_| ride_link::file_name(core, data))
         .filter(|name| *name != title);
-    let unlink = session.as_ref().map(|_| {
+    // A ride the app recorded was the session it rode: nothing to take back there.
+    let is_from_file = data.origin == RideOrigin::Import;
+    let unlink = session.as_ref().filter(|_| is_from_file).map(|_| {
         let unlink = Command::UnlinkRide { ride: record.id };
         Offer::new(Action::Unlink, "Unlink", unlink)
     });
