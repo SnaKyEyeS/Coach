@@ -126,13 +126,13 @@ impl Bench {
 
     /// Searches, remembers what is found, and waits until it is connected.
     pub async fn connect(&self) {
-        self.app.search_devices();
+        self.app.search_devices().await.unwrap();
         let mut devices = self.app.devices();
         let found = devices.until(|state| state.nearby.len() == 3).await;
         for device in found.unwrap().nearby.iter() {
             self.app.remember_device(&*device.address).await.unwrap();
         }
-        self.app.stop_search();
+        self.app.stop_search().await.unwrap();
         let connected = devices
             .until(|state| {
                 let is_there = |connection| connection == Connection::Connected;

@@ -22,7 +22,6 @@ use coach_core::road_load::PlayedShelter;
 use coach_core::units::{GradePercent, Watts};
 use coach_core::workout::Workout;
 use coach_devices::control::ResistanceLevel;
-use coach_devices::hub::DeviceState;
 use coach_session::{PositionSource, RideConfig, RideMode, Roles};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -853,10 +852,7 @@ pub(crate) fn usual_source(core: &Core) -> PowerSource {
 
 /// Shows the choices with the devices as they are now.
 pub(crate) fn show(core: &Core) {
-    crate::devices::from_hub(core, |states| publish(core, states));
-}
-
-fn publish(core: &Core, states: &[DeviceState]) {
+    let states = &*crate::devices::as_they_are(core);
     let prepared = lock(&core.prepared);
     let made = &prepared.made;
     let source = prepared

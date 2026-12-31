@@ -655,8 +655,8 @@ impl App {
             C::DiscardUnfinished { directory } => {
                 self.answer(self.discard_unfinished(&directory), done)
             }
-            C::SearchDevices => self.at_once(|| self.search_devices()),
-            C::StopSearch => self.at_once(|| self.stop_search()),
+            C::SearchDevices => self.answer(self.search_devices(), done),
+            C::StopSearch => self.answer(self.stop_search(), done),
             C::RememberDevice { address } => self.answer(self.remember_device(address), done),
             C::UseDevice { address, used_as } => {
                 self.answer(self.use_device(address, used_as), done)

@@ -49,7 +49,7 @@ async fn connected(app: &App) {
 
 /// Searches, and remembers what is found.
 async fn remember_around(app: &App) {
-    app.search_devices();
+    app.search_devices().await.unwrap();
     let mut devices = app.devices();
     let around = devices.until(|state| state.nearby.len() == 3).await;
     for near in around.unwrap().nearby.iter() {
@@ -130,7 +130,7 @@ async fn a_ramp_without_an_ftp_gives_the_orders_it_gave() {
     let bench = Bench::new();
     let app = &bench.app;
     remember_around(app).await;
-    app.stop_search();
+    app.stop_search().await.unwrap();
     connected(app).await;
     app.choose(RideChoice::FtpTest(FtpProtocol::Ramp))
         .await

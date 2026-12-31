@@ -246,7 +246,7 @@ async fn first_start_a_trainer_alone_is_said_to_give_the_power() {
         empty.as_deref(),
         Some("Nothing here yet. Follow a plan, or just ride.")
     );
-    bench.app.search_devices();
+    bench.app.search_devices().await.unwrap();
     let mut devices = bench.app.devices();
     let found = devices.until(|state| state.nearby.len() == 3).await;
     let found = found.unwrap().clone();

@@ -62,6 +62,11 @@ Areas: `calendar`, `coach_notes`, `devices`, `readings`, `fitness`, `launch`, `l
 
 - What the rider can do stands in a state as an **offer**: a label, a ready command, why
   not, what to ask first. A client does not work it out.
+- Commands are carried out **one after the other** by one queue (`work` in `app.rs`), on a
+  thread that may wait. The states of the data and of the devices are published from there
+  only: whoever looks later publishes later.
+- Every other task shares **two threads with the ride**. None of them reads the store or a
+  file on such a thread, or takes a lock that is held over one: it queues a job.
 - The wire's rules (names, units, times) are at the top of `wire.rs`; the protocol is in
   `protocol.md`.
 - Golden examples of every state, command, answer and failure are in

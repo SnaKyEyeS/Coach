@@ -1,6 +1,6 @@
-//! An independent read of two changes: the lock under which what is shown of the devices is
-//! looked at and published, and the start of a ride with a world, asked for once the world
-//! is built.
+//! From the independent read of two changes: how what is shown of the devices is published,
+//! and what a ride in progress feels of it; and the start of a ride with a world, asked for
+//! once the world is built.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -19,17 +19,18 @@ use coach_core::model::settings::{SettingValue, VIRTUAL_GEARS};
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::control::Load;
 use coach_devices::hub::Link;
-use coach_devices::transport::sim::{SimTransport, TRAINER};
+use coach_devices::transport::sim::{HEART_RATE, SimTransport, TRAINER};
+use coach_devices::transport::{Connection, DeviceId, Scan, Transport, TransportError};
 use common::{Bench, make_worlds};
 
 fn seconds(seconds: u64) -> Duration {
     Duration::from_secs(seconds)
 }
 
-// ---- 1. The lock, and a ride in progress ------------------------------------
+// ---- 1. What is shown of the devices, and a ride in progress ----------------
 
-/// Stops whoever makes the home page, in the middle of it: the page asks what day it is. As
-/// a disk that is slow, or another program that writes, would.
+/// Stops whoever makes the home page, in the middle of it and inside a read of the store: the
+/// page asks what day it is. As a disk that is slow, or another program that writes, would.
 #[derive(Default)]
 struct Hold {
     is_armed: AtomicBool,
@@ -62,9 +63,47 @@ impl Hold {
     }
 }
 
+/// Finds what is around again and again, as a real scan does; the simulated one tells it once.
+struct Chatty(SimTransport);
+
+#[async_trait::async_trait]
+impl Transport for Chatty {
+    async fn scan(&self) -> Result<Scan, TransportError> {
+        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let sim = self.0.clone();
+        tokio::spawn(async move {
+            while !sender.is_closed() {
+                let Ok(mut scan) = sim.scan().await else {
+                    break;
+                };
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                while let Ok(found) = scan.try_recv() {
+                    let _ = sender.send(found);
+                }
+            }
+        });
+        Ok(receiver)
+    }
+
+    async fn connect(&self, id: &DeviceId) -> Result<Box<dyn Connection>, TransportError> {
+        self.0.connect(id).await
+    }
+}
+
+/// What goes on besides while the home page is made.
+#[derive(Clone, Copy, PartialEq)]
+enum Besides {
+    Nothing,
+    /// A search is asked for.
+    SearchAsked,
+    /// A search is on and finds devices all the time, the strap's link is lost again and
+    /// again, and the rider asks for things that need the store.
+    Everything,
+}
+
 /// The longest that the ride's session showed nothing new, before the home page was held and
 /// while it was. On a runtime as the host's: two threads for all that is not a job.
-fn longest_silence_of_a_ride(searches: bool) -> (Duration, Duration) {
+fn longest_silence_of_a_ride(besides: Besides) -> (Duration, Duration) {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -75,6 +114,7 @@ fn longest_silence_of_a_ride(searches: bool) -> (Duration, Duration) {
     let result = runtime.block_on(async {
         let root = tempfile::tempdir().unwrap();
         let mut options = common::options(&root, &sim, common::clock(common::TODAY));
+        options.devices = DeviceSource::Other(Arc::new(Chatty(sim.clone())));
         let (clock, held) = (Arc::clone(&options.clock), Arc::clone(&hold));
         options.clock = Arc::new(move || {
             held.pass();
@@ -84,7 +124,7 @@ fn longest_silence_of_a_ride(searches: bool) -> (Duration, Duration) {
         for value in [ProfileValue::Ftp(190), ProfileValue::Weight(60.0)] {
             app.set_figure(value, None).await.unwrap();
         }
-        app.search_devices();
+        app.search_devices().await.unwrap();
         let mut devices = app.devices();
         for name in ["SIM Trainer", "SIM Pedals", "SIM HR Strap"] {
             let found = devices.until(|state| state.nearby.iter().any(|near| near.name == name));
@@ -93,7 +133,7 @@ fn longest_silence_of_a_ride(searches: bool) -> (Duration, Duration) {
             let address = near.unwrap().address.clone();
             app.remember_device(address).await.unwrap();
         }
-        app.stop_search();
+        app.stop_search().await.unwrap();
         let mut states = app.hub().states();
         let there = |states: &Arc<[coach_devices::hub::DeviceState]>| {
             states.iter().filter(|s| s.link == Link::Connected).count() == 3
@@ -129,6 +169,12 @@ fn longest_silence_of_a_ride(searches: bool) -> (Duration, Duration) {
             (before, during)
         });
         tokio::time::sleep(seconds(3)).await;
+        if besides == Besides::Everything {
+            app.search_devices().await.unwrap();
+            // The shifters are around and not remembered.
+            let found = devices.until(|state| !state.nearby.is_empty()).await;
+            assert!(found.is_some());
+        }
         hold.is_armed.store(true, Ordering::SeqCst);
         // The rider's weight is on that page.
         let figure = app.set_figure(ProfileValue::Weight(61.0), None);
@@ -137,11 +183,23 @@ fn longest_silence_of_a_ride(searches: bool) -> (Duration, Duration) {
             assert!(started.elapsed() < seconds(20), "the page is not made");
             std::thread::sleep(Duration::from_millis(1));
         }
-        if searches {
-            app.search_devices();
+        let mut asked = Vec::new();
+        match besides {
+            Besides::Nothing => {}
+            Besides::SearchAsked => asked.push(app.search_devices()),
+            Besides::Everything => {
+                while hold.is_held() {
+                    sim.drop_link(HEART_RATE);
+                    asked.push(app.choose(RideChoice::Free));
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
         }
         // Not a wait of tokio's: it may be standing still.
         let silences = watcher.join().unwrap();
+        for asked in asked {
+            asked.await.unwrap();
+        }
         drop(done);
         figure.await.unwrap();
         app.close().await;
@@ -151,27 +209,33 @@ fn longest_silence_of_a_ride(searches: bool) -> (Duration, Duration) {
     result
 }
 
-/// The control loop tells the trainer what to hold. It shares the host's two threads with
-/// the watcher of the hub and the search, and these wait for the lock on such a thread. Both
-/// waiting, nothing of the ride runs for as long as the page is made.
-#[test]
-#[ignore = "finding 1: the lock is waited for on the threads that carry the ride"]
-fn a_ride_does_not_wait_while_the_home_page_is_made_and_devices_are_searched() {
-    let (before, during) = longest_silence_of_a_ride(true);
+/// The control loop tells the trainer what to hold, and shares the host's two threads with
+/// every other task. None of them may stand still on such a thread: with two that did,
+/// nothing of the ride ran for as long as the page was made.
+fn a_ride_keeps_its_pace(besides: Besides) {
+    let (before, during) = longest_silence_of_a_ride(besides);
     println!("silent for {before:?} before, {during:?} while the home page was made");
+    // Its pace is a quarter of a second.
     assert!(during < seconds(1), "{before:?} before, {during:?} during");
 }
 
-/// One of the two waiting, the other carries the ride.
 #[test]
 fn a_ride_does_not_wait_while_the_home_page_is_made() {
-    let (before, during) = longest_silence_of_a_ride(false);
-    println!("silent for {before:?} before, {during:?} while the home page was made");
-    assert!(during < seconds(1), "{before:?} before, {during:?} during");
+    a_ride_keeps_its_pace(Besides::Nothing);
 }
 
-/// The areas without a test of the author's: the devices found by a search, and the
-/// interrupted rides. Devices come and go while pages are made; in the end each says what
+#[test]
+fn a_ride_does_not_wait_while_the_home_page_is_made_and_devices_are_searched() {
+    a_ride_keeps_its_pace(Besides::SearchAsked);
+}
+
+#[test]
+fn a_ride_does_not_wait_while_everything_else_is_busy_and_the_store_is_slow() {
+    a_ride_keeps_its_pace(Besides::Everything);
+}
+
+/// The devices found by a search and the interrupted rides, under stress; that an older look
+/// is never published over a newer one is tested step by step in `devices.rs`. Devices come and go while pages are made; in the end each says what
 /// the hub does. A device that is remembered while it is being found is at no moment among
 /// those found. (One that is forgotten may be in both lists until that is shown: it is
 /// found anew before its card goes.)
@@ -220,7 +284,7 @@ async fn what_a_search_found_and_an_interrupted_ride_end_with_the_devices_as_the
     });
     let mut shown = app.devices();
     for round in 0..60_u32 {
-        app.search_devices();
+        app.search_devices().await.unwrap();
         is_watched.store(false, Ordering::SeqCst);
         // The same device is forgotten and used again, and its link is lost.
         app.forget_device(&*pedals.address).await.unwrap();
@@ -239,7 +303,7 @@ async fn what_a_search_found_and_an_interrupted_ride_end_with_the_devices_as_the
     }
     is_over.store(true, Ordering::SeqCst);
     assert!(looker.await.unwrap() > 60);
-    app.stop_search();
+    app.stop_search().await.unwrap();
     // All that is said of the devices comes to rest once they are connected.
     let deadline = Instant::now() + seconds(30);
     loop {

@@ -1,7 +1,8 @@
 //! The devices: those remembered, those around, and what they say now.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use coach_core::gatt::service as svc;
@@ -680,38 +681,50 @@ pub(crate) fn stand_in(states: &[DeviceState]) -> Option<String> {
         .then(|| "No power meter: the trainer's power counts for now.".to_owned())
 }
 
-/// Takes a look at the hub for something that is shown of it, and has it published
-/// before the next look is taken. What is shown is made by several: the watcher of the hub,
-/// the commands, a search. Without this, one that looked earlier could publish later, and
-/// what is shown would go back in time.
-///
-/// `showing` is the first lock: whoever holds `prepared`, `home_seen`, the store or a
-/// state's area does not come here, and `show` does not come here again. A state that
-/// takes its look inside the write of its own area (the interrupted rides) needs none
-/// of this.
-pub(crate) fn from_hub<T>(core: &Core, show: impl FnOnce(&[DeviceState]) -> T) -> T {
-    let _one_at_a_time = lock(&core.showing);
+/// The devices as they are now, for whoever shows something of them: a job, and nobody else
+/// (see `work` in `app.rs`). Jobs come one after the other, so whoever looks later also
+/// publishes later, and what is shown never goes back in time.
+pub(crate) fn as_they_are(core: &Core) -> Arc<[DeviceState]> {
+    debug_assert!(crate::app::is_the_worker(), "only a job shows the devices");
     let states = Arc::clone(&core.hub.states().borrow());
     #[cfg(test)]
     {
-        let held = lock(&core.after_look).take();
-        if let Some(held) = held {
-            held();
+        let hold = lock(&core.after_look).clone();
+        if let Some(hold) = hold {
+            hold();
         }
     }
-    show(&states)
+    states
 }
 
 /// Shows the devices, and all that says something of them, as they are now. A command
 /// does this before it is answered: its effect is seen then, not a moment later.
 fn show(core: &Core) {
-    from_hub(core, |states| show_area(core, states));
+    show_area(core);
     prepare::show(core);
     crate::launch::show_devices(core);
     crate::home::devices_changed(core);
 }
 
-fn show_area(core: &Core, states: &[DeviceState]) {
+/// Has the devices shown by a job, for the watcher of the hub, which must not wait.
+///
+/// One such job in the queue is enough for any number of changes: it says that it has
+/// begun before it looks, so a change is either there when it looks or finds none waiting
+/// and queues the next. The newest is always shown in the end.
+fn have_shown(core: &Arc<Core>) {
+    if core.devices_due.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let shown = App::of(core).submit(|core| {
+        core.devices_due.swap(false, Ordering::AcqRel);
+        show(core);
+        Ok(())
+    });
+    shown.forget();
+}
+
+fn show_area(core: &Core) {
+    let states = &*as_they_are(core);
     let remembered: Arc<[DeviceCard]> = states.iter().map(|s| card(core, s)).collect();
     let status = [
         DeviceRole::Trainer,
@@ -777,15 +790,6 @@ fn show_readings(core: &Core, states: &[DeviceState]) {
     core.states.readings.publish(ReadingsState {
         devices: devices.collect(),
     });
-}
-
-/// The home page says whether a trainer is being looked for.
-fn search_changed(app: &App) {
-    let seen = |core: &Arc<Core>| {
-        crate::home::devices_changed(core);
-        Ok(())
-    };
-    app.submit(seen).forget();
 }
 
 /// Gives a device its natural role when it is seen to be up to it for the first
@@ -861,7 +865,7 @@ pub(crate) fn start(app: &App) -> Result<()> {
                     }
                 }
                 kept.retain(|address, _| states.iter().any(|s| s.known.address == *address));
-                show(&core);
+                have_shown(&core);
                 let now = tokio::time::Instant::now();
                 if now >= readings_due {
                     show_readings(&core, &states);
@@ -937,41 +941,36 @@ impl App {
 
     /// Looks around for devices, for half a minute. Those remembered are connected
     /// by themselves and need no search.
-    pub fn search_devices(&self) {
-        self.stop_search();
-        self.core().hub.try_now();
-        let core = Arc::downgrade(self.core());
-        let Some(this) = core.upgrade() else { return };
-        this.states.devices.change(|state| {
-            state.set_search(Search::Searching);
-            state.nearby = Arc::default();
-        });
-        search_changed(self);
-        let task = this.handle().spawn(async move {
-            let end = match search(&core).await {
-                Ok(()) => Search::Idle,
-                Err(error) => Search::Failed(error.to_string()),
-            };
-            if let Some(core) = core.upgrade() {
-                core.states.devices.change(|state| state.set_search(end));
-                search_changed(&App::of(&core));
-            }
-        });
-        *lock(&this.search) = Some(task.abort_handle());
+    pub fn search_devices(&self) -> Reply<()> {
+        self.submit(|core| {
+            end_search(core);
+            core.hub.try_now();
+            show_search(core, Search::Searching);
+            let this = Arc::downgrade(core);
+            let task = core.handle().spawn(async move {
+                let end = match search(&this).await {
+                    Ok(()) => Search::Idle,
+                    Err(error) => Search::Failed(error.to_string()),
+                };
+                of_search(&this, |core| {
+                    lock(&core.search).take();
+                    show_search(core, end);
+                });
+            });
+            // Before what it finds, which is told by jobs behind this one.
+            *lock(&core.search) = Some(task.abort_handle());
+            Ok(())
+        })
     }
 
     /// Ends a search. What it has found stays.
-    pub fn stop_search(&self) {
-        let core = self.core();
-        if let Some(search) = lock(&core.search).take() {
-            search.abort();
-        }
-        core.states.devices.change(|state| {
-            if state.search == Search::Searching {
-                state.set_search(Search::Idle);
+    pub fn stop_search(&self) -> Reply<()> {
+        self.submit(|core| {
+            if end_search(core) {
+                show_search(core, Search::Idle);
             }
-        });
-        search_changed(self);
+            Ok(())
+        })
     }
 
     /// Uses a device that was found: it is connected and remembered.
@@ -1144,7 +1143,66 @@ pub(crate) fn state_of(core: &Core, address: &str) -> Result<DeviceState> {
     state.ok_or(AppError::UnknownDevice)
 }
 
-async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
+/// Ends the search that is on, if one is.
+fn end_search(core: &Core) -> bool {
+    let search = lock(&core.search).take();
+    if let Some(search) = &search {
+        search.abort();
+    }
+    search.is_some()
+}
+
+/// Shows where the search stands. The home page says whether a trainer is looked for.
+fn show_search(core: &Core, search: Search) {
+    core.states.devices.change(|state| {
+        if search == Search::Searching {
+            state.nearby = Arc::default();
+        }
+        state.set_search(search);
+    });
+    crate::home::devices_changed(core);
+}
+
+/// Queues what a search has to tell, called by its task. Nothing comes of it if that
+/// search is no longer the one that is on: ended, or followed by another.
+fn of_search(core: &Weak<Core>, tell: impl FnOnce(&Core) + Send + 'static) {
+    let Some(core) = core.upgrade() else { return };
+    let search = tokio::task::id();
+    let told = App::of(&core).submit(move |core| {
+        let is_on = lock(&core.search)
+            .as_ref()
+            .is_some_and(|on| on.id() == search);
+        if is_on {
+            tell(core);
+        }
+        Ok(())
+    });
+    told.forget();
+}
+
+/// Shows a device that a search has found. One that is remembered by now is not among them.
+fn show_found(core: &Core, device: NearbyDevice) {
+    let address = &device.address;
+    if as_they_are(core)
+        .iter()
+        .any(|state| state.known.address == *address)
+    {
+        return;
+    }
+    core.states.devices.change(|state| {
+        let mut nearby = state.nearby.to_vec();
+        match nearby
+            .iter_mut()
+            .find(|near| near.address == device.address)
+        {
+            Some(near) => *near = device,
+            None => nearby.push(device),
+        }
+        state.nearby = nearby.into();
+    });
+}
+
+async fn search(core: &Weak<Core>) -> Result<()> {
     let scan = match core.upgrade() {
         Some(core) => core.hub.scan().await,
         None => return Ok(()),
@@ -1152,7 +1210,9 @@ async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
     let mut scan = scan.map_err(AppError::Search)?;
     let end = tokio::time::Instant::now() + SEARCH;
     while let Ok(Some(discovery)) = tokio::time::timeout_at(end, scan.recv()).await {
-        let Some(core) = core.upgrade() else { break };
+        if core.strong_count() == 0 {
+            break;
+        }
         // Those the system only remembers are not around, and what cannot be used
         // (the second of a pair of pedals) would only confuse.
         if discovery.rssi.is_none() || !is_usable(&discovery) {
@@ -1179,24 +1239,7 @@ async fn search(core: &std::sync::Weak<Core>) -> Result<()> {
             ),
             address: discovery.id.0,
         };
-        // One that is remembered by now is not among those found.
-        from_hub(&core, |states| {
-            let address = &device.address;
-            if states.iter().any(|state| state.known.address == *address) {
-                return;
-            }
-            core.states.devices.change(|state| {
-                let mut nearby = state.nearby.to_vec();
-                match nearby
-                    .iter_mut()
-                    .find(|near| near.address == device.address)
-                {
-                    Some(near) => *near = device,
-                    None => nearby.push(device),
-                }
-                state.nearby = nearby.into();
-            });
-        });
+        of_search(core, |core| show_found(core, device));
     }
     Ok(())
 }
@@ -1221,11 +1264,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let data = DataDir::at(root.path().join("data"));
         let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
-        app.search_devices();
+        app.search_devices().await.unwrap();
         let mut devices = app.devices();
         let found = devices.until(|state| state.nearby.len() == 3).await;
         assert!(found.is_some());
-        app.stop_search();
+        app.stop_search().await.unwrap();
         (app, root)
     }
 
@@ -1270,69 +1313,208 @@ mod tests {
         })
     }
 
-    /// What is shown of the hub never goes back in time: the first publisher is held
-    /// right after its look, the devices change, and a second one comes.
-    #[tokio::test]
+    /// The same app, as it comes back after it died during a ride.
+    async fn app_after_a_crash() -> (App, TempDir) {
+        let (app, root) = app_with_devices().await;
+        app.choose(crate::prepare::RideChoice::Free).await.unwrap();
+        app.start_ride().await.unwrap();
+        let mut live = app.live_ride();
+        let ridden = live.until(|state| {
+            let ride = state.ride.as_ref();
+            ride.is_some_and(|ride| ride.elapsed.time() >= Duration::from_secs(3))
+        });
+        assert!(ridden.await.is_some());
+        let died = tempfile::tempdir().unwrap();
+        copy(root.path(), died.path());
+        app.close().await;
+        let data = DataDir::at(died.path().join("data"));
+        let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
+        (app, died)
+    }
+
+    fn copy(from: &std::path::Path, to: &std::path::Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let to = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &to);
+            } else {
+                std::fs::copy(entry.path(), to).unwrap();
+            }
+        }
+    }
+
+    /// Whoever shows something of the devices is held right after its look, and the devices
+    /// change meanwhile, which the watcher of the hub sees. Nobody may show that before the
+    /// first is done, or what it looked at would then take its place: for each area that says
+    /// something of the devices.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_older_look_at_the_hub_is_never_published_over_a_newer_one() {
-        type Publisher = fn(&Core);
         type Shown = fn(&App) -> serde_json::Value;
-        let publishers: [(&str, Publisher, Shown); 3] = [
-            ("devices", show, |app| {
+        let areas: [(&str, &str, Shown); 5] = [
+            ("devices", "devices::show_area", |app| {
                 serde_json::to_value(app.devices().latest()).unwrap()
             }),
-            ("preparation", prepare::show, |app| {
+            ("preparation", "prepare::show", |app| {
                 serde_json::to_value(app.preparation().latest()).unwrap()
             }),
-            ("home", crate::home::refresh, |app| {
+            ("interrupted ride", "launch::show_devices", |app| {
+                serde_json::to_value(app.launched().latest()).unwrap()
+            }),
+            ("home", "home::refresh", |app| {
                 serde_json::to_value(app.home().latest()).unwrap()
             }),
+            ("found by a search", "devices::show_found", |app| {
+                serde_json::to_value(app.devices().latest()).unwrap()
+            }),
         ];
-        for (name, publish, shown) in publishers {
-            let (app, _root) = app_with_devices().await;
-            app.launched()
-                .until(|launch| launch.is_ready)
-                .await
-                .unwrap();
-            // The commands queued are done. From here on the test does not wait, so the
-            // watcher of the hub, on this same thread, does not come in between.
-            app.submit(|_| Ok(())).await.unwrap();
-            let core = Arc::clone(app.core());
-            publish(&core);
+        let (app, _root) = app_after_a_crash().await;
+        let core = Arc::clone(app.core());
+        app.launched()
+            .until(|launch| launch.is_ready)
+            .await
+            .unwrap();
+        let all_there = |states: &Arc<[DeviceState]>| {
+            states.iter().filter(|s| s.link == Link::Connected).count() == 3
+                && states.iter().all(|state| state.lease == LeaseState::Free)
+        };
+        let known = core.hub.known();
+        let trainer = known.iter().find(|d| d.name == TRAINER).unwrap();
+        for (name, publisher, shown) in areas {
+            core.hub.states().wait_for(all_there).await.unwrap();
+            app.submit(|core| Ok(show(core))).await.unwrap();
             let before = shown(&app);
+            let is_search = publisher.ends_with("show_found");
+            if is_search {
+                // Not remembered when it is found, but by the time that is shown.
+                app.forget_device(&*trainer.address).await.unwrap();
+            }
 
             let (looked, has_looked) = std::sync::mpsc::channel();
             let (go_on, gone_on) = std::sync::mpsc::channel::<()>();
-            *lock(&core.after_look) = Some(Box::new(move || {
-                looked.send(()).unwrap();
-                gone_on.recv().unwrap();
+            let held = Mutex::new(Some((looked, gone_on)));
+            *lock(&core.after_look) = Some(Arc::new(move || {
+                let stack = std::backtrace::Backtrace::force_capture().to_string();
+                if !stack.contains(publisher) {
+                    return;
+                }
+                // Only the first is held: the next passes.
+                let first = lock(&held).take();
+                if let Some((looked, gone_on)) = first {
+                    looked.send(()).unwrap();
+                    gone_on.recv().unwrap();
+                }
             }));
-            let first = {
-                let core = Arc::clone(&core);
-                std::thread::spawn(move || publish(&core))
-            };
-            has_looked.recv().unwrap();
-            let states = Arc::clone(&core.hub.states().borrow());
-            let trainer = holder(&states, DeviceRole::Trainer).unwrap().source;
-            core.hub.forget(trainer).unwrap();
-            let (published, is_published) = std::sync::mpsc::channel();
-            let second = {
-                let core = Arc::clone(&core);
-                std::thread::spawn(move || {
-                    publish(&core);
-                    published.send(()).unwrap();
+            let first = if is_search {
+                app.search_devices()
+            } else {
+                app.submit(|core| {
+                    show(core);
+                    crate::home::refresh(core);
+                    Ok(())
                 })
             };
-            // It waits for the first one. Were it not made to, it would be done by now.
-            let _ = is_published.recv_timeout(Duration::from_secs(1));
+            tokio::task::spawn_blocking(move || has_looked.recv().unwrap())
+                .await
+                .unwrap();
+            let when_looked = shown(&app);
+            if is_search {
+                core.hub.remember(trainer.clone());
+            } else {
+                let source = state_of(&core, &trainer.address).unwrap().source;
+                core.hub.forget(source).unwrap();
+            }
+            // The watcher sees that at once. Did it publish by itself, it would be done by now.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            assert_eq!(when_looked, shown(&app), "{name}: shown beside the queue");
+            assert!(core.devices_due.load(Ordering::Acquire), "{name}: queued");
             go_on.send(()).unwrap();
-            first.join().unwrap();
-            second.join().unwrap();
+            first.await.unwrap();
+            app.submit(|_| Ok(())).await.unwrap();
+            app.stop_search().await.unwrap();
+            *lock(&core.after_look) = None;
 
             let left = shown(&app);
-            publish(&core);
+            app.submit(|core| {
+                show(core);
+                crate::home::refresh(core);
+                Ok(())
+            })
+            .await
+            .unwrap();
             assert_eq!(left, shown(&app), "{name}: an older look was left");
-            assert_ne!(before, left, "{name}: the change is to be seen");
+            if is_search {
+                let is_trainer = |near: &NearbyDevice| near.address == trainer.address;
+                let nearby = &app.devices().latest().nearby;
+                assert!(!nearby.iter().any(is_trainer), "{name}: it is remembered");
+            } else {
+                assert_ne!(before, left, "{name}: the change is to be seen");
+                core.hub.remember(trainer.clone());
+            }
         }
+        app.close().await;
+    }
+
+    /// The watcher of the hub and a start that is refused do their work with the queue at a
+    /// stand: neither waits on a thread that a ride needs. (A search: `first_start_read.rs`.)
+    #[tokio::test]
+    async fn nothing_on_the_threads_of_a_ride_waits_for_the_queue() {
+        let (app, _root) = app_with_devices().await;
+        let (go_on, gate) = std::sync::mpsc::channel::<()>();
+        let (stands, is_standing) = tokio::sync::oneshot::channel();
+        let standing = app.submit(move |core| {
+            // As it is while a page is made: the data are being read. Longer than this test
+            // takes, but not for ever.
+            let was_opened = core.store.read(|_| {
+                stands.send(()).unwrap();
+                Ok(gate.recv_timeout(Duration::from_secs(20)).is_ok())
+            })?;
+            Ok(was_opened)
+        });
+        is_standing.await.unwrap();
+        // Nothing is chosen: the start is refused.
+        let refused = app.start_ride();
+        let hub = &app.core().hub;
+        hub.assign(DeviceRole::PowerReference, None).unwrap();
+        // This test has one thread for all tasks. Did one wait, the gate would be given up.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(app.core().devices_due.load(Ordering::Acquire));
+        let _ = go_on.send(());
+        assert!(standing.await.unwrap(), "a task has waited for the queue");
+        assert!(matches!(refused.await, Err(AppError::NotReady(_))));
+        let mut devices = app.devices();
+        let is_shown = |state: &DevicesState| {
+            let mut cards = state.remembered.iter();
+            cards.all(|card| card.used_as != DeviceUse::Power)
+        };
+        assert!(devices.until(is_shown).await.is_some());
+        app.close().await;
+    }
+
+    /// A search that was followed by another has nothing more to say, whatever its task had
+    /// still under way.
+    #[tokio::test(start_paused = true)]
+    async fn a_search_that_was_followed_by_another_does_not_end_it() {
+        let (app, _root) = app_with_devices_around().await;
+        app.search_devices().await.unwrap();
+        let core = app.core();
+        let late = {
+            let core = Arc::downgrade(core);
+            tokio::spawn(async move { of_search(&core, |core| show_search(core, Search::Idle)) })
+        };
+        late.await.unwrap();
+        app.submit(|_| Ok(())).await.unwrap();
+        assert_eq!(app.devices().latest().search, Search::Searching);
+        app.stop_search().await.unwrap();
+        assert_eq!(app.devices().latest().search, Search::Idle);
+        // By itself it ends after half a minute.
+        app.search_devices().await.unwrap();
+        tokio::time::sleep(SEARCH + Duration::from_secs(1)).await;
+        app.submit(|_| Ok(())).await.unwrap();
+        assert_eq!(app.devices().latest().search, Search::Idle);
+        assert!(lock(&core.search).is_none());
+        app.close().await;
     }
 
     #[tokio::test(start_paused = true)]
@@ -1385,11 +1567,11 @@ mod tests {
         let (app, root) = app_with_devices().await;
         let (trainer, strap) = (address_of(&app, TRAINER), address_of(&app, HEART_RATE));
         app.forget_device(&*strap).await.unwrap();
-        app.search_devices();
+        app.search_devices().await.unwrap();
         let mut devices = app.devices();
         let found = devices.until(|state| state.nearby.len() == 1).await;
         assert!(found.is_some());
-        app.stop_search();
+        app.stop_search().await.unwrap();
         // Another program, or a full disk: no device can be written any more.
         let database = rusqlite::Connection::open(root.path().join("data/coach.db")).unwrap();
         for what in ["INSERT", "UPDATE", "DELETE"] {
@@ -1481,7 +1663,7 @@ mod tests {
         sim.advertise_as(HEART_RATE, "  ");
         let devices = DeviceSource::Other(Arc::new(sim));
         let app = App::attach(Options::new(data, devices)).unwrap();
-        app.search_devices();
+        app.search_devices().await.unwrap();
         let mut devices = app.devices();
         let found = devices.until(|state| state.nearby.len() == 3).await;
         let nearby = Arc::clone(&found.unwrap().nearby);
@@ -1494,7 +1676,7 @@ mod tests {
             let device = stored.iter().find(|device| device.address == address);
             assert_eq!(device.unwrap().name, address);
         }
-        app.stop_search();
+        app.stop_search().await.unwrap();
         // Each is seen for what it is, and takes its part.
         let used = devices.until(|state| {
             let uses: Vec<_> = state.remembered.iter().map(|card| card.used_as).collect();

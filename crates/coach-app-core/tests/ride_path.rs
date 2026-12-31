@@ -252,7 +252,7 @@ async fn a_trainer_whose_control_fails_first_becomes_the_trainer_all_the_same() 
     // It is there before the pedals.
     bench.sim.fail_connects(PEDALS, 3);
     let app = &bench.app;
-    app.search_devices();
+    app.search_devices().await.unwrap();
     let mut devices = app.devices();
     let around = devices.until(|state| state.nearby.len() == 3).await;
     for device in around.unwrap().nearby.iter() {

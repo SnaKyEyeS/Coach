@@ -230,7 +230,7 @@ async fn the_rider_and_the_devices_have_theirs() {
         test.as_str().unwrap()
     );
     assert_eq!(area(&bench, "rider")["ftp_text"], expected);
-    bench.app.search_devices();
+    bench.app.search_devices().await.unwrap();
     let mut devices = bench.app.devices();
     devices
         .until(|state| state.nearby.len() == 3)

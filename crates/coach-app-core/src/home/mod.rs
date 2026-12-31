@@ -15,6 +15,7 @@ use coach_core::model::settings::FTP_TEST;
 use coach_core::model::{
     DeviceRole, Id, Plan, PlannedSession, ProfileField, ProfileValue, Record, Ride, SessionStatus,
 };
+use coach_devices::hub::DeviceState;
 use coach_store::Reader;
 use jiff::ToSpan as _;
 use jiff::civil::Date;
@@ -29,8 +30,6 @@ use crate::app::{App, Core, Rider, lock};
 use crate::calendar::{CalendarCard, CardStatus, describe, monday, session_card};
 use crate::coach::{self, CoachLine};
 use crate::command::Command;
-use coach_devices::hub::DeviceState;
-
 use crate::devices::SearchState;
 use crate::error::Result;
 use crate::ftp_test::FtpProtocol;
@@ -226,8 +225,7 @@ fn trainer_seen(core: &Core, states: &[DeviceState]) -> TrainerSeen {
 
 /// Makes the page again if what it says of the trainer has changed.
 pub(crate) fn devices_changed(core: &Core) {
-    let states = Arc::clone(&core.hub.states().borrow());
-    let seen = trainer_seen(core, &states);
+    let seen = trainer_seen(core, &crate::devices::as_they_are(core));
     let changed = *lock(&core.home_seen) != Some(seen);
     if changed {
         refresh(core);
@@ -236,11 +234,11 @@ pub(crate) fn devices_changed(core: &Core) {
 
 /// Makes the page again from the data and the states of now.
 pub(crate) fn refresh(core: &Core) {
-    crate::devices::from_hub(core, |states| match load(core, states) {
+    match load(core, &crate::devices::as_they_are(core)) {
         Ok(state) => core.states.home.publish(state),
         // What was shown stays.
         Err(error) => core.notice(error.to_string()),
-    });
+    }
 }
 
 /// What the page knows of the data, read once.

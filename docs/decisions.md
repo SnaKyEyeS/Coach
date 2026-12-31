@@ -1514,8 +1514,17 @@ Append here: date, author, decision, why.
   is built or only read. An interrupted ride that is carried on does not pass through it.
 - 2026-12-31, the agent: a refusal of a figure that has a field is shown at the field and not
   also as a message that follows the rider to other pages.
-- 2026-12-31, the agent: what is shown of the devices never goes back in time. A look at the
-  hub and its publishing are one step, under one lock of the app (`devices::from_hub`), and
-  the interrupted rides take their look inside the write of their own area. A lock rather
-  than a numbered hub: several of those states hold the rider's choices too, and an old
-  number would not say which of two is newer in those.
+- 2026-12-31, the agent: what is shown of the devices has one publisher: the queue of
+  commands (`work` in `coach-app-core/src/app.rs`), which does one thing after the other. The
+  devices, the preparation, the home page, the interrupted rides and what a search finds are
+  shown from there only, so an older look at the hub never lands on a newer one, and no lock
+  is needed for it. The watcher of the hub, a search and a start that is refused queue a job;
+  any number of changes need one job, which looks when it runs.
+- 2026-12-31, the agent: nothing that shares its threads with a ride waits on them. The host
+  has two such threads for all tasks, and two that waited for a slow page stopped the ride's
+  control loop for as long. A task reads or writes no store and no file on its own thread and
+  takes no lock that is held over one: it queues a job or uses a thread that may wait. What
+  does not keep to this yet is not of this change and is to be cured by itself.
+- 2026-12-31, the agent: on the loading screen "Back" is off from the moment the core is
+  asked to start. The ride comes then in any case, and is ended like any other; a start that
+  is called off half way would have to give the trainer back for a moment nobody notices.

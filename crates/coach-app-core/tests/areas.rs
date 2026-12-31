@@ -187,7 +187,7 @@ async fn a_strap_that_waits_to_be_paired_is_told_once_and_steadily() {
     tokio::time::sleep(second * 20).await;
     assert!(!bench.sim.is_connected(HEART_RATE));
     bench.sim.pair(HEART_RATE);
-    bench.app.search_devices();
+    bench.app.search_devices().await.unwrap();
     tokio::time::sleep(second * 2).await;
     let card = strap();
     assert_eq!(card.connection, Connection::Connected);
@@ -717,7 +717,7 @@ fn no_caller_waits_for_another() {
     }
 
     let mut devices = app.devices();
-    app.search_devices();
+    app.search_devices().wait().unwrap();
     let found = loop {
         let state = devices.wait(Duration::from_secs(20)).unwrap();
         if state.nearby.len() == 3 {

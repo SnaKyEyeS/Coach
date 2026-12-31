@@ -931,7 +931,12 @@ impl App {
                 app.core().ride_in_hand_changed();
                 show_stage(app.core(), RideStage::Idle);
             }
-            prepare::failed(app.core(), failure);
+            // The answer comes when the page says it.
+            let told = app.submit(move |core| {
+                prepare::failed(core, failure);
+                Ok(())
+            });
+            let _ = told.await;
             started
         })
     }
@@ -995,13 +1000,23 @@ impl App {
                 };
                 (core.options.log)(&format!("a race cannot be carried on: {error}"));
                 if let Some(dir) = carried_on {
-                    crate::launch::cannot_carry_on(core, &dir, why);
+                    let told = self.submit(move |core| {
+                        crate::launch::cannot_carry_on(core, &dir, why);
+                        Ok(())
+                    });
+                    told.forget();
                 }
                 return Err(AppError::Conflict(why.to_owned()));
             }
             started => started?,
         };
-        crate::launch::decided(core, session.dir());
+        // Not waited for: the ride is on.
+        let dir = session.dir().clone();
+        let decided = self.submit(move |core| {
+            crate::launch::decided(core, &dir);
+            Ok(())
+        });
+        decided.forget();
         if is_new {
             if launch.intensity != 100 {
                 let change = i32::from(launch.intensity) - 100;
@@ -1286,7 +1301,7 @@ mod tests {
         for figure in [ProfileValue::Ftp(190), ProfileValue::Weight(60.0)] {
             app.set_figure(figure, None).await.unwrap();
         }
-        app.search_devices();
+        app.search_devices().await.unwrap();
         let mut devices = app.devices();
         let found = devices.until(|state| state.nearby.len() == 3).await;
         for device in found.unwrap().nearby.iter() {
