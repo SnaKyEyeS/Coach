@@ -108,6 +108,11 @@ var _job := 0  ## bumped by every prepare and release; an older build gives up
 var _build: WorldBuild  ## the one under way, or the one shown
 
 
+## How many of its plants a world has at `quality`. What is kept on disk depends on it.
+static func detail_of(quality: String) -> float:
+	return float(LOW.density) if quality == "low" else 1.0
+
+
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE

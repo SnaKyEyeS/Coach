@@ -119,6 +119,12 @@ func object_of(area: String) -> Dictionary:
 	return _content.get(area, {})
 
 
+## The fitness as made of an invented history: "plan", "no_plan", "recent",
+## "no_rides", "no_ftp".
+func show_fitness(made: String) -> void:
+	set_area("fitness", read("golden/fitness.json")[made])
+
+
 ## The home page in one of its layouts: "plan", "done", "two", "rest", "none",
 ## "first".
 func show_home(name_of: String) -> void:

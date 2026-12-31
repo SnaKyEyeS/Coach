@@ -1,6 +1,8 @@
 //! Rides, fitness and best powers.
 
+use coach_app_core::fitness::FitnessDay;
 use coach_app_core::review::{RideLine, RideReview};
+use coach_core::metrics::form_band;
 use coach_core::model::{Id, Ride, feel_word};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -206,13 +208,42 @@ pub(super) async fn get_fitness(call: Call) -> Result<Done, ToolError> {
     } else {
         1
     };
+    let forecast = fitness.forecast.as_ref().map(|forecast| {
+        let step = if forecast.days.len() > DAILY_DAYS {
+            7
+        } else {
+            1
+        };
+        json!({
+            "if": "the followed plans are ridden as written, at today's FTP",
+            "step_days": step,
+            "days": fitness_days(&forecast.days, step),
+            "sessions_without_load": forecast.sessions_without_load,
+        })
+    });
+    Ok(without_nulls(json!({
+        "source": SOURCE,
+        "from": first,
+        "to": last,
+        "step_days": step,
+        "days": fitness_days(&fitness.days, step),
+        "forecast": forecast,
+        "rides_without_load": fitness.rides_without_load,
+        "note": "Fitness and fatigue start from zero at the first ride in the app, so with few \
+                 weeks of rides they are too low. A day's load is the sum over step_days.",
+    }))
+    .into())
+}
+
+/// Every `step` days, the last among them, each with the load since the one before.
+fn fitness_days(all: &[FitnessDay], step: usize) -> Vec<Value> {
     // Weeks are counted back from the last day, so that it is always there.
-    let skipped = (step - fitness.days.len() % step) % step;
+    let skipped = (step - all.len() % step) % step;
     let mut days = Vec::new();
     let mut load = 0.0;
-    for (index, day) in fitness.days.iter().enumerate() {
+    for (index, day) in all.iter().enumerate() {
         load += day.load;
-        if (index + skipped + 1) % step != 0 {
+        if !(index + skipped + 1).is_multiple_of(step) {
             continue;
         }
         days.push(json!({
@@ -221,20 +252,11 @@ pub(super) async fn get_fitness(call: Call) -> Result<Done, ToolError> {
             "fitness": tenth(day.fitness),
             "fatigue": tenth(day.fatigue),
             "form": tenth(day.form),
+            "form_zone": form_band(day.form.round()).name,
         }));
         load = 0.0;
     }
-    Ok(json!({
-        "source": SOURCE,
-        "from": first,
-        "to": last,
-        "step_days": step,
-        "days": days,
-        "rides_without_load": fitness.rides_without_load,
-        "note": "Fitness and fatigue start from zero at the first ride in the app, so with few \
-                 weeks of rides they are too low. A day's load is the sum over step_days.",
-    })
-    .into())
+    days
 }
 
 pub(super) async fn get_power_curve(call: Call) -> Result<Done, ToolError> {

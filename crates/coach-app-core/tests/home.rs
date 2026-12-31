@@ -5,9 +5,7 @@
 
 mod common;
 
-use std::fs;
-use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use coach_app_core::command::Command;
 use coach_app_core::home::{HomeLayout, HomeState, QuickKind, QuickStart, StepKind};
@@ -16,10 +14,8 @@ use coach_app_core::prepare::{Place, RideChoice};
 use coach_app_core::ride::RideAction;
 use coach_app_core::{App, Options};
 use coach_core::model::{Id, Plan, PlannedSession, Ride, Source};
-use coach_core::units::Instant as Moment;
 use coach_core::workout::{Node, Step, Target, Workout};
 use coach_devices::transport::sim::{SimTransport, TRAINER};
-use coach_record::journal::{Body, Entry, FinishCause, JournalReader, JournalWriter};
 use common::{Bench, TODAY, clock, home, make_worlds, options};
 use jiff::civil::{Date, date};
 use serde_json::{Value, json};
@@ -224,18 +220,12 @@ async fn each_tile_offers_what_was_ridden_last_and_the_last_kind_leads() {
         command(tempo.ride.as_ref().unwrap())["choose"]["ride"]["given"]["name"],
         "Tempo test ride"
     );
-    assert_eq!(state.last_ride.as_ref().unwrap().id, workout);
-    assert_eq!(state.last_ride.as_ref().unwrap().title, "Tempo test ride");
 
     // A ride that is deleted stops counting.
     bench.app.delete_ride(workout).await.unwrap();
     let state = home(&bench.app).await;
     assert_eq!(tile(&state, QuickKind::Workout).title, "No workout yet");
     assert!(is_advised(&state, QuickKind::Free));
-    assert_eq!(
-        state.last_ride.as_ref().unwrap().title,
-        "Free ride, The Climb"
-    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -332,7 +322,6 @@ async fn imported_rides_show_and_say_nothing_of_the_last_choices() {
     let state = home(&bench.app).await;
     // Not a first start, though there is no trainer and no rider.
     assert_eq!(state.layout, Some(HomeLayout::Ride));
-    assert!(state.last_ride.is_some());
     let free = tile(&state, QuickKind::Free);
     assert_eq!(free.title, "The Round Hill");
     assert_eq!(free.note_text.as_deref(), Some("A flat one to start"));
@@ -400,7 +389,7 @@ async fn a_plan_makes_today_lead() {
             .contains(" · est. ")
     );
     let totals = week.totals_text.as_deref().unwrap();
-    assert!(totals.ends_with("planned"), "{totals}");
+    assert!(totals.contains(" planned · load "), "{totals}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -460,6 +449,99 @@ async fn a_rest_day_with_two_goals_says_both_in_a_line() {
 
 /// The strip says of a skipped session what the calendar says, and today that had only it
 /// holds nothing to ride.
+/// The command of "Ride it again" in the pop-up of a ride.
+async fn again(app: &App, ride: Id<Ride>) -> Option<(Action, Value)> {
+    let offer = app.ride_review(ride, 10).await.unwrap().again?;
+    assert_eq!(offer.label, "Ride it again");
+    Some((offer.action, command(&offer)))
+}
+
+/// What the home page's week says of today's one ride, for the pop-up of its day.
+async fn again_in_the_week(app: &App) -> Option<Offer> {
+    let state = home(app).await;
+    let week = state.week.as_ref().unwrap();
+    let today = week.days.iter().find(|day| day.is_today).unwrap();
+    today.entries.last().unwrap().again.clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ride_can_be_ridden_again_as_what_it_was() {
+    let bench = bench().await;
+    let free = ride(&bench, RideChoice::Free, world("climb")).await;
+    assert_eq!(
+        again(&bench.app, free).await,
+        Some((
+            Action::RideFree,
+            json!({"choose": {"ride": "free", "place": {"world": "climb"}}})
+        ))
+    );
+    assert_eq!(
+        again_in_the_week(&bench.app).await,
+        bench.app.ride_review(free, 10).await.unwrap().again
+    );
+
+    let race = ride(&bench, RideChoice::Race, world("round_hill")).await;
+    assert_eq!(
+        again(&bench.app, race).await,
+        Some((
+            Action::RideRace,
+            json!({"choose": {"ride": "race", "place": {"world": "round_hill"}}})
+        ))
+    );
+
+    // A workout while the library holds it.
+    bench
+        .app
+        .import("mine.json", intervals().to_json().into_bytes())
+        .await
+        .unwrap();
+    let kept = bench.app.library().latest().workouts[0].id;
+    let workout = ride(&bench, RideChoice::Workout(kept), Place::Numbers).await;
+    assert_eq!(
+        again(&bench.app, workout).await,
+        Some((
+            Action::Ride,
+            json!({"choose": {"ride": {"workout": kept}, "place": "numbers"}})
+        ))
+    );
+    bench.app.delete_workout(kept).await.unwrap();
+    assert_eq!(again(&bench.app, workout).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_cannot_be_ridden_again_offers_nothing() {
+    let bench = bench().await;
+    let climb = ride(&bench, RideChoice::Free, world("climb")).await;
+    std::fs::remove_dir_all(bench.root.path().join("worlds/climb")).unwrap();
+    bench.app.reload_worlds().await.unwrap();
+    assert_eq!(again(&bench.app, climb).await, None);
+
+    // A test is no thing to ride again from here.
+    let test = ride(
+        &bench,
+        RideChoice::FtpTest(coach_app_core::ftp_test::FtpProtocol::Ramp),
+        Place::Numbers,
+    )
+    .await;
+    assert_eq!(again(&bench.app, test).await, None);
+    assert_eq!(again_in_the_week(&bench.app).await, None);
+
+    // Nor a ride recorded elsewhere.
+    let rides = std::fs::read_dir(bench.root.path().join("data/rides")).unwrap();
+    let fit = rides
+        .map(|entry| entry.unwrap().path().join("ride.fit"))
+        .find(|path| path.is_file());
+    let bytes = std::fs::read(fit.unwrap()).unwrap();
+    let elsewhere = Bench::with(with_worlds(TODAY));
+    elsewhere.app.import("elsewhere.fit", bytes).await.unwrap();
+    let taken = elsewhere
+        .app
+        .store()
+        .read(|reader| reader.rides_between(Date::MIN, Date::MAX))
+        .unwrap();
+    assert_eq!(again(&elsewhere.app, taken[0].id).await, None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_skipped_session_says_so_in_the_strip() {
     let bench = bench().await;
@@ -729,203 +811,6 @@ fn choosing_without_a_place_reads_as_before() {
     };
     let written = serde_json::to_value(&command).unwrap();
     assert_eq!(written, json!({"choose": {"ride": "free"}}));
-}
-
-/// The command of "Ride it again" on the last ride.
-async fn again(app: &App) -> Option<(Action, Value)> {
-    let state = home(app).await;
-    let offer = state.last_ride.as_ref().unwrap().again.clone()?;
-    assert_eq!(offer.label, "Ride it again");
-    Some((offer.action, command(&offer)))
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_last_ride_has_a_small_chart_of_what_was_measured() {
-    let bench = bench().await;
-    ride(&bench, RideChoice::Free, world("climb")).await;
-    let state = home(&bench.app).await;
-    let trace = state.last_ride.as_ref().unwrap().trace.clone().unwrap();
-    assert!(!trace.points.is_empty() && trace.points.len() <= 120);
-    let mut heights = trace
-        .points
-        .iter()
-        .flat_map(|point| [point.power, point.heart_rate])
-        .flatten();
-    assert!(heights.all(|height| (0.0..=1.0).contains(&height)));
-    let power = trace.points.iter().filter_map(|point| point.power);
-    assert_eq!(power.fold(0.0, f32::max), 1.0);
-    assert!(trace.points.iter().any(|point| point.zone.is_some()));
-    // Read once: the same again while the ride is the last one.
-    assert_eq!(
-        home(&bench.app).await.last_ride.as_ref().unwrap().trace,
-        Some(trace)
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_long_ride_is_told_in_few_points() {
-    let bench = bench().await;
-    bench
-        .app
-        .choose_at(RideChoice::Free, Some(Place::Numbers))
-        .await
-        .unwrap();
-    bench.app.start_ride().await.unwrap();
-    bench.ride_for(Duration::from_secs(600)).await;
-    bench.app.act(RideAction::Save);
-    bench.end().await;
-    let state = home(&bench.app).await;
-    let trace = state.last_ride.as_ref().unwrap().trace.as_ref().unwrap();
-    assert!(
-        (100..=120).contains(&trace.points.len()),
-        "{}",
-        trace.points.len()
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_last_ride_can_be_ridden_again_as_what_it_was() {
-    let bench = bench().await;
-    ride(&bench, RideChoice::Free, world("climb")).await;
-    assert_eq!(
-        again(&bench.app).await,
-        Some((
-            Action::RideFree,
-            json!({"choose": {"ride": "free", "place": {"world": "climb"}}})
-        ))
-    );
-
-    ride(&bench, RideChoice::Race, world("round_hill")).await;
-    assert_eq!(
-        again(&bench.app).await,
-        Some((
-            Action::RideRace,
-            json!({"choose": {"ride": "race", "place": {"world": "round_hill"}}})
-        ))
-    );
-
-    // A workout while the library holds it.
-    bench
-        .app
-        .import("mine.json", intervals().to_json().into_bytes())
-        .await
-        .unwrap();
-    let kept = bench.app.library().latest().workouts[0].id;
-    ride(&bench, RideChoice::Workout(kept), Place::Numbers).await;
-    assert_eq!(
-        again(&bench.app).await,
-        Some((
-            Action::Ride,
-            json!({"choose": {"ride": {"workout": kept}, "place": "numbers"}})
-        ))
-    );
-    bench.app.delete_workout(kept).await.unwrap();
-    assert_eq!(again(&bench.app).await, None);
-}
-
-#[tokio::test(start_paused = true)]
-async fn what_cannot_be_ridden_again_offers_nothing() {
-    let bench = bench().await;
-    ride(&bench, RideChoice::Free, world("round_hill")).await;
-    ride(&bench, RideChoice::Free, world("climb")).await;
-    std::fs::remove_dir_all(bench.root.path().join("worlds/climb")).unwrap();
-    bench.app.reload_worlds().await.unwrap();
-    assert_eq!(again(&bench.app).await, None);
-
-    // A test is no thing to ride again from here.
-    ride(
-        &bench,
-        RideChoice::FtpTest(coach_app_core::ftp_test::FtpProtocol::Ramp),
-        Place::Numbers,
-    )
-    .await;
-    assert_eq!(again(&bench.app).await, None);
-
-    // Nor a ride recorded elsewhere, which still has its chart.
-    let rides = std::fs::read_dir(bench.root.path().join("data/rides")).unwrap();
-    let fit = rides
-        .map(|entry| entry.unwrap().path().join("ride.fit"))
-        .find(|path| path.is_file());
-    let bytes = std::fs::read(fit.unwrap()).unwrap();
-    let elsewhere = Bench::with(with_worlds(TODAY));
-    elsewhere.app.import("elsewhere.fit", bytes).await.unwrap();
-    assert_eq!(again(&elsewhere.app).await, None);
-}
-
-/// Writes the recording of a ride anew as six hours of what its first second of each kind
-/// said: power, heart rate, cadence and speed, once a second each.
-fn make_long(directory: &Path) {
-    let path = directory.join("journal.jsonl");
-    let text = fs::read(&path).unwrap();
-    let mut journal = JournalReader::new(text.as_slice()).unwrap();
-    let header = journal.header().clone();
-    let mut samples: Vec<Body> = Vec::new();
-    for entry in &mut journal {
-        let body = entry.unwrap().body;
-        let is_sample = matches!(
-            body,
-            Body::Power { .. } | Body::HeartRate { .. } | Body::Cadence { .. } | Body::Speed { .. }
-        );
-        let kind = std::mem::discriminant(&body);
-        if is_sample
-            && !samples
-                .iter()
-                .any(|one| std::mem::discriminant(one) == kind)
-        {
-            samples.push(body);
-        }
-    }
-    let mut long = JournalWriter::create(Vec::new(), &header).unwrap();
-    long.append(&Entry::new(Moment(0), Body::Start)).unwrap();
-    for second in 0..6 * 3600 {
-        for body in &samples {
-            long.append(&Entry::new(Moment(second * 1000 + 500), body.clone()))
-                .unwrap();
-        }
-    }
-    let end = Body::Finished {
-        reason: FinishCause::Stopped,
-    };
-    long.append(&Entry::new(Moment(6 * 3600 * 1000), end))
-        .unwrap();
-    fs::write(path, long.into_sink()).unwrap();
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_page_does_not_wait_for_a_long_recording_to_be_read() {
-    let bench = bench().await;
-    ride(&bench, RideChoice::Free, Place::Numbers).await;
-    let directory = fs::read_dir(bench.root.path().join("data").join("rides"))
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
-    bench.app.close().await;
-    make_long(&directory);
-
-    let app = common::open(&bench.root, &bench.sim, clock(TODAY));
-    let mut shown = app.home();
-    let started = Instant::now();
-    let first = shown
-        .until(|state| state.last_ride.is_some())
-        .await
-        .unwrap();
-    let first_after = started.elapsed();
-    let last = first.last_ride.as_ref().unwrap();
-    assert!(last.trace_is_coming && last.trace.is_none());
-
-    let whole = shown
-        .until(|state| state.last_ride.as_ref().is_some_and(|r| !r.trace_is_coming))
-        .await
-        .unwrap();
-    println!(
-        "six hours: the page after {first_after:?}, its chart {:?} later",
-        started.elapsed() - first_after
-    );
-    let trace = whole.last_ride.as_ref().unwrap().trace.as_ref().unwrap();
-    assert!((100..=120).contains(&trace.points.len()));
-    app.close().await;
 }
 
 #[tokio::test(start_paused = true)]

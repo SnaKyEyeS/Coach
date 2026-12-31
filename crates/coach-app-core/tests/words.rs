@@ -45,13 +45,14 @@ fn card(bench: &Bench, date: &str) -> Value {
 }
 
 /// Of the week of today: what stands beside its days.
-fn week(bench: &Bench) -> (Value, Value) {
+fn week(bench: &Bench) -> (Value, Value, Value) {
     let calendar = area(bench, "calendar");
     let mut weeks = calendar["weeks"].as_array().unwrap().iter();
     let totals = &weeks.find(|week| week["monday"] == "2026-12-21").unwrap()["totals"];
     (
         totals["headline_text"].clone(),
         totals["detail_texts"].clone(),
+        totals["load_text"].clone(),
     )
 }
 
@@ -78,9 +79,11 @@ async fn a_session_and_its_ride_have_their_lines() {
         next["workout"]["facts_text"],
         format!("1 h 05 · estimated load {load}")
     );
-    let (time, more) = week(&bench);
+    let (time, more, planned_load) = week(&bench);
     assert!(time.is_string());
     assert_eq!(more, json!(["planned"]));
+    let planned_load = planned_load.as_str().unwrap().to_owned();
+    assert!(planned_load.starts_with("Load "), "{planned_load}");
 
     bench.connect().await;
     send(
@@ -108,13 +111,18 @@ async fn a_session_and_its_ride_have_their_lines() {
     let after = card(&bench, today);
     let load = after["numbers"]["load_text"].as_str().unwrap();
     assert_eq!(after["load_label"], format!("Load {load}"));
-    let (time, more) = week(&bench);
+    let (time, more, week_load) = week(&bench);
     assert_eq!(time, "24 min");
     let more = more.as_array().unwrap();
-    assert_eq!(more[0], format!("Load {load}"));
     assert!(
-        more[1].as_str().unwrap().starts_with("of ") && more.len() == 2,
+        more[0].as_str().unwrap().starts_with("of ") && more.len() == 1,
         "{more:?}"
+    );
+    // What was ridden, of that and what is still planned.
+    let week_load = week_load.as_str().unwrap();
+    assert!(
+        week_load.starts_with(&format!("Load {load} of ")),
+        "{week_load}"
     );
 
     let id = area(&bench, "plan")["plans"][0]["id"].clone();
