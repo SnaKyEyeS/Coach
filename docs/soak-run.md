@@ -5,10 +5,10 @@ and faults that only use over time shows. It is not part of `./check`.
 
 ## Run it
 
-In the development shell, on Linux, with `python3`:
+On Linux, with `python3`; the programs are built in the development shell:
 
 ```sh
-cargo build -p coach-host -p coach-cli -j 2
+nix develop -c cargo build -p coach-host -p coach-cli -j 2
 godot/soak.sh --hours 6 --out <folder>
 ```
 
