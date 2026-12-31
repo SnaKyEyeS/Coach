@@ -34,6 +34,8 @@ enum Reply {
     Whole(Vec<u8>),
     Redirect(String),
     Status(u16),
+    /// All of it, without saying how much that is.
+    Unmeasured(Vec<u8>),
     /// Says it has all of it, sends half and closes.
     CutShort(Vec<u8>),
     /// In pieces, closing before the last one.
@@ -106,6 +108,10 @@ fn serve(mut stream: TcpStream, reply: &dyn Fn(&str) -> Reply, log: &Mutex<Vec<S
                     "HTTP/1.1 {status} No\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
                 );
                 stream.write_all(head.as_bytes())?;
+            }
+            Reply::Unmeasured(bytes) => {
+                stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")?;
+                stream.write_all(&bytes)?;
             }
             Reply::CutShort(bytes) => {
                 stream.write_all(ok(bytes.len()).as_bytes())?;
@@ -490,6 +496,13 @@ fn a_file_far_larger_than_known_is_not_taken() {
     let address = format!("{}/agent.tar.gz", server.address);
     let small = entry_with(&address, Some(&hex(&bytes)), 10, 1 << 20);
     fails(&place, &small, InstallErrorKind::Damaged);
+
+    // Nor where the server says no length.
+    let served = bytes.clone();
+    let server = Server::new(move |_| Reply::Unmeasured(served.clone()));
+    let address = format!("{}/agent.tar.gz", server.address);
+    let small = entry_with(&address, Some(&hex(&bytes)), 10, 1 << 20);
+    fails(&place, &small, InstallErrorKind::Damaged);
 }
 
 #[test]
@@ -602,12 +615,17 @@ fn a_program_that_takes_long_can_be_given_up() {
     let mut install = place.installer.install(&entry(&server, &bytes));
     while next(&mut install) != InstallEvent::Checking {}
     let unpacked = place.home().join(format!("{VERSION}.unpacking"));
+    let until = Instant::now() + Duration::from_secs(60);
     while !unpacked.join("agent").is_file() {
+        assert!(Instant::now() < until, "it was not unpacked");
         thread::sleep(Duration::from_millis(5));
     }
     thread::sleep(Duration::from_millis(100));
+    let cancelled = Instant::now();
     install.cancel.cancel();
     assert_eq!(all(install).last(), Some(&InstallEvent::Cancelled));
+    // Without waiting for the program's time limit.
+    assert!(cancelled.elapsed() < Duration::from_secs(10));
     assert_eq!(place.left(), Vec::<String>::new());
 }
 
@@ -709,6 +727,29 @@ fn a_tar_that_reaches_outside_is_refused() {
         refused(tar_gz(&items), "agent.tar.gz");
     }
     assert_eq!(fs::read_to_string(victim).unwrap(), "mine");
+}
+
+/// Such a link would hold where it is unpacked, and lead nowhere once that is renamed.
+#[test]
+fn a_link_that_names_the_folder_it_is_unpacked_in_is_refused() {
+    let absolute = |place: &Place| {
+        let folder = place.home().join(format!("{VERSION}.unpacking"));
+        folder.join("agent").to_str().unwrap().to_owned()
+    };
+    let by_name = |_: &Place| format!("../{VERSION}.unpacking/agent");
+    let through = |_: &Place| format!("here/../{VERSION}.unpacking/agent");
+    let targets: [&dyn Fn(&Place) -> String; 3] = [&absolute, &by_name, &through];
+    for target in targets {
+        let place = place();
+        let target = target(&place);
+        let bytes = tar_gz(&[
+            Item::File("agent", PROGRAM),
+            Item::Link("here", "."),
+            Item::Link("out", &target),
+        ]);
+        let server = Server::serving(bytes.clone());
+        fails(&place, &entry(&server, &bytes), InstallErrorKind::Unsafe);
+    }
 }
 
 #[test]

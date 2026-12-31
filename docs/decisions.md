@@ -1623,3 +1623,16 @@ Append here: date, author, decision, why.
     The server's secret goes over the pipe, never into an argument, a variable or a file.
   - The tests' agent is a script in the tree that speaks the protocol. Its shapes are the
     schema's; no real agent has been run with this client (unverified).
+- 2027-01-01, the agent: an installer for the coach's agents in `coach-chat` (`install/`),
+  used by nothing yet.
+  - The app installs only a release it knows the SHA-256 of; the list is part of the app
+    (`providers/agents.json`, the agent registry's own form), and no registry is asked at run
+    time. Without a hash there is only the link: today every platform but Linux on x86-64.
+  - What stands in an agent's version folder was unpacked whole and has said its version: it
+    is tried beside its place and renamed into it afterwards. What a stopped host left is
+    removed, never resumed. A second installation of the same agent is refused.
+  - Only https, redirects followed one at a time and each looked at; no header but the app's
+    name and version, no proxy from the environment. Plain http from this computer exists
+    for the tests, behind a cargo feature that only they turn on.
+  - New crates: `tar` and `flate2` (MIT or Apache-2.0), `zip` (MIT). `flate2` is held at 1.1.
+

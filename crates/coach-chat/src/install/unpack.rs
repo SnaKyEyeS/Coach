@@ -2,7 +2,9 @@
 //!
 //! Files, directories and hard links are made as they come; symbolic links only after all of
 //! them. So nothing is ever written through a link, and a hard link is to a file of the
-//! archive. Each symbolic link must then lead, followed to its end, to something in the folder.
+//! archive. A symbolic link is relative, goes up only at its start and no higher than the folder,
+//! and so never names the folder itself, which is renamed afterwards; followed to its end it
+//! must be something in the folder. A name that is taken cannot be made again.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File, OpenOptions};
@@ -70,6 +72,25 @@ pub(super) fn inside(name: &Path) -> Option<PathBuf> {
     Some(path)
 }
 
+/// Whether a symbolic link at `path` that says `to` is relative, and goes up only at its
+/// start and no higher than the folder.
+fn stays_inside(path: &Path, to: &Path) -> bool {
+    let mut above = path.components().count().saturating_sub(1);
+    let mut down = false;
+    to.components().all(|component| match component {
+        Component::Normal(_) => {
+            down = true;
+            true
+        }
+        Component::CurDir => true,
+        Component::ParentDir if !down && above > 0 => {
+            above -= 1;
+            true
+        }
+        _ => false,
+    })
+}
+
 /// The folder being filled.
 struct Folder<'a> {
     root: &'a Path,
@@ -95,11 +116,7 @@ impl<'a> Folder<'a> {
                 false => Err(refused("a file without a name")),
             };
         }
-        if let Some(before) = self.taken.insert(path.clone(), directory)
-            && !(before && directory)
-        {
-            return Err(refused("one path twice"));
-        }
+        self.taken.insert(path.clone(), directory);
         if self.taken.len() > MOST_ENTRIES {
             return Err(refused("too many entries"));
         }
@@ -164,10 +181,10 @@ impl<'a> Folder<'a> {
     }
 
     fn symbolic_link(&mut self, name: &Path, to: PathBuf) -> Result<(), Stop> {
-        if to.is_absolute() {
-            return Err(refused("a link to an absolute path"));
-        }
         if let Some(path) = self.take(name, false)? {
+            if !stays_inside(&path, &to) {
+                return Err(refused("a link that may lead out of the folder"));
+            }
             self.links.push((path, to));
         }
         Ok(())
@@ -223,15 +240,10 @@ pub(super) fn unpack(
 fn tar(file: File, folder: &mut Folder<'_>) -> Result<(), Stop> {
     let most = folder.room.saturating_add(BESIDE);
     let mut archive = tar::Archive::new(MultiGzDecoder::new(file).take(most));
-    let mut declared = 0u64;
     for entry in archive.entries().map_err(broken)? {
         let mut entry = entry.map_err(broken)?;
         let kind = entry.header().entry_type();
         let name = entry.path().map_err(broken)?.into_owned();
-        declared = declared.saturating_add(entry.size());
-        if declared > folder.room.saturating_add(BESIDE) {
-            return Err(refused("it declares more than it may hold"));
-        }
         let link = || -> Result<PathBuf, Stop> {
             let to = entry.link_name().map_err(broken)?;
             to.map(std::borrow::Cow::into_owned)
@@ -282,13 +294,8 @@ fn zip(file: File, folder: &mut Folder<'_>) -> Result<(), Stop> {
     if archive.len() != count {
         return Err(refused("one name twice"));
     }
-    let mut declared = 0u64;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(broken)?;
-        declared = declared.saturating_add(entry.size());
-        if declared > folder.room.saturating_add(BESIDE) {
-            return Err(refused("it declares more than it may hold"));
-        }
         let name = PathBuf::from(entry.name().map_err(broken)?.into_owned());
         let mode = entry.unix_mode().unwrap_or(0);
         match mode & 0o170_000 {
