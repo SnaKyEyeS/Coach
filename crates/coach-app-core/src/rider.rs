@@ -551,8 +551,10 @@ mod tests {
         assert_eq!(zones[0].high, Some(123));
         assert!(heart_rate_zone_ranges(&RiderOn::default()).is_empty());
     }
+
     /// A bound that was stored before there was a ceiling is shown, not fallen over.
     #[test]
+    #[allow(clippy::unwrap_used)]
     fn a_huge_stored_power_zone_does_not_overflow() {
         let zones = PowerZones::new([55.0, 75.0, 90.0, 105.0, 120.0, 100_000.0]).unwrap();
         let ranges = power_zone_ranges(&zones, Watts(250));
