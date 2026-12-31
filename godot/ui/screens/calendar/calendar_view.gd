@@ -123,6 +123,10 @@ func _totals(totals: Dictionary) -> Control:
 		box.add_child(UI.paragraph(str(line), "TinyMuted", 1.3))
 	if time:
 		box.get_child(0).add_theme_font_size_override("font_size", 15)
+	var load := Format.text(totals, "load_text")
+	if load:
+		box.add_child(UI.paragraph(load, "TinyMuted", 1.3))
+	box.add_child(LoadBar.new(totals.get("load_bar")))
 	return _week_cell(UI.margin(box, 8, 8))
 
 
@@ -135,6 +139,29 @@ func _legend() -> Control:
 		UI.label("Shape and colour: the session's zones", "TinyMuted"),
 	])
 	return UI.margin(row, 8, 6)
+
+
+## A week's load against the highest week shown: what was ridden, then what is
+## still planned. It keeps its room without any.
+class LoadBar extends Control:
+	const HIGH := 5.0
+
+	var _bar: Variant
+
+	func _init(bar: Variant) -> void:
+		_bar = bar
+		name = "LoadBar"
+		custom_minimum_size = Vector2(0, HIGH)
+
+	func _draw() -> void:
+		if _bar == null:
+			return
+		var done := size.x * float(_bar.done)
+		var to_come := size.x * float(_bar.to_come)
+		if done > 0.0:
+			Draw.rounded(self, Rect2(0, 0, maxf(done, 2.0), HIGH), Tokens.c("accent"), 2)
+		if to_come > 0.0:
+			Draw.rounded(self, Rect2(done, 0, maxf(to_come, 2.0), HIGH), Color(Tokens.c("accent"), 0.35), 2)
 
 
 class Swatch extends Control:

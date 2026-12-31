@@ -27,11 +27,11 @@ static func open(shell: Shell, core: CoreProxy, heading: String, cards: Array,
 			PlannedPopup.wire(shell, body)
 			box.add_child(body)
 		else:
-			box.add_child(_ridden(shell, core, card))
+			box.add_child(_ridden(shell, core, card, entries[i].again))
 	shell.open_popover(Popover.new(box, 560.0))
 
 
-static func _ridden(shell: Shell, core: CoreProxy, card: Dictionary) -> Control:
+static func _ridden(shell: Shell, core: CoreProxy, card: Dictionary, again: Variant) -> Control:
 	var id := str(card.ride)
 	var box := UI.vbox(8, [UI.vbox(2, [UI.paragraph(str(card.title), "Subtitle", 1.2),
 		UI.paragraph(str(card.facts_text), "Muted")])])
@@ -44,5 +44,13 @@ static func _ridden(shell: Shell, core: CoreProxy, card: Dictionary) -> Control:
 	button.custom_minimum_size.x = 140
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	button.set_meta("focus_key", "open " + id)
-	box.add_child(button)
+	var row := UI.hbox(8, [button])
+	if again is Dictionary:
+		var ride := UI.button(str(again.label), "", func() -> void:
+			shell.close_popover()
+			shell.prepare(again.command))
+		ride.custom_minimum_size.x = 140
+		ride.set_meta("focus_key", "again " + id)
+		row.add_child(ride)
+	box.add_child(row)
 	return box

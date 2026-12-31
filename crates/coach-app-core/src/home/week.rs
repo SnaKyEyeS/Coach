@@ -10,14 +10,16 @@ use super::{HomeLayout, Seen, this_week};
 use crate::app::Core;
 use crate::calendar::{CalendarCard, CardStatus, Day, WeekTotals, weeks};
 use crate::error::Result;
+use crate::offer::Offer;
 use crate::view::format::{count, distance, length, whole};
+use crate::week_load::WeekLoad;
 use crate::wire::Span;
 use crate::worlds;
 
 /// The week of today.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WeekStrip {
-    /// What it adds up to: "2 h 20 of 6 h 00 planned · load 123"; none without anything.
+    /// What it adds up to: "2 h 20 of 6 h 00 planned · load 123 of 373"; none without anything.
     pub totals_text: Option<String>,
     /// Its days, from Monday.
     pub days: Vec<StripDay>,
@@ -54,37 +56,25 @@ pub struct StripEntry {
     pub facts_text: String,
     /// The plan it is of, if more than one plan is followed.
     pub plan_name: Option<String>,
-}
-
-/// What a ride is called here.
-pub(super) struct Title {
-    pub(super) text: String,
-    /// It is the name of the world it was ridden in, for a ride with no other.
-    pub(super) is_place: bool,
+    /// For a ride: chooses the same again; none if it cannot be ridden again.
+    pub again: Option<Offer>,
 }
 
 /// The rider's name for a ride, or the workout's, or what came of a race, or else the world
 /// it was ridden in.
-pub(super) fn ride_title(core: &Core, ride: &Ride) -> Title {
-    let named = |text: &str| Title {
-        text: text.to_owned(),
-        is_place: false,
-    };
+fn ride_title(core: &Core, ride: &Ride) -> String {
     if ride.annotations.title.is_none() && ride.facts.workout.is_none() {
         if let Some(race) = &ride.facts.race {
-            return named(&crate::ride::race_text(race));
+            return crate::ride::race_text(race);
         }
         let world = ride.annotations.world.as_deref();
         if let Some(card) = world.and_then(|world| worlds::card_of(core, world))
             && ride.origin == RideOrigin::App
         {
-            return Title {
-                text: card.name,
-                is_place: true,
-            };
+            return card.name;
         }
     }
-    named(ride.title())
+    ride.title().to_owned()
 }
 
 pub(super) fn load(
@@ -101,7 +91,7 @@ pub(super) fn load(
             let entries = day
                 .cards
                 .iter()
-                .map(|card| entry(reader, seen, card))
+                .map(|card| entry(core, reader, seen, card))
                 .collect::<Result<_>>()?;
             let title_text = title(core, seen, &day.cards);
             let facts_text = facts(&day.cards);
@@ -138,7 +128,7 @@ pub(super) fn load(
     })
 }
 
-fn entry(reader: &Reader<'_>, seen: &Seen, card: &CalendarCard) -> Result<StripEntry> {
+fn entry(core: &Core, reader: &Reader<'_>, seen: &Seen, card: &CalendarCard) -> Result<StripEntry> {
     let is_followed = |plan: &&Record<Plan>| seen.stands(&plan.data).is_followed();
     let several = seen.plans.iter().filter(is_followed).count() > 1;
     let session = match card.session.filter(|_| several) {
@@ -155,6 +145,13 @@ fn entry(reader: &Reader<'_>, seen: &Seen, card: &CalendarCard) -> Result<StripE
     Ok(StripEntry {
         facts_text: facts.join(" · "),
         plan_name: plan.map(|plan| plan.data.name.clone()),
+        again: match card.ride {
+            Some(id) => match reader.find::<Ride>(id)? {
+                Some(ride) => super::again(core, reader, &ride.data)?,
+                None => None,
+            },
+            None => None,
+        },
     })
 }
 
@@ -166,7 +163,7 @@ fn title(core: &Core, seen: &Seen, cards: &[CalendarCard]) -> Option<String> {
                 .ride
                 .and_then(|id| seen.rides.iter().find(|ride| ride.id == id));
             Some(match (card.status, ride) {
-                (CardStatus::Unplanned, Some(ride)) => ride_title(core, &ride.data).text,
+                (CardStatus::Unplanned, Some(ride)) => ride_title(core, &ride.data),
                 _ => card.title.clone(),
             })
         }
@@ -240,7 +237,11 @@ fn facts(cards: &[CalendarCard]) -> Option<String> {
 fn totals(totals: &WeekTotals, rides: usize, layout: HomeLayout) -> Option<String> {
     let done = (totals.done_time.s > 0.0).then(|| totals.done_time.text.clone());
     let planned = (totals.planned_time.s > 0.0).then(|| totals.planned_time.text.clone());
-    let load = (totals.done_load > 0.0).then(|| format!("load {}", whole(totals.done_load)));
+    let load = WeekLoad {
+        done: totals.done_load,
+        to_come: totals.to_come_load,
+    }
+    .words("load");
     let parts: Vec<Option<String>> = if layout.has_plan() {
         let time = match (done, planned) {
             (Some(done), Some(planned)) => Some(format!("{done} of {planned} planned")),

@@ -62,7 +62,7 @@ func test_after_a_ride_and_from_the_calendar() -> void:
 	press("Done")
 	if not await until(func() -> bool: return stage.shell.screen_name == "home", "the home page", 20.0):
 		return
-	check(says("LAST RIDE"), "with the ride on it")
+	check(says("FITNESS"), "with the fitness card")
 	stage.shell.go("calendar")
 	await stage.frames(10)
 	var cards := func() -> Array:

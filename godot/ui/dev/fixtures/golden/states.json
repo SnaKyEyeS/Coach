@@ -424,7 +424,6 @@
             "monday_date": "2026-12-14",
             "totals": {
               "detail_texts": [
-                "Load 290",
                 "173 km"
               ],
               "done_distance_m": 172926.9949901792,
@@ -436,12 +435,18 @@
                 "text": "5 h 50"
               },
               "headline_text": "5 h 50",
+              "load_bar": {
+                "done": 0.7744444447404663,
+                "to_come": 0.0
+              },
+              "load_text": "Load 290",
               "planned_load": 323.8832455107287,
               "planned_load_text": "324",
               "planned_time": {
                 "s": 25500.0,
                 "text": "7 h 05"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -610,7 +615,7 @@
                     ],
                     "description": "",
                     "drag": null,
-                    "facts_text": "Tue 22 Dec 2026 · 11 min 40 s · load 14 · Done",
+                    "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 14 · Done",
                     "is_imported": false,
                     "link_targets": [],
                     "load_label": "Load 14",
@@ -624,8 +629,8 @@
                       "distance_m": 5524.844137879679,
                       "distance_text": "5.5 km",
                       "duration": {
-                        "s": 700.0,
-                        "text": "11 min 40 s"
+                        "s": 701.0,
+                        "text": "11 min 41 s"
                       },
                       "load": 14.181886264339157,
                       "load_text": "14",
@@ -814,7 +819,6 @@
             "monday_date": "2026-12-21",
             "totals": {
               "detail_texts": [
-                "Load 14",
                 "of 7 h 50 planned"
               ],
               "done_distance_m": 5524.844137879679,
@@ -822,16 +826,22 @@
               "done_load": 14.181886264339157,
               "done_load_text": "14",
               "done_time": {
-                "s": 700.0,
-                "text": "11 min 40 s"
+                "s": 701.0,
+                "text": "11 min 41 s"
               },
-              "headline_text": "11 min 40 s",
+              "headline_text": "11 min 41 s",
+              "load_bar": {
+                "done": 0.03785164519968158,
+                "to_come": 0.8928652925862648
+              },
+              "load_text": "Load 14 of 349",
               "planned_load": 334.5300834887048,
               "planned_load_text": "335",
               "planned_time": {
                 "s": 28200.0,
                 "text": "7 h 50"
-              }
+              },
+              "to_come_load": 334.5300834887048
             }
           },
           {
@@ -1207,12 +1217,18 @@
                 "text": "0 s"
               },
               "headline_text": "7 h 10",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.9916197869983994
+              },
+              "load_text": "Load 372",
               "planned_load": 371.5304569323667,
               "planned_load_text": "372",
               "planned_time": {
                 "s": 25800.0,
                 "text": "7 h 10"
-              }
+              },
+              "to_come_load": 371.5304569323667
             }
           }
         ]
@@ -1530,7 +1546,6 @@
             "monday_date": "2026-12-14",
             "totals": {
               "detail_texts": [
-                "Load 290",
                 "173 km"
               ],
               "done_distance_m": 172926.9949901792,
@@ -1542,12 +1557,18 @@
                 "text": "5 h 50"
               },
               "headline_text": "5 h 50",
+              "load_bar": {
+                "done": 0.7744444447404663,
+                "to_come": 0.0
+              },
+              "load_text": "Load 290",
               "planned_load": 323.8832455107287,
               "planned_load_text": "324",
               "planned_time": {
                 "s": 25500.0,
                 "text": "7 h 05"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -1923,12 +1944,18 @@
                 "text": "0 s"
               },
               "headline_text": "7 h 50",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.8928652925862648
+              },
+              "load_text": "Load 335",
               "planned_load": 334.5300834887048,
               "planned_load_text": "335",
               "planned_time": {
                 "s": 28200.0,
                 "text": "7 h 50"
-              }
+              },
+              "to_come_load": 334.5300834887048
             }
           },
           {
@@ -2304,12 +2331,18 @@
                 "text": "0 s"
               },
               "headline_text": "7 h 10",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.9916197869983994
+              },
+              "load_text": "Load 372",
               "planned_load": 371.5304569323667,
               "planned_load_text": "372",
               "planned_time": {
                 "s": 25800.0,
                 "text": "7 h 10"
-              }
+              },
+              "to_come_load": 371.5304569323667
             }
           }
         ]
@@ -2693,7 +2726,6 @@
             "monday_date": "2026-12-14",
             "totals": {
               "detail_texts": [
-                "Load 290",
                 "173 km"
               ],
               "done_distance_m": 172926.9949901792,
@@ -2705,12 +2737,18 @@
                 "text": "5 h 50"
               },
               "headline_text": "5 h 50",
+              "load_bar": {
+                "done": 0.7744444447404663,
+                "to_come": 0.0
+              },
+              "load_text": "Load 290",
               "planned_load": 323.8832455107287,
               "planned_load_text": "324",
               "planned_time": {
                 "s": 25500.0,
                 "text": "7 h 05"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -2833,27 +2871,27 @@
                         "has_height": true,
                         "is_free": false,
                         "left": 0.0,
-                        "left_height": 0.4642857,
+                        "left_height": 0.4652381,
                         "right": 0.57142854,
-                        "right_height": 0.4642857,
+                        "right_height": 0.4652381,
                         "zone": 1
                       },
                       {
                         "has_height": true,
                         "is_free": false,
                         "left": 0.57142854,
-                        "left_height": 0.51619047,
+                        "left_height": 0.51714283,
                         "right": 0.68571424,
-                        "right_height": 0.51619047,
+                        "right_height": 0.51714283,
                         "zone": 1
                       },
                       {
                         "has_height": true,
                         "is_free": false,
                         "left": 0.68571424,
-                        "left_height": 0.58047616,
+                        "left_height": 0.5809524,
                         "right": 0.8,
-                        "right_height": 0.58047616,
+                        "right_height": 0.5809524,
                         "zone": 2
                       }
                     ],
@@ -2868,19 +2906,19 @@
                     "moved_from_text": null,
                     "notes": "",
                     "numbers": {
-                      "average_heart_rate": 116.55428571428571,
-                      "average_heart_rate_text": "117 bpm",
-                      "distance_m": 3837.270128234224,
+                      "average_heart_rate": 116.44952380952381,
+                      "average_heart_rate_text": "116 bpm",
+                      "distance_m": 3843.571774787493,
                       "distance_text": "3.8 km",
                       "duration": {
                         "s": 525.0,
                         "text": "8 min 45 s"
                       },
-                      "load": 4.194108772415565,
+                      "load": 4.192516905466761,
                       "load_text": "4",
                       "no_ftp_text": null,
                       "normalized_power_text": "113 W",
-                      "normalized_power_w": 112.61875921792367
+                      "normalized_power_w": 112.59738505903006
                     },
                     "offers": [
                       {
@@ -3146,24 +3184,29 @@
             "monday_date": "2026-12-21",
             "totals": {
               "detail_texts": [
-                "Load 18",
                 "of 7 h 05 planned"
               ],
-              "done_distance_m": 9362.114266113902,
+              "done_distance_m": 9368.415912667171,
               "done_distance_text": "9.4 km",
-              "done_load": 18.375995036754723,
+              "done_load": 18.374403169805916,
               "done_load_text": "18",
               "done_time": {
                 "s": 1226.0,
                 "text": "20 min 26 s"
               },
               "headline_text": "20 min 26 s",
+              "load_bar": {
+                "done": 0.049041529213801435,
+                "to_come": 0.7781006015271513
+              },
+              "load_text": "Load 18 of 310",
               "planned_load": 291.5311652864371,
               "planned_load_text": "292",
               "planned_time": {
                 "s": 25500.0,
                 "text": "7 h 05"
-              }
+              },
+              "to_come_load": 291.5311652864371
             }
           },
           {
@@ -3539,12 +3582,18 @@
                 "text": "0 s"
               },
               "headline_text": "7 h 10",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.9916197869983994
+              },
+              "load_text": "Load 372",
               "planned_load": 371.5304569323667,
               "planned_load_text": "372",
               "planned_time": {
                 "s": 25800.0,
                 "text": "7 h 10"
-              }
+              },
+              "to_come_load": 371.5304569323667
             }
           }
         ]
@@ -3644,12 +3693,15 @@
                 "text": "0 s"
               },
               "headline_text": null,
+              "load_bar": null,
+              "load_text": null,
               "planned_load": 0.0,
               "planned_load_text": "0",
               "planned_time": {
                 "s": 0.0,
                 "text": "0 s"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -3704,12 +3756,15 @@
                 "text": "0 s"
               },
               "headline_text": null,
+              "load_bar": null,
+              "load_text": null,
               "planned_load": 0.0,
               "planned_load_text": "0",
               "planned_time": {
                 "s": 0.0,
                 "text": "0 s"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -3764,12 +3819,15 @@
                 "text": "0 s"
               },
               "headline_text": null,
+              "load_bar": null,
+              "load_text": null,
               "planned_load": 0.0,
               "planned_load_text": "0",
               "planned_time": {
                 "s": 0.0,
                 "text": "0 s"
-              }
+              },
+              "to_come_load": 0.0
             }
           }
         ]
@@ -4087,7 +4145,6 @@
             "monday_date": "2026-12-14",
             "totals": {
               "detail_texts": [
-                "Load 290",
                 "173 km"
               ],
               "done_distance_m": 172926.9949901792,
@@ -4099,12 +4156,18 @@
                 "text": "5 h 50"
               },
               "headline_text": "5 h 50",
+              "load_bar": {
+                "done": 0.7744444447404663,
+                "to_come": 0.0
+              },
+              "load_text": "Load 290",
               "planned_load": 323.8832455107287,
               "planned_load_text": "324",
               "planned_time": {
                 "s": 25500.0,
                 "text": "7 h 05"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -4478,12 +4541,18 @@
                 "text": "0 s"
               },
               "headline_text": "7 h 50",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.8928652925862648
+              },
+              "load_text": "Load 335",
               "planned_load": 334.5300834887048,
               "planned_load_text": "335",
               "planned_time": {
                 "s": 28200.0,
                 "text": "7 h 50"
-              }
+              },
+              "to_come_load": 334.5300834887048
             }
           },
           {
@@ -4859,12 +4928,18 @@
                 "text": "0 s"
               },
               "headline_text": "7 h 10",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.9916197869983994
+              },
+              "load_text": "Load 372",
               "planned_load": 371.5304569323667,
               "planned_load_text": "372",
               "planned_time": {
                 "s": 25800.0,
                 "text": "7 h 10"
-              }
+              },
+              "to_come_load": 371.5304569323667
             }
           }
         ]
@@ -5045,12 +5120,15 @@
                 "text": "0 s"
               },
               "headline_text": null,
+              "load_bar": null,
+              "load_text": null,
               "planned_load": 0.0,
               "planned_load_text": "0",
               "planned_time": {
                 "s": 0.0,
                 "text": "0 s"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -5630,7 +5708,6 @@
             "monday_date": "2026-12-07",
             "totals": {
               "detail_texts": [
-                "Load 182",
                 "120 km"
               ],
               "done_distance_m": 120056.03028066113,
@@ -5642,12 +5719,18 @@
                 "text": "4 h 05"
               },
               "headline_text": "4 h 05",
+              "load_bar": {
+                "done": 0.49010247057673256,
+                "to_come": 0.0
+              },
+              "load_text": "Load 182",
               "planned_load": 181.52735254458094,
               "planned_load_text": "182",
               "planned_time": {
                 "s": 14700.0,
                 "text": "4 h 05"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -5905,7 +5988,6 @@
             "monday_date": "2026-12-14",
             "totals": {
               "detail_texts": [
-                "Load 290",
                 "173 km"
               ],
               "done_distance_m": 172926.9949901792,
@@ -5917,12 +5999,18 @@
                 "text": "5 h 50"
               },
               "headline_text": "5 h 50",
+              "load_bar": {
+                "done": 0.7809893014384921,
+                "to_come": 0.0
+              },
+              "load_text": "Load 290",
               "planned_load": 323.8832455107287,
               "planned_load_text": "324",
               "planned_time": {
                 "s": 25500.0,
                 "text": "7 h 05"
-              }
+              },
+              "to_come_load": 0.0
             }
           }
         ]
@@ -8395,151 +8483,731 @@
     }
   },
   "fitness, after the ride": {
-    "revision": 4,
+    "revision": 5,
     "state": {
       "fitness": {
-        "days": [
-          {
-            "date": "2026-09-24",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
+        "card": {
+          "curve": {
+            "fatigue": [
+              0.0,
+              6.29,
+              12.49
+            ],
+            "fatigue_label": "Fatigue",
+            "fitness": [
+              0.0,
+              1.11,
+              2.33
+            ],
+            "fitness_label": "Fitness",
+            "high": 35.8,
+            "low": 0.0,
+            "period_label": "6 weeks"
           },
-          {
-            "date": "2026-09-25",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
-          },
-          {
-            "date": "2026-09-26",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
-          }
-        ],
-        "power_curve": [
-          {
-            "date": "2026-12-20",
-            "date_text": "Sun 20 Dec 2026",
-            "power_text": "475 W",
-            "power_w": 475.0,
-            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
-            "time": {
-              "s": 1.0,
-              "text": "1 s"
+          "empty_text": null,
+          "figures": [
+            {
+              "colour": null,
+              "label": "Fitness",
+              "note_text": "6 weeks",
+              "value": 9.77,
+              "value_text": "10"
+            },
+            {
+              "colour": null,
+              "label": "Fatigue",
+              "note_text": "7 days",
+              "value": 28.79,
+              "value_text": "29"
+            },
+            {
+              "colour": "form_optimal",
+              "label": "Form",
+              "note_text": "Optimal",
+              "value": -19.02,
+              "value_text": "-19"
             }
-          },
-          {
-            "date": "2026-12-20",
-            "date_text": "Sun 20 Dec 2026",
-            "power_text": "474 W",
-            "power_w": 473.8,
-            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
-            "time": {
-              "s": 5.0,
-              "text": "5 s"
+          ],
+          "open_label": "Full chart",
+          "title_text": "Fitness"
+        },
+        "chart": {
+          "about_text": "Fitness is your daily load averaged over about 6 weeks, fatigue over about one week, and form is fitness less fatigue. Optimal is the usual range for training, Fresh is rested, and the Grey zone lies between. High risk is far more fatigue than you are used to; in Transition you rest long enough to lose fitness.",
+          "fatigue": [
+            0.0,
+            6.29,
+            12.49
+          ],
+          "fatigue_label": "Fatigue",
+          "figures": [
+            {
+              "colour": null,
+              "label": "Fitness",
+              "note_text": "average over 6 weeks",
+              "value": 9.77,
+              "value_text": "10"
+            },
+            {
+              "colour": null,
+              "label": "Fatigue",
+              "note_text": "average over 7 days",
+              "value": 28.79,
+              "value_text": "29"
+            },
+            {
+              "colour": "form_optimal",
+              "label": "Form",
+              "note_text": "Optimal",
+              "value": -19.02,
+              "value_text": "-19"
             }
+          ],
+          "fitness": [
+            0.0,
+            1.11,
+            2.33
+          ],
+          "fitness_label": "Fitness",
+          "forecast": {
+            "ahead_legend_text": "If you ride the plans as written",
+            "fatigue": [
+              31.03,
+              37.35,
+              39.35
+            ],
+            "fitness": [
+              9.66,
+              11.28,
+              12.25
+            ],
+            "form_runs": [
+              {
+                "at": [
+                  14.0,
+                  15.0,
+                  16.0
+                ],
+                "colour": "form_optimal",
+                "form": [
+                  -21.37,
+                  -26.07,
+                  -27.11
+                ]
+              },
+              {
+                "at": [
+                  18.94,
+                  19.0,
+                  20.0
+                ],
+                "colour": "form_high_risk",
+                "form": [
+                  -30.0,
+                  -30.37,
+                  -30.4
+                ]
+              },
+              {
+                "at": [
+                  20.07,
+                  21.0,
+                  22.0
+                ],
+                "colour": "form_optimal",
+                "form": [
+                  -30.0,
+                  -24.59,
+                  -24.14
+                ]
+              }
+            ],
+            "note_text": "At today's FTP; rides outside the plan are not guessed. All followed plans add up. 5 sessions have no estimated load: not counted.",
+            "start": 14
           },
-          {
-            "date": "2026-12-20",
-            "date_text": "Sun 20 Dec 2026",
-            "power_text": "472 W",
-            "power_w": 472.3,
-            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
-            "time": {
-              "s": 10.0,
-              "text": "10 s"
+          "form_label": "Form",
+          "form_marks": [
+            {
+              "label": "20",
+              "value": 20.0
+            },
+            {
+              "label": "5",
+              "value": 5.0
+            },
+            {
+              "label": "-10",
+              "value": -10.0
             }
-          }
-        ],
-        "rides_without_load": 0,
-        "rides_without_load_text": null,
-        "today": {
-          "fatigue": 27.84661956669725,
-          "fatigue_text": "28",
-          "fitness": 9.59900641059459,
-          "fitness_text": "10",
-          "form": -18.24761315610266,
-          "form_text": "-18"
+          ],
+          "form_runs": [
+            {
+              "at": [
+                0.0,
+                1.0,
+                1.97
+              ],
+              "colour": "form_grey",
+              "form": [
+                0.0,
+                -5.18,
+                -10.0
+              ]
+            },
+            {
+              "at": [
+                1.97,
+                2.0,
+                2.1
+              ],
+              "colour": "form_optimal",
+              "form": [
+                -10.0,
+                -10.16,
+                -10.0
+              ]
+            },
+            {
+              "at": [
+                2.1,
+                3.0,
+                4.0
+              ],
+              "colour": "form_grey",
+              "form": [
+                -10.0,
+                -8.55,
+                -7.16
+              ]
+            }
+          ],
+          "heading_text": "From the load of your rides · Tue 22 Dec 2026",
+          "periods": [
+            {
+              "first": 0,
+              "form_high": 30.0,
+              "form_low": -40.0,
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
+              "label": "6 weeks",
+              "last": 56,
+              "load_high": 60.0,
+              "load_marks": [
+                {
+                  "label": "0",
+                  "value": 0.0
+                },
+                {
+                  "label": "20",
+                  "value": 20.0
+                },
+                {
+                  "label": "40",
+                  "value": 40.0
+                }
+              ],
+              "months": [
+                {
+                  "at": 25,
+                  "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                }
+              ],
+              "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
+            },
+            {
+              "first": 0,
+              "form_high": 30.0,
+              "form_low": -40.0,
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
+              "label": "3 months",
+              "last": 105,
+              "load_high": 80.0,
+              "load_marks": [
+                {
+                  "label": "0",
+                  "value": 0.0
+                },
+                {
+                  "label": "20",
+                  "value": 20.0
+                },
+                {
+                  "label": "40",
+                  "value": 40.0
+                }
+              ],
+              "months": [
+                {
+                  "at": 25,
+                  "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
+                }
+              ],
+              "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
+            },
+            {
+              "first": 0,
+              "form_high": 30.0,
+              "form_low": -40.0,
+              "goals": [
+                {
+                  "at": 117,
+                  "text": "We Ride Flanders 160 km · 3 Apr"
+                },
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
+              "label": "1 year",
+              "last": 117,
+              "load_high": 80.0,
+              "load_marks": [
+                {
+                  "label": "0",
+                  "value": 0.0
+                },
+                {
+                  "label": "20",
+                  "value": 20.0
+                },
+                {
+                  "label": "40",
+                  "value": 40.0
+                }
+              ],
+              "months": [
+                {
+                  "at": 25,
+                  "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
+                }
+              ],
+              "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
+            }
+          ],
+          "slots": 118,
+          "title_text": "Fitness",
+          "today": 15,
+          "today_text": "Today",
+          "usual_period": 1,
+          "zones": [
+            {
+              "colour": "form_transition",
+              "from": 20.0,
+              "name": "Transition",
+              "to": null
+            },
+            {
+              "colour": "form_fresh",
+              "from": 5.0,
+              "name": "Fresh",
+              "to": 20.0
+            },
+            {
+              "colour": "form_grey",
+              "from": -10.0,
+              "name": "Grey zone",
+              "to": 5.0
+            }
+          ]
+        },
+        "line": {
+          "colour": "form_optimal",
+          "hint": "Open the fitness chart",
+          "text": "Fitness 10 · Form -19,",
+          "zone_name": "Optimal"
         }
       }
     }
   },
   "fitness, before the ride": {
-    "revision": 3,
+    "revision": 4,
     "state": {
       "fitness": {
-        "days": [
-          {
-            "date": "2026-09-24",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
+        "card": {
+          "curve": {
+            "fatigue": [
+              0.0,
+              6.29,
+              12.49
+            ],
+            "fatigue_label": "Fatigue",
+            "fitness": [
+              0.0,
+              1.11,
+              2.33
+            ],
+            "fitness_label": "Fitness",
+            "high": 35.8,
+            "low": 0.0,
+            "period_label": "6 weeks"
           },
-          {
-            "date": "2026-09-25",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
-          },
-          {
-            "date": "2026-09-26",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
-          }
-        ],
-        "power_curve": [
-          {
-            "date": "2026-12-20",
-            "date_text": "Sun 20 Dec 2026",
-            "power_text": "475 W",
-            "power_w": 475.0,
-            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
-            "time": {
-              "s": 1.0,
-              "text": "1 s"
+          "empty_text": null,
+          "figures": [
+            {
+              "colour": null,
+              "label": "Fitness",
+              "note_text": "6 weeks",
+              "value": 9.43,
+              "value_text": "9"
+            },
+            {
+              "colour": null,
+              "label": "Fatigue",
+              "note_text": "7 days",
+              "value": 26.9,
+              "value_text": "27"
+            },
+            {
+              "colour": "form_optimal",
+              "label": "Form",
+              "note_text": "Optimal",
+              "value": -17.47,
+              "value_text": "-17"
             }
-          },
-          {
-            "date": "2026-12-20",
-            "date_text": "Sun 20 Dec 2026",
-            "power_text": "474 W",
-            "power_w": 473.8,
-            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
-            "time": {
-              "s": 5.0,
-              "text": "5 s"
+          ],
+          "open_label": "Full chart",
+          "title_text": "Fitness"
+        },
+        "chart": {
+          "about_text": "Fitness is your daily load averaged over about 6 weeks, fatigue over about one week, and form is fitness less fatigue. Optimal is the usual range for training, Fresh is rested, and the Grey zone lies between. High risk is far more fatigue than you are used to; in Transition you rest long enough to lose fitness.",
+          "fatigue": [
+            0.0,
+            6.29,
+            12.49
+          ],
+          "fatigue_label": "Fatigue",
+          "figures": [
+            {
+              "colour": null,
+              "label": "Fitness",
+              "note_text": "average over 6 weeks",
+              "value": 9.43,
+              "value_text": "9"
+            },
+            {
+              "colour": null,
+              "label": "Fatigue",
+              "note_text": "average over 7 days",
+              "value": 26.9,
+              "value_text": "27"
+            },
+            {
+              "colour": "form_optimal",
+              "label": "Form",
+              "note_text": "Optimal",
+              "value": -17.47,
+              "value_text": "-17"
             }
+          ],
+          "fitness": [
+            0.0,
+            1.11,
+            2.33
+          ],
+          "fitness_label": "Fitness",
+          "forecast": {
+            "ahead_legend_text": "If you ride the plans as written",
+            "fatigue": [
+              31.03,
+              35.46,
+              37.72
+            ],
+            "fitness": [
+              9.66,
+              10.95,
+              11.92
+            ],
+            "form_runs": [
+              {
+                "at": [
+                  14.0,
+                  15.0,
+                  16.0
+                ],
+                "colour": "form_optimal",
+                "form": [
+                  -21.37,
+                  -24.52,
+                  -25.8
+                ]
+              },
+              {
+                "at": [
+                  23.51,
+                  24.0,
+                  24.92
+                ],
+                "colour": "form_high_risk",
+                "form": [
+                  -30.0,
+                  -36.5,
+                  -30.0
+                ]
+              },
+              {
+                "at": [
+                  24.92,
+                  25.0,
+                  25.33
+                ],
+                "colour": "form_optimal",
+                "form": [
+                  -30.0,
+                  -29.43,
+                  -30.0
+                ]
+              }
+            ],
+            "note_text": "At today's FTP; rides outside the plan are not guessed. All followed plans add up. 6 sessions have no estimated load: not counted.",
+            "start": 14
           },
-          {
-            "date": "2026-12-20",
-            "date_text": "Sun 20 Dec 2026",
-            "power_text": "472 W",
-            "power_w": 472.3,
-            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
-            "time": {
-              "s": 10.0,
-              "text": "10 s"
+          "form_label": "Form",
+          "form_marks": [
+            {
+              "label": "20",
+              "value": 20.0
+            },
+            {
+              "label": "5",
+              "value": 5.0
+            },
+            {
+              "label": "-10",
+              "value": -10.0
             }
-          }
-        ],
-        "rides_without_load": 0,
-        "rides_without_load_text": null,
-        "today": {
-          "fatigue": 26.901879436342067,
-          "fatigue_text": "27",
-          "fitness": 9.432030816178008,
-          "fitness_text": "9",
-          "form": -17.469848620164058,
-          "form_text": "-17"
+          ],
+          "form_runs": [
+            {
+              "at": [
+                0.0,
+                1.0,
+                1.97
+              ],
+              "colour": "form_grey",
+              "form": [
+                0.0,
+                -5.18,
+                -10.0
+              ]
+            },
+            {
+              "at": [
+                1.97,
+                2.0,
+                2.1
+              ],
+              "colour": "form_optimal",
+              "form": [
+                -10.0,
+                -10.16,
+                -10.0
+              ]
+            },
+            {
+              "at": [
+                2.1,
+                3.0,
+                4.0
+              ],
+              "colour": "form_grey",
+              "form": [
+                -10.0,
+                -8.55,
+                -7.16
+              ]
+            }
+          ],
+          "heading_text": "From the load of your rides · Tue 22 Dec 2026",
+          "periods": [
+            {
+              "first": 0,
+              "form_high": 30.0,
+              "form_low": -40.0,
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
+              "label": "6 weeks",
+              "last": 56,
+              "load_high": 60.0,
+              "load_marks": [
+                {
+                  "label": "0",
+                  "value": 0.0
+                },
+                {
+                  "label": "20",
+                  "value": 20.0
+                },
+                {
+                  "label": "40",
+                  "value": 40.0
+                }
+              ],
+              "months": [
+                {
+                  "at": 25,
+                  "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                }
+              ],
+              "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
+            },
+            {
+              "first": 0,
+              "form_high": 30.0,
+              "form_low": -40.0,
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
+              "label": "3 months",
+              "last": 105,
+              "load_high": 80.0,
+              "load_marks": [
+                {
+                  "label": "0",
+                  "value": 0.0
+                },
+                {
+                  "label": "20",
+                  "value": 20.0
+                },
+                {
+                  "label": "40",
+                  "value": 40.0
+                }
+              ],
+              "months": [
+                {
+                  "at": 25,
+                  "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
+                }
+              ],
+              "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
+            },
+            {
+              "first": 0,
+              "form_high": 30.0,
+              "form_low": -40.0,
+              "goals": [
+                {
+                  "at": 117,
+                  "text": "We Ride Flanders 160 km · 3 Apr"
+                },
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
+              "label": "1 year",
+              "last": 117,
+              "load_high": 80.0,
+              "load_marks": [
+                {
+                  "label": "0",
+                  "value": 0.0
+                },
+                {
+                  "label": "20",
+                  "value": 20.0
+                },
+                {
+                  "label": "40",
+                  "value": 40.0
+                }
+              ],
+              "months": [
+                {
+                  "at": 25,
+                  "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
+                }
+              ],
+              "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
+            }
+          ],
+          "slots": 118,
+          "title_text": "Fitness",
+          "today": 15,
+          "today_text": "Today",
+          "usual_period": 1,
+          "zones": [
+            {
+              "colour": "form_transition",
+              "from": 20.0,
+              "name": "Transition",
+              "to": null
+            },
+            {
+              "colour": "form_fresh",
+              "from": 5.0,
+              "name": "Fresh",
+              "to": 20.0
+            },
+            {
+              "colour": "form_grey",
+              "from": -10.0,
+              "name": "Grey zone",
+              "to": 5.0
+            }
+          ]
+        },
+        "line": {
+          "colour": "form_optimal",
+          "hint": "Open the fitness chart",
+          "text": "Fitness 9 · Form -17,",
+          "zone_name": "Optimal"
         }
       }
     }
@@ -8548,114 +9216,379 @@
     "revision": 2,
     "state": {
       "fitness": {
-        "days": [
-          {
-            "date": "2026-09-24",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
-          },
-          {
-            "date": "2026-09-25",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
-          },
-          {
-            "date": "2026-09-26",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
-          }
-        ],
-        "power_curve": [],
-        "rides_without_load": 0,
-        "rides_without_load_text": null,
-        "today": {
-          "fatigue": 0.0,
-          "fatigue_text": "0",
-          "fitness": 0.0,
-          "fitness_text": "0",
-          "form": 0.0,
-          "form_text": "0"
-        }
+        "card": {
+          "curve": null,
+          "empty_text": "Set your FTP to see your fitness.",
+          "figures": [],
+          "open_label": "Full chart",
+          "title_text": "Fitness"
+        },
+        "chart": null,
+        "line": null
       }
     }
   },
   "fitness, in the ride": {
-    "revision": 3,
+    "revision": 4,
     "state": {
       "fitness": {
-        "days": [
-          {
-            "date": "2026-09-24",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
+        "card": {
+          "curve": {
+            "fatigue": [
+              0.0,
+              6.29,
+              12.49
+            ],
+            "fatigue_label": "Fatigue",
+            "fitness": [
+              0.0,
+              1.11,
+              2.33
+            ],
+            "fitness_label": "Fitness",
+            "high": 35.8,
+            "low": 0.0,
+            "period_label": "6 weeks"
           },
-          {
-            "date": "2026-09-25",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
-          },
-          {
-            "date": "2026-09-26",
-            "fatigue": 0.0,
-            "fitness": 0.0,
-            "form": 0.0,
-            "load": 0.0
-          }
-        ],
-        "power_curve": [
-          {
-            "date": "2026-12-20",
-            "date_text": "Sun 20 Dec 2026",
-            "power_text": "475 W",
-            "power_w": 475.0,
-            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
-            "time": {
-              "s": 1.0,
-              "text": "1 s"
+          "empty_text": null,
+          "figures": [
+            {
+              "colour": null,
+              "label": "Fitness",
+              "note_text": "6 weeks",
+              "value": 9.43,
+              "value_text": "9"
+            },
+            {
+              "colour": null,
+              "label": "Fatigue",
+              "note_text": "7 days",
+              "value": 26.9,
+              "value_text": "27"
+            },
+            {
+              "colour": "form_optimal",
+              "label": "Form",
+              "note_text": "Optimal",
+              "value": -17.47,
+              "value_text": "-17"
             }
-          },
-          {
-            "date": "2026-12-20",
-            "date_text": "Sun 20 Dec 2026",
-            "power_text": "474 W",
-            "power_w": 473.8,
-            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
-            "time": {
-              "s": 5.0,
-              "text": "5 s"
+          ],
+          "open_label": "Full chart",
+          "title_text": "Fitness"
+        },
+        "chart": {
+          "about_text": "Fitness is your daily load averaged over about 6 weeks, fatigue over about one week, and form is fitness less fatigue. Optimal is the usual range for training, Fresh is rested, and the Grey zone lies between. High risk is far more fatigue than you are used to; in Transition you rest long enough to lose fitness.",
+          "fatigue": [
+            0.0,
+            6.29,
+            12.49
+          ],
+          "fatigue_label": "Fatigue",
+          "figures": [
+            {
+              "colour": null,
+              "label": "Fitness",
+              "note_text": "average over 6 weeks",
+              "value": 9.43,
+              "value_text": "9"
+            },
+            {
+              "colour": null,
+              "label": "Fatigue",
+              "note_text": "average over 7 days",
+              "value": 26.9,
+              "value_text": "27"
+            },
+            {
+              "colour": "form_optimal",
+              "label": "Form",
+              "note_text": "Optimal",
+              "value": -17.47,
+              "value_text": "-17"
             }
+          ],
+          "fitness": [
+            0.0,
+            1.11,
+            2.33
+          ],
+          "fitness_label": "Fitness",
+          "forecast": {
+            "ahead_legend_text": "If you ride the plans as written",
+            "fatigue": [
+              31.03,
+              35.46,
+              37.72
+            ],
+            "fitness": [
+              9.66,
+              10.95,
+              11.92
+            ],
+            "form_runs": [
+              {
+                "at": [
+                  14.0,
+                  15.0,
+                  16.0
+                ],
+                "colour": "form_optimal",
+                "form": [
+                  -21.37,
+                  -24.52,
+                  -25.8
+                ]
+              },
+              {
+                "at": [
+                  23.51,
+                  24.0,
+                  24.92
+                ],
+                "colour": "form_high_risk",
+                "form": [
+                  -30.0,
+                  -36.5,
+                  -30.0
+                ]
+              },
+              {
+                "at": [
+                  24.92,
+                  25.0,
+                  25.33
+                ],
+                "colour": "form_optimal",
+                "form": [
+                  -30.0,
+                  -29.43,
+                  -30.0
+                ]
+              }
+            ],
+            "note_text": "At today's FTP; rides outside the plan are not guessed. All followed plans add up. 6 sessions have no estimated load: not counted.",
+            "start": 14
           },
-          {
-            "date": "2026-12-20",
-            "date_text": "Sun 20 Dec 2026",
-            "power_text": "472 W",
-            "power_w": 472.3,
-            "ride": "01a29449-e340-7435-bc5a-8722284e8a74",
-            "time": {
-              "s": 10.0,
-              "text": "10 s"
+          "form_label": "Form",
+          "form_marks": [
+            {
+              "label": "20",
+              "value": 20.0
+            },
+            {
+              "label": "5",
+              "value": 5.0
+            },
+            {
+              "label": "-10",
+              "value": -10.0
             }
-          }
-        ],
-        "rides_without_load": 0,
-        "rides_without_load_text": null,
-        "today": {
-          "fatigue": 26.901879436342067,
-          "fatigue_text": "27",
-          "fitness": 9.432030816178008,
-          "fitness_text": "9",
-          "form": -17.469848620164058,
-          "form_text": "-17"
+          ],
+          "form_runs": [
+            {
+              "at": [
+                0.0,
+                1.0,
+                1.97
+              ],
+              "colour": "form_grey",
+              "form": [
+                0.0,
+                -5.18,
+                -10.0
+              ]
+            },
+            {
+              "at": [
+                1.97,
+                2.0,
+                2.1
+              ],
+              "colour": "form_optimal",
+              "form": [
+                -10.0,
+                -10.16,
+                -10.0
+              ]
+            },
+            {
+              "at": [
+                2.1,
+                3.0,
+                4.0
+              ],
+              "colour": "form_grey",
+              "form": [
+                -10.0,
+                -8.55,
+                -7.16
+              ]
+            }
+          ],
+          "heading_text": "From the load of your rides · Tue 22 Dec 2026",
+          "periods": [
+            {
+              "first": 0,
+              "form_high": 30.0,
+              "form_low": -40.0,
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
+              "label": "6 weeks",
+              "last": 56,
+              "load_high": 60.0,
+              "load_marks": [
+                {
+                  "label": "0",
+                  "value": 0.0
+                },
+                {
+                  "label": "20",
+                  "value": 20.0
+                },
+                {
+                  "label": "40",
+                  "value": 40.0
+                }
+              ],
+              "months": [
+                {
+                  "at": 25,
+                  "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                }
+              ],
+              "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
+            },
+            {
+              "first": 0,
+              "form_high": 30.0,
+              "form_low": -40.0,
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
+              "label": "3 months",
+              "last": 105,
+              "load_high": 80.0,
+              "load_marks": [
+                {
+                  "label": "0",
+                  "value": 0.0
+                },
+                {
+                  "label": "20",
+                  "value": 20.0
+                },
+                {
+                  "label": "40",
+                  "value": 40.0
+                }
+              ],
+              "months": [
+                {
+                  "at": 25,
+                  "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
+                }
+              ],
+              "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
+            },
+            {
+              "first": 0,
+              "form_high": 30.0,
+              "form_low": -40.0,
+              "goals": [
+                {
+                  "at": 117,
+                  "text": "We Ride Flanders 160 km · 3 Apr"
+                },
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
+              "label": "1 year",
+              "last": 117,
+              "load_high": 80.0,
+              "load_marks": [
+                {
+                  "label": "0",
+                  "value": 0.0
+                },
+                {
+                  "label": "20",
+                  "value": 20.0
+                },
+                {
+                  "label": "40",
+                  "value": 40.0
+                }
+              ],
+              "months": [
+                {
+                  "at": 25,
+                  "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
+                }
+              ],
+              "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
+            }
+          ],
+          "slots": 118,
+          "title_text": "Fitness",
+          "today": 15,
+          "today_text": "Today",
+          "usual_period": 1,
+          "zones": [
+            {
+              "colour": "form_transition",
+              "from": 20.0,
+              "name": "Transition",
+              "to": null
+            },
+            {
+              "colour": "form_fresh",
+              "from": 5.0,
+              "name": "Fresh",
+              "to": 20.0
+            },
+            {
+              "colour": "form_grey",
+              "from": -10.0,
+              "name": "Grey zone",
+              "to": 5.0
+            }
+          ]
+        },
+        "line": {
+          "colour": "form_optimal",
+          "hint": "Open the fitness chart",
+          "text": "Fitness 9 · Form -17,",
+          "zone_name": "Optimal"
         }
       }
     }
@@ -10405,63 +11338,6 @@
         "goals_line_text": "Week 1 of 6 · Club hill climb in 40 days · We Ride Flanders 160 km in 102 days",
         "goals_title_text": "Goals",
         "heading_text": "Tuesday 22 December",
-        "last_ride": {
-          "again": {
-            "about_text": null,
-            "action": "ride_free",
-            "command": {
-              "choose": {
-                "place": {
-                  "course": {
-                    "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
-                  }
-                },
-                "ride": "free"
-              }
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Ride it again",
-            "refused_text": null
-          },
-          "date": "2026-12-22",
-          "date_text": "Tue 22 Dec",
-          "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c",
-          "load_label": "Load 14",
-          "numbers": {
-            "average_heart_rate": 130.71571428571428,
-            "average_heart_rate_text": "131 bpm",
-            "distance_m": 5524.844137879679,
-            "distance_text": "5.5 km",
-            "duration": {
-              "s": 700.0,
-              "text": "11 min 40 s"
-            },
-            "load": 14.181886264339157,
-            "load_text": "14",
-            "no_ftp_text": null,
-            "normalized_power_text": "179 W",
-            "normalized_power_w": 179.34469060309874
-          },
-          "open": {
-            "about_text": null,
-            "action": "open",
-            "command": {
-              "open_ride": {
-                "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
-              }
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Open",
-            "refused_text": null
-          },
-          "title": "Free ride",
-          "trace": null,
-          "trace_is_coming": true
-        },
         "layout": "today",
         "line_text": "Week 1 of 6 · 40 days to Club hill climb",
         "no_plan_text": null,
@@ -11384,10 +12260,30 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 05 · estimated load 64",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 },
                 {
+                  "again": {
+                    "about_text": null,
+                    "action": "ride_free",
+                    "command": {
+                      "choose": {
+                        "place": {
+                          "course": {
+                            "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+                          }
+                        },
+                        "ride": "free"
+                      }
+                    },
+                    "confirm_text": null,
+                    "is_advised": false,
+                    "is_chosen": false,
+                    "label": "Ride it again",
+                    "refused_text": null
+                  },
                   "facts_text": "11 min 40 s · load 14 · Done",
                   "plan_name": "Club hill climb"
                 }
@@ -11530,6 +12426,7 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 15 · estimated load 52",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 }
@@ -11542,7 +12439,7 @@
               "title_text": "Endurance"
             }
           ],
-          "totals_text": "11 min 40 s of 7 h 50 planned · load 14"
+          "totals_text": "11 min 40 s of 7 h 50 planned · load 14 of 349"
         }
       }
     }
@@ -11619,79 +12516,6 @@
         "goals_line_text": "Week 1 of 6 · Club hill climb in 40 days · We Ride Flanders 160 km in 102 days",
         "goals_title_text": "Goals",
         "heading_text": "Tuesday 22 December",
-        "last_ride": {
-          "again": {
-            "about_text": null,
-            "action": "ride",
-            "command": {
-              "choose": {
-                "place": "numbers",
-                "ride": {
-                  "workout": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
-                }
-              }
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Ride it again",
-            "refused_text": null
-          },
-          "date": "2026-12-20",
-          "date_text": "Sun 20 Dec",
-          "id": "01a29449-e340-7435-bc5a-8722284e8a74",
-          "load_label": "Load 71",
-          "numbers": {
-            "average_heart_rate": 137.80040008890865,
-            "average_heart_rate_text": "138 bpm",
-            "distance_m": 36911.614482158446,
-            "distance_text": "37 km",
-            "duration": {
-              "s": 4500.0,
-              "text": "1 h 15"
-            },
-            "load": 70.86847683668445,
-            "load_text": "71",
-            "no_ftp_text": null,
-            "normalized_power_text": "158 W",
-            "normalized_power_w": 158.1390399348847
-          },
-          "open": {
-            "about_text": null,
-            "action": "open",
-            "command": {
-              "open_ride": {
-                "id": "01a29449-e340-7435-bc5a-8722284e8a74"
-              }
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Open",
-            "refused_text": null
-          },
-          "title": "Endurance",
-          "trace": {
-            "points": [
-              {
-                "heart_rate": 0.26696712,
-                "power": 0.2517091,
-                "zone": 1
-              },
-              {
-                "heart_rate": 0.37169063,
-                "power": 0.27136305,
-                "zone": 1
-              },
-              {
-                "heart_rate": 0.42672333,
-                "power": 0.2772608,
-                "zone": 1
-              }
-            ]
-          },
-          "trace_is_coming": false
-        },
         "layout": "today",
         "line_text": "Week 1 of 6 · 40 days to Club hill climb",
         "no_plan_text": null,
@@ -12509,10 +13333,12 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 05 · estimated load 64",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 },
                 {
+                  "again": null,
                   "facts_text": "30 min",
                   "plan_name": "Club hill climb"
                 }
@@ -12655,6 +13481,7 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 15 · estimated load 52",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 }
@@ -12667,7 +13494,7 @@
               "title_text": "Endurance"
             }
           ],
-          "totals_text": "7 h 50 planned"
+          "totals_text": "7 h 50 planned · load 335"
         }
       }
     }
@@ -12688,7 +13515,6 @@
         "goals_line_text": null,
         "goals_title_text": "",
         "heading_text": "",
-        "last_ride": null,
         "layout": null,
         "line_text": null,
         "no_plan_text": null,
@@ -12772,79 +13598,6 @@
         "goals_line_text": "Week 1 of 6 · Club hill climb in 40 days · We Ride Flanders 160 km in 102 days",
         "goals_title_text": "Goals",
         "heading_text": "Tuesday 22 December",
-        "last_ride": {
-          "again": {
-            "about_text": null,
-            "action": "ride",
-            "command": {
-              "choose": {
-                "place": "numbers",
-                "ride": {
-                  "workout": "01a29e96-9b40-74ce-8f75-b9b078406ca6"
-                }
-              }
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Ride it again",
-            "refused_text": null
-          },
-          "date": "2026-12-20",
-          "date_text": "Sun 20 Dec",
-          "id": "01a29449-e340-7435-bc5a-8722284e8a74",
-          "load_label": "Load 71",
-          "numbers": {
-            "average_heart_rate": 137.80040008890865,
-            "average_heart_rate_text": "138 bpm",
-            "distance_m": 36911.614482158446,
-            "distance_text": "37 km",
-            "duration": {
-              "s": 4500.0,
-              "text": "1 h 15"
-            },
-            "load": 70.86847683668445,
-            "load_text": "71",
-            "no_ftp_text": null,
-            "normalized_power_text": "158 W",
-            "normalized_power_w": 158.1390399348847
-          },
-          "open": {
-            "about_text": null,
-            "action": "open",
-            "command": {
-              "open_ride": {
-                "id": "01a29449-e340-7435-bc5a-8722284e8a74"
-              }
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Open",
-            "refused_text": null
-          },
-          "title": "Endurance",
-          "trace": {
-            "points": [
-              {
-                "heart_rate": 0.26696712,
-                "power": 0.2517091,
-                "zone": 1
-              },
-              {
-                "heart_rate": 0.37169063,
-                "power": 0.27136305,
-                "zone": 1
-              },
-              {
-                "heart_rate": 0.42672333,
-                "power": 0.2772608,
-                "zone": 1
-              }
-            ]
-          },
-          "trace_is_coming": false
-        },
         "layout": "today",
         "line_text": "Week 1 of 6 · 40 days to Club hill climb",
         "no_plan_text": null,
@@ -13660,10 +14413,12 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 05 · estimated load 64",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 },
                 {
+                  "again": null,
                   "facts_text": "30 min",
                   "plan_name": "Club hill climb"
                 }
@@ -13806,6 +14561,7 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 15 · estimated load 52",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 }
@@ -13818,7 +14574,7 @@
               "title_text": "Endurance"
             }
           ],
-          "totals_text": "7 h 50 planned"
+          "totals_text": "7 h 50 planned · load 335"
         }
       }
     }
@@ -24732,6 +25488,7 @@
     "state": {
       "review": {
         "open": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -25080,9 +25837,9 @@
           "publication_text": "Recorded elsewhere: publish it from there.",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1798043558140,
+          "saved_at_unix_ms": 1798043563710,
           "saved_text": "Saved on this computer · 17:32",
-          "saved_unix_ms": 1798043558140,
+          "saved_unix_ms": 1798043563710,
           "series": {
             "altitude_m": [
               null,
@@ -25189,6 +25946,25 @@
     "state": {
       "review": {
         "open": {
+          "again": {
+            "about_text": null,
+            "action": "ride_free",
+            "command": {
+              "choose": {
+                "place": {
+                  "course": {
+                    "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+                  }
+                },
+                "ride": "free"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -25288,7 +26064,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:42.25",
+          "ended_at": "2026-12-22T17:41:41.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -25348,8 +26124,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:41",
-              "value": 701.0
+              "text": "11:40",
+              "value": 700.0
             },
             {
               "key": "distance",
@@ -25373,12 +26149,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "elapsed": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -25389,7 +26165,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.37295135002403,
+            "speed_kmh": 28.41348413766692,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -25576,9 +26352,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957703000,
+          "saved_at_unix_ms": 1797957701270,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957703000,
+          "saved_unix_ms": 1797957701270,
           "series": {
             "altitude_m": [
               25.0,
@@ -25671,6 +26447,7 @@
     "state": {
       "review": {
         "open": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
@@ -26165,6 +26942,25 @@
     "state": {
       "review": {
         "open": {
+          "again": {
+            "about_text": null,
+            "action": "ride_free",
+            "command": {
+              "choose": {
+                "place": {
+                  "course": {
+                    "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+                  }
+                },
+                "ride": "free"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -26264,7 +27060,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:42.25",
+          "ended_at": "2026-12-22T17:41:41.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -26324,8 +27120,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:41",
-              "value": 701.0
+              "text": "11:40",
+              "value": 700.0
             },
             {
               "key": "distance",
@@ -26349,12 +27145,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "elapsed": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -26365,7 +27161,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.37295135002403,
+            "speed_kmh": 28.41348413766692,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -26525,9 +27321,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957703000,
+          "saved_at_unix_ms": 1797957701270,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957703000,
+          "saved_unix_ms": 1797957701270,
           "series": {
             "altitude_m": [
               25.0,
@@ -26640,6 +27436,7 @@
     "state": {
       "review": {
         "open": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
@@ -27388,6 +28185,21 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": {
+            "about_text": null,
+            "action": "ride_race",
+            "command": {
+              "choose": {
+                "place": "numbers",
+                "ride": "race"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
@@ -27849,9 +28661,9 @@
             "rank_text": "3rd",
             "setup_text": "11 riders at 90 to 105 % of your FTP · 5.0 km · 250 m neutral before it"
           },
-          "saved_at_unix_ms": 1798043551940,
+          "saved_at_unix_ms": 1798043551810,
           "saved_text": "Saved on this computer · 17:32",
-          "saved_unix_ms": 1798043551940,
+          "saved_unix_ms": 1798043551810,
           "series": {
             "altitude_m": [
               null,
@@ -27932,7 +28744,7 @@
             "waiting": {
               "next_attempt_unix_ms": null,
               "problem": null,
-              "since_unix_ms": 1798043551940
+              "since_unix_ms": 1798043551810
             }
           },
           "upload_page": null,
@@ -27952,6 +28764,7 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -28459,6 +29272,25 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": {
+            "about_text": null,
+            "action": "ride_free",
+            "command": {
+              "choose": {
+                "place": {
+                  "course": {
+                    "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+                  }
+                },
+                "ride": "free"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -28558,7 +29390,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:42.25",
+          "ended_at": "2026-12-22T17:41:41.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -28618,8 +29450,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:41",
-              "value": 701.0
+              "text": "11:40",
+              "value": 700.0
             },
             {
               "key": "distance",
@@ -28643,12 +29475,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "elapsed": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -28659,7 +29491,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.37295135002403,
+            "speed_kmh": 28.41348413766692,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -28846,9 +29678,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957703000,
+          "saved_at_unix_ms": 1797957701270,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957703000,
+          "saved_unix_ms": 1797957701270,
           "series": {
             "altitude_m": [
               25.0,
@@ -28943,6 +29775,7 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
@@ -29449,6 +30282,7 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},

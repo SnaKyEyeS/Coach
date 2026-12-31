@@ -83,8 +83,11 @@ button back to it. The core chooses the home page's layout (`home.layout`): `fir
 `today` (today's session leads), `rest` (a plan leads and nothing is on today:
 today is one line and the ways into a ride are large) or `ride` (no plan). The page
 draws what `home` says and sends its offers; it works nothing out. A day of the
-week's strip opens one pop-up whatever it holds. The last ride shows a small chart
-(`components/ride_trace.gd`) and "Ride it again" where the core offers it.
+week's strip opens one pop-up whatever it holds. The fitness card
+(`screens/home/fitness_card.gd`), the calendar's line beside the month and the full
+chart over either (`components/fitness_dialog.gd`) all draw the `fitness` state: the
+figures, the zones of form, the stretches of one zone and what lies ahead are the
+core's.
 
 ## Dragging sessions
 

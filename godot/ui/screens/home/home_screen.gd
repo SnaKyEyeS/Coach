@@ -1,13 +1,13 @@
 extends Screen
 ## The page the app opens on: today's session or the ways into a ride, the week,
-## the goals, the last ride and the coach's word. The core says which of them
+## the goals, the rider's fitness and the coach's word. The core says which of them
 ## leads (`layout`); the coach's pane is the shell's.
 
 const Parts := preload("res://ui/screens/home/home_parts.gd")
 const Capped := preload("res://ui/screens/home/capped.gd")
 const TodayCard := preload("res://ui/screens/home/today_card.gd")
 const TodayStrip := preload("res://ui/screens/home/today_strip.gd")
-const LastRideCard := preload("res://ui/screens/home/last_ride.gd")
+const FitnessCard := preload("res://ui/screens/home/fitness_card.gd")
 const DayPopup := preload("res://ui/components/day_popup.gd")
 const QuickTile := preload("res://ui/screens/home/quick_tile.gd")
 const WeekStripView := preload("res://ui/screens/home/week_strip.gd")
@@ -23,14 +23,14 @@ const SHORT := 600.0
 const LOW := 760.0
 ## From this height a day with a session has room for large ways into a ride.
 const TALL := 900.0
-## The height of the week's days beside the last ride's chart in a taller window.
+## The height of the week's days beside the fitness card in a taller window.
 const TALL_DAY := 150.0
 
 var _drag: DragMove
 
 
 func watched() -> Array[String]:
-	return ["home", "proposals", "system"]
+	return ["home", "fitness", "proposals", "system"]
 
 
 func layout_key() -> String:
@@ -77,8 +77,8 @@ func _page(home: CoreTypes.HomeState) -> Control:
 			page.add_child(UI.caps("Ride"))
 			page.add_child(_tiles(home, true))
 		CoreTypes.HomeLayout.TODAY:
-			# The last ride takes the room of the goals in a low window.
-			var above := _is_low() and home.last_ride != null and not home.goals.is_empty()
+			# The fitness card takes the room of the goals in a low window.
+			var above := _is_low() and not home.goals.is_empty()
 			page.add_child(_heading_with_goals(home) if above else _heading(home, false))
 			page.add_child(Capped.new(_today(home, not above)))
 			# A taller window has the room for large ways into a ride.
@@ -88,7 +88,7 @@ func _page(home: CoreTypes.HomeState) -> Control:
 			_rest(page, home)
 		_:
 			page.add_child(_heading(home, false))
-			page.add_child(_tiles(home, true, _has_chart(home) and _is_low()))
+			page.add_child(_tiles(home, true, _has_chart() and _is_low()))
 			page.add_child(_lines(home))
 			page.add_child(_week(home, true))
 	page.add_child(_coach(home))
@@ -108,26 +108,26 @@ func _heading(home: CoreTypes.HomeState, below: bool) -> Control:
 	return UI.hbox(14, [title, line])
 
 
-# Today, with the goals and the last ride beside it or under it.
+# Today, with the goals and the fitness card beside it or under it.
 
 func _today(home: CoreTypes.HomeState, with_goals: bool) -> Control:
 	var high := 30.0 if _is_short() else 50.0
 	var card := TodayCard.new(home.today, high, not _is_wide())
 	card.wanted.connect(carry)
 	var goals := _goals(home) if with_goals else null
-	var last := _last_ride(home.last_ride, false) if home.last_ride != null else null
+	var fitness := _fitness()
 	var top: Control
-	if goals == null and last == null:
+	if goals == null and fitness == null:
 		top = card
 	elif _is_wide():
-		if last:
-			UI.expand_down(last)
-		var side := UI.vbox(10, [goals, last])
+		if fitness:
+			UI.expand_down(fitness)
+		var side := UI.vbox(10, [goals, fitness])
 		side.custom_minimum_size.x = SIDE_WIDTH
 		top = UI.hbox(12, [UI.expand(card), side])
 	else:
 		var under := UI.hbox(12)
-		for part: Control in [goals, last]:
+		for part: Control in [goals, fitness]:
 			if part:
 				under.add_child(UI.expand(part))
 		top = UI.vbox(10, [card, under])
@@ -169,22 +169,24 @@ func _goal_button(goal: CoreTypes.GoalLine, words: Control) -> Pressable:
 	return button
 
 
-## The latest ride.
-func _last_ride(last: CoreTypes.LastRide, headed: bool) -> Control:
-	var card := LastRideCard.new(last, headed)
-	card.open_wanted.connect(open_ride)
-	card.wanted.connect(carry)
+## The rider's fitness, which opens the full chart; null before the core has
+## told it.
+func _fitness() -> Control:
+	var state := CoreTypes.fitness(core)
+	if state == null:
+		return null
+	var card := FitnessCard.new(state.card)
+	card.wanted.connect(shell.open_fitness)
 	return card
 
 
 # A day with nothing planned.
 
 ## Today in a line, the ways into a ride large, then the goals, the week and the
-## last ride. With its chart the last ride is as high as the goals and the week
+## fitness card. In a wide window the card is as high as the goals and the week
 ## together, and stands beside both.
 func _rest(page: VBoxContainer, home: CoreTypes.HomeState) -> void:
-	var last := home.last_ride
-	var has_chart := _has_chart(home)
+	var has_chart := _has_chart()
 	var in_heading := _is_low() and not has_chart and not home.goals.is_empty()
 	page.add_child(_heading_with_goals(home) if in_heading else _heading(home, false))
 	if home.today != null:
@@ -192,12 +194,15 @@ func _rest(page: VBoxContainer, home: CoreTypes.HomeState) -> void:
 	# Beside the chart a low window has less for the pictures: they give their room.
 	page.add_child(_tiles(home, true, has_chart and _is_low()))
 	var goals: Control = null if in_heading else _goals_line(home)
-	if has_chart and _is_wide():
-		# A low window has no line to spare; a taller one gives the chart its room
+	# Narrow, the card goes with the week (`_week` below).
+	var fitness := _fitness() if _is_wide() else null
+	if fitness:
+		# A low window has no line to spare; a taller one gives the card its room
 		# through higher days, rather than through larger pictures.
 		var high := _day_high(false) if _is_low() else TALL_DAY
 		var left := UI.vbox(8 if _is_low() else 10, [goals, _week_strip(home, high)])
-		page.add_child(UI.hbox(12, [UI.expand(left), _last_ride(last, true)]))
+		fitness.custom_minimum_size.x = FitnessCard.WIDTH
+		page.add_child(UI.hbox(12, [UI.expand(left), fitness]))
 		return
 	if goals:
 		page.add_child(goals)
@@ -280,10 +285,10 @@ func _lines(home: CoreTypes.HomeState) -> Control:
 	return row
 
 
-# The week, and where today is not in the lead the last ride beside it.
+# The week, and where today is not in the lead the fitness card beside it.
 
-func _day_high(with_last: bool) -> float:
-	return 76.0 if _is_short() else (92.0 if with_last else 100.0)
+func _day_high(with_card: bool) -> float:
+	return 76.0 if _is_short() else (92.0 if with_card else 100.0)
 
 
 func _week_strip(home: CoreTypes.HomeState, high: float) -> Control:
@@ -295,13 +300,15 @@ func _week_strip(home: CoreTypes.HomeState, high: float) -> Control:
 	return strip
 
 
-func _week(home: CoreTypes.HomeState, with_last: bool, high := 0.0) -> Control:
-	var strip := _week_strip(home, high if high > 0.0 else _day_high(with_last))
-	if not with_last or home.last_ride == null:
+func _week(home: CoreTypes.HomeState, with_card: bool, high := 0.0) -> Control:
+	var strip := _week_strip(home, high if high > 0.0 else _day_high(with_card))
+	var fitness := _fitness() if with_card else null
+	if fitness == null:
 		return strip
 	if _is_wide():
-		return UI.hbox(12, [UI.expand(strip), _last_ride(home.last_ride, true)])
-	return UI.vbox(10, [strip, _last_ride(home.last_ride, true)])
+		fitness.custom_minimum_size.x = FitnessCard.WIDTH
+		return UI.hbox(12, [UI.expand(strip), fitness])
+	return UI.vbox(10, [strip, fitness])
 
 
 func _coach(home: CoreTypes.HomeState) -> Control:
@@ -361,10 +368,9 @@ func _is_low() -> bool:
 	return size.y < LOW
 
 
-func _has_chart(home: CoreTypes.HomeState) -> bool:
-	if home.last_ride == null:
-		return false
-	return home.last_ride.trace != null or home.last_ride.trace_is_coming
+func _has_chart() -> bool:
+	var state := CoreTypes.fitness(core)
+	return state != null and state.card.curve != null
 
 
 ## Does what an offer of the page says: a ride is chosen and its page shown, a
