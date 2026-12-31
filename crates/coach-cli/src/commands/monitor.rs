@@ -207,7 +207,7 @@ fn message(notice: &Notice) -> String {
         Notice::ControlLost => "the trainer took control away".to_owned(),
         Notice::ControlRestored => "control restored".to_owned(),
         Notice::Released(step) => format!("released ({})", step.name()),
-        Notice::ControlNotRestored(error) => format!("control not restored: {error}"),
+        Notice::ControlNotRestored(failed) => format!("control not restored: {}", failed.error),
         Notice::Malformed {
             characteristic,
             error,

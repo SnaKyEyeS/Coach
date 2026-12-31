@@ -26,8 +26,8 @@ use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
 use super::{
-    ControlError, ControlSettings, GattControl, ReleaseStep, Released, ResistanceLevel,
-    TrainerControl,
+    Asked, ControlError, ControlSettings, GattControl, NotRestored, ReleaseStep, Released,
+    ResistanceLevel, TrainerControl,
 };
 use crate::event::{Notice, Reporter};
 use crate::transport::{
@@ -598,11 +598,11 @@ impl FtmsControl {
     /// The intent may change while the trainer is asked for control or takes its
     /// time to answer, so it is looked at again before every command: a target
     /// that is no longer wanted is never sent.
-    async fn restore(&self) -> Result<Option<Notice>, ControlError> {
+    async fn restore(&self) -> Result<Option<Notice>, NotRestored> {
         let mut link = self.link.lock().await;
         // Read under the lock: a release may have come first.
         let releases = *self.releases.borrow();
-        let (required, is_release) = {
+        let (required, asked) = {
             let mut state = self.state();
             if !(state.intent.control || state.release_owed) || state.required <= state.applied {
                 return Ok(None);
@@ -611,42 +611,54 @@ impl FtmsControl {
                 // Somebody was faster: a release has just asked.
                 return Ok(None);
             }
-            (state.required, state.release_owed)
+            let asked = if state.release_owed {
+                Asked::Release
+            } else {
+                Asked::Load
+            };
+            (state.required, asked)
         };
-        let link = link.as_mut().ok_or(ControlError::NotConnected)?;
-        let notice = if is_release {
-            Notice::Released(self.take_load_off(link).await?)
-        } else {
-            self.acquire(link, releases).await?;
-            let mut done = Vec::new();
-            let mut refusal = None;
-            while let Some(task) = self.next_to_restore(&done) {
-                match (self.execute(link, task, releases).await, task) {
-                    (Ok(()), Task::Set(setting)) => self.state().took(setting),
-                    (Ok(()), Task::Plain(_)) => {}
-                    // What an already started machine answers.
-                    (Err(ControlError::OperationFailed), Task::Plain(_)) => {}
-                    // The one before it may do.
-                    (
-                        Err(error @ (ControlError::InvalidParameter | ControlError::NotSupported)),
-                        Task::Set(setting),
-                    ) => {
-                        self.refused(setting);
-                        refusal = Some(error);
-                    }
-                    (Err(error), _) => return Err(error),
-                }
-                done.push(task);
+        let failed = |error| NotRestored { asked, error };
+        let link = link
+            .as_mut()
+            .ok_or_else(|| failed(ControlError::NotConnected))?;
+        let notice = match asked {
+            Asked::Release => Notice::Released(self.take_load_off(link).await.map_err(failed)?),
+            Asked::Load => {
+                self.put_back(link, releases).await.map_err(failed)?;
+                Notice::ControlRestored
             }
-            if let Some(error) = refusal {
-                return Err(error);
-            }
-            Notice::ControlRestored
         };
         let mut state = self.state();
         // Control may have been taken away again meanwhile: then this is not all.
         state.applied = state.applied.max(required);
         Ok(Some(notice))
+    }
+
+    /// Asks for control and tells the trainer what is wanted at this moment.
+    async fn put_back(&self, link: &mut Link, releases: u64) -> Result<(), ControlError> {
+        self.acquire(link, releases).await?;
+        let mut done = Vec::new();
+        let mut refusal = None;
+        while let Some(task) = self.next_to_restore(&done) {
+            match (self.execute(link, task, releases).await, task) {
+                (Ok(()), Task::Set(setting)) => self.state().took(setting),
+                (Ok(()), Task::Plain(_)) => {}
+                // What an already started machine answers.
+                (Err(ControlError::OperationFailed), Task::Plain(_)) => {}
+                // The one before it may do.
+                (
+                    Err(error @ (ControlError::InvalidParameter | ControlError::NotSupported)),
+                    Task::Set(setting),
+                ) => {
+                    self.refused(setting);
+                    refusal = Some(error);
+                }
+                (Err(error), _) => return Err(error),
+            }
+            done.push(task);
+        }
+        refusal.map_or(Ok(()), Err)
     }
 
     /// The restoring task of one connection.
@@ -673,15 +685,16 @@ impl FtmsControl {
             match self.restore().await {
                 Ok(Some(notice)) => reporter.notice(notice),
                 Ok(None) => {}
-                Err(ControlError::NotConnected) => break,
+                Err(failed) if failed.error == ControlError::NotConnected => break,
                 // There is something else to do, or nothing.
-                Err(ControlError::Overtaken) => {}
-                Err(error) => {
-                    reporter.notice(Notice::ControlNotRestored(error.to_string()));
-                    if matches!(
-                        error,
+                Err(failed) if failed.error == ControlError::Overtaken => {}
+                Err(failed) => {
+                    let is_rejected = matches!(
+                        failed.error,
                         ControlError::InvalidParameter | ControlError::NotSupported
-                    ) {
+                    );
+                    reporter.notice(Notice::ControlNotRestored(failed));
+                    if is_rejected {
                         let mut state = self.state();
                         state.applied = state.required;
                         continue;

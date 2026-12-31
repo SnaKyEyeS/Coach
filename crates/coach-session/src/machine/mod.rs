@@ -63,7 +63,7 @@ use coach_core::units::{Bpm, Instant, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{Limits, ResolvedWorkout, WorkoutError};
 use coach_devices::button::Shift;
 use coach_devices::control::{
-    ControlError, Load, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WITHIN,
+    Asked, ControlError, Load, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WITHIN,
 };
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
@@ -90,10 +90,6 @@ pub use restore::{ResumeError, ResumeFrom, Resumption};
 const USUALLY_ANSWERED_WITHIN: Duration = Duration::from_secs(2);
 /// After a command failed, how long until the next target is given.
 const COMMAND_RETRY_MS: u64 = 2000;
-/// What the rider is told of a trainer that is there again and was not given its load back, as
-/// the end of a sentence. Of why there are only the control's own words, for the journal; the
-/// next order that fails says it in ours.
-const NOT_RESTORED: &str = "it did not take its load back";
 /// A road that stays as it is is told again after so long. A trainer that another app has taken
 /// without a word holds nothing, and as long as it is told nothing it has nothing to refuse: the rider
 /// would be without a load until the road changes. A power target is not told again: what does not
@@ -1129,7 +1125,10 @@ impl RideMachine {
             Notice::ControlLost => control(ControlState::Lost, None),
             Notice::ControlRestored => control(ControlState::Restored, None),
             Notice::Released(step) => control(ControlState::Released, Some(step.name())),
-            Notice::ControlNotRestored(reason) => control(ControlState::NotRestored, Some(reason)),
+            // The journal keeps the control's own words, the rider gets ours, below.
+            Notice::ControlNotRestored(failed) => {
+                control(ControlState::NotRestored, Some(&failed.error.to_string()))
+            }
             Notice::Silent
             | Notice::Locked(_)
             | Notice::ReconnectFailed { .. }
@@ -1163,10 +1162,10 @@ impl RideMachine {
                     self.refusal = None;
                     self.taken = None;
                 }
-                Notice::ControlNotRestored(_) => {
+                Notice::ControlNotRestored(failed) => {
                     // Tried again by its control, and commanded again as well.
                     self.resistance.forget_command();
-                    self.refusal = Some(NOT_RESTORED.into());
+                    self.refusal = Some(failed.error.in_plain_words_of(failed.asked).into());
                 }
                 _ => {}
             }
@@ -1500,7 +1499,10 @@ impl RideMachine {
         let (reply, said) = match answer.reply {
             Reply::Error(error) => (
                 Reply::Failed(error.to_string()),
-                Some(error.in_plain_words()),
+                Some(error.in_plain_words_of(match answer.order {
+                    Order::Hold(_) => Asked::Load,
+                    Order::Release => Asked::Release,
+                })),
             ),
             reply => (reply, None),
         };
@@ -1547,7 +1549,7 @@ impl RideMachine {
                 self.commands_held_until = Instant(self.now.0 + COMMAND_RETRY_MS);
                 // A lost link explains itself.
                 if !self.is_trainer_lost() {
-                    self.refusal = Some(said.unwrap_or(&reason).into());
+                    self.refusal = Some(said.unwrap_or_else(|| reason.clone()).into());
                 }
                 (AnswerResult::Failed, None, Some(reason))
             }

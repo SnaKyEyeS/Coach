@@ -2312,7 +2312,6 @@ async fn a_ride_on_a_usual_wheel_is_the_same_after_others_have_shown_it() {
 /// Paused while the trainer is away, and the trainer comes back and does not take its RELEASE:
 /// it holds the load of before. What the rider is told of it must not say the contrary.
 #[tokio::test(start_paused = true)]
-#[ignore = "found in the second look at `consolidation-faults`: it says that the load is not back"]
 async fn a_release_that_is_refused_after_an_outage_is_not_told_as_a_load_that_is_missing() {
     for refusal in [
         Some(ResultCode::OperationFailed),
@@ -2349,8 +2348,13 @@ async fn a_release_that_is_refused_after_an_outage_is_not_told_as_a_load_that_is
         // The words, and for how many steps of 5 ms they stood.
         println!("{refusal:?}: {told:?}; it holds {:?}", bench.sim.load());
         assert!(bench.sim.load().is_some());
-        for (reason, _) in told {
+        for (reason, _) in &told {
             assert_ne!(reason, "it did not take its load back", "{refusal:?}");
         }
+        let says_so = |(reason, _): &(String, _)| reason.ends_with("it may still hold its load");
+        assert!(told.iter().all(says_so), "{refusal:?}: {told:?}");
+        // One that refuses control was taken by another app: that has an alert of its own.
+        let is_taken = refusal == Some(ResultCode::ControlNotPermitted);
+        assert_eq!(told.is_empty(), is_taken, "{refusal:?}: {told:?}");
     }
 }
