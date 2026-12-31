@@ -16,7 +16,8 @@ use coach_devices::hub::{Debts, DeviceHub, HubOptions, found};
 use coach_devices::transport::sim::{SimTransport, TRAINER, TRAINER_ADDRESS};
 use tokio::time::{Instant, sleep};
 
-/// What the trainer was written, each with the milliseconds since the start.
+/// What the trainer was written, each with the milliseconds since the start, up to the next
+/// ten.
 type Written = Vec<(u128, Vec<u8>)>;
 
 /// The file as an earlier run left it.
@@ -88,11 +89,14 @@ async fn run_at(path: &Path) -> (Vec<String>, Written) {
     let watching = tokio::spawn({
         let (sim, written) = (sim.clone(), Arc::clone(&written));
         async move {
+            // Everything happens at a whole ten milliseconds. Looked at between two of them,
+            // what is seen does not depend on who of several is first at one moment.
+            sleep(Duration::from_millis(5)).await;
             loop {
                 {
                     let mut written = written.lock().unwrap();
                     let writes = sim.control_writes(TRAINER);
-                    let at = start.elapsed().as_millis();
+                    let at = start.elapsed().as_millis() + 5;
                     let new = writes.iter().skip(written.len()).cloned();
                     let new: Vec<_> = new.map(|bytes| (at, bytes)).collect();
                     written.extend(new);
