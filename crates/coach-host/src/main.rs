@@ -24,9 +24,7 @@ use coach_host::place::{
 };
 use coach_host::protocol::Farewell;
 use coach_host::service::StartService;
-use coach_host::start::{
-    ALREADY_RUNNING, FOR_THE_RIDER, StartHostError, Starter, ensure, find,
-};
+use coach_host::start::{ALREADY_RUNNING, FOR_THE_RIDER, StartHostError, Starter, ensure, find};
 use tokio::signal::unix::{SignalKind, signal};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;

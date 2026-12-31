@@ -219,7 +219,10 @@ fn spawn(
         .spawn()
         .map_err(|source| {
             let program = starter.program.clone();
-            note(log, &format!("{} cannot be started: {source}", program.display()));
+            note(
+                log,
+                &format!("{} cannot be started: {source}", program.display()),
+            );
             StartHostError::Program { program, source }
         })
 }

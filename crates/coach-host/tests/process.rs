@@ -213,7 +213,11 @@ async fn a_host_that_cannot_start_says_why() {
     let failed = ensure(&bench.runtime, &bench.data, &nowhere).await;
     let said = failed.unwrap_err().to_string();
     assert_eq!(said, "Coach's background program cannot be started.");
-    assert!(bench.log().contains("/no/such/coach-host"), "{}", bench.log());
+    assert!(
+        bench.log().contains("/no/such/coach-host"),
+        "{}",
+        bench.log()
+    );
 
     // And as the interface gets it: the sentence and nothing around it.
     std::fs::write(bench.data.join("coach.db"), "not a database, but a text").unwrap();
