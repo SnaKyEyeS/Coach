@@ -212,6 +212,19 @@ fn rows(root: &Path, table: &str) -> BTreeMap<String, (String, Value)> {
     rows.unwrap().map(Result::unwrap).collect()
 }
 
+/// Migration 15 rewrites why something has not gone to a platform, and nothing else.
+fn without_reasons<K: Ord>(mut rows: BTreeMap<K, (String, Value)>) -> BTreeMap<K, (String, Value)> {
+    for (_, data) in rows.values_mut() {
+        if let Some(data) = data.as_object_mut() {
+            data.remove("last_error");
+        }
+        if let Some(told) = data.get_mut("told").and_then(Value::as_object_mut) {
+            told.remove("refused");
+        }
+    }
+    rows
+}
+
 const UNTOUCHED: [&str; 7] = [
     "ride",
     "sync_state",
@@ -248,7 +261,8 @@ fn nothing_of_the_calendar_moves_or_is_made_anew_and_a_second_start_changes_noth
     let store = open(root.path()).unwrap();
     is_same_calendar(&calendar, root.path());
     for (table, before) in UNTOUCHED.iter().zip(&others) {
-        assert_eq!(rows(root.path(), table), *before, "{table}");
+        let after = without_reasons(rows(root.path(), table));
+        assert_eq!(after, without_reasons(before.clone()), "{table}");
     }
     assert!(root.path().join("backups").read_dir().unwrap().count() > 0);
 

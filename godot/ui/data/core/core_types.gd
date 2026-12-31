@@ -873,6 +873,42 @@ class PowerSource:
 	const TRAINER := "trainer"
 
 
+## What an attempt at a platform met.
+class ProblemKind:
+	## There is no connection.
+	const OFFLINE := "offline"
+	## It was sent and no answer came.
+	const NO_ANSWER := "no_answer"
+	## The key or token is not accepted.
+	const UNAUTHORISED := "unauthorised"
+	## Too much was asked.
+	const RATE_LIMITED := "rate_limited"
+	## It has no such thing.
+	const NOT_FOUND := "not_found"
+	## It does not want it; why, in `SyncProblem::said`.
+	const REFUSED := "refused"
+	## It takes nothing from the account for now.
+	const SUSPENDED := "suspended"
+	## It has a fault of its own.
+	const SERVER_FAULT := "server_fault"
+	## It answered something the app does not understand.
+	const NOT_UNDERSTOOD := "not_understood"
+	## It cannot do it; what, in `SyncProblem::said`.
+	const NOT_SUPPORTED := "not_supported"
+	## The workout of a session cannot be written for the platform.
+	const UNWRITABLE_WORKOUT := "unwritable_workout"
+	## The platform was handed a file and has not finished it.
+	const UNFINISHED := "unfinished"
+	## This computer's own data could not be read or written.
+	const LOCAL := "local"
+	## The thing itself cannot be read on this computer.
+	const UNREADABLE := "unreadable"
+	## The sessions here could not be read, so nothing was compared.
+	const SESSIONS_UNREAD := "sessions_unread"
+	## Noted before the kind was kept.
+	const EARLIER := "earlier"
+
+
 ## A figure of the profile.
 class ProfileField:
 	const WEIGHT_KG := "weight_kg"
@@ -10805,6 +10841,28 @@ class SyncOverview:
 	var compare_problem: Variant:
 		get:
 			return raw["compare_problem"]
+
+
+## Why something has not been done on a platform: the kind of failure, which the app words for
+## the rider, and beside it what was said of it.
+class SyncProblem:
+	extends Read
+
+	## Which. A word of `ProblemKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## The service's own words, or for a developer what lies under the kind.
+	var said: String:
+		get:
+			return raw["said"]
+
+	## It was given up after this many attempts. An int, or null.
+	var attempts: Variant:
+		get:
+			var value: Variant = raw["attempts"]
+			return null if value == null else int(value)
 
 
 ## The app on this computer.

@@ -8,7 +8,9 @@
 use std::time::Duration;
 
 use coach_core::metrics::PowerZones;
-use coach_core::model::{HeartRateZones, PlannedSession, ProfileValue, RiderOn, Sex};
+use coach_core::model::{
+    HeartRateZones, PlannedSession, ProblemKind, ProfileValue, RiderOn, Sex, SyncProblem,
+};
 use jiff::civil::{Date, DateTime, Time};
 
 /// Why a platform did not do as asked.
@@ -49,6 +51,30 @@ pub enum PlatformError {
     /// The platform cannot do it, or the app cannot do it there yet.
     #[error("{0}")]
     NotSupported(&'static str),
+    /// The workout of a session cannot be written for it, and why.
+    #[error("the workout cannot be written for it: {0}")]
+    UnwritableWorkout(String),
+}
+
+/// What is kept of it, and worded for the rider.
+impl From<&PlatformError> for SyncProblem {
+    fn from(error: &PlatformError) -> Self {
+        use PlatformError as E;
+        use ProblemKind as K;
+        match error {
+            E::Offline(said) => Self::saying(K::Offline, said),
+            E::NoAnswer(said) => Self::saying(K::NoAnswer, said),
+            E::Unauthorised => Self::of(K::Unauthorised),
+            E::RateLimited { .. } => Self::of(K::RateLimited),
+            E::NotFound => Self::of(K::NotFound),
+            E::Refused(said) => Self::saying(K::Refused, said),
+            E::Suspended => Self::of(K::Suspended),
+            E::ServerFault(status) => Self::saying(K::ServerFault, format!("status {status}")),
+            E::NotUnderstood(said) => Self::saying(K::NotUnderstood, said),
+            E::NotSupported(said) => Self::saying(K::NotSupported, *said),
+            E::UnwritableWorkout(said) => Self::saying(K::UnwritableWorkout, said),
+        }
+    }
 }
 
 /// A ride to send.

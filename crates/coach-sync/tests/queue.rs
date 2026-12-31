@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use coach_core::model::settings::{FTP_TEST, SettingValue};
 use coach_core::model::{
-    Change, Draft, EntityLink, Id, Plan, PlanFile, PlannedSession, PlannedTest, Proposal, Record,
-    Ride, RideAnnotations, SessionStatus, Source, SyncOperation, SyncState,
+    Change, Draft, EntityLink, Id, Plan, PlanFile, PlannedSession, PlannedTest, ProblemKind,
+    Proposal, Record, Ride, RideAnnotations, SessionStatus, Source, SyncOperation, SyncProblem,
+    SyncState,
 };
 use coach_core::units::Instant;
 use coach_core::workout::{Step, Target, Workout};
@@ -427,7 +428,7 @@ fn what_is_done_offline_is_sent_later_and_once() {
     assert!(matches!(
         bench.status(first),
         SyncStatus::Waiting { operation: SyncOperation::Push, next_attempt: None, problem: Some(problem), .. }
-            if problem == "no connection: no network"
+            if problem == SyncProblem::saying(ProblemKind::Offline, "no network")
     ));
 
     bench.restart();
@@ -496,7 +497,7 @@ fn a_refusal_does_not_hold_up_the_rest() {
     assert_eq!(
         bench.status(bad),
         SyncStatus::Refused {
-            reason: "bad title".to_owned()
+            reason: SyncProblem::saying(ProblemKind::Refused, "bad title")
         }
     );
     assert!(matches!(bench.status(good), SyncStatus::Done { .. }));
@@ -528,7 +529,7 @@ fn waiting_grows_and_ends() {
         ]
     );
     assert!(
-        matches!(bench.status(id), SyncStatus::Refused { reason } if reason.starts_with("given up after 12 attempts"))
+        matches!(bench.status(id), SyncStatus::Refused { reason } if reason.attempts == Some(12))
     );
     // The rider asks again.
     bench.queue.send_session(id).unwrap();
@@ -866,6 +867,26 @@ fn a_ride_goes_with_its_session_and_goes_once() {
     ));
 }
 
+#[test]
+fn a_sent_ride_that_cannot_be_noted_in_its_own_files_is_reported() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    let dir = bench.store.ride_dir(&ride.data);
+    let state = dir.path().join("state.json");
+    let _ = fs::remove_file(&state);
+    fs::create_dir(&state).unwrap();
+    bench.queue.send_ride(ride.id).unwrap();
+    let report = bench.run();
+    assert_eq!(report.done, 1);
+    let [said] = &report.unnoted[..] else {
+        panic!("{:?}", report.unnoted);
+    };
+    assert!(
+        said.starts_with(&dir.path().display().to_string()),
+        "{said}"
+    );
+}
+
 /// The owner's history came from files of his intervals.icu account.
 #[test]
 fn a_ride_never_goes_back_to_where_it_came_from() {
@@ -915,7 +936,7 @@ fn a_ride_without_a_file_is_refused() {
     assert_eq!(
         bench.queue.status(EntityLink::Ride(ride.id)).unwrap(),
         SyncStatus::Refused {
-            reason: "the ride has no FIT file".to_owned()
+            reason: SyncProblem::saying(ProblemKind::Refused, "the ride has no FIT file")
         }
     );
 }
@@ -1407,7 +1428,7 @@ fn a_ride_that_waits_is_looked_for_before_it_is_sent() {
     assert_eq!(bench.run().halt, Some(Halt::Offline));
     assert!(matches!(
         bench.ride_status(&ride),
-        SyncStatus::Waiting { problem: Some(problem), .. } if problem.contains("no network")
+        SyncStatus::Waiting { problem: Some(problem), .. } if problem.said == "no network"
     ));
     assert_eq!(bench.run().done, 1);
     assert_eq!(bench.fake.log(), ["look", "look"]);
@@ -1905,7 +1926,7 @@ fn a_refusal_is_of_how_it_felt_and_not_of_the_ride() {
     assert_eq!(
         bench.annotation_status(&ride),
         AnnotationStatus::Refused {
-            reason: "no".to_owned()
+            reason: SyncProblem::saying(ProblemKind::Refused, "no")
         }
     );
     assert!(matches!(bench.ride_status(&ride), SyncStatus::Done { .. }));
@@ -3291,4 +3312,71 @@ fn a_move_into_the_past_is_no_question() {
     assert!(!bench.queue.keep_ours(&back).unwrap());
     assert!(!bench.queue.take_theirs(&back).unwrap());
     assert_eq!(bench.states(), known);
+}
+
+// ---- What fails on this computer ----------------------------------------------------
+
+/// The store cannot be read while a ride is looked for there, again and again. That is no
+/// fault of the platform: the ride is not given up, and goes once the store can be read.
+#[test]
+fn a_store_that_cannot_be_read_does_not_use_up_the_attempts_of_a_ride() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    let link = EntityLink::Ride(ride.id);
+    bench.fake.listed.lock().unwrap().replace(Vec::new());
+    bench.queue.send_ride(ride.id).unwrap();
+    let database = bench.root.path().join("coach.db");
+    for _ in 0..20 {
+        // While the platform is asked for its rides, the table of ours goes away.
+        let path = database.clone();
+        *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(move || {
+            let database = rusqlite::Connection::open(path).unwrap();
+            database
+                .execute_batch("ALTER TABLE ride RENAME TO ride_away")
+                .unwrap();
+        }));
+        bench.run();
+        let other = rusqlite::Connection::open(&database).unwrap();
+        // Nothing to put back once it is not asked any more.
+        let _ = other.execute_batch("ALTER TABLE ride_away RENAME TO ride");
+        bench.wait(7 * 3600);
+    }
+    assert!(bench.fake.rides.lock().unwrap().is_empty());
+    let status = bench.queue.status(link).unwrap();
+    let SyncStatus::Waiting { problem, .. } = &status else {
+        panic!("{status:?}");
+    };
+    assert_eq!(problem.as_ref().unwrap().kind, ProblemKind::Local);
+    bench.fake.meanwhile.lock().unwrap().take();
+    assert_eq!(bench.run().done, 1);
+}
+
+/// The same for what the rider says of a ride: the store cannot be written before it is
+/// sent.
+#[test]
+fn a_store_that_cannot_be_written_does_not_use_up_the_attempts_of_a_note() {
+    let bench = Bench::new();
+    let ride = bench.sent_ride();
+    assert!(bench.rate(&ride, felt(4, None)));
+    let database = rusqlite::Connection::open(bench.root.path().join("coach.db")).unwrap();
+    database
+        .execute_batch(
+            r#"CREATE TRIGGER full BEFORE UPDATE ON sync_state
+               WHEN NEW.data LIKE '%"sending"%'
+               BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"#,
+        )
+        .unwrap();
+    for _ in 0..20 {
+        bench.run();
+        bench.wait(7 * 3600);
+    }
+    assert!(bench.fake.told.lock().unwrap().is_empty());
+    let status = bench.annotation_status(&ride);
+    let AnnotationStatus::Waiting { problem } = &status else {
+        panic!("{status:?}");
+    };
+    assert_eq!(problem.as_ref().unwrap().kind, ProblemKind::Local);
+    database.execute_batch("DROP TRIGGER full").unwrap();
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.told.lock().unwrap().len(), 1);
 }

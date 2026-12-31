@@ -11,10 +11,10 @@ use coach_core::model::{
     EntityLink, Fallen, FileSession, Follow, Former, Gearing, GoalEvent, HeartRateZones, Id,
     JournalStamp, KeptAttack, KeptBot, LastRace, LibraryWorkout, LogEntry, LookState, Message,
     PendingOperation, Phase, Plan, PlanDay, PlanFile, PlanSession, PlanWorkout, PlannedSession,
-    PlannedTest, PlannedWorkout, ProfileEntry, ProfileValue, Proposal, ProposalStatus, RaceFacts,
-    Reversal, Ride, RideAnnotations, RideBar, RideFacts, RideLook, RideOrigin, SessionStatus,
-    SettingChange, Sex, Source, Speaker, Standing, SyncOperation, SyncState, Told, ToldAnnotations,
-    WorkoutOrigin, WorkoutRef, ZoneBasis,
+    PlannedTest, PlannedWorkout, ProblemKind, ProfileEntry, ProfileValue, Proposal, ProposalStatus,
+    RaceFacts, Reversal, Ride, RideAnnotations, RideBar, RideFacts, RideLook, RideOrigin,
+    SessionStatus, SettingChange, Sex, Source, Speaker, Standing, SyncOperation, SyncProblem,
+    SyncState, Told, ToldAnnotations, WorkoutOrigin, WorkoutRef, ZoneBasis,
 };
 use coach_core::race::plan::{Attack, AttackStart, Style};
 use coach_core::race::presets::{FieldLevel, Preset, Temper};
@@ -39,7 +39,7 @@ fn told() -> ToldAnnotations {
         feel: all(2),
         exertion: all(7),
         note: all("Legs fine.".to_owned()),
-        refused: Some("Not this one.".to_owned()),
+        refused: Some(SyncProblem::saying(ProblemKind::Refused, "Not this one.")),
     }
 }
 
@@ -773,7 +773,10 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
                 not_before: Some(now()),
             }),
             upload: Some("123".to_owned()),
-            last_error: Some("Not now.".to_owned()),
+            last_error: Some(SyncProblem {
+                attempts: Some(2),
+                ..SyncProblem::saying(ProblemKind::Refused, "Not now.")
+            }),
         };
         put(writer, &format!("sync {index}"), App, state)?;
     }

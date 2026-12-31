@@ -8,7 +8,7 @@
 //! # Released
 //!
 //! A migration that has been released is never edited again. Released is every commit
-//! on `main`, and whatever the owner has run on his own data: since 2026-12-24, version
+//! on `develop`, and whatever the owner has run on his own data: since 2026-12-24, version
 //! 1 as of commit `4816aee`. Until then a migration on a branch may still change, with
 //! its fixture.
 //!
@@ -128,6 +128,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     Migration {
         name: "rides that were planned sessions, or were not",
         sql: include_str!("schema/0014_rides_and_sessions.sql"),
+        step: None,
+    },
+    Migration {
+        name: "why a platform was not reached, by its kind",
+        sql: include_str!("schema/0015_sync_problems.sql"),
         step: None,
     },
 ];

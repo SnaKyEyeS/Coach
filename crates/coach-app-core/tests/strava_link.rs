@@ -703,3 +703,70 @@ async fn the_rows_and_the_settings_of_a_rider_without_a_link() {
     link(app).await;
     assert_eq!(item("strava.publish").unwrap()["value"], "always");
 }
+
+/// The new tokens cannot be saved: the link there was stays as it was, and what waits for
+/// it still goes.
+#[tokio::test(start_paused = true)]
+async fn signing_in_again_leaves_the_link_alone_until_the_new_one_is_saved() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    setting(app, "strava.publish", "always").await;
+    stand.force("POST /api/v3/uploads", answer(502, "{}"));
+    ride(bench).await;
+    until(app, "tried", || uploads(stand) == 1).await;
+    // Where the tokens are kept, there is no place for them.
+    let kept = app.data_directory().join("strava.json");
+    fs::remove_file(&kept).unwrap();
+    fs::create_dir(&kept).unwrap();
+    link(app).await;
+    let problem = strava(app)["problem_text"].as_str().unwrap().to_owned();
+    assert!(problem.starts_with("The link was not saved."), "{problem}");
+    fs::remove_dir(&kept).unwrap();
+    until_shows(app, "published").await;
+    assert_eq!(uploads(stand), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ride_that_is_on_strava_offers_nothing_to_prepare_once_unlinked() {
+    let linked = linked().await;
+    let (bench, _stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    setting(app, "strava.publish", "always").await;
+    ride(bench).await;
+    until_shows(app, "published").await;
+    press(app, &strava(app)["offers"], "Unlink").await;
+    assert_eq!(strava(app)["link"], "not_linked");
+    assert_eq!(review(app)["publication_state"], "published");
+    let offers = labels(&review(app)["offers"]);
+    assert!(
+        !offers
+            .iter()
+            .any(|label| label.contains("Strava") || label.contains("Prepare")),
+        "{offers:?}"
+    );
+    // And its row still leads there.
+    assert_eq!(row(app, "strava")["link_text"], "View on Strava");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sent_ride_that_cannot_be_noted_in_its_own_files_is_logged() {
+    let linked = linked().await;
+    let (bench, _stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    ride(bench).await;
+    let rides = fs::read_dir(app.data_directory().join("rides")).unwrap();
+    for ride in rides {
+        let state = ride.unwrap().path().join("state.json");
+        let _ = fs::remove_file(&state);
+        fs::create_dir(&state).unwrap();
+    }
+    let offer = row(app, "strava")["offer"].clone();
+    send(app, &offer["command"]).await.unwrap();
+    until_shows(app, "published").await;
+    let logged = linked.log.lock().unwrap().join("\n");
+    assert!(
+        logged.contains("not noted in the ride's own files"),
+        "{logged}"
+    );
+}

@@ -6,15 +6,14 @@ use std::time::Duration;
 use coach_core::metrics::{PowerZones, best_averages, mean, power_summary};
 use coach_core::model::settings::STRAVA_PUBLISH;
 use coach_core::model::{
-    EntityLink, FEELS, Id, JournalStamp, PlannedSession, Proposal, Record, Ride, RideAnnotations,
-    RideOrigin, RiderOn, SyncState, feel_word,
+    EntityLink, FEELS, Id, JournalStamp, PlannedSession, ProblemKind, Proposal, Record, Ride,
+    RideAnnotations, RideOrigin, RiderOn, SyncProblem, SyncState, feel_word,
 };
 use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_record::{LapSpan, Ride as Replayed, Second};
 use coach_store::{Reader, Reindex};
-use coach_sync::platform::PlatformError;
-use coach_sync::queue::{AnnotationStatus, SyncStatus, UNFINISHED};
+use coach_sync::queue::{AnnotationStatus, SyncStatus};
 use coach_sync::strava;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::Offset;
@@ -558,12 +557,14 @@ fn strava_offer(
     id: Id<Ride>,
     publication: &Publication,
     is_linked: bool,
+    is_sent: bool,
 ) -> Result<Option<Offer>> {
     if matches!(publication, Publication::NotAvailable(_)) {
         return Ok(None);
     }
     if !is_linked {
-        return Ok(Some(strava_post::prepare(id)));
+        // One the app sent is there, and is looked at there: nothing is made ready.
+        return Ok((!is_sent).then(|| strava_post::prepare(id)));
     }
     Ok(match publication {
         Publication::Open { .. } | Publication::Declined => {
@@ -757,10 +758,10 @@ pub enum Transfer {
         /// When it is tried again; none: as soon as possible.
         next_attempt_unix_ms: Option<i64>,
         /// Why it has not been sent yet, if it was tried.
-        problem: Option<String>,
+        problem: Option<SyncProblem>,
     },
     /// It was given up. Why.
-    Refused(String),
+    Refused(SyncProblem),
 }
 
 impl From<SyncStatus> for Transfer {
@@ -986,7 +987,7 @@ impl Publication {
                 problem: Some(problem),
                 ..
             }) => waiting_for_strava(problem),
-            Self::Wanted(Transfer::Refused(why)) if why == UNFINISHED => {
+            Self::Wanted(Transfer::Refused(why)) if why.kind == ProblemKind::Unfinished => {
                 "Strava has not finished it".to_owned()
             }
             Self::Wanted(Transfer::Refused(why)) => {
@@ -997,19 +998,15 @@ impl Publication {
 }
 
 /// Why a ride has not gone to Strava yet, from what the last attempt met.
-fn waiting_for_strava(problem: &str) -> String {
-    let is = |error: PlatformError| problem == error.to_string();
-    let offline = PlatformError::Offline(String::new()).to_string();
-    if problem.starts_with(&offline) {
-        "Offline: sent to Strava later".to_owned()
-    } else if is(PlatformError::Unauthorised) {
-        "Waiting: sign in to Strava again in Settings".to_owned()
-    } else if is(PlatformError::Suspended) {
-        "Waiting: Strava takes nothing from the application now".to_owned()
-    } else if is(PlatformError::RateLimited { retry_after: None }) {
-        "Waiting: Strava's limit is reached".to_owned()
-    } else {
-        format!("Sent to Strava later: {}", plain::attempt(problem))
+fn waiting_for_strava(problem: &SyncProblem) -> String {
+    match problem.kind {
+        ProblemKind::Offline => "Offline: sent to Strava later".to_owned(),
+        ProblemKind::Unauthorised => "Waiting: sign in to Strava again in Settings".to_owned(),
+        ProblemKind::Suspended => {
+            "Waiting: Strava takes nothing from the application now".to_owned()
+        }
+        ProblemKind::RateLimited => "Waiting: Strava's limit is reached".to_owned(),
+        _ => format!("Sent to Strava later: {}", plain::attempt(problem)),
     }
 }
 
@@ -1082,11 +1079,18 @@ pub(crate) fn review(
         .is_some_and(|open| open.is_new && open.id == record.id);
     let is_open = matches!(publication, Publication::Open { .. });
     let is_linked = core.strava.is_linked();
-    let strava_offer = strava_offer(reader, record.id, &publication, is_linked)?;
     let publication_url = on_strava
         .as_ref()
         .filter(|state| state.last_sync.is_some())
         .and_then(|state| strava::activity_page(state.remote_id.as_deref()?));
+    // With a page: the app sent it. One the rider marked by hand has none.
+    let strava_offer = strava_offer(
+        reader,
+        record.id,
+        &publication,
+        is_linked,
+        publication_url.is_some(),
+    )?;
     let publication_question = if is_new && is_open && !is_linked {
         strava_post::question(reader, record.id)?
     } else {

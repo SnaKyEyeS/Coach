@@ -1585,8 +1585,13 @@ fn a_store_of_version_12_keeps_every_row_and_has_left_nothing() {
             .is_empty()
     );
     let after = rows();
-    assert_eq!(after["migration"].len(), 14);
-    for (name, rows) in before.iter().filter(|(name, _)| *name != "migration") {
+    assert_eq!(after["migration"].len(), 15);
+    // Migration 15 keeps what an attempt met by its kind: the rows stay, in other words.
+    assert_eq!(after["sync_state"].len(), before["sync_state"].len());
+    for (name, rows) in before
+        .iter()
+        .filter(|(name, _)| !["migration", "sync_state"].contains(&name.as_str()))
+    {
         assert_eq!(&after[name], rows, "{name}");
     }
     store

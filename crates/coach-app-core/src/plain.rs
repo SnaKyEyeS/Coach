@@ -9,8 +9,8 @@
 
 use std::io::{self, ErrorKind};
 
-use coach_core::model::ProposalStatus;
 use coach_core::model::settings::{self, SettingError, SettingKind};
+use coach_core::model::{ProblemKind, ProposalStatus, SyncProblem};
 use coach_core::problem::{Problem, Problems};
 use coach_core::units::Instant;
 use coach_devices::transport::TransportError;
@@ -519,42 +519,42 @@ pub(crate) fn platform(error: &PlatformError) -> String {
         PlatformError::ServerFault(_) => "intervals.icu has a fault. Try again later.",
         PlatformError::NotUnderstood(_) => "The answer of intervals.icu was not understood.",
         PlatformError::NotSupported(_) => "intervals.icu cannot do that.",
+        PlatformError::UnwritableWorkout(_) => "The workout cannot be written for intervals.icu.",
     }
     .to_owned()
 }
 
-/// What an attempt to send met, from the words the queue keeps of it
-/// ([`PlatformError`]'s own), as the end of a sentence.
-pub(crate) fn attempt(kept: &str) -> String {
-    if let Some((given_up, last)) = kept
-        .split_once(": ")
-        .filter(|(start, _)| start.starts_with("given up after "))
-    {
-        return format!("{given_up}, {}", attempt(last));
-    }
-    let is = |error: PlatformError| kept == error.to_string();
-    let begins = |error: PlatformError| kept.starts_with(&error.to_string());
-    let said = if begins(PlatformError::Offline(String::new())) {
-        "no connection"
-    } else if begins(PlatformError::NoAnswer(String::new())) {
-        "no answer"
-    } else if is(PlatformError::Unauthorised) {
-        "the key is no longer accepted"
-    } else if begins(PlatformError::NotUnderstood(String::new())) {
-        "the answer was not understood"
-    } else if kept.starts_with("the server has a fault") {
-        "the server has a fault"
-    } else if kept.starts_with("the sessions here could not be read") {
-        "the sessions here could not be read"
-    } else if kept.starts_with("the workout cannot be written for") {
-        "the workout cannot be written for it"
-    } else if is_a_check(kept) {
-        "no reason given"
-    } else {
-        // Ours, or a reason the service gave in words.
-        kept.trim_end_matches('.')
+/// What an attempt to send met, by the kind of failure the queue keeps, as the end of a
+/// sentence.
+pub(crate) fn attempt(problem: &SyncProblem) -> String {
+    let said = match problem.kind {
+        ProblemKind::Offline => "no connection",
+        ProblemKind::NoAnswer => "no answer",
+        ProblemKind::Unauthorised => "the key is no longer accepted",
+        ProblemKind::RateLimited => "too many requests",
+        ProblemKind::NotFound => "it does not exist there",
+        // Words the service gave, or ours.
+        ProblemKind::Refused | ProblemKind::NotSupported => {
+            if is_a_check(&problem.said) || problem.said.is_empty() {
+                "no reason given"
+            } else {
+                problem.said.trim_end_matches('.')
+            }
+        }
+        ProblemKind::Suspended => "nothing is taken from this account for now",
+        ProblemKind::ServerFault => "the server has a fault",
+        ProblemKind::NotUnderstood => "the answer was not understood",
+        ProblemKind::UnwritableWorkout => "the workout cannot be written for it",
+        ProblemKind::Unfinished => "the platform has not finished it",
+        ProblemKind::Local => "could not read the app's data",
+        ProblemKind::Unreadable => "this computer cannot read it, so it is held back",
+        ProblemKind::SessionsUnread => "the sessions here could not be read",
+        ProblemKind::Earlier => "no reason given",
     };
-    said.to_owned()
+    match problem.attempts {
+        Some(attempts) => format!("given up after {attempts} attempts, {said}"),
+        None => said.to_owned(),
+    }
 }
 
 /// Whether what a service gave as its reason is the output of a check and not words for

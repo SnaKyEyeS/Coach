@@ -35,6 +35,77 @@ pub struct PendingOperation {
     pub not_before: Option<Timestamp>,
 }
 
+/// What an attempt at a platform met.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProblemKind {
+    /// There is no connection.
+    Offline,
+    /// It was sent and no answer came.
+    NoAnswer,
+    /// The key or token is not accepted.
+    Unauthorised,
+    /// Too much was asked.
+    RateLimited,
+    /// It has no such thing.
+    NotFound,
+    /// It does not want it; why, in [`SyncProblem::said`].
+    Refused,
+    /// It takes nothing from the account for now.
+    Suspended,
+    /// It has a fault of its own.
+    ServerFault,
+    /// It answered something the app does not understand.
+    NotUnderstood,
+    /// It cannot do it; what, in [`SyncProblem::said`].
+    NotSupported,
+    /// The workout of a session cannot be written for the platform.
+    UnwritableWorkout,
+    /// The platform was handed a file and has not finished it.
+    Unfinished,
+    /// This computer's own data could not be read or written.
+    Local,
+    /// The thing itself cannot be read on this computer.
+    Unreadable,
+    /// The sessions here could not be read, so nothing was compared.
+    SessionsUnread,
+    /// Noted before the kind was kept.
+    Earlier,
+}
+
+/// Why something has not been done on a platform: the kind of failure, which the app words
+/// for the rider, and beside it what was said of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncProblem {
+    /// Which.
+    pub kind: ProblemKind,
+    /// The service's own words, or for a developer what lies under the kind.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub said: String,
+    /// It was given up after this many attempts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempts: Option<u32>,
+}
+
+impl SyncProblem {
+    /// One of this kind, with nothing more said.
+    #[must_use]
+    pub fn of(kind: ProblemKind) -> Self {
+        Self::saying(kind, "")
+    }
+
+    /// One of this kind, with what was said.
+    #[must_use]
+    pub fn saying(kind: ProblemKind, said: impl Into<String>) -> Self {
+        Self {
+            kind,
+            said: said.into(),
+            attempts: None,
+        }
+    }
+}
+
 /// What became of one of the things the rider says of a ride, on a platform.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -94,7 +165,7 @@ pub struct ToldAnnotations {
     pub note: Told<String>,
     /// Why saying it was given up; none while it waits or once it is said again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refused: Option<String>,
+    pub refused: Option<SyncProblem>,
 }
 
 impl Validate for ToldAnnotations {
@@ -143,7 +214,7 @@ pub struct SyncState {
     pub upload: Option<String>,
     /// Why the last attempt failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_error: Option<String>,
+    pub last_error: Option<SyncProblem>,
 }
 
 impl Validate for SyncState {

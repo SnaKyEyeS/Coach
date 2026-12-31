@@ -1562,3 +1562,9 @@ Append here: date, author, decision, why.
   `spawn_blocking`, never by a task alone. Otherwise the runtime sees nothing at work, and the
   paused clock of a test runs on for as long as the disk takes: rides were saved minutes after
   they had ended.
+- 2026-12-31, the agent: a send to a platform that the app's own data stops (the store, a
+  ride's file) does not count as an attempt: it is tried again later and is never given up,
+  and it does not stop what else waits for longer than the fault does.
+- 2026-12-31, the agent: what an attempt to send met is kept by its kind (migration 15), not
+  as a sentence; the words are chosen where it is shown. What was kept as free text before is
+  "earlier".

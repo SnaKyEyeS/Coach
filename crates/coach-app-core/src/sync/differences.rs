@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use coach_core::model::{
-    EntityLink, Id, PlannedSession, ProfileField, ProfileValue, Record, Ride, RiderOn,
-    SessionStatus, SyncState,
+    EntityLink, Id, PlannedSession, ProblemKind, ProfileField, ProfileValue, Record, Ride, RiderOn,
+    SessionStatus, SyncProblem, SyncState,
 };
 use coach_core::problem::Validate as _;
 use coach_store::{Area, Reader};
@@ -154,9 +154,9 @@ pub(super) struct Seen {
     looked: Option<Instant>,
     pub(super) compared_at: Option<Timestamp>,
     /// Why the figures and rides could not be looked at.
-    pub(super) problem: Option<String>,
+    pub(super) problem: Option<SyncProblem>,
     /// Why the sessions could not be compared. None of ours is sent then.
-    pub(super) session_problem: Option<String>,
+    pub(super) session_problem: Option<SyncProblem>,
 }
 
 impl Seen {
@@ -207,7 +207,7 @@ pub(super) fn look(core: &Core, client: &Client) -> Result<Option<PlatformError>
     if found.as_ref().err().and_then(super::halt).is_none() {
         seen.looked = Some(Instant::now());
     }
-    seen.problem = found.as_ref().err().map(ToString::to_string);
+    seen.problem = found.as_ref().err().map(SyncProblem::from);
     let (rider, rides) = match found {
         Ok(found) => found,
         Err(error) => return Ok(Some(error)),
@@ -252,7 +252,7 @@ pub(super) fn compare(
         // `seen` first, then ask: another account's fresh one must not be given this.
         let mut seen = lock(&core.sync.seen);
         if core.sync.is_current(client) {
-            seen.session_problem = Some(error.to_string());
+            seen.session_problem = Some(error.into());
         }
     }
     noted
@@ -267,6 +267,17 @@ pub(super) enum NotCompared {
     /// The sessions here could not be read.
     #[error("the sessions here could not be read: {0}")]
     Store(coach_store::Error),
+}
+
+impl From<&NotCompared> for SyncProblem {
+    fn from(error: &NotCompared) -> Self {
+        match error {
+            NotCompared::Platform(error) => error.into(),
+            NotCompared::Store(error) => {
+                Self::saying(ProblemKind::SessionsUnread, error.to_string())
+            }
+        }
+    }
 }
 
 impl From<ReconcileError> for NotCompared {
@@ -1024,17 +1035,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plain;
 
     #[test]
     fn sessions_that_cannot_be_read_are_not_compared() {
         let broken = coach_store::Error::CannotUndo("a trouble of the store".to_owned());
         let error = NotCompared::from(ReconcileError::Store(broken));
-        // It is an error like that of the platform, and says what it is.
+        // It is kept as a problem of its own kind, which says what it is.
         assert!(matches!(error, NotCompared::Store(_)));
-        assert!(
-            error
-                .to_string()
-                .starts_with("the sessions here could not be read")
+        let problem = SyncProblem::from(&error);
+        assert_eq!(problem.kind, ProblemKind::SessionsUnread);
+        assert_eq!(
+            plain::attempt(&problem),
+            "the sessions here could not be read"
         );
     }
 }

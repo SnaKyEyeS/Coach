@@ -19,7 +19,7 @@ use coach_core::model::settings::{STRAVA_PUBLISH, SettingValue};
 use coach_core::model::{EntityLink, Id, Ride, Source, SyncState};
 use coach_store::{Area, Reader};
 use coach_sync::platform::PlatformError;
-use coach_sync::queue::{Composed, Composer, Halt, RunReport, SyncQueue};
+use coach_sync::queue::{ComposeError, Composed, Composer, Halt, SyncQueue};
 use coach_sync::secret::Secret;
 use coach_sync::strava::sign_in::{SignIn, SignInError, SignedIn};
 use coach_sync::strava::{APPLICATION_PAGE, Application, NAME, Setup, Strava, Trouble};
@@ -35,6 +35,7 @@ use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::plain;
 use crate::reply::{Reply, Watch};
+use crate::sync::{log_unnoted, report_of};
 use crate::{review, strava_post};
 
 /// Changes that come one after the other are sent together.
@@ -188,16 +189,25 @@ fn setup(core: &Core) -> Setup {
     core.options.strava.clone()
 }
 
+/// What keeps a ride from being put together: what this computer cannot read for now is
+/// tried again, anything else is said to the rider and the ride is given up.
+fn compose_error(error: AppError) -> ComposeError {
+    match error {
+        AppError::Store(_) | AppError::Closed => ComposeError::Local(error.detail()),
+        _ => ComposeError::Cannot(error.to_string()),
+    }
+}
+
 /// What is sent of a ride: the words and the file of the upload by hand.
 struct Posts(Weak<Core>);
 
 impl Composer for Posts {
-    fn compose(&self, ride: Id<Ride>) -> std::result::Result<Composed, String> {
+    fn compose(&self, ride: Id<Ride>) -> std::result::Result<Composed, ComposeError> {
         let core = self
             .0
             .upgrade()
-            .ok_or_else(|| AppError::Closed.to_string())?;
-        let composed = strava_post::compose(&core, ride).map_err(|error| error.to_string())?;
+            .ok_or_else(|| compose_error(AppError::Closed))?;
+        let composed = strava_post::compose(&core, ride).map_err(compose_error)?;
         Ok(Composed {
             // Stable, so that the same ride is never there twice; without the app's name.
             external_id: format!("ride-{ride}"),
@@ -307,15 +317,11 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
         // The next one has been told to begin.
         return None;
     }
-    let report = match result {
-        Ok(Ok(report)) => report,
-        Ok(Err(error)) => {
-            let why = plain::store(&error);
-            core.notice(format!("Nothing could be sent to Strava. {why}"));
-            RunReport::default()
-        }
-        Err(_) => RunReport::default(),
-    };
+    let (report, notice) = report_of("Strava", result, plain::store);
+    if let Some(notice) = notice {
+        core.notice(notice);
+    }
+    log_unnoted(core, &report);
     // What is in the way may have changed.
     core.touch(&[Area::Sync]);
     App::of(core).submit(|_| Ok(())).forget();
@@ -537,16 +543,6 @@ fn signed_in(
         before.zip(now).is_some_and(|(before, now)| before != now)
     });
     let old = core.strava.client();
-    if let Some(old) = &old {
-        old.strava.close();
-        // What waits was for the other account.
-        if is_another {
-            old.queue.take_back_all()?;
-        }
-    }
-    if is_another {
-        ask_again(core)?;
-    }
     let kept = Kept {
         client_id: application.client_id().to_owned(),
         client_secret: application.client_secret().clone(),
@@ -569,8 +565,18 @@ fn signed_in(
     match linked {
         Ok(client) => {
             lock(&core.strava.inner).client = Some(client);
-            if let Some(old) = old.filter(|_| is_another) {
-                take_back(core, old.strava);
+            // Only now that the new link stands is the old one given up: had it not, it
+            // would go on as it was.
+            if let Some(old) = old {
+                old.strava.close();
+                // What waits was for the other account.
+                if is_another {
+                    old.queue.take_back_all()?;
+                    take_back(core, old.strava);
+                }
+            }
+            if is_another {
+                ask_again(core)?;
             }
             core.strava.wake.notify_one();
             Ok(())
