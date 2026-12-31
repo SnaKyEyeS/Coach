@@ -2,11 +2,13 @@ extends Node
 ## Generates the worlds' geometry ahead, one at a time, while nobody rides: a
 ## world's first build takes long on a cold machine, and a ride should not be
 ## where that happens. It fills the same cache the ride reads (see the worlds'
-## `core/cache.gd`); what is there already is left alone. It gives way to a ride
-## at once.
+## `core/cache.gd`), so it makes them as the ride will draw them: the cache holds one
+## file for a world, and another quality has other plants. What is there already is
+## left alone. It gives way to a ride at once.
 
 const CACHE := "res://world/core/cache.gd"
 const WORLD := "res://world/core/world.gd"
+const VIEW := "res://world/core/world_view.gd"
 ## The app settles first: its first screen and its connections.
 const DELAY := 2.0
 
@@ -15,7 +17,9 @@ var _view: Control
 ## The world being generated; empty while none is.
 var _working := ""
 var _title := ""
-var _failed := {}
+## What is not tried again: a world and what its quality asks of the cache.
+var _tried := {}
+var _trying := []
 var _wait := DELAY
 ## How many of this session's have been generated, and how many there were.
 var _done := 0
@@ -57,19 +61,38 @@ func _missing() -> Array:
 	var found: Array = []
 	for world in shell.core.object("worlds").get("worlds", []):
 		var id := str(world.id)
-		if not _failed.has(id) and not _is_cached(id):
+		if not _is_done(id) and not _is_cached(id):
 			found.append(world)
 	return found
+
+
+## As the ride has it.
+func _quality() -> String:
+	return Format.text(shell.core.object("worlds"), "quality", "medium")
+
+
+func _detail() -> float:
+	return load(VIEW).detail_of(_quality())
+
+
+func _is_done(id: String) -> bool:
+	return _tried.has([id, _detail()])
 
 
 func _is_cached(id: String) -> bool:
 	var world: Variant = load(WORLD).load_world(id)
 	# One that is not among this interface's cannot be generated.
-	return world == null or FileAccess.file_exists(load(CACHE).path(world, 1.0))
+	return world == null or FileAccess.file_exists(_file(world))
+
+
+## The file that a ride in this world reads.
+func _file(world: Variant) -> String:
+	return load(CACHE).path(world, _detail())
 
 
 func _start(world: Dictionary, waiting: int) -> void:
 	_working = str(world.id)
+	_trying = [_working, _detail()]
 	var count := "%d of %d" % [_done + 1, _done + waiting]
 	_title = "Preparing %s for its first ride (%s)" % [world.name, count]
 	shell.say_preparing(_title + "…")
@@ -81,15 +104,18 @@ func _start(world: Dictionary, waiting: int) -> void:
 			if _working:
 				shell.say_preparing("%s… %d %%" % [_title, int(value * 100.0)]))
 		_view.connect("world_ready", func(_info: Dictionary) -> void:
-			# Written or not, it is not tried twice.
-			_failed[_working] = true
 			_done += 1
-			_end())
+			_made())
 		_view.connect("error", func(_message: String) -> void:
-			_failed[_working] = true
-			_end())
+			_made())
 		add_child(_view)
-	_view.prepare(_working)
+	_view.prepare(_working, "", _quality())
+
+
+## Written or not, it is not tried twice.
+func _made() -> void:
+	_tried[_trying] = true
+	_end()
 
 
 func _stop() -> void:

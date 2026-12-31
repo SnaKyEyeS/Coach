@@ -452,8 +452,10 @@ A world whose relief the land rules cannot describe overrides `make_land()` and 
 ## Loading
 
 Terrain and scatter run on worker threads behind a progress bar, and the result is cached under
-`user://world-cache/`, one file per world and route, keyed by the route, all scripts and the engine
-version (`--prepare` fills it ahead of the ride). A world
+`user://world-cache/`, one file per world and route, keyed by the route, all scripts, the engine
+version and the density of the plants (`--prepare` fills it ahead of the ride). "Low" has fewer plants,
+so its file takes the place of the other two's: whoever fills the cache ahead does it at the quality
+that will be drawn (`WorldView.detail_of`). A world
 that provides `plant_jobs()` is scattered in parallel. A world whose own `world.gd` overrides
 `make_land` or `make_terrain` keeps its terrain cached if its `Terrain` returns its arrays from
 `arrays()` and takes them back in `begin(cached)`, and its land if `takes_snapshot()` returns true and
