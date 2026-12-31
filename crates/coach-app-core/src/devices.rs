@@ -1383,7 +1383,11 @@ mod tests {
         let trainer = known.iter().find(|d| d.name == TRAINER).unwrap();
         for (name, publisher, shown) in areas {
             core.hub.states().wait_for(all_there).await.unwrap();
-            app.submit(|core| Ok(show(core))).await.unwrap();
+            let shown_now = app.submit(|core| {
+                show(core);
+                Ok(())
+            });
+            shown_now.await.unwrap();
             let before = shown(&app);
             let is_search = publisher.ends_with("show_found");
             if is_search {

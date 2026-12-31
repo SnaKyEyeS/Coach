@@ -77,3 +77,39 @@ func test_first_start_every_ride_with_a_world_is_loaded_first() -> void:
 		equal(stage.shell.screen_name, "start", kind + ": back")
 		equal(str(stage.core.content("ride")), "idle", kind + ": and nothing started")
 	WorldSlot.stand_in = Callable()
+
+
+## "Back" and Escape in the moment between the asked start and the core's answer: the ride
+## comes, in the world that was built.
+func test_first_start_back_after_the_start_was_asked_builds_no_second_world() -> void:
+	var worlds: Array = []
+	WorldSlot.stand_in = func() -> Control:
+		var world := Fakes.SlowWorld.new()
+		worlds.append(world)
+		return world
+	var stage := await open_real("no-way-back")
+	await stage.core.act("set_figure", {"from": "2026-01-01", "value": {"ftp_w": 220}})
+	await take_the_devices()
+	await stage.core.act("choose", {"ride": "free"})
+	await stage.core.act("choose_place", {"place": {"world": "flemish_sky"}})
+	stage.shell.go("start")
+	await until(func() -> bool:
+		return stage.core.object("preparation").get("can_start", false) and button_of("Start") != null,
+		"ready to start", 40.0)
+	press("Start")
+	await stage.frames(10)
+	equal(stage.shell.screen_name, "getting_ready", "the loading screen")
+	worlds.back().world_ready.emit({})
+	await until(func() -> bool:
+		var way_back := stage.shell.screen.find_child("Back", true, false) as Button
+		return way_back == null or way_back.disabled, "the start is asked")
+	equal(str(stage.core.content("ride")), "idle", "and not answered")
+	press("Back")
+	stage.shell.screen.escape()
+	check(stage.shell.screen_name != "start", "no way back")
+	await until(func() -> bool: return stage.shell.screen_name == "ride" and not live().is_empty(), "the ride")
+	equal(worlds.size(), 1, "one world, built once")
+	await stage.core.act("act", {"action": "discard"})
+	await until(func() -> bool: return stage.shell.screen_name != "ride" or stage.core.content("ride") is Dictionary,
+		"discarded")
+	WorldSlot.stand_in = Callable()

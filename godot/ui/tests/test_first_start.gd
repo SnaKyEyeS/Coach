@@ -159,6 +159,28 @@ func test_first_start_going_back_while_the_world_is_built_starts_nothing() -> vo
 	WorldSlot.stand_in = Callable()
 
 
+## Once the start is asked the ride comes: there is no way back that would not be one.
+func test_first_start_there_is_no_way_back_once_the_start_is_asked() -> void:
+	var stage := await _started_in_a_world()
+	var back := stage.shell.screen.find_child("Back", true, false) as Button
+	check(not back.disabled, "back while the world is built")
+	_worlds[0].world_ready.emit({})
+	while _starts(stage) == 0:
+		await stage.frames(1)
+	equal(stage.shell.screen_name, "getting_ready", "asked, and not answered")
+	check(back.disabled, "not after")
+	stage.shell.screen.escape()
+	equal(stage.shell.screen_name, "getting_ready", "and not by Escape")
+	# The page may be made anew meanwhile.
+	stage.shell.screen.refresh()
+	back = stage.shell.screen.find_child("Back", true, false) as Button
+	check(back != null and back.disabled, "nor on the page made anew")
+	await stage.frames(10)
+	equal(stage.shell.screen_name, "ride", "the ride comes")
+	equal(_worlds.size(), 1, "in the world that was built")
+	WorldSlot.stand_in = Callable()
+
+
 func test_first_start_a_world_that_cannot_be_built_does_not_hold_the_ride() -> void:
 	var stage := await _started_in_a_world()
 	_worlds[0].error.emit("no")

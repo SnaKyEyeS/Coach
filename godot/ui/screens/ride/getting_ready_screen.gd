@@ -1,8 +1,9 @@
 extends Screen
 ## Between "Start" and the ride: the loading screen. The world is built, and only
 ## then is the core asked to start, so that the clock, the recording and a race's
-## countdown begin in a world that is there. Going back starts nothing. A world
-## that cannot be built does not hold the ride up: its place says so.
+## countdown begin in a world that is there. Going back starts nothing, and is no
+## longer to be had once the start is asked: the ride then comes, and is ended as any
+## other. A world that cannot be built does not hold the ride up: its place says so.
 
 const PictureFile := preload("res://ui/components/picture_file.gd")
 ## The picture is drawn no larger than it stays sharp, and smaller where the
@@ -13,6 +14,7 @@ const BELOW_PICTURE := 290.0
 const BAR_HIGH := 6.0
 
 var _asked := false
+var _way_back: Button
 ## The world being built, its bar and its per cent: the bar is filled in place,
 ## and nothing else is made anew for it.
 var _world: WorldSlot
@@ -81,10 +83,11 @@ func _card() -> Control:
 	parts.append(UI.margin(_progress(), 0, 12, 0, 0))
 	parts.append(_centred(UI.label(Format.text(preparation, "loading_text"), ""), "Doing"))
 	parts.append(_centred(UI.label(Format.text(preparation, "set_off_text"), "Muted"), "SetOff"))
-	var back := UI.button("Back", "", escape)
-	back.name = "Back"
-	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	parts.append(UI.margin(back, 0, 16, 0, 0))
+	_way_back = UI.button("Back", "", escape)
+	_way_back.name = "Back"
+	_way_back.disabled = _asked
+	_way_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	parts.append(UI.margin(_way_back, 0, 16, 0, 0))
 	var card := UI.vbox(8, parts)
 	card.custom_minimum_size.x = maxf(wide, 420.0)
 	return card
@@ -133,13 +136,16 @@ static func _centred(label: Label, name_of: String) -> Label:
 
 
 func escape() -> void:
-	shell.go("start")
+	if not _asked:
+		shell.go("start")
 
 
 func _start() -> void:
 	if _asked or shell.screen != self:
 		return
 	_asked = true
+	if is_instance_valid(_way_back):
+		_way_back.disabled = true
 	var result: Dictionary = await core.act("start_ride")
 	# The page before the ride says why it did not start.
 	if not result.get("ok", false) and is_inside_tree():
