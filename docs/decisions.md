@@ -1567,3 +1567,16 @@ Append here: date, author, decision, why.
   real tests and kills and measures the programs from outside; the program has no hook for
   it. The one thing added: `coach-host` takes the address of a stand-in for intervals.icu
   from `COACH_INTERVALS_SERVER`, with simulated devices and on this machine only.
+- 2026-12-31, the agent: what the first long run showed (`docs/soak-run.md`).
+  - Skipping the last step of a workout completes it, and the ride is saved at once, as when
+    the last step runs out. The line of keys said "N next step" there too; it now says what
+    the core offers: "N skip to the end". Whether it should ask first, as "End ride" does, is
+    the owner's.
+  - The file made ready for an upload to Strava by hand is the rider's from then on. It goes
+    to his folder for downloads, or to `for-strava` in the data directory where the system
+    names none, and the app never clears either: it cannot know when he has uploaded it.
+  - Worlds are made ahead at the quality that is chosen. They were always made at "Medium",
+    and the cache keeps one file for a world: each opening of the app replaced the file that a
+    ride at "Low" had made, and the next ride at "Low" built its world again.
+  - A leak in the interface is looked for over data that does not change (the action `rounds`).
+    What grows at rest over hours is judged without the open conversation with the coach.

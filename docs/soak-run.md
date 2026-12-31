@@ -30,6 +30,9 @@ Rides are ridden in real time.
 - `godot/ui/dev/soak/driver.gd` does what a rider does, through the interface, with the
   means of the real tests. `soak.py` chooses the actions, kills and starts the programs
   from outside, and measures. `checks.py` judges.
+- In a ride the driver presses keys at random. N, which skips a step, is held back where the
+  workout could then be over before the ride is to end: past the last step it ends the ride.
+  That is an action of its own (`workout_to_the_end`).
 
 The report names the card that drew. NVIDIA's driver crashed the engine once in the headless
 Weston, so on NixOS with an Intel card beside an NVIDIA one the Intel card draws.
@@ -50,9 +53,15 @@ program.
   taken at rest between actions, after the warm-up. Judged only over 10 minutes and 8
   samples or more, so a short run judges none. A short run that is judged still fills its
   caches, above all the worlds'; trust the slopes of hours.
+  The nodes of the open conversation with the coach are left out (`other_nodes`): it stands
+  in the drawer whole, so it grows with every message, which is data and no leak.
+- **The same pages over the same data** (among the checks) is the sharper test for a leak in
+  the interface: the action `rounds` goes over every page, pop-up and conversation seven
+  times while nothing else happens, and nothing may be left from one round to the next.
 - **The ride's loop** and **Unexpected lines**: when, and during which action.
 
-The CSV files beside it hold the series for a chart; `host.log`, `interface.log` and
-`soak.log` are whole.
+The CSV files beside it hold the series for a chart; `asked.csv` has every key and button
+that was pressed and when, `loads.csv` the time from "Start" to a running clock;
+`host.log`, `interface.log` and `soak.log` are whole.
 
 The exit code is 0 only if no check failed.

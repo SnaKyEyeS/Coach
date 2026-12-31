@@ -10,6 +10,7 @@ extends RealCase
 
 const WorldPreparer := preload("res://ui/screens/ride/world_preparer.gd")
 
+var _preparer: WorldPreparer
 var _line := StreamPeerTCP.new()
 var _incoming := ""
 
@@ -28,7 +29,8 @@ func _ready() -> void:
 		await get_tree().process_frame
 	await open_real("data")
 	if _stage.core.is_real() and WorldSlot.can_draw():
-		add_child(WorldPreparer.new(_stage.shell))
+		_preparer = WorldPreparer.new(_stage.shell)
+		add_child(_preparer)
 	RenderingServer.viewport_set_measure_render_time(_stage.get_viewport_rid(), true)
 	var clock := Timer.new()
 	clock.wait_time = 10.0
@@ -80,9 +82,14 @@ func _answer(verb: String, facts: Dictionary) -> void:
 
 func _counters() -> Dictionary:
 	var viewport := _stage.get_viewport_rid()
+	var said := _nodes_of(_stage.shell.coach_panel._messages) - 1
 	return {
 		"objects": Performance.get_monitor(Performance.OBJECT_COUNT),
 		"nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		# The conversation that is open stands in the drawer whole, also while that is
+		# closed: it grows with what is said, and `do_rounds` tells whether it leaks.
+		"conversation_nodes": said,
+		"other_nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT) - said,
 		"orphans": Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT),
 		"resources": Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
 		"static_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / 1e6,
@@ -92,6 +99,13 @@ func _counters() -> Dictionary:
 		"draw_gpu_ms": RenderingServer.viewport_get_measured_render_time_gpu(viewport),
 		"fps": Performance.get_monitor(Performance.TIME_FPS),
 	}
+
+
+func _nodes_of(node: Node) -> int:
+	var count := 1
+	for child in node.get_children(true):
+		count += _nodes_of(child)
+	return count
 
 
 # What a rider does.
@@ -182,11 +196,106 @@ func _do_start_ride(args: Dictionary) -> Dictionary:
 	return {"load_s": (Time.get_ticks_msec() - began) / 1000.0}
 
 
+## Every page, the drawer's pages and the pop-ups, `rounds` times over data that nobody
+## changes meanwhile, and the counters at rest after each round: what grows here is a leak
+## and not more to show. No world is made ahead meanwhile: its parts would be counted.
+func _do_rounds(args: Dictionary) -> Dictionary:
+	var counted := []
+	var shell := _stage.shell
+	var talk := shell.chat.shown_conversation()
+	if _preparer:
+		_preparer.set_process(false)
+		if _preparer._working:
+			_preparer._stop()
+	for i in int(args.rounds):
+		for page: String in ["home", "calendar", "workouts", "plans"] + SettingsPage.ids():
+			await _go(page)
+			# What a card or a row opens.
+			for card: SessionCard in shell.screen.find_children("*", "BaseButton", true, false).filter(
+					func(node: Node) -> bool: return node is SessionCard).slice(0, 2):
+				if is_instance_valid(card):
+					card.pressed.emit()
+					await _stage.frames(6)
+					shell.close_popover()
+					await _stage.frames(2)
+		for plan: Dictionary in _plans().slice(0, 1):
+			await _go("plan", {"open": {"open_plan": {"id": plan.id}}})
+			await _go("plan_grid", {"open": {"open_plan_grid": {"id": plan.id}}})
+		for choice: Variant in ["free", "race", {"ftp_test": "ramp"}]:
+			await _act("choose", {"ride": choice})
+			await _go("start")
+		await _go("workouts")
+		(shell.screen.find_child("New", true, false) as Button).pressed.emit()
+		if await until(func() -> bool: return shell.editor_dialog != null, "the editor", 20.0):
+			await _stage.frames(5)
+			await _act("close_workout_editor")
+			shell.close_editor()
+		await _go("home")
+		shell.open_ride_menu()
+		await _stage.frames(5)
+		shell.close_popover()
+		shell.toggle_coach(true)
+		for view in ["earlier", "notes", "talk"]:
+			shell.coach_panel.show_view(view)
+			await _stage.frames(6)
+		if talk:
+			# Another conversation takes its place, and it comes back.
+			shell.chat.start_anew()
+			await until(func() -> bool: return shell.chat.turns.is_empty(), "a new conversation", 20.0)
+			await _stage.frames(6)
+			shell.chat.open(talk)
+			await until(func() -> bool: return not shell.chat.turns.is_empty(), "the one before", 20.0)
+			await _stage.frames(6)
+		counted.append(await _do_rest({}))
+	if _preparer:
+		_preparer.set_process(true)
+	return {"rounds": counted}
+
+
+## Presses a key of the ride. N is held back where the workout could then be over within
+## `left_s`, the most that is still to be ridden: past its last step it ends the ride, as
+## `_do_skip_to_the_end` has it do.
 func _do_key(args: Dictionary) -> Dictionary:
 	var code: Key = OS.find_keycode_from_string(args.key)
-	for i in int(args.get("times", 1)):
-		_stage.key(code)
-		await get_tree().create_timer(0.7).timeout
+	if not check_ride("before " + args.key):
+		return {}
+	if code == KEY_N and _left_after_skip() <= float(args.left_s):
+		return {"held_back": true}
+	_stage.key(code)
+	await get_tree().create_timer(0.7).timeout
+	return {}
+
+
+## Whether the ride is still on screen and not over.
+func check_ride(when: String) -> bool:
+	var stage: Variant = _stage.core.content("ride")
+	var is_on: bool = _stage.shell.screen_name == "ride" and stage is String and stage == "riding"
+	check(is_on, "the ride goes on, %s; the screen says:\n%s" % [when, "" if is_on else _stage.texts()])
+	return is_on
+
+
+## The steps after this one, in seconds; 0 in a ride without.
+func _left_after_skip() -> float:
+	var ride := CoreTypes.RideSetup.new(_stage.core.object("ride_setup").ride)
+	var step: Variant = live().get("step")
+	if ride.workout == null or step == null:
+		return 0.0
+	return ride.workout.steps.slice(int(step) + 1).reduce(
+		func(sum: float, one: CoreTypes.RideStep) -> float: return sum + one.length.s, 0.0)
+
+
+## N, step after step: past the last one the workout is done, and the ride is saved with
+## no more asked.
+func _do_skip_to_the_end(_args: Dictionary) -> Dictionary:
+	var steps: int = CoreTypes.RideSetup.new(_stage.core.object("ride_setup").ride).workout.steps.size()
+	for i in steps:
+		# A step is not skipped in its first second.
+		await get_tree().create_timer(1.5).timeout
+		if not check_ride("on step %d of %d" % [i + 1, steps]):
+			return {}
+		equal(int(live().step), i, "each N is one step")
+		_stage.key(KEY_N)
+	await until(func() -> bool: return says("Ride saved"), "saved", 60.0)
 	return {}
 
 
@@ -241,6 +350,11 @@ func _do_summary(args: Dictionary) -> Dictionary:
 			(edit[0] as LineEdit).text_changed.emit(args.note)
 			(edit[0] as LineEdit).text_submitted.emit(args.note)
 			await _stage.frames(10)
+	if args.prepare:
+		await _tap("Prepare…")
+		await until(func() -> bool: return says("Ready for Strava"), "the file for Strava", 20.0)
+		_stage.shell.close_popover()
+		await until(func() -> bool: return not says("Ready for Strava"), "it is put away", 10.0)
 	await _tap("Done")
 	await until(func() -> bool: return _stage.shell.screen_name != "ride", "back from the ride", 20.0)
 	return {"rated": not feels.is_empty()}

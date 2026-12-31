@@ -13,6 +13,7 @@ import json
 import os
 import random
 import re
+import select
 import shutil
 import signal
 import socket
@@ -82,6 +83,10 @@ class Soak:
         self.counted = {"sessions": 0, "accepted": 0, "declined": 0}
         self.baseline = {}
         self.loads = []
+        # Everything that was asked of the driver, with when: who pressed what.
+        self.asked = []
+        self.rounds = []
+        self.prepared = 0
         self.dead_sockets = 0
         self.lock = threading.Lock()
 
@@ -242,16 +247,22 @@ class Soak:
             self.line.close()
         self.interface = self.line = None
 
+    def told(self):
+        """The messages of the driver that are in; its counters are kept aside."""
+        while b"\n" in self.incoming:
+            text, self.incoming = self.incoming.split(b"\n", 1)
+            message = json.loads(text)
+            if "counters" in message:
+                self.counters = message["counters"]
+            else:
+                yield message
+
     def answer(self, verb):
-        """Waits for the driver to say how `verb` went; its counters are kept aside."""
+        """Waits for the driver to say how `verb` went."""
         deadline = time.monotonic() + PATIENCE_S
         while True:
-            while b"\n" in self.incoming:
-                text, self.incoming = self.incoming.split(b"\n", 1)
-                message = json.loads(text)
-                if "counters" in message:
-                    self.counters = message["counters"]
-                elif message["done"] == verb:
+            for message in self.told():
+                if message["done"] == verb:
                     return message
             if self.stopping:
                 raise Stopped
@@ -270,9 +281,24 @@ class Soak:
                     raise RuntimeError("the driver closed its line")
             self.incoming += read
 
+    def listen(self):
+        """Takes the counters that the driver tells while nothing is asked of it."""
+        while self.line and select.select([self.line], [], [], 0)[0]:
+            read = self.line.recv(65536)
+            if not read:
+                return
+            self.incoming += read
+        for message in self.told():
+            self.failed("the driver answered what was not asked: %s" % message)
+
     def do(self, verb, must=True, **args):
+        asked = {"seconds": self.elapsed(), "doing": self.doing, "verb": verb, "args": json.dumps(args)}
+        self.asked.append(asked)
         self.line.sendall((json.dumps({"do": verb, "args": args}) + "\n").encode())
         message = self.answer(verb)
+        # Short ones: that N was held back, how long loading took.
+        answered = json.dumps(message["facts"])
+        asked["answered"] = answered if len(answered) < 200 else "..."
         if message["failures"]:
             for failure in message["failures"]:
                 self.failed("%s: %s" % (verb, failure))
@@ -291,6 +317,7 @@ class Soak:
                 raise Stopped
             if self.interface and self.interface.poll() is not None:
                 raise RuntimeError("the interface ended by itself (%s)" % self.interface.returncode)
+            self.listen()
             time.sleep(min(0.5, max(0.0, end - time.monotonic())))
 
     # Measuring.
@@ -342,16 +369,21 @@ class Soak:
         self.watch.begin_ride()
         self.before = set(self.rides_listed())
         facts = self.do("start_ride", kind=kind, **args)
-        self.loads.append((facts["load_s"], " ".join([kind, args.get("world", "")]).strip()))
+        self.loads.append(
+            {"seconds": self.elapsed(), "ride": kind, "world": args.get("world", ""), "load_s": facts["load_s"]}
+        )
         return facts
 
-    def spend(self, seconds, keys=()):
-        """Rides for `seconds`, pressing now and then one of `keys`."""
+    def spend(self, seconds, keys=(), then=0.0):
+        """Rides for `seconds`, pressing now and then one of `keys`; `then` is what is
+        ridden after it."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             self.sleep(min(end - time.monotonic(), self.random.uniform(8, 20)))
             if keys and time.monotonic() < end:
-                self.do("key", must=False, key=self.random.choice(keys))
+                # With what loading and pressing may take besides.
+                left = end - time.monotonic() + then + 60
+                self.do("key", key=self.random.choice(keys), left_s=left)
 
     def saved(self, kind, ridden=None):
         """The ride just ended must be one more in the list, and as long as ridden."""
@@ -367,19 +399,26 @@ class Soak:
 
     def finish(self, kind):
         ridden = self.do("end_ride", how="save")["elapsed_s"]
+        self.after(kind, ridden)
+
+    def after(self, kind, ridden=None):
+        """The ride that was just saved, and the page after it."""
         self.saved(kind, ridden)
+        prepare = self.random.random() < 0.1
+        self.prepared += prepare
         self.do(
             "summary",
             must=False,
             feel=self.random.randrange(5),
             effort=self.random.randint(1, 10),
             note="soak %d" % len(self.rides),
+            prepare=prepare,
         )
 
     def ride(self, kind, keys=(), pause=False, **args):
         self.start(kind, **args)
         total = self.ride_seconds()
-        self.spend(total / 2, keys)
+        self.spend(total / 2, keys, then=total / 2 + 15)
         if pause:
             self.do("pause")
             self.sleep(self.random.uniform(3, 15))
@@ -389,6 +428,12 @@ class Soak:
 
     def act_workout(self):
         self.ride("workout", keys=["N", "E", "Up", "Down", "B", "P"], pause=True, row=self.random.randrange(6))
+
+    def act_workout_to_the_end(self):
+        """The workout is done when its last step is skipped: the ride is saved by itself."""
+        self.start("workout", row=self.random.randrange(6))
+        self.do("skip_to_the_end")
+        self.after("workout skipped to its end")
 
     def act_free(self):
         self.ride("free", keys=["Up", "Down", "Up", "Right", "Left", "G"], pause=self.random.random() < 0.5)
@@ -592,8 +637,13 @@ class Soak:
         for page in self.random.sample(["home", "calendar", "workouts", "plans", "rider", "devices", "settings"], 7):
             self.do("go", page=page, seconds=1.0)
 
+    def act_rounds(self):
+        """The same pages again and again on the same data: nothing may grow."""
+        self.rounds.append(self.do("rounds", rounds=7)["rounds"])
+
     ACTIONS = [
         "workout",
+        "workout_to_the_end",
         "free",
         "world",
         "race",
@@ -613,6 +663,7 @@ class Soak:
         "devices",
         "devices_in_ride",
         "pages",
+        "rounds",
     ]
 
     def order(self):

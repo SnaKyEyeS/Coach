@@ -42,10 +42,14 @@ TOLERANCES = {
     ("interface", "threads"): 2,
     ("interface", "fds"): 4,
     ("interface", "objects"): 1500,
-    ("interface", "nodes"): 200,
+    ("interface", "other_nodes"): 50,
     ("interface", "orphans"): 20,
     ("interface", "resources"): 200,
 }
+# What each of the later rounds over the same data may add to the counters of the round
+# before: half of what one thing left behind a round makes, and of objects a few, which
+# come and go.
+A_ROUND = {"nodes": 0.5, "orphans": 0.5, "resources": 0.5, "objects": 5}
 # The least that a slope is judged by.
 LEAST_SPAN_S, LEAST_SAMPLES = 600, 8
 LENGTH_TOLERANCE_S, CLOCK_TOLERANCE_S = 2.0, 3.0
@@ -188,7 +192,13 @@ def left_behind(soak):
         r"intervals-icu\.json",
         r"held-trainers\.json",
         r"graphics-card(-untold)?",
+        # Made for the rider when he asks, and his from then on: the app never clears it.
+        # Here for want of a folder for downloads. As many as were asked for (below).
+        r"for-strava/[^/]+\.fit",
     ]
+    made = len(list(soak.data.glob("for-strava/*")))
+    if made != soak.prepared:
+        wrong.append("%d files made for Strava, %d asked for" % (made, soak.prepared))
     for path in sorted(soak.data.rglob("*")):
         name = str(path.relative_to(soak.data))
         if path.is_file() and not any(re.fullmatch(pattern, name) for pattern in allowed):
@@ -259,6 +269,20 @@ def unexpected_lines(soak):
             continue
         found.append((at, doing, "interface", following if "ERROR" in line else line))
     return found
+
+
+def grown_in_rounds(soak):
+    """The same pages over the same data: the least of the later rounds against the least
+    of the earlier ones. The first is left out, in which pages are seen for the first time."""
+    wrong = []
+    for rounds in soak.rounds:
+        half = (len(rounds) - 1) // 2
+        early, late = rounds[1 : 1 + half], rounds[-half:]
+        for name, tolerance in A_ROUND.items():
+            grown = min(one[name] for one in late) - min(one[name] for one in early)
+            if grown > tolerance * half:
+                wrong.append("%s: %s" % (name, ", ".join("%d" % one[name] for one in rounds)))
+    return wrong
 
 
 def slopes(soak):
@@ -333,6 +357,10 @@ def all_of(soak):
             "the ride's loop never stood longer than 1 s",
             ["%.2f s during %s" % (gap["seconds"], gap["doing"]) for gap in gaps],
         )
+    if soak.rounds:
+        run("the same pages over the same data leave nothing behind", lambda: grown_in_rounds(soak))
+    else:
+        results.append(("the same pages over the same data leave nothing behind", None, ["not done"]))
     soak.slope_rows = slopes(soak)
     for row in soak.slope_rows:
         name = "no growth: %s %s" % (row["process"], row["figure"])
@@ -360,6 +388,8 @@ def report(soak, results):
     write_csv(soak.out / "actions.csv", soak.actions)
     gaps = soak.watch.gaps if soak.watch else []
     write_csv(soak.out / "gaps.csv", gaps)
+    write_csv(soak.out / "asked.csv", soak.asked)
+    write_csv(soak.out / "loads.csv", soak.loads)
     (soak.out / "host.log").write_text("".join("%.0f\t%s\t%s\n" % line for line in soak.log_lines))
     passed = all(ok is not False for _, ok, _ in results)
     options = soak.options
@@ -396,8 +426,8 @@ def report(soak, results):
     text += ["", "Not reached: %s." % (", ".join(never) or "none"), ""]
     text += ["%d rides ended and kept." % len(soak.rides)]
     if soak.loads:
-        longest = max(soak.loads, key=lambda load: load[0])
-        text.append("From \"Start\" to a running clock: at most %.0f s (%s)." % longest)
+        longest = max(soak.loads, key=lambda load: load["load_s"])
+        text.append("From \"Start\" to a running clock: at most %(load_s).0f s (%(ride)s %(world)s)." % longest)
     text += ["", "## Checks", ""]
     for name, ok, wrong in results:
         text.append("- %s: %s" % ({True: "pass", False: "FAIL", None: "not judged"}[ok], name))
@@ -425,7 +455,8 @@ def report(soak, results):
     text += [
         "",
         "Series: host.csv, interface.csv, data.csv (every 30 s), rest.csv (what the slopes are made of),",
-        "actions.csv, gaps.csv; host.log and interface.log whole; soak.log says what was done when.",
+        "actions.csv, gaps.csv; loads.csv (from Start to a running clock); asked.csv (all that was pressed",
+        "and asked, and when); host.log and interface.log whole; soak.log says what was done when.",
         "",
     ]
     (soak.out / "report.md").write_text("\n".join(text))
