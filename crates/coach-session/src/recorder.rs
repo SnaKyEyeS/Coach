@@ -222,10 +222,26 @@ pub(crate) mod tests {
     pub(crate) struct Disk {
         pub(crate) content: Arc<Mutex<Vec<u8>>>,
         pub(crate) fails: Arc<AtomicBool>,
-        pub(crate) hangs: Arc<AtomicBool>,
+        hangs: Arc<AtomicBool>,
+    }
+
+    /// The disk answers again once this is dropped, also by a test that fails: whoever
+    /// waits for the journal then would otherwise wait for ever.
+    pub(crate) struct Hanging(Arc<AtomicBool>);
+
+    impl Drop for Hanging {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Relaxed);
+        }
     }
 
     impl Disk {
+        /// Answers nobody from here on.
+        pub(crate) fn hang(&self) -> Hanging {
+            self.hangs.store(true, Ordering::Relaxed);
+            Hanging(Arc::clone(&self.hangs))
+        }
+
         fn obey(&self) -> io::Result<()> {
             while self.hangs.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(5));
@@ -317,7 +333,7 @@ pub(crate) mod tests {
     fn a_disk_that_hangs_holds_nobody_up_and_is_told() -> TestResult {
         let disk = Disk::default();
         let (mut recorder, closed) = Recorder::with_capacity(disk.writer()?, 10)?;
-        disk.hangs.store(true, Ordering::Relaxed);
+        let hanging = disk.hang();
         let started = RealInstant::now();
         for second in 0..25 {
             recorder.record(entry(second));
@@ -325,7 +341,7 @@ pub(crate) mod tests {
         assert!(started.elapsed() < Duration::from_secs(1));
         assert_eq!(recorder.health(), Err("the disk is too slow".to_owned()));
 
-        disk.hangs.store(false, Ordering::Relaxed);
+        drop(hanging);
         settle(&recorder);
         recorder.record(entry(26));
         assert_eq!(recorder.health(), Ok(()));
@@ -350,19 +366,18 @@ pub(crate) mod tests {
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
         });
-        disk.hangs.store(true, Ordering::Relaxed);
+        let hanging = disk.hang();
         recorder.record(entry(1));
         drop(recorder);
-        let hangs = Arc::clone(&disk.hangs);
         let slow = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(300));
-            hangs.store(false, Ordering::Relaxed);
+            drop(hanging);
         });
         let before = tokio::time::Instant::now();
         closed.wait().await;
         assert_eq!(before.elapsed(), Duration::ZERO);
-        assert!(slow.is_finished());
         ticking.abort();
+        assert!(slow.join().is_ok());
         Ok(())
     }
 
@@ -370,11 +385,11 @@ pub(crate) mod tests {
     fn a_stall_is_told_before_the_queue_is_full() -> TestResult {
         let disk = Disk::default();
         let (mut recorder, _closed) = Recorder::start(disk.writer()?)?;
-        disk.hangs.store(true, Ordering::Relaxed);
+        let hanging = disk.hang();
         recorder.record(entry(1));
         std::thread::sleep(STALL + Duration::from_millis(300));
         assert!(recorder.health().is_err());
-        disk.hangs.store(false, Ordering::Relaxed);
+        drop(hanging);
         settle(&recorder);
         assert_eq!(recorder.health(), Ok(()));
         Ok(())

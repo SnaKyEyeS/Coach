@@ -1558,3 +1558,7 @@ Append here: date, author, decision, why.
   The same order makes the end win.
 - 2026-12-31, the agent: while the start of a ride in a world is asked and not answered, the
   loading screen says "Starting…" where it said how to set off.
+- 2026-12-31, the agent: a thread of our own (the journal's) is waited for through
+  `spawn_blocking`, never by a task alone. Otherwise the runtime sees nothing at work, and the
+  paused clock of a test runs on for as long as the disk takes: rides were saved minutes after
+  they had ended.

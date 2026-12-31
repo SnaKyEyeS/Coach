@@ -618,7 +618,6 @@ async fn save(dir: RideDir) -> Result<Option<SavedRide>, SessionError> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::Ordering;
 
     use coach_core::units::Watts;
     use coach_core::workout::{Limits, Step, Target, Workout};
@@ -730,7 +729,7 @@ mod tests {
         assert!(sim.load().is_some());
 
         // A pause is synced to the disk at once, and the disk does not answer.
-        disk.hangs.store(true, Ordering::Relaxed);
+        let _hanging = disk.hang();
         session.send(RideCommand::Pause);
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(sim.load(), None);
@@ -739,12 +738,14 @@ mod tests {
         assert!(sim.load().is_some());
         // Nor does it keep the end of a ride from freeing everything.
         session.send(RideCommand::Finish);
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        // The clock stands while the disk is waited for. Here time goes on all the same.
+        for _ in 0..50 {
+            tokio::time::advance(Duration::from_millis(100)).await;
+        }
         assert_eq!(sim.load(), None);
         // The trainer is back with the hub, not cut off.
         assert!(sim.is_connected(TRAINER));
         assert!(hub.lease(trainer).await.is_ok());
-        disk.hangs.store(false, Ordering::Relaxed);
         Ok(())
     }
 }
