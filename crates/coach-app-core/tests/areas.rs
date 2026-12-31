@@ -769,7 +769,11 @@ async fn example_data_fill_every_screen() {
         assert!(statuses.contains(&status), "{status:?}");
     }
     assert_eq!(app.library().latest().courses.len(), 1);
-    assert_eq!(app.fitness().latest().power_curve.len(), 18);
+    let fitness = app
+        .fitness_between(TODAY.saturating_sub(jiff::Span::new().days(89)), TODAY)
+        .await
+        .unwrap();
+    assert_eq!(fitness.power_curve.len(), 18);
     let proposals = app.proposals().latest();
     assert_eq!(proposals.pending.len(), 1, "{proposals:?}");
     let change = &proposals.pending[0].changes[0];

@@ -187,7 +187,10 @@ async fn from_the_first_launch_to_a_session_done() {
     let today = home.today.as_ref().unwrap();
     assert_eq!(today.sessions[0].status_text, "Done");
     assert_ne!(calendar.next.as_ref().map(|next| next.id), Some(next.id));
-    let fitness = app.fitness().latest();
+    let fitness = app
+        .fitness_between(TODAY.saturating_sub(jiff::Span::new().days(89)), TODAY)
+        .await
+        .unwrap();
     assert_eq!(fitness.days.last().map(|day| day.load), review.figures.load);
     assert_eq!(fitness.power_curve.len(), 16);
 

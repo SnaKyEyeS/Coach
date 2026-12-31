@@ -259,6 +259,8 @@ pub struct RideReview {
     pub file_title_text: Option<String>,
     /// Says that it was not that session after all.
     pub unlink: Option<Offer>,
+    /// Chooses the same ride again; none if it cannot be ridden again.
+    pub again: Option<Offer>,
     /// Its numbers.
     pub figures: RideFigures,
     /// The efforts of its workout, none without one.
@@ -1187,6 +1189,7 @@ pub(crate) fn review(
         title,
         file_title_text,
         unlink,
+        again: crate::home::again(core, reader, data)?,
         when,
         started_at,
         ended_at,

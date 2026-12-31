@@ -12,7 +12,7 @@ var _file_dialog: FileDialog
 
 
 func watched() -> Array[String]:
-	return ["calendar"]
+	return ["calendar", "fitness"]
 
 
 ## The marks follow the sync without the page being made anew.
@@ -94,9 +94,31 @@ func _sideways(grid: Control, content: Control) -> ScrollContainer:
 	return scroll
 
 
-## The arrows with "Today" between them, then the month's name. The buttons come
-## first, so that they stay put whatever the name's length. "Import…" ends where
-## Sunday's column does, before the weeks' totals.
+## Today's fitness and form in a line, which opens the full chart; null with
+## nothing to tell.
+func _fitness_line() -> Control:
+	var state := CoreTypes.fitness(core)
+	var line: CoreTypes.FitnessLine = null if state == null else state.line
+	if line == null:
+		return null
+	var zone := UI.label(line.zone_name, "Muted")
+	zone.add_theme_color_override("font_color", Tokens.c(line.colour))
+	var arrow := UI.label("›", "Muted")
+	var words := UI.hbox(6, [UI.label(line.text, "Muted"), zone, arrow])
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	var press := Pressable.new(words, 6, 0)
+	press.name = "Fitness line"
+	press.tooltip_text = line.hint
+	press.custom_minimum_size.y = Tokens.BAR_BUTTON
+	press.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	press.set_meta("focus_key", "calendar fitness")
+	press.pressed.connect(shell.open_fitness)
+	return press
+
+
+## The arrows with "Today" between them, then the month's name and the fitness
+## line. The buttons come first, so that they stay put whatever the name's
+## length. "Import…" ends where Sunday's column does, before the weeks' totals.
 func _heading(calendar: Dictionary, grid: CalendarView) -> Control:
 	var title := UI.label(str(calendar.month), "H2")
 	title.name = "Month"
@@ -119,8 +141,15 @@ func _heading(calendar: Dictionary, grid: CalendarView) -> Control:
 	totals.item_rect_changed.connect(func() -> void:
 		var gap := grid.column_gap()
 		end.short = clampf(grid.size.x - totals.position.x + gap, gap, totals.size.x + gap + 8))
-	# A narrow window has no room for it beside the month: it goes under.
-	return UI.flow(10, [UI.hbox(10, [UI.hbox(4, [before, today, after]), title]), UI.expand(end)])
+	# A narrow window has no room for the line or the button beside the month:
+	# they go under.
+	var left := UI.hbox(10, [UI.hbox(4, [before, today, after]), title])
+	var row := UI.flow(10, [left])
+	var line := _fitness_line()
+	if line:
+		row.add_child(line)
+	row.add_child(UI.expand(end))
+	return row
 
 
 ## A button at the right end of the room it is given, stopping `short` of it

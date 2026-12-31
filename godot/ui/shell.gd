@@ -541,6 +541,11 @@ func open_differences(id := "") -> void:
 	open_popover(DifferencesDialog.new(self, id))
 
 
+## The full fitness chart, from the home page's card or the calendar's line.
+func open_fitness() -> void:
+	open_popover(FitnessDialog.new(self))
+
+
 ## The difference of a planned session, as `sync` tells it; {} if it has none.
 func difference_of(session: String) -> Dictionary:
 	for difference: Dictionary in core.object("sync").get("differences", []):

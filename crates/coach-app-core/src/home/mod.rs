@@ -1,10 +1,9 @@
-//! The home page: what today holds, the three ways into a ride, the week, the goals, the
-//! last ride and the coach's word. Which of it leads is decided here, in [`HomeLayout`].
+//! The home page: what today holds, the three ways into a ride, the week, the goals and
+//! the coach's word. Its fitness card is the `fitness` state's. Which of it leads is decided here, in [`HomeLayout`].
 //!
 //! The page is made again when the data it shows has changed, when the launch is over, when
 //! the worlds were read again and when the trainer it speaks of comes or goes.
 
-mod last;
 mod quick;
 mod week;
 
@@ -21,8 +20,7 @@ use jiff::ToSpan as _;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-pub(crate) use last::Traces;
-pub use last::{LastRide, RideTrace, TracePoint};
+pub(crate) use quick::again;
 pub use quick::{QuickKind, QuickStart};
 pub use week::{StripDay, WeekStrip};
 
@@ -90,8 +88,6 @@ pub struct HomeState {
     pub goals: Vec<GoalLine>,
     /// What stands over them: "Goal", or "Goals".
     pub goals_title_text: String,
-    /// The latest ride there is.
-    pub last_ride: Option<LastRide>,
     /// The week of today.
     pub week: Option<WeekStrip>,
     /// What the coach says.
@@ -331,7 +327,6 @@ fn load(core: &Core, states: &[DeviceState]) -> Result<HomeState> {
     // Outside that read: a route is looked up with reads of its own.
     let layout = state.layout.unwrap_or(HomeLayout::Ride);
     state.quick_starts = quick::load(core, &seen.rider, &seen.rides, layout)?;
-    state.last_ride = last::load(core, &seen.rider, &seen.rides)?;
     Ok(state)
 }
 
@@ -362,7 +357,6 @@ fn page(core: &Core, reader: &Reader<'_>, trainer: TrainerSeen) -> Result<(HomeS
         ftp: (layout == HomeLayout::Ride).then(|| ftp_line(&seen, protocol)),
         goals_title_text: if goals.len() > 1 { "Goals" } else { "Goal" }.to_owned(),
         goals,
-        last_ride: None,
         week: (layout != HomeLayout::FirstStart)
             .then(|| week::load(core, reader, &seen, layout))
             .transpose()?,
