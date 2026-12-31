@@ -113,16 +113,22 @@ async fn the_ride_the_clients_and_the_work_have_threads_of_their_own() {
         };
         tasks.filter_map(of).collect()
     };
-    let before = threads("coach-ride");
+    let both = || ["coach-ride", "coach-work"].map(threads);
+    let before = both();
     sleep(Duration::from_secs(2)).await;
-    let after = threads("coach-ride");
-    assert_eq!((before.len(), after.len()), (1, 1));
-    // The simulated devices alone are told of several times a second.
-    assert!(after[0] > before[0] + 8, "{before:?} {after:?}");
-    assert!(threads("coach-work").len() >= 2);
-    assert!(!threads("coach-host").is_empty());
+    let after = both();
+    let has_clients = !threads("coach-host").is_empty();
+    // Before anything is judged: a test that fails leaves no host behind.
     kill_process(pid(&address), Signal::TERM).unwrap();
     wait_for_end(&address).await;
+    assert_eq!((before[0].len(), after[0].len()), (1, 1));
+    // The simulated devices are told of several times a second, and so is the ride by what
+    // shows it, which is the app's.
+    for (before, after) in before.iter().zip(&after) {
+        let slept = |counts: &[u64]| counts.iter().sum::<u64>();
+        assert!(slept(after) > slept(before) + 8, "{before:?} {after:?}");
+    }
+    assert!(has_clients);
 }
 
 #[tokio::test(flavor = "multi_thread")]
