@@ -1492,10 +1492,17 @@ Append here: date, author, decision, why.
   - "No", or an unticked row, is kept with the ride (migration 14). The cross only closes the
     question until the app is started again, and is not kept.
   - The question is a state of the core, made from the store; the interface words nothing.
-  - By hand a ride is dragged onto any session still to do that is on screen. A session of
+  - By hand a ride from a file is dragged onto any session still to do that is on screen.
+    Linking and parting are for such rides only: one the app recorded is what it was ridden
+    as, and nothing about it changes.
+  - Of several links asked for at once, those that have become impossible are left out and
+    named; the rest are made.
+  - A session parted from its ride after its plan was stopped or deleted leaves the
+    calendar, as it would have gone had there been no link. A session of
     another day moves to the ride's, and goes back where it was if the two are parted, the
     link is undone or the ride is deleted.
-  - A linked ride goes by the session's name, unless the rider named it; what the file
+  - A linked ride goes by the session's name wherever it is read, and when it is sent by
+    hand, unless the rider named it; what the file
     called it is told in the pop-up, where the one button that parts them is. Parting also
     counts as "No", and is taken back by dragging.
   - The coach may propose a link and never makes one, whatever he may change by himself.
