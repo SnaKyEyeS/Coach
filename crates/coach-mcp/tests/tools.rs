@@ -407,11 +407,10 @@ async fn everything(bench: &Bench) -> Vec<(String, String)> {
 async fn no_answer_holds_a_path_or_the_address_of_a_device() {
     let bench = Bench::new().await;
     let root = bench.root.path().display().to_string();
-    // The devices are shown a moment after they are there.
-    let mut devices = bench.app.devices();
-    let shown = devices.until(|state| !state.remembered.is_empty()).await;
-    let addresses: Vec<String> = shown
-        .unwrap()
+    let addresses: Vec<String> = bench
+        .app
+        .devices()
+        .latest()
         .remembered
         .iter()
         .map(|device| device.address.to_string())

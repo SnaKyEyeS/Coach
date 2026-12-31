@@ -34,6 +34,7 @@ use jiff::{ToSpan as _, Zoned};
 use crate::app::{App, Core};
 use crate::calendar::monday;
 use crate::context::{Resistance, RideContext};
+use crate::devices;
 use crate::error::{AppError, Result};
 use crate::preview::resolve;
 use crate::reply::Reply;
@@ -125,6 +126,8 @@ fn fill(core: &Arc<Core>) -> Result<DemoData> {
     for device in devices(&now) {
         core.hub.remember(device);
     }
+    // As every command does: what it says is in is shown by the time it is answered.
+    devices::show(core);
     import_route(&core.store, course().as_bytes(), "Demo loop")?;
     let rides = ride_the_past(core, plan, &now)?;
     core.store.write(|writer| {
