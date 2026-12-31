@@ -1596,8 +1596,10 @@ Append here: date, author, decision, why.
   `coach export` and `coach recover`: the app lists rides, makes their files by itself and
   offers to save an interrupted one. Nothing a rider meets and no order to a trainer changes.
 - 2026-12-31, the agent: a send to a platform that the app's own data stops (the store, a
-  ride's file) does not count as an attempt: it is tried again later and is never given up,
-  and it does not stop what else waits for longer than the fault does.
+  ride's file or recording that is there and cannot be read) does not count as an attempt: it
+  is tried again a minute later and is never given up, and it does not stop what else waits
+  for longer than the fault does. A ride whose file does not exist is given up, and the
+  reason says so.
 - 2026-12-31, the agent: what an attempt to send met is kept by its kind (migration 15), not
   as a sentence; the words are chosen where it is shown. What was kept as free text before is
   "earlier".
@@ -1620,3 +1622,11 @@ Append here: date, author, decision, why.
   ride its session's name again.
 - 2026-12-31, the agent: the past ride's pop-up shows the figures it shows by the core's
   names, in the core's order; what was not measured is left out, no longer a dash.
+- 2026-12-31, the agent: the list of trainers that are owed a release is put aside at the start
+  only if it was read and makes no sense. One that cannot be read stays for the next start, and
+  gives way only to a new list that is written already.
+- 2026-12-31, the agent: a line for the log that cannot be written is given up, wherever a ride
+  may depend on it: the log is on the disk that the ride is recorded on. That the ride is not
+  recorded is told before the log is tried.
+- 2026-12-31, the agent: a ride that was deleted here counts neither as waiting for a service
+  nor as refused by it. What is known of it stays, so that no comparison offers it back.
