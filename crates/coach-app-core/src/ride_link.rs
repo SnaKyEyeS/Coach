@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::app::{App, Core, lock};
 use crate::calendar::{Moved, make_move};
 use crate::command::Command;
+use crate::error::AppError;
+use crate::plain::{self, Unlinkable};
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 use crate::ride::{in_hand, write_sparing};
@@ -229,6 +231,39 @@ fn said(reader: &Reader<'_>, links: &[RideLink]) -> Result<String, coach_store::
     Ok(format!("Linked to {}{moved}", session.title))
 }
 
+/// Why this can no longer be done, if it cannot.
+fn unlinkable(
+    reader: &Reader<'_>,
+    ridden: &[Id<PlannedSession>],
+    link: RideLink,
+) -> Result<Option<Unlinkable>, coach_store::Error> {
+    let Some(session) = reader.find(link.session)? else {
+        return Ok(Some(Unlinkable::SessionGone));
+    };
+    Ok(if reader.find(link.ride)?.is_none() {
+        Some(Unlinkable::RideGone)
+    } else if ridden.contains(&link.session) {
+        Some(Unlinkable::BeingRidden)
+    } else if session.data.status != SessionStatus::Planned {
+        Some(Unlinkable::NotWaiting)
+    } else if reader.session_of_ride(link.ride)?.is_some() {
+        Some(Unlinkable::RideTaken)
+    } else {
+        None
+    })
+}
+
+/// What a link that was not made is called: by its session, or else by its ride's day.
+fn named(reader: &Reader<'_>, link: RideLink) -> Result<String, coach_store::Error> {
+    if let Some(session) = reader.find(link.session)? {
+        return Ok(session.data.title);
+    }
+    Ok(match reader.find(link.ride)? {
+        Some(ride) => format!("the ride of {}", crate::calendar::short_day(ride.data.facts.date)),
+        None => "one ride".to_owned(),
+    })
+}
+
 impl App {
     /// The question whether rides were planned sessions.
     #[must_use]
@@ -240,13 +275,28 @@ impl App {
     /// take the links back.
     pub fn link_rides(&self, links: Vec<RideLink>, refused: Vec<Id<Ride>>) -> Reply<Option<Moved>> {
         self.submit(move |core| {
+            // What has become impossible since it was offered is left out and said, and
+            // the rest is done. Commands come one after another: what is found here still
+            // holds when it is written.
+            let ridden = in_hand(core);
+            let (links, left, refused) = core.store.read(|reader| {
+                let (mut can, mut left) = (Vec::new(), Vec::new());
+                for &link in &links {
+                    match unlinkable(reader, &ridden, link)? {
+                        Some(why) => left.push((named(reader, link)?, why)),
+                        None => can.push(link),
+                    }
+                }
+                let mut none = Vec::new();
+                for &ride in &refused {
+                    if reader.find(ride)?.is_some() && reader.session_of_ride(ride)?.is_none() {
+                        none.push(ride);
+                    }
+                }
+                Ok((can, left, none))
+            })?;
             let change = |writer: &mut Writer<'_>| {
                 for link in &links {
-                    let session = writer.get(link.session)?.data;
-                    let is_taken = writer.session_of_ride(link.ride)?.is_some();
-                    if session.status != SessionStatus::Planned || is_taken {
-                        return Err(coach_store::Error::CannotLink);
-                    }
                     writer.fulfil_session(link.session, link.ride)?;
                 }
                 for &ride in &refused {
@@ -255,10 +305,20 @@ impl App {
                 Ok(())
             };
             let Some(first) = links.first() else {
-                write_sparing(core, change)?;
-                return Ok(None);
+                if left.is_empty() {
+                    write_sparing(core, change)?;
+                    return Ok(None);
+                }
+                // Nothing of it can be done: nothing of it is, the question is asked again.
+                return Err(AppError::Conflict(plain::not_linked(None, &left)));
             };
-            let text = core.store.read(|reader| Ok(said(reader, &links)))??;
+            let mut text = core.store.read(|reader| Ok(said(reader, &links)))??;
+            if !left.is_empty() {
+                if links.len() == 1 {
+                    "Linked 1 ride".clone_into(&mut text);
+                }
+                text = plain::not_linked(Some(&text), &left);
+            }
             make_move(core, first.session.to_string(), text, change)
         })
     }

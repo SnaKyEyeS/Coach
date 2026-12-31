@@ -557,19 +557,44 @@ async fn link_n_after(spoil: &str) {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 2: one row that became impossible stops all of Link N"]
+async fn what_was_not_linked_is_named_with_its_reason() {
+    let files = files().await;
+    let bench = Bench::new();
+    let app = &bench.app;
+    let (sessions, rides) = three(app, &files).await;
+    let shown = question(app).unwrap().link;
+    app.delete_ride(rides[0]).await.unwrap();
+    flush(app).await;
+    let first = session(app, sessions[0]).await.title;
+    let second = session(app, sessions[1]).await.title;
+    let made = moved(app, &of(&shown)).await;
+    assert_eq!(
+        made.text,
+        format!("Linked 1 ride. Not linked: {first}, the ride has been deleted.")
+    );
+    // Nothing of it can be done: that is said, and nothing changes.
+    let again = app.dispatch(of(&shown)).await.unwrap_err().to_string();
+    assert_eq!(
+        again,
+        format!(
+            "Not linked: {first}, the ride has been deleted; {second}, \
+             the session is not waiting for a ride any more."
+        )
+    );
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_deleted_session_does_not_stop_the_others_of_link_n() {
     link_n_after("deleted session").await;
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 2: one row that became impossible stops all of Link N"]
 async fn a_deleted_ride_does_not_stop_the_others_of_link_n() {
     link_n_after("deleted ride").await;
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 2: one row that became impossible stops all of Link N"]
 async fn a_ride_linked_by_drag_does_not_stop_the_others_of_link_n() {
     link_n_after("dragged").await;
 }
