@@ -3,7 +3,7 @@ extends SettingsPage
 ## a search finds nearby. Reads `devices`, `readings` (what each says, drawn into
 ## its row without making the page anew) and `settings` (whose power counts).
 ## What can be done, and every word for it, is the core's offers. It searches
-## while it is shown, and ends the search on leaving. Provisional: the mock-up is not yet reviewed.
+## while it is shown, and ends the search on leaving.
 
 ## Widths of the columns "Used as", "Now", "Battery" and the last, when wide.
 const COLUMNS := [260, 130, 120]
