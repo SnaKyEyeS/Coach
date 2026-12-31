@@ -36,9 +36,9 @@ func test_with_a_plan_today_leads() -> void:
 	var texts := stage.texts()
 	for wanted in ["Friday 25 December", "Week 3 of 17 · 99 days to We Ride Flanders 160 km", "TODAY",
 			"Sweet spot 3 × 12 min", "Ronde van Vlaanderen", "1 h 10 · estimated load 72",
-			"GOALS", "in 101 days", "LAST RIDE", "Endurance, Zone 2", "Load 57", "129 W",
+			"GOALS", "in 101 days", "FITNESS", "Full chart ›",
 			"FREE RIDE", "The Hairpins", "RACE", "The Holloway", "WORKOUT", "Sweet spot 3 × 10",
-			"THIS WEEK", "2 h 20 of 6 h 00 planned · load 123", "Fri 25 · Today", "Rest",
+			"THIS WEEK", "2 h 20 of 6 h 00 planned · load 123 of 300", "Fri 25 · Today", "Rest",
 			"COACH", "so Friday goes to " + Markdown.tie("3 × 12"), "1 proposed change ›", "Ask your coach…"]:
 		check(texts.contains(wanted), wanted)
 	check(not texts.contains("FTP test") and not texts.contains("No plan"), "nothing of the other layouts")
@@ -110,7 +110,7 @@ func test_without_a_plan_the_ways_into_a_ride_lead() -> void:
 	var stage := await _home("none")
 	var texts := stage.texts()
 	for wanted in ["Ride", "No plan followed.", "FTP 190 W, set 7 Dec", "Last ridden Wed 23 Dec", "Saved race",
-			"2 rides · 2 h 20 · 59 km · load 123", "Free ride, The Hairpins"]:
+			"2 rides · 2 h 20 · 59 km · load 123", "FITNESS"]:
 		check(texts.contains(wanted), wanted)
 	check(not texts.contains("TODAY") and not texts.contains("GOALS"), "no plan's parts")
 	equal(_primaries(stage), ["ride free"], "the kind ridden last is filled")
@@ -168,8 +168,9 @@ func test_a_low_window_says_the_goals_in_the_heading_of_a_rest_day() -> void:
 	stage.fixture.show_home("rest")
 	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
 	home.goals_line_text = "Week 3 of 17 · Hill climb in 39 days · Ronde in 101 days"
-	home.last_ride.trace = null
 	stage.fixture.set_area("home", home)
+	# With nothing to draw, the fitness card asks for no room beside the goals.
+	stage.fixture.show_fitness("no_rides")
 	await stage.frames(6)
 	var texts := stage.texts()
 	check(texts.contains("Hill climb in 39 days"), "the line")
@@ -186,32 +187,6 @@ func test_a_low_window_says_the_goals_in_the_heading_beside_a_session() -> void:
 	var line := str(stage.core.object("home").goals_line_text)
 	check(texts.contains(line) and not texts.contains("GOALS"), "in the heading: " + line)
 	check(_button(stage, "all plans") != null, "with the way to the plans")
-
-
-func test_the_last_ride_has_its_chart_and_can_be_ridden_again() -> void:
-	for layout in ["plan", "rest", "none"]:
-		var stage := await _home(layout)
-		check(stage.shell.screen.find_child("RideTrace", true, false) != null, "a chart, " + layout)
-		var offer: Dictionary = stage.core.object("home").last_ride.again
-		await _press(stage, "ride again")
-		equal(stage.fixture.sent[-1], offer.command, "the core's command, " + layout)
-		equal(stage.shell.screen_name, "start", "and its page")
-
-
-func test_a_ride_without_a_trace_or_a_way_again_has_neither() -> void:
-	var stage := await _home()
-	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
-	var card := stage.shell.screen.find_child("Last ride", true, false) as Control
-	var high := card.get_combined_minimum_size().y
-	home.last_ride.trace = null
-	home.last_ride.again = null
-	stage.fixture.set_area("home", home)
-	await stage.frames(6)
-	check(stage.shell.screen.find_child("RideTrace", true, false) == null, "no chart")
-	check(_button(stage, "ride again") == null, "no button")
-	check(_button(stage, "last ride") != null, "it can be opened")
-	card = stage.shell.screen.find_child("Last ride", true, false) as Control
-	check(card.get_combined_minimum_size().y < high, "and the card is shorter")
 
 
 func test_a_skipped_session_says_so_in_the_strip() -> void:
@@ -248,7 +223,7 @@ func test_a_session_already_ridden_is_marked_and_opens_its_ride() -> void:
 	check(stage.shell.popover != null, "in its pop-up")
 
 
-func test_the_week_the_last_ride_and_the_goals_open_what_they_show() -> void:
+func test_the_week_and_the_goals_open_what_they_show() -> void:
 	var stage := await _home()
 	await _press(stage, "day 2026-12-21")
 	check(stage.shell.popover != null and stage.fixture.sent[-1].has("open_ride"), "a ridden day")
@@ -260,10 +235,6 @@ func test_the_week_the_last_ride_and_the_goals_open_what_they_show() -> void:
 	stage.key(KEY_ESCAPE)
 	await stage.frames(4)
 	check(_button(stage, "day 2026-12-22") == null, "an empty day is no button")
-	await _press(stage, "last ride")
-	check(stage.shell.popover != null, "the last ride")
-	stage.key(KEY_ESCAPE)
-	await stage.frames(4)
 	await _press(stage, "goal " + stage.core.object("home").goals[0].plan)
 	equal(stage.shell.screen_name, "plan", "the goal's plan")
 	stage.shell.go("home")

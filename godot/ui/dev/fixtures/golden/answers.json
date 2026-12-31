@@ -181,6 +181,32 @@
           "load": 0.0
         }
       ],
+      "forecast": {
+        "days": [
+          {
+            "date": "2026-12-22",
+            "fatigue": 35.46467561043063,
+            "fitness": 10.945260695134822,
+            "form": -24.519414915295812,
+            "load": 64.33225153560105
+          },
+          {
+            "date": "2026-12-23",
+            "fatigue": 37.71818733073658,
+            "fitness": 11.920452138243506,
+            "form": -25.79773519249308,
+            "load": 52.39283191262981
+          },
+          {
+            "date": "2026-12-24",
+            "fatigue": 40.98265879907281,
+            "fitness": 13.10439970690848,
+            "form": -27.878259092164328,
+            "load": 62.24057288662914
+          }
+        ],
+        "sessions_without_load": 6
+      },
       "power_curve": [
         {
           "date": "2026-12-20",
@@ -217,8 +243,7 @@
         }
       ],
       "rides_without_load": 0,
-      "rides_without_load_text": null,
-      "today": null
+      "rides_without_load_text": null
     }
   },
   "follow": {
@@ -1036,12 +1061,15 @@
             "text": "0 s"
           },
           "headline_text": null,
+          "load_bar": null,
+          "load_text": null,
           "planned_load": 0.0,
           "planned_load_text": "0",
           "planned_time": {
             "s": 0.0,
             "text": "0 s"
-          }
+          },
+          "to_come_load": 0.0
         }
       },
       {
@@ -1279,7 +1307,6 @@
         "monday_date": "2026-12-07",
         "totals": {
           "detail_texts": [
-            "Load 182",
             "120 km"
           ],
           "done_distance_m": 120056.03491431038,
@@ -1291,12 +1318,18 @@
             "text": "4 h 05"
           },
           "headline_text": "4 h 05",
+          "load_bar": {
+            "done": 0.49010247057673256,
+            "to_come": 0.0
+          },
+          "load_text": "Load 182",
           "planned_load": 181.52735254458094,
           "planned_load_text": "182",
           "planned_time": {
             "s": 14700.0,
             "text": "4 h 05"
-          }
+          },
+          "to_come_load": 0.0
         }
       },
       {
@@ -1554,7 +1587,6 @@
         "monday_date": "2026-12-14",
         "totals": {
           "detail_texts": [
-            "Load 290",
             "173 km"
           ],
           "done_distance_m": 172926.9949901792,
@@ -1566,12 +1598,18 @@
             "text": "5 h 50"
           },
           "headline_text": "5 h 50",
+          "load_bar": {
+            "done": 0.7809893014384921,
+            "to_come": 0.0
+          },
+          "load_text": "Load 290",
           "planned_load": 323.8832455107287,
           "planned_load_text": "324",
           "planned_time": {
             "s": 25500.0,
             "text": "7 h 05"
-          }
+          },
+          "to_come_load": 0.0
         }
       }
     ]

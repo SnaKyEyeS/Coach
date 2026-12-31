@@ -10,7 +10,7 @@ extends TestCase
 
 const PlannedPopup := preload("res://ui/components/planned_popup.gd")
 const GOLDEN := ["states.json", "answers.json", "commands.json", "failures.json", "pages.json",
-	"follow.json", "editor.json", "link.json"]
+	"follow.json", "editor.json", "link.json", "fitness.json"]
 const PHASES := ["empty", "before the ride", "in the ride", "after the ride", "after a crash",
 	"after a crash in a workout", "in a world", "connected", "changed without asking", "after a test", "paused"]
 ## Read, but in no golden example: a field the core's source declares, which the

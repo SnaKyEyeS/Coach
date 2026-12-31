@@ -23,7 +23,17 @@ var _shots := {
 	"home-skipped": ["mockup", "ready", _home_day.bind("skipped")],
 	"home-dragging": ["mockup", "ready", _home_day.bind("held")],
 	"home-moved": ["mockup", "ready", _home_day.bind("moved")],
-	"home-no-trace": ["mockup", "ready", _home_day.bind("no-trace")],
+	"home-fitness-no-rides": ["mockup", "ready", _fitness.bind("home", "no_rides", -1)],
+	"home-fitness-no-ftp": ["mockup", "ready", _fitness.bind("home", "no_ftp", -1)],
+	"home-rest-fitness-no-rides": ["mockup", "ready", _fitness.bind("home-rest", "no_rides", -1)],
+	"calendar-fitness-no-rides": ["mockup", "ready", _fitness.bind("calendar", "no_rides", -1)],
+	"fitness-6-weeks": ["mockup", "ready", _fitness.bind("home", "plan", 0)],
+	"fitness-3-months": ["mockup", "ready", _fitness.bind("home", "plan", 1)],
+	"fitness-1-year": ["mockup", "ready", _fitness.bind("home", "plan", 2)],
+	"fitness-6-weeks-no-plan": ["mockup", "ready", _fitness.bind("home", "no_plan", 0)],
+	"fitness-3-months-no-plan": ["mockup", "ready", _fitness.bind("home", "no_plan", 1)],
+	"fitness-1-year-no-plan": ["mockup", "ready", _fitness.bind("home", "no_plan", 2)],
+	"fitness-recent": ["mockup", "ready", _fitness.bind("calendar", "recent", 1)],
 	"home-interrupted": ["mockup", "ready", _recover.bind(false)],
 	"calendar": ["mockup", "ready", _page.bind("calendar")],
 	"differences-bar": ["mockup", "ready", _differ.bind("bar")],
@@ -778,9 +788,9 @@ func _home(stage: Stage, layout: String) -> void:
 
 ## The home page with something done in its week: "popup" the pop-up of a day of
 ## two sessions, "skipped" one of them skipped, "held" a session carried over a
-## day, "moved" dropped there, "no-trace" the last ride without a chart.
+## day, "moved" dropped there.
 func _home_day(stage: Stage, then: String) -> void:
-	await _home(stage, "plan" if then in ["held", "moved", "no-trace"] else "two")
+	await _home(stage, "plan" if then in ["held", "moved"] else "two")
 	await stage.frames(5)
 	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
 	if then == "popup":
@@ -791,10 +801,6 @@ func _home_day(stage: Stage, then: String) -> void:
 		day.status_text = "1 skipped"
 		day.entries[1].facts_text = "1 h 00 · estimated load 60 · Skipped"
 		day.facts_text = "1 h 10 · est. 72"
-		stage.fixture.set_area("home", home)
-	elif then == "no-trace":
-		home.last_ride.trace = null
-		home.last_ride.again = null
 		stage.fixture.set_area("home", home)
 	else:
 		var row: Node = stage.shell.screen.find_child("WeekHead", true, false).get_parent().get_child(1)
@@ -981,6 +987,25 @@ func _small_saved(stage: Stage, bots: int, world: String, popover: bool) -> void
 func _small_long(stage: Stage, length: int, spaced: bool, open: String) -> void:
 	RaceStates.long_names(stage.core.backend as ReplayCore, length, spaced)
 	await _race(stage, "loop", open)
+
+
+## A page ("home", "home-rest" or "calendar") with the fitness of `made`, and
+## over it the full chart at its period of this index, if one is given.
+func _fitness(stage: Stage, page: String, made: String, period: int) -> void:
+	stage.fixture.show_fitness(made)
+	if page == "calendar":
+		await _page(stage, "calendar")
+	else:
+		await _home(stage, "rest" if page == "home-rest" else "plan")
+	await stage.frames(3)
+	if period < 0:
+		return
+	stage.shell.open_fitness()
+	await stage.frames(3)
+	var button := stage.shell.popover.find_child("Periods", true, false)\
+		.find_children("*", "Button", true, false)[period] as Button
+	button.pressed.emit()
+	await stage.frames(4)
 
 
 func _page(stage: Stage, page: String) -> void:
