@@ -6,6 +6,11 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# A download from a server that the test itself runs on this computer, without encryption.
+# Turned on by this crate's own tests and by nothing that is built to be run.
+test-stand-ins = []
+
 [lints]
 workspace = true
 
@@ -14,16 +19,22 @@ agent-client-protocol.workspace = true
 coach-app-core.workspace = true
 coach-core.workspace = true
 coach-mcp.workspace = true
+flate2.workspace = true
 futures.workspace = true
 jiff.workspace = true
-rustix = { workspace = true, features = ["process"] }
+rustix = { workspace = true, features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+tar.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "process"] }
 tokio-util.workspace = true
 tracing.workspace = true
+ureq.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
+coach-chat = { path = ".", features = ["test-stand-ins"] }
 coach-sync = { workspace = true, features = ["no-real-strava"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "test-util"] }

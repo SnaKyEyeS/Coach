@@ -1,0 +1,38 @@
+{
+  "agents": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "version": "0.120.1",
+      "distribution": {
+        "binary": {
+          "linux-x86_64": {
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-linux-x64.tar.gz",
+            "cmd": "./claude-agent-acp",
+            "sha256": "2822464cf5d98510b2e46c8dee2586e0947236dc78f5e28d3cd47ea698a2327f"
+          },
+          "linux-aarch64": {
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-linux-arm64.tar.gz",
+            "cmd": "./claude-agent-acp"
+          },
+          "darwin-aarch64": {
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-darwin-arm64.zip",
+            "cmd": "./claude-agent-acp"
+          },
+          "darwin-x86_64": {
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-darwin-x64.zip",
+            "cmd": "./claude-agent-acp"
+          }
+        }
+      },
+      "x-coach": {
+        "programs": ["claude-agent-acp"],
+        "sizes": {
+          "linux-x86_64": { "download": 244000000, "unpacked": 491000000 }
+        },
+        "data_note": "Your rides and plan go to Anthropic.",
+        "install_link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1"
+      }
+    }
+  ]
+}
