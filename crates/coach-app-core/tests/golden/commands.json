@@ -301,6 +301,19 @@
       "id": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
     }
   },
+  "link_rides": {
+    "link_rides": {
+      "links": [
+        {
+          "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3",
+          "session": "01a29eb2-1280-728c-9f1f-dbd01509c7c7"
+        }
+      ],
+      "refused": [
+        "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+      ]
+    }
+  },
   "link_strava": {
     "link_strava": {
       "client_id": "41234",
@@ -443,6 +456,13 @@
     }
   },
   "pull_profile": "pull_profile",
+  "put_off_link": {
+    "put_off_link": {
+      "rides": [
+        "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+      ]
+    }
+  },
   "reindex_rides": "reindex_rides",
   "release_trainer": {
     "release_trainer": {
@@ -649,6 +669,12 @@
   },
   "stop_search": "stop_search",
   "sync_now": "sync_now",
+  "tick_link": {
+    "tick_link": {
+      "is_ticked": false,
+      "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
+    }
+  },
   "undo": {
     "undo": {
       "id": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
@@ -662,6 +688,11 @@
   "undo_plan_edit": {
     "undo_plan_edit": {
       "id": "01a29eb2-1280-782a-a648-22d94d78e4f4"
+    }
+  },
+  "unlink_ride": {
+    "unlink_ride": {
+      "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
     }
   },
   "unlink_strava": "unlink_strava",

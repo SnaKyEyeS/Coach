@@ -15,7 +15,7 @@ signal event(service: String, event: Variant)
 signal events_missed()
 
 const DIR := "res://ui/dev/fixtures/"
-const AREAS := ["calendar", "chosen_route", "coach_notes", "devices", "fitness", "gearing", "home", "launch", "library", "live_ride", "notices", "open_plan", "plan", "plan_grid",
+const AREAS := ["calendar", "chosen_route", "coach_notes", "devices", "fitness", "gearing", "home", "launch", "library", "link_question", "live_ride", "notices", "open_plan", "plan", "plan_grid",
 	"preparation", "proposals", "readings", "review", "ride", "ride_review", "ride_setup", "rider", "route_map", "route_picker", "settings",
 	"strava", "strava_post", "sync", "system", "workout_editor", "worlds"]
 
@@ -324,6 +324,9 @@ func _answer(reply: Reply, command: Dictionary) -> void:
 		if name_of in ["move_session", "move_plan_session"]:
 			result.answer = {"moved": {"id": str(command[name_of].id), "text": _moved_text,
 				"undo": {"label": "Undo", "command": {"undo_move": {"id": 1}}}}}
+		if name_of == "link_rides" and not (command.link_rides.links as Array).is_empty():
+			result.answer = {"moved": {"id": str(command.link_rides.links[0].session),
+				"text": "Linked to Long ride", "undo": {"label": "Undo", "command": {"undo_move": {"id": 1}}}}}
 		if name_of == "settle_differences":
 			result.answer = {"settled": _settle(command.settle_differences.answers)}
 		if name_of == "preview_follow":
@@ -446,6 +449,10 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			for item: Dictionary in _content.get("settings", {"items": []}).items:
 				if item.key == arguments.key:
 					set_setting(str(item.key), item.default)
+		"link_rides", "put_off_link":
+			set_area("link_question", {"question": null})
+		"unlink_ride", "tick_link":
+			pass
 		"measure_data", "sync_now":
 			pass
 		"move_session":

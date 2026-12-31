@@ -379,6 +379,14 @@ pub struct PlannedSession {
     /// The day it was first planned for, if it was moved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved_from: Option<Date>,
+    /// The day it was on until a ride from a file, of another day, was said to be it:
+    /// where it goes back to if that ride stops fulfilling it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_before_ride: Option<Date>,
+    /// A followed plan held it when a ride from a file was said to be it. Parted from
+    /// that ride after the plan was stopped or deleted, it leaves the calendar.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held_by_plan: bool,
 }
 
 impl PlannedSession {
@@ -397,6 +405,8 @@ impl PlannedSession {
             status: SessionStatus::Planned,
             ride: None,
             moved_from: None,
+            day_before_ride: None,
+            held_by_plan: false,
         }
     }
 
@@ -446,6 +456,29 @@ impl PlannedSession {
         let first = self.moved_from.unwrap_or(self.date);
         self.date = date;
         self.moved_from = Some(first).filter(|first| *first != date);
+    }
+
+    /// Has a ride of the day `on` fulfil it. It moves to that day: the calendar shows
+    /// what was done when it was done. With no day, a ride that is not known, it stays.
+    /// A ride from a file may turn out to be another: with one (`from_file`) the session
+    /// remembers where it was.
+    pub fn fulfil(&mut self, ride: Id<Ride>, on: Option<Date>, from_file: bool) {
+        if let Some(on) = on.filter(|on| *on != self.date) {
+            self.day_before_ride = from_file.then_some(self.date);
+            self.move_to(on);
+        }
+        self.status = SessionStatus::Done;
+        self.ride = Some(ride);
+    }
+
+    /// Has it to do again, on the day it was on before its ride moved it.
+    pub fn release_ride(&mut self) {
+        self.status = SessionStatus::Planned;
+        self.ride = None;
+        self.held_by_plan = false;
+        if let Some(day) = self.day_before_ride.take() {
+            self.move_to(day);
+        }
     }
 }
 

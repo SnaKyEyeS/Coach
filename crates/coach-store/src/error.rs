@@ -56,6 +56,9 @@ pub enum Error {
     /// A calendar entry that is done keeps its day.
     #[error("The session is done: it stays on its day.")]
     DoneStays,
+    /// A ride was to fulfil a session that no longer waits for one.
+    #[error("The session is not waiting for a ride any more.")]
+    CannotLink,
     /// It has changed since it was looked at.
     #[error("{}", stale_text(what, *seen, *current))]
     Stale {

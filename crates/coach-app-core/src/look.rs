@@ -16,6 +16,7 @@ use crate::app::{App, Core, lock};
 use crate::coach::{CoachLine, shortened};
 use crate::error::Result;
 use crate::reply::Reply;
+use crate::ride_link;
 use crate::system::CoachConnection;
 use crate::view::format::day;
 
@@ -351,7 +352,7 @@ impl App {
                     None => None,
                 };
                 Ok(Some(RideToLookAt {
-                    title: ride.data.title().to_owned(),
+                    title: ride_link::shown_name(core, reader, &ride)?,
                     date: ride.data.facts.date,
                     conversation,
                     is_pending: look.is_some_and(|look| look.state == LookState::Pending),

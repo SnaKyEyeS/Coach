@@ -53,6 +53,39 @@ pub(crate) fn io(error: &io::Error) -> &'static str {
     }
 }
 
+/// Why a ride and a session can no longer be linked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unlinkable {
+    RideGone,
+    SessionGone,
+    BeingRidden,
+    NotWaiting,
+    RideTaken,
+}
+
+/// The answer where not all of the rides could be linked: what was done, and each that was
+/// not, by name, with why.
+pub(crate) fn not_linked(done: Option<&str>, left: &[(String, Unlinkable)]) -> String {
+    let left: Vec<String> = left
+        .iter()
+        .map(|(name, why)| {
+            let why = match why {
+                Unlinkable::RideGone => "the ride has been deleted",
+                Unlinkable::SessionGone => "the session has been deleted",
+                Unlinkable::BeingRidden => "the session is being ridden",
+                Unlinkable::NotWaiting => "the session is not waiting for a ride any more",
+                Unlinkable::RideTaken => "the ride is linked to a session already",
+            };
+            format!("{name}, {why}")
+        })
+        .collect();
+    let left = format!("Not linked: {}.", left.join("; "));
+    match done {
+        Some(done) => format!("{done}. {left}"),
+        None => left,
+    }
+}
+
 /// A file as a rider knows it.
 fn file_name(path: &std::path::Path) -> String {
     path.file_name().map_or_else(
@@ -82,9 +115,11 @@ pub(crate) fn store(error: &coach_store::Error) -> String {
         }
         E::Duplicate { what, .. } => format!("There is already such a {}.", noun(what)),
         // Sentences already.
-        E::Ridden | E::GoalNotAfterStart { .. } | E::DoneStays | E::NewerDatabase { .. } => {
-            error.to_string()
-        }
+        E::Ridden
+        | E::GoalNotAfterStart { .. }
+        | E::DoneStays
+        | E::CannotLink
+        | E::NewerDatabase { .. } => error.to_string(),
         E::Stale { what, .. } => {
             // A plan is also asked about with everything that hangs on it.
             let what = if what.starts_with("plan with") {

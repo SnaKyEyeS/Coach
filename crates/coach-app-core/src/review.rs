@@ -35,6 +35,7 @@ use crate::preview::{ZoneTime, zone_times};
 use crate::race_setup::field_of;
 use crate::reply::{Reply, Watch};
 use crate::ride::{RideRace, as_ridden, placing_text, race_text};
+use crate::ride_link;
 use crate::rider::zone_reference;
 use crate::services::{self, ServiceRow};
 use crate::strava_post::{self, PublicationQuestion};
@@ -218,16 +219,20 @@ pub struct RideLine {
     pub is_imported: bool,
 }
 
-fn line(record: &Record<Ride>) -> RideLine {
+fn line(
+    core: &Core,
+    reader: &Reader<'_>,
+    record: &Record<Ride>,
+) -> std::result::Result<RideLine, coach_store::Error> {
     let ride = &record.data;
-    RideLine {
+    Ok(RideLine {
         id: record.id,
         date: ride.facts.date,
         started_at_unix_ms: ride.facts.started_at.as_millisecond(),
-        title: ride.title().to_owned(),
+        title: ride_link::shown_name(core, reader, record)?,
         numbers: ride_numbers(&ride.facts),
         is_imported: ride.origin == RideOrigin::Import,
-    }
+    })
 }
 
 /// Everything there is to show about a ride.
@@ -250,6 +255,10 @@ pub struct RideReview {
     pub is_imported: bool,
     /// The session it fulfilled, and how it met it.
     pub planned: Option<AgainstPlan>,
+    /// What the file it came from called it, where it goes by the session's name.
+    pub file_title_text: Option<String>,
+    /// Says that it was not that session after all.
+    pub unlink: Option<Offer>,
     /// Its numbers.
     pub figures: RideFigures,
     /// The efforts of its workout, none without one.
@@ -1088,9 +1097,19 @@ pub(crate) fn review(
     let about = reader.all::<Proposal>()?;
     let (started_at, ended_at) = local(data, ride);
     let title = match &session {
-        Some(session) if data.annotations.title.is_none() => session.data.title.clone(),
-        _ => data.title().to_owned(),
+        Some(session) => ride_link::name_in_session(core, data, &session.data).to_owned(),
+        None => data.title().to_owned(),
     };
+    let file_title_text = session
+        .as_ref()
+        .and_then(|_| ride_link::file_name(core, data))
+        .filter(|name| *name != title);
+    // A ride the app recorded was the session it rode: nothing to take back there.
+    let is_from_file = data.origin == RideOrigin::Import;
+    let unlink = session.as_ref().filter(|_| is_from_file).map(|_| {
+        let unlink = Command::UnlinkRide { ride: record.id };
+        Offer::new(Action::Unlink, "Unlink", unlink)
+    });
     let protocol = test_of(core, data);
     let test = protocol.and_then(|protocol| ftp_test::evaluate(protocol, &by_step(ride)));
     let planned = session.map(|session| {
@@ -1166,6 +1185,8 @@ pub(crate) fn review(
         publication_url,
         id: record.id,
         title,
+        file_title_text,
+        unlink,
         when,
         started_at,
         ended_at,
@@ -1333,18 +1354,23 @@ impl App {
     /// What a ride is called, and its day.
     pub(crate) fn ride_name(&self, id: Id<Ride>) -> Reply<(String, Date)> {
         self.submit(move |core| {
-            let ride = core.store.read(|reader| reader.get(id))?.data;
-            Ok((ride.title().to_owned(), ride.facts.date))
+            Ok(core.store.read(|reader| {
+                let ride = reader.get(id)?;
+                Ok((
+                    ride_link::shown_name(core, reader, &ride)?,
+                    ride.data.facts.date,
+                ))
+            })?)
         })
     }
 
     /// The rides from one day to another, both included, oldest first.
     pub fn rides_between(&self, first: Date, last: Date) -> Reply<Vec<RideLine>> {
         self.submit(move |core| {
-            let rides = core
-                .store
-                .read(|reader| reader.rides_between(first, last))?;
-            Ok(rides.iter().map(line).collect())
+            Ok(core.store.read(|reader| {
+                let rides = reader.rides_between(first, last)?;
+                rides.iter().map(|ride| line(core, reader, ride)).collect()
+            })?)
         })
     }
 

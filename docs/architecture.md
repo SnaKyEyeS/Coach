@@ -58,7 +58,7 @@ Areas: `calendar`, `coach_notes`, `devices`, `readings`, `fitness`, `launch`, `l
 `ride`, `ride_setup`, `ride_stage`, `ride_review`, `chosen_route`, `route_picker`,
 `found_routes`, `route_map`, `ride_road`, `ride_curve`, `live_ride`, `ride_race`,
 `race_field`, `strava_post`, `strava`, `rider`, `gearing`, `settings`, `sync`, `system`, `worlds`,
-`workout_editor`.
+`workout_editor`, `link_question`.
 
 - What the rider can do stands in a state as an **offer**: a label, a ready command, why
   not, what to ask first. A client does not work it out.

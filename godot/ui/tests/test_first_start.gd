@@ -3,6 +3,7 @@ extends TestCase
 ## it was seen.
 
 const SummaryTest := preload("res://ui/tests/test_summary.gd")
+const Questions := preload("res://ui/dev/link_states.gd")
 
 
 func _field(stage: Stage, key: String) -> LineEdit:
@@ -282,6 +283,32 @@ func _messages(stage: Stage) -> Array:
 			if label.is_visible_in_tree() and label.text:
 				said.append(label.text)
 	return said
+
+
+## The question about rides and sessions lies over every page but neither the loading
+## screen nor the ride, also in a window too low for the bar at the foot.
+func test_first_start_the_question_about_rides_stays_off_the_loading_screen() -> void:
+	for window: Vector2i in [Vector2i(1440, 900), Vector2i(960, 600)]:
+		var stage := await open(window)
+		stage.fixture.set_area("link_question", Questions.question(false))
+		await stage.frames(5)
+		var card := stage.shell.link_card
+		check(card.visible, "over the home page")
+		await _started_in_a_world(stage)
+		equal(stage.shell.screen_name, "getting_ready", "the world first")
+		check(not card.visible, "not over the loading screen")
+		stage.fixture.set_area("link_question", Questions.question(true))
+		await stage.frames(5)
+		check(not card.visible, "nor when it changes meanwhile")
+		_worlds.back().world_ready.emit({})
+		await stage.frames(10)
+		stage.shell.go("ride")
+		await stage.frames(5)
+		check(not card.visible, "nor over the ride")
+		stage.shell.go("start")
+		await stage.frames(5)
+		check(card.visible, "there again after it")
+		WorldSlot.stand_in = Callable()
 
 
 ## In a low window the picture gives way, and the page asks for no more than there is.

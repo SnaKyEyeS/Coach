@@ -1585,7 +1585,7 @@ fn a_store_of_version_12_keeps_every_row_and_has_left_nothing() {
             .is_empty()
     );
     let after = rows();
-    assert_eq!(after["migration"].len(), 13);
+    assert_eq!(after["migration"].len(), 14);
     for (name, rows) in before.iter().filter(|(name, _)| *name != "migration") {
         assert_eq!(&after[name], rows, "{name}");
     }

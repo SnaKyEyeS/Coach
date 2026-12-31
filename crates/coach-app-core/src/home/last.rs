@@ -20,6 +20,7 @@ use crate::command::Command;
 use crate::error::Result;
 use crate::offer::{Action, Offer};
 use crate::review::sampled;
+use crate::ride_link;
 use crate::view::format::day;
 use crate::view::strip::{ZoneNumber, power_zone};
 
@@ -166,7 +167,16 @@ pub(super) fn load(core: &Core, rider: &Rider, rides: &[Record<Ride>]) -> Result
     };
     let facts = &record.data.facts;
     let numbers = ride_numbers(facts);
+    let named = core
+        .store
+        .read(|reader| ride_link::session_name(core, reader, record))?;
     let mut title = week::ride_title(core, &record.data);
+    if let Some(text) = named {
+        title = week::Title {
+            text,
+            is_place: false,
+        };
+    }
     if title.is_place {
         title.text = format!("Free ride, {}", title.text);
     }

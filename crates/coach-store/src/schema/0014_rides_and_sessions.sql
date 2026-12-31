@@ -1,0 +1,5 @@
+-- New: a ride says that its rider refused to have it taken for a planned session
+-- (`link_refused`), and a planned session which day it was on before a ride of another day
+-- fulfilled it (`day_before_ride`) and whether a followed plan held it then
+-- (`held_by_plan`). All are optional and left out where there is nothing to say, so nothing
+-- that is stored is rewritten.
