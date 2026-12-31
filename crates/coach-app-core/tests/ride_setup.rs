@@ -326,7 +326,9 @@ async fn a_skip_that_ends_the_ride_is_told() {
     let ends = || app_json(&bench)["skip_ends_ride"].clone();
     for _ in 0..5 {
         assert_eq!(ends(), false);
-        bench.ride_for(bench.live().elapsed.time() + Duration::from_secs(5)).await;
+        bench
+            .ride_for(bench.live().elapsed.time() + Duration::from_secs(5))
+            .await;
         app.ask(RideAction::SkipStep).await.unwrap();
     }
     assert_eq!(ends(), true);

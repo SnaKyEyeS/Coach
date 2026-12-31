@@ -84,7 +84,7 @@ func compose() -> Control:
 	var live: Variant = core.object("live_ride").get("ride")
 	if live:
 		last_live = live
-	var asked := overlay.question() if overlay else {}
+	var asked := overlay.question() if overlay else ["", {}]
 	layout = null
 	overlay = null
 	summary = null
@@ -111,7 +111,7 @@ func compose() -> Control:
 		return waiting
 	overlay = Overlay.new()
 	overlay.core = core
-	overlay.go_on_asking(asked)
+	overlay.go_on_asking(asked[0], asked[1])
 	_apply_offers()
 	if _has_world():
 		var id := Format.text(last_setup, "world")

@@ -85,13 +85,13 @@ func is_asking() -> bool:
 
 ## The question that is open, for `go_on_asking` of the next one: the screen is made anew
 ## when the ride's set-up changes, as with a pause. Before the start it goes as he sets off.
-func question() -> Dictionary:
-	return {} if _state == "ready" else {"step": _step, "asking": _asking}
+func question() -> Array:
+	return ["", {}] if _state == "ready" else [_step, _asking]
 
 
-func go_on_asking(question_of_before: Dictionary) -> void:
-	_step = question_of_before.get("step", "")
-	_asking = question_of_before.get("asking", {})
+func go_on_asking(step: String, asking: Dictionary) -> void:
+	_step = step
+	_asking = asking
 
 
 ## Goes back one question; false if none is open.
