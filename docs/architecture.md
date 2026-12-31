@@ -268,6 +268,8 @@ nothing else: a call that blocks elsewhere in the app cannot hold it.
 - **The rule: nothing that may wait runs on `coach-ride`**: no store, no file, no lock that
   somebody holds over one. The hub runs where it was made and the session where its hub is,
   whoever calls them; what is new there keeps to that by itself.
+  One call is known that does not: the connection to the system's Bluetooth service (D-Bus)
+  is made by one that waits, when it is first needed and after the adapter has failed.
 - The app is told where by `Options.rides`, the host by `HostOptions.work`. Tests that move the clock
   by hand name neither: one runtime has one clock, and everything runs in it.
 - What shows the ride runs among the app's tasks: while both of their threads are blocked, the
