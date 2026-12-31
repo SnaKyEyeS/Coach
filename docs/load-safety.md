@@ -238,6 +238,8 @@ much more of every order, until the power meter has found it out.
 | `coach-session/src/machine/tests/shelter.rs`, `shelter/arriving.rs`, `shelter/hills.rs`, `shelter/trainers.rs` | Loads that arrive, hills by the road's measure, odd trainers |
 | `coach-session/src/machine/tests/race/load.rs` | What a race tells the trainer |
 | `coach-session/tests/session.rs` | The whole chain: session, device layer, simulated trainer |
+| `coach-app-core/tests/orders_by_hand.rs`, `first_orders.rs` | Every order of rides through the whole app, against files of them |
+| `coach-app-core/tests/ride_own_thread.rs`, `ride_thread_*.rs`, `coach-host/tests/blocked.rs` | What is held up and what is not while threads stand still, and every end of a ride, in real time |
 | `coach-devices/tests/sim_rider.rs`, `sim_rider_second.rs`, `transport/sim/rider.rs` | The simulated rider himself: he sets off at whatever moment he starts |
 
 The simulators: `coach-core/src/gears/sim.rs` (`RoadPlant`, a road trainer with a flywheel
@@ -344,6 +346,28 @@ Each with its figure in the table `WIDER` of the matrix.
   does not count as a rest, it comes back at the road's own pace of 2 % a second and not under the
   bound, though he has had none of it: up to 212 W in one order on 5 kg, 155 on 10, 123 on 20 and
   94 on 62 (`a_climb_that_was_taken_off_on_a_stopped_wheel_comes_back_under_the_bound`, ignored).
+- **The ride's own thread stands still.** The ride's loop, the trainer's orders and the release run on
+  one thread, and nothing that may wait runs there (`architecture.md`, "The ride"). Should something
+  hold it all the same, the trainer keeps its last load, and no pause and no end reaches it. What the
+  first order brings afterwards, in watts at the wheel's speed then (simulated in real time, reviewed
+  independently 2026-12-31; 6 % more slope asked for while it stands, in virtual gears six shifts as
+  well):
+
+  | | Nobody held | Held for 2 s | Held for 5 s |
+  |---|---|---|---|
+  | Virtual gears | 59 W | 59 | 60 |
+  | Virtual gears, the legs rest meanwhile | 60 | 60 | 60 |
+  | Real gears, without a rest | 201 | **330** | 65 |
+  | Real gears, a pause asked for meanwhile | 65 | **330** | 65 |
+  | A workout's step | 175 | 175 | 175 |
+
+  So the bound holds in virtual gears. **In real gears a slope that rises under pedalling legs has the
+  road's own pace, 2 % a second for at most two seconds at once: after a stall of two seconds that is
+  one order of four percent.** From two and a half seconds on the legs count as rested, and the bound takes
+  over. It was so before the thread, whenever the ride stood still; now only something on that thread can
+  do it. One such call was found and moved, the connection to a Bluetooth service that is silent;
+  none is known. While the app's OTHER threads stand still the ride goes on and gives the orders that it
+  gives without that (219 W in the third row).
 - **What a meter that stood in has shown can be noted under the pedals** (virtual gears). If the
   pedals are back within some 8 s of his setting off, what the trainer's power has shown is kept as
   theirs: 46.8 kg for 62 in the ride machine, 11 kg at worst in the core. It costs a later load for

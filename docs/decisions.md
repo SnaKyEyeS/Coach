@@ -1580,7 +1580,10 @@ Append here: date, author, decision, why.
   keep one runtime and one clock. The host's clients and signals have a thread of their own too: a pause
   pressed on the screen, and a stop of the host, reach the ride while the app's threads stand
   still. What the screen shows is not protected: it waits then. At the app's end the ride is told
-  first, before anything is waited for.
+  first, before anything is waited for, and no other begins.
+  - What waits is never done on that thread. After its independent review the connection to the
+    system's Bluetooth service is made off it, and only once that service answers. Letting go
+    of the thread at the end of the program waits some seconds at most.
 - 2026-12-31, the agent: the coach's tools read the store on threads that may wait, as
   everything else does (issue 172), and a debug build fails where a task calls the store
   on a thread that others share. The store asks the runtime itself where it is: there is no

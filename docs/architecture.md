@@ -266,8 +266,14 @@ nothing else: a call that blocks elsewhere in the app cannot hold it.
 - **The rule: nothing that may wait runs on `coach-ride`**: no store, no file, no lock that
   somebody holds over one. The hub runs where it was made and the session where its hub is,
   whoever calls them; what is new there keeps to that by itself.
-  One call is known that does not: the connection to the system's Bluetooth service (D-Bus)
-  is made by one that waits, when it is first needed and after the adapter has failed.
+  The connection to the system's Bluetooth service (D-Bus) is made by a call that waits, also in
+  a ride after the adapter has failed: it is made on a thread that may wait and then lives here,
+  and only once the service has answered, for libdbus has a lock that this thread needs too
+  (`transport/ble.rs`).
+- Should something hold `coach-ride` for good, the program still ends: it waits for that thread
+  for some seconds and says so in the log. The trainer keeps its load then, is written down as
+  owed, and is released at the next start. What an order can be after a stall of that thread is in
+  `load-safety.md`, "Open".
 - The app is told where by `Options.rides`, the host by `HostOptions.work`. Tests that move the clock
   by hand name neither: one runtime has one clock, and everything runs in it.
 - What shows the ride runs among the app's tasks: while both of their threads are blocked, the
