@@ -739,8 +739,8 @@ Each with its figure in the table `WIDER` of the matrix.
   flat.
 - The resistance-level order of FTMS (its width is not settled).
 - A computer that sleeps while an answer is awaited.
-- Real Bluetooth on the ride's own thread (since 31.12, `architecture.md`, "The ride"): what
-  is told and when is the same in simulation, and only there.
+- Real Bluetooth on the ride's own thread (since 31.12, `architecture.md`, "The ride"): in
+  simulation the orders of a ride are what they were; it was tried nowhere else.
 
 ## A trial of a trainer's own gears
 
