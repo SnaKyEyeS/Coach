@@ -1717,7 +1717,6 @@ fn a_failure_told_by_its_kind_gives_the_same_orders_at_the_same_moments() -> Tes
 /// The trainer is there again and does not take its load back: the same alert as for an order
 /// that failed, and the same rule for its words.
 #[test]
-#[ignore = "found in the read of `consolidation-faults`: the control's own words reach the rider"]
 fn a_load_that_is_not_put_back_is_told_in_our_words_as_well() -> TestResult {
     let mut bench = Bench::riding(5)?;
     // As the control of a trainer says it (`control/ftms.rs`, `restore`).

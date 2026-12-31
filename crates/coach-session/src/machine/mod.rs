@@ -90,6 +90,10 @@ pub use restore::{ResumeError, ResumeFrom, Resumption};
 const USUALLY_ANSWERED_WITHIN: Duration = Duration::from_secs(2);
 /// After a command failed, how long until the next target is given.
 const COMMAND_RETRY_MS: u64 = 2000;
+/// What the rider is told of a trainer that is there again and was not given its load back, as
+/// the end of a sentence. Of why there are only the control's own words, for the journal; the
+/// next order that fails says it in ours.
+const NOT_RESTORED: &str = "it did not take its load back";
 /// A road that stays as it is is told again after so long. A trainer that another app has taken
 /// without a word holds nothing, and as long as it is told nothing it has nothing to refuse: the rider
 /// would be without a load until the road changes. A power target is not told again: what does not
@@ -1159,10 +1163,10 @@ impl RideMachine {
                     self.refusal = None;
                     self.taken = None;
                 }
-                Notice::ControlNotRestored(reason) => {
+                Notice::ControlNotRestored(_) => {
                     // Tried again by its control, and commanded again as well.
                     self.resistance.forget_command();
-                    self.refusal = Some(reason.as_str().into());
+                    self.refusal = Some(NOT_RESTORED.into());
                 }
                 _ => {}
             }
