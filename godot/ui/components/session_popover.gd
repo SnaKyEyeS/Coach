@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## The basic data of a past session: ten figures, power and heart rate, the
-## efforts. Reads the `review` area.
+## efforts.
 
 signal close_wanted
 ## An offer's command, to be sent as it is.
@@ -226,7 +226,7 @@ func _chart(ride: Dictionary) -> Control:
 	if series.heart_rate.any(func(beat: Variant) -> bool: return beat != null):
 		legend.add_child(_key(Tokens.c("heart"), str(series.heart_rate_legend_text)))
 	UI.expand(legend)
-	var span := UI.label("0:00 – " + Format.span(ride.figures.get("elapsed")), "TinyMuted")
+	var span := UI.label(Format.text(series, "time_legend_text"), "TinyMuted")
 	return UI.vbox(8, [chart, UI.hbox(18, [legend, span])])
 
 

@@ -151,8 +151,6 @@ pub enum RideCommand {
     ShiftFront(i8),
     /// Choose who decides on the virtual gear.
     SetShifting(ShiftMode),
-    /// Use this device as the power reference.
-    SetReference(SourceId),
     /// Use the next power meter as the reference.
     SwitchReference,
     /// Turn the matching of trainer and reference on or off.
@@ -787,7 +785,6 @@ impl RideMachine {
                 self.resistance.set_shift_mode(mode)?;
                 self.record_gears();
             }
-            RideCommand::SetReference(source) => return self.set_reference(source),
             RideCommand::SwitchReference => return self.switch_reference(),
             RideCommand::ToggleMatching if !self.resistance.follows_workout() => {
                 return Err(Refusal::NothingToMatch);

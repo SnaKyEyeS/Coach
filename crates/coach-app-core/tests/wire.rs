@@ -133,10 +133,6 @@ fn commands() -> Vec<Command> {
         },
         C::ForgetDevice { address: address() },
         C::ReleaseTrainer { address: address() },
-        C::ShowWeeks {
-            from: first,
-            weeks: 5,
-        },
         C::ShowMonth { of: first },
         C::ShowThisWeek,
         C::WeeksBetween { first, last },
@@ -148,10 +144,6 @@ fn commands() -> Vec<Command> {
         C::SkipSession { id: id("session") },
         C::RestoreSession { id: id("session") },
         C::DeleteSession { id: id("session") },
-        C::FulfilSession {
-            id: id("session"),
-            ride: id("ride"),
-        },
         C::LinkRides {
             links: vec![coach_app_core::ride_link::RideLink {
                 ride: id("ride"),
@@ -199,7 +191,6 @@ fn commands() -> Vec<Command> {
         C::FitFile { id: id("ride") },
         C::MakeFitFile { id: id("ride") },
         C::DeleteRide { id: id("ride") },
-        C::ReindexRides,
         C::ImportFile {
             path: "/home/rider/tempo.zwo".to_owned(),
         },
@@ -289,10 +280,6 @@ fn commands() -> Vec<Command> {
             id: id("plan session"),
         },
         C::UndoMove { id: 1 },
-        C::ReplacePlanSessionWorkout {
-            id: id("plan session"),
-            workout: id("workout"),
-        },
         C::SetFigure {
             value: ProfileValue::Ftp(200),
             from: Some(first),
@@ -351,7 +338,6 @@ fn commands() -> Vec<Command> {
             }],
         },
         C::ForgetDifferenceChoices,
-        C::ReloadWorlds,
         C::MeasureData,
         C::ReportGraphics {
             number: Some(0),
@@ -359,7 +345,6 @@ fn commands() -> Vec<Command> {
             kind: GraphicsKind::Integrated,
             is_at_start: true,
         },
-        C::CoachCalls { limit: 20 },
         C::EditLogEntry {
             id: id("note"),
             text: "Slept well.".to_owned(),
@@ -455,9 +440,7 @@ fn commands() -> Vec<Command> {
         C::Act {
             action: RideAction::Harder(1),
         },
-        C::RideTrace,
         C::LeaveRide,
-        C::ShowFitness { days: 90 },
         C::FitnessBetween { first, last },
         C::SetSetting {
             key: "interface.zoom".to_owned(),
@@ -702,10 +685,6 @@ async fn every_state_answer_and_failure_can_be_sent() {
     .await;
     ask(Command::WeeksBetween { first, last }).await;
     ask(Command::CoachLog { first, last }).await;
-    app.record_coach_call("get_rider", "{}", "ok")
-        .await
-        .unwrap();
-    ask(Command::CoachCalls { limit: 20 }).await;
     let Answer::Moved(moved) = ask(Command::MoveSession { id: next, to: last }).await else {
         panic!("no move");
     };
@@ -780,7 +759,6 @@ async fn every_state_answer_and_failure_can_be_sent() {
     take("before the ride");
     ask(Command::StartRide).await;
     bench.ride_for(Duration::from_secs(700)).await;
-    ask(Command::RideTrace).await;
     take("in the ride");
     let copy = tempfile::tempdir().unwrap();
     common::copy(bench.root.path(), copy.path());
@@ -865,9 +843,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
         .await
         .unwrap();
     app.measure_data().await.unwrap();
-    app.set_coach_connection(CoachConnection::Ready {
-        subscription: Some("Team".to_owned()),
-    });
+    app.set_coach_connection(CoachConnection::Ready);
     take("connected");
     // The coach has his freedom and uses it.
     let tempo = Workout::new("Tempo")

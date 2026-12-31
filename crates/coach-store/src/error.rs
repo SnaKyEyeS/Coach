@@ -105,14 +105,6 @@ pub enum Error {
         /// Why.
         reason: String,
     },
-    /// A plan or workout file is not one.
-    #[error("{}: {problems}", path.display())]
-    Document {
-        /// The file.
-        path: PathBuf,
-        /// Everything that is wrong with it.
-        problems: Problems,
-    },
     /// A file or directory cannot be read or written.
     #[error("{}: {source}", path.display())]
     Io {

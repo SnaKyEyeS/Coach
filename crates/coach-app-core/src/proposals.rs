@@ -20,6 +20,7 @@ use crate::app::{App, Core, Rider};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::plan::{going, leaves_intervals_text};
 use crate::reply::{Reply, Watch};
 use crate::ride::{in_hand, would_touch, write_sparing};
@@ -325,7 +326,7 @@ pub(crate) fn card(
     let fallen = fallen.iter().map(|fallen| FallenLine {
         place: fallen.place,
         line: describe(&fallen.change, profile, &before),
-        because_text: capitalised(&fallen.because),
+        because_text: plain::capitalised(&fallen.because),
     });
     // None if there is nothing to take back, or it was.
     let obstacle = decision
@@ -537,7 +538,7 @@ fn obstacle(decision: &Decision, changes: &[Change], reader: &Reader<'_>) -> Opt
     }
     let reversal = &*decision.reversal;
     if let Ok(Some(why)) = reader.plan_undo_obstacle(reversal, decision.at) {
-        return Some(format!("{}.", capitalised(why)));
+        return Some(format!("{}.", plain::capitalised(why)));
     }
     // Of what was changed several times, how it was left counts.
     let mut seen: Vec<&str> = Vec::new();
@@ -887,12 +888,6 @@ fn lost_with(
 
 /// Why a proposal gave way to another.
 const REPLACED: &str = "replaced by a newer proposal";
-
-fn capitalised(text: &str) -> String {
-    let mut letters = text.chars();
-    let first = letters.next().map(|first| first.to_uppercase().to_string());
-    first.unwrap_or_default() + letters.as_str()
-}
 
 /// Whether what is left of a proposal hangs on what would fall out of it. A plan is judged as
 /// a whole. And where something is added and something else deleted, the one may be for the

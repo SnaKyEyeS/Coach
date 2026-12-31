@@ -1,6 +1,6 @@
 extends SceneTree
 ## Writes each world's `world.json`, the descriptor the application core reads
-## (.plans/app-core-2026-12-24.md, "Worlds"): id, name, description, the route
+## (`coach-app-core/src/worlds.rs`): id, name, description, the route
 ## file, the lap's length and climb as the route itself gives them, the width of
 ## the road as it is drawn ("road_width_m"), the world's
 ## PANEL_COLOUR (the app's panels over it), its picture.webp, if it has one, its

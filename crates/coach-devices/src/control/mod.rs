@@ -196,22 +196,6 @@ pub trait TrainerControl: Send + Sync {
 
     /// The target powers the trainer says it accepts.
     fn power_range(&self) -> Option<SupportedPowerRange>;
-
-    /// Its virtual gears, if it has any.
-    fn gearing(&self) -> Option<&dyn Gearing> {
-        None
-    }
-}
-
-/// Virtual gears of a trainer that has a single real one.
-///
-/// Only the place where they will go: nothing offers this yet. FTMS has no
-/// gears, so either a control protocol of a vendor implements it, or the ride
-/// scales the road it asks for ([`Load::Road`]) by the gear.
-#[async_trait]
-pub trait Gearing: Send + Sync {
-    /// Makes one turn of the cranks turn the wheel so many times.
-    async fn set_ratio(&self, ratio: f64) -> Result<(), ControlError>;
 }
 
 /// Trainer control over a GATT connection. One instance lives as long as the

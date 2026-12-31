@@ -4,7 +4,7 @@ extends SceneTree
 ## Two places a world (PICTURE_AT and a capture point away from it); the larger
 ## count of the two is told. Counts are exact on any machine; no times.
 ##
-## Needs a window (.plans/offscreen-rendering.md):
+## Needs a window (an off-screen compositor, such as headless weston, serves):
 ##   godot --path harness -s tools/count_riders.gd -- [WORLD...]
 
 const VIEW := preload("../world_view.tscn")

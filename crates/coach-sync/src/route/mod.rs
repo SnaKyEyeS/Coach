@@ -14,13 +14,13 @@ mod named;
 mod profile;
 
 use std::fs;
-use std::io::Write as _;
 
 use coach_core::course::{Course, CourseError, CoursePoint, LatLon};
 use coach_core::model::settings::ROUTE_SMOOTHING;
 use coach_core::model::{CourseInfo, Record, Source};
 use coach_core::problem::{Problem, Problems, Report};
 use coach_core::units::Metres;
+use coach_record::store::write_atomically;
 use coach_store::Store;
 use roxmltree::Node;
 
@@ -326,11 +326,7 @@ pub fn import_route(
     }
     let directory = store.data_dir().courses();
     fs::create_dir_all(&directory)?;
-    let temporary = directory.join(format!("{file}.tmp"));
-    let mut copy = fs::File::create(&temporary)?;
-    copy.write_all(bytes)?;
-    copy.sync_all()?;
-    fs::rename(&temporary, directory.join(&file))?;
+    write_atomically(&directory.join(&file), bytes)?;
     let name = route.name.as_deref().unwrap_or(name);
     let info = CourseInfo {
         name: name.chars().take(200).collect(),

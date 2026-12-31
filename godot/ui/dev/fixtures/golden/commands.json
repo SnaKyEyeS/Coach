@@ -125,11 +125,6 @@
   "close_routes": "close_routes",
   "close_strava_post": "close_strava_post",
   "close_workout_editor": "close_workout_editor",
-  "coach_calls": {
-    "coach_calls": {
-      "limit": 20
-    }
-  },
   "coach_log": {
     "coach_log": {
       "first": "2026-12-01",
@@ -272,12 +267,6 @@
     }
   },
   "forget_difference_choices": "forget_difference_choices",
-  "fulfil_session": {
-    "fulfil_session": {
-      "id": "01a29eb2-1280-728c-9f1f-dbd01509c7c7",
-      "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
-    }
-  },
   "ignore_found": {
     "ignore_found": {
       "ids": [
@@ -463,13 +452,11 @@
       ]
     }
   },
-  "reindex_rides": "reindex_rides",
   "release_trainer": {
     "release_trainer": {
       "address": "00:11:22:33:44:55"
     }
   },
-  "reload_worlds": "reload_worlds",
   "remember_device": {
     "remember_device": {
       "address": "00:11:22:33:44:55"
@@ -501,12 +488,6 @@
       "name": "Spring"
     }
   },
-  "replace_plan_session_workout": {
-    "replace_plan_session_workout": {
-      "id": "01a29e96-9b40-7000-8000-000000000001",
-      "workout": "01a29eb2-1280-707d-b033-f99c2bfe06c0"
-    }
-  },
   "report_graphics": {
     "report_graphics": {
       "is_at_start": true,
@@ -531,7 +512,6 @@
       "points": 300
     }
   },
-  "ride_trace": "ride_trace",
   "rides_between": {
     "rides_between": {
       "first": "2026-12-01",
@@ -637,23 +617,12 @@
       ]
     }
   },
-  "show_fitness": {
-    "show_fitness": {
-      "days": 90
-    }
-  },
   "show_month": {
     "show_month": {
       "of": "2026-12-01"
     }
   },
   "show_this_week": "show_this_week",
-  "show_weeks": {
-    "show_weeks": {
-      "from": "2026-12-01",
-      "weeks": 5
-    }
-  },
   "shuffle_race": "shuffle_race",
   "sign_in_strava": "sign_in_strava",
   "skip_session": {

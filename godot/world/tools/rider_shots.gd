@@ -2,7 +2,7 @@ extends SceneTree
 ## Stills and series of a race's riders in the worlds, to look at them. Time is
 ## stopped, so a still is the same from run to run.
 ##
-## Needs a window (.plans/offscreen-rendering.md):
+## Needs a window (an off-screen compositor, such as headless weston, serves):
 ##   godot --path harness -s tools/rider_shots.gd -- OUT WORLD,WORLD SCENE,SCENE [--camera high] [--at M]
 ## SCENE: wheel, bunch, line, attack, sprint, descent, hairpin, far, grid (the
 ## start) and the series glide, pass-left, pass-right (one comes from behind and

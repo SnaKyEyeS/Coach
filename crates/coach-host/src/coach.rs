@@ -236,13 +236,7 @@ async fn pass_on(
             }
             // A turn that finds the coach gone says more than the last look did.
             ChatEvent::Trouble { kind, text, .. } => {
-                let state = match kind {
-                    FailureKind::NotInstalled => CoachState::NotInstalled,
-                    FailureKind::NotLoggedIn => CoachState::NotSignedIn,
-                    FailureKind::NoPlan => CoachState::Failed,
-                    _ => CoachState::Unknown,
-                };
-                if state != CoachState::Unknown {
+                if let Some(state) = kind.lasting_state() {
                     watched.app.set_coach_connection(connection(state, text));
                 }
             }
@@ -288,7 +282,7 @@ fn connection(state: CoachState, text: &str) -> CoachConnection {
     match state {
         CoachState::Unknown => CoachConnection::Unknown,
         // Which subscription it is does not say.
-        CoachState::Ready => CoachConnection::Ready { subscription: None },
+        CoachState::Ready => CoachConnection::Ready,
         CoachState::NotInstalled => CoachConnection::NotInstalled,
         CoachState::NotSignedIn => CoachConnection::NotSignedIn,
         CoachState::Failed => CoachConnection::Failed(text.to_owned()),

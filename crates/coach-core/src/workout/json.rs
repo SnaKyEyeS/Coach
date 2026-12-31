@@ -44,6 +44,7 @@ use serde::de::{Deserialize, Deserializer, Error as _};
 use serde::ser::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use super::draft::unit_of;
 use super::model::{CadenceTarget, Node, PowerUnit, Repeat, Step, Target, Workout};
 use super::resolve::{Limits, StepError, check_cadence, check_duration, resolve_target};
 use crate::problem::{Problems, Report, Validate, other_version};
@@ -470,7 +471,7 @@ fn check_step(step: &Step, limits: &Limits, report: &mut Report) {
     // Without an FTP, watts are held against what the strongest rider may do.
     let strongest: Watts = limits.max_ftp;
     let target = resolve_target(step.target, strongest, limits).map(drop);
-    let target = match (target, unit(step.target)) {
+    let target = match (target, unit_of(step.target)) {
         (Err(StepError::AboveCap { .. }), Some(PowerUnit::Watts)) => {
             let most = strongest.as_f64() * limits.max_percent_ftp / 100.0;
             Err(format!("asks for more than {most} W"))
@@ -494,15 +495,6 @@ fn check_step(step: &Step, limits: &Limits, report: &mut Report) {
         }
     }
     report.text("cue", step.cue.as_deref().unwrap_or_default(), LONGEST_LINE);
-}
-
-fn unit(target: Target) -> Option<PowerUnit> {
-    match target {
-        Target::Steady { unit, .. } | Target::Range { unit, .. } | Target::Ramp { unit, .. } => {
-            Some(unit)
-        }
-        Target::FreeRide => None,
-    }
 }
 
 #[cfg(test)]

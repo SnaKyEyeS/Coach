@@ -1,8 +1,7 @@
 class_name CloseQuestion
 extends Control
 ## Asked when the window is closed in a ride: it goes on without the window, or
-## it ends first, by what the core offers. Provisional until the owner has
-## decided what closing means.
+## it ends first, by what the core offers.
 
 signal cancelled
 signal close_wanted

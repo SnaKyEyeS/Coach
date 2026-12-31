@@ -630,12 +630,11 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         (true, _) => AccountState::Connected,
     };
     let key = core.sync.key();
-    let mut states: Vec<SyncState> = reader
-        .all::<SyncState>()?
-        .into_iter()
-        .map(|record| record.data)
-        .filter(|state| Some(&state.target) == key.as_ref())
-        .collect();
+    let records = match &key {
+        Some(key) => reader.sync_states_for(key)?,
+        None => Vec::new(),
+    };
+    let mut states: Vec<SyncState> = records.into_iter().map(|record| record.data).collect();
     states.sort_by_key(|state| state.pending.as_ref().map(|pending| pending.since));
     // What was noted of a calendar that is not mirrored any more is not sent.
     let is_wanted = |state: &SyncState| {

@@ -529,7 +529,7 @@ def core_words(data):
     states["rider"]["bike_is_assumed"] = False
     for one in states["proposals"]["pending"]:
         one.update({"cannot_undo": None, "warnings": []})
-    states["system"] = {"coach": {"ready": {"subscription": "Team"}},
+    states["system"] = {"coach": "ready",
                         "data_directory": "/home/rider/.local/share/coach", "data_size": "48 MB",
                         "data_size_bytes": 48000000, "theme": "system", "unavailable": [], "zoom_percent": 100}
     states["worlds"] = worlds()

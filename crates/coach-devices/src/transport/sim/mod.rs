@@ -172,12 +172,6 @@ impl SimTransport {
         self.with_vendor(|vendor| vendor.factor = factor);
     }
 
-    /// Test hook: the trainer with own gears brakes for a slope so many times as steep as the
-    /// one it is told.
-    pub fn set_own_slope_factor(&self, factor: f64) {
-        self.with_vendor(|vendor| vendor.slope_factor = factor);
-    }
-
     /// Test hook: the brake of the trainer with own gears follows with this time constant.
     pub fn set_own_gear_lag(&self, lag: Duration) {
         self.with_vendor(|vendor| vendor.lag = lag.as_secs_f64());

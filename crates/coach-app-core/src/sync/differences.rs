@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use coach_core::model::{
     EntityLink, Id, PlannedSession, ProblemKind, ProfileField, ProfileValue, Record, Ride, RiderOn,
-    SessionStatus, SyncProblem, SyncState,
+    SessionStatus, SyncProblem,
 };
 use coach_core::problem::Validate as _;
 use coach_store::{Area, Reader};
@@ -21,7 +21,7 @@ use coach_sync::platform::{
     ActivityContent, ActivitySource as _, PlatformError, RemoteActivity, RemoteRider,
     RemoteSession, RiderSource as _,
 };
-use coach_sync::queue::{Difference, ReconcileError, RideSpan};
+use coach_sync::queue::{Difference, ReconcileError, RideSpan, external_id};
 use jiff::civil::Date;
 use jiff::{Timestamp, ToSpan as _};
 use serde::{Deserialize, Serialize};
@@ -859,7 +859,7 @@ fn ride_mark(ride: &RemoteActivity) -> String {
         ActivityContent::Open {
             name, elapsed_s, ..
         } => (ride_name(name), *elapsed_s),
-        ActivityContent::Withheld { .. } => ("", None),
+        ActivityContent::Withheld => ("", None),
     };
     content_mark(&json!([
         DifferenceKind::Ride,
@@ -880,10 +880,12 @@ fn rides(
         return Ok((Vec::new(), 0));
     };
     let key = core.sync.key();
-    let known: BTreeSet<String> = reader
-        .all::<SyncState>()?
+    let states = match &key {
+        Some(key) => reader.sync_states_for(key)?,
+        None => Vec::new(),
+    };
+    let known: BTreeSet<String> = states
         .into_iter()
-        .filter(|state| Some(&state.data.target) == key.as_ref())
         .filter(|state| matches!(state.data.entity, EntityLink::Ride(_)))
         .filter_map(|state| state.data.remote_id)
         .collect();
@@ -900,7 +902,7 @@ fn rides(
     let mut withheld = 0;
     for ride in theirs.iter().filter(|ride| !is_here(ride)) {
         match &ride.content {
-            ActivityContent::Withheld { .. } => withheld += 1,
+            ActivityContent::Withheld => withheld += 1,
             // One of ours that is not here any more was deleted here.
             ActivityContent::Open {
                 is_ride: true,
@@ -910,7 +912,7 @@ fn rides(
                 ..
             } if !external_id
                 .as_ref()
-                .is_some_and(|id| id.starts_with("coach-")) =>
+                .is_some_and(|id| external_id::is_ours(id)) =>
             {
                 let (id, mark) = (ride_key(&ride.id), ride_mark(ride));
                 let question = Question {

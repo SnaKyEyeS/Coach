@@ -11,7 +11,7 @@ workspace = true
 
 [dependencies]
 coach-core.workspace = true
-embedded-io.workspace = true
+embedded-io-adapters.workspace = true
 jiff.workspace = true
 rustyfit.workspace = true
 serde.workspace = true
@@ -20,6 +20,7 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
 
 [dev-dependencies]
+coach-core = { workspace = true, features = ["test-sim"] }
 fitparser.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

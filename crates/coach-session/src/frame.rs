@@ -12,7 +12,6 @@ use coach_record::journal::{Body, Entry, Header};
 use jiff::Timestamp;
 
 use crate::device::DeviceInfo;
-use crate::machine::RideCommand;
 use crate::roles::Roles;
 
 pub(crate) struct Frame {
@@ -164,14 +163,6 @@ impl Frame {
                 at: self.time(at),
                 change,
             },
-        })
-    }
-
-    /// A command in the journal's terms.
-    pub(crate) fn command(&self, command: RideCommand) -> Option<RideCommand> {
-        Some(match command {
-            RideCommand::SetReference(source) => RideCommand::SetReference(self.number(source)?),
-            command => command,
         })
     }
 }

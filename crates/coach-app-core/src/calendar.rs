@@ -921,11 +921,6 @@ impl App {
         self.core().states.calendar.watch()
     }
 
-    /// Shows so many weeks from the one of this day on.
-    pub fn show_weeks(&self, from: Date, weeks: u8) -> Reply<()> {
-        self.look(Some(Range::around(from, weeks)))
-    }
-
     /// Shows the weeks of the month that this day is in.
     pub fn show_month(&self, of: Date) -> Reply<()> {
         self.look(Some(Range::month(of)))

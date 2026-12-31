@@ -33,7 +33,7 @@ pub(crate) fn sentence(text: &str) -> String {
     sentence
 }
 
-fn capitalised(text: &str) -> String {
+pub(crate) fn capitalised(text: &str) -> String {
     // A name that is written small stays so.
     if text.starts_with("intervals.icu") {
         return text.to_owned();
@@ -141,7 +141,6 @@ pub(crate) fn store(error: &coach_store::Error) -> String {
         E::Setting(error) => setting(error),
         E::Unreadable { what, .. } => format!("A stored {} cannot be read.", noun(what)),
         E::Ride { .. } => "A ride's files cannot be read.".to_owned(),
-        E::Document { path, .. } => format!("{} cannot be read.", file_name(path)),
         E::Io { path, source } => {
             format!("{} cannot be used: {}.", file_name(path), io(source))
         }

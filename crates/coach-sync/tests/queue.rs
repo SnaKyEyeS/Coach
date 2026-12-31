@@ -1337,8 +1337,6 @@ fn listed(id: &str, start: &str, external_id: Option<&str>) -> RemoteActivity {
             is_ride: true,
             external_id: external_id.map(str::to_owned),
             elapsed_s: Some(60),
-            distance_m: None,
-            load: None,
         },
     }
 }
@@ -1346,9 +1344,7 @@ fn listed(id: &str, start: &str, external_id: Option<&str>) -> RemoteActivity {
 /// One that came through Strava: its start is all there is.
 fn withheld(id: &str, start: &str) -> RemoteActivity {
     RemoteActivity {
-        content: ActivityContent::Withheld {
-            owner: "STRAVA".to_owned(),
-        },
+        content: ActivityContent::Withheld,
         ..listed(id, start, None)
     }
 }

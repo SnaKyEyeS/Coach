@@ -242,10 +242,10 @@ async fn sessions_are_moved_skipped_and_restored() {
     );
     assert!(app.move_session(session, TODAY).await.is_err());
 
-    app.show_weeks(date(2027, 3, 31), 2).await.unwrap();
+    app.show_month(date(2027, 3, 31)).await.unwrap();
     let calendar = app.calendar().latest();
-    assert_eq!(calendar.weeks.len(), 2);
-    assert_eq!(calendar.weeks[0].monday, date(2027, 3, 29));
+    assert_eq!(calendar.weeks.len(), 6);
+    assert_eq!(calendar.weeks[0].monday, date(2027, 3, 1));
     app.show_this_week().await.unwrap();
     assert_eq!(app.calendar().latest().weeks.len(), 5);
     let weeks = app

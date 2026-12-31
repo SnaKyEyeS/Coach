@@ -318,20 +318,3 @@ fn a_course_gives_altitude_grade_position_and_ascent() -> Result<(), AnyError> {
     assert_eq!(of(&messages, MesgNum::Lap).len(), 1);
     Ok(())
 }
-
-/// Writes the sample for a manual upload:
-/// `cargo test -p coach-record --test fit -- --ignored sample`.
-#[test]
-#[ignore = "writes into data/samples"]
-fn write_the_sample_ride() -> Result<(), AnyError> {
-    let synthetic = common::ride()?;
-    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/samples");
-    std::fs::create_dir_all(&directory)?;
-    std::fs::write(directory.join("synthetic-ride.jsonl"), &synthetic.journal)?;
-    std::fs::write(
-        directory.join("synthetic-ride.fit"),
-        fit::encode(&synthetic.live)?,
-    )?;
-    println!("{:#?}", synthetic.live.summary().totals);
-    Ok(())
-}

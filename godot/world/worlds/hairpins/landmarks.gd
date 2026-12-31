@@ -9,7 +9,6 @@ const PALE := Color("#cfc9ac")
 const ROOF := Color("#97694e")
 const DARK := Color("#10262f")
 const CRAG := Color("#27494f")
-const GOLD := Color("#ead9ab")
 const CORAL := Color("#d9603f")
 const WINDOW := Color("#ffd77a")
 

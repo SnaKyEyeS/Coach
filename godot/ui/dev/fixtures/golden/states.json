@@ -34154,20 +34154,16 @@
         "backed_up_at_unix_ms": null,
         "backed_up_unix_ms": null,
         "backup_text": "First copy at the next start.",
-        "coach": {
-          "ready": {
-            "subscription": "Team"
-          }
-        },
+        "coach": "ready",
         "coach_is_trouble": false,
         "coach_state": "ready",
-        "coach_state_text": "Claude Code is signed in, with a Team subscription.",
-        "coach_status": "Claude Code is signed in, with a Team subscription.",
+        "coach_state_text": "Claude Code is signed in.",
+        "coach_status": "Claude Code is signed in.",
         "coach_text": null,
         "data_directory": "/home/rider/coach/data",
         "data_directory_path": "/home/rider/coach/data",
         "data_size": "26 MB",
-        "data_size_bytes": 26073465,
+        "data_size_bytes": 26400230,
         "data_size_text": "26 MB",
         "services_down": [
           {

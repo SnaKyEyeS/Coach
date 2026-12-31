@@ -651,19 +651,6 @@ pub enum ShiftingWord {
     Synchro,
 }
 
-/// The last minutes of the ride, a value for each second ridden.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct RideTrace {
-    /// The ride time of each value.
-    pub at_s: Vec<f64>,
-    /// Power.
-    pub power_w: Vec<Option<i16>>,
-    /// Target.
-    pub target_w: Vec<Option<i16>>,
-    /// Heart rate.
-    pub heart_rate: Vec<Option<u16>>,
-}
-
 /// What the rider can ask for in a ride.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -745,8 +732,8 @@ impl App {
     ///
     /// Whoever attaches in the middle of a ride draws the ride screen from this,
     /// [`ride_setup`](Self::ride_setup) and [`live_ride`](Self::live_ride) as they
-    /// are at that moment, and its chart of the last minutes from
-    /// [`ride_trace`](Self::ride_trace). A ride does not need anybody who looks.
+    /// are at that moment, and its chart from
+    /// [`ride_curve`](Self::ride_curve). A ride does not need anybody who looks.
     #[must_use]
     pub fn ride(&self) -> Watch<RideStage> {
         self.core().states.ride.watch()
@@ -786,22 +773,6 @@ impl App {
     #[must_use]
     pub fn race_field(&self) -> Watch<RaceFieldState> {
         self.core().states.race_field.watch()
-    }
-
-    /// The last ten minutes of the ride, second by second; empty without one.
-    pub fn ride_trace(&self) -> Reply<RideTrace> {
-        self.submit(|core| {
-            let Some(ride) = raw(core) else {
-                return Ok(RideTrace::default());
-            };
-            let samples = ride.history.iter();
-            Ok(RideTrace {
-                at_s: samples.clone().map(|s| s.at.as_secs_f64()).collect(),
-                power_w: samples.clone().map(|s| Some(s.power?.0)).collect(),
-                target_w: samples.clone().map(|s| Some(s.target?.0)).collect(),
-                heart_rate: samples.map(|s| Some(s.heart_rate?.0)).collect(),
-            })
-        })
     }
 
     /// The ride as the session itself tells it, for development tools; `None`

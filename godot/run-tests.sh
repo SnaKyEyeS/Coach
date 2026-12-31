@@ -17,6 +17,12 @@ if grep -q "SCRIPT ERROR" "$log"; then
   grep -A2 "SCRIPT ERROR" "$log"
   exit 1
 fi
+# Every script loads, the development tools' too, which no test runs.
+if ! "${time_limit[@]}" 120 "$godot" --headless --path "$here" res://ui/tests/check.tscn >"$log" 2>&1; then
+  grep -E -A2 "BROKEN|SCRIPT ERROR|Parse Error|^check:" "$log"
+  echo "run-tests: a script does not load" >&2
+  exit 1
+fi
 "${time_limit[@]}" 2400 "$godot" --headless --path "$here" res://ui/tests/run.tscn -- --core=fixture ${COACH_TEST_LIMIT:+--limit=$COACH_TEST_LIMIT} ${1:+--only=$1} >"$log" 2>&1
 status=$?
 cat "$log"

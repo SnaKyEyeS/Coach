@@ -392,7 +392,7 @@ fn every_command_in_every_state() -> TestResult {
     use RideState::{Finished, Ready, Riding};
     let all = [Ready, Riding, RIDER, STILL, GONE, Finished];
     // The state each command leads to, in the order of `all`.
-    let table: [(RideCommand, [RideState; 6]); 14] = [
+    let table: [(RideCommand, [RideState; 6]); 13] = [
         (C::Start, [Riding, Riding, RIDER, STILL, GONE, Finished]),
         (C::Pause, [Ready, RIDER, RIDER, RIDER, RIDER, Finished]),
         (C::Resume, [Ready, Riding, Riding, Riding, Riding, Finished]),
@@ -408,10 +408,6 @@ fn every_command_in_every_state() -> TestResult {
         ),
         (
             C::AdjustIntensity(5),
-            [Ready, Riding, RIDER, STILL, GONE, Finished],
-        ),
-        (
-            C::SetReference(TRAINER),
             [Ready, Riding, RIDER, STILL, GONE, Finished],
         ),
         (
@@ -1340,11 +1336,6 @@ fn the_rider_can_switch_the_reference() -> TestResult {
             (TRAINER.0, ReferenceReason::Fallback)
         ]
     );
-    // A strap measures no power, and this one is not there.
-    bench.effects.clear();
-    bench.command(RideCommand::SetReference(STRAP));
-    bench.command(RideCommand::SetReference(SourceId(9)));
-    assert_eq!(bench.references(), []);
     Ok(())
 }
 
@@ -2648,10 +2639,7 @@ fn a_ride_without_a_workout_needs_no_ftp() -> TestResult {
         assert_eq!(snapshot.state, RideState::Riding);
         assert_eq!(snapshot.power.watts, Some(Watts(103)));
         assert_eq!(snapshot.time_in_zones, [Duration::ZERO; 7]);
-        assert_eq!(
-            (snapshot.power_zone(), snapshot.target_zone()),
-            (None, None)
-        );
+        assert_eq!(snapshot.ftp, None);
         // It is carried on as what it was, also if the rider has one by now.
         let header = head(&bench.machine)?;
         let now = bench.now + 60_000;

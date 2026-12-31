@@ -22,9 +22,6 @@ const SUN_ELEVATION := 9.0
 const LIGHT := Vector3(-0.8, 0.45, 0.32)
 
 const BARK := Color("#10262d")
-const BARK_PALE := Color("#8b9a86")
-const BOUGH := Color("#153841")
-const CROWN := Color("#0c2129")
 const FIR := Color("#163a42")
 const FIR_SMALL := Color("#21504d")
 

@@ -136,13 +136,6 @@ static func puff(kit: MeshKit, centre: Vector3, size: float, dark: Color, light:
 			flat(kit, centre, _scallop(at, size * rng.randf_range(0.1, 0.17), 8, 4, phase), lt, true)
 
 
-static func _up(kit: MeshKit, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
-	var i := kit.vertex(S, a, Vector3.UP, col)
-	kit.vertex(S, b, Vector3.UP, col)
-	kit.vertex(S, c, Vector3.UP, col)
-	kit.index(S, i, i + 1, i + 2)
-
-
 ## A clump of rounded leaf masses, about 1 across and 0.6 high.
 static func shrub(dark: Color, light: Color, lumps: int, variant: int, detail := 1) -> MeshKit:
 	var kit := MeshKit.new()

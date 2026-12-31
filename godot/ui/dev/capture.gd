@@ -54,7 +54,6 @@ var _shots := {
 	"link-unlink": ["mockup", "ready", _link.bind("unlink")],
 	"recover": ["mockup", "ready", _recover.bind(false)],
 	"recover-discard": ["mockup", "ready", _recover.bind(true)],
-	"ride-saved-question": ["mockup", "ready", _ride.bind(false, "saved")],
 	"rider-applied": ["mockup", "ready", _rider_applied],
 	"plans": ["mockup", "ready", _plans.bind("", "")],
 	"plans-menu": ["mockup", "ready", _plans.bind("Base, 8 weeks", "")],
@@ -453,8 +452,6 @@ func _no_ftp(stage: Stage, world: bool) -> void:
 			RenderingServer.force_draw(false)
 
 
-## Before a ride with a world chosen, with an imported route chosen, and with
-## the list of worlds open.
 ## Before a ride and in its two pickers. `state`: "chosen-route" and
 ## "chosen-world" show the rows; "world", "route", "flat", "in-world" and
 ## "remove" open a picker.
