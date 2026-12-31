@@ -302,6 +302,28 @@ async fn restoration_is_retried_until_it_works() {
     );
 }
 
+/// A machine that has started already says that it cannot start. That does not keep its load
+/// from being put back, at the first attempt.
+#[tokio::test(start_paused = true)]
+async fn a_start_that_is_refused_does_not_keep_the_load_from_being_put_back() {
+    let mut b = bench(TRAINER).await;
+    let trainer = b.device.trainer().unwrap();
+    trainer.request_control().await.unwrap();
+    trainer.start().await.unwrap();
+    trainer.set_target_power(Watts(150)).await.unwrap();
+    b.sim
+        .always_answer(TRAINER, 0x07, ResultCode::OperationFailed);
+    let before = b.sim.control_writes(TRAINER).len();
+    b.sim.drop_link(TRAINER);
+    let seen = notices(&run(&mut b.events, 20).await);
+    assert!(seen.contains(&Notice::ControlRestored), "{seen:?}");
+    let is_failure = |notice: &Notice| matches!(notice, Notice::ControlNotRestored(_));
+    assert!(!seen.iter().any(is_failure), "{seen:?}");
+    let writes = &b.sim.control_writes(TRAINER)[before..];
+    assert_eq!(writes.first(), Some(&vec![0x00]), "{writes:?}");
+    assert_eq!(writes.last(), Some(&vec![0x05, 150, 0]), "{writes:?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn release_without_control_asks_for_it_then_resets() {
     let mut b = bench(TRAINER).await;
