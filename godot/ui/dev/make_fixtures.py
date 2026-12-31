@@ -425,7 +425,7 @@ def ride_setup(world):
             "strip": blocks(SS12), "steps": names,
             "zone_bar": [{"zone": i + 1, "start": percent[i] / 180, "end": percent[i + 1] / 180,
                           "upper_w": watts[i]} for i in range(7)],
-            "course": None, "world": world, "workout": ridden_workout(names),
+            "course": None, "world": world, "workout": ridden_workout(names), "zone_bar_by_time": False,
             "end_question": {"title": "End the ride?", "explanation": "Saving keeps what you have ridden."},
             "offers": [offer("pause", "Pause", {"act": {"action": "pause"}}),
                        offer("skip", "Skip to Easy · 95 W", {"act": {"action": "skip_step"}})]}
