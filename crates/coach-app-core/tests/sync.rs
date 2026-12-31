@@ -4377,7 +4377,6 @@ async fn a_ride_that_waits_to_be_sent_and_is_deleted_never_goes() {
 /// A ride that the service refused is deleted here. Then there is nothing any more that was
 /// refused, and nothing he could do about it.
 #[tokio::test(start_paused = true)]
-#[ignore = "found in the read of `consolidation-faults`: \"1 refused\" is said for ever"]
 async fn a_refused_ride_that_is_deleted_is_not_counted_as_refused_any_more() {
     let server = Server::new();
     let bench = bench(&server);
@@ -4444,7 +4443,6 @@ async fn deleting_the_ride_of_a_session_writes_nothing_there() {
 /// The account is not connected any more. The copy there stays all the same, and the
 /// question before the ride is deleted is the last moment to say so.
 #[tokio::test(start_paused = true)]
-#[ignore = "found in the read of `consolidation-faults`: without the account nothing is said of the copy"]
 async fn the_question_names_the_copy_there_also_without_the_account() {
     let server = Server::new();
     let bench = bench(&server);

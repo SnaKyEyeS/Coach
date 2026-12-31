@@ -1215,8 +1215,7 @@ pub(crate) fn review(
             strava_offer,
             fit_file,
             Elsewhere {
-                intervals: matches!(upload, Transfer::Sent { .. })
-                    || sync::came_from_there(core, data),
+                intervals: sync::is_there(reader, record.id)? || sync::came_from_there(core, data),
                 strava: matches!(publication, Publication::Wanted(Transfer::Sent { .. })),
             },
         ),

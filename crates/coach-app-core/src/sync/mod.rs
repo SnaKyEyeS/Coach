@@ -625,6 +625,15 @@ fn said(problem: &SyncProblem) -> String {
     plain::sentence(&plain::attempt(problem))
 }
 
+/// Whether something was given up. What was of what is said of a ride is noted with it.
+fn is_refused(state: &SyncState) -> bool {
+    let was_told = state
+        .told
+        .as_ref()
+        .is_some_and(|told| told.refused.is_some());
+    state.pending.is_none() && (state.last_error.is_some() || was_told)
+}
+
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let wishes = core.sync.wishes();
     let mirrors = wishes.mirrors();
@@ -640,7 +649,21 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         Some(key) => reader.sync_states_for(key)?,
         None => Vec::new(),
     };
-    let mut states: Vec<SyncState> = records.into_iter().map(|record| record.data).collect();
+    let last = records
+        .iter()
+        .filter_map(|record| record.data.last_sync)
+        .max();
+    let mut states = Vec::with_capacity(records.len());
+    for state in records.into_iter().map(|record| record.data) {
+        // What is known of a ride that was deleted here is kept so that no comparison offers
+        // it back. Nothing of it waits, and nothing was refused.
+        let is_deleted = matches!(state.entity, EntityLink::Ride(_))
+            && (state.pending.is_some() || is_refused(&state))
+            && !reader.exists(&state.entity)?;
+        if !is_deleted {
+            states.push(state);
+        }
+    }
     states.sort_by_key(|state| state.pending.as_ref().map(|pending| pending.since));
     // What was noted of a calendar that is not mirrored any more is not sent.
     let is_wanted = |state: &SyncState| {
@@ -652,15 +675,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         .iter()
         .filter(|state| state.pending.is_some() && is_wanted(state))
         .collect();
-    // What was given up of what is said of a ride is noted with it.
-    let is_refused = |state: &&SyncState| {
-        let was_told = state
-            .told
-            .as_ref()
-            .is_some_and(|told| told.refused.is_some());
-        state.pending.is_none() && (state.last_error.is_some() || was_told)
-    };
-    let last = states.iter().filter_map(|state| state.last_sync).max();
     let now = core.now();
     let count = u32::try_from(waiting.len()).unwrap_or(u32::MAX);
     let mut differences = differences::list(core, reader, &seen)?;
@@ -672,7 +686,11 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         EntityLink::Session(id) => !rows.contains(&id),
         _ => true,
     };
-    let refused = states.iter().filter(is_refused).filter(has_no_row).count();
+    let refused = states
+        .iter()
+        .filter(|state| is_refused(state))
+        .filter(has_no_row)
+        .count();
     let refused = u32::try_from(refused).unwrap_or(u32::MAX);
     let refused_text = (refused > 0).then(|| format!("{refused} refused by {NAME}."));
     // With nothing to answer, that is not all there is to say.
@@ -860,6 +878,23 @@ pub(crate) fn asks(core: &Core, reader: &Reader<'_>, ride: &Record<Ride>) -> Res
 /// Whether a ride was imported from intervals.icu, with an account or without.
 pub(crate) fn came_from_there(core: &Core, ride: &Ride) -> bool {
     ImportNote::of(&core.store.ride_dir(ride)).is_some_and(|note| note.is_from(NAME))
+}
+
+/// Whether a ride is known to be on intervals.icu, with whatever account: also with one that
+/// is not connected any more.
+pub(crate) fn is_there(
+    reader: &Reader<'_>,
+    ride: Id<Ride>,
+) -> std::result::Result<bool, coach_store::Error> {
+    let states = reader.sync_states_of(EntityLink::Ride(ride))?;
+    Ok(states.iter().any(|state| {
+        let account = state.data.target.strip_prefix(NAME);
+        account.is_some_and(|account| account.starts_with('/'))
+            && matches!(
+                SyncStatus::of(Some(&state.data)),
+                SyncStatus::Done { .. } | SyncStatus::Found
+            )
+    }))
 }
 
 /// Said of such a ride where others say how far their upload is.
