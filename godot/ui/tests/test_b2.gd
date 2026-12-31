@@ -3,9 +3,17 @@ extends TestCase
 
 const Rail := preload("res://ui/screens/ride/b2/rail.gd")
 const Controls := preload("res://ui/screens/ride/b2/controls.gd")
-const Gallery := preload("res://ui/dev/b2_gallery.gd")
+const Layout := preload("res://ui/screens/ride/b2/layout.gd")
+const VitalsCard := preload("res://ui/screens/ride/b2/vitals_card.gd")
 const Graph := preload("res://ui/screens/ride/b2/graph.gd")
 const PowerCard := preload("res://ui/screens/ride/b2/power_card.gd")
+# The sample ride of the approved mock-ups, the fixed values the pieces are fed with.
+const FTP := 190.0
+const BOUNDS := [0.0, 105.0, 143.0, 171.0, 200.0, 228.0, 285.0, 342.0]
+## name, seconds, watts at its start and end
+const SAMPLE := [["Warm-up", 600, 95, 147], ["Sweet spot 1 of 3", 600, 171, 171], ["Easy", 300, 95, 95],
+	["Sweet spot 2 of 3", 600, 171, 171], ["Easy", 300, 95, 95], ["Sweet spot 3 of 3", 600, 171, 171],
+	["Cool-down", 600, 95, 95]]
 
 
 func _pieces(state: String, window := Vector2i(1920, 1080)) -> Dictionary:
@@ -16,10 +24,10 @@ func _pieces(state: String, window := Vector2i(1920, 1080)) -> Dictionary:
 	view.size = window
 	add_child(view)
 	view.add_child(holder)
-	var scene := Gallery.build(state, Color("13241b"))
+	var scene := _build(state, Color("13241b"))
 	for piece: Control in scene.values():
 		holder.add_child(piece)
-	Gallery.arrange(scene, Vector2(window))
+	_arrange(scene, Vector2(window))
 	for i in 3:
 		await get_tree().process_frame
 	scene.view = view
@@ -156,3 +164,164 @@ func test_it_scales_to_a_smaller_window_and_draws_without_zones() -> void:
 		scene = await _pieces(state, Vector2i(1280, 720))
 		equal(scene.power.zones.is_empty(), state == "nozones", state)
 		await _done(scene)
+
+
+## Where the pieces stand on a screen of a size: as on the ride screen.
+static func _arrange(scene: Dictionary, screen: Vector2) -> void:
+	Layout.place(scene, screen, minf(screen.x / 1920.0, screen.y / 1080.0))
+
+
+static func _zone_of(watts: float) -> int:
+	var zone := 1
+	while zone < 7 and watts > BOUNDS[zone]:
+		zone += 1
+	return zone
+
+
+static func _clock(seconds: float) -> String:
+	var t := int(round(seconds))
+	return "%d:%02d" % [t / 60, t % 60]
+
+
+static func _steps(short: bool) -> Array:
+	var given: Array = SAMPLE
+	if short:
+		given = [["Warm-up", 900, 95, 143]]
+		for i in range(1, 9):
+			given.append(["On %d of 8" % i, 30, 228, 228])
+			given.append(["Off %d of 8" % i, 30, 95, 95])
+		given.append_array([["Endurance", 1200, 133, 133], ["Cool-down", 720, 95, 95]])
+	var steps := []
+	var at := 0
+	for step: Array in given:
+		steps.append({"name": step[0], "s": step[1], "from": step[2], "to": step[3], "at": at})
+		at += step[1]
+	return steps
+
+
+## The power ridden, invented as in the mock-up: the target with a rider's
+## unsteadiness.
+static func _power_at(steps: Array, t: float) -> float:
+	var i := 0
+	while i < steps.size() - 1 and t >= steps[i].at + steps[i].s:
+		i += 1
+	var step: Dictionary = steps[i]
+	var target: float = step.from + (step.to - step.from) * (t - step.at) / step.s
+	var before: float = steps[i - 1].to if i > 0 else 60.0
+	var since: float = t - step.at
+	var lag := 6.0 if step.s <= 30 else 12.0
+	if since < lag:
+		target = before + (target - before) * since / lag
+	return maxf(0.0, target + 0.7 * (13 * sin(t / 7.3) + 8 * sin(t / 2.9 + 1) + 6 * sin(t / 23)))
+
+
+## The pieces, filled for one of the states: riding, controls, last10, short
+## (short intervals in a window) or nozones (a rider without an FTP).
+static func _build(state: String, panel: Color) -> Dictionary:
+	var short := state == "short"
+	var last := state == "last10"
+	var steps := _steps(short)
+	var total: float = steps[-1].at + steps[-1].s
+	var now := 1193.0 if last else 1098.0 if short else 972.0
+	var i := 0
+	while now >= steps[i].at + steps[i].s:
+		i += 1
+	var step: Dictionary = steps[i]
+	var power := 226.0 if short else 170.0 if last else 168.0
+	var left: float = step.at + step.s - now
+
+	var rail := Rail.new()
+	var current := Rail.Current.new()
+	current.name = step.name
+	current.detail = "%d W · %d %% FTP" % [step.from, roundi(step.from / FTP * 100)]
+	current.countdown = _clock(left)
+	current.progress = (now - step.at) / step.s
+	current.done_text = "%s of %s" % [_clock(now - step.at), _clock(step.s)]
+	current.zone = _zone_of(step.from)
+	rail.current = current
+	var rows: Array[Rail.Row] = []
+	if short:
+		rows.assign([Rail.Row.new("Off 4 of 8", "30 s", "95 W", 1), Rail.Row.new("4 × 30 / 30 s", "", "228 / 95 W", 5),
+			Rail.Row.new("Endurance", "20 min", "133 W", 2)])
+		rail.more = "then Cool-down · 12 min"
+	else:
+		for next: Dictionary in steps.slice(i + 1, i + 4):
+			rows.append(Rail.Row.new(next.name, "%d min" % (next.s / 60), "%d W" % next.from, _zone_of(next.from)))
+		var more := steps.size() - i - 4
+		rail.more = "then %d more" % more if more > 0 else ""
+	rail.rows = rows
+	rail.closing = last
+	rail.closing_left = 0.7
+	rail.skip_text = "Skip to %s · %s" % [rows[0].name, rows[0].aim]
+
+	var card := PowerCard.new()
+	card.source = "Pedals"
+	card.power = str(int(power))
+	card.target = str(step.from)
+	card.adherence = "on target"
+	card.on_target = true
+	var zones: Array[PowerCard.Zone] = []
+	for z in 7:
+		zones.append(PowerCard.Zone.new(z + 1, BOUNDS[z] / BOUNDS[-1], BOUNDS[z + 1] / BOUNDS[-1],
+			str(int(BOUNDS[z + 1])) if z < 6 else ""))
+	card.zones = zones
+	card.zone = _zone_of(power)
+	card.needle = power / BOUNDS[-1]
+	card.mark = step.from / BOUNDS[-1]
+
+	var vitals := VitalsCard.new()
+	vitals.heart = "161" if last else "163" if short else "154"
+	vitals.heart_zone = 4 if last or short else 3
+	vitals.cadence = "98" if short else "91"
+	vitals.stats = [["32.6", "km/h"], ["8.4", "km"], ["112", "m ↑"], ["+2.4", "%"]]
+
+	var graph := Graph.new()
+	var peak := 0.0
+	for one: Dictionary in steps:
+		peak = maxf(peak, maxf(one.from, one.to))
+	peak = maxf(peak, FTP) * 1.12
+	var blocks: Array[Graph.Block] = []
+	for one: Dictionary in steps:
+		blocks.append(Graph.Block.new(one.at / total, (one.at + one.s) / total, one.from / peak, one.to / peak,
+			_zone_of((one.from + one.to) / 2.0)))
+	graph.blocks = blocks
+	var heights := PackedFloat32Array()
+	heights.resize(600)
+	for n in 600:
+		var t := total * n / 599.0
+		if t > now:
+			heights[n] = NAN
+			continue
+		var mean := 0.0
+		for s in 6:
+			mean += _power_at(steps, maxf(t - s, 0.0))
+		heights[n] = mean / 6.0 / peak
+	graph.heights = heights
+	graph.now = now / total
+	if short:
+		graph.from = (now - 300.0) / total
+		graph.to = (now + 600.0) / total
+	if last:
+		graph.next = i + 1
+		graph.next_text = "%d W" % steps[i + 1].from
+	graph.left_figure = _clock(now)
+	graph.left_word = "elapsed"
+	graph.right_figure = _clock(total - now)
+	graph.right_word = "left"
+
+	var controls := Controls.new()
+	if state == "nozones":
+		rail.current = null
+		card.target = ""
+		card.adherence = ""
+		card.zones = []
+		card.mark = -1.0
+		card.no_zones = "FTP not set: no zones or load. Set it on the Rider page."
+		graph.blocks = []
+		graph.right_figure = ""
+		graph.right_word = ""
+
+	var scene := {"graph": graph, "rail": rail, "power": card, "vitals": vitals, "controls": controls}
+	for piece: Control in scene.values():
+		piece.set("panel_colour", panel)
+	return scene

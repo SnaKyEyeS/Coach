@@ -23,7 +23,6 @@ const VIEWS := [["talk", "Coach"], ["earlier", "Earlier"], ["notes", "Notes"]]
 const CHIP := 30
 ## Where Anthropic says how to install and sign in (not checked from here).
 const HELP := "https://docs.claude.com/en/docs/claude-code/setup"
-## Remedies after which sending the same again makes sense.
 ## Kinds of trouble for which the core offers nothing to press, only time.
 const PASSES := ["usage_limit", "busy"]
 ## Kinds that are faults of the app: nothing the rider can do.

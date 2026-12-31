@@ -9,17 +9,14 @@ extends TestCase
 ## check knows names, not whole paths.
 
 const PlannedPopup := preload("res://ui/components/planned_popup.gd")
-const GOLDEN := ["states.json", "answers.json", "commands.json", "failures.json"]
+const GOLDEN := ["states.json", "answers.json", "commands.json", "failures.json", "pages.json",
+	"follow.json", "editor.json", "link.json"]
 const PHASES := ["empty", "before the ride", "in the ride", "after the ride", "after a crash",
 	"after a crash in a workout", "in a world", "connected", "changed without asking", "after a test", "paused"]
 ## Read, but in no golden example: a field the core's source declares, which the
 ## examples never show. Named with that source, where the field is looked for.
 const DECLARED := {
 	"coach_text": "coach-app-core/src/system.rs",
-	"signal_dbm": "coach-app-core/src/devices.rs",
-	"from_day": "coach-app-core/src/coach/preview.rs",
-	"sessions_not_listed": "coach-app-core/src/coach/preview.rs",
-	"retry_at_unix_ms": "coach-chat/src/backend.rs",
 	"backup_text": "coach-app-core/src/system.rs",
 	"not_listed_text": "coach-app-core/src/coach/preview.rs",
 	"day_text": "coach-app-core/src/coach.rs",
@@ -28,8 +25,8 @@ const DECLARED := {
 }
 ## Not the core's states: what the chat service tells, a command's result, and
 ## the interface's own dictionaries.
-const NOT_STATES := ["area", "compact", "integer", "number", "ok", "conversation", "failed", "live",
-	"message", "messages", "sent", "speaker", "tool", "url", "summary", "sessions", "waiting", "waiting_text",
+const NOT_STATES := ["area", "ok", "conversation", "live",
+	"message", "messages", "sent", "speaker", "url", "summary", "sessions",
 	"retry_text", "is_home", "picker", "move", "answering", "edit_here", "looked", "working", "looked_text"]
 
 
@@ -53,12 +50,17 @@ func test_every_key_read_in_silence_exists() -> void:
 		check(source.contains("pub %s:" % key), "%s is still a field in %s" % [key, DECLARED[key]])
 	var reads := RegEx.create_from_string("\\.(?:get|has)\\(\\s*\"([A-Za-z_]+)\"|Format\\.text\\([^,\\n]+,\\s*\"([A-Za-z_]+)\"|\\w\\[\\s*\"([a-z_]+)\"\\s*\\]")
 	var unknown := PackedStringArray()
+	var read := {}
 	for path in _scripts("res://ui"):
 		for found in reads.search_all(FileAccess.get_file_as_string(path)):
 			var key := found.get_string(1) + found.get_string(2) + found.get_string(3)
+			read[key] = true
 			if not (known.has(key) or DECLARED.has(key) or key in NOT_STATES):
 				unknown.append("%s in %s" % [key, path])
 	equal(unknown, PackedStringArray(), "keys no golden example has")
+	# An entry nobody needs would let a wrong read of its name pass later.
+	var unused := (DECLARED.keys() + NOT_STATES).filter(func(key: String) -> bool: return not read.has(key))
+	equal(unused, [], "listed, and read by no script")
 
 
 func _gather(value: Variant, into: Dictionary) -> void:
@@ -88,7 +90,8 @@ func _scripts(under: String) -> PackedStringArray:
 func test_every_screen_is_made_over_every_golden_phase() -> void:
 	for phase: String in PHASES:
 		var stage := await open(Vector2i(1440, 900), "golden:" + phase)
-		for screen in ["home", "start", "rider", "devices", "settings"]:
+		for screen in ["home", "start", "rider", "devices", "settings", "workouts", "plans", "plan",
+				"plan_grid"]:
 			stage.shell.go(screen)
 			await stage.frames(2)
 		if not stage.core.object("launch").get("unfinished", []).is_empty():
@@ -119,3 +122,27 @@ func test_every_screen_is_made_over_every_golden_phase() -> void:
 							await stage.frames(2)
 							stage.shell.close_popover()
 		check(stage.shell.screen != null, phase)
+
+
+## A phase has no plan and no workout open: these examples stand beside the phases.
+func test_what_stands_open_is_made_over_its_golden_example() -> void:
+	var stage := await open(Vector2i(1440, 900), "golden:before the ride")
+	var golden: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/states.json"))
+	for area: String in ["open_plan", "plan_grid", "workout_editor"]:
+		stage.fixture.set_area(area, golden[area + ", open"].state[area])
+	for screen: String in ["plan", "plan_grid"]:
+		stage.shell.go(screen)
+		await stage.frames(4)
+		equal(stage.shell.screen_name, screen, "shown")
+	stage.shell.go("workouts")
+	await stage.frames(2)
+	stage.shell.show_editor()
+	await stage.frames(4)
+	check(stage.shell.editor_dialog != null, "the workout editor is up")
+	stage.shell.close_editor()
+	stage.shell.go("settings")
+	await stage.frames(4)
+	stage.shell.screen.open_gearing()
+	await stage.frames(4)
+	check(stage.shell.popover != null, "the gearing editor is up")

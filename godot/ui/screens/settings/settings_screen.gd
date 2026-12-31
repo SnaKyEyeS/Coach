@@ -3,7 +3,6 @@ extends "res://ui/screens/settings/strava_card.gd"
 ## itself, in the card of its group. Beside them the intervals.icu account, the
 ## Strava account and where the data is; the coach's have their own page. Reads
 ## `settings`, `sync`, `system` and `strava`.
-## Provisional: the mock-up is not yet reviewed.
 
 ## The sections that stand in the left column, in this order. A setting stands in
 ## the card of the section the core gives it; another section gets its own.

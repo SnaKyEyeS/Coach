@@ -93,11 +93,8 @@ class Add extends Base:
 		send({"add": {"week": _week, "weekday": _day.weekday, "session": what}})
 
 	func _field(label: String, value: String) -> LineEdit:
-		var field := LineEdit.new()
-		field.text = value
-		field.custom_minimum_size.y = Tokens.TARGET
-		field.set_meta("focus_key", label)
-		_body.add_child(UI.vbox(4, [UI.label(label, "SmallMuted"), field]))
+		var field := UI.line_edit(label, value)
+		_body.add_child(UI.labelled(label, field))
 		return field
 
 	func _confirm(press: Callable) -> Button:
@@ -158,9 +155,6 @@ class Phase extends Base:
 		name_field.ready.connect(name_field.grab_focus)
 
 	func _field(label: String, value: String) -> LineEdit:
-		var field := LineEdit.new()
-		field.text = value
-		field.custom_minimum_size.y = Tokens.TARGET
-		field.set_meta("focus_key", label)
-		add_child(UI.vbox(4, [UI.label(label, "SmallMuted"), field]))
+		var field := UI.line_edit(label, value)
+		add_child(UI.labelled(label, field))
 		return field
