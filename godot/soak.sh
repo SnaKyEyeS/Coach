@@ -33,6 +33,14 @@ if [ -z "${COACH_SOAK_ISOLATED:-}" ]; then
 		exec unshare -rn bash -c 'ip link set lo up && exec "$0" "$@"' "$here/soak.sh" "$@"
 fi
 
+# NVIDIA's driver crashed the engine in a headless Weston (Xid 69): where Mesa's driver for
+# an integrated card is beside it, that one draws, unless the caller has chosen.
+icd=/run/opengl-driver/share/vulkan/icd.d
+if [ -z "${VK_DRIVER_FILES:-}" ] && [ -f "$icd/nvidia_icd.json" ] && [ -f "$icd/intel_icd.x86_64.json" ]; then
+	export VK_DRIVER_FILES="$icd/intel_icd.x86_64.json"
+	export __EGL_VENDOR_LIBRARY_FILENAMES=/run/opengl-driver/share/glvnd/egl_vendor.d/50_mesa.json
+fi
+
 tmp="$(mktemp -d /tmp/coach-soak-display.XXXXXXXX)"
 compositor=
 trap '[ -z "$compositor" ] || { kill "$compositor" 2>/dev/null; wait "$compositor" 2>/dev/null; } || true; rm -rf "$tmp"' EXIT

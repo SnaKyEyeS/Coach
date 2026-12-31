@@ -31,8 +31,10 @@ Rides are ridden in real time.
   means of the real tests. `soak.py` chooses the actions, kills and starts the programs
   from outside, and measures. `checks.py` judges.
 
-`VK_DRIVER_FILES` and `__EGL_VENDOR_LIBRARY_FILENAMES` choose the graphics card as for any
-program. The report names the card that drew.
+The report names the card that drew. NVIDIA's driver crashed the engine once in the headless
+Weston, so on NixOS with an Intel card beside an NVIDIA one the Intel card draws.
+`VK_DRIVER_FILES` and `__EGL_VENDOR_LIBRARY_FILENAMES` choose otherwise, as for any
+program.
 
 ## Read the report
 
