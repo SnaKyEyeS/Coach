@@ -415,6 +415,7 @@
   },
   "review": {
     "review": {
+      "again": null,
       "annotation_state": null,
       "annotation_text": null,
       "annotations": {},

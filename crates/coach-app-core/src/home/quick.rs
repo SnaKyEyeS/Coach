@@ -10,10 +10,11 @@ use std::sync::Arc;
 
 use coach_core::course::Course;
 use coach_core::model::{CourseInfo, Record};
-use coach_core::model::{LastRace, Ride, RideOrigin};
+use coach_core::model::{LastRace, LibraryWorkout, Ride, RideOrigin};
 use coach_core::workout::Workout;
 use coach_record::journal::JournalReader;
 use coach_record::store::RideDir;
+use coach_store::Reader;
 use serde::{Deserialize, Serialize};
 
 use super::HomeLayout;
@@ -109,11 +110,10 @@ fn road(core: &Core, place: &Place) -> Option<Road> {
 }
 
 /// Where a ride went, as a place to choose; none if that is gone.
-fn place_of(core: &Core, context: &RideContext) -> Result<Option<Place>> {
+fn place_of(core: &Core, reader: &Reader<'_>, context: &RideContext) -> Result<Option<Place>> {
     Ok(match (&context.course, &context.world) {
-        (Some(CourseChoice::Library(id)), _) => core
-            .store
-            .read(|reader| reader.find::<CourseInfo>(*id))?
+        (Some(CourseChoice::Library(id)), _) => reader
+            .find::<CourseInfo>(*id)?
             .map(|_| Place::Course(CourseChoice::Library(*id))),
         (Some(CourseChoice::MadeUp(_)), _) => None,
         (None, Some(world)) => worlds::card_of(core, world).map(|card| Place::World(card.id)),
@@ -129,6 +129,43 @@ fn was_race(dir: &RideDir) -> bool {
     };
     let journal = JournalReader::new(BufReader::new(file));
     journal.is_ok_and(|journal| journal.header().race.is_some())
+}
+
+/// The way to ride a ride again, as what it was and where it went; none for a ride of
+/// elsewhere, an FTP test, a workout that is no longer in the library, a road or a world
+/// that is gone, and a race with none saved.
+pub(crate) fn again(core: &Core, reader: &Reader<'_>, ride: &Ride) -> Result<Option<Offer>> {
+    if ride.origin != RideOrigin::App {
+        return Ok(None);
+    }
+    let dir = core.store.ride_dir(ride);
+    let Some(context) = RideContext::of(&dir) else {
+        return Ok(None);
+    };
+    let Some(place) = place_of(core, reader, &context)? else {
+        return Ok(None);
+    };
+    let facts = &ride.facts;
+    let (action, choice) = if facts.race.is_some() || (facts.workout.is_none() && was_race(&dir)) {
+        if reader.last_race()?.is_none() {
+            return Ok(None);
+        }
+        (Action::RideRace, RideChoice::Race)
+    } else if let Some(workout) = &context.workout {
+        if FtpProtocol::of(workout).is_some() {
+            return Ok(None);
+        }
+        let library = reader.all::<LibraryWorkout>()?;
+        match library.iter().find(|kept| kept.data.workout == *workout) {
+            Some(kept) => (Action::Ride, RideChoice::Workout(kept.id)),
+            None => return Ok(None),
+        }
+    } else if facts.workout.is_some() {
+        return Ok(None);
+    } else {
+        (Action::RideFree, RideChoice::Free)
+    };
+    Ok(Some(choosing(action, "Ride it again", choice, &place)))
 }
 
 /// What was ridden, or what is offered if nothing was.
@@ -199,7 +236,10 @@ impl Last {
             return Ok(());
         }
         self.kind.get_or_insert(kind);
-        let Some(place) = place_of(core, &context)? else {
+        let place = core
+            .store
+            .read(|reader| Ok(place_of(core, reader, &context)))??;
+        let Some(place) = place else {
             return Ok(());
         };
         let chosen = Chosen {

@@ -10,6 +10,7 @@ use super::{HomeLayout, Seen, this_week};
 use crate::app::Core;
 use crate::calendar::{CalendarCard, CardStatus, Day, WeekTotals, weeks};
 use crate::error::Result;
+use crate::offer::Offer;
 use crate::view::format::{count, distance, length, whole};
 use crate::week_load::WeekLoad;
 use crate::wire::Span;
@@ -55,6 +56,8 @@ pub struct StripEntry {
     pub facts_text: String,
     /// The plan it is of, if more than one plan is followed.
     pub plan_name: Option<String>,
+    /// For a ride: chooses the same again; none if it cannot be ridden again.
+    pub again: Option<Offer>,
 }
 
 /// The rider's name for a ride, or the workout's, or what came of a race, or else the world
@@ -88,7 +91,7 @@ pub(super) fn load(
             let entries = day
                 .cards
                 .iter()
-                .map(|card| entry(reader, seen, card))
+                .map(|card| entry(core, reader, seen, card))
                 .collect::<Result<_>>()?;
             let title_text = title(core, seen, &day.cards);
             let facts_text = facts(&day.cards);
@@ -125,7 +128,7 @@ pub(super) fn load(
     })
 }
 
-fn entry(reader: &Reader<'_>, seen: &Seen, card: &CalendarCard) -> Result<StripEntry> {
+fn entry(core: &Core, reader: &Reader<'_>, seen: &Seen, card: &CalendarCard) -> Result<StripEntry> {
     let is_followed = |plan: &&Record<Plan>| seen.stands(&plan.data).is_followed();
     let several = seen.plans.iter().filter(is_followed).count() > 1;
     let session = match card.session.filter(|_| several) {
@@ -142,6 +145,13 @@ fn entry(reader: &Reader<'_>, seen: &Seen, card: &CalendarCard) -> Result<StripE
     Ok(StripEntry {
         facts_text: facts.join(" · "),
         plan_name: plan.map(|plan| plan.data.name.clone()),
+        again: match card.ride {
+            Some(id) => match reader.find::<Ride>(id)? {
+                Some(ride) => super::again(core, reader, &ride.data)?,
+                None => None,
+            },
+            None => None,
+        },
     })
 }
 

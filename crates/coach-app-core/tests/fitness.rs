@@ -229,11 +229,12 @@ async fn the_days_to_come_follow_the_plan_as_written() {
     // of the 19th, 20th, 21st. They run to the evening before the goal of the 27th, which
     // is place 8.
     assert_eq!((ahead.start, chart.today, chart.slots), (2, 3, 9));
-    assert_eq!(ahead.goals.len(), 1);
-    assert_eq!(
-        (ahead.goals[0].at, ahead.goals[0].text.as_str()),
-        (8, "Hill · 27 Dec")
-    );
+    // There are three days behind today, so no period shows more than three ahead, and
+    // the goal lies beyond.
+    for period in &chart.periods {
+        assert_eq!((period.first, period.last), (0, 6));
+        assert!(period.goals.is_empty());
+    }
     // From 2.2975 and 11.5401: 100 today, rest, 100 on Thursday, then rest.
     let fitness_of = [2.2975, 4.5963, 4.4881, 6.7351, 6.5767, 6.4219];
     let fatigue_of = [11.5401, 23.3159, 20.2121, 30.8337, 26.7291, 23.1708];

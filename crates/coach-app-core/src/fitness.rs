@@ -193,13 +193,16 @@ pub struct DayMark {
     pub text: String,
 }
 
-/// A period of the chart. It runs from [`Self::first`] to the chart's last place.
+/// A period of the chart. It runs from [`Self::first`] to [`Self::last`], which lies no
+/// further ahead of today than the first lies back.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChartPeriod {
     /// "6 weeks".
     pub label: String,
     /// Its first place.
     pub first: usize,
+    /// Its last: what is ahead of it is not shown.
+    pub last: usize,
     /// The top of the axis of fitness and fatigue, whose bottom is 0.
     pub load_high: f64,
     /// The marks of that axis.
@@ -210,6 +213,8 @@ pub struct ChartPeriod {
     pub form_high: f64,
     /// The months that begin in it.
     pub months: Vec<DayMark>,
+    /// The goals of the forecast that lie in it.
+    pub goals: Vec<DayMark>,
     /// Why the figures shown are lower than they would be; none if they are not.
     pub note_text: Option<String>,
 }
@@ -226,8 +231,6 @@ pub struct ChartForecast {
     pub fatigue: Vec<f64>,
     /// Form, cut into stretches of one zone.
     pub form_runs: Vec<ZoneRun>,
-    /// The goals on the way.
-    pub goals: Vec<DayMark>,
     /// "If you ride the plan as written".
     pub ahead_legend_text: String,
     /// What it takes for granted, and what it leaves out.
@@ -598,7 +601,23 @@ fn period(
     let today = past.len() - 1;
     let first = today.saturating_sub((past_days - 1) as usize);
     let first_date = past[first].date;
-    let coming = ahead.map_or(&[][..], |ahead| &ahead.forecast.days);
+    // As many days ahead as days back, and no further than the forecast goes.
+    let last = (slots - 1).min(today + (today - first));
+    let coming = ahead.map_or(&[][..], |ahead| {
+        let days = &ahead.forecast.days;
+        let is_shown = |day: &&FitnessDay| days_between(start, day.date).max(0) as usize <= last;
+        &days[..days.iter().take_while(is_shown).count()]
+    });
+    let goals = ahead.map_or(&[][..], |ahead| &ahead.goals);
+    let goals = goals
+        .iter()
+        .map(|(date, name)| (days_between(start, *date).max(0) as usize, date, name))
+        .filter(|(at, ..)| *at <= last)
+        .map(|(at, date, name)| DayMark {
+            at,
+            text: format!("{name} · {}", date.strftime("%-d %b")),
+        })
+        .collect();
     let shown = || past[first..].iter().chain(coming);
     let highest = shown()
         .flat_map(|day| [day.fitness, day.fatigue])
@@ -628,11 +647,13 @@ fn period(
     ChartPeriod {
         label: label.to_owned(),
         first,
+        last,
         load_high,
         load_marks,
         form_low: -tens(lowest),
         form_high: tens(high),
-        months: months(start, first, slots),
+        months: months(start, first, last + 1),
+        goals,
         note_text: (!notes.is_empty()).then(|| notes.join(" ")),
     }
 }
@@ -661,20 +682,11 @@ fn chart_forecast(ahead: &Ahead, start: Date) -> ChartForecast {
         let has = if missing == 1 { "has" } else { "have" };
         notes.push(format!("{sessions} {has} no estimated load: not counted."));
     }
-    let goals = ahead
-        .goals
-        .iter()
-        .map(|(date, name)| DayMark {
-            at: days_between(start, *date).max(0) as usize,
-            text: format!("{name} · {}", date.strftime("%-d %b")),
-        })
-        .collect();
     ChartForecast {
         start: from,
         fitness: series(&days, |day| day.fitness),
         fatigue: series(&days, |day| day.fatigue),
         form_runs: zone_runs(from.., &days),
-        goals,
         ahead_legend_text: format!("If you ride the {plans} as written"),
         note_text: notes.join(" "),
     }
@@ -952,5 +964,35 @@ mod tests {
             let kept = std::fs::read_to_string(path).unwrap();
             assert_eq!(kept, written, "run with COACH_WRITE_GOLDEN=1");
         }
+    }
+
+    /// Each period shows at most as many days ahead as back, and a goal only if it
+    /// lies in what is shown.
+    #[test]
+    fn a_period_shows_no_more_ahead_than_back() {
+        let today = date(2026, 12, 25);
+        let rides = history(date(2025, 6, 1), today);
+        let shown = |goal: Date| {
+            let mut coming = planned(today);
+            coming.goals = vec![(goal, "Spring hill ride".to_owned())];
+            let chart = screen(today, true, &rides, Some(coming)).chart.unwrap();
+            let periods: Vec<(usize, usize, usize)> = chart
+                .periods
+                .iter()
+                .map(|period| {
+                    let back = chart.today - period.first;
+                    (back, period.last - chart.today, period.goals.len())
+                })
+                .collect();
+            (periods, chart.slots - 1 - chart.today)
+        };
+        // A goal 20 days ahead lies in every period. The plan goes on to April.
+        let (periods, end) = shown(date(2027, 1, 14));
+        assert_eq!(end, 97);
+        assert_eq!(periods, [(41, 41, 1), (90, 90, 1), (364, 97, 1)]);
+        // One 120 days ahead lies only in the year, which shows the forecast to its end.
+        let (periods, end) = shown(date(2027, 4, 24));
+        assert_eq!(end, 120);
+        assert_eq!(periods, [(41, 41, 0), (90, 90, 0), (364, 120, 1)]);
     }
 }

@@ -1,6 +1,8 @@
 extends TestCase
 ## The home page in each of its layouts, and the coach panel on it.
 
+const DayPopup := preload("res://ui/components/day_popup.gd")
+
 
 ## The home page as the fixtures have it in this layout.
 func _home(layout := "plan", window := Vector2i(1440, 900)) -> Stage:
@@ -187,6 +189,46 @@ func test_a_low_window_says_the_goals_in_the_heading_beside_a_session() -> void:
 	var line := str(stage.core.object("home").goals_line_text)
 	check(texts.contains(line) and not texts.contains("GOALS"), "in the heading: " + line)
 	check(_button(stage, "all plans") != null, "with the way to the plans")
+
+
+func test_a_ride_s_pop_up_offers_to_ride_it_again() -> void:
+	var stage := await _home()
+	await _press(stage, "day 2026-12-21")
+	var offer: Dictionary = stage.core.object("review").open.again
+	await _press(stage, "ride again")
+	equal(stage.fixture.sent.filter(func(sent: Dictionary) -> bool: return sent.has("choose")),
+		[offer.command], "the core's command")
+	equal(stage.shell.screen_name, "start", "and its page")
+	check(stage.shell.popover == null, "nothing over it")
+
+
+func test_a_ride_that_cannot_be_ridden_again_offers_nothing() -> void:
+	var stage := await _home()
+	await _press(stage, "day 2026-12-21")
+	var review: Dictionary = stage.core.object("review").duplicate(true)
+	review.open.again = null
+	stage.fixture.set_area("review", review)
+	await stage.frames(6)
+	check(_button(stage, "ride again") == null, "no button")
+
+
+func test_a_day_of_several_offers_it_beside_open() -> void:
+	var stage := await _home("two")
+	var home: Dictionary = stage.fixture.object_of("home")
+	var days: Array = home.week.days
+	var cards: Array = days[0].calendar_day.cards + days[4].calendar_day.cards
+	DayPopup.open(stage.shell, stage.core, str(days[0].heading_text), cards, days[0].entries + days[4].entries)
+	await stage.frames(5)
+	var id := str(cards[0].ride)
+	var open_button := _button(stage, "open " + id)
+	var again := _button(stage, "again " + id)
+	check(open_button != null and again != null, "both")
+	if open_button and again:
+		equal(again.size.y, open_button.size.y, "as high")
+		equal(again.global_position.y, open_button.global_position.y, "beside it")
+	await _press(stage, "again " + id)
+	equal(stage.fixture.sent[-1], days[0].entries[0].again.command, "the core's command")
+	equal(stage.shell.screen_name, "start", "and its page")
 
 
 func test_a_skipped_session_says_so_in_the_strip() -> void:

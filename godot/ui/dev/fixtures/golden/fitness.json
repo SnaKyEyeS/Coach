@@ -2202,6 +2202,7 @@
         {
           "label": "6 weeks",
           "first": 257,
+          "last": 298,
           "load_high": 60.0,
           "load_marks": [
             {
@@ -2229,11 +2230,13 @@
               "text": "Dec"
             }
           ],
+          "goals": [],
           "note_text": null
         },
         {
           "label": "3 months",
           "first": 208,
+          "last": 298,
           "load_high": 60.0,
           "load_marks": [
             {
@@ -2269,11 +2272,13 @@
               "text": "Dec"
             }
           ],
+          "goals": [],
           "note_text": "3 rides without power are missing here."
         },
         {
           "label": "1 year",
           "first": 0,
+          "last": 298,
           "load_high": 200.0,
           "load_marks": [
             {
@@ -2337,6 +2342,7 @@
               "text": "Dec"
             }
           ],
+          "goals": [],
           "note_text": "Your rides start on 3 Mar 2026 here: early figures are low. 3 rides without power are missing here."
         }
       ],
@@ -4551,7 +4557,8 @@
         {
           "label": "6 weeks",
           "first": 257,
-          "load_high": 80.0,
+          "last": 339,
+          "load_high": 60.0,
           "load_marks": [
             {
               "value": 0.0,
@@ -4568,10 +4575,6 @@
             {
               "value": 60.0,
               "label": "60"
-            },
-            {
-              "value": 80.0,
-              "label": "80"
             }
           ],
           "form_low": -40.0,
@@ -4588,21 +4591,15 @@
             {
               "at": 336,
               "text": "Feb"
-            },
-            {
-              "at": 364,
-              "text": "Mar"
-            },
-            {
-              "at": 395,
-              "text": "Apr"
             }
           ],
+          "goals": [],
           "note_text": null
         },
         {
           "label": "3 months",
           "first": 208,
+          "last": 388,
           "load_high": 80.0,
           "load_marks": [
             {
@@ -4652,17 +4649,15 @@
             {
               "at": 364,
               "text": "Mar"
-            },
-            {
-              "at": 395,
-              "text": "Apr"
             }
           ],
+          "goals": [],
           "note_text": "3 rides without power are missing here."
         },
         {
           "label": "1 year",
           "first": 0,
+          "last": 397,
           "load_high": 200.0,
           "load_marks": [
             {
@@ -4740,6 +4735,12 @@
             {
               "at": 395,
               "text": "Apr"
+            }
+          ],
+          "goals": [
+            {
+              "at": 397,
+              "text": "Spring hill ride · 3 Apr"
             }
           ],
           "note_text": "Your rides start on 3 Mar 2026 here: early figures are low. 3 rides without power are missing here."
@@ -5498,12 +5499,6 @@
             ]
           }
         ],
-        "goals": [
-          {
-            "at": 397,
-            "text": "Spring hill ride · 3 Apr"
-          }
-        ],
         "ahead_legend_text": "If you ride the plan as written",
         "note_text": "At today's FTP; rides outside the plan are not guessed. 1 session has no estimated load: not counted."
       },
@@ -5864,6 +5859,7 @@
         {
           "label": "6 weeks",
           "first": 0,
+          "last": 32,
           "load_high": 50.0,
           "load_marks": [
             {
@@ -5899,11 +5895,13 @@
               "text": "Dec"
             }
           ],
+          "goals": [],
           "note_text": "Your rides start on 24 Nov 2026 here: early figures are low."
         },
         {
           "label": "3 months",
           "first": 0,
+          "last": 32,
           "load_high": 50.0,
           "load_marks": [
             {
@@ -5939,11 +5937,13 @@
               "text": "Dec"
             }
           ],
+          "goals": [],
           "note_text": "Your rides start on 24 Nov 2026 here: early figures are low."
         },
         {
           "label": "1 year",
           "first": 0,
+          "last": 32,
           "load_high": 50.0,
           "load_marks": [
             {
@@ -5979,6 +5979,7 @@
               "text": "Dec"
             }
           ],
+          "goals": [],
           "note_text": "Your rides start on 24 Nov 2026 here: early figures are low."
         }
       ],

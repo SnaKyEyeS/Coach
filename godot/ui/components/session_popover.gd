@@ -10,6 +10,8 @@ signal coach_wanted
 signal coach_command(command: Dictionary)
 ## A page to be opened in the browser.
 signal open_wanted(url: String)
+## The command of an offer that chooses the ride again, for the page before a ride.
+signal again_wanted(command: Variant)
 
 const Self := preload("res://ui/components/session_popover.gd")
 const RaceCard := preload("res://ui/screens/ride/race_card.gd")
@@ -166,7 +168,13 @@ func _head(ride: Dictionary) -> Control:
 	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
 	close.set_meta("focus_key", "close")
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	return UI.hbox(16, [left, close])
+	var again: Variant = ride.get("again")
+	var button: Button = null
+	if again is Dictionary:
+		button = UI.button(str(again.label), "", func() -> void: again_wanted.emit(again.command), Tokens.BAR_BUTTON)
+		button.set_meta("focus_key", "ride again")
+		button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return UI.hbox(16, [left, button, close])
 
 
 func _figures(ride: Dictionary) -> Control:

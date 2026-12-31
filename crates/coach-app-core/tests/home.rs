@@ -449,6 +449,99 @@ async fn a_rest_day_with_two_goals_says_both_in_a_line() {
 
 /// The strip says of a skipped session what the calendar says, and today that had only it
 /// holds nothing to ride.
+/// The command of "Ride it again" in the pop-up of a ride.
+async fn again(app: &App, ride: Id<Ride>) -> Option<(Action, Value)> {
+    let offer = app.ride_review(ride, 10).await.unwrap().again?;
+    assert_eq!(offer.label, "Ride it again");
+    Some((offer.action, command(&offer)))
+}
+
+/// What the home page's week says of today's one ride, for the pop-up of its day.
+async fn again_in_the_week(app: &App) -> Option<Offer> {
+    let state = home(app).await;
+    let week = state.week.as_ref().unwrap();
+    let today = week.days.iter().find(|day| day.is_today).unwrap();
+    today.entries.last().unwrap().again.clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ride_can_be_ridden_again_as_what_it_was() {
+    let bench = bench().await;
+    let free = ride(&bench, RideChoice::Free, world("climb")).await;
+    assert_eq!(
+        again(&bench.app, free).await,
+        Some((
+            Action::RideFree,
+            json!({"choose": {"ride": "free", "place": {"world": "climb"}}})
+        ))
+    );
+    assert_eq!(
+        again_in_the_week(&bench.app).await,
+        bench.app.ride_review(free, 10).await.unwrap().again
+    );
+
+    let race = ride(&bench, RideChoice::Race, world("round_hill")).await;
+    assert_eq!(
+        again(&bench.app, race).await,
+        Some((
+            Action::RideRace,
+            json!({"choose": {"ride": "race", "place": {"world": "round_hill"}}})
+        ))
+    );
+
+    // A workout while the library holds it.
+    bench
+        .app
+        .import("mine.json", intervals().to_json().into_bytes())
+        .await
+        .unwrap();
+    let kept = bench.app.library().latest().workouts[0].id;
+    let workout = ride(&bench, RideChoice::Workout(kept), Place::Numbers).await;
+    assert_eq!(
+        again(&bench.app, workout).await,
+        Some((
+            Action::Ride,
+            json!({"choose": {"ride": {"workout": kept}, "place": "numbers"}})
+        ))
+    );
+    bench.app.delete_workout(kept).await.unwrap();
+    assert_eq!(again(&bench.app, workout).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_cannot_be_ridden_again_offers_nothing() {
+    let bench = bench().await;
+    let climb = ride(&bench, RideChoice::Free, world("climb")).await;
+    std::fs::remove_dir_all(bench.root.path().join("worlds/climb")).unwrap();
+    bench.app.reload_worlds().await.unwrap();
+    assert_eq!(again(&bench.app, climb).await, None);
+
+    // A test is no thing to ride again from here.
+    let test = ride(
+        &bench,
+        RideChoice::FtpTest(coach_app_core::ftp_test::FtpProtocol::Ramp),
+        Place::Numbers,
+    )
+    .await;
+    assert_eq!(again(&bench.app, test).await, None);
+    assert_eq!(again_in_the_week(&bench.app).await, None);
+
+    // Nor a ride recorded elsewhere.
+    let rides = std::fs::read_dir(bench.root.path().join("data/rides")).unwrap();
+    let fit = rides
+        .map(|entry| entry.unwrap().path().join("ride.fit"))
+        .find(|path| path.is_file());
+    let bytes = std::fs::read(fit.unwrap()).unwrap();
+    let elsewhere = Bench::with(with_worlds(TODAY));
+    elsewhere.app.import("elsewhere.fit", bytes).await.unwrap();
+    let taken = elsewhere
+        .app
+        .store()
+        .read(|reader| reader.rides_between(Date::MIN, Date::MAX))
+        .unwrap();
+    assert_eq!(again(&elsewhere.app, taken[0].id).await, None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_skipped_session_says_so_in_the_strip() {
     let bench = bench().await;

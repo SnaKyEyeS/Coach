@@ -32,7 +32,7 @@ func _init(chart: CoreTypes.FitnessChart, period: int, high: float) -> void:
 
 
 func _x(at: float) -> float:
-	var places := maxf(_chart.slots - 1 - _period.first, 1.0)
+	var places := maxf(_period.last - _period.first, 1.0)
 	return LEFT + (at - _period.first) / places * (size.x - LEFT - RIGHT)
 
 
@@ -67,7 +67,7 @@ func _axis(rect: Rect2, value: float, low: float, high: float, text: String) -> 
 func _days(rect: Rect2, from: int, values: Array) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for i in values.size():
-		if from + i >= _period.first:
+		if from + i >= _period.first and from + i <= _period.last:
 			points.append(Vector2(_x(from + i), _y(rect, float(values[i]), 0.0, _period.load_high)))
 	return points
 
@@ -81,7 +81,7 @@ func _load_panel(rect: Rect2) -> void:
 	if ahead != null:
 		_dotted(_days(rect, ahead.start, ahead.fatigue), Tokens.c("muted"), 1.0)
 		_dotted(_days(rect, ahead.start, ahead.fitness), Tokens.c("accent"), 1.5)
-		for goal in ahead.goals:
+		for goal in _period.goals:
 			var x := roundf(_x(goal.at)) + 0.5
 			draw_line(Vector2(x, rect.position.y), Vector2(x, rect.end.y), Tokens.c("good"), 1.0)
 			var wide := Draw.width(goal.text, Tokens.size("tiny"))
@@ -119,14 +119,18 @@ func _form_panel(rect: Rect2) -> void:
 			_dotted(_stretch(rect, run), Tokens.c(run.colour), 1.5)
 
 
-## The points of a stretch of form that are shown; one that begins before the
-## period is cut at its edge.
+## The points of a stretch of form that are shown; one that reaches beyond the
+## period is cut at its edges.
 func _stretch(rect: Rect2, run: CoreTypes.ZoneRun) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	var before := Vector2.ZERO
 	for i in run.at.size():
 		var point := Vector2(_x(float(run.at[i])),
 			_y(rect, float(run.form[i]), _period.form_low, _period.form_high))
+		if float(run.at[i]) > _period.last:
+			if not points.is_empty() and point.x > before.x:
+				points.append(before.lerp(point, (rect.end.x - before.x) / (point.x - before.x)))
+			break
 		if float(run.at[i]) >= _period.first:
 			if points.is_empty() and i > 0 and point.x > rect.position.x:
 				points.append(before.lerp(point, (rect.position.x - before.x) / (point.x - before.x)))

@@ -84311,6 +84311,23 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": {
+            "about_text": null,
+            "action": "ride",
+            "command": {
+              "choose": {
+                "place": "numbers",
+                "ride": {
+                  "workout": "01a29e96-9b40-7000-8000-000000000326"
+                }
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
@@ -85099,9 +85116,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1798052284000,
+          "saved_at_unix_ms": 1798052282040,
           "saved_text": "Saved on this computer · 19:58",
-          "saved_unix_ms": 1798052284000,
+          "saved_unix_ms": 1798052282040,
           "series": {
             "altitude_m": [
               null,
@@ -88071,6 +88088,7 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {

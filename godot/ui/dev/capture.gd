@@ -7,6 +7,7 @@ extends Node
 
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const LinkStates := preload("res://ui/dev/link_states.gd")
+const DayPopup := preload("res://ui/components/day_popup.gd")
 const SIZES := [Vector2i(1440, 900), Vector2i(1920, 1080)]
 const THEMES := ["dark", "light"]
 const ZOOMS := [100, 150]
@@ -20,6 +21,7 @@ var _shots := {
 	"home-none": ["mockup", "ready", _home.bind("none")],
 	"home-first": ["mockup", "ready", _home.bind("first")],
 	"home-two-popup": ["mockup", "ready", _home_day.bind("popup")],
+	"ride-again-day": ["mockup", "ready", _ridden_day],
 	"home-skipped": ["mockup", "ready", _home_day.bind("skipped")],
 	"home-dragging": ["mockup", "ready", _home_day.bind("held")],
 	"home-moved": ["mockup", "ready", _home_day.bind("moved")],
@@ -52,6 +54,7 @@ var _shots := {
 	"differences-popup": ["mockup", "ready", _differ.bind("popup")],
 	"differences-settings": ["mockup", "ready", _differ.bind("settings")],
 	"calendar-popover": ["mockup", "ready", _popover],
+	"ride-again-popover": ["mockup", "ready", _popover],
 	"calendar-planned": ["mockup", "ready", _planned],
 	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
 	"calendar-strava-post": ["mockup", "ready", _strava_post],
@@ -1006,6 +1009,15 @@ func _fitness(stage: Stage, page: String, made: String, period: int) -> void:
 		.find_children("*", "Button", true, false)[period] as Button
 	button.pressed.emit()
 	await stage.frames(4)
+
+
+## The pop-up of a day with a ride and a session still to come.
+func _ridden_day(stage: Stage) -> void:
+	await _home(stage, "plan")
+	await stage.frames(5)
+	var days: Array = stage.fixture.object_of("home").week.days
+	DayPopup.open(stage.shell, stage.core, str(days[0].heading_text),
+		days[0].calendar_day.cards + days[4].calendar_day.cards, days[0].entries + days[4].entries)
 
 
 func _page(stage: Stage, page: String) -> void:

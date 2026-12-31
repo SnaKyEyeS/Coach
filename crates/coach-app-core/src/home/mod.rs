@@ -20,6 +20,7 @@ use jiff::ToSpan as _;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
+pub(crate) use quick::again;
 pub use quick::{QuickKind, QuickStart};
 pub use week::{StripDay, WeekStrip};
 

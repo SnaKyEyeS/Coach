@@ -15,6 +15,9 @@ static func open(shell: Shell, core: CoreProxy, id: String) -> void:
 		UI.asks_coach(body.find_child("AskCoach", true, false) as Button, core.object("system"))
 		body.close_wanted.connect(shell.close_popover)
 		body.command_wanted.connect(shell.carry_out)
+		body.again_wanted.connect(func(command: Variant) -> void:
+			shell.close_popover()
+			shell.prepare(command))
 		body.open_wanted.connect(func(url: String) -> void: shell.open_outside.call(url))
 		body.coach_wanted.connect(func() -> void:
 			# The pop-up lies over the pane, so it goes; the coach is told of the ride.

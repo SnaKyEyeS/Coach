@@ -1570,7 +1570,8 @@ Append here: date, author, decision, why.
   `coach export` and `coach recover`: the app lists rides, makes their files by itself and
   offers to save an interrupted one. Nothing a rider meets and no order to a trainer changes.
 - 2026-12-31, the agent: the fitness is shown in three places, all told by the core: a card
-  on the home page in the place of the last ride's (which is gone, with its "Ride it again"),
+  on the home page in the place of the last ride's (which is gone; its "Ride it again" is now
+  offered in the pop-up of any ride that can be ridden again),
   a line at the left of the calendar's heading, and a chart over either of them. The zones of
   form are one table (`FORM_ZONES` in `coach-core`), and whatever words form reads it: the
   card, the line, the chart and the coach's tools. A form on a limit is in the zone nearer to
@@ -1584,3 +1585,6 @@ Append here: date, author, decision, why.
   outside it, several plans added up, and sessions without an estimate counted as none and
   told. It ends the evening before the furthest goal, whose load nobody knows, or with the
   last session.
+- 2026-12-31, the agent: a period of the chart shows at most as many days ahead as it has
+  days back, so that what was ridden is not squeezed by what is planned; a goal is marked
+  only where it lies inside what is shown.

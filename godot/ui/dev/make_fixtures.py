@@ -165,7 +165,7 @@ def review(ride_card, title, when):
             "efforts": [effort(1, 608, 171, 162, 720), effort(2, 604, 171, 164, 1644), effort(3, 595, 172, 169, 2553)],
             "power_zones": [], "heart_rate_zones": [], "proposals": [], "test": None,
             "publication": {"open": {"suggested": False}}, "upload": "sent",
-            "file_title_text": None, "unlink": None}
+            "file_title_text": None, "unlink": None, "again": ride_again()}
 
 
 def devices():
@@ -1226,6 +1226,11 @@ def strava_post():
             "preview": road, "offers": []}
 
 
+def ride_again():
+    """The core's way to ride a ride again."""
+    return offer("ride_free", "Ride it again", {"choose": {"ride": "free", "place": "numbers"}})
+
+
 def review_offers(ride):
     rid = {"id": ride["id"]}
     offers = [offer("rename", "Rename", None),
@@ -1345,7 +1350,8 @@ def week_strip(data, today, layout, cards_by_date, totals):
             one["numbers"]["load_text"] and f"{'load' if one['ride'] else 'estimated load'} "
             f"{one['numbers']['load_text']}",
             None if one["status"] == "planned" else one["status_text"]])),
-            "plan_name": PLAN_NAMES.get(one.get("session")) if several else None} for one in cards]
+            "plan_name": PLAN_NAMES.get(one.get("session")) if several else None,
+            "again": ride_again() if one["ride"] else None} for one in cards]
         days.append({"entries": entries, "label": label, "heading_text": f"{day:%A} {day.day} {day:%B}", "is_today": is_today,
                      "title_text": title, "facts_text": facts, "status_text": status,
                      "calendar_day": {"date": day.isoformat(), "label": str(day.day), "cards": cards,

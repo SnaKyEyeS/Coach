@@ -1852,14 +1852,6 @@ class ChartForecast:
 				all.append(ZoneRun.new(one))
 			return all
 
-	## The goals on the way.
-	var goals: Array[DayMark]:
-		get:
-			var all: Array[DayMark] = []
-			for one: Dictionary in raw["goals"]:
-				all.append(DayMark.new(one))
-			return all
-
 	## "If you ride the plan as written".
 	var ahead_legend_text: String:
 		get:
@@ -1871,7 +1863,8 @@ class ChartForecast:
 			return raw["note_text"]
 
 
-## A period of the chart. It runs from `Self::first` to the chart's last place.
+## A period of the chart. It runs from `Self::first` to `Self::last`, which lies no further
+## ahead of today than the first lies back.
 class ChartPeriod:
 	extends Read
 
@@ -1884,6 +1877,11 @@ class ChartPeriod:
 	var first: int:
 		get:
 			return int(raw["first"])
+
+	## Its last: what is ahead of it is not shown.
+	var last: int:
+		get:
+			return int(raw["last"])
 
 	## The top of the axis of fitness and fatigue, whose bottom is 0.
 	var load_high: float:
@@ -1913,6 +1911,14 @@ class ChartPeriod:
 		get:
 			var all: Array[DayMark] = []
 			for one: Dictionary in raw["months"]:
+				all.append(DayMark.new(one))
+			return all
+
+	## The goals of the forecast that lie in it.
+	var goals: Array[DayMark]:
+		get:
+			var all: Array[DayMark] = []
+			for one: Dictionary in raw["goals"]:
 				all.append(DayMark.new(one))
 			return all
 
@@ -8724,6 +8730,12 @@ class RideReview:
 			var value: Variant = raw["unlink"]
 			return Offer.new(value) if value is Dictionary else null
 
+	## Chooses the same ride again; none if it cannot be ridden again. May be null.
+	var again: Offer:
+		get:
+			var value: Variant = raw["again"]
+			return Offer.new(value) if value is Dictionary else null
+
 	## Its numbers.
 	var figures: RideFigures:
 		get:
@@ -10782,6 +10794,12 @@ class StripEntry:
 	var plan_name: Variant:
 		get:
 			return raw["plan_name"]
+
+	## For a ride: chooses the same again; none if it cannot be ridden again. May be null.
+	var again: Offer:
+		get:
+			var value: Variant = raw["again"]
+			return Offer.new(value) if value is Dictionary else null
 
 
 ## Something that is not the same at intervals.icu and here.

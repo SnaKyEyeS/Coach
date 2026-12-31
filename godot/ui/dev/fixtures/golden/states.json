@@ -8621,16 +8621,6 @@
                 ]
               }
             ],
-            "goals": [
-              {
-                "at": 117,
-                "text": "We Ride Flanders 160 km · 3 Apr"
-              },
-              {
-                "at": 55,
-                "text": "Club hill climb · 31 Jan"
-              }
-            ],
             "note_text": "At today's FTP; rides outside the plan are not guessed. All followed plans add up. 5 sessions have no estimated load: not counted.",
             "start": 14
           },
@@ -8696,8 +8686,10 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
+              "goals": [],
               "label": "6 weeks",
-              "load_high": 80.0,
+              "last": 30,
+              "load_high": 60.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -8716,14 +8708,6 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
-                },
-                {
-                  "at": 56,
-                  "text": "Feb"
-                },
-                {
-                  "at": 84,
-                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -8732,8 +8716,10 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
+              "goals": [],
               "label": "3 months",
-              "load_high": 80.0,
+              "last": 30,
+              "load_high": 60.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -8752,14 +8738,6 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
-                },
-                {
-                  "at": 56,
-                  "text": "Feb"
-                },
-                {
-                  "at": 84,
-                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -8768,8 +8746,10 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
+              "goals": [],
               "label": "1 year",
-              "load_high": 80.0,
+              "last": 30,
+              "load_high": 60.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -8788,14 +8768,6 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
-                },
-                {
-                  "at": 56,
-                  "text": "Feb"
-                },
-                {
-                  "at": 84,
-                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -8975,16 +8947,6 @@
                 ]
               }
             ],
-            "goals": [
-              {
-                "at": 117,
-                "text": "We Ride Flanders 160 km · 3 Apr"
-              },
-              {
-                "at": 55,
-                "text": "Club hill climb · 31 Jan"
-              }
-            ],
             "note_text": "At today's FTP; rides outside the plan are not guessed. All followed plans add up. 6 sessions have no estimated load: not counted.",
             "start": 14
           },
@@ -9050,8 +9012,10 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
+              "goals": [],
               "label": "6 weeks",
-              "load_high": 80.0,
+              "last": 30,
+              "load_high": 60.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -9070,14 +9034,6 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
-                },
-                {
-                  "at": 56,
-                  "text": "Feb"
-                },
-                {
-                  "at": 84,
-                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9086,8 +9042,10 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
+              "goals": [],
               "label": "3 months",
-              "load_high": 80.0,
+              "last": 30,
+              "load_high": 60.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -9106,14 +9064,6 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
-                },
-                {
-                  "at": 56,
-                  "text": "Feb"
-                },
-                {
-                  "at": 84,
-                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9122,8 +9072,10 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
+              "goals": [],
               "label": "1 year",
-              "load_high": 80.0,
+              "last": 30,
+              "load_high": 60.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -9142,14 +9094,6 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
-                },
-                {
-                  "at": 56,
-                  "text": "Feb"
-                },
-                {
-                  "at": 84,
-                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9345,16 +9289,6 @@
                 ]
               }
             ],
-            "goals": [
-              {
-                "at": 117,
-                "text": "We Ride Flanders 160 km · 3 Apr"
-              },
-              {
-                "at": 55,
-                "text": "Club hill climb · 31 Jan"
-              }
-            ],
             "note_text": "At today's FTP; rides outside the plan are not guessed. All followed plans add up. 6 sessions have no estimated load: not counted.",
             "start": 14
           },
@@ -9420,8 +9354,10 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
+              "goals": [],
               "label": "6 weeks",
-              "load_high": 80.0,
+              "last": 30,
+              "load_high": 60.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -9440,14 +9376,6 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
-                },
-                {
-                  "at": 56,
-                  "text": "Feb"
-                },
-                {
-                  "at": 84,
-                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9456,8 +9384,10 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
+              "goals": [],
               "label": "3 months",
-              "load_high": 80.0,
+              "last": 30,
+              "load_high": 60.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -9476,14 +9406,6 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
-                },
-                {
-                  "at": 56,
-                  "text": "Feb"
-                },
-                {
-                  "at": 84,
-                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9492,8 +9414,10 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
+              "goals": [],
               "label": "1 year",
-              "load_high": 80.0,
+              "last": 30,
+              "load_high": 60.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -9512,14 +9436,6 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
-                },
-                {
-                  "at": 56,
-                  "text": "Feb"
-                },
-                {
-                  "at": 84,
-                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -11953,7 +11869,7 @@
                   "zone": 2
                 }
               ],
-              "facts_text": "11 min 41 s · load 14",
+              "facts_text": "11 min 40 s · load 14",
               "id": "01a29e96-9b40-73ec-a085-c212cf214431",
               "offer": {
                 "about_text": null,
@@ -12154,7 +12070,7 @@
                     ],
                     "description": "",
                     "drag": null,
-                    "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 14 · Done",
+                    "facts_text": "Tue 22 Dec 2026 · 11 min 40 s · load 14 · Done",
                     "is_imported": false,
                     "link_targets": [],
                     "load_label": "Load 14",
@@ -12168,8 +12084,8 @@
                       "distance_m": 5524.844137879679,
                       "distance_text": "5.5 km",
                       "duration": {
-                        "s": 701.0,
-                        "text": "11 min 41 s"
+                        "s": 700.0,
+                        "text": "11 min 40 s"
                       },
                       "load": 14.181886264339157,
                       "load_text": "14",
@@ -12227,11 +12143,31 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 05 · estimated load 64",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 },
                 {
-                  "facts_text": "11 min 41 s · load 14 · Done",
+                  "again": {
+                    "about_text": null,
+                    "action": "ride_free",
+                    "command": {
+                      "choose": {
+                        "place": {
+                          "course": {
+                            "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+                          }
+                        },
+                        "ride": "free"
+                      }
+                    },
+                    "confirm_text": null,
+                    "is_advised": false,
+                    "is_chosen": false,
+                    "label": "Ride it again",
+                    "refused_text": null
+                  },
+                  "facts_text": "11 min 40 s · load 14 · Done",
                   "plan_name": "Club hill climb"
                 }
               ],
@@ -12373,6 +12309,7 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 15 · estimated load 52",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 }
@@ -12385,7 +12322,7 @@
               "title_text": "Endurance"
             }
           ],
-          "totals_text": "11 min 41 s of 7 h 50 planned · load 14 of 349"
+          "totals_text": "11 min 40 s of 7 h 50 planned · load 14 of 349"
         }
       }
     }
@@ -13279,10 +13216,12 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 05 · estimated load 64",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 },
                 {
+                  "again": null,
                   "facts_text": "30 min",
                   "plan_name": "Club hill climb"
                 }
@@ -13425,6 +13364,7 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 15 · estimated load 52",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 }
@@ -14356,10 +14296,12 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 05 · estimated load 64",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 },
                 {
+                  "again": null,
                   "facts_text": "30 min",
                   "plan_name": "Club hill climb"
                 }
@@ -14502,6 +14444,7 @@
               },
               "entries": [
                 {
+                  "again": null,
                   "facts_text": "1 h 15 · estimated load 52",
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 }
@@ -25428,6 +25371,7 @@
     "state": {
       "review": {
         "open": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -25776,9 +25720,9 @@
           "publication_text": "Recorded elsewhere: publish it from there.",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1798043558140,
+          "saved_at_unix_ms": 1798043563710,
           "saved_text": "Saved on this computer · 17:32",
-          "saved_unix_ms": 1798043558140,
+          "saved_unix_ms": 1798043563710,
           "series": {
             "altitude_m": [
               null,
@@ -25885,6 +25829,25 @@
     "state": {
       "review": {
         "open": {
+          "again": {
+            "about_text": null,
+            "action": "ride_free",
+            "command": {
+              "choose": {
+                "place": {
+                  "course": {
+                    "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+                  }
+                },
+                "ride": "free"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -25984,7 +25947,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:42.25",
+          "ended_at": "2026-12-22T17:41:41.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -26044,8 +26007,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:41",
-              "value": 701.0
+              "text": "11:40",
+              "value": 700.0
             },
             {
               "key": "distance",
@@ -26069,12 +26032,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "elapsed": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -26085,7 +26048,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.37295135002403,
+            "speed_kmh": 28.41348413766692,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -26272,9 +26235,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957703000,
+          "saved_at_unix_ms": 1797957701270,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957703000,
+          "saved_unix_ms": 1797957701270,
           "series": {
             "altitude_m": [
               25.0,
@@ -26367,6 +26330,7 @@
     "state": {
       "review": {
         "open": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
@@ -26861,6 +26825,25 @@
     "state": {
       "review": {
         "open": {
+          "again": {
+            "about_text": null,
+            "action": "ride_free",
+            "command": {
+              "choose": {
+                "place": {
+                  "course": {
+                    "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+                  }
+                },
+                "ride": "free"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -26960,7 +26943,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:42.25",
+          "ended_at": "2026-12-22T17:41:41.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -27020,8 +27003,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:41",
-              "value": 701.0
+              "text": "11:40",
+              "value": 700.0
             },
             {
               "key": "distance",
@@ -27045,12 +27028,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "elapsed": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -27061,7 +27044,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.37295135002403,
+            "speed_kmh": 28.41348413766692,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -27221,9 +27204,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957703000,
+          "saved_at_unix_ms": 1797957701270,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957703000,
+          "saved_unix_ms": 1797957701270,
           "series": {
             "altitude_m": [
               25.0,
@@ -27336,6 +27319,7 @@
     "state": {
       "review": {
         "open": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
@@ -28084,6 +28068,21 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": {
+            "about_text": null,
+            "action": "ride_race",
+            "command": {
+              "choose": {
+                "place": "numbers",
+                "ride": "race"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
@@ -28545,9 +28544,9 @@
             "rank_text": "3rd",
             "setup_text": "11 riders at 90 to 105 % of your FTP · 5.0 km · 250 m neutral before it"
           },
-          "saved_at_unix_ms": 1798043551940,
+          "saved_at_unix_ms": 1798043551810,
           "saved_text": "Saved on this computer · 17:32",
-          "saved_unix_ms": 1798043551940,
+          "saved_unix_ms": 1798043551810,
           "series": {
             "altitude_m": [
               null,
@@ -28628,7 +28627,7 @@
             "waiting": {
               "next_attempt_unix_ms": null,
               "problem": null,
-              "since_unix_ms": 1798043551940
+              "since_unix_ms": 1798043551810
             }
           },
           "upload_page": null,
@@ -28648,6 +28647,7 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -29155,6 +29155,25 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": {
+            "about_text": null,
+            "action": "ride_free",
+            "command": {
+              "choose": {
+                "place": {
+                  "course": {
+                    "library": "01a29e96-9b40-724e-bc37-cd9a485c1b28"
+                  }
+                },
+                "ride": "free"
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -29254,7 +29273,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:42.25",
+          "ended_at": "2026-12-22T17:41:41.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -29314,8 +29333,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:41",
-              "value": 701.0
+              "text": "11:40",
+              "value": 700.0
             },
             {
               "key": "distance",
@@ -29339,12 +29358,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "elapsed": {
-              "s": 701.0,
-              "text": "11:41"
+              "s": 700.0,
+              "text": "11:40"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -29355,7 +29374,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.37295135002403,
+            "speed_kmh": 28.41348413766692,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -29542,9 +29561,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957703000,
+          "saved_at_unix_ms": 1797957701270,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957703000,
+          "saved_unix_ms": 1797957701270,
           "series": {
             "altitude_m": [
               25.0,
@@ -29639,6 +29658,7 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
@@ -30145,6 +30165,7 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
