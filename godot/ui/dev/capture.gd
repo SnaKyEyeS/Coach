@@ -42,6 +42,15 @@ var _shots := {
 	"differences-popup": ["mockup", "ready", _differ.bind("popup")],
 	"differences-settings": ["mockup", "ready", _differ.bind("settings")],
 	"calendar-popover": ["mockup", "ready", _popover],
+	"popover-menu": ["mockup", "ready", _popover_more.bind("menu")],
+	"popover-rename": ["mockup", "ready", _popover_more.bind("rename")],
+	"popover-delete": ["mockup", "ready", _popover_more.bind("delete")],
+	"rider-take": ["mockup", "ready", _take_profile.bind("offered")],
+	"rider-taking": ["mockup", "ready", _take_profile.bind("working")],
+	"rider-taken": ["mockup", "ready", _take_profile.bind("proposal")],
+	"rider-take-same": ["mockup", "ready", _take_profile.bind("same")],
+	"picker-found": ["mockup", "ready", _found.bind(false)],
+	"picker-found-list": ["mockup", "ready", _found.bind(true)],
 	"calendar-planned": ["mockup", "ready", _planned],
 	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
 	"calendar-strava-post": ["mockup", "ready", _strava_post],
@@ -209,6 +218,7 @@ var _shots := {
 	"b3-on-climb": ["replay:ride", "ready", _over.bind("holloway", "on-climb")],
 	"b3-plain": ["replay:world", "ready", _over.bind("", "announced")],
 	"ride": ["mockup", "ready", _ride.bind(false, "")],
+	"ride-bar-by-time": ["mockup", "ready", _by_time],
 	"ride-time": ["mockup", "ready", _ride.bind(false, "time")],
 	"ride-ready": ["mockup", "ready", _ride.bind(false, "ready")],
 	"ride-paused": ["mockup", "ready", _ride.bind(false, "paused")],
@@ -998,6 +1008,60 @@ func _popover(stage: Stage) -> void:
 			return
 
 
+func _popover_more(stage: Stage, state: String) -> void:
+	await _popover(stage)
+	await stage.frames(8)
+	(stage.shell.popover.find_child("More", true, false) as Button).pressed.emit()
+	await stage.frames(4)
+	if state == "menu":
+		return
+	var menu := stage.shell.popover.find_child("RideMenu", true, false)
+	(menu.find_child(state, true, false) as Button).pressed.emit()
+
+
+## Settings > Rider with the button that takes the figures from intervals.icu.
+func _take_profile(stage: Stage, state: String) -> void:
+	var offer := {"action": "take_profile", "label": "Take from intervals.icu",
+		"command": {"pull_profile": null}, "refused_text": null, "confirm_text": null,
+		"about_text": null, "is_advised": false, "is_chosen": false}
+	if state == "working":
+		offer.merge({"label": "Reading intervals.icu…", "refused_text": "Being read now."}, true)
+	var sync: Dictionary = stage.fixture.object_of("sync").duplicate(true)
+	sync.take_profile = offer
+	stage.fixture.set_area("sync", sync)
+	var proposals: Dictionary = stage.fixture.object_of("proposals").duplicate(true)
+	var mine: Array = proposals.pending.filter(func(one: Dictionary) -> bool: return "rider" in one.topics)
+	proposals.pending = proposals.pending.filter(func(one: Dictionary) -> bool: return not "rider" in one.topics)
+	if state == "proposal":
+		var from_there: Dictionary = mine[0].duplicate(true)
+		from_there.merge({"source": "sync", "reason": "intervals.icu has other figures.", "evidence": []}, true)
+		proposals.pending.append(from_there)
+	stage.fixture.set_area("proposals", proposals)
+	if state == "same":
+		stage.fixture.set_area("notices", {"notices": [{"id": 1, "at_unix_ms": 0, "at_text": "17:30",
+			"is_urgent": false, "text": "No figure differs at intervals.icu."}]})
+	stage.shell.go("rider")
+
+
+## The route picker with routes that turned up in the watched folder.
+func _found(stage: Stage, is_open: bool) -> void:
+	var offer := func(action: String, label: String, command: Dictionary, about: Variant = null) -> Dictionary:
+		return {"action": action, "label": label, "command": command, "refused_text": null,
+			"confirm_text": null, "about_text": about, "is_advised": false, "is_chosen": false}
+	var route := func(id: String, name_of: String) -> Dictionary:
+		return {"id": id, "name": name_of, "file_name": name_of + ".gpx", "length_text": "12.4 km",
+			"ascent_text": "240 m", "offers": [offer.call("import", "Import", {"import_found": {"id": id}}),
+				offer.call("ignore", "Ignore", {"ignore_found": {"ids": [id]}})]}
+	stage.fixture.set_area("found_routes", {"waiting": 2, "waiting_text": "2 new routes in your folder",
+		"arrived": [route.call("a", "Koppenberg and Paterberg"), route.call("b", "Sunday loop")],
+		"there_already": [route.call("c", "Muur")],
+		"put_away": offer.call("ignore", "Leave the rest", {"ignore_found": {"ids": ["c"]}},
+			"They are not offered again.")})
+	await _road(stage, "route")
+	if is_open:
+		(stage.shell.popover.find_child("Found", true, false) as Button).pressed.emit()
+
+
 func _planned(stage: Stage) -> void:
 	stage.shell.go("calendar")
 	await stage.frames(4)
@@ -1307,6 +1371,12 @@ func _gears(stage: Stage, world: bool, state: String) -> void:
 	await stage.frames(3)
 
 
+## A ride begun with the zone bar by time, as the setting says.
+func _by_time(stage: Stage) -> void:
+	stage.fixture._data.ride_setup.zone_bar_by_time = true
+	await _ride(stage, false, "by-time")
+
+
 func _ride(stage: Stage, world: bool, state: String, world_id := "larch_climb") -> void:
 	stage.fixture.start_ride(world, world_id)
 	stage.fixture.hold()
@@ -1319,6 +1389,8 @@ func _ride(stage: Stage, world: bool, state: String, world_id := "larch_climb") 
 			await stage.frames(1)
 			RenderingServer.force_draw(false)
 	match state:
+		"by-time":
+			pass
 		"time":
 			(stage.shell.screen as RideScreen).layout.toggle_zones()
 		"ready":

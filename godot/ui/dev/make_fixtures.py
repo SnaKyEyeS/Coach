@@ -590,7 +590,8 @@ def core_words(data):
     states["sync"].update({"account_text": "Connected · in sync", "differences_text": None,
                            "held_back_text": None, "refused_text": None,
                            "foot": {"line": "Nothing left to settle.", "settle": None},
-                           "gone_text": "Not asked any more."})
+                           "gone_text": "Not asked any more.",
+                           "take_profile": offer("take_profile", "Take from intervals.icu", {"pull_profile": None})})
     states["system"]["coach_status"] = "Claude Code is signed in, with a Team subscription."
 
     for zone in states["rider"]["power_zones"]:
@@ -1069,6 +1070,8 @@ def step6(data):
                  f"{figures['average_heart_rate']:.0f} bpm"),
                 ("max_heart_rate", "Highest heart rate", figures["max_heart_rate"],
                  f"{figures['max_heart_rate']:.0f} bpm")]
+        if figures.get("intensity_text"):
+            rows.insert(4, ("intensity", "Intensity", figures["intensity"], figures["intensity_text"]))
         one.update({"figure_list": [{"key": k, "name": n, "value": v, "text": t} for k, n, v, t in rows],
                     "fit_file": "made", "upload_state": one["upload"], "upload_page_url": None,
                     "publication_state": "open", "saved_unix_ms": one["saved_at_unix_ms"],
@@ -1204,7 +1207,10 @@ def strava_post():
 def review_offers(ride):
     rid = {"id": ride["id"]}
     offers = [offer("rename", "Rename", None),
-              offer("delete", "Delete", {"delete_ride": rid}, confirm_text=f'Delete "{ride["title"]}"?')]
+              offer("delete", "Delete", {"delete_ride": rid}, confirm_text=(
+                  f'Delete "{ride["title"]}"? Its recording and its FIT file are deleted from this computer. '
+                  "This cannot be undone. A session it fulfilled is to do again. "
+                  "The copy on intervals.icu stays there."))]
     offers.insert(0, publish_offer(ride["id"]))
     if ride["asks_to_upload"]:
         offers += [offer("upload", "Send to intervals.icu", {"answer_upload": {**rid, "send": True}}),

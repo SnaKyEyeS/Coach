@@ -1587,3 +1587,10 @@ Append here: date, author, decision, why.
   route picker without a world, as a line in the dialog's title row and a list over it.
 - 2026-12-31, the agent: the ride's zone bar starts from the setting; a click switches it for
   that ride alone.
+- Owner, 31.12: a saved ride can be renamed and deleted in the app.
+- 2026-12-31, the agent: both are under "…" in the ride's pop-up; where the core offers only
+  one, it is a button. Delete asks first, and the question says which copies stay (on
+  intervals.icu, on Strava): deleting here deletes nothing there. An empty name gives the
+  ride its session's name again.
+- 2026-12-31, the agent: the past ride's pop-up shows the figures it shows by the core's
+  names, in the core's order; what was not measured is left out, no longer a dash.

@@ -68,6 +68,9 @@ func test_the_summary_says_why_instead_of_a_load() -> void:
 	ride.figures.merge({"ftp_w": null, "no_ftp_text": JUDGED, "load": null, "intensity": null,
 		"intensity_text": null}, true)
 	ride.efforts = []
+	# As the core lists them: what there is none of is not among them.
+	ride.figure_list = ride.figure_list.filter(
+		func(line: Dictionary) -> bool: return not line.key in ["load", "intensity"])
 	var body := SessionPopover.content({"open": ride}, str(ride.id))
 	stage.shell.add_child(body)
 	await stage.frames(3)

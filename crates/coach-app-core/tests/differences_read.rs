@@ -26,8 +26,7 @@ use coach_app_core::sync::{
 };
 use coach_app_core::{App, AppError};
 use coach_core::model::settings::SettingValue;
-use coach_core::model::{
-    Id, PlannedSession, ProfileValue, Ride, };
+use coach_core::model::{Id, PlannedSession, ProfileValue, Ride};
 use common::{Bench, SettleOne as _, TODAY, clock, options};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
@@ -966,7 +965,11 @@ const UNTOUCHED: &str = "Nothing is written until you press Settle.";
 
 /// The three rides that are only there, with the second one's name.
 fn three(second: &str) -> Vec<Value> {
-    rides_there(&[("i55", "Sunday ride"), ("i56", second), ("i57", "Friday ride")])
+    rides_there(&[
+        ("i55", "Sunday ride"),
+        ("i56", second),
+        ("i57", "Friday ride"),
+    ])
 }
 
 /// Three differences: three rides that are only there.

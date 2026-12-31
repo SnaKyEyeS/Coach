@@ -16,8 +16,8 @@ var wanted := true:
 		wanted = value
 		if is_node_ready():
 			_say()
-var _shade: Button
-var _list: PanelContainer
+var _list: HangList
+var _rows: MarginContainer
 
 
 func _init(from: CoreProxy) -> void:
@@ -59,43 +59,24 @@ func _say() -> void:
 
 
 func is_open() -> bool:
-	return _list != null
+	return is_instance_valid(_list) and not _list.is_queued_for_deletion()
 
 
 func open() -> void:
-	# What lies beside the list closes it.
-	_shade = Button.new()
-	_shade.name = "Beside"
-	_shade.top_level = true
-	_shade.focus_mode = Control.FOCUS_NONE
-	for state in ["normal", "hover", "pressed"]:
-		_shade.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	_shade.pressed.connect(close)
-	add_child(_shade)
-	_shade.position = Vector2.ZERO
-	_shade.size = get_viewport_rect().size
-	_list = PanelContainer.new()
+	_rows = MarginContainer.new()
+	_list = HangList.new(self, _rows, WIDE, true)
 	_list.name = "FoundList"
-	_list.theme_type_variation = "PopMenu"
-	_list.top_level = true
-	_list.custom_minimum_size.x = WIDE
 	add_child(_list)
 	_fill()
 
 
 func close() -> void:
-	if not is_open():
-		return
-	remove_child(_shade)
-	_shade.queue_free()
-	_shade = null
-	remove_child(_list)
-	_list.queue_free()
-	_list = null
+	if is_open():
+		_list.close()
 
 
 func _fill() -> void:
-	UI.clear(_list)
+	UI.clear(_rows)
 	var found := _found()
 	var rows := UI.vbox(10)
 	for one: Dictionary in found.get("arrived", []) + found.get("there_already", []):
@@ -107,10 +88,10 @@ func _fill() -> void:
 		var all := _button(rest)
 		all.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		inside.add_child(UI.hbox(10, [all, UI.label(Format.text(rest, "about_text"), "TinyMuted")]))
-	_list.add_child(UI.margin(inside, 10, 8))
+	_rows.add_child(UI.margin(inside, 10, 8))
 	# As tall as its files, up to a height; then they scroll.
 	scroll.custom_minimum_size.y = minf(rows.get_combined_minimum_size().y, FILES)
-	_place.call_deferred()
+	_list.place.call_deferred()
 
 
 func _row(one: Dictionary) -> Control:
@@ -144,12 +125,3 @@ func _take(command: Variant) -> void:
 	if not result.get("ok", false):
 		var failure: Dictionary = result.get("failure", {})
 		proxy.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
-
-
-func _place() -> void:
-	if not is_open():
-		return
-	_list.reset_size()
-	var screen := get_viewport_rect().size
-	var at := global_position + Vector2(0, size.y + 4)
-	_list.position = Vector2(clampf(at.x, 8.0, maxf(screen.x - _list.size.x - 8.0, 8.0)), at.y)

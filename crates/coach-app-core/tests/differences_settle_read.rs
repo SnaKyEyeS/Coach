@@ -27,8 +27,7 @@ use coach_app_core::sync::{
 use coach_app_core::{App, AppError, Reply};
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{
-    Change, Draft, Id, PlannedSession, ProfileEntry, ProfileValue, Ride,
-    SessionStatus, Source,
+    Change, Draft, Id, PlannedSession, ProfileEntry, ProfileValue, Ride, SessionStatus, Source,
 };
 use common::{Bench, TODAY, clock, options};
 use serde_json::{Value, json};

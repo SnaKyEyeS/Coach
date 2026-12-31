@@ -219,12 +219,7 @@ func import_files(paths: PackedStringArray) -> void:
 	_imports.start(core, paths)
 
 
-## Escape closes the list of what was found before it closes the dialog.
+## While the list of what was found is up, no key is the dialog's.
 func _input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if found.is_open() and key and key.pressed:
-		if key.keycode == KEY_ESCAPE:
-			get_viewport().set_input_as_handled()
-			found.close()
-		return
-	super(event)
+	if not (found.is_open() and event is InputEventKey):
+		super(event)

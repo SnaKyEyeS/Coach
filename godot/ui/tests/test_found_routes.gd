@@ -40,7 +40,7 @@ func _line(stage: Stage) -> FoundRoutes:
 
 
 func _in_list(stage: Stage, path: String) -> Button:
-	return _line(stage).find_child("FoundList", false, false).find_child(path, true, false) as Button
+	return (_line(stage).find_child("FoundList", false, false) as HangList).panel.find_child(path, true, false) as Button
 
 
 func test_the_finds_are_told_in_a_line_that_moves_nothing() -> void:
@@ -63,7 +63,7 @@ func test_the_list_sends_the_core_s_offers() -> void:
 	await stage.frames(3)
 	_line(stage).pressed.emit()
 	await stage.frames(5)
-	var list := _line(stage).find_child("FoundList", false, false) as Control
+	var list: Control = (_line(stage).find_child("FoundList", false, false) as HangList).panel
 	check(Rect2(Vector2.ZERO, Vector2(1440, 900)).encloses(list.get_global_rect()), "in the window")
 	for name_of: String in ["Koppenberg", "Paterberg", "Muur"]:
 		check(stage.find_text(name_of, list) != null, "lists " + name_of)

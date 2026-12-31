@@ -491,6 +491,28 @@ fn figure_list(of: &RideFigures) -> Vec<FigureLine> {
     .collect()
 }
 
+/// Where else a ride is, where deleting it here does not reach.
+#[derive(Clone, Copy)]
+struct Elsewhere {
+    intervals: bool,
+    strava: bool,
+}
+
+/// The question before a ride is deleted.
+fn delete_question(title: &str, on_intervals: bool, on_strava: bool) -> String {
+    let question = format!(
+        "Delete \"{title}\"? Its recording and its FIT file are deleted from this computer. This \
+         cannot be undone. A session it fulfilled is to do again."
+    );
+    let stays = match (on_intervals, on_strava) {
+        (false, false) => return question,
+        (true, false) => "The copy on intervals.icu stays there.",
+        (false, true) => "The activity on Strava stays there.",
+        (true, true) => "The copies on intervals.icu and Strava stay there.",
+    };
+    format!("{question} {stays}")
+}
+
 /// What can be done with a ride. What it is asked of him comes first.
 /// What he can say of how a ride felt.
 fn feel_offers(id: Id<Ride>, said: Option<u8>) -> Vec<Offer> {
@@ -524,6 +546,7 @@ fn offers(
     asks_to_upload: bool,
     strava_offer: Option<Offer>,
     fit_file: FitFile,
+    copies: Elsewhere,
 ) -> Vec<Offer> {
     let mut offers = Vec::new();
     if asks_to_upload {
@@ -541,10 +564,7 @@ fn offers(
         offers.push(Offer::new(Action::MakeFile, "Make the FIT file", make));
     }
     offers.push(Offer::to_ask(Action::Rename, "Rename"));
-    let question = format!(
-        "Delete \"{title}\"? Its recording and its FIT file are deleted from this computer. This \
-         cannot be undone. A session it fulfilled is to do again."
-    );
+    let question = delete_question(title, copies.intervals, copies.strava);
     offers.push(Offer::new(Action::Delete, "Delete", Command::DeleteRide { id }).asking(question));
     offers
 }
@@ -1188,7 +1208,18 @@ pub(crate) fn review(
         publication_state: PublicationWord::from(&publication),
         saved_unix_ms: record.created_at.as_millisecond(),
         can_publish: is_linked && strava_offer.is_some(),
-        offers: offers(record.id, &title, asks_to_upload, strava_offer, fit_file),
+        offers: offers(
+            record.id,
+            &title,
+            asks_to_upload,
+            strava_offer,
+            fit_file,
+            Elsewhere {
+                intervals: matches!(upload, Transfer::Sent { .. })
+                    || sync::came_from_there(core, data),
+                strava: matches!(publication, Publication::Wanted(Transfer::Sent { .. })),
+            },
+        ),
         publication_url,
         id: record.id,
         title,
@@ -1454,5 +1485,26 @@ mod tests {
             Publication::Open { suggested: false }
         );
         assert_eq!(publication(Some(&declined), None), Publication::Declined);
+    }
+
+    /// What is deleted here is not deleted elsewhere, and the question says so.
+    #[test]
+    fn the_question_before_deleting_says_what_stays_elsewhere() {
+        let cases = [
+            (false, false, None),
+            (true, false, Some("The copy on intervals.icu stays there.")),
+            (false, true, Some("The activity on Strava stays there.")),
+            (
+                true,
+                true,
+                Some("The copies on intervals.icu and Strava stay there."),
+            ),
+        ];
+        for (on_intervals, on_strava, said) in cases {
+            let question = delete_question("Sweet spot", on_intervals, on_strava);
+            assert!(question.starts_with("Delete \"Sweet spot\"?"), "{question}");
+            let end = said.unwrap_or("A session it fulfilled is to do again.");
+            assert!(question.ends_with(end), "{question}");
+        }
     }
 }

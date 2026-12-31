@@ -1,5 +1,5 @@
 extends VBoxContainer
-## The basic data of a past session: ten figures, power and heart rate, the
+## The basic data of a past session: its figures, power and heart rate, the
 ## efforts.
 
 signal close_wanted
@@ -10,6 +10,9 @@ signal coach_wanted
 signal coach_command(command: Dictionary)
 ## A page to be opened in the browser.
 signal open_wanted(url: String)
+## Nothing is being typed or asked any longer, and the ride has been said anew
+## meanwhile: the content can be made again.
+signal freed_up
 
 const Self := preload("res://ui/components/session_popover.gd")
 const RaceCard := preload("res://ui/screens/ride/race_card.gd")
@@ -28,6 +31,9 @@ const TWO_COLUMNS_FROM := 1100.0
 const OTHERS_TWO_COLUMNS := 590.0
 const TWO_COLUMNS_WIDE := 1240.0
 const RIGHT_WIDTH := 340.0
+## The figures shown here, by their keys; their names and order are the core's.
+const SHOWN := ["duration", "distance", "average_power", "normalized_power", "intensity", "load",
+	"work", "cadence", "average_heart_rate", "max_heart_rate"]
 ## The service rows' width, as at the foot of the summary.
 const SERVICES_WIDE := 470.0
 
@@ -38,6 +44,11 @@ var _plot: Control
 ## A race's two columns; none for another ride.
 var _columns: BoxContainer
 var _right: Control
+## The ride's own menu, and its name as a field while he renames it.
+var _more: RideMore
+var _name: TextField
+## The ride was said anew while he was in the middle of something here.
+var _is_stale := false
 
 
 ## The world a saved ride was ridden in, "" for none.
@@ -52,14 +63,32 @@ static func popover(review: Dictionary, id: String) -> Popover:
 	# A note that is typed and not yet given goes before the ride is let go.
 	layer.closed.connect(func() -> void:
 		var body := layer.find_child("Session", true, false) as Self
+		if body and body._name and body._name.visible:
+			body._name.commit()
 		if body and body._rating:
 			body._rating.give())
 	return layer
 
 
-## Fills the pop-up anew from the area.
+## Fills the pop-up anew from the area; not while he renames the ride or is asked
+## whether to delete it, which would be gone with what was there: then later
+## (`freed_up`).
 static func renew(layer: Popover, review: Dictionary) -> void:
+	var body := layer.find_child("Session", true, false) as Self
+	if body and body._is_busy():
+		body._is_stale = true
+		return
 	layer.set_content(content(review, layer.get_meta("ride")))
+
+
+func _is_busy() -> bool:
+	return (_name != null and _name.visible) or (_more != null and _more.is_open())
+
+
+func _free_up() -> void:
+	if _is_stale and not _is_busy():
+		_is_stale = false
+		freed_up.emit()
 
 
 static func content(review: Dictionary, id: String) -> Control:
@@ -163,10 +192,48 @@ func _head(ride: Dictionary) -> Control:
 	var left := UI.vbox(6, [named, about,
 		UI.paragraph(file_name, "SmallMuted") if file_name else null])
 	UI.expand(left)
+	_more = RideMore.new(ride)
+	_more.command_wanted.connect(func(command: Variant) -> void:
+		# The pop-up goes first: what is typed in it is given while the ride is there.
+		close_wanted.emit()
+		command_wanted.emit(command))
+	_more.rename_wanted.connect(_rename.bind(ride, named, title))
+	_more.closed.connect(func() -> void: _free_up.call_deferred())
 	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
 	close.set_meta("focus_key", "close")
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	return UI.hbox(16, [left, close])
+	return UI.hbox(16, [left, UI.hbox(2, [_more, close])])
+
+
+## A field in the name's place: Enter or leaving it keeps what is typed, Escape
+## leaves the name as it was. An empty name gives the ride its own again.
+func _rename(ride: Dictionary, row: Control, title: Control) -> void:
+	if not _name:
+		_name = TextField.new("", str(ride.title), "ride name")
+		_name.name = "Name"
+		# The name's place says what it is.
+		(_name.get_child(0) as Control).visible = false
+		_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_name.committed.connect(func(said: String) -> void:
+			if said != str(ride.title):
+				var annotation := {"title": null if said.is_empty() else said}
+				command_wanted.emit({"annotate_ride": {"id": ride.id, "annotation": annotation}}))
+		var done := func() -> void:
+			if not _name.visible:
+				return
+			_name.visible = false
+			title.visible = true
+			_free_up.call_deferred()
+		_name.edit.text_submitted.connect(func(_text: String) -> void: done.call())
+		_name.edit.focus_exited.connect(done)
+		KeptFocus.when_given_up(_name.edit, done)
+		row.add_child(_name)
+		row.move_child(_name, title.get_index() + 1)
+	title.visible = false
+	_name.visible = true
+	_name.edit.grab_focus()
+	_name.edit.edit()
+	_name.edit.select_all()
 
 
 func _figures(ride: Dictionary) -> Control:
@@ -175,35 +242,20 @@ func _figures(ride: Dictionary) -> Control:
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 16)
-	var cells := []
-	for one in [["Duration", "duration"], ["Distance", "distance"], ["Average power", "average_power"],
-			["Normalised power", "normalized_power"], ["Load", "load"], ["Average heart rate", "average_heart_rate"],
-			["Max heart rate", "max_heart_rate"], ["Cadence", "cadence"], ["Work", "work"]]:
-		cells.append([one[0]] + _said(ride, one[1]))
-	# Only as the core words it.
-	var intensity := Format.text(figures, "intensity_text")
-	if intensity:
-		cells.insert(cells.size() - 1, ["Intensity", intensity, ""])
-	# A ride without an FTP has no load: the core says why, in place of a dash.
-	var no_ftp := Format.text(figures, "no_ftp_text")
-	if no_ftp:
-		cells = cells.filter(func(cell: Array) -> bool: return cell[0] != "Load")
-	for cell in cells:
-		var figure := Figure.new(cell[1], cell[2])
-		var box := UI.vbox(2, [UI.paragraph(cell[0], "TinyMuted", 1.3), figure])
+	# What was not measured is not in the core's list.
+	for line: Dictionary in ride.get("figure_list", []):
+		if not line.key in SHOWN:
+			continue
+		var parts := str(line.text).rsplit(" ", true, 1)
+		# The unit is set apart, smaller; a time and a share of the FTP have none.
+		var has_unit: bool = not line.key in ["duration", "intensity"] and parts.size() == 2
+		var figure := Figure.new(parts[0] if has_unit else str(line.text), parts[1] if has_unit else "")
+		var box := UI.vbox(2, [UI.paragraph(str(line.name), "TinyMuted", 1.3), figure])
 		UI.expand(box)
 		grid.add_child(box)
+	# A ride without an FTP has no load: the core says why.
+	var no_ftp := Format.text(figures, "no_ftp_text")
 	return UI.vbox(12, [grid, UI.paragraph(no_ftp, "SmallMuted", 1.4)]) if no_ftp else grid
-
-
-## A figure of the core's list with its unit apart, a dash if it was not measured.
-func _said(ride: Dictionary, key: String) -> Array:
-	for line: Dictionary in ride.get("figure_list", []):
-		if line.key == key:
-			var parts := str(line.text).rsplit(" ", true, 1)
-			var has_unit := key != "duration" and parts.size() == 2
-			return [parts[0], parts[1]] if has_unit else [str(line.text), ""]
-	return [Format.DASH, ""]
 
 
 func _chart(ride: Dictionary) -> Control:

@@ -8,27 +8,33 @@ const SessionPopover := preload("res://ui/components/session_popover.gd")
 static func open(shell: Shell, core: CoreProxy, id: String) -> void:
 	core.act("open_ride", {"id": id})
 	var layer := SessionPopover.popover(core.object("review"), id)
-	var connect_body := func() -> void:
-		var body := layer.find_child("Session", true, false) as SessionPopover
-		if not body or body.close_wanted.is_connected(shell.close_popover):
-			return
-		UI.asks_coach(body.find_child("AskCoach", true, false) as Button, core.object("system"))
-		body.close_wanted.connect(shell.close_popover)
-		body.command_wanted.connect(shell.carry_out)
-		body.open_wanted.connect(func(url: String) -> void: shell.open_outside.call(url))
-		body.coach_wanted.connect(func() -> void:
-			# The pop-up lies over the pane, so it goes; the coach is told of the ride.
-			var about := {"page": "ride", "id": str(core.object("review").open.id)}
-			shell.close_popover()
-			shell.ask_coach(about))
-		body.coach_command.connect(shell.coach_command)
 	var follow := func(area: String) -> void:
 		if area == "review":
 			SessionPopover.renew(layer, core.object("review"))
-			connect_body.call()
+			_connect(shell, core, layer)
 	core.changed.connect(follow)
 	layer.closed.connect(func() -> void:
 		core.changed.disconnect(follow)
 		core.act("close_ride"))
 	shell.open_popover(layer)
-	connect_body.call()
+	_connect(shell, core, layer)
+
+
+## Wires the content that is up, once: it is made anew as the core says more.
+static func _connect(shell: Shell, core: CoreProxy, layer: Popover) -> void:
+	var body := layer.find_child("Session", true, false) as SessionPopover
+	if not body or body.close_wanted.is_connected(shell.close_popover):
+		return
+	UI.asks_coach(body.find_child("AskCoach", true, false) as Button, core.object("system"))
+	body.close_wanted.connect(shell.close_popover)
+	body.freed_up.connect(func() -> void:
+		SessionPopover.renew(layer, core.object("review"))
+		_connect(shell, core, layer))
+	body.command_wanted.connect(shell.carry_out)
+	body.open_wanted.connect(func(url: String) -> void: shell.open_outside.call(url))
+	body.coach_wanted.connect(func() -> void:
+		# The pop-up lies over the pane, so it goes; the coach is told of the ride.
+		var about := {"page": "ride", "id": str(core.object("review").open.id)}
+		shell.close_popover()
+		shell.ask_coach(about))
+	body.coach_command.connect(shell.coach_command)

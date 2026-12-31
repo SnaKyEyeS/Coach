@@ -47,7 +47,7 @@ func test_popover_opens_and_closes_by_escape_and_outside_click() -> void:
 	card.pressed.emit()
 	await stage.frames()
 	check(stage.shell.popover != null, "it opens")
-	check(stage.texts().contains("Normalised power"), "with the figures")
+	check(stage.texts().contains("Normalized power"), "with the figures")
 	stage.key(KEY_ESCAPE)
 	await stage.frames()
 	check(stage.shell.popover == null, "Escape closes it")

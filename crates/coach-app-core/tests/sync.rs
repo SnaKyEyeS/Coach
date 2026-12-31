@@ -28,8 +28,8 @@ use coach_app_core::sync::{
 use coach_app_core::{App, AppError};
 use coach_core::model::settings::{SettingValue, UPLOAD_RIDES};
 use coach_core::model::{
-    Change, Draft, Id, PlannedSession, ProfileField, ProfileValue, ProposalStatus,
-    Ride, SessionStatus, SettingChange, Source, SyncState,
+    Change, Draft, Id, PlannedSession, ProfileField, ProfileValue, ProposalStatus, Ride,
+    SessionStatus, SettingChange, Source, SyncState,
 };
 use common::{Bench, SettleOne as _, TODAY, clock, options};
 use serde_json::{Value, json};
@@ -779,7 +779,12 @@ async fn the_figures_are_taken_at_a_press_and_nothing_differing_is_said() {
     assert_eq!(refused.kind, FailureKind::Unauthorised, "{refused:?}");
     app.close_plan().await.unwrap();
     assert_eq!(
-        app.sync().latest().take_profile.as_ref().unwrap().refused_text,
+        app.sync()
+            .latest()
+            .take_profile
+            .as_ref()
+            .unwrap()
+            .refused_text,
         None,
         "it can be pressed again"
     );
@@ -2964,10 +2969,7 @@ async fn rides_that_were_uploaded_by_hand_are_known_there() {
     assert!(of_kind(&state, DifferenceKind::Ride).is_none());
     assert_eq!(state.held_back_text, None);
     // The rider's figures there are others than here, which is nothing to settle.
-    assert_eq!(
-        (&*state.status, state.last_sent_unix_ms),
-        ("in sync", None)
-    );
+    assert_eq!((&*state.status, state.last_sent_unix_ms), ("in sync", None));
     let says = async |id: Id<Ride>| {
         app.open_ride(id).await.unwrap();
         let ride = review();
