@@ -273,12 +273,14 @@ def unexpected_lines(soak):
 
 
 def grown_in_rounds(soak):
-    """The same pages over the same data: the least of the later rounds against the least
-    of the earlier ones. The first is left out, in which pages are seen for the first time."""
+    """The same pages over the same data: the least of the last rounds against the least of
+    those before. The first three are left out: what is kept on purpose fills in them and
+    is level then, while what leaks grows in every round."""
     wrong = []
     for rounds in soak.rounds:
-        half = (len(rounds) - 1) // 2
-        early, late = rounds[1 : 1 + half], rounds[-half:]
+        settled = rounds[3:]
+        half = len(settled) // 2
+        early, late = settled[:half], settled[-half:]
         for name, tolerance in A_ROUND.items():
             grown = min(one[name] for one in late) - min(one[name] for one in early)
             if grown > tolerance * half:
@@ -390,6 +392,7 @@ def report(soak, results):
     gaps = soak.watch.gaps if soak.watch else []
     write_csv(soak.out / "gaps.csv", gaps)
     write_csv(soak.out / "asked.csv", soak.asked)
+    write_csv(soak.out / "rounds.csv", [{"action": at, **one} for at, all in enumerate(soak.rounds, 1) for one in all])
     write_csv(soak.out / "loads.csv", soak.loads)
     (soak.out / "host.log").write_text("".join("%.0f\t%s\t%s\n" % line for line in soak.log_lines))
     passed = all(ok is not False for _, ok, _ in results)

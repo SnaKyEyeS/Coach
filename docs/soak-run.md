@@ -61,7 +61,8 @@ program.
   in the drawer whole, so it grows with every message, which is data and no leak.
 - **The same pages over the same data** (among the checks) is the sharper test for a leak in
   the interface: the action `rounds` goes over every page, pop-up and conversation seven
-  times while nothing else happens, and nothing may be left from one round to the next.
+  times while nothing else happens, and from the fourth on nothing may be left from one
+  round to the next (`rounds.csv`).
 - **The ride's loop** and **Unexpected lines**: when, and during which action.
 
 The CSV files beside it hold the series for a chart; `asked.csv` has every key and button
