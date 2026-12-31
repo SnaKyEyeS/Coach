@@ -139,6 +139,7 @@ def ride_files(soak, listed):
                 )
         except RuntimeError as error:
             wrong.append("%s: %s" % (kept["kind"], error))
+    soak.cli("host", "stop", data=scratch)
     return wrong
 
 
