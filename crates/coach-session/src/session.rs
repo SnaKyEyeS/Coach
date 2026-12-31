@@ -468,11 +468,7 @@ impl Actor {
                         verdict: None,
                     });
                     self.verdict = request.verdict;
-                    let Some(command) = self.frame.command(request.command) else {
-                        self.answer(Err(Refusal::NoOtherMeter));
-                        continue;
-                    };
-                    Input::Command(command)
+                    Input::Command(request.command)
                 }
                 answer = self.rig.answer() => Input::TrainerAnswer(answer),
                 // Ends only with the hub; the ride goes on without.

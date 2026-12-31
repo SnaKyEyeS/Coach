@@ -316,18 +316,11 @@ pub enum ActivityContent {
         external_id: Option<String>,
         /// Seconds from start to end.
         elapsed_s: Option<u32>,
-        /// Metres.
-        distance_m: Option<f64>,
-        /// Training load.
-        load: Option<f64>,
     },
     /// Only that it exists: another platform owns it and forbids to pass it on.
     /// The usual case for rides that came through Strava. Its file cannot be
     /// fetched either.
-    Withheld {
-        /// Who owns it.
-        owner: String,
-    },
+    Withheld,
 }
 
 /// Rides can be read from there.

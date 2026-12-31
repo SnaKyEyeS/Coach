@@ -1563,3 +1563,9 @@ Append here: date, author, decision, why.
   `spawn_blocking`, never by a task alone. Otherwise the runtime sees nothing at work, and the
   paused clock of a test runs on for as long as the disk takes: rides were saved minutes after
   they had ended.
+- 2026-12-31, the agent: what nothing used is removed, as much in the program as around it:
+  crates a package named and did not use, traits, functions, commands, state and offers that
+  no screen and no tool of the coach reached, leftovers of the earlier front end, and dead
+  files of the worlds and of the interface. The command line lost `coach rides`,
+  `coach export` and `coach recover`: the app lists rides, makes their files by itself and
+  offers to save an interrupted one. Nothing a rider meets and no order to a trainer changes.

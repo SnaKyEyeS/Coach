@@ -16,7 +16,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::App;
 use crate::calendar::{Moved, Week};
-use crate::coach::CoachCall;
 use crate::devices::DeviceUse;
 use crate::error::AppError;
 use crate::fitness::FitnessState;
@@ -30,7 +29,7 @@ use crate::proposals::Proposed;
 use crate::race_setup::{AttackChange, BotChange, RaceMark};
 use crate::reply::Reply;
 use crate::review::{Annotation, RideLine, RideReview};
-use crate::ride::{RideAction, RideTrace};
+use crate::ride::RideAction;
 use crate::ride_link::RideLink;
 use crate::settings::Zoom;
 use crate::sync::{DifferenceAction, DifferenceAnswer, DifferenceResult, Secret};
@@ -97,10 +96,6 @@ pub enum Command {
         address: String,
     },
     // Calendar.
-    ShowWeeks {
-        from: Date,
-        weeks: u8,
-    },
     ShowMonth {
         of: Date,
     },
@@ -125,10 +120,6 @@ pub enum Command {
     },
     DeleteSession {
         id: Id<PlannedSession>,
-    },
-    FulfilSession {
-        id: Id<PlannedSession>,
-        ride: Id<Ride>,
     },
     // Rides that were planned sessions.
     /// Answers with `moved` where anything was linked.
@@ -191,7 +182,6 @@ pub enum Command {
     DeleteRide {
         id: Id<Ride>,
     },
-    ReindexRides,
     // Library and plans.
     ImportFile {
         path: String,
@@ -302,10 +292,6 @@ pub enum Command {
     UndoMove {
         id: u32,
     },
-    ReplacePlanSessionWorkout {
-        id: Id<PlanSession>,
-        workout: Id<LibraryWorkout>,
-    },
     // Rider.
     SetFigure {
         value: ProfileValue,
@@ -351,9 +337,6 @@ pub enum Command {
         source: Source,
         entry: LogEntry,
     },
-    CoachCalls {
-        limit: u16,
-    },
     Undo {
         id: Id<Proposal>,
     },
@@ -384,7 +367,6 @@ pub enum Command {
     },
     ForgetDifferenceChoices,
     // Worlds and data.
-    ReloadWorlds,
     MeasureData,
     ReportGraphics {
         number: Option<u32>,
@@ -473,12 +455,8 @@ pub enum Command {
     Act {
         action: RideAction,
     },
-    RideTrace,
     LeaveRide,
     // Fitness.
-    ShowFitness {
-        days: u32,
-    },
     FitnessBetween {
         first: Date,
         last: Date,
@@ -539,16 +517,12 @@ pub enum Answer {
     Follow(Box<FollowDialog>),
     /// Notes of the coaching log.
     Log(Vec<Stored<LogEntry>>),
-    /// What the coach called lately, the latest first.
-    CoachCalls(Vec<CoachCall>),
     /// What became of a proposal of the coach.
     Proposed(Proposed),
     /// What became of each answer about the differences with intervals.icu.
     Settled(Vec<DifferenceResult>),
     /// The proposal made from what intervals.icu has; none if it has the same.
     Pulled(Option<Proposed>),
-    /// The last minutes of the ride.
-    Trace(RideTrace),
     /// Fitness over a period.
     Fitness(FitnessState),
     /// Where an attack of the race is now that it was added or moved.
@@ -683,7 +657,6 @@ impl App {
             C::ReleaseTrainer { address } => {
                 self.answer(self.release_trainer(address), Answer::TrainerReleased)
             }
-            C::ShowWeeks { from, weeks } => self.answer(self.show_weeks(from, weeks), done),
             C::ShowMonth { of } => self.answer(self.show_month(of), done),
             C::ShowThisWeek => self.answer(self.show_this_week(), done),
             C::WeeksBetween { first, last } => {
@@ -697,7 +670,6 @@ impl App {
             C::SkipSession { id } => self.answer(self.skip_session(id), done),
             C::RestoreSession { id } => self.answer(self.restore_session(id), done),
             C::DeleteSession { id } => self.answer(self.delete_session(id), done),
-            C::FulfilSession { id, ride } => self.answer(self.fulfil_session(id, ride), done),
             C::LinkRides { links, refused } => self.answer(self.link_rides(links, refused), moved),
             C::UnlinkRide { ride } => self.answer(self.unlink_ride(ride), done),
             C::TickLink { ride, is_ticked } => self.answer(self.tick_link(ride, is_ticked), done),
@@ -737,7 +709,6 @@ impl App {
                 Answer::Path(path.display().to_string())
             }),
             C::DeleteRide { id } => self.answer(self.delete_ride(id), done),
-            C::ReindexRides => self.answer(self.reindex_rides(), done),
             C::ImportFile { path } => self.answer(self.import_file(path), Answer::Imported),
             C::ImportFound { id } => self.answer(self.import_found(id), Answer::Imported),
             C::IgnoreFound { ids } => self.answer(self.ignore_found(ids), done),
@@ -803,9 +774,6 @@ impl App {
                 self.answer(self.move_plan_session(id, week, weekday), moved)
             }
             C::RemovePlanSession { id } => self.answer(self.remove_plan_session(id), done),
-            C::ReplacePlanSessionWorkout { id, workout } => {
-                self.answer(self.replace_plan_session_workout(id, workout), done)
-            }
             C::SetFigure { value, from } => self.answer(self.set_figure(value, from), done),
             C::RemoveFigure { id } => self.answer(self.remove_figure(id), done),
             C::SetBike { bike } => self.answer(self.set_bike(bike), done),
@@ -821,9 +789,6 @@ impl App {
             C::DeleteLogEntry { id } => self.answer(self.delete_log_entry(id), done),
             C::AddLogEntry { source, entry } => {
                 self.answer(self.add_log_entry(source, entry), Answer::MadeLogEntry)
-            }
-            C::CoachCalls { limit } => {
-                self.answer(self.coach_calls(limit.into()), Answer::CoachCalls)
             }
             C::Undo { id } => self.answer(self.undo(id), done),
             C::ConnectIntervals {
@@ -841,7 +806,6 @@ impl App {
                 self.answer(self.settle_differences(answers), Answer::Settled)
             }
             C::ForgetDifferenceChoices => self.answer(self.forget_difference_choices(), done),
-            C::ReloadWorlds => self.answer(self.reload_worlds(), done),
             C::MeasureData => self.answer(self.measure_data(), done),
             C::ReportGraphics {
                 number,
@@ -897,9 +861,7 @@ impl App {
             }
             C::StartRide => self.answer(self.start_ride(), done),
             C::Act { action } => self.answer(self.ask(action), done),
-            C::RideTrace => self.answer(self.ride_trace(), Answer::Trace),
             C::LeaveRide => self.at_once(|| self.leave_ride()),
-            C::ShowFitness { days } => self.answer(self.show_fitness(days), done),
             C::FitnessBetween { first, last } => {
                 self.answer(self.fitness_between(first, last), Answer::Fitness)
             }

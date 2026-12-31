@@ -325,8 +325,11 @@ pub(crate) fn lock(file: &File) -> io::Result<()> {
 }
 
 /// Puts `bytes` at `path` such that the old or the new content is there, never
-/// part of either.
-pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// part of either. A file `path.tmp` is used on the way.
+///
+/// # Errors
+/// If the file cannot be written; what was at `path` is then still there.
+pub fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
     let temporary = PathBuf::from(temporary);

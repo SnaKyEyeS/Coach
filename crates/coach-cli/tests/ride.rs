@@ -1,4 +1,4 @@
-//! `coach ride` and the commands about rides, run as processes on simulated
+//! `coach ride`, run as processes on simulated
 //! devices and a fast clock.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -11,6 +11,8 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use coach_record::recover::finalise;
+use coach_record::store::RideDir;
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{LocalModes, Termios, Winsize, tcgetattr, tcsetwinsize};
 
@@ -48,7 +50,7 @@ impl Bench {
         self.root.path().join("capture.jsonl")
     }
 
-    /// A command about the rides of this bench.
+    /// A command whose rides are those of this bench.
     fn coach(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_coach"));
         command
@@ -63,10 +65,6 @@ impl Bench {
         let mut command = self.coach(&["ride", workout, "--ftp", "190", "--speed", speed]);
         command.arg("--log").arg(self.log());
         command
-    }
-
-    fn text(&self, args: &[&str]) -> String {
-        stdout(&self.coach(args).output().unwrap())
     }
 
     fn only_ride(&self) -> PathBuf {
@@ -110,6 +108,18 @@ impl Bench {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
+}
+
+/// Whether the ride was finished and its FIT file made.
+fn is_saved(ride: &Path) -> bool {
+    let state = RideDir::open(ride).state();
+    state.finished && state.exported
+}
+
+/// The name of the workout a ride was of; `None` for a ride without one.
+fn workout_of(ride: &Path) -> Option<String> {
+    let journal = RideDir::open(ride).read_journal().unwrap();
+    journal.header().workout.as_ref().map(|w| w.name.clone())
 }
 
 /// Time from the start of the recording to the last whole line of a journal, in
@@ -171,17 +181,14 @@ fn a_whole_session_is_ridden_listed_and_exported_again() {
     assert_eq!(fit_records(&ride), 3900);
     bench.assert_released();
 
-    let listed = bench.text(&["rides"]);
-    assert!(listed.contains("saved") && listed.contains("Sweet spot 3 × 10"));
+    assert!(is_saved(&ride));
+    assert_eq!(workout_of(&ride).as_deref(), Some("Sweet spot 3 × 10"));
 
     // The FIT file can be made again, the same.
     let first = fs::read(ride.join("ride.fit")).unwrap();
     fs::remove_file(ride.join("ride.fit")).unwrap();
-    let name = ride.file_name().unwrap().to_str().unwrap().to_owned();
-    for selector in ["last", &name, &name[..10]] {
-        assert!(bench.text(&["export", selector]).contains("ride.fit"));
-        assert_eq!(fs::read(ride.join("ride.fit")).unwrap(), first);
-    }
+    finalise(&RideDir::open(&ride)).unwrap();
+    assert_eq!(fs::read(ride.join("ride.fit")).unwrap(), first);
 }
 
 #[test]
@@ -235,8 +242,6 @@ fn what_cannot_be_ridden_is_said_plainly() {
             ],
             "\"kickr\" not found",
         ),
-        (&["export", "2020"], "no ride"),
-        (&["export", "last"], "no rides"),
     ] {
         let output = bench.coach(args).output().unwrap();
         let error = String::from_utf8_lossy(&output.stderr);
@@ -278,7 +283,7 @@ fn a_signal_or_a_closed_pipe_saves_the_ride() {
 }
 
 #[test]
-fn a_killed_ride_is_recovered() {
+fn a_killed_ride_is_left_to_be_saved() {
     let bench = Bench::new();
     let mut child = bench
         .ride(SS1, "60")
@@ -288,19 +293,17 @@ fn a_killed_ride_is_recovered() {
         .unwrap();
     bench.wait_for_seconds_ridden(10);
     // Not touched while it is being recorded.
-    assert!(bench.text(&["rides"]).contains("being recorded"));
-    assert!(bench.text(&["recover"]).contains("0 unfinished"));
+    let recorded = RideDir::open(bench.only_ride());
+    assert!(recorded.is_being_recorded().unwrap());
     // The ride itself begins with the first sign of pedalling, a little later.
     bench.wait_for_seconds_ridden(63);
     child.kill().unwrap();
     child.wait().unwrap();
 
-    assert!(bench.text(&["rides"]).contains("unfinished"));
-    let text = bench.text(&["recover"]);
-    assert!(text.contains(": saved, 1:"), "{text}");
-    assert!(bench.text(&["rides"]).contains("saved"));
+    assert!(!recorded.is_being_recorded().unwrap());
+    assert!(!recorded.state().finished);
+    finalise(&recorded).unwrap();
     assert!(fit_records(&bench.only_ride()) >= 59);
-    assert!(bench.text(&["recover"]).contains("0 unfinished"));
 }
 
 // ---- In a terminal ----------------------------------------------------------------
@@ -611,7 +614,7 @@ fn free_slope_level_and_course_rides() {
         let all = writes_of(&bench, "");
         assert_eq!(all.last().map(String::as_str), Some("11000000000000"));
         assert!(fit_records(&bench.only_ride()) >= 119);
-        assert!(bench.text(&["rides"]).contains("free ride"));
+        assert_eq!(workout_of(&bench.only_ride()), None);
     }
 }
 
@@ -672,7 +675,7 @@ fn a_killed_ride_is_carried_on() {
     let other = bench.ride(OPEN, "60").arg("--carry-on").output().unwrap();
     let error = String::from_utf8_lossy(&other.stderr);
     assert!(error.contains("another workout"), "{error}");
-    assert!(bench.text(&["rides"]).contains("unfinished"));
+    assert!(!RideDir::open(bench.only_ride()).state().finished);
 
     let args = ["--carry-on", "--seconds", "120"];
     let output = bench
@@ -685,6 +688,6 @@ fn a_killed_ride_is_carried_on() {
     assert!(text.contains("carrying on"), "{text}");
     let ride = bench.only_ride();
     assert!((119..125).contains(&fit_records(&ride)), "{text}");
-    assert!(bench.text(&["rides"]).contains("saved"));
+    assert!(is_saved(&ride));
     bench.assert_released();
 }

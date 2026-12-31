@@ -263,7 +263,7 @@ pub(crate) fn notes(core: &Core, reader: &Reader<'_>) -> Result<CoachNotes> {
                 date: note.data.date,
                 day: day_of_year(note.data.date),
                 about_text: day_of_year(note.data.date),
-                heading_text: short_day(note.data.date, today),
+                heading_text: list_day(note.data.date, today),
                 written_text: core.moment_text(note.created_at.as_millisecond()),
                 offers: vec![
                     Offer::to_ask(Action::Edit, "Edit"),
@@ -416,7 +416,16 @@ impl App {
                 arguments,
                 outcome,
             };
-            append_call(&core.store.data_dir().root().join(CALLS_FILE), &call)
+            let noted = append_call(&core.store.data_dir().root().join(CALLS_FILE), &call);
+            if let Err(error) = &noted {
+                // On the host's standard error, which is its log. Nobody may be there.
+                let now = core.now().strftime("%F %T");
+                let _ = writeln!(
+                    io::stderr(),
+                    "{now} a call of the coach is not noted: {error}"
+                );
+            }
+            noted
         })
     }
 
@@ -573,7 +582,7 @@ impl App {
                         started_unix_ms: at,
                         started_text: core.moment_text(at),
                         group_text: group.to_owned(),
-                        day_text: short_day(started, today),
+                        day_text: list_day(started, today),
                         delete_confirm_text: "Delete this conversation?".to_owned(),
                         backend_session: record.data.backend_session,
                         ride: record.data.ride,
@@ -638,7 +647,7 @@ fn take_up(
 }
 
 /// A day in a list: "Tue 22 Dec", with the year if it is not this one.
-fn short_day(date: Date, today: Date) -> String {
+fn list_day(date: Date, today: Date) -> String {
     if date.year() == today.year() {
         day(date)
     } else {

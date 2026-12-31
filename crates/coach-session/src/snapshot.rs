@@ -15,7 +15,6 @@ use coach_core::workout::{self, CadenceTarget, RepeatPosition, ResolvedTarget};
 use coach_devices::control::Load;
 
 use crate::alert::Alert;
-use crate::zone::Zone;
 
 /// Whether the ride is advancing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -304,19 +303,10 @@ pub struct RaceStatus {
     /// Everybody, the first of the race first. They stand still when the timer does,
     /// whatever speed they had.
     pub riders: Vec<RiderView>,
-    /// All that has happened, in the order of time. It only grows; see
-    /// [`events_since`](Self::events_since).
+    /// All that has happened, in the order of time. It only grows.
     pub events: Arc<[Event]>,
     /// Who has finished, the first one first.
     pub result: Arc<[Ranked]>,
-}
-
-impl RaceStatus {
-    /// What has happened since there were so many events.
-    #[must_use]
-    pub fn events_since(&self, count: usize) -> &[Event] {
-        self.events.get(count..).unwrap_or_default()
-    }
 }
 
 /// What the power-match controller is doing.
@@ -466,22 +456,6 @@ impl RideSnapshot {
         let done = self.steps.get(..position.index).unwrap_or_default();
         let planned = self.steps.get(position.index).map(Step::length);
         total_duration(done) + position.elapsed.min(planned.unwrap_or_default())
-    }
-
-    /// The zone the workout asks for now: steady, unlike the measured power.
-    #[must_use]
-    pub fn target_zone(&self) -> Option<Zone> {
-        let (target, ftp) = self.target.zip(self.ftp)?;
-        Some(Zone::of(target.as_f64(), ftp))
-    }
-
-    /// The zone being ridden, from the 3 s power; `None` when not pedalling.
-    #[must_use]
-    pub fn power_zone(&self) -> Option<Zone> {
-        self.power_3s
-            .filter(|watts| watts.0 > 0)
-            .zip(self.ftp)
-            .map(|(watts, ftp)| Zone::of(watts.as_f64(), ftp))
     }
 
     /// Whether quitting now would interrupt a ride.

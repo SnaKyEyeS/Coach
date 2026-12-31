@@ -187,8 +187,6 @@ pub struct Snapshot {
     pub phase: Phase,
     /// Index of the current step; `None` once finished, or without a workout.
     pub step: Option<usize>,
-    /// Index of the step after this one.
-    pub next_step: Option<usize>,
     /// Counts how many times a step has begun. A change means the target may
     /// jump, also when a step is restarted and its index stays the same. This
     /// is what the power controller wants as its segment.
@@ -347,7 +345,6 @@ impl Engine {
         Snapshot {
             phase: self.phase,
             step: (!finished && !steps.is_empty()).then_some(self.step),
-            next_step: (!later.is_empty()).then_some(self.step + 1),
             segment: self.segment,
             time_in_step: self.time_in_step,
             time_left_in_step,
@@ -652,11 +649,9 @@ mod tests {
         let mut engine = started()?;
         let snapshot = engine.handle(Input::Tick, at(70)).snapshot;
         assert_eq!(snapshot.step, Some(1));
-        assert_eq!(snapshot.next_step, Some(2));
         assert_eq!(snapshot.time_in_step, s(10));
         assert_eq!(snapshot.time_left_in_step, s(20));
         assert_eq!(snapshot.time_left, s(110));
-        assert_eq!(engine.handle(Input::Tick, at(125)).snapshot.next_step, None);
         Ok(())
     }
 
@@ -1025,7 +1020,7 @@ mod tests {
         let later = engine.handle(Input::Tick, at(400_000)).snapshot;
         assert_eq!(later.phase, Phase::Running);
         assert_eq!(later.timer, s(399_980));
-        assert_eq!((later.step, later.next_step), (None, None));
+        assert_eq!(later.step, None);
         assert_eq!(later.time_left, Duration::ZERO);
         assert_eq!(later.setpoint, Some(Setpoint::FreeRide));
         let end = engine.handle(Input::Stop, at(400_010));

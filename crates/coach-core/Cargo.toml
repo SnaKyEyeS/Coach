@@ -9,6 +9,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# A simulated trainer, pedals and rider (`control::sim`), for tests of other crates.
+test-sim = []
+
 [dependencies]
 # Dates and instants as values; the core never asks what time it is.
 jiff.workspace = true

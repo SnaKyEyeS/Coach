@@ -7,16 +7,16 @@
 //!
 //! The same ride always gives the same bytes.
 
-mod cursor;
 pub mod ids;
 mod messages;
 mod scale;
 
+use embedded_io_adapters::std::FromStd;
 use rustyfit::proto::{FIT, FileHeader, Message, ProtocolVersion};
 use rustyfit::{Encoder, HeaderOption};
+use std::io::Cursor;
 
 use crate::replay::Ride;
-use cursor::Cursor;
 
 /// Most beat-to-beat intervals in one `hrv` message, as head units write them.
 const RR_PER_MESSAGE: usize = 5;
@@ -40,7 +40,7 @@ pub fn encode(ride: &Ride) -> Result<Vec<u8>, FitError> {
         messages: messages::build(ride),
         ..FIT::default()
     };
-    let mut file = Cursor::default();
+    let mut file = FromStd::new(Cursor::new(Vec::new()));
     // Sixteen local message types: records, beats and events alternate without
     // being defined anew each time.
     Encoder::builder()
@@ -48,7 +48,7 @@ pub fn encode(ride: &Ride) -> Result<Vec<u8>, FitError> {
         .build()
         .encode(&mut file, &mut fit)
         .map_err(|error| FitError(error.to_string()))?;
-    Ok(file.bytes)
+    Ok(file.into_inner().into_inner())
 }
 
 fn push(messages: &mut Vec<Message>, message: impl Into<Message>) {

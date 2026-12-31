@@ -763,18 +763,4 @@ impl App {
     pub fn remove_plan_session(&self, id: Id<PlanSession>) -> Reply<()> {
         self.submit(move |core| write_sparing(core, |writer| writer.remove_plan_session(id)))
     }
-
-    /// Puts a workout of the library in the place of a session's.
-    pub fn replace_plan_session_workout(
-        &self,
-        id: Id<PlanSession>,
-        workout: Id<LibraryWorkout>,
-    ) -> Reply<()> {
-        self.submit(move |core| {
-            write_sparing(core, |writer| {
-                let known = writer.get(workout)?;
-                edit_session(writer, id, |session| with_workout(session, &known))
-            })
-        })
-    }
 }

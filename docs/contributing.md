@@ -228,7 +228,7 @@ or an order more or less). These paths decide it:
 | `crates/coach-core/src/race/` (above all `shelter.rs`, `hold.rs`, `race.rs`, `road.rs`) | The shelter and the place on the road that a race feeds in |
 | `crates/coach-core/src/course.rs`, `crates/coach-sync/src/route/`, `godot/world/worlds/*/route.json` | The gradients of the roads that are ridden |
 | `crates/coach-session/src/machine/` | The ride's decisions: `resistance/`, `road.rs`, `mod.rs`, `restore.rs` |
-| `crates/coach-session/src/rig.rs`, `session.rs`, `config.rs`, `mode.rs`, `device.rs`, `recovery.rs` | Orders and answers, the figures, what the ride hears of legs and wheel |
+| `crates/coach-session/src/rig.rs`, `session.rs`, `config.rs`, `mode.rs`, `device.rs` | Orders and answers, the figures, what the ride hears of legs and wheel |
 | `crates/coach-devices/src/control/` | The trainer's control: requests, repeats, restore, release |
 | `crates/coach-devices/src/device.rs`, `hub/` | Reconnection, who holds the trainer, how it is given back |
 | `crates/coach-devices/src/transport/sim/` | The simulated trainer: it decides what the tests can see |

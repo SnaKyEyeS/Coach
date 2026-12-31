@@ -216,12 +216,7 @@ fn activities_from_strava_are_known_to_be_withheld() {
         server.lines(),
         ["GET /api/v1/athlete/i7/activities?oldest=2026-12-01&newest=2026-12-24T23%3A59%3A59"]
     );
-    assert_eq!(
-        activities[0].content,
-        ActivityContent::Withheld {
-            owner: "STRAVA".to_owned()
-        }
-    );
+    assert_eq!(activities[0].content, ActivityContent::Withheld);
     assert_eq!(
         activities[0].started_at,
         date(2026, 12, 23).at(16, 49, 38, 0)
@@ -233,8 +228,6 @@ fn activities_from_strava_are_known_to_be_withheld() {
             is_ride: true,
             external_id: Some("coach-ride-1".to_owned()),
             elapsed_s: Some(3610),
-            distance_m: Some(30_500.5),
-            load: Some(62.0),
         }
     );
     let is_ride =
@@ -631,7 +624,7 @@ fn the_real_account_can_be_read() {
     let activities = client.activities(first, last).unwrap();
     let withheld = activities
         .iter()
-        .filter(|a| matches!(a.content, ActivityContent::Withheld { .. }))
+        .filter(|a| matches!(a.content, ActivityContent::Withheld))
         .count();
     println!("activities: {}, withheld: {withheld}", activities.len());
     println!(

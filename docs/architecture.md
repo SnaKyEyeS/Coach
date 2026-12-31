@@ -45,7 +45,7 @@ its last client unless a ride is on.
 | `coach-mcp` | The MCP server: the coach's tools | app-core, core, store |
 | `coach-chat` | The chat: drives the installed Claude Code | app-core, core, mcp |
 | `coach-host` | The process: socket, lock, services | app-core, core, devices, record, mcp, chat |
-| `coach-cli` | Development harness (`coach`) | app-core, core, devices, record, session, store, host |
+| `coach-cli` | Development harness (`coach`) | app-core, core, devices, record, session, host |
 
 ## Commands and states
 

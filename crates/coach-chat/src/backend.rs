@@ -5,6 +5,7 @@ use std::pin::Pin;
 
 use coach_app_core::coach::{NOT_INSTALLED, NOT_SIGNED_IN};
 use coach_app_core::offer::{Action, Offer};
+use coach_app_core::system::CoachState;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -228,6 +229,17 @@ pub enum FailureKind {
 }
 
 impl FailureKind {
+    /// What it says of the coach beyond the turn it ended; `None` if nothing.
+    #[must_use]
+    pub fn lasting_state(self) -> Option<CoachState> {
+        match self {
+            Self::NotInstalled => Some(CoachState::NotInstalled),
+            Self::NotLoggedIn => Some(CoachState::NotSignedIn),
+            Self::NoPlan => Some(CoachState::Failed),
+            _ => None,
+        }
+    }
+
     fn remedy(self) -> Remedy {
         match self {
             Self::NotRunning => Remedy::Restart,

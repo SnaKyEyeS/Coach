@@ -73,8 +73,6 @@ pub(super) struct Vendor {
     pub(super) harder_gain: f64,
     /// It reckons with a gear so many times as hard as the one it is told.
     pub(super) factor: f64,
-    /// It brakes for a slope so many times as steep as the one it is told.
-    pub(super) slope_factor: f64,
     /// How soon its brake follows, as a time constant in seconds.
     pub(super) lag: f64,
     /// It sends this every second beside its riding data.
@@ -105,7 +103,6 @@ impl Vendor {
             real_gear: REAL_GEAR,
             harder_gain: 1.0,
             factor: 1.0,
-            slope_factor: 1.0,
             lag: LAG_SECONDS,
             chatter: None,
             lost_writes: 0,
@@ -239,7 +236,7 @@ impl Vendor {
         };
         rider.own = Some(OwnRoad {
             ratio: f64::from(gear) / 10_000.0 * factor,
-            incline: self.incline * self.slope_factor,
+            incline: self.incline,
             mass: self.mass,
             lag: self.lag,
             gain: if gear > self.real_gear {

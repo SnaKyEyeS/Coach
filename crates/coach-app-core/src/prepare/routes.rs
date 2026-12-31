@@ -11,7 +11,7 @@ use coach_core::model::{CourseInfo, Id};
 use serde::{Deserialize, Serialize};
 
 use super::reach::{Pace, Reach};
-use super::{Place, Prepared, RideChoice};
+use super::{FLAT_ROAD, Place, Prepared, RideChoice};
 use crate::app::{Core, lock};
 use crate::command::Command;
 use crate::context::CourseChoice;
@@ -24,7 +24,6 @@ use crate::worlds;
 
 /// The identifier of the flat road.
 const FLAT: &str = "flat";
-const FLAT_NAME: &str = "Flat road";
 const NO_WORLD: &str = "No world";
 /// The identifier of the only route a world has today.
 const MAIN: &str = "main";
@@ -180,12 +179,12 @@ fn without_world(core: &Core, chosen: &Place, pace: Option<&Pace>) -> Result<Vec
     let is_flat = *chosen == Place::Numbers;
     let mut routes = vec![RouteChoice {
         id: FLAT.to_owned(),
-        name: FLAT_NAME.to_owned(),
+        name: FLAT_ROAD.to_owned(),
         about_text: Some("Level and without an end.".to_owned()),
         preview: None,
         reach: pace.map(|pace| pace.reach(None)),
         is_chosen: is_flat,
-        choose: choose(None, FLAT, FLAT_NAME, is_flat),
+        choose: choose(None, FLAT, FLAT_ROAD, is_flat),
         source_text: "Plain road".to_owned(),
         remove: None,
     }];
@@ -234,7 +233,7 @@ pub(super) fn chosen(core: &Core) -> Result<Option<ChosenPlace>> {
         route_name,
     };
     Ok(match &chosen {
-        Place::Numbers => Some(without_world(FLAT.to_owned(), FLAT_NAME.to_owned())),
+        Place::Numbers => Some(without_world(FLAT.to_owned(), FLAT_ROAD.to_owned())),
         Place::Course(course) => {
             // A made-up road is only made for development tools.
             let id = match course {

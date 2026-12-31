@@ -396,6 +396,14 @@ impl<'a> Reader<'a> {
         )
     }
 
+    /// Where everything stands that was ever to be sent to a platform.
+    ///
+    /// # Errors
+    /// [`Error`].
+    pub fn sync_states_for(&self, platform: &str) -> Result<Vec<Record<SyncState>>, Error> {
+        self.select("WHERE target = ?1 ORDER BY seq", [platform])
+    }
+
     /// What waits to be done on a platform, longest waiting first.
     ///
     /// # Errors
