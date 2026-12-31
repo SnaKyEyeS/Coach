@@ -99,6 +99,10 @@ pub struct RideConfig {
     /// The rider's FTP, if it is known. Without it a ride without a workout has no
     /// zones and no load; a workout brings the one it was made with.
     pub ftp: Option<Watts>,
+    /// The FTP that the workout's watts were computed from is not the rider's: it stands in
+    /// for one that is not known. The orders follow from it, and nothing else does: no
+    /// zones, no load, and none in the journal.
+    pub is_ftp_assumed: bool,
 }
 
 impl Default for RideConfig {
@@ -121,6 +125,7 @@ impl Default for RideConfig {
             equipment_kg: EQUIPMENT_MASS,
             zones: PowerZones::default(),
             ftp: None,
+            is_ftp_assumed: false,
         }
     }
 }

@@ -6,6 +6,10 @@ extends VBoxContainer
 
 ## "Change" beside the devices.
 signal devices_wanted
+## "Start": the shell starts it, building its world first.
+signal start_wanted(is_race: bool)
+## "Set your FTP", under what asks for it.
+signal rider_wanted
 ## A row of the options was pressed: the picker that opens.
 signal picker_wanted(kind: GDScript)
 
@@ -103,6 +107,10 @@ func _options(preparation: Dictionary, route: Variant) -> Control:
 	var power := Segmented.new(sources, chosen, 34 if race else 42)
 	power.chosen.connect(func(value: String) -> void: _core.act("choose_power_source", {"source": value}))
 	var rows: Array = [_option("Power measured by", power)]
+	if Format.text(preparation, "stand_in_text"):
+		var stand_in := UI.paragraph(Format.text(preparation, "stand_in_text"), "SmallMuted", 1.4)
+		stand_in.name = "StandIn"
+		rows.append(stand_in)
 	# Intensity means nothing in a race.
 	if not race:
 		var percent := int(preparation.intensity_percent)
@@ -188,6 +196,11 @@ func _begin(preparation: Dictionary) -> Control:
 		box.add_child(line)
 	for sentence in preparation.get("remarks", []):
 		box.add_child(UI.paragraph(str(sentence), "", 1.45))
+	if preparation.get("is_ftp_asked", false):
+		var rider := UI.button("Set your FTP", "Link", func() -> void: rider_wanted.emit(), 24)
+		rider.name = "SetFtp"
+		rider.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		box.add_child(rider)
 	if preparation.get("failure_text"):
 		var failure := UI.paragraph(str(preparation.failure_text), "")
 		failure.add_theme_color_override("font_color", Tokens.c("bad_text"))
@@ -202,7 +215,7 @@ func _begin(preparation: Dictionary) -> Control:
 		# What is missing says it already: the reason may be all of that in one.
 		if reason != null and preparation.get("missing", []).is_empty() and not reason in preparation.get("remarks", []):
 			box.add_child(UI.paragraph(str(reason), "", 1.45))
-	var start := UI.button(label, "Primary", func() -> void: core.act("start_ride"), Tokens.TARGET_MAIN)
+	var start := UI.button(label, "Primary", func() -> void: start_wanted.emit(is_race(preparation)), Tokens.TARGET_MAIN)
 	start.set_meta("focus_key", "Start")
 	start.add_theme_font_size_override("font_size", 18)
 	for state in ["normal", "hover", "pressed", "disabled"]:

@@ -9,6 +9,7 @@ use std::time::Duration;
 use coach_core::metrics::mean;
 use coach_core::model::{DeviceRole, Id, Ride};
 use coach_core::units::Watts;
+use coach_devices::hub::DeviceState;
 use coach_record::journal::{Role, StepRecord, TargetRecord};
 use coach_record::recover::{Content, FinaliseError, examine};
 use coach_record::store::RideDir;
@@ -23,18 +24,19 @@ use tokio::task::spawn_blocking;
 use crate::app::{App, Core};
 use crate::command::{CarryOnFrom, Command};
 use crate::context::RideContext;
+use crate::devices::as_they_are;
 use crate::efforts::{self, Effort};
 use crate::error::{AppError, Result};
 use crate::ftp_test::{self, FtpProtocol};
 use crate::offer::{Action, Offer};
 use crate::plain;
-use crate::prepare::{DeviceReadiness, readiness, usual_source};
+use crate::prepare::{DeviceReadiness, PowerSource, readiness, usual_source};
 use crate::preview::{asks_for_power, resolve};
 use crate::reply::{Reply, Watch};
 use crate::review::by_step;
 use crate::ride::{finish_what_was_left, free_as_soon_as_it_is_there, keep};
 use crate::view::format::{clock, length as in_words, power, road_length, when};
-use crate::view::strip::{Block, Stretch, blocks};
+use crate::view::strip::{Block, Stretch, blocks, without_zones};
 use crate::wire::Span;
 
 /// What was found when the app started.
@@ -442,13 +444,22 @@ fn look_at(core: &Core, dir: &RideDir) -> Result<Option<Found>> {
             average_power_text: mean(&powers).map(power),
             efforts_done: efforts.iter().filter(|e| e.is_completed).count(),
             efforts_planned: efforts.len(),
-            strip: blocks(&strip, Watts(ride.ftp().unwrap_or(0)), &zones).into(),
+            strip: match ride.ftp() {
+                Some(ftp) => blocks(&strip, Watts(ftp), &zones),
+                // The ramp without one has its shape, by the stand-in it was ridden by.
+                None => protocol
+                    .and_then(FtpProtocol::assumed_ftp)
+                    .map(|ftp| without_zones(blocks(&strip, ftp, &zones)))
+                    .unwrap_or_default(),
+            }
+            .into(),
             reached: reached(&ride, steps, planned),
             efforts_text: efforts_text(&efforts),
             carrying_on: cannot_carry_on.is_none().then(|| CarryingOn {
                 places: places(&ride, steps),
                 ..carrying_on(
-                    core,
+                    &as_they_are(core),
+                    usual_source(core),
                     needs_trainer(context.as_ref(), ride.ftp().unwrap_or(0)),
                 )
             }),
@@ -472,10 +483,9 @@ fn needs_trainer(context: Option<&RideContext>, ftp: i16) -> bool {
         .is_none_or(|workout| asks_for_power(&workout))
 }
 
-/// The devices of an interrupted ride as they are now.
-fn carrying_on(core: &Core, needs_trainer: bool) -> CarryingOn {
-    let states = Arc::clone(&core.hub.states().borrow());
-    let (devices, missing) = readiness(&states, needs_trainer, usual_source(core));
+/// The devices of an interrupted ride, as `states` has them.
+fn carrying_on(states: &[DeviceState], source: PowerSource, needs_trainer: bool) -> CarryingOn {
+    let (devices, missing) = readiness(states, needs_trainer, source);
     CarryingOn {
         places: Vec::new(),
         devices: devices.into(),
@@ -486,6 +496,7 @@ fn carrying_on(core: &Core, needs_trainer: bool) -> CarryingOn {
 /// Shows the interrupted rides with the devices as they are now.
 pub(crate) fn show_devices(core: &Core) {
     let is_trainer = |device: &DeviceReadiness| device.role == DeviceRole::Trainer;
+    let (states, source) = (as_they_are(core), usual_source(core));
     core.states.launch.change(|state| {
         if state
             .unfinished
@@ -497,7 +508,8 @@ pub(crate) fn show_devices(core: &Core) {
         let shown = state.unfinished.iter().cloned().map(|mut ride| {
             if let Some(shown) = &mut ride.carrying_on {
                 let trainer = shown.devices.iter().find(|device| is_trainer(device));
-                let now = carrying_on(core, trainer.is_none_or(|trainer| trainer.is_required));
+                let needs_trainer = trainer.is_none_or(|trainer| trainer.is_required);
+                let now = carrying_on(&states, source, needs_trainer);
                 (shown.devices, shown.missing) = (now.devices, now.missing);
             }
             ride.offers = ride.offers();

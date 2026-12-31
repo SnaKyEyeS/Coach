@@ -99,6 +99,8 @@ pub struct CalendarState {
     pub weeks: Arc<[Week]>,
     /// The next session to ride.
     pub next: Option<NextSession>,
+    /// With nothing in the weeks shown and nothing to come: the ways on.
+    pub empty_text: Option<String>,
 }
 
 impl CalendarState {
@@ -855,7 +857,14 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
         month.saturating_sub(1.month()),
         month.saturating_add(1.month()),
     );
+    let weeks = weeks_of(core, reader, range.monday, range.weeks, range.month)?;
+    let is_empty = next.is_none()
+        && weeks
+            .iter()
+            .flat_map(|week| &week.days)
+            .all(|day| day.cards.is_empty());
     Ok(CalendarState {
+        empty_text: is_empty.then(|| "Nothing here yet. Follow a plan, or just ride.".to_owned()),
         today,
         month_text: month.strftime("%B %Y").to_string(),
         month_date: month,
@@ -864,7 +873,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
         month: month.strftime("%B %Y").to_string(),
         month_before: before,
         month_after: after,
-        weeks: weeks_of(core, reader, range.monday, range.weeks, range.month)?.into(),
+        weeks: weeks.into(),
         next,
     })
 }

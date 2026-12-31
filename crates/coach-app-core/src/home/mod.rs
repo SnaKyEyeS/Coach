@@ -15,6 +15,7 @@ use coach_core::model::settings::FTP_TEST;
 use coach_core::model::{
     DeviceRole, Id, Plan, PlannedSession, ProfileField, ProfileValue, Record, Ride, SessionStatus,
 };
+use coach_devices::hub::DeviceState;
 use coach_store::Reader;
 use jiff::ToSpan as _;
 use jiff::civil::Date;
@@ -36,6 +37,7 @@ use crate::offer::{Action, Offer};
 use crate::plan::{self, GoalLine, Stands};
 use crate::prepare::{RideChoice, ftp};
 use crate::reply::Watch;
+use crate::system::CoachConnection;
 use crate::view::format::{count, day, day_of_year, length, power};
 use crate::view::strip::Block;
 use crate::wire::Span;
@@ -109,6 +111,8 @@ pub struct HomeToday {
     pub head_text: Option<String>,
     /// More of it: "Rest day", "Session skipped", "Your plan begins Mon 4 Jan."
     pub empty_text: Option<String>,
+    /// What is missing to ride what is still to ride: an FTP, a trainer.
+    pub missing_text: Option<String>,
 }
 
 /// A session of today.
@@ -159,6 +163,9 @@ pub struct CoachSlot {
     pub line: Option<CoachLine>,
     /// What stands in its place at a first start.
     pub about_text: Option<String>,
+    /// What is said when there is neither a word of the coach's, on the page or said last
+    /// in a conversation, nor `about_text`: the row is never empty.
+    pub fallback_text: Option<String>,
     /// How many changes of his wait for an answer.
     pub proposals: usize,
     /// That in words: "1 proposed change".
@@ -206,8 +213,7 @@ pub(crate) struct TrainerSeen {
     is_searching: bool,
 }
 
-fn trainer_seen(core: &Core) -> TrainerSeen {
-    let states = Arc::clone(&core.hub.states().borrow());
+fn trainer_seen(core: &Core, states: &[DeviceState]) -> TrainerSeen {
     let trainer = states
         .iter()
         .find(|state| state.known.roles.contains(&DeviceRole::Trainer));
@@ -219,7 +225,7 @@ fn trainer_seen(core: &Core) -> TrainerSeen {
 
 /// Makes the page again if what it says of the trainer has changed.
 pub(crate) fn devices_changed(core: &Core) {
-    let seen = trainer_seen(core);
+    let seen = trainer_seen(core, &crate::devices::as_they_are(core));
     let changed = *lock(&core.home_seen) != Some(seen);
     if changed {
         refresh(core);
@@ -228,7 +234,7 @@ pub(crate) fn devices_changed(core: &Core) {
 
 /// Makes the page again from the data and the states of now.
 pub(crate) fn refresh(core: &Core) {
-    match load(core) {
+    match load(core, &crate::devices::as_they_are(core)) {
         Ok(state) => core.states.home.publish(state),
         // What was shown stays.
         Err(error) => core.notice(error.to_string()),
@@ -313,8 +319,8 @@ fn layout(seen: &Seen, has_trainer: bool) -> HomeLayout {
     }
 }
 
-fn load(core: &Core) -> Result<HomeState> {
-    let trainer = trainer_seen(core);
+fn load(core: &Core, states: &[DeviceState]) -> Result<HomeState> {
+    let trainer = trainer_seen(core, states);
     *lock(&core.home_seen) = Some(trainer.clone());
     if !core.states.launch.watch().latest().is_ready {
         return Ok(HomeState::default());
@@ -345,7 +351,7 @@ fn page(core: &Core, reader: &Reader<'_>, trainer: TrainerSeen) -> Result<(HomeS
         line_text,
         today: layout
             .has_plan()
-            .then(|| today_card(core, reader, &seen))
+            .then(|| today_card(core, reader, &seen, has_trainer))
             .transpose()?,
         tomorrow: (layout == HomeLayout::Rest)
             .then(|| tomorrow(core, &seen))
@@ -437,7 +443,39 @@ fn length_and_load(card: &CalendarCard) -> String {
     facts.join(" · ")
 }
 
-fn today_card(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<HomeToday> {
+/// What is missing to ride the sessions of today that are still to ride, in a line.
+fn missing_to_ride(core: &Core, seen: &Seen, has_trainer: bool) -> Option<String> {
+    let has_ftp = seen.rider.judge().ftp.is_some();
+    let workouts: Vec<_> = seen
+        .today()
+        .filter(|record| record.data.status != SessionStatus::Done)
+        .map(|record| core.workout_of(&record.data, &seen.rider))
+        .collect();
+    if workouts.is_empty() {
+        return None;
+    }
+    // The ramp test is ridden without an FTP.
+    let needs_ftp = !has_ftp
+        && workouts.iter().flatten().any(|workout| {
+            FtpProtocol::of(workout)
+                .and_then(FtpProtocol::assumed_ftp)
+                .is_none()
+        });
+    let missing = match (needs_ftp, has_trainer) {
+        (true, false) => "To ride it: FTP not set and no trainer connected.",
+        (true, true) => "To ride it: FTP not set, and its targets are shares of it.",
+        (false, false) => "To ride it: no trainer connected.",
+        (false, true) => return None,
+    };
+    Some(missing.to_owned())
+}
+
+fn today_card(
+    core: &Core,
+    reader: &Reader<'_>,
+    seen: &Seen,
+    has_trainer: bool,
+) -> Result<HomeToday> {
     let mut sessions = Vec::new();
     let mut time = Duration::ZERO;
     for record in seen.today() {
@@ -507,6 +545,7 @@ fn today_card(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<HomeToday
         false => is_running.then(|| "Rest day".to_owned()),
     };
     Ok(HomeToday {
+        missing_text: missing_to_ride(core, seen, has_trainer),
         sessions_text: (sessions.len() > 1).then(|| {
             let sessions = count(sessions.len(), "session", "sessions");
             format!("{sessions} · {}", length(time))
@@ -612,10 +651,20 @@ fn coach_slot(core: &Core, reader: &Reader<'_>, layout: HomeLayout) -> Result<Co
         .map(|card| card.changes.len())
         .sum();
     let is_silent = line.is_none() && layout == HomeLayout::FirstStart;
+    // With no Claude on this computer nothing is promised: what works is said instead.
+    let has_no_claude = core.states.system.latest().coach == CoachConnection::NotInstalled;
+    let about = if has_no_claude {
+        line.is_none()
+            .then_some("Make a plan or import one on the Plans page. Or just ride.")
+    } else {
+        is_silent.then_some("Tell me your goal and I'll plan it. Or just ride.")
+    };
+    let fallback = (line.is_none() && about.is_none())
+        .then(|| "Ask about your rides, your form or a plan.".to_owned());
     Ok(CoachSlot {
         line,
-        about_text: is_silent
-            .then(|| "Tell me your goal and I'll plan it. Or just ride.".to_owned()),
+        about_text: about.map(str::to_owned),
+        fallback_text: fallback,
         proposals: waiting,
         proposals_text: (waiting > 0)
             .then(|| count(waiting, "proposed change", "proposed changes")),
@@ -668,7 +717,11 @@ fn steps(seen: &Seen, trainer: TrainerSeen, protocol: FtpProtocol) -> Vec<FirstS
             StepKind::Trainer,
             "Connect a trainer",
             trainer_text,
-            "Turn it on and pedal a little.",
+            if has_trainer {
+                "It is ready to ride."
+            } else {
+                "Turn it on and pedal a little."
+            },
             "Devices",
             has_trainer,
         ),

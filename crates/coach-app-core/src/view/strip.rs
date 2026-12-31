@@ -70,6 +70,17 @@ fn ends(stretch: &Stretch, ftp: Watts) -> [f64; 2] {
     })
 }
 
+/// The same blocks as a shape only, with no zones: for a strip that is drawn by an FTP which
+/// is not the rider's.
+#[must_use]
+pub fn without_zones(blocks: Vec<Block>) -> Vec<Block> {
+    let shape = |block| Block {
+        zone: None,
+        ..block
+    };
+    blocks.into_iter().map(shape).collect()
+}
+
 /// Lays the stretches side by side, width by duration and height by intensity.
 /// The tallest (at least FTP) reaches the top.
 #[must_use]

@@ -42,7 +42,7 @@ use coach_mcp::Endpoint;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::backend::{ChatBackend, EVENTS, Pending, Said, SignIn, Start, Status, Turn};
+use crate::backend::{ChatBackend, EVENTS, Failure, Pending, Said, SignIn, Start, Status, Turn};
 
 /// How the child is run.
 #[derive(Debug, Clone)]
@@ -161,6 +161,10 @@ impl ChatBackend for ClaudeCodeBackend {
             let _ = sender.send(last).await;
         });
         Turn { events, cancel }
+    }
+
+    fn missing(&self) -> Option<Failure> {
+        process::is_missing(&self.config).then(Failure::not_installed)
     }
 
     fn status(&mut self) -> Pending<Status> {

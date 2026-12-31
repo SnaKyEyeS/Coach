@@ -162,6 +162,7 @@ func _right(end: Dictionary, ride: Dictionary, proposals: Array, has_fit: bool, 
 		box.add_child(look)
 	if not CoachLookCard.asks(ride):
 		var coach := UI.button("Ask the coach about this ride", "", func() -> void: coach_wanted.emit())
+		coach.name = "AskCoach"
 		coach.set_meta("focus_key", "ride coach")
 		box.add_child(coach)
 	var rating := RideRating.new(ride)

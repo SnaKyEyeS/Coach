@@ -1509,3 +1509,56 @@ Append here: date, author, decision, why.
   - Nothing is written to intervals.icu by linking, parting or undoing: a done session stays
     there as it was and a ride from a file is not sent. Shown with the stand-in service only.
   - After-ride looks of the coach stay for rides the app recorded.
+- 2026-12-30, the agent: a ramp test of a rider with no FTP is ridden by a stand-in that
+  judges nothing (issue 164).
+  - The stand-in (200 W, of which the workout's percentages are taken) gives the watts and
+    with them the orders, unchanged. The session is told that it is not the rider's: no
+    zones, no load, no intensity, no efforts, and none in the journal (`ftp_w` 0, of the
+    athlete and of the workout) or in the ride's file.
+  - The page says the watts it begins with and no load; the ride screen draws the workout's
+    shape without zones and without shares of FTP.
+  - A ride recorded before keeps what it was recorded with. No migration.
+- 2026-12-30, the agent: with no Claude Code on the computer, the app says so once, in the
+  coach's pane, and promises nothing elsewhere (issue 164): the home and Plans pages lead
+  with what works, and a button that asks the coach is off and says why. A look at a ride
+  that could not be made says why, and that it was tried again.
+- 2026-12-30, the agent: a ramp test stopped before three whole minutes of the ramp, after
+  its warm-up, gives no result and proposes no FTP (issue 164). The 20-minute test already
+  gave none unless its twenty minutes were ridden.
+- 2026-12-30, the agent: a ride with a world is started only once the world is built
+  (issue 164). The waiting is the interface's, before it asks the core to start: the core
+  knows nothing of it, so no ride waits for a window, and the trainer is told nothing that
+  it was not told before, only later. Going back starts nothing; a world that cannot be
+  built does not hold the ride up.
+- 2026-12-30, the agent: with the pedals chosen and no power meter, the pages say that the
+  trainer's power counts for now; the choice stays the rider's (issue 164).
+- 2026-12-31, the agent: the wait for a world is a screen of its own for every ride with one
+  (free ride, race, workout, test): the world's picture, centred and not stretched over the
+  window (the cards' pictures are too small for that), the ride's name, the world's, a slim
+  bar and "Back". One wording, "Loading the world": the screen cannot know whether the world
+  is built or only read. An interrupted ride that is carried on does not pass through it.
+- 2026-12-31, the agent: a refusal of a figure that has a field is shown at the field and not
+  also as a message that follows the rider to other pages.
+- 2026-12-31, the agent: what is shown of the devices has one publisher: the queue of
+  commands (`work` in `coach-app-core/src/app.rs`), which does one thing after the other. The
+  devices, the preparation, the home page, the interrupted rides and what a search finds are
+  shown from there only, so an older look at the hub never lands on a newer one, and no lock
+  is needed for it. The watcher of the hub, a search and a start that is refused queue a job;
+  any number of changes need one job, which looks when it runs.
+- 2026-12-31, the agent: nothing that shares its threads with a ride waits on them. The host
+  has two such threads for all tasks, and two that waited for a slow page stopped the ride's
+  control loop for as long. A task reads or writes no store and no file on its own thread and
+  takes no lock that is held over one: it queues a job or uses a thread that may wait. What
+  does not keep to this yet is not of this change and is to be cured by itself.
+- 2026-12-31, the agent: on the loading screen "Back" is off from the moment the core is
+  asked to start. The ride comes then in any case, and is ended like any other; a start that
+  is called off half way would have to give the trainer back for a moment nobody notices.
+- 2026-12-31, the agent: leaving the Devices page always ends the search, shown or not: a
+  search is begun and shown by the queue of commands, which may still be at something else.
+  The same order makes the end win.
+- 2026-12-31, the agent: while the start of a ride in a world is asked and not answered, the
+  loading screen says "Starting…" where it said how to set off.
+- 2026-12-31, the agent: a thread of our own (the journal's) is waited for through
+  `spawn_blocking`, never by a task alone. Otherwise the runtime sees nothing at work, and the
+  paused clock of a test runs on for as long as the disk takes: rides were saved minutes after
+  they had ended.

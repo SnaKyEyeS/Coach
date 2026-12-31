@@ -16,7 +16,7 @@ use crate::calendar::estimated;
 use crate::ftp_test::FtpProtocol;
 use crate::sentence;
 use crate::view::format::length;
-use crate::view::strip::{Block, Stretch, ZoneNumber, blocks};
+use crate::view::strip::{Block, Stretch, ZoneNumber, blocks, without_zones};
 use crate::wire::Span;
 
 /// Stands in for an FTP that is not known, for the shape of a workout in percent.
@@ -147,6 +147,29 @@ pub struct WorkoutPreview {
 }
 
 impl WorkoutPreview {
+    /// How a workout is ridden whose rider has no FTP, by one that stands in for it: the
+    /// watts are true, as the trainer is told them; the load and the zones would be those
+    /// of an invented rider, and are not said.
+    pub(crate) fn stand_in(
+        workout: &Workout,
+        stand_in: Watts,
+        zones: PowerZones,
+        intensity: u16,
+    ) -> Self {
+        let judge = Judge {
+            ftp: Some(stand_in),
+            zones,
+        };
+        let preview = Self::of(workout, &judge, intensity);
+        Self {
+            facts_text: preview.duration.text.clone(),
+            load: None,
+            power_zones: Vec::new(),
+            blocks: without_zones(preview.blocks.to_vec()).into(),
+            ..preview
+        }
+    }
+
     /// How `judge` would ride this workout at an intensity in percent.
     pub(crate) fn of(workout: &Workout, judge: &Judge, intensity: u16) -> Self {
         let ftp = judge.ftp.unwrap_or(NOMINAL_FTP);

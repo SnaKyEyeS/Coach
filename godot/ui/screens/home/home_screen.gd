@@ -262,11 +262,16 @@ func _lines(home: CoreTypes.HomeState) -> Control:
 	row.add_theme_constant_override("separation", 12)
 	if home.no_plan_text != null:
 		var ask := UI.button("Ask the coach for a plan", "", ask_for_plan, Tokens.BAR_BUTTON)
-		var plans := UI.button("Plans", "Quiet", func() -> void: shell.go("plans"), Tokens.BAR_BUTTON)
+		var system := core.object("system")
+		var no_claude := UI.has_no_claude(system)
+		UI.asks_coach(ask, system)
+		var plans := UI.button("Plans", "" if no_claude else "Quiet", func() -> void: shell.go("plans"),
+			Tokens.BAR_BUTTON)
 		var words := Parts.line(home.no_plan_text, "Muted")
 		words.tooltip_text = home.no_plan_text
 		words.mouse_filter = Control.MOUSE_FILTER_PASS
-		row.add_child(UI.expand(UI.panel("HomeLine", UI.hbox(10, [Parts.middle(words), ask, plans])), 2.0))
+		var ways: Array = [plans, ask] if no_claude else [ask, plans]
+		row.add_child(UI.expand(UI.panel("HomeLine", UI.hbox(10, [Parts.middle(words)] + ways)), 2.0))
 	var ftp := home.ftp
 	if ftp != null:
 		var test := Parts.offer_button(ftp.offer, carry, "ftp test", Tokens.BAR_BUTTON)
@@ -300,7 +305,8 @@ func _week(home: CoreTypes.HomeState, with_last: bool, high := 0.0) -> Control:
 
 
 func _coach(home: CoreTypes.HomeState) -> Control:
-	var row := CoachRow.new(home.coach, shell.chat, not _is_wide())
+	var row := CoachRow.new(home.coach, shell.chat, not _is_wide(),
+		not UI.has_no_claude(core.object("system")))
 	row.opened.connect(func() -> void: shell.ask_coach())
 	row.wanted.connect(carry)
 	return row

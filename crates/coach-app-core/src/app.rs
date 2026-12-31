@@ -9,10 +9,12 @@
 //! - **States.** The store says which of its areas a write has touched. After each
 //!   command the states that depend on those areas are made again, before the
 //!   command is answered: who has the answer sees the effect.
-//! - **Devices and the ride** have tasks of their own that publish what they see.
+//! - **The ride** has tasks of its own that publish what they see. The devices are watched
+//!   by a task too, which has them shown by a job.
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Deref;
 use std::path::PathBuf;
@@ -164,9 +166,18 @@ pub(crate) struct Core {
     pub(crate) states: States,
     pub(crate) looks: Mutex<Looks>,
     pub(crate) prepared: Mutex<prepare::Prepared>,
+    /// Whether a job that shows the devices waits in the queue: see
+    /// [`devices::have_shown`](crate::devices::have_shown).
+    pub(crate) devices_due: AtomicBool,
+    /// Lets a test stop the next one that shows them right after its look.
+    #[cfg(test)]
+    pub(crate) after_look: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     pub(crate) ride: Mutex<Option<ride::Current>>,
     /// The last move of a session: the number its undo names, and how to take it back.
     pub(crate) moved: Mutex<Option<(u32, Vec<Reversal>)>>,
+    /// The looks that the rider has asked for again in this run, and when: so that what is
+    /// said of one that fails once more shows that it was tried.
+    pub(crate) tried_again: Mutex<BTreeMap<Id<Ride>, Zoned>>,
     /// What the rider did with the question about rides and sessions.
     pub(crate) links: Mutex<ride_link::Memory>,
     /// Held by whoever commands the trainer: a ride, or the release at launch.
@@ -319,6 +330,13 @@ impl Core {
         self.enqueue(Box::new(|_| Box::new(|| {})));
     }
 
+    /// The coach can be reached, or not, in another way than before: what the pages say
+    /// of him is made again.
+    pub(crate) fn coach_changed(&self) {
+        lock(&self.touched).extend([coach_store::Area::Rides]);
+        self.enqueue(Box::new(|_| Box::new(|| {})));
+    }
+
     /// Makes the states again that depend on what was touched.
     fn refresh(self: &Arc<Self>) {
         use Area::{
@@ -456,12 +474,51 @@ impl Core {
     }
 }
 
+thread_local! {
+    static IS_THE_WORKER: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether this thread carries out a job, or attaches the app, before there are any.
+pub(crate) fn is_the_worker() -> bool {
+    IS_THE_WORKER.get()
+}
+
+/// Makes this thread the one that publishes, until this is dropped.
+struct AtWork(bool);
+
+impl AtWork {
+    fn begin() -> Self {
+        Self(IS_THE_WORKER.replace(true))
+    }
+}
+
+impl Drop for AtWork {
+    fn drop(&mut self) {
+        IS_THE_WORKER.set(self.0);
+    }
+}
+
 /// Carries out what is queued, one after the other, until the app is gone.
+///
+/// **What the pages show of the devices is published from here and from nowhere else**: the
+/// devices themselves with what a search finds, the preparation, the home page and the
+/// interrupted rides. So a later look is always published later, and no lock is needed to
+/// have it so. While the app is being attached there is no queue yet, and that thread does
+/// the same. (What the devices measure, once a second, has its one publisher in the watcher
+/// of the hub.)
+///
+/// **A ride shares its few threads with every other task.** Its control loop, and what it
+/// calls, takes part in none of this and waits for none of it. For that, a task never does
+/// what may take a while on its own thread: no read or write of the store, no file, and no
+/// lock that somebody holds over one. It queues a job here, or uses `spawn_blocking`, and
+/// awaits the answer if it needs one. The locks of the [`Core`] that a task does take are
+/// held for a moment in memory and never over an `.await`.
 async fn work(core: Weak<Core>, mut jobs: mpsc::UnboundedReceiver<Job>) {
     while let Some(job) = jobs.recv().await {
         let Some(core) = core.upgrade() else { break };
         // A job that panics gives no answer; the next one is none the worse.
         let _ = spawn_blocking(move || {
+            let _at_work = AtWork::begin();
             let done = job(&core);
             core.refresh();
             // The answer comes last, and does not keep the app alive.
@@ -588,8 +645,12 @@ impl App {
             states: States::new(),
             looks: Mutex::default(),
             prepared: Mutex::default(),
+            devices_due: AtomicBool::new(false),
+            #[cfg(test)]
+            after_look: Mutex::default(),
             ride: Mutex::default(),
             moved: Mutex::default(),
+            tried_again: Mutex::default(),
             trainer: Arc::default(),
             search: Mutex::default(),
             previews: Mutex::default(),
@@ -636,6 +697,8 @@ impl App {
         }
         sync::open(&core);
         strava::open(&core);
+        // The queue is carried out once everything is there, below.
+        let at_work = AtWork::begin();
         core.refresh();
         let noticed = Arc::downgrade(&core);
         core.store.on_change(move |areas| {
@@ -649,12 +712,14 @@ impl App {
                 core.enqueue(Box::new(|_| Box::new(|| {})));
             }
         });
-        tokio::spawn(work(Arc::downgrade(&core), queue));
-        tokio::spawn(heartbeat(Arc::downgrade(&core), today));
-        tokio::spawn(found::watch(Arc::downgrade(&core)));
         let app = Self { core };
         devices::start(&app)?;
         launch::start(&app);
+        drop(at_work);
+        let core = &app.core;
+        tokio::spawn(work(Arc::downgrade(core), queue));
+        tokio::spawn(heartbeat(Arc::downgrade(core), today));
+        tokio::spawn(found::watch(Arc::downgrade(core)));
         sync::start(&app);
         strava::start(&app);
         Ok(app)
@@ -722,7 +787,7 @@ impl App {
     /// every device disconnected and what was asked for before is done. Nothing more is
     /// sent anywhere: what waits is sent when the app runs again.
     pub async fn close(&self) {
-        self.stop_search();
+        self.stop_search().forget();
         self.core.sync.stop();
         if let Some(strava) = self.core.strava.stop() {
             // A renewal under way: what it gives is the only refresh token that will do.

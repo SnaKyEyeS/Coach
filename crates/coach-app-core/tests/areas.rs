@@ -187,7 +187,7 @@ async fn a_strap_that_waits_to_be_paired_is_told_once_and_steadily() {
     tokio::time::sleep(second * 20).await;
     assert!(!bench.sim.is_connected(HEART_RATE));
     bench.sim.pair(HEART_RATE);
-    bench.app.search_devices();
+    bench.app.search_devices().await.unwrap();
     tokio::time::sleep(second * 2).await;
     let card = strap();
     assert_eq!(card.connection, Connection::Connected);
@@ -717,7 +717,7 @@ fn no_caller_waits_for_another() {
     }
 
     let mut devices = app.devices();
-    app.search_devices();
+    app.search_devices().wait().unwrap();
     let found = loop {
         let state = devices.wait(Duration::from_secs(20)).unwrap();
         if state.nearby.len() == 3 {
@@ -1407,7 +1407,10 @@ async fn nothing_is_left_for_the_interface_to_word() {
         "Following · week 3 of 17 · We Ride Flanders 160 km · Sat 3 Apr 2027 · in 102 days"
     );
     let system = app.system().latest();
-    assert_eq!(system.coach_status, "Not looked at yet.");
+    assert_eq!(
+        system.coach_status,
+        "Not checked yet: opening the coach checks it."
+    );
     assert_eq!(app.sync().latest().account_text, "Not connected");
     let settings = app.settings().latest();
     let section = |key: &str| {
@@ -1930,10 +1933,7 @@ async fn without_an_ftp_it_is_said_what_to_do_and_the_ramp_finds_one() {
         .await
         .unwrap();
     let missing = app.preparation().latest().missing.clone();
-    assert_eq!(
-        *missing,
-        ["FTP not set: set it on the Rider page, or ride the ramp test."]
-    );
+    assert_eq!(*missing, ["FTP not set: set it, or ride the ramp test."]);
 
     // The ramp can be ridden without: it begins as for somebody, and says so.
     app.choose(RideChoice::FtpTest(FtpProtocol::Ramp))
@@ -1946,7 +1946,7 @@ async fn without_an_ftp_it_is_said_what_to_do_and_the_ramp_finds_one() {
         .iter()
         .find(|r| r.contains("FTP"))
         .unwrap();
-    assert!(remark.contains("starts from 200 W"), "{remark}");
+    assert!(remark.contains("92 W to warm up, then 104 W"), "{remark}");
     let ride = preparation.ride.clone().unwrap();
     assert_eq!(ride.workout.as_ref().unwrap().lines[0].target, "92 W");
     app.start_ride().await.unwrap();

@@ -62,10 +62,22 @@ func compose() -> Control:
 	grid.difference_wanted.connect(shell.open_differences)
 	grid.mark(core.object("sync").get("differences", []))
 	_grid = grid
-	var month := UI.vbox(8, [_heading(calendar, grid), _sideways(grid, drag.over(grid))])
+	var month := UI.vbox(8, [_heading(calendar, grid)])
+	if Format.text(calendar, "empty_text"):
+		month.add_child(_ways(Format.text(calendar, "empty_text")))
+	month.add_child(_sideways(grid, drag.over(grid)))
 	var page := UI.scroll(UI.margin(month, 24, 20, 24, 16))
 	page.set_meta("scroll_key", "calendar")
 	return page
+
+
+## The one line of an empty calendar, with the ways it names.
+func _ways(words: String) -> Control:
+	var plans := UI.button("Plans", "Link", func() -> void: shell.go("plans"), 24)
+	var home := UI.button("Home", "Link", func() -> void: shell.go("home"), 24)
+	var line := UI.hbox(12, [UI.label(words, "Muted"), plans, home])
+	line.name = "Empty"
+	return line
 
 
 ## The calendar keeps its least width and scrolls sideways below it.

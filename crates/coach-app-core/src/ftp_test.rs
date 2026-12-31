@@ -293,12 +293,25 @@ pub(crate) fn offers(has_gears: bool) -> Vec<TestOffer> {
     FtpProtocol::ALL.into_iter().map(offer).collect()
 }
 
+/// The fewest minutes of the ramp, ridden whole after its warm-up, that say something of
+/// the legs: fewer is a test that was stopped before it had begun to ask anything.
+const RAMP_MINUTES_AT_LEAST: usize = 3;
+
 /// What a ride of this test says. `None` if it was not ridden far enough to say
 /// anything.
 pub(crate) fn evaluate(protocol: FtpProtocol, seconds: &[StepSecond<'_>]) -> Option<FtpResult> {
     let steps = protocol.counted_steps();
     let (best_s, share) = protocol.measure();
     let is_part = |second: &&StepSecond<'_>| second.0.is_some_and(|s| steps.contains(&s));
+    if protocol == FtpProtocol::Ramp {
+        let is_whole = |step: &usize| {
+            let ridden = seconds.iter().filter(|second| second.0 == Some(*step));
+            ridden.count() >= best_s as usize
+        };
+        if steps.clone().filter(is_whole).count() < RAMP_MINUTES_AT_LEAST {
+            return None;
+        }
+    }
     let from = seconds.iter().position(|second| is_part(&second))?;
     let powers: Vec<Option<f64>> = seconds
         .iter()
@@ -372,8 +385,10 @@ mod tests {
             FtpProtocol::Ramp,
             &[
                 (0, 300, 95.0),
-                (1, 60, 258.0),
-                (2, 50, 270.0),
+                (1, 60, 236.0),
+                (2, 60, 247.0),
+                (3, 60, 258.0),
+                (4, 50, 270.0),
                 (26, 300, 95.0),
             ],
         );
@@ -383,16 +398,38 @@ mod tests {
             Some((
                 201,
                 268.0,
-                350.0,
-                "Your best minute was 268 W, from 5:50 on; 75 % of it is 201 W.".to_owned()
+                470.0,
+                "Your best minute was 268 W, from 7:50 on; 75 % of it is 201 W.".to_owned()
             ))
         );
-        // Given up in the warm-up, or in the first minute.
+    }
+
+    #[test]
+    fn a_ramp_stopped_before_three_whole_minutes_of_it_says_nothing() {
+        // Given up in the warm-up, or in the third minute of the ramp.
         assert_eq!(said(FtpProtocol::Ramp, &[(0, 300, 95.0)]), None);
-        assert_eq!(
-            said(FtpProtocol::Ramp, &[(0, 300, 95.0), (1, 59, 90.0)]),
-            None
-        );
+        let short = [
+            (0, 300, 95.0),
+            (1, 60, 104.0),
+            (2, 60, 116.0),
+            (3, 59, 128.0),
+        ];
+        assert_eq!(said(FtpProtocol::Ramp, &short), None);
+        let enough = [
+            (0, 300, 95.0),
+            (1, 60, 104.0),
+            (2, 60, 116.0),
+            (3, 60, 128.0),
+        ];
+        assert_eq!(said(FtpProtocol::Ramp, &enough).map(|r| r.ftp_w), Some(96));
+        // A minute that was skipped half way is none of the three.
+        let skipped = [
+            (0, 300, 95.0),
+            (1, 60, 104.0),
+            (2, 20, 116.0),
+            (3, 60, 128.0),
+        ];
+        assert_eq!(said(FtpProtocol::Ramp, &skipped), None);
     }
 
     #[test]

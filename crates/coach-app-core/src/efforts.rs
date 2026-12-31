@@ -124,6 +124,10 @@ fn power(target: TargetRecord) -> Option<(f64, f64, f64)> {
 
 /// Which steps make each effort.
 pub(crate) fn find(workout: &WorkoutRecord, zones: &PowerZones) -> Vec<Range<usize>> {
+    // Nothing is hard or easy without an FTP.
+    if workout.ftp_w <= 0 {
+        return Vec::new();
+    }
     let ftp = Watts(workout.ftp_w);
     let zone = |step: &StepRecord| Some(zones.index_of(power(step.target)?.1, ftp));
     let hardest = workout.steps.iter().filter_map(zone).max();
@@ -247,6 +251,9 @@ pub(crate) fn unplanned(
     zones: &PowerZones,
     seconds: &[StepSecond<'_>],
 ) -> Vec<UnplannedEffort> {
+    if workout.ftp_w <= 0 {
+        return Vec::new();
+    }
     let planned = find(workout, zones);
     let is_planned = |step: Option<usize>| {
         step.is_none_or(|step| planned.iter().any(|steps| steps.contains(&step)))

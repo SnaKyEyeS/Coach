@@ -10,8 +10,9 @@ signal wanted(offer: CoreTypes.Offer)
 const Parts := preload("res://ui/screens/home/home_parts.gd")
 
 
-## `stacked` puts the field under the words.
-func _init(coach: CoreTypes.CoachSlot, chat: CoachChat, stacked: bool) -> void:
+## `stacked` puts the field under the words; `has_field` is false where there is no
+## Claude Code to ask.
+func _init(coach: CoreTypes.CoachSlot, chat: CoachChat, stacked: bool, has_field := true) -> void:
 	theme_type_variation = "HomeRow"
 	var row := UI.hbox(10, [Parts.middle(UI.caps("Coach"))])
 	var line := coach.line
@@ -22,9 +23,13 @@ func _init(coach: CoreTypes.CoachSlot, chat: CoachChat, stacked: bool) -> void:
 		said = line.text
 	elif coach.about_text != null:
 		said = coach.about_text
-	elif chat:
-		# Before there is a line of the core, the last thing said here.
-		said = chat.last_word()
+	else:
+		# Before there is a line of the core, the last thing said here; before
+		# that, what may be asked. The row is never empty.
+		if chat:
+			said = chat.last_word()
+		if said.is_empty() and coach.fallback_text != null:
+			said = coach.fallback_text
 	said = Markdown.tie(said)
 	var words := Parts.line(said.get_slice("\n", 0).replace("**", ""))
 	words.tooltip_text = said.replace("**", "")
@@ -53,8 +58,17 @@ func _init(coach: CoreTypes.CoachSlot, chat: CoachChat, stacked: bool) -> void:
 		waiting.add_theme_color_override("font_color", Tokens.c("accent"))
 		waiting.set_meta("focus_key", "proposed changes")
 		row.add_child(Parts.middle(waiting))
+	if stacked:
+		add_child(UI.vbox(8, [row, _field(chat)]) if has_field else row)
+	else:
+		if has_field:
+			row.add_child(Parts.middle(_field(chat)))
+		add_child(row)
+
+
+## It looks like a field, and what is typed at it goes on in the pane.
+func _field(chat: CoachChat) -> Button:
 	var ask := UI.button("Ask your coach…", "Field", func() -> void: opened.emit())
-	# It looks like a field, and what is typed at it goes on in the pane.
 	ask.set_meta("takes_text", true)
 	ask.set_meta("focus_key", "ask your coach")
 	ask.gui_input.connect(func(event: InputEvent) -> void:
@@ -73,8 +87,4 @@ func _init(coach: CoreTypes.CoachSlot, chat: CoachChat, stacked: bool) -> void:
 	arrow.offset_left = -30
 	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	ask.add_child(arrow)
-	if stacked:
-		add_child(UI.vbox(8, [row, ask]))
-	else:
-		row.add_child(Parts.middle(ask))
-		add_child(row)
+	return ask

@@ -3,6 +3,7 @@
     "revision": 1,
     "state": {
       "calendar": {
+        "empty_text": null,
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -5093,6 +5094,7 @@
     "revision": 1,
     "state": {
       "calendar": {
+        "empty_text": null,
         "following": {
           "about_text": null,
           "action": "show_following",
@@ -9483,6 +9485,7 @@
     "revision": 1,
     "state": {
       "calendar": {
+        "empty_text": null,
         "following": {
           "about_text": null,
           "action": "show_following",

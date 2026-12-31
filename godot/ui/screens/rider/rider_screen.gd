@@ -2,6 +2,10 @@ extends SettingsPage
 ## The rider's figures with their history, the zones and the proposals that wait
 ## for an answer. Reads `rider`, `proposals` and, for today's date, `calendar`.
 
+## By field: what was typed and refused, and why, said at the field and nowhere else.
+var _refused := {}
+
+
 func watched() -> Array[String]:
 	return ["rider", "proposals"]
 
@@ -74,26 +78,50 @@ func _field(rider: Dictionary, label: String, field: String) -> TextField:
 	var value := Format.plain(current.value.get(field)) if current else ""
 	var input := TextField.new(label, value, field)
 	input.committed.connect(_set_figure.bind(field))
+	_say_refusal(input, field)
 	UI.expand(input)
 	return input
 
 
+func _say_refusal(input: TextField, field: String) -> void:
+	if not _refused.has(field):
+		return
+	input.refuse(_refused[field].why, _refused[field].typed)
+	input.refused_read.connect(func() -> void: _refused.erase(field))
+
+
 func _set_figure(text: String, field: String) -> void:
+	_refused.erase(field)
 	var number := text.replace(",", ".")
 	if not number.is_valid_float():
 		if not text.is_empty():
-			core.failed.emit("“%s” is not a number." % text)
+			_refuse(field, "“%s” is not a number." % text, text)
 		else:
 			core.failed.emit("Left empty: the old value stays.")
-		refresh()
+			refresh()
 		return
 	var value: Variant = number.to_float()
 	if field != "weight_kg" and field != "height_cm":
 		value = number.to_int()
 	var today: String = core.object("calendar").get("today", Time.get_date_string_from_system())
-	var result: Dictionary = await core.act("set_figure", {"from": today, "value": {field: value}})
-	if not result.get("ok", false) and is_inside_tree():
-		refresh()
+	_send_figure({"set_figure": {"from": today, "value": {field: value}}}, field, text)
+
+
+func _send_figure(command: Dictionary, field: String, typed: String) -> void:
+	var result: Dictionary = await core.send(command)
+	if not result.get("ok", false):
+		_refuse(field, str(result.get("failure", {}).get("message", CoreProxy.REFUSED)), typed)
+
+
+## A refused figure is said at its field, so it is not also among the app's messages,
+## which outlive the page. Where the page was left before the answer came there is no
+## field to say it at, and it is said there.
+func _refuse(field: String, why: String, typed: String) -> void:
+	if not is_inside_tree():
+		core.failed.emit(why)
+		return
+	_refused[field] = {"why": why, "typed": typed}
+	refresh()
 
 
 func _grid(fields: Array) -> GridContainer:
@@ -113,20 +141,22 @@ func _body(rider: Dictionary) -> Control:
 	var mass := TextField.new("Bike weight · kg (assumed)" if rider.get("bike_is_assumed", false) else "Bike weight · kg", Format.plain(bike.mass_kg) if bike else "", "bike")
 	UI.expand(mass)
 	mass.committed.connect(func(text: String) -> void:
+		_refused.erase("bike")
 		var number := text.replace(",", ".")
 		if not number.is_valid_float():
 			if not text.is_empty():
-				core.failed.emit("“%s” is not a number." % text)
-			refresh()
+				_refuse("bike", "“%s” is not a number." % text, text)
+			else:
+				refresh()
 		elif not bike:
-			core.failed.emit("There is no bike to set the weight on.")
-			refresh()
+			_refuse("bike", "There is no bike to set the weight on.", text)
 		else:
 			var changed: Dictionary = bike.duplicate()
 			changed.mass_kg = number.to_float()
 			changed.is_default = false
 			changed.wheel_circumference_mm = int(changed.wheel_circumference_mm)
-			core.act("set_bike", {"bike": changed}))
+			_send_figure({"set_bike": {"bike": changed}}, "bike", text))
+	_say_refusal(mass, "bike")
 	var parts: Array = [_grid([
 		_field(rider, "Weight · kg", "weight_kg"),
 		_field(rider, "Height · cm", "height_cm"),

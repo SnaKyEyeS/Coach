@@ -67286,6 +67286,7 @@
     "revision": 4,
     "state": {
       "plan": {
+        "empty_text": "Follow a plan to fill your calendar. Your coach makes them.",
         "goals": [
           {
             "days_to_goal": 39,
@@ -67593,6 +67594,7 @@
     "revision": 6,
     "state": {
       "plan": {
+        "empty_text": "Follow a plan to fill your calendar. Your coach makes them.",
         "goals": [
           {
             "days_to_goal": 39,
@@ -68145,6 +68147,7 @@
     "revision": 7,
     "state": {
       "plan": {
+        "empty_text": "Follow a plan to fill your calendar. Your coach makes them.",
         "goals": [
           {
             "days_to_goal": 39,
@@ -80140,7 +80143,7 @@
     }
   },
   "preparation, a planned test": {
-    "revision": 12,
+    "revision": 9,
     "state": {
       "preparation": {
         "can_start": true,
@@ -80192,6 +80195,8 @@
         "failure": null,
         "failure_text": null,
         "intensity_percent": 100,
+        "is_ftp_asked": false,
+        "loading_text": "Loading the world",
         "missing": [],
         "place": "numbers",
         "power_from": "power_meter",
@@ -81051,6 +81056,8 @@
             "refused_text": null
           }
         ],
+        "set_off_text": "Once the world is ready, pedal to set off.",
+        "stand_in_text": null,
         "start_offer": {
           "about_text": null,
           "action": "start",
@@ -81063,6 +81070,7 @@
           "label": "Start the ride",
           "refused_text": null
         },
+        "starting_text": "Starting…",
         "test_page": {
           "head_text": "Planned for Thu 31 Dec · FTP 190 W, set on Mon 7 Dec 2026",
           "past_tests": [
@@ -82217,7 +82225,7 @@
     }
   },
   "preparation, a test": {
-    "revision": 11,
+    "revision": 8,
     "state": {
       "preparation": {
         "can_start": true,
@@ -82269,6 +82277,8 @@
         "failure": null,
         "failure_text": null,
         "intensity_percent": 100,
+        "is_ftp_asked": false,
+        "loading_text": "Loading the world",
         "missing": [],
         "place": "numbers",
         "power_from": "power_meter",
@@ -83128,6 +83138,8 @@
             "refused_text": null
           }
         ],
+        "set_off_text": "Once the world is ready, pedal to set off.",
+        "stand_in_text": null,
         "start_offer": {
           "about_text": null,
           "action": "start",
@@ -83140,6 +83152,7 @@
           "label": "Start the ride",
           "refused_text": null
         },
+        "starting_text": "Starting…",
         "test_page": {
           "head_text": "Planned for Thu 31 Dec · FTP 190 W, set on Mon 7 Dec 2026",
           "past_tests": [
@@ -85366,9 +85379,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1798052282040,
+          "saved_at_unix_ms": 1798052284000,
           "saved_text": "Saved on this computer · 19:58",
-          "saved_unix_ms": 1798052282040,
+          "saved_unix_ms": 1798052284000,
           "series": {
             "altitude_m": [
               null,
@@ -88318,20 +88331,7 @@
           "test_stretch": null,
           "test_text": null,
           "title": "Sweet spot 3 × 15",
-          "unlink": {
-            "about_text": null,
-            "action": "unlink",
-            "command": {
-              "unlink_ride": {
-                "ride": "01a29e96-9b40-7000-8000-000000000094"
-              }
-            },
-            "confirm_text": null,
-            "is_advised": false,
-            "is_chosen": false,
-            "label": "Unlink",
-            "refused_text": null
-          },
+          "unlink": null,
           "unplanned_efforts": [],
           "upload": "not_sent",
           "upload_page": null,

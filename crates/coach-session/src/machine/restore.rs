@@ -28,12 +28,12 @@ use coach_core::units::{Bpm, Instant, Rpm, Watts};
 use coach_record::LONGEST_GAP;
 use coach_record::journal::{
     self, Body, DeviceRecord, Entry, GearRecord, Header, LapEndCause, LinkStatus, PauseCause,
-    ReferenceReason, ResistanceKind, Role, WorkoutRecord,
+    ReferenceReason, ResistanceKind, Role,
 };
 
 use super::history::{History, Recent};
 use super::road::{Before, Differs, Road};
-use super::{Effect, RideMachine, SetupError, follow};
+use super::{Effect, RideMachine, SetupError, follow, workout_record};
 use crate::config::RideConfig;
 use crate::device::{DeviceInfo, LIFETIME, elapsed};
 use crate::mode::{ResistanceSource, RideMode};
@@ -343,9 +343,9 @@ impl Past {
 }
 
 /// Whether the journal is of this ride.
-fn check(mode: &RideMode, header: &Header) -> Result<(), ResumeError> {
+fn check(mode: &RideMode, config: &RideConfig, header: &Header) -> Result<(), ResumeError> {
     let workout = match &mode.resistance {
-        ResistanceSource::Workout(workout) => Some(WorkoutRecord::from(workout)),
+        ResistanceSource::Workout(workout) => Some(workout_record(workout, config)),
         _ => None,
     };
     let given = mode.record();
@@ -384,7 +384,7 @@ impl RideMachine {
         now: Instant,
         how: Resumption,
     ) -> Result<(Self, Vec<Effect>), ResumeError> {
-        check(&mode, header)?;
+        check(&mode, &config, header)?;
         let config = RideConfig {
             // One he has set since is not that of this ride.
             ftp: Some(Watts(header.athlete.ftp_w)).filter(|ftp| ftp.0 > 0),

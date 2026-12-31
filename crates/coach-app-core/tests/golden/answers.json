@@ -876,20 +876,7 @@
       "test_stretch": null,
       "test_text": null,
       "title": "Sweet spot 2 × 10",
-      "unlink": {
-        "about_text": null,
-        "action": "unlink",
-        "command": {
-          "unlink_ride": {
-            "ride": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
-          }
-        },
-        "confirm_text": null,
-        "is_advised": false,
-        "is_chosen": false,
-        "label": "Unlink",
-        "refused_text": null
-      },
+      "unlink": null,
       "unplanned_efforts": [],
       "upload": "not_sent",
       "upload_page": null,

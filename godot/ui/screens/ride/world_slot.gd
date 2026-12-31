@@ -10,6 +10,8 @@ extends Control
 
 ## The world is there, or it will not come.
 signal settled
+## The world being built is so far along.
+signal progressed
 
 const SCENE := "res://world/world_view.tscn"
 ## The field of a world's `world.json` with the colour of the panels over it.
@@ -19,7 +21,11 @@ const COLOUR_FIELD := "panel_colour"
 ## has riders, so no other ride sees it.
 const RACE_CAMERA := Vector2(-1.3, 1.2)
 
+## A test's view in the place of a world's, made by this; none outside tests.
+static var stand_in := Callable()
 var world_id := ""
+## How much of the world has been built, of 1.
+var share := 0.0
 var title := ""
 ## How it is drawn, as the setting `worlds.quality` says.
 var quality := ""
@@ -40,7 +46,8 @@ var _car := {}
 
 ## Headless, as in the tests, there is nothing to draw with.
 static func can_draw() -> bool:
-	return ResourceLoader.exists(SCENE) and DisplayServer.get_name() != "headless"
+	return stand_in.is_valid() \
+		or ResourceLoader.exists(SCENE) and DisplayServer.get_name() != "headless"
 
 
 func _init() -> void:
@@ -57,6 +64,7 @@ func show_world(id: String, name_of: String) -> void:
 		return
 	release()
 	world_id = id
+	share = 0.0
 	_colour = _declared_colour(id)
 	queue_redraw()
 	if not can_draw():
@@ -70,10 +78,13 @@ func show_world(id: String, name_of: String) -> void:
 
 
 func _make_view() -> Control:
-	var view: Control = (load(SCENE) as PackedScene).instantiate()
+	var view: Control = stand_in.call() if stand_in.is_valid() \
+		else (load(SCENE) as PackedScene).instantiate()
 	view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	view.connect("progress", func(value: float) -> void:
 		_note = "Building %s… %d %%" % [title, int(value * 100.0)]
+		share = value
+		progressed.emit()
 		queue_redraw())
 	view.connect("world_ready", func(_info: Dictionary) -> void: _show_when_drawn(view))
 	view.connect("error", func(_message: String) -> void:
@@ -95,7 +106,11 @@ func _show_when_drawn(view: Control) -> void:
 	view.modulate.a = 0.0
 	for i in 2:
 		queue_redraw()
-		await RenderingServer.frame_post_draw
+		# Without a window nothing is ever drawn.
+		if DisplayServer.get_name() == "headless":
+			await get_tree().process_frame
+		else:
+			await RenderingServer.frame_post_draw
 		if view != _view:
 			return
 	view.modulate.a = 1.0
@@ -171,15 +186,21 @@ func set_car(car: Dictionary) -> void:
 		_view.call(&"set_car", _car)
 
 
+## Riders are to come: the view makes itself ready for them, once.
+func expect_riders() -> void:
+	if _view and _view.has_method(&"expect_riders") and not _expects_riders:
+		_expects_riders = true
+		_view.set(&"race_camera", RACE_CAMERA)
+		_view.call(&"expect_riders")
+
+
 ## Where everybody in a race is, as `race_field` says, each with his jersey's
 ## index. A view that draws no riders is left alone.
 func set_riders(list: Array) -> void:
 	if not _view or not _view.has_method(&"set_riders"):
 		return
-	if not list.is_empty() and not _expects_riders:
-		_expects_riders = true
-		_view.set(&"race_camera", RACE_CAMERA)
-		_view.call(&"expect_riders")
+	if not list.is_empty():
+		expect_riders()
 	_view.call(&"set_riders", list)
 
 

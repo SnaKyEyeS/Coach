@@ -12,6 +12,7 @@ static func open(shell: Shell, core: CoreProxy, id: String) -> void:
 		var body := layer.find_child("Session", true, false) as SessionPopover
 		if not body or body.close_wanted.is_connected(shell.close_popover):
 			return
+		UI.asks_coach(body.find_child("AskCoach", true, false) as Button, core.object("system"))
 		body.close_wanted.connect(shell.close_popover)
 		body.command_wanted.connect(shell.carry_out)
 		body.open_wanted.connect(func(url: String) -> void: shell.open_outside.call(url))

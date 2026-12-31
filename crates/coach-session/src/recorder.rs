@@ -13,7 +13,9 @@ use std::time::{Duration, Instant as RealInstant};
 
 use coach_core::units::Instant;
 use coach_record::journal::{Body, Entry, JournalWriter, Sink, WriteError};
+use tokio::runtime::Handle;
 use tokio::sync::watch;
+use tokio::task::spawn_blocking;
 
 /// Most entries kept waiting for the disk: hours of riding.
 const CAPACITY: usize = 100_000;
@@ -61,10 +63,16 @@ pub(crate) struct Recorder {
 pub(crate) struct Closed(watch::Receiver<bool>);
 
 impl Closed {
-    /// Waits for it.
+    /// Waits for it, on a thread that may wait. The journal's own thread is none of the
+    /// runtime's: awaited in a task it would look as if nothing was at work, and a paused
+    /// clock would run on, minutes for a slow disk, while the ride is being closed.
     pub(crate) async fn wait(mut self) {
-        // The sender goes with the thread: gone is closed as well.
-        let _ = self.0.wait_for(|&is_closed| is_closed).await;
+        let runtime = Handle::current();
+        let closed = spawn_blocking(move || {
+            // The sender goes with the thread: gone is closed as well.
+            let _ = runtime.block_on(self.0.wait_for(|&is_closed| is_closed));
+        });
+        let _ = closed.await;
     }
 }
 
@@ -214,10 +222,26 @@ pub(crate) mod tests {
     pub(crate) struct Disk {
         pub(crate) content: Arc<Mutex<Vec<u8>>>,
         pub(crate) fails: Arc<AtomicBool>,
-        pub(crate) hangs: Arc<AtomicBool>,
+        hangs: Arc<AtomicBool>,
+    }
+
+    /// The disk answers again once this is dropped, also by a test that fails: whoever
+    /// waits for the journal then would otherwise wait for ever.
+    pub(crate) struct Hanging(Arc<AtomicBool>);
+
+    impl Drop for Hanging {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Relaxed);
+        }
     }
 
     impl Disk {
+        /// Answers nobody from here on.
+        pub(crate) fn hang(&self) -> Hanging {
+            self.hangs.store(true, Ordering::Relaxed);
+            Hanging(Arc::clone(&self.hangs))
+        }
+
         fn obey(&self) -> io::Result<()> {
             while self.hangs.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(5));
@@ -309,7 +333,7 @@ pub(crate) mod tests {
     fn a_disk_that_hangs_holds_nobody_up_and_is_told() -> TestResult {
         let disk = Disk::default();
         let (mut recorder, closed) = Recorder::with_capacity(disk.writer()?, 10)?;
-        disk.hangs.store(true, Ordering::Relaxed);
+        let hanging = disk.hang();
         let started = RealInstant::now();
         for second in 0..25 {
             recorder.record(entry(second));
@@ -317,7 +341,7 @@ pub(crate) mod tests {
         assert!(started.elapsed() < Duration::from_secs(1));
         assert_eq!(recorder.health(), Err("the disk is too slow".to_owned()));
 
-        disk.hangs.store(false, Ordering::Relaxed);
+        drop(hanging);
         settle(&recorder);
         recorder.record(entry(26));
         assert_eq!(recorder.health(), Ok(()));
@@ -331,15 +355,41 @@ pub(crate) mod tests {
         Ok(())
     }
 
+    /// The time of a test is its own: it does not run on while a slow disk closes the
+    /// journal, whatever else has timers then.
+    #[tokio::test(start_paused = true)]
+    async fn a_paused_clock_stands_while_the_journal_is_closed() -> TestResult {
+        let disk = Disk::default();
+        let (mut recorder, closed) = Recorder::start(disk.writer()?)?;
+        let ticking = tokio::spawn(async {
+            loop {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        });
+        let hanging = disk.hang();
+        recorder.record(entry(1));
+        drop(recorder);
+        let slow = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(hanging);
+        });
+        let before = tokio::time::Instant::now();
+        closed.wait().await;
+        assert_eq!(before.elapsed(), Duration::ZERO);
+        ticking.abort();
+        assert!(slow.join().is_ok());
+        Ok(())
+    }
+
     #[test]
     fn a_stall_is_told_before_the_queue_is_full() -> TestResult {
         let disk = Disk::default();
         let (mut recorder, _closed) = Recorder::start(disk.writer()?)?;
-        disk.hangs.store(true, Ordering::Relaxed);
+        let hanging = disk.hang();
         recorder.record(entry(1));
         std::thread::sleep(STALL + Duration::from_millis(300));
         assert!(recorder.health().is_err());
-        disk.hangs.store(false, Ordering::Relaxed);
+        drop(hanging);
         settle(&recorder);
         assert_eq!(recorder.health(), Ok(()));
         Ok(())

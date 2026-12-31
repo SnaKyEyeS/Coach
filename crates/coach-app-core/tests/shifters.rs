@@ -28,7 +28,7 @@ async fn with_pod() -> Bench {
     let bench = Bench { app, sim, root };
     bench.set_rider(190).await;
 
-    bench.app.search_devices();
+    bench.app.search_devices().await.unwrap();
     let mut devices = bench.app.devices();
     let found = devices.until(|state| state.nearby.len() == 6).await;
     let nearby = found.unwrap().nearby.to_vec();
@@ -40,7 +40,7 @@ async fn with_pod() -> Bench {
     for near in trio.chain([pod]) {
         bench.app.remember_device(&*near.address).await.unwrap();
     }
-    bench.app.stop_search();
+    bench.app.stop_search().await.unwrap();
     let connected = devices
         .until(|state| {
             let mut cards = state.remembered.iter();
@@ -141,7 +141,7 @@ async fn the_pod_shifts_the_gears_and_leaves_a_workout_alone() {
 async fn a_pod_that_zwift_has_locked_says_so() {
     let bench = with_pod().await;
     let app = &bench.app;
-    app.search_devices();
+    app.search_devices().await.unwrap();
     let mut devices = app.devices();
     let is_left = |name: &str| name.starts_with("Zwift Click, left");
     let found = devices.until(|state| state.nearby.iter().any(|near| is_left(&near.name)));
@@ -152,7 +152,7 @@ async fn a_pod_that_zwift_has_locked_says_so() {
         .find(|near| is_left(&near.name))
         .unwrap();
     app.remember_device(&*left.address).await.unwrap();
-    app.stop_search();
+    app.stop_search().await.unwrap();
     let card = || {
         let state = app.devices().latest();
         let mut cards = state.remembered.iter();

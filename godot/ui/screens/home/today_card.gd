@@ -21,16 +21,29 @@ func _init(today: CoreTypes.HomeToday, shape: float, stacked: bool) -> void:
 	var head := UI.hbox(8, [UI.expand(Parts.accent_caps("Today")), UI.label(from, "SmallMuted")])
 	var box := UI.vbox(8, [head])
 	if sessions.size() == 1:
-		_one(box, sessions[0], shape)
+		_one(box, sessions[0], shape, today.missing_text)
 	else:
 		for i in sessions.size():
 			if i > 0:
 				box.add_child(UI.rule())
 			box.add_child(_row(sessions[i], shape, stacked))
+		if today.missing_text != null:
+			box.add_child(_missing(today.missing_text))
 	add_child(box)
 
 
-func _one(box: VBoxContainer, session: CoreTypes.HomeSession, shape: float) -> void:
+## What is missing to ride it, in a line that is cut before it widens the card.
+func _missing(words: String) -> Label:
+	var line := Parts.line(words, "Muted")
+	line.name = "Missing"
+	line.tooltip_text = words
+	line.mouse_filter = Control.MOUSE_FILTER_PASS
+	line.add_theme_color_override("font_color", Tokens.c("warning"))
+	return line
+
+
+func _one(box: VBoxContainer, session: CoreTypes.HomeSession, shape: float,
+		missing: Variant) -> void:
 	var facts := PackedStringArray([session.facts_text])
 	if session.about_text != null:
 		facts.append(session.about_text)
@@ -44,6 +57,8 @@ func _one(box: VBoxContainer, session: CoreTypes.HomeSession, shape: float) -> v
 		row.add_child(button)
 	if session.status == CoreTypes.CardStatus.DONE:
 		row.add_child(_done(session))
+	if missing != null:
+		row.add_child(UI.expand(Parts.middle(_missing(missing))))
 	if row.get_child_count() > 0:
 		box.add_child(row)
 

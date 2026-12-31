@@ -17,6 +17,7 @@ const SCREENS := {
 	"home": "res://ui/screens/home/home_screen.gd",
 	"calendar": "res://ui/screens/calendar/calendar_screen.gd",
 	"start": "res://ui/screens/start/start_screen.gd",
+	"getting_ready": "res://ui/screens/ride/getting_ready_screen.gd",
 	"ride": "res://ui/screens/ride/ride_screen.gd",
 	"recover": "res://ui/screens/recover/recover_screen.gd",
 	"workouts": "res://ui/screens/workouts/workouts_screen.gd",
@@ -26,7 +27,7 @@ const SCREENS := {
 }
 ## The pages under the top bar's "Settings" are listed in `SettingsPage.PAGES`.
 ## Screens without the top bar and the device bar.
-const FULL := ["ride"]
+const FULL := ["ride", "getting_ready"]
 ## In a window lower than this (design pixels) the device bar gives its room to
 ## the screen; the devices are still shown before a ride.
 const SHORT := 560.0
@@ -208,7 +209,7 @@ func go(to: String, args := {}) -> void:
 	going.emit(to)
 	screen_name = to
 	_args = args
-	if to != "ride":
+	if to not in FULL:
 		release_world()
 	if screen:
 		screen.get_parent().remove_child(screen)
@@ -219,6 +220,17 @@ func go(to: String, args := {}) -> void:
 	_body.add_child(screen)
 	refresh_chrome()
 	_follow_link()
+
+
+## Starts the ride that is prepared. One with a world is asked of the core only
+## once the world is built (see `getting_ready_screen.gd`).
+func start_ride(is_race := false) -> void:
+	var place: Variant = core.object("preparation").get("chosen_place")
+	if place is Dictionary and place.get("world_id") != null and WorldSlot.can_draw():
+		go("getting_ready", {"world": str(place.world_id), "name": str(place.world_name),
+			"race": is_race})
+	else:
+		core.act("start_ride")
 
 
 ## Sends a command of the core that makes a draft of a workout, and opens the

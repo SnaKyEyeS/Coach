@@ -30,13 +30,18 @@ func _init(start: CoreTypes.QuickStart, large: bool, picture_high := 150.0) -> v
 		_slim()
 
 
+## A picture, the words and the buttons side by side. Where that would cut the
+## name or the figures, the words have the width and the buttons go under them.
 func _slim() -> void:
 	var picture := _picture(SLIM.y)
 	picture.custom_minimum_size = SLIM
-	var words := UI.vbox(1, [UI.caps(_start.label), Parts.line(_start.title, "Subtitle"),
-		Parts.line(_start.facts_text, "SmallMuted")])
+	var title := Parts.line(_start.title, "Subtitle")
+	var facts := Parts.line(_start.facts_text, "SmallMuted")
+	var words := UI.vbox(1, [UI.caps(_start.label), title, facts])
 	words.custom_minimum_size.x = 60
-	var act := UI.vbox(6)
+	var act := BoxContainer.new()
+	act.vertical = true
+	act.add_theme_constant_override("separation", 6)
 	if _start.ride != null:
 		var ride := _button(_start.ride, "ride")
 		ride.custom_minimum_size.x = 78
@@ -44,7 +49,24 @@ func _slim() -> void:
 	var other := _other("Link" if _start.ride != null else "")
 	other.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	act.add_child(other)
-	add_child(UI.hbox(12, [Parts.middle(picture), UI.expand(Parts.middle(words)), Parts.middle(act)]))
+	var whole := BoxContainer.new()
+	whole.add_theme_constant_override("separation", 12)
+	for part: Control in [Parts.middle(picture), UI.expand(Parts.middle(words)), Parts.middle(act)]:
+		whole.add_child(part)
+	add_child(whole)
+	var arrange := func() -> void:
+		var needed := 0.0
+		for line: Label in [title, facts]:
+			needed = maxf(needed, line.get_theme_font("font").get_string_size(line.text,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, line.get_theme_font_size("font_size")).x)
+		var margins := get_theme_stylebox("panel").get_minimum_size().x
+		var beside := size.x >= margins + SLIM.x + needed + act.get_combined_minimum_size().x + 2 * 12.0
+		# Never back and forth: only the width, which the row gives, decides.
+		if picture.visible != beside:
+			act.vertical = beside
+			whole.vertical = not beside
+			picture.visible = beside
+	resized.connect(arrange)
 
 
 func _large(picture_high: float) -> void:

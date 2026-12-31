@@ -425,13 +425,7 @@ pub(super) fn live(loaded: &Loaded, ride: &RideSnapshot) -> Option<LiveRoad> {
         climbed_m: progress.climbed.0,
         climbed_text,
         ahead: ahead(&loaded.course, on_the_lap),
-        line_text: place_line(
-            &view.name,
-            lap_text.as_deref(),
-            Some(if lap.is_some() { done.abs() } else { here }),
-            ride.speed.map(|speed| speed.0 * 3.6),
-            Some(progress.climbed.0),
-        ),
+        line_text: place_line(&view.name, lap_text.as_deref()),
         lap_text,
         climb: near(loaded, here).map(|near| live_climb(loaded, near, here, began(ride))),
     })

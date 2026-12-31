@@ -150,6 +150,7 @@ func _summary(end: Dictionary, ride: Dictionary) -> Control:
 	summary.open_wanted.connect(func(url: String) -> void: shell.open_outside.call(url))
 	summary.proposal_answered.connect(func(id: String, accept: bool) -> void:
 		core.act("accept" if accept else "decline", {"id": id} if accept else {"id": id, "note": ""}))
+	UI.asks_coach(summary.find_child("AskCoach", true, false) as Button, core.object("system"))
 	summary.coach_wanted.connect(func() -> void:
 		shell.ask_coach({"page": "ride", "id": str(end.ride)}))
 	summary.coach_command.connect(shell.coach_command)
