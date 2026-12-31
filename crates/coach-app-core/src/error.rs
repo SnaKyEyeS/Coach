@@ -6,6 +6,7 @@ use coach_session::StartError;
 use coach_sync::ride::ImportError;
 use coach_sync::route::RouteError;
 
+use crate::app::Core;
 use crate::plain;
 
 /// Why a command was not carried out. Its text is meant for the rider: a plain sentence,
@@ -14,7 +15,7 @@ use crate::plain;
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     /// The app is closing, or a defect ended the command early.
-    #[error("the app is closing")]
+    #[error("The app is closing.")]
     Closed,
     /// It makes no sense now.
     #[error("{0}")]
@@ -32,16 +33,16 @@ pub enum AppError {
     #[error("{}", plain::start(.0))]
     Start(#[from] StartError),
     /// A device cannot be used so.
-    #[error(transparent)]
+    #[error("{}", plain::sentence(&.0.to_string()))]
     Device(#[from] HubError),
     /// The trainer did not take its release.
-    #[error("the trainer could not be released: {0}. Unplug it for a moment.")]
-    NotReleased(coach_devices::control::ControlError),
+    #[error("The trainer could not be released: {}. Unplug it for a moment.", plain::control(.0))]
+    NotReleased(#[source] coach_devices::control::ControlError),
     /// Devices cannot be searched for.
     #[error("{}", plain::transport(.0))]
     Search(#[from] coach_devices::transport::TransportError),
     /// There is no such device.
-    #[error("the device is not known")]
+    #[error("The device is not known.")]
     UnknownDevice,
     /// A file is not what it should be.
     #[error("{}", plain::file(name, problems))]
@@ -62,8 +63,13 @@ pub enum AppError {
     #[error("{}", plain::store(.0))]
     Store(#[from] coach_store::Error),
     /// A ride's files cannot be used.
-    #[error("The ride's files cannot be used.")]
-    Ride(String),
+    #[error("The ride's files cannot be used{}.", cause.map(|cause| format!(": {cause}")).unwrap_or_default())]
+    Ride {
+        /// Why, as the end of a sentence, where that is known.
+        cause: Option<&'static str>,
+        /// Why, whole: for the log.
+        reason: String,
+    },
     /// Something could not be written. Why, in a sentence.
     #[error("{0}")]
     Unwritten(String),
@@ -87,7 +93,25 @@ impl AppError {
     /// What a developer needs of it, for a log: the words of what lies under it.
     #[must_use]
     pub fn detail(&self) -> String {
-        std::error::Error::source(self).map_or_else(|| self.to_string(), ToString::to_string)
+        match self {
+            Self::Ride { reason, .. } => reason.clone(),
+            _ => std::error::Error::source(self)
+                .map_or_else(|| self.to_string(), ToString::to_string),
+        }
+    }
+}
+
+impl Core {
+    /// A ride's files cannot be used: why goes to the log whole, and to the rider in the
+    /// words there are for it.
+    pub(crate) fn ride_fault(
+        &self,
+        cause: Option<&'static str>,
+        reason: &dyn std::fmt::Display,
+    ) -> AppError {
+        let reason = reason.to_string();
+        (self.options.log)(&format!("the ride's files cannot be used: {reason}"));
+        AppError::Ride { cause, reason }
     }
 }
 

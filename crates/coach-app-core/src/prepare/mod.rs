@@ -957,7 +957,10 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
                 // The flat road is the only one that a ride has no name for.
                 let road = match road_of(core, &context)? {
                     Some(road) => road,
-                    None => race::flat_lap().map_err(|error| AppError::Ride(error.to_string()))?,
+                    None => race::flat_lap().map_err(|error| AppError::Ride {
+                        cause: None,
+                        reason: error.to_string(),
+                    })?,
                 };
                 race = Some((ridden, road));
             }

@@ -824,9 +824,12 @@ pub(crate) fn replay(core: &Core, ride: &Ride) -> Result<Arc<Replayed>> {
         return Ok(Arc::clone(replayed));
     }
     let dir = core.store.ride_dir(ride);
-    let fail = |error: &dyn std::fmt::Display| AppError::Ride(error.to_string());
-    let mut journal = dir.read_journal().map_err(|error| fail(&error))?;
-    let replayed = Arc::new(Replayed::read(&mut journal).map_err(|error| fail(&error))?);
+    let mut journal = dir
+        .read_journal()
+        .map_err(|error| core.ride_fault(Some(plain::journal(&error)), &error))?;
+    let replayed = Replayed::read(&mut journal)
+        .map_err(|error| core.ride_fault(Some(plain::replay(&error)), &error))?;
+    let replayed = Arc::new(replayed);
     lock(&core.replays).0 = Some((ride.directory.clone(), ride.journal, Arc::clone(&replayed)));
     Ok(replayed)
 }
@@ -1413,7 +1416,7 @@ impl App {
         self.submit(move |core| {
             let ride = core.store.read(|reader| reader.get(id))?;
             RideContext::delete(&core.store.ride_dir(&ride.data))
-                .map_err(|error| AppError::Ride(error.to_string()))?;
+                .map_err(|error| core.ride_fault(Some(plain::io(&error)), &error))?;
             core.store.delete_ride(id)?;
             core.deleted.send_modify(|count| *count += 1);
             Ok(())

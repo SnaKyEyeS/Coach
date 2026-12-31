@@ -2204,3 +2204,63 @@ async fn a_battery_that_is_getting_low_is_told_and_no_other() {
         app.close().await;
     }
 }
+
+/// What the Devices page says of a failure is ours; what lies under it goes to the log.
+#[tokio::test(start_paused = true)]
+async fn a_device_that_cannot_be_connected_is_told_in_a_sentence() {
+    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let lines = Arc::clone(&log);
+    let bench = Bench::with(|_, options| {
+        options.log = Arc::new(move |line| lines.lock().unwrap().push(line.to_owned()));
+    });
+    bench.sim.fail_connects(HEART_RATE, 100);
+    bench.app.search_devices().await.unwrap();
+    let mut devices = bench.app.devices();
+    let found = devices.until(|state| state.nearby.len() == 3).await;
+    for device in found.unwrap().nearby.iter() {
+        bench.app.remember_device(&*device.address).await.unwrap();
+    }
+    let strap = |state: &DevicesState| {
+        let mut cards = state.remembered.iter();
+        cards.find_map(|card| card.problem_text.clone())
+    };
+    let state = devices.until(|state| strap(state).is_some()).await.unwrap();
+    assert_eq!(
+        strap(&state).unwrap(),
+        "The device cannot be connected: another app may hold it."
+    );
+    let logged = log.lock().unwrap().join("\n");
+    assert!(logged.contains("connection failed: "), "{logged}");
+}
+
+/// Why a ride's files cannot be used is said in our words and written to the log whole.
+#[tokio::test(start_paused = true)]
+async fn why_a_rides_files_cannot_be_used_is_said_and_logged() {
+    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let lines = Arc::clone(&log);
+    let bench = Bench::with(|_, options| {
+        options.log = Arc::new(move |line| lines.lock().unwrap().push(line.to_owned()));
+    });
+    bench.set_rider(190).await;
+    bench.connect().await;
+    bench.app.choose(RideChoice::Free).await.unwrap();
+    bench.app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(90)).await;
+    bench.app.act(RideAction::Save);
+    let ride = bench.end().await.ride.unwrap();
+    // Something stands where one of the ride's files is, and does not give way.
+    let rides = std::fs::read_dir(bench.app.data_directory().join("rides")).unwrap();
+    for dir in rides {
+        let noted = dir.unwrap().path().join("started-as.json");
+        let _ = std::fs::remove_file(&noted);
+        std::fs::create_dir(&noted).unwrap();
+    }
+    let error = bench.app.delete_ride(ride).await.unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "The ride's files cannot be used: the disk did not do as asked."
+    );
+    let logged = log.lock().unwrap().join("\n");
+    assert!(logged.contains("cannot be used: "), "{logged}");
+    assert!(logged.contains("os error"), "{logged}");
+}

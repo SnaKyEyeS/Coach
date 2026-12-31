@@ -40,6 +40,7 @@ use crate::course::{Ahead, CourseView};
 use crate::error::{AppError, Result};
 use crate::ftp_test::FtpProtocol;
 use crate::offer::Offer;
+use crate::plain;
 use crate::prepare::{self, KindWord, Launch, Origin, PowerSource, RideKind};
 use crate::preview::ZoneTime;
 use crate::reply::{Reply, Watch};
@@ -964,7 +965,7 @@ impl App {
                         let origin = if as_prepared {
                             Origin::Prepared
                         } else {
-                            started_as(&dir)?
+                            started_as(&core, &dir)?
                         };
                         let beginning = Beginning::CarryOn { ride: dir, how };
                         Ok((prepare::launch(core, origin)?, beginning))
@@ -1023,10 +1024,10 @@ impl App {
                 session.send(RideCommand::AdjustIntensity(change as i16));
             }
             let (context, dir) = (launch.context.clone(), session.dir().clone());
-            let written = self.submit(move |_| {
+            let written = self.submit(move |core| {
                 context
                     .write(&dir)
-                    .map_err(|error| AppError::Ride(error.to_string()))
+                    .map_err(|error| core.ride_fault(Some(plain::io(&error)), &error))
             });
             if let Err(error) = written.await {
                 core.notice(format!(
@@ -1070,13 +1071,13 @@ const ROAD_DIFFERS: &str =
 const RACE_DIFFERS: &str = "This race cannot be resumed. You can still save it.";
 
 /// What an interrupted ride was, from what was noted when it started.
-fn started_as(dir: &RideDir) -> Result<Origin> {
+fn started_as(core: &Core, dir: &RideDir) -> Result<Origin> {
     let context = RideContext::of(dir).ok_or(AppError::NotNow(
         "This ride cannot be resumed. You can still save it.",
     ))?;
     let journal = dir
         .read_journal()
-        .map_err(|error| AppError::Ride(error.to_string()))?;
+        .map_err(|error| core.ride_fault(Some(plain::journal(&error)), &error))?;
     let ftp = Watts(journal.header().athlete.ftp_w);
     let race = journal.header().race.as_ref().map(ResolvedRace::from);
     let ftp = Some(ftp).filter(|ftp| ftp.0 > 0);

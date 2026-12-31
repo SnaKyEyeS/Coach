@@ -13,8 +13,10 @@ use coach_core::model::settings::{self, SettingError, SettingKind};
 use coach_core::model::{ProblemKind, ProposalStatus, SyncProblem};
 use coach_core::problem::{Problem, Problems};
 use coach_core::units::Instant;
+use coach_devices::control::ControlError;
 use coach_devices::transport::TransportError;
-use coach_record::journal::WriteError;
+use coach_record::ReplayError;
+use coach_record::journal::{ReadError, WriteError};
 use coach_record::recover::FinaliseError;
 use coach_record::store::ReopenError;
 use coach_session::{ResumeError, SetupError, StartError};
@@ -438,6 +440,41 @@ pub(crate) fn recording(error: &FinaliseError) -> &'static str {
         FinaliseError::UnsupportedVersion(_) => "a newer Coach recorded it",
         FinaliseError::Io(error) => io(error),
         FinaliseError::Fit(_) => "the FIT file could not be encoded",
+    }
+}
+
+/// Why a journal cannot be read, as the end of a sentence.
+pub(crate) fn journal(error: &ReadError) -> &'static str {
+    match error {
+        ReadError::Io(error) => io(error),
+        ReadError::NotAJournal => "its recording is damaged",
+        ReadError::UnsupportedVersion(_) => "a newer Coach recorded it",
+    }
+}
+
+/// Why nothing can be made of what a journal holds, as the end of a sentence.
+pub(crate) fn replay(error: &ReplayError) -> &'static str {
+    match error {
+        ReplayError::Io(error) => io(error),
+        ReplayError::NothingRecorded => "nothing was recorded",
+    }
+}
+
+/// What the trainer did not do, as the end of a sentence.
+pub(crate) fn control(error: &ControlError) -> &'static str {
+    match error {
+        ControlError::NotConnected => "it is not connected",
+        ControlError::Taken => "another app has it",
+        ControlError::NotSupported => "it does not support that",
+        ControlError::InvalidParameter => "it rejected the value",
+        ControlError::OperationFailed => "it could not do it",
+        ControlError::ControlNotPermitted => {
+            "it refused control, so another app or a phone may have it"
+        }
+        ControlError::UnknownResult(_) => "its answer was not understood",
+        ControlError::Timeout => "it did not answer in time",
+        ControlError::Overtaken => "it was told something newer",
+        ControlError::Transport(_) => "Bluetooth did not work",
     }
 }
 

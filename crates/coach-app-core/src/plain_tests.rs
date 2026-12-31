@@ -337,7 +337,10 @@ fn every_other_kind_of_failure_is_a_plain_sentence() {
     )));
     said(StartError::Journal(WriteError::Io(io::Error::other(RAW))));
     said(StartError::Reopen(ReopenError::Io(io::Error::other(RAW))));
-    said(AppError::Ride(RAW.to_owned()));
+    said(AppError::Ride {
+        cause: None,
+        reason: RAW.to_owned(),
+    });
     said(AppError::Io {
         name: "A.gpx".to_owned(),
         source: io::Error::other(RAW),
@@ -418,4 +421,42 @@ fn what_an_attempt_met_is_told_in_a_few_words() {
     ] {
         assert_eq!(attempt(&problem), said, "{problem:?}");
     }
+}
+
+#[test]
+fn what_is_amiss_with_a_device_is_a_sentence() {
+    use coach_devices::control::ControlError as C;
+    use coach_devices::hub::HubError as H;
+    for error in [
+        H::Unknown,
+        H::InUse,
+        H::NotConnected,
+        H::NotATrainer,
+        H::Incapable,
+    ] {
+        let text = said(error);
+        assert!(text.ends_with('.'), "{text}");
+    }
+    for error in [
+        C::NotConnected,
+        C::Taken,
+        C::NotSupported,
+        C::InvalidParameter,
+        C::OperationFailed,
+        C::ControlNotPermitted,
+        C::UnknownResult(5),
+        C::Timeout,
+        C::Overtaken,
+        C::Transport(TransportError::Backend(RAW.to_owned())),
+    ] {
+        let text = said(AppError::NotReleased(error));
+        assert!(
+            text.starts_with("The trainer could not be released: ")
+                && text.ends_with(". Unplug it for a moment.")
+                && !text.contains("0x"),
+            "{text}"
+        );
+    }
+    assert_eq!(said(AppError::UnknownDevice), "The device is not known.");
+    assert_eq!(said(AppError::Closed), "The app is closing.");
 }

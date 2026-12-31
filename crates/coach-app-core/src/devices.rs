@@ -21,6 +21,7 @@ use crate::app::{App, Core, lock};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::prepare;
 use crate::reply::{Reply, Watch};
 use crate::ride::{ReleaseOffer, release_offer};
@@ -593,7 +594,7 @@ fn card(core: &Core, state: &DeviceState) -> DeviceCard {
         .collect();
     let problem = silence(state)
         .or_else(|| lock_text(state))
-        .or_else(|| state.error.as_ref().map(ToString::to_string));
+        .or_else(|| state.error.as_ref().map(plain::transport));
     DeviceCard {
         address: known.address.clone(),
         name: display_name(state),
@@ -842,11 +843,20 @@ pub(crate) fn start(app: &App) -> Result<()> {
     let core = Arc::downgrade(core);
     tokio::spawn(async move {
         let mut readings_due = tokio::time::Instant::now();
+        // What went wrong with a device, in the words of what lies under it: for the log.
+        let mut failures = std::collections::HashMap::new();
         loop {
             {
                 let Some(core) = core.upgrade() else { break };
                 let states = Arc::clone(&changes.borrow_and_update());
                 for state in states.iter() {
+                    let failure = state.error.as_ref().map(ToString::to_string);
+                    if failures.get(&state.known.address) != Some(&failure) {
+                        if let Some(failure) = &failure {
+                            (core.options.log)(&format!("{}: {failure}", state.known.address));
+                        }
+                        failures.insert(state.known.address.clone(), failure);
+                    }
                     let old = kept.get(&state.known.address);
                     let is_first_time = !state.known.capabilities.is_empty()
                         && old.is_none_or(|(device, _)| device.capabilities.is_empty());

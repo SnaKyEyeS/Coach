@@ -182,7 +182,7 @@ pub(crate) fn keep(core: &Arc<Core>, dir: &RideDir) -> Result<Id<Ride>> {
         Err(FinaliseError::StillRecording) => {
             return Err(AppError::NotNow("The ride is being recorded."));
         }
-        Err(error) => return Err(AppError::Ride(error.to_string())),
+        Err(error) => return Err(core.ride_fault(Some(plain::recording(&error)), &error)),
     }
     let id = take_in(core, dir, RideContext::of(dir).as_ref())?;
     if let Err(error) = look::ride_saved(core, id) {
