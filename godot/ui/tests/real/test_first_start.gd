@@ -99,14 +99,17 @@ func test_first_start_back_after_the_start_was_asked_builds_no_second_world() ->
 	press("Start")
 	await stage.frames(10)
 	equal(stage.shell.screen_name, "getting_ready", "the loading screen")
+	# As soon as the start is on its way, before the core can answer.
+	var seen: Array = []
+	var go_back := func() -> void:
+		seen.append(str(stage.core.content("ride")))
+		press("Back")
+		stage.shell.screen.escape()
+		seen.append(stage.shell.screen_name)
+	stage.core.sent.connect(func() -> void: go_back.call_deferred(), CONNECT_ONE_SHOT)
 	worlds.back().world_ready.emit({})
-	await until(func() -> bool:
-		var way_back := stage.shell.screen.find_child("Back", true, false) as Button
-		return way_back == null or way_back.disabled, "the start is asked")
-	equal(str(stage.core.content("ride")), "idle", "and not answered")
-	press("Back")
-	stage.shell.screen.escape()
-	check(stage.shell.screen_name != "start", "no way back")
+	await until(func() -> bool: return not seen.is_empty(), "the start is asked")
+	equal(seen, ["idle", "getting_ready"], "not answered yet, and no way back")
 	await until(func() -> bool: return stage.shell.screen_name == "ride" and not live().is_empty(), "the ride")
 	equal(worlds.size(), 1, "one world, built once")
 	await stage.core.act("act", {"action": "discard"})
