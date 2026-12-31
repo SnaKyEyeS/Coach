@@ -802,3 +802,49 @@ async fn a_sent_ride_that_cannot_be_noted_in_its_own_files_is_logged() {
         "{logged}"
     );
 }
+
+// ---- The read of `consolidation-faults` ------------------------------------------------
+
+/// The recording of a ride cannot be read for now, as with a disk that answers with an error:
+/// this computer's own fault. The ride goes to Strava once it can be read, and is not given up.
+#[tokio::test(start_paused = true)]
+#[ignore = "found in the read of `consolidation-faults`: it is given up at once"]
+async fn a_ride_whose_recording_cannot_be_read_for_now_is_not_given_up() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    ride(bench).await;
+    let command = row(app, "strava")["offer"]["command"].clone();
+    let rides = fs::read_dir(app.data_directory().join("rides")).unwrap();
+    let journal = rides.last().unwrap().unwrap().path().join("journal.jsonl");
+    // Another ride, so that the first is read from the disk again.
+    pass(Duration::from_secs(3600)).await;
+    ride(bench).await;
+    let away = journal.with_extension("away");
+    fs::rename(&journal, &away).unwrap();
+    fs::create_dir(&journal).unwrap();
+    send(app, &command).await.unwrap();
+    until(app, "tried", || {
+        linked
+            .log
+            .lock()
+            .unwrap()
+            .join("\n")
+            .contains("cannot be used")
+    })
+    .await;
+    pass(Duration::from_secs(30)).await;
+    fs::remove_dir(&journal).unwrap();
+    fs::rename(&away, &journal).unwrap();
+    for _ in 0..30 {
+        pass(Duration::from_secs(600)).await;
+        std::thread::sleep(Duration::from_millis(5));
+        if uploads(stand) > 0 {
+            break;
+        }
+    }
+    let id: Id<Ride> = serde_json::from_value(command["send_to_strava"]["ride_id"].clone())
+        .unwrap_or_else(|_| panic!("{command}"));
+    app.open_ride(id).await.unwrap();
+    assert_eq!(uploads(stand), 1, "{}", row(app, "strava"));
+}

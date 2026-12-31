@@ -3391,3 +3391,186 @@ fn a_store_that_cannot_be_written_does_not_use_up_the_attempts_of_a_note() {
     assert_eq!(bench.run().done, 1);
     assert_eq!(bench.fake.told.lock().unwrap().len(), 1);
 }
+
+// ---- The read of `consolidation-faults` ---------------------------------------------
+
+/// The file of a ride is there and cannot be read for now, as with a disk that answers with
+/// an error: this computer's own fault, like the store's. It is tried again, not given up.
+#[test]
+#[ignore = "found in the read of `consolidation-faults`: it is refused for good, as if it had no file"]
+fn a_ride_whose_file_cannot_be_read_for_now_is_not_given_up() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    let fit = bench.store.ride_dir(&ride.data).fit_path();
+    let away = fit.with_extension("away");
+    fs::rename(&fit, &away).unwrap();
+    // Something is there, and reading it fails.
+    fs::create_dir(&fit).unwrap();
+    bench.queue.send_ride(ride.id).unwrap();
+    bench.run();
+    let status = bench.ride_status(&ride);
+    fs::remove_dir(&fit).unwrap();
+    fs::rename(&away, &fit).unwrap();
+    bench.wait(7 * 3600);
+    assert!(matches!(status, SyncStatus::Waiting { .. }), "{status:?}");
+    assert_eq!(bench.run().done, 1);
+}
+
+/// Makes the store fail while the platform is asked for its rides, once.
+fn break_the_store_meanwhile(bench: &Bench) {
+    let path = bench.root.path().join("coach.db");
+    *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        let database = rusqlite::Connection::open(path).unwrap();
+        let away = "ALTER TABLE ride RENAME TO ride_away";
+        database.execute_batch(away).unwrap();
+    }));
+}
+
+fn mend_the_store(bench: &Bench) {
+    let database = rusqlite::Connection::open(bench.root.path().join("coach.db")).unwrap();
+    let back = "ALTER TABLE ride_away RENAME TO ride";
+    database.execute_batch(back).unwrap();
+}
+
+/// A ride that waits after a fault of the store and is then not wanted there: it never goes.
+#[test]
+fn a_ride_withdrawn_after_a_fault_of_the_store_never_goes() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    bench.lists(&[]);
+    bench.queue.send_ride(ride.id).unwrap();
+    break_the_store_meanwhile(&bench);
+    assert_eq!(bench.run().failed, 1);
+    mend_the_store(&bench);
+    bench.queue.withdraw(EntityLink::Ride(ride.id)).unwrap();
+    for _ in 0..5 {
+        bench.wait(7 * 3600);
+        assert_eq!(bench.run(), RunReport::default());
+    }
+    assert_eq!(
+        (bench.sent(), bench.fake.log()),
+        (0, vec!["look".to_owned()])
+    );
+}
+
+/// The answer to a ride was lost, and at the next attempt the store fails. That the ride was
+/// tried is not forgotten: it is found there as what the app sent, and does not go twice.
+#[test]
+fn a_fault_of_the_store_does_not_forget_that_a_ride_may_have_arrived() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    bench.lists(&[]);
+    bench.queue.send_ride(ride.id).unwrap();
+    let lost = [Fault::Nothing, Fault::After(no_answer())];
+    bench.fake.fail(&lost);
+    assert_eq!((bench.run().failed, bench.sent()), (1, 1));
+    for _ in 0..3 {
+        bench.wait(7 * 3600);
+        break_the_store_meanwhile(&bench);
+        assert_eq!(bench.run().failed, 1);
+        mend_the_store(&bench);
+    }
+    let pending = bench.ride_state(&ride).unwrap().pending.unwrap();
+    assert_eq!(pending.attempts, 1);
+    let name = format!("coach-ride-{}", ride.id);
+    bench.lists(&[listed("r1", "2026-12-24T09:00:00", Some(&name))]);
+    bench.wait(120);
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.sent(), 1);
+    let at = bench.now();
+    assert_eq!(bench.ride_status(&ride), SyncStatus::Done { at });
+}
+
+/// Names a ride, as the rider does.
+fn name(bench: &Bench, ride: &Record<Ride>, title: &str) {
+    let mut annotations = bench.said(ride);
+    annotations.title = Some(title.to_owned());
+    let named = bench.store.write(|w| w.annotate_ride(ride.id, annotations));
+    named.unwrap();
+}
+
+/// A session's ride goes by the rider's own name for it if it has one; a second attempt goes
+/// by the name it has then; and once it is there a new name is nothing to send.
+#[test]
+fn a_sessions_ride_goes_by_the_name_it_has_when_it_leaves() {
+    let bench = Bench::new();
+    let session = bench.synced();
+    let ride = bench.ride();
+    let done = bench.store.write(|w| w.fulfil_session(session, ride.id));
+    done.unwrap();
+    bench.queue.send_ride(ride.id).unwrap();
+    let fault = PlatformError::ServerFault(502);
+    bench.fake.fail(&[Fault::Before(fault)]);
+    assert_eq!(bench.run().failed, 1);
+    name(&bench, &ride, "With Anna");
+    bench.wait(120);
+    assert_eq!(bench.run().done, 1);
+    assert_eq!(bench.fake.log(), ["ride Long ride", "ride With Anna"]);
+    name(&bench, &ride, "Another name");
+    bench.queue.send_ride(ride.id).unwrap();
+    bench.queue.send_annotations(ride.id).unwrap();
+    for _ in 0..3 {
+        bench.wait(7 * 3600);
+        bench.run();
+    }
+    assert_eq!(bench.fake.log(), [""; 0]);
+    assert_eq!(bench.differences(), []);
+}
+
+/// A ride deleted here while it waits, in every way it can wait: nothing of it is sent or
+/// deleted there, and nothing waits any more.
+#[test]
+fn nothing_goes_for_a_ride_that_was_deleted_here() {
+    for how in ["new", "answer lost", "store failed", "there", "note waits"] {
+        let bench = Bench::new();
+        let ride = bench.ride();
+        bench.lists(&[]);
+        bench.queue.send_ride(ride.id).unwrap();
+        match how {
+            "answer lost" => {
+                bench
+                    .fake
+                    .fail(&[Fault::Nothing, Fault::After(no_answer())]);
+                assert_eq!(bench.run().failed, 1);
+            }
+            "store failed" => {
+                break_the_store_meanwhile(&bench);
+                assert_eq!(bench.run().failed, 1);
+                mend_the_store(&bench);
+            }
+            "there" => assert_eq!(bench.run().done, 1),
+            "note waits" => {
+                assert_eq!(bench.run().done, 1);
+                assert!(bench.rate(&ride, felt(2, 6)));
+            }
+            _ => {}
+        }
+        bench.fake.log();
+        bench.store.delete_ride(ride.id).unwrap();
+        for _ in 0..3 {
+            bench.wait(7 * 3600);
+            bench.run();
+        }
+        assert_eq!(bench.fake.log(), [""; 0], "{how}");
+        let waiting = bench.store.read(|r| r.sync_waiting(bench.queue.key()));
+        assert_eq!(waiting.unwrap(), [], "{how}");
+    }
+}
+
+/// A ride is deleted while it is on its way there. It has arrived all the same: that stays
+/// known, so that it is nobody else's, and nothing of it is left on the disk.
+#[test]
+fn a_ride_deleted_while_it_is_sent_is_known_to_be_there() {
+    let bench = Bench::new();
+    let ride = bench.ride();
+    let dir = bench.store.ride_dir(&ride.data).path().to_owned();
+    bench.queue.send_ride(ride.id).unwrap();
+    let (store, id) = (bench.store.clone(), ride.id);
+    *bench.fake.meanwhile.lock().unwrap() = Some(Box::new(move || store.delete_ride(id).unwrap()));
+    let report = bench.run();
+    assert_eq!((report.done, report.failed), (1, 0));
+    assert_eq!(bench.name_there(&ride).as_deref(), Some("r1"));
+    assert!(!dir.exists());
+    bench.wait(7 * 3600);
+    assert_eq!(bench.run(), RunReport::default());
+}

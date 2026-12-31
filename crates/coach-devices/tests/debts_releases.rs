@@ -153,3 +153,66 @@ fn owing() -> Written {
         (36110, vec![17, 0, 0, 0, 0, 0, 0]),
     ]
 }
+
+/// The list is whole and cannot be read at one start of the app, as when the disk answers
+/// with an error, or its rights are wrong; nobody rides. At the next start it can be read:
+/// the trainer is still owed its release, and gets it.
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+#[ignore = "found in the read of `consolidation-faults`: the list is put aside and never looked at again"]
+async fn what_is_owed_outlives_a_start_at_which_the_list_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = tempfile::tempdir().unwrap();
+    let path = prepare(root.path(), File::Owing);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read(&path).is_ok() {
+        // Whoever runs this may read everything.
+        return;
+    }
+    drop(Debts::kept_in(&path));
+    // The fault is over, wherever the file is by now.
+    for entry in fs::read_dir(root.path()).unwrap() {
+        let rights = fs::Permissions::from_mode(0o600);
+        fs::set_permissions(entry.unwrap().path(), rights).unwrap();
+    }
+    assert!(Debts::kept_in(&path).has(TRAINER_ADDRESS));
+}
+
+/// The list cannot be read and somebody rides: what is owed from then on is written, found
+/// by the next start and struck out by the release, as with no list at all.
+#[tokio::test(start_paused = true)]
+async fn a_damaged_list_does_not_keep_a_new_debt_from_the_next_start() {
+    for file in [File::Damaged, File::Unreadable, File::Absent] {
+        let root = tempfile::tempdir().unwrap();
+        let path = prepare(root.path(), file);
+        let sim = SimTransport::new(1);
+        let options = HubOptions {
+            debts: Arc::new(Debts::kept_in(&path)),
+            ..HubOptions::default()
+        };
+        let hub = DeviceHub::new(Arc::new(sim.clone()), options);
+        let mut scan = hub.scan().await.unwrap();
+        while hub.states().borrow().is_empty() {
+            let discovery = scan.recv().await.unwrap();
+            if discovery.name.as_deref() == Some(TRAINER) {
+                hub.remember(found(&discovery));
+                sleep(Duration::from_millis(100)).await;
+            }
+        }
+        let source = hub.states().borrow()[0].source;
+        let lease = hub.lease(source).await.unwrap();
+        lease.control().hold(Load::Power(Watts(200))).await.unwrap();
+        // The app dies here: another run reads what this one has written.
+        assert!(Debts::kept_in(&path).has(TRAINER_ADDRESS));
+        lease.release().await.unwrap();
+        // Written on another thread, which nobody waits for.
+        for _ in 0..500 {
+            if !path.exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(Debts::kept_in(&path).all(), []);
+        assert_eq!(sim.load(), None);
+    }
+}

@@ -339,6 +339,48 @@ pub(crate) mod tests {
         Ok(())
     }
 
+    /// The log of the host is a file beside the rides, on the disk that is full: then a line
+    /// for the log fails as well. The journal goes on once there is room again, and the
+    /// rider is told until then. In a process of its own, whose standard error is full.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "found in the read of `consolidation-faults`: the journal's thread ends"]
+    fn a_disk_too_full_for_the_log_as_well_does_not_end_the_journal() -> TestResult {
+        const CHILD: &str = "COACH_TEST_STANDARD_ERROR_IS_FULL";
+        const NAME: &str =
+            "recorder::tests::a_disk_too_full_for_the_log_as_well_does_not_end_the_journal";
+        if std::env::var_os(CHILD).is_none() {
+            let child = std::process::Command::new(std::env::current_exe()?)
+                .args(["--exact", NAME, "--include-ignored", "--nocapture"])
+                .env(CHILD, "1")
+                .stderr(std::fs::File::options().write(true).open("/dev/full")?)
+                .output()?;
+            let said = String::from_utf8_lossy(&child.stdout);
+            assert!(child.status.success(), "{said}");
+            return Ok(());
+        }
+        let within_a_while = |is_so: &mut dyn FnMut() -> bool| {
+            (0..1000).any(|_| {
+                std::thread::sleep(Duration::from_millis(2));
+                is_so()
+            })
+        };
+        let disk = Disk::default();
+        let (mut recorder, _closed) = Recorder::start(disk.writer()?)?;
+        disk.fails.store(true, Ordering::Relaxed);
+        recorder.record(entry(1));
+        let is_told = within_a_while(&mut || recorder.health().is_err());
+        disk.fails.store(false, Ordering::Relaxed);
+        recorder.record(entry(2));
+        let is_written = within_a_while(&mut || {
+            let content = disk.content.lock().map(|content| content.clone());
+            String::from_utf8_lossy(&content.unwrap_or_default()).contains("entries lost")
+        });
+        println!("the rider is told: {is_told}; the journal goes on: {is_written}");
+        assert!(is_told && is_written);
+        Ok(())
+    }
+
     #[test]
     fn a_disk_that_hangs_holds_nobody_up_and_is_told() -> TestResult {
         let disk = Disk::default();

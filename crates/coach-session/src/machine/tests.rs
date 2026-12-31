@@ -1653,6 +1653,82 @@ fn what_the_trainer_answered_is_told_in_our_words_and_journalled_in_its_own() ->
     Ok(())
 }
 
+fn every_control_error() -> Vec<ControlError> {
+    vec![
+        ControlError::NotConnected,
+        ControlError::Taken,
+        ControlError::NotSupported,
+        ControlError::InvalidParameter,
+        ControlError::OperationFailed,
+        ControlError::ControlNotPermitted,
+        ControlError::UnknownResult(5),
+        ControlError::Timeout,
+        ControlError::Overtaken,
+        ControlError::Transport(TransportError::NotConnected),
+    ]
+}
+
+/// Whether a failure comes as its kind or as its words changes nothing but the words of the
+/// alert: the orders, the journal, their moments and when the alert is up are the same.
+#[test]
+fn a_failure_told_by_its_kind_gives_the_same_orders_at_the_same_moments() -> TestResult {
+    let slope = |has_gears: bool| {
+        let config = RideConfig {
+            gears: has_gears.then(coach_core::gears::GearsConfig::default),
+            ..config()
+        };
+        let mode = RideMode::slope(GradePercent(6.0));
+        Bench::in_mode(mode, devices(), Roles::default(), config)
+    };
+    for error in every_control_error() {
+        for kind in ["workout", "slope", "gears"] {
+            let ride = |by_kind: bool| -> Result<_, Box<dyn core::error::Error>> {
+                let mut bench = match kind {
+                    "workout" => Bench::riding(0)?,
+                    kind => slope(kind == "gears")?,
+                };
+                bench.answers = Answers::ByHand;
+                bench.command(RideCommand::Start);
+                let mut told = Vec::new();
+                for second in 0..40 {
+                    let given = bench.given;
+                    bench.run(1);
+                    if bench.given > given {
+                        let order = *bench.orders().last().ok_or("no order")?;
+                        let reply = match (second % 7 == 6, by_kind) {
+                            (true, _) => Reply::Done(None),
+                            (_, true) => Reply::Error(error.clone()),
+                            (_, false) => Reply::Failed(error.to_string()),
+                        };
+                        bench.answers_with(order, reply);
+                    }
+                    told.push(bench.alerts().len());
+                }
+                Ok((format!("{:?}", bench.effects), told))
+            };
+            let (by_kind, by_words) = (ride(true)?, ride(false)?);
+            assert!(by_kind.0.contains("Failed") && by_kind.1.contains(&1));
+            assert_eq!(by_kind, by_words, "{kind}: {error}");
+        }
+    }
+    Ok(())
+}
+
+/// The trainer is there again and does not take its load back: the same alert as for an order
+/// that failed, and the same rule for its words.
+#[test]
+#[ignore = "found in the read of `consolidation-faults`: the control's own words reach the rider"]
+fn a_load_that_is_not_put_back_is_told_in_our_words_as_well() -> TestResult {
+    let mut bench = Bench::riding(5)?;
+    // As the control of a trainer says it (`control/ftms.rs`, `restore`).
+    let error = ControlError::UnknownResult(5);
+    bench.notice(TRAINER, Notice::ControlNotRestored(error.to_string()));
+    let alerts = format!("{:?}", bench.alerts());
+    assert!(alerts.contains("TrainerNotObeying"), "{alerts}");
+    assert!(!alerts.contains("0x05"), "{alerts}");
+    Ok(())
+}
+
 #[test]
 fn a_journal_that_cannot_be_written_is_shown_until_it_can() -> TestResult {
     let mut bench = in_state(RideState::Riding)?;
