@@ -215,6 +215,7 @@ impl ProposalTopic {
             Change::CreateSession(_)
             | Change::ReplaceSession { .. }
             | Change::MoveSession { .. }
+            | Change::LinkRide { .. }
             | Change::RemoveSession { .. } => Self::Calendar,
             Change::CreateWorkout(_)
             | Change::ReplaceWorkout { .. }
@@ -762,6 +763,7 @@ fn is_free(
         Change::SetProfile(_)
         | Change::SetSetting(_)
         | Change::RemoveSession { .. }
+        | Change::LinkRide { .. }
         | Change::RemoveWorkout { .. }
         | Change::RemovePlan { .. }
         | Change::RemovePlanSession { .. }
@@ -817,6 +819,7 @@ fn subject(change: &Change) -> Subject<'_> {
         Change::SetSetting(setting) => Subject::Setting(&setting.key),
         Change::ReplaceSession { id, .. }
         | Change::MoveSession { id, .. }
+        | Change::LinkRide { id, .. }
         | Change::RemoveSession { id, .. } => Subject::Session(*id),
         Change::ReplaceWorkout { id, .. } | Change::RemoveWorkout { id, .. } => {
             Subject::Workout(*id)

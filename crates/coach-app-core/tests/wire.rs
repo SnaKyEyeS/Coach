@@ -152,6 +152,21 @@ fn commands() -> Vec<Command> {
             id: id("session"),
             ride: id("ride"),
         },
+        C::LinkRides {
+            links: vec![coach_app_core::ride_link::RideLink {
+                ride: id("ride"),
+                session: id("session"),
+            }],
+            refused: vec![id("ride")],
+        },
+        C::UnlinkRide { ride: id("ride") },
+        C::TickLink {
+            ride: id("ride"),
+            is_ticked: false,
+        },
+        C::PutOffLink {
+            rides: vec![id("ride")],
+        },
         C::OpenRide { id: id("ride") },
         C::CloseRide,
         C::RideReview {
@@ -575,6 +590,53 @@ fn found_gpx(name: &str, climbs: u32) -> String {
         <trkpt lat="50.82" lon="3.60"><ele>{}</ele></trkpt></trkseg></trk></gpx>"#,
         20 + climbs
     )
+}
+
+/// Two rides of the demo, taken in again as files: what is asked of them, what they can be
+/// dragged onto, and one of them linked.
+async fn rides_from_files(app: &coach_app_core::App, states: &mut BTreeMap<String, Value>) {
+    let weeks = app
+        .weeks_between(date(2026, 12, 1), date(2026, 12, 21))
+        .await
+        .unwrap();
+    let done: Vec<_> = weeks
+        .iter()
+        .flat_map(|week| &week.days)
+        .filter_map(|day| Some((day.date, day.cards.iter().find(|card| card.ride.is_some())?)))
+        .filter(|(_, card)| card.session.is_some())
+        .map(|(date, card)| (date, card.ride.unwrap()))
+        .take(2)
+        .collect();
+    assert_eq!(done.len(), 2);
+    let mut rides = Vec::new();
+    for &(_, ride) in &done {
+        let bytes = std::fs::read(app.fit_file(ride).await.unwrap()).unwrap();
+        app.delete_ride(ride).await.unwrap();
+        let taken = app.import("ride.fit", bytes).await.unwrap();
+        let coach_app_core::library::FileImport::Ride { ride, .. } = taken else {
+            panic!("{taken:?}");
+        };
+        rides.push(ride);
+    }
+    app.show_month(done[0].0).await.unwrap();
+    let take = |states: &mut BTreeMap<String, Value>, area: Area, example: &str| {
+        let mut json = round_trip(&app.snapshot(area));
+        shorten(&mut json);
+        states.insert(example.to_owned(), json);
+    };
+    take(states, Area::LinkQuestion, "link_question, asked");
+    take(states, Area::Calendar, "calendar, rides from files");
+    let question = app.link_question().latest().question.clone().unwrap();
+    let link = serde_json::Value::Object(question.link.command.unwrap());
+    app.dispatch(serde_json::from_value(link).unwrap())
+        .await
+        .unwrap();
+    app.open_ride(rides[0]).await.unwrap();
+    take(
+        states,
+        Area::Review,
+        "review, a ride from a file and its session",
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -1154,6 +1216,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     let race_ride = other.rides_between(TODAY, TODAY.tomorrow().unwrap()).await;
     let race_ride = race_ride.unwrap().last().unwrap().id;
     link_states(&other, race_ride, &stand, &mut states).await;
+    rides_from_files(&other, &mut states).await;
     other.close().await;
 
     let shown: BTreeSet<String> = states

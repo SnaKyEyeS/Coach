@@ -58,8 +58,8 @@ use crate::app::App;
 use crate::view::format::{clock, countdown, length};
 use crate::{
     calendar, coach, devices, fitness, found, gearing, home, launch, library, maps, notices,
-    open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, rider, route_preview,
-    settings, strava, strava_post, sync, system, workout_editor, worlds,
+    open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, ride_link, rider,
+    route_preview, settings, strava, strava_post, sync, system, workout_editor, worlds,
 };
 
 /// A length of time: the number, and the text to show for it.
@@ -286,6 +286,8 @@ areas! {
     Settings(settings::SettingsState) = settings,
     /// The connection to intervals.icu ([`sync`]).
     Sync(sync::SyncOverview) = sync,
+    /// Whether rides from files were planned sessions ([`ride_link`]).
+    LinkQuestion(ride_link::LinkQuestionState) = link_question,
     /// The data directory and the coach's connection ([`system`]).
     System(system::SystemState) = system,
     /// The virtual worlds ([`worlds`]).

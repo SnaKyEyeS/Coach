@@ -199,6 +199,9 @@ pub struct Ride {
     /// What the coach made of it by itself after it was saved; none if it was not asked to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<RideLook>,
+    /// The rider has said that it was not a planned session: he is not asked again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub link_refused: bool,
 }
 
 /// The coach's look at a ride that he takes by himself once it is saved.

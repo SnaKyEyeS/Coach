@@ -91,6 +91,8 @@ async fn card(app: &App, card: &CalendarCard) -> Result<Value, ToolError> {
         "planned": card.planned.as_ref().map(numbers),
         "numbers": numbers(&card.numbers),
         "moved_from": card.moved_from,
+        "recorded_elsewhere": card.is_imported.then_some(true),
+        "linked_to_a_session": card.ride.map(|_| card.session.is_some()),
         "notes": (!card.notes.is_empty()).then_some(&card.notes),
     });
     if let Some(id) = card.session {

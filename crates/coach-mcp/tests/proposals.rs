@@ -9,9 +9,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_app_core::coach::SessionChange;
+use coach_app_core::library::FileImport;
 use coach_app_core::proposals::ProposalCard;
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue};
-use coach_core::model::{ProfileField, ProfileValue};
+use coach_core::model::{ProfileField, ProfileValue, SessionStatus};
 use coach_mcp::ServeOptions;
 use common::{Bench, Told, call, client};
 use serde_json::{Value, json};
@@ -728,4 +729,87 @@ async fn an_ftp_test_is_planned_without_saying_which() {
     let told = bench.call("propose", both).await;
     let error = told.error();
     assert!(error.contains("the test says how long it takes"), "{error}");
+}
+
+#[tokio::test]
+async fn a_link_of_a_ride_is_proposed_and_always_asked() {
+    let bench = Bench::with_wait(Duration::from_millis(100)).await;
+    bench
+        .app
+        .set_setting(
+            COACH_FREEDOM.spec.key,
+            SettingValue::Text("plan".to_owned()),
+        )
+        .await
+        .unwrap();
+    let range = json!({"from": "2026-11-23", "to": "2026-12-28"});
+    let entries = async |bench: &Bench| -> Vec<Value> {
+        let calendar = bench.get("get_calendar", range.clone()).await;
+        let weeks = calendar["weeks"].as_array().unwrap().iter();
+        weeks
+            .flat_map(|week| week["days"].as_array().unwrap())
+            .flat_map(|day| day["entries"].as_array().unwrap().clone())
+            .collect()
+    };
+    let ridden = entries(&bench)
+        .await
+        .into_iter()
+        .find(|entry| !entry["ride_id"].is_null() && !entry["session_id"].is_null())
+        .unwrap();
+    let (session, ride) = (ridden["session_id"].clone(), ridden["ride_id"].clone());
+    assert_eq!(ridden["linked_to_a_session"], true);
+    let link = json!({"reason": "It was that session.",
+        "changes": [{"link_ride": {"id": session, "ride_id": ride}}]});
+    let refused = bench.call("propose", link.clone()).await;
+    assert_eq!(
+        refused.error(),
+        "changes[0]: the session is done: it stays as it was"
+    );
+
+    let ride_id = ride.as_str().unwrap().parse().unwrap();
+    let session_id = session.as_str().unwrap().parse().unwrap();
+    // One the app recorded is what it was ridden as: it is not the coach's to link.
+    let (next, _, _) = next_session(&bench).await;
+    let of_own = json!({"reason": "It was that session.",
+        "changes": [{"link_ride": {"id": next, "ride_id": ride}}]});
+    let refused = bench.call("propose", of_own).await;
+    assert_eq!(
+        refused.error(),
+        "changes[0]: only a ride from a file can be linked"
+    );
+
+    // The same ride as one from a file, which is no session's until it is said to be.
+    let file = bench.app.fit_file(ride_id).await.unwrap();
+    let bytes = std::fs::read(file).unwrap();
+    bench.app.delete_ride(ride_id).await.unwrap();
+    let taken = bench.app.import("ride.fit", bytes).await.unwrap();
+    let FileImport::Ride { ride: ride_id, .. } = taken else {
+        panic!("not a ride: {taken:?}");
+    };
+    let ride = json!(ride_id);
+    let parted = entries(&bench).await;
+    let alone = parted
+        .iter()
+        .find(|entry| entry["ride_id"] == ride)
+        .unwrap();
+    assert_eq!(alone["linked_to_a_session"], false);
+    let link = json!({"reason": "It was that session.",
+        "changes": [{"link_ride": {"id": session, "ride_id": ride}}]});
+
+    // However free the coach is, the rider is asked.
+    let told = bench.get("propose", link).await;
+    assert_eq!(told["outcome"], "pending", "{told}");
+    let line = told["changes"][0].as_str().unwrap();
+    assert!(line.contains(": The ride of "), "{line}");
+    assert!(line.contains(" is linked to "), "{line}");
+    let status = async |bench: &Bench| {
+        let stored = bench.app.planned_session(session_id).await.unwrap().data;
+        (stored.status, stored.ride)
+    };
+    assert_eq!(status(&bench).await, (SessionStatus::Planned, None));
+    let id = told["proposal_id"].as_str().unwrap().parse().unwrap();
+    bench.app.accept(id).await.unwrap();
+    assert_eq!(status(&bench).await, (SessionStatus::Done, Some(ride_id)));
+    bench.app.undo(id).await.unwrap();
+    assert_eq!(status(&bench).await, (SessionStatus::Planned, None));
 }

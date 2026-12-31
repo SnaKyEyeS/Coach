@@ -48,8 +48,8 @@ use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
 use crate::{
     calendar, coach, devices, fitness, found, ftp_test, gearing, home, launch, library, maps,
-    open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, rider, settings,
-    starters, strava, strava_post, sync, workout_editor, worlds,
+    open_plan, plan, plan_grid, prepare, proposals, race_setup, review, ride, ride_link, rider,
+    settings, starters, strava, strava_post, sync, workout_editor, worlds,
 };
 
 /// How often the app looks whether the day or, by another program, the data has
@@ -167,6 +167,8 @@ pub(crate) struct Core {
     pub(crate) ride: Mutex<Option<ride::Current>>,
     /// The last move of a session: the number its undo names, and how to take it back.
     pub(crate) moved: Mutex<Option<(u32, Vec<Reversal>)>>,
+    /// What the rider did with the question about rides and sessions.
+    pub(crate) links: Mutex<ride_link::Memory>,
     /// Held by whoever commands the trainer: a ride, or the release at launch.
     pub(crate) trainer: Arc<tokio::sync::Mutex<()>>,
     pub(crate) search: Mutex<Option<tokio::task::AbortHandle>>,
@@ -375,6 +377,9 @@ impl Core {
         ]) {
             self.show(&states.calendar, |reader| calendar::load(self, reader));
         }
+        if is_any(&[Calendar, Rides]) {
+            self.show_link_question();
+        }
         // Loads depend on the rider and the protocol of a test; what stopping asks, on
         // whether the calendar is mirrored.
         if is_any(&[Calendar, Rides, Profile, Settings, Sync]) {
@@ -421,6 +426,13 @@ impl Core {
         ]) {
             home::refresh(self);
         }
+    }
+
+    pub(crate) fn show_link_question(&self) {
+        let states = &self.states;
+        self.show(&states.link_question, |reader| {
+            ride_link::load(self, reader)
+        });
     }
 
     /// Makes again what depends on the card the interface is on.
@@ -587,6 +599,7 @@ impl App {
             traces: Arc::default(),
             worlds: Mutex::default(),
             graphics: Mutex::default(),
+            links: Mutex::default(),
             maps: Mutex::default(),
             found: Mutex::default(),
             race_times: Arc::default(),

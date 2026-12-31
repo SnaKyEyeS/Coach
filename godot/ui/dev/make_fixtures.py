@@ -62,7 +62,7 @@ def numbers(minutes, distance=None, hr=None, np=None, load=None):
 def card(status, title, profile, nums, ride=None):
     return {"session": ident(), "ride": ride, "status": status, "title": title, "numbers": nums,
             "planned": None, "blocks": blocks(profile), "notes": "", "moved_from": None,
-            "is_imported": False}
+            "is_imported": False, "link_targets": []}
 
 
 def done(title, minutes, distance, hr, np, load, profile):
@@ -164,7 +164,8 @@ def review(ride_card, title, when):
             "figures": figures, "series": series(),
             "efforts": [effort(1, 608, 171, 162, 720), effort(2, 604, 171, 164, 1644), effort(3, 595, 172, 169, 2553)],
             "power_zones": [], "heart_rate_zones": [], "proposals": [], "test": None,
-            "publication": {"open": {"suggested": False}}, "upload": "sent"}
+            "publication": {"open": {"suggested": False}}, "upload": "sent",
+            "file_title_text": None, "unlink": None}
 
 
 def devices():
@@ -1538,6 +1539,7 @@ def main():
     ride = "01a29e96-9b40-7000-8000-000000000003"
     data["row_cases"] = {"ride": ride, **row_cases(ride)}
     data["states"].update({"strava_post": {"post": None}, "open_plan": {"plan": None},
+                           "link_question": {"question": None},
                            "ride_review": {"stage": "closed", "ride": None, "problem_text": None}})
     data["open_plans"] = open_plans(pages)
     # The page of the FTP tests, and what follows one: the end, the ride, the proposals.

@@ -101,6 +101,8 @@ struct Client {
 struct Signing {
     attempt: u64,
     cancel: Arc<AtomicBool>,
+    /// Says when its listeners are closed.
+    closed: std::sync::mpsc::Receiver<()>,
     url: String,
 }
 
@@ -157,11 +159,15 @@ impl Link {
         inner.client.as_ref().map(|client| client.generation) == Some(generation)
     }
 
-    /// Calls off a sign-in that is under way.
+    /// Calls off a sign-in that is under way. When this returns, nothing listens for it
+    /// any more: a browser that comes back to it is not heard.
     fn cancel_sign_in(&self) {
-        let mut inner = lock(&self.inner);
-        if let Some(signing) = inner.signing.take() {
+        let signing = lock(&self.inner).signing.take();
+        if let Some(signing) = signing {
             signing.cancel.store(true, Ordering::Relaxed);
+            // Nothing is ever sent: it returns when the listeners are gone, which the
+            // thread that has them sees to within its next look.
+            let _ = signing.closed.recv();
         }
     }
 
@@ -454,7 +460,8 @@ fn take_back(core: &Arc<Core>, strava: Arc<Strava>) {
 /// Starts to listen, and waits on a thread of its own for the browser to come back.
 fn sign_in(core: &Arc<Core>, application: Application) -> Result<()> {
     core.strava.cancel_sign_in();
-    let sign_in = SignIn::begin(setup(core), application.clone()).map_err(failed)?;
+    let mut sign_in = SignIn::begin(setup(core), application.clone()).map_err(failed)?;
+    let closed = sign_in.closed();
     let cancel = Arc::new(AtomicBool::new(false));
     let attempt = {
         let mut inner = lock(&core.strava.inner);
@@ -463,6 +470,7 @@ fn sign_in(core: &Arc<Core>, application: Application) -> Result<()> {
         inner.signing = Some(Signing {
             attempt: inner.attempts,
             cancel: Arc::clone(&cancel),
+            closed,
             url: sign_in.url().to_owned(),
         });
         inner.attempts

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::settings::{self, SettingValue};
 use super::{
     EntityLink, Follow, Id, LINE, LibraryWorkout, NOTE, Plan, PlanFile, PlanSession,
-    PlannedSession, ProfileEntry, Source,
+    PlannedSession, ProfileEntry, Ride, Source,
 };
 use crate::problem::{Report, Validate};
 
@@ -47,6 +47,16 @@ pub enum Change {
         revision: Option<u32>,
         /// The new day.
         to: Date,
+    },
+    /// Say that a ride was a planned session.
+    LinkRide {
+        /// Which session.
+        id: Id<PlannedSession>,
+        /// The revision that was seen (see [`Change`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revision: Option<u32>,
+        /// Which ride.
+        ride: Id<Ride>,
     },
     /// Take a session out of the calendar.
     RemoveSession {
@@ -183,6 +193,7 @@ impl Change {
             | Self::AddPlanSession(_) => None,
             Self::ReplaceSession { id, revision, .. }
             | Self::MoveSession { id, revision, .. }
+            | Self::LinkRide { id, revision, .. }
             | Self::RemoveSession { id, revision } => Some((EntityLink::Session(*id), revision)),
             Self::ReplaceWorkout { id, revision, .. } | Self::RemoveWorkout { id, revision } => {
                 Some((EntityLink::Workout(*id), revision))
@@ -263,6 +274,7 @@ impl Validate for Change {
                 });
             }
             Self::MoveSession { .. }
+            | Self::LinkRide { .. }
             | Self::RemoveSession { .. }
             | Self::RemoveWorkout { .. }
             | Self::RemovePlan { .. }

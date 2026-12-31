@@ -16,8 +16,8 @@
 use std::collections::BTreeMap;
 
 use coach_core::model::{
-    Follow, Id, LibraryWorkout, Plan, PlanFile, PlanSession, PlannedSession, Record, SessionStatus,
-    Source, Standing, date_of, place,
+    Follow, Id, LibraryWorkout, Plan, PlanFile, PlanSession, PlannedSession, Record, Ride,
+    RideOrigin, SessionStatus, Source, Standing, date_of, place,
 };
 use coach_core::problem::{Problems, Validate as _};
 use jiff::civil::Date;
@@ -346,6 +346,58 @@ impl Writer<'_> {
                 self.replace(row.id, data, None)?;
             }
         }
+        Ok(())
+    }
+
+    /// Has a session to do again whose ride goes: parted from it, or the ride deleted.
+    pub(crate) fn release_session(&mut self, id: Id<PlannedSession>) -> Result<(), Error> {
+        let was_held = self.get(id)?.data.held_by_plan;
+        self.edit(id, PlannedSession::release_ride)?;
+        self.without_its_ride(id, was_held)?;
+        Ok(())
+    }
+
+    /// What becomes of a session that has lost its ride, however it did: parted, deleted,
+    /// or the link undone. `was_held` is whether a followed plan held it when the link was
+    /// made. If so, and its plan has been stopped or deleted since, the entry would have
+    /// gone then had there been no link: it goes now. Says whether it went.
+    pub(crate) fn without_its_ride(
+        &mut self,
+        id: Id<PlannedSession>,
+        was_held: bool,
+    ) -> Result<bool, Error> {
+        let entry = self.get(id)?.data;
+        let goes = was_held && entry.ride.is_none() && !self.is_held(&entry)?;
+        if goes {
+            self.remove(id)?;
+        }
+        Ok(goes)
+    }
+
+    /// Whether a followed plan holds this entry: it is one of its present following.
+    pub(crate) fn is_held(&self, entry: &PlannedSession) -> Result<bool, Error> {
+        let Some(slot) = entry.slot else {
+            return Ok(false);
+        };
+        let slot = self.get(slot)?.data;
+        let standing = self.get(slot.plan)?.data.standing;
+        Ok(is_of_following(standing, &slot, entry))
+    }
+
+    /// Says that a ride was not the session it was said to be, if it was: the session is
+    /// to do again, on the day it was on before, and one that its plan has let go since
+    /// leaves the calendar. That the ride was none is kept.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`], or another [`Error`].
+    pub fn unlink_ride(&mut self, ride: Id<Ride>) -> Result<(), Error> {
+        // A ride the app recorded was the session it rode.
+        let is_from_file = self.get(ride)?.data.origin == RideOrigin::Import;
+        let Some(session) = self.session_of_ride(ride)?.filter(|_| is_from_file) else {
+            return Ok(());
+        };
+        self.release_session(session.id)?;
+        self.refuse_link(ride)?;
         Ok(())
     }
 

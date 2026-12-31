@@ -639,15 +639,17 @@ async fn a_second_sign_in_takes_the_place_of_the_first() {
     let second = strava(&tried)["sign_in_url"].as_str().unwrap().to_owned();
     assert_ne!(first, second);
     assert_no_secret("the address of the page", &first);
-    // The first one's listener has gone.
+    // The first one's listener is gone as the command answers: nothing is waited for.
     let place = |url: &str| value_of(url.split_once('?').unwrap().1, "redirect_uri").unwrap();
-    let of_first = place(&first);
-    std::thread::sleep(Duration::from_millis(100));
-    let is_deaf = off(move || {
-        let host = of_first.strip_prefix("http://").unwrap().to_owned();
-        std::net::TcpStream::connect(host.split_once('/').unwrap().0).is_err()
-    });
-    assert!(is_deaf.await);
+    let (of_first, of_second) = (place(&first), place(&second));
+    // Unless the computer gave the second the port that the first had let go.
+    if of_first != of_second {
+        let is_deaf = off(move || {
+            let host = of_first.strip_prefix("http://").unwrap().to_owned();
+            std::net::TcpStream::connect(host.split_once('/').unwrap().0).is_err()
+        });
+        assert!(is_deaf.await);
+    }
     // The first one's state is not good at the second.
     assert_eq!(strava(&tried)["link"], "signing_in");
     come_back(&tried).await;
