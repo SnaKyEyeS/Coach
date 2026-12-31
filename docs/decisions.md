@@ -1562,3 +1562,8 @@ Append here: date, author, decision, why.
   `spawn_blocking`, never by a task alone. Otherwise the runtime sees nothing at work, and the
   paused clock of a test runs on for as long as the disk takes: rides were saved minutes after
   they had ended.
+- 2026-12-31, the agent: the long run of the whole app (`godot/soak.sh`, `docs/soak-run.md`)
+  is a tool beside the gate, not part of it. It drives the interface with the means of the
+  real tests and kills and measures the programs from outside; the program has no hook for
+  it. The one thing added: `coach-host` takes the address of a stand-in for intervals.icu
+  from `COACH_INTERVALS_SERVER`, with simulated devices and on this machine only.

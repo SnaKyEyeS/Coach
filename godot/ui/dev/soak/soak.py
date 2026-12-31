@@ -548,6 +548,15 @@ class Soak:
         self.do("settings", values=values)
 
     def act_coach(self):
+        # The stand-in always proposes the same session, and the app refuses a second one
+        # of it on the same day: an earlier one is taken off the calendar first.
+        day = str(datetime.date.today() + datetime.timedelta(days=3))
+        for week in self.states(["calendar"])["calendar"]["weeks"]:
+            for one in week["days"]:
+                for card in one["cards"]:
+                    if one["date"] == day and card.get("title") == "Easy spin" and card.get("session"):
+                        self.send({"delete_session": {"id": card["session"]}})
+                        self.counted["sessions"] -= 1
         answer = self.random.choice(["Apply", "Decline"])
         facts = self.do("coach", text="Add an easy day %d, please. fake:propose" % len(self.actions), answer=answer)
         if facts["answered"] == "Apply":

@@ -391,6 +391,11 @@ func _do_stop_plan(args: Dictionary) -> Dictionary:
 ## A session of the calendar is carried to the next day and put back with "Undo".
 func _do_drag(args: Dictionary) -> Dictionary:
 	await _go("calendar")
+	# A notice lies over the page: put away, as a rider would before he drags there.
+	for node in _stage.shell.find_children("*", "BaseButton", true, false):
+		if str(node.get_meta("focus_key", "")).begins_with("dismiss "):
+			(node as BaseButton).pressed.emit()
+	await _stage.frames(5)
 	var today := Time.get_date_string_from_system()
 	var movable := func() -> Array:
 		return _stage.shell.screen.find_children("*", "BaseButton", true, false).filter(func(node: Node) -> bool:

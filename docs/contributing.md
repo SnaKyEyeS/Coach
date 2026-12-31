@@ -116,6 +116,9 @@ it is signed in. Tests use a stand-in.
 The app as installed, without a clone, is the flake's package (`install.md`,
 `packaging/nix/`). Its launcher and `./coach` share `packaging/launch.sh`.
 
+`godot/soak.sh --hours 6 --out <folder>` runs the whole app unattended for hours, on
+invented data, to find leaks and drift (`soak-run.md`).
+
 ## The gate
 
 ```sh
