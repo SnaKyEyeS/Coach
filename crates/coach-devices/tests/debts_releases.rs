@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use coach_core::sample::SourceId;
 use coach_core::units::Watts;
 use coach_devices::control::Load;
 use coach_devices::hub::{Debts, DeviceHub, HubOptions, found};
@@ -53,13 +54,16 @@ fn prepare(root: &Path, file: File) -> std::path::PathBuf {
 /// holds a load and loses the link, then the release made up for when it is back.
 async fn run(file: File) -> (Vec<String>, Written) {
     let root = tempfile::tempdir().unwrap();
-    let path = prepare(root.path(), file);
+    run_at(&prepare(root.path(), file)).await
+}
+
+/// The app's devices with the list in this file, and the trainer once it is connected.
+async fn hub_at(path: &Path) -> (SimTransport, DeviceHub, SourceId) {
     let sim = SimTransport::new(1);
     let options = HubOptions {
-        debts: Arc::new(Debts::kept_in(&path)),
+        debts: Arc::new(Debts::kept_in(path)),
         ..HubOptions::default()
     };
-    let owed_at_start: Vec<String> = options.debts.all().into_iter().map(|d| d.address).collect();
     let hub = DeviceHub::new(Arc::new(sim.clone()), options);
     let mut scan = hub.scan().await.unwrap();
     let discovery = loop {
@@ -72,6 +76,12 @@ async fn run(file: File) -> (Vec<String>, Written) {
     hub.remember(found(&discovery));
     sleep(Duration::from_millis(100)).await;
     let source = hub.states().borrow()[0].source;
+    (sim, hub, source)
+}
+
+async fn run_at(path: &Path) -> (Vec<String>, Written) {
+    let (sim, hub, source) = hub_at(path).await;
+    let owed_at_start: Vec<String> = hub.debts().all().into_iter().map(|d| d.address).collect();
 
     let written = Arc::new(Mutex::new(Written::new()));
     let start = Instant::now();
@@ -131,6 +141,39 @@ async fn owed_from_an_earlier_run() {
     assert_eq!(written, owing(), "{written:?}");
 }
 
+/// The app was started once before and nobody rode: what the next run does is the same, and
+/// afterwards nothing is owed.
+#[tokio::test(start_paused = true)]
+async fn a_start_without_a_ride_changes_nothing_for_the_next() {
+    for (file, is_owed) in [
+        (File::Absent, false),
+        (File::Damaged, false),
+        (File::Unreadable, false),
+        (File::Unwritable, false),
+        (File::Owing, true),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let path = prepare(root.path(), file);
+        drop(Debts::kept_in(&path));
+        let (owed, written) = run_at(&path).await;
+        assert_eq!(owed.len(), usize::from(is_owed));
+        let expected = if is_owed { owing() } else { unowed() };
+        assert_eq!(written, expected, "{written:?}");
+        until_settled(&path);
+    }
+}
+
+/// What is written is written on another thread, which nobody waits for.
+fn until_settled(path: &Path) {
+    for _ in 0..500 {
+        if !path.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(Debts::kept_in(path).all(), []);
+}
+
 /// The first lease commands nothing and so releases nothing. Then: control asked for, the
 /// load, and after the lost link control asked for again and the level road.
 fn unowed() -> Written {
@@ -159,7 +202,6 @@ fn owing() -> Written {
 /// the trainer is still owed its release, and gets it.
 #[cfg(unix)]
 #[tokio::test(start_paused = true)]
-#[ignore = "found in the read of `consolidation-faults`: the list is put aside and never looked at again"]
 async fn what_is_owed_outlives_a_start_at_which_the_list_cannot_be_read() {
     use std::os::unix::fs::PermissionsExt as _;
     let root = tempfile::tempdir().unwrap();
@@ -176,6 +218,55 @@ async fn what_is_owed_outlives_a_start_at_which_the_list_cannot_be_read() {
         fs::set_permissions(entry.unwrap().path(), rights).unwrap();
     }
     assert!(Debts::kept_in(&path).has(TRAINER_ADDRESS));
+}
+
+/// The same, and somebody rides in that run: the list is written, and the one that could not
+/// be read is kept aside.
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn a_list_that_could_not_be_read_is_kept_aside_for_a_new_one() {
+    let root = tempfile::tempdir().unwrap();
+    let path = prepare(root.path(), File::Owing);
+    let list = fs::read(&path).unwrap();
+    set_rights(&path, 0o000);
+    if fs::read(&path).is_ok() {
+        // Whoever runs this may read everything.
+        return;
+    }
+    let (owed, written) = run_at(&path).await;
+    assert_eq!(owed, Vec::<String>::new());
+    assert_eq!(written, unowed(), "{written:?}");
+    until_settled(&path);
+    let aside = path.with_extension("unreadable");
+    set_rights(&aside, 0o600);
+    assert_eq!(fs::read(aside).unwrap(), list);
+}
+
+/// Only once there is a new one: if the disk is so full that it cannot be written, the old
+/// one is still there for the next start.
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn a_list_that_could_not_be_read_stays_while_no_new_one_can_be_written() {
+    let root = tempfile::tempdir().unwrap();
+    let path = prepare(root.path(), File::Owing);
+    prepare(root.path(), File::Unwritable);
+    set_rights(&path, 0o000);
+    if fs::read(&path).is_ok() {
+        // Whoever runs this may read everything.
+        return;
+    }
+    let (_sim, hub, source) = hub_at(&path).await;
+    let lease = hub.lease(source).await.unwrap();
+    lease.control().hold(Load::Power(Watts(200))).await.unwrap();
+    // The app dies here, and the fault is over.
+    set_rights(&path, 0o600);
+    assert!(Debts::kept_in(&path).has(TRAINER_ADDRESS));
+}
+
+#[cfg(unix)]
+fn set_rights(path: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
 }
 
 /// The list cannot be read and somebody rides: what is owed from then on is written, found
@@ -205,14 +296,7 @@ async fn a_damaged_list_does_not_keep_a_new_debt_from_the_next_start() {
         // The app dies here: another run reads what this one has written.
         assert!(Debts::kept_in(&path).has(TRAINER_ADDRESS));
         lease.release().await.unwrap();
-        // Written on another thread, which nobody waits for.
-        for _ in 0..500 {
-            if !path.exists() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        assert_eq!(Debts::kept_in(&path).all(), []);
+        until_settled(&path);
         assert_eq!(sim.load(), None);
     }
 }
