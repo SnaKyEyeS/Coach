@@ -96,6 +96,11 @@ fn device_id(peripheral: &Peripheral) -> DeviceId {
 /// where another connection that has ended is let go of, which is on the thread of the devices.
 /// So a bus that is silent would hold that thread as well. A connection of our own to its
 /// address needs no such lock. Why it cannot be had, if it cannot, the usual way tells.
+///
+/// This stands in for the cure, which is the library's: to make its connection by the bus's
+/// address, without that lock. Until then a bus that answers here and is slow or silent a
+/// moment later still holds that thread while the real connection is made
+/// (`docs/load-safety.md`, "Open").
 #[cfg(target_os = "linux")]
 fn wait_for_service() {
     /// Where it is if nobody says otherwise, as for libdbus.

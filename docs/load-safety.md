@@ -358,16 +358,24 @@ Each with its figure in the table `WIDER` of the matrix.
   | Virtual gears | 59 W | 59 | 60 |
   | Virtual gears, the legs rest meanwhile | 60 | 60 | 60 |
   | Real gears, without a rest | 201 | **330** | 65 |
-  | Real gears, a pause asked for meanwhile | 65 | **330** | 65 |
+  | Real gears, a pause asked for meanwhile | 65 to 132 | **330** | 65 |
   | A workout's step | 175 | 175 | 175 |
 
   So the bound holds in virtual gears. **In real gears a slope that rises under pedalling legs has the
   road's own pace, 2 % a second for at most two seconds at once: after a stall of two seconds that is
   one order of four percent.** From two and a half seconds on the legs count as rested, and the bound takes
   over. It was so before the thread, whenever the ride stood still; now only something on that thread can
-  do it. One such call was found and moved, the connection to a Bluetooth service that is silent;
-  none is known. While the app's OTHER threads stand still the ride goes on and gives the orders that it
-  gives without that (219 W in the third row).
+  do it. One such call was found and moved, the connection to a Bluetooth service that is silent.
+  **One is known and still there**, older than the thread: libdbus makes a connection under a lock of the
+  whole process, and the ride's thread needs that lock where a connection that has ended is let go of.
+  The program therefore asks the bus first, over a connection of its own that needs no such lock, and
+  makes the real one only once it has answered. That stands in for the cure, which is in the library
+  that makes the connection (to connect by the bus's address). What is left, only while a new
+  connection is made after an earlier one has ended (the adapter failed in a ride): the thread waits as
+  long as a slow bus takes to answer (1.4 s measured with a bus that takes 1.5 s), and without limit
+  should the bus fall silent in the fraction of a millisecond between the two connections. While the
+  app's OTHER threads stand still the ride goes on and gives the orders that it gives without that
+  (200 to 219 W in the third row, by where the tick falls; 201 to 205 W with nobody held).
 - **What a meter that stood in has shown can be noted under the pedals** (virtual gears). If the
   pedals are back within some 8 s of his setting off, what the trainer's power has shown is kept as
   theirs: 46.8 kg for 62 in the ride machine, 11 kg at worst in the core. It costs a later load for
