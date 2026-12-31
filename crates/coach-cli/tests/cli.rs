@@ -6,6 +6,8 @@
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
+use coach_record::store::RideStore;
+
 fn coach(args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_coach"));
     command.arg("--sim").args(args);
@@ -242,12 +244,14 @@ fn example_data_are_made_where_there_is_nothing() {
     assert!(text.contains("plans, a rider, a course and"), "{text}");
     assert!(text.contains(&format!("COACH_DATA_DIR={directory}")));
     assert!(data.join("coach.db").is_file());
-    let rides = data.join("rides");
-    let listed = stdout(&run(&["rides", "--rides-dir", rides.to_str().unwrap()]));
-    assert!(
-        listed.contains("saved           Sweet spot 3 × 10"),
-        "{listed}"
-    );
+    let rides = RideStore::new(data.join("rides")).rides().unwrap();
+    assert!(rides.iter().any(|ride| {
+        let header = ride.read_journal().unwrap().header().clone();
+        ride.state().exported
+            && header
+                .workout
+                .is_some_and(|w| w.name == "Sweet spot 3 × 10")
+    }));
     // Never over what is there.
     let again = run(&["demo", directory]);
     assert!(!again.status.success());

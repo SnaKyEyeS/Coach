@@ -439,7 +439,6 @@ dependencies = [
  "coach-host",
  "coach-record",
  "coach-session",
- "coach-store",
  "crossterm",
  "fitparser",
  "futures",
@@ -534,7 +533,7 @@ name = "coach-record"
 version = "0.1.0"
 dependencies = [
  "coach-core",
- "embedded-io",
+ "embedded-io-adapters",
  "fitparser",
  "jiff 0.2.46",
  "proptest",

@@ -80,10 +80,7 @@ func _confirm(offer: CoreTypes.Offer) -> void:
 
 
 func _ask_name(plan: Dictionary) -> void:
-	var field := LineEdit.new()
-	field.text = str(plan.name)
-	field.custom_minimum_size.y = Tokens.TARGET
-	field.set_meta("focus_key", "plan name")
+	var field := UI.line_edit("plan name", str(plan.name))
 	var rename := func() -> void:
 		var name_ := field.text.strip_edges()
 		if name_.is_empty():

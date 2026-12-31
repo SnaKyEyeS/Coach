@@ -338,6 +338,16 @@ Each with its figure in the table `WIDER` of the matrix.
   nothing at 125 rpm, for 1.9 before. Too little load, never too much. Taking it off the wind
   as well for that order would be the better form
   (`what_is_taken_off_for_a_drive_that_begins_anew_is_back_soon`, ignored).
+- **Real gears: a climb taken off a stopped wheel comes back at the road's pace** (issue 151, older,
+  found 2026-12-30). On a climb of 12 % in too hard a gear the brake stops the wheel of one who
+  takes a breath. All of the climb is taken off, and after less than a second and a half, which
+  does not count as a rest, it comes back at the road's own pace of 2 % a second and not under the
+  bound, though he has had none of it: up to 212 W in one order on 5 kg, 155 on 10, 123 on 20 and
+  94 on 62 (`a_climb_that_was_taken_off_on_a_stopped_wheel_comes_back_under_the_bound`, ignored).
+- **What a meter that stood in has shown can be noted under the pedals** (virtual gears). If the
+  pedals are back within some 8 s of his setting off, what the trainer's power has shown is kept as
+  theirs: 46.8 kg for 62 in the ride machine, 11 kg at worst in the core. It costs a later load for
+  five rides, and is no blow (`a_meter_that_stood_in_leaves_nothing_under_the_pedals`, ignored).
 - **Pedals heard only every other second**: for the bicycle's own gear each reading is a gap, so no drive lasts until the
   gear is known: after clipping in on 5 kg 4.2 s against nothing on average (1.5 before), 10.4
   at most. No blow. Of the flywheel they teach as much as others do (29.12): in 48,000 whole rides on 3 to 56 kg with a power told every 1.6

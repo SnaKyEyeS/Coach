@@ -8,7 +8,7 @@
 //! # Released
 //!
 //! A migration that has been released is never edited again. Released is every commit
-//! on `main`, and whatever the owner has run on his own data: since 2026-12-24, version
+//! on `develop`, and whatever the owner has run on his own data: since 2026-12-24, version
 //! 1 as of commit `4816aee`. Until then a migration on a branch may still change, with
 //! its fixture.
 //!

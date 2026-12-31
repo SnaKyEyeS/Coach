@@ -1,7 +1,8 @@
 //! A change as the coach writes it, made into a change of the store.
 //!
-//! The coach says less than the store takes: it cannot mark a session done, give
-//! it a ride or rewrite what was ridden, and a session or workout it changes
+//! The coach says less than the store takes: it cannot mark a session done on its own
+//! say or rewrite what was ridden (it can say that a ride brought in from a file was a
+//! planned session, which is always asked), and a session or workout it changes
 //! keeps whatever it does not mention.
 //!
 //! The changes of one proposal are carried out one after the other, so each is

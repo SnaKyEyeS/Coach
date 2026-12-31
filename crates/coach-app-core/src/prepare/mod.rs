@@ -576,6 +576,8 @@ impl RideContext {
 
 /// What a race is called that has no other name.
 const RACE: &str = "Race";
+/// The road without a route, as it is named.
+pub(crate) const FLAT_ROAD: &str = "Flat road";
 pub(crate) const NO_FTP: &str = "FTP not set: set it, or ride the ramp test.";
 
 /// Looks at the choices again after a change of them or of the data.

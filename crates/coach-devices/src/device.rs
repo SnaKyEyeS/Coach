@@ -3,16 +3,11 @@
 //!
 //! [`Device`] is the implementation for GATT peripherals (Bluetooth, and
 //! anything tunnelling GATT such as Wahoo's Wi-Fi protocol, which only needs a
-//! [`Transport`]). A transport that is not GATT-shaped, such as ANT+, does not
-//! go through [`Transport`]: it provides its own [`LiveDevice`], which feeds
-//! [`Sample`](coach_core::sample::Sample)s and notices into the same
-//! [`Events`] and optionally offers a [`TrainerControl`]. That is the seam
-//! callers rely on.
+//! [`Transport`]).
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
 use coach_core::codec::ftms::SupportedPowerRange;
 use coach_core::sample::{Capability, SourceId};
 use tokio::sync::{Notify, mpsc, watch};
@@ -89,23 +84,6 @@ impl DeviceOptions {
             shared: Shared::default(),
         }
     }
-}
-
-/// A device in use, however it is reached. What it measures and what happens
-/// to it arrive on the [`Events`] given when it was opened.
-#[async_trait]
-pub trait LiveDevice: Send + Sync {
-    /// Its number in samples and events.
-    fn source(&self) -> SourceId;
-
-    /// What it offers.
-    fn capabilities(&self) -> &[Capability];
-
-    /// Its trainer control, if it is a trainer.
-    fn trainer(&self) -> Option<Arc<dyn TrainerControl>>;
-
-    /// Disconnects and waits until it is done. Release the trainer first.
-    async fn close(self: Box<Self>);
 }
 
 /// One live connection: what has to be rebuilt after a loss.
@@ -698,24 +676,5 @@ impl Device {
         self.shutdown.send_replace(true);
         // A join error means the task panicked; there is nothing left to close.
         let _ = self.task.await;
-    }
-}
-
-#[async_trait]
-impl LiveDevice for Device {
-    fn source(&self) -> SourceId {
-        Device::source(self)
-    }
-
-    fn capabilities(&self) -> &[Capability] {
-        Device::capabilities(self)
-    }
-
-    fn trainer(&self) -> Option<Arc<dyn TrainerControl>> {
-        Device::trainer(self)
-    }
-
-    async fn close(self: Box<Self>) {
-        Device::close(*self).await;
     }
 }

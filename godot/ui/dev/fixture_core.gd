@@ -23,7 +23,6 @@ const AREAS := ["calendar", "chosen_route", "coach_notes", "devices", "fitness",
 const NOT_STARTED := "Pedal to start the ride first."
 
 ## Every command sent, for tests.
-
 var sent: Array[Dictionary] = []
 ## What the core answers an interface that tells its graphics card.
 var starts_again := false
@@ -707,7 +706,7 @@ func _just_saved(id: String) -> Dictionary:
 func _show_month(of: String) -> void:
 	var calendar := object_of("calendar").duplicate(true)
 	var first := Dates.month_start(of)
-	calendar.month = Format.month(first)
+	calendar.month = Dates.month(first)
 	calendar.month_before = Dates.month_start(first, -1)
 	calendar.month_after = Dates.month_start(first, 1)
 	calendar.month_date = first

@@ -87,11 +87,16 @@
 //! | [`home`] | [`App::home`] | The page the app opens on: today, the ways into a ride, the week |
 //! | [`review`] | [`App::review`] | A ride looked at, and the summary after one |
 //! | [`library`] | [`App::library`] | Workouts, courses, files taken in |
-//! | [`plan_grid`] | [`App::plan_grid_state`] | A plan edited by hand |
+//! | [`found`] | [`App::found_routes`] | Routes found on the computer and at intervals.icu |
+//! | [`maps`] | [`App::route_map`] | The map of a route |
+//! | [`route_preview`] | [`App::chosen_route`] | The route that was chosen |
+//! | [`plan_grid`] | none; commands | A plan edited by hand |
+//! | [`open_plan`] | [`App::open_plan_state`] | The plan that is looked at |
+//! | [`follow`] | [`App::preview_follow`] | What following a plan would be |
 //! | [`workout_editor`] | [`App::workout_editor`] | A workout made or changed by hand |
 //! | [`plan`] | [`App::plan`] | The plan that is followed, week by week |
 //! | [`rider`] | [`App::rider`] | The rider's figures, zones and bicycle |
-//! | [`gearing`] | [`App::gearing`] | The chainrings and the cassette, the gears they make, and the one on the trainer |
+//! | [`gearing`] | [`App::gearing`] | The chainrings and the cassette, the gears they make |
 //! | [`proposals`] | [`App::proposals`] | What the coach and the app suggest |
 //! | [`fitness`] | [`App::fitness`] | Load, fitness, fatigue, power curve |
 //! | [`prepare`] | [`App::preparation`] | Before the ride |
@@ -102,6 +107,9 @@
 //! | [`coach`] | none; queries and commands | Conversations, the record of the coach's calls |
 //! | [`worlds`] | [`App::worlds`] | The virtual worlds to choose from |
 //! | [`sync`] | [`App::sync`] | The connection to intervals.icu |
+//! | [`strava`] | [`App::strava`] | The connection to Strava |
+//! | [`strava_post`] | [`App::strava_post`] | A ride on its way to Strava |
+//! | [`ride_link`] | [`App::link_question`] | Whether a ride was a planned session |
 //! | [`system`] | [`App::system`] | The data directory, the coach's connection |
 //! | [`notices`] | [`App::notices`] | What went wrong in the background |
 //!

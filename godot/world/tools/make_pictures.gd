@@ -5,8 +5,7 @@ extends SceneTree
 ## route), else the first of the route's capture points. `make_world_json.gd`
 ## then names the file in world.json: run it after this.
 ##
-## Needs a window (run it inside the off-screen compositor,
-## .plans/offscreen-rendering.md):
+## Needs a window (an off-screen compositor, such as headless weston, serves):
 ##   godot --path harness -s tools/make_pictures.gd -- [world...]
 
 const VIEW := preload("../world_view.tscn")

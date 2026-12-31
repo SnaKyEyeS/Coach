@@ -3,7 +3,6 @@ extends Screen
 ## figures, the shape of its weeks and where it stands, and behind its "…" what
 ## can be done with it. A plan is made with the coach.
 
-const SIGN_SIZE := 18
 const NewPlan := preload("res://ui/screens/plan_grid/new_plan.gd")
 ## The widths of a row's columns.
 const DOT := 14

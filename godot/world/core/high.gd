@@ -76,7 +76,7 @@ static func _twin(shader: Shader) -> Shader:
 ## "shade" on the ground and what stands on it, "leaf_shade" on the planted
 ## things, whose own painting already carries most of their shade. Painted
 ## shadows (a world's shade map) stay: the real ones reach less far and fall
-## from a higher sun, and High must not lose what Full shows.
+## from a higher sun, and High must not lose what Medium shows.
 ## `foot` is the light left where a planted thing meets the ground (1: all).
 static func sunlit(content: Node, look: Dictionary, foot := 1.0) -> void:
 	var shade: Color = look.get("shade", Color(0.55, 0.66, 0.82))

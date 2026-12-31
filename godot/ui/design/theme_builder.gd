@@ -2,7 +2,7 @@ class_name ThemeBuilder
 ## Makes the Godot `Theme` of the whole interface from the tokens. Views choose a
 ## look with `theme_type_variation`, never with style boxes of their own.
 ##
-## Label variations: Caps, Muted, Small, SmallMuted, Tiny, TinyMuted, Soft,
+## Label variations: Caps, Muted, Small, SmallMuted, TinyMuted, Soft,
 ## Lead, Subtitle, Title, H2, H1, Accent.
 ## Button variations: (plain Button is the secondary button), Primary, Quiet, OnMap,
 ## Nav, NavCurrent, CoachOpen, PageTitle, PageTitleCurrent, Pill, Segment, SegmentOn, Field,
@@ -71,14 +71,12 @@ static func _labels(theme: Theme) -> void:
 		"Soft": ["body", "text_soft", "regular"],
 		"Small": ["small", "text", "regular"],
 		"SmallMuted": ["small", "muted", "regular"],
-		"Tiny": ["tiny", "text", "regular"],
 		"TinyMuted": ["tiny", "muted", "regular"],
 		"Lead": ["lead", "text", "medium"],
 		"Subtitle": ["subtitle", "text", "medium"],
 		"Title": ["title", "text", "medium"],
 		"H2": ["h2", "text", "medium"],
 		"H1": ["h1", "text", "medium"],
-		"Brand": ["subtitle", "text", "semibold"],
 		# What holds now, among its like.
 		"Accent": ["small", "accent", "medium"],
 	}
@@ -232,7 +230,6 @@ static func _panels(theme: Theme) -> void:
 		"PopModal": [Tokens.c("panel"), Tokens.c("line_modal"), 12, dialog - Popover.RING,
 			dialog - Popover.RING],
 		"Banner": [Tokens.c("card_head"), Tokens.c("line_strong"), 8, inset, inset - 2],
-		"Float": [Tokens.c("surface_float"), Tokens.c("line"), 12, 0, 0],
 		"Bare": [clear, clear, 0, 0, 0],
 		# The editor's shape and its two halves: close to their edges, so that
 		# all of a workout shows without scrolling.

@@ -159,9 +159,7 @@ async fn first_start_the_coach_promises_nothing_without_claude() {
     assert!(calendar.contains("New plan"), "{calendar}");
     assert!(!calendar.contains("coach"), "{calendar}");
     // With Claude there, the coach is offered as before.
-    bench
-        .app
-        .set_coach_connection(CoachConnection::Ready { subscription: None });
+    bench.app.set_coach_connection(CoachConnection::Ready);
     let state = home(&bench.app).await;
     assert_eq!(
         coach_words(&state).1,

@@ -1,5 +1,5 @@
 //! `coach`: find, inspect, watch and command training devices from a terminal,
-//! ride workouts and manage the rides.
+//! and ride workouts.
 
 mod commands;
 mod describe;
@@ -26,7 +26,7 @@ struct Cli {
     #[arg(long, global = true)]
     sim: bool,
     /// Have the running host do it, on the app's own data (`COACH_DATA_DIR` names
-    /// another). For `rides`, `recover`, `monitor` and `demo`.
+    /// another). For `monitor` and `demo`.
     #[arg(long, global = true)]
     host: bool,
     #[command(subcommand)]
@@ -92,8 +92,6 @@ enum Command {
     /// Ride: a workout, a slope, a course or just so. Live values, everything
     /// recorded.
     Ride(Box<commands::ride::RideArgs>),
-    #[command(flatten)]
-    Files(commands::rides::FilesCommand),
     /// Fill a directory with example data: a plan under way, a rider, a course and
     /// some weeks of rides. For work on the app without devices.
     Demo {
@@ -111,7 +109,6 @@ async fn run_through_host(cli: Cli) -> Result<()> {
     let mut interrupt = interrupt::Interrupt::install()?;
     match cli.command {
         Command::Host(command) => commands::host::run(command, cli.sim, &mut interrupt).await,
-        Command::Files(command) => commands::host::files(command).await,
         Command::Demo { directory: None } => commands::host::demo().await,
         Command::Monitor {
             devices,
@@ -163,7 +160,6 @@ async fn run(cli: Cli) -> Result<()> {
             commands::erg::run(transport, &trainer, order, control, log, &mut interrupt).await
         }
         Command::Ride(args) => commands::ride::run(transport, *args, cli.sim, &mut interrupt).await,
-        Command::Files(command) => commands::rides::run(&command, cli.sim),
         Command::Demo { directory } => commands::demo::run(directory),
         Command::Host(command) => commands::host::run(command, cli.sim, &mut interrupt).await,
         Command::GearsProbe(_) => Ok(()),
@@ -176,7 +172,6 @@ fn start(cli: Cli) -> Result<()> {
     }
     match &cli.command {
         // Needs neither devices nor a runtime.
-        Command::Files(command) => commands::rides::run(command, cli.sim),
         Command::Demo { directory } => commands::demo::run(directory.clone()),
         Command::Ride(args) if cli.sim && args.speed().is_some() => {
             fast_forward::block_on(args.speed().unwrap_or(1.0), run(cli))?

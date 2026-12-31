@@ -160,7 +160,6 @@ impl Options {
 #[derive(Default)]
 pub(crate) struct Looks {
     pub(crate) calendar: Option<calendar::Range>,
-    pub(crate) fitness: fitness::Period,
     pub(crate) review: Option<review::Open>,
     /// Whether the worlds and routes are being chosen from.
     pub(crate) routes: bool,

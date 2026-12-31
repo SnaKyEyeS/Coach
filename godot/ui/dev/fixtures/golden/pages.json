@@ -128,16 +128,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -337,16 +327,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -542,16 +522,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {
@@ -780,16 +750,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {
@@ -1143,16 +1103,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -1473,16 +1423,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {
@@ -1811,16 +1751,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -2105,16 +2035,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {
@@ -2443,16 +2363,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -2737,16 +2647,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {
@@ -3351,16 +3251,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -3865,16 +3755,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -4331,16 +4211,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -4689,16 +4559,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -4927,16 +4787,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -5113,16 +4963,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {
@@ -5351,16 +5191,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {
@@ -5714,16 +5544,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -6044,16 +5864,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {
@@ -6382,16 +6192,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -6676,16 +6476,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {
@@ -7014,16 +6804,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -7308,16 +7088,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {
@@ -7922,16 +7692,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -8436,16 +8196,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -8902,16 +8652,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -9260,16 +9000,6 @@
               },
               {
                 "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
                 "action": "delete",
                 "command": {
                   "delete_workout": {
@@ -9494,16 +9224,6 @@
                 "is_advised": false,
                 "is_chosen": false,
                 "label": "Duplicate",
-                "refused_text": null
-              },
-              {
-                "about_text": null,
-                "action": "schedule",
-                "command": null,
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Put in the calendar",
                 "refused_text": null
               },
               {

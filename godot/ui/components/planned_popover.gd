@@ -1,7 +1,7 @@
 extends VBoxContainer
 ## A planned session, from its card: what it is, its profile, and what can be
 ## done with it. `compact` is it as one of several of a day: without its notes and
-## without a way to close. Not in a mock-up: a choice the owner can reverse.
+## without a way to close.
 
 signal close_wanted
 ## A command of the core about this session, to be sent.

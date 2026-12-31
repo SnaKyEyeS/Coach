@@ -3,7 +3,7 @@
 use core::time::Duration;
 
 use super::normalized::NormalizedPower;
-use super::series::{Channel, Extremes, Mean, Rolling};
+use super::series::{Channel, Extremes, Mean};
 use super::zones::{PowerZones, ZONE_COUNT};
 use crate::units::{Bpm, Instant, Rpm, Watts};
 
@@ -70,18 +70,6 @@ pub struct Summary {
     pub min_heart_rate: Option<f64>,
     /// Highest heart rate of one second.
     pub max_heart_rate: Option<f64>,
-}
-
-/// Mean power over the last seconds, for display: over what is available at
-/// the start of the ride, `None` after a gap as long as the window.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct RollingPower {
-    /// Over 3 s.
-    pub over_3s: Option<f64>,
-    /// Over 10 s.
-    pub over_10s: Option<f64>,
-    /// Over 30 s.
-    pub over_30s: Option<f64>,
 }
 
 /// One second of the ride.
@@ -228,7 +216,6 @@ pub struct RideMetrics {
     power: Channel,
     cadence: Channel,
     heart_rate: Channel,
-    rolling: [Rolling; 3],
     ride: Totals,
     lap: Totals,
     /// The seconds of the lap in progress, kept to split it at an earlier
@@ -252,7 +239,6 @@ impl RideMetrics {
             power: channel.clone(),
             cadence: channel.clone(),
             heart_rate: channel,
-            rolling: [3, 10, 30].map(Rolling::new),
             ride: Totals::new(),
             lap: Totals::new(),
             lap_seconds: Vec::new(),
@@ -368,26 +354,12 @@ impl RideMetrics {
         self.ride.summary(self.config.ftp)
     }
 
-    /// Power averaged over the last seconds.
-    #[must_use]
-    pub fn rolling_power(&self) -> RollingPower {
-        let [over_3s, over_10s, over_30s] = self.rolling.each_ref().map(Rolling::mean);
-        RollingPower {
-            over_3s,
-            over_10s,
-            over_30s,
-        }
-    }
-
     fn close_second(&mut self) {
         let second = Second {
             power: self.power.close_second(),
             cadence: self.cadence.close_second(),
             heart_rate: self.heart_rate.close_second(),
         };
-        for rolling in &mut self.rolling {
-            rolling.push(second.power);
-        }
         self.ride.add(second, &self.config);
         self.lap.add(second, &self.config);
         self.lap_seconds.push(second);
@@ -543,22 +515,6 @@ mod tests {
         assert!(close(summary.average_heart_rate, 135.0));
         assert!(close(summary.min_heart_rate, 120.0));
         assert!(close(summary.max_heart_rate, 150.0));
-    }
-
-    #[test]
-    fn rolling_power_covers_the_last_seconds() {
-        let mut metrics = metrics();
-        assert_eq!(metrics.rolling_power(), RollingPower::default());
-        ride(&mut metrics, 0, 30, 100);
-        ride(&mut metrics, 30, 6, 200);
-        let rolling = metrics.rolling_power();
-        assert!(close(rolling.over_3s, 200.0));
-        assert!(close(rolling.over_10s, 160.0));
-        assert!(close(rolling.over_30s, 120.0));
-        // The sensor is lost: held for 3 s, then the short window empties first.
-        metrics.advance(Instant(42_000));
-        assert_eq!(metrics.rolling_power().over_3s, None);
-        assert!(close(metrics.rolling_power().over_10s, 200.0));
     }
 
     #[test]

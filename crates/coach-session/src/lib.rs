@@ -31,14 +31,12 @@ mod frame;
 mod machine;
 mod mode;
 mod recorder;
-mod recovery;
 mod refusal;
 mod rig;
 mod roles;
 mod session;
 mod sleep;
 mod snapshot;
-mod zone;
 
 pub use alert::Alert;
 pub use awake::{KeepAwake, Wakefulness, stay_awake};
@@ -49,7 +47,6 @@ pub use machine::{
     RideMachine, SetupError,
 };
 pub use mode::{FREE_RIDE_SLOPE, PositionSource, RaceRide, ResistanceSource, RideMode};
-pub use recovery::{Recovered, recover_unfinished};
 pub use refusal::Refusal;
 pub use roles::{Assignment, RoleError, Roles};
 pub use session::{
@@ -62,4 +59,3 @@ pub use snapshot::{
     PowerReading, RaceGroup, RaceStage, RaceStatus, ResistanceStatus, RiddenSecond, RideSnapshot,
     RideState, Step, StepPosition, StepTarget, total_duration,
 };
-pub use zone::Zone;

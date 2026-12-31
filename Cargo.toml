@@ -27,7 +27,6 @@ clap = { version = "4", features = ["derive"] }
 crossterm = { version = "0.29", default-features = false, features = ["event-stream", "events"] }
 # Where the platform has the folder for downloads.
 dirs = "6"
-embedded-io = "0.7"
 embedded-io-adapters = { version = "0.7", features = ["std"] }
 fitparser = "0.12"
 futures = "0.3"

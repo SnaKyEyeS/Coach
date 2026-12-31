@@ -1,6 +1,6 @@
 extends CenterContainer
-## The end of a ride until the screen after it is approved: that it is saved,
-## and whatever went wrong.
+## The end of a ride without a summary page: that it is saved, and whatever went
+## wrong.
 
 signal done
 ## To make the FIT file of the ride again.
