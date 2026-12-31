@@ -376,6 +376,7 @@ Each with its figure in the table `WIDER` of the matrix.
   should the bus fall silent in the fraction of a millisecond between the two connections. While the
   app's OTHER threads stand still the ride goes on and gives the orders that it gives without that
   (200 to 219 W in the third row, by where the tick falls; 201 to 205 W with nobody held).
+  Followed in issue 181.
 - **What a meter that stood in has shown can be noted under the pedals** (virtual gears). If the
   pedals are back within some 8 s of his setting off, what the trainer's power has shown is kept as
   theirs: 46.8 kg for 62 in the ride machine, 11 kg at worst in the core. It costs a later load for
