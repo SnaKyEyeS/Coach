@@ -105,6 +105,8 @@ func show_offers(offers: Array[CoreTypes.Offer], end_question: CoreTypes.EndQues
 	var seen := [] if end_question == null else [end_question.title, end_question.explanation]
 	for offer in offers:
 		seen.append([offer.action, offer.refused_text == null])
+		if offer.action == Action.SKIP:
+			seen.append(offer.label)
 		if offer.action in BUTTONS:
 			seen.append([offer.label, offer.refused_text, offer.confirm_text, offer.about_text,
 				offer.is_advised])
@@ -245,8 +247,12 @@ func _keys() -> PackedStringArray:
 		keys.append_array(_shifting)
 	elif can.has(Action.EASIER) or can.has(Action.HARDER):
 		keys.append("↑ ↓  intensity")
-	for key: Array in [[Action.SKIP, "N  next step"], [Action.BACK, "B  back"],
-			[Action.EXTEND, "E  one minute more"], [Action.SWITCH_POWER, "P  power meter"]]:
+	# On the last step there is no next one: it ends the ride, and the core says so.
+	if can.has(Action.SKIP):
+		var where: String = can[Action.SKIP]
+		keys.append("N  " + where.left(1).to_lower() + where.substr(1))
+	for key: Array in [[Action.BACK, "B  back"], [Action.EXTEND, "E  one minute more"],
+			[Action.SWITCH_POWER, "P  power meter"]]:
 		if can.has(key[0]):
 			keys.append(key[1])
 	# The interface's own.
