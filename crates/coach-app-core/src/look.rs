@@ -172,7 +172,7 @@ fn not_looked(core: &Core, ride: Id<Ride>) -> String {
              button, then try again."
         ),
         CoachConnection::Failed(why) => format!("{NOT_LOOKED} {why}"),
-        CoachConnection::Unknown | CoachConnection::Ready { .. } => NOT_LOOKED.to_owned(),
+        CoachConnection::Unknown | CoachConnection::Ready => NOT_LOOKED.to_owned(),
     };
     match lock(&core.tried_again).get(&ride) {
         Some(at) => format!("Tried again at {}. {why}", at.strftime("%H:%M")),

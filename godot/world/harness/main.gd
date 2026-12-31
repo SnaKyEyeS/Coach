@@ -14,7 +14,7 @@ extends Node
 ## Cost knobs: --range, --density, --scale, --msaa 0|2|4, --smaa, --no-glow,
 ## --no-shadows, --no-extras, --no-fades, --no-batch, --no-cache, --time NAME.
 
-const VIEW := preload("../world_view.tscn")
+const VIEW := preload("world_view.tscn")
 
 ## What --bench holds a world to, on the Intel GPU at 1920x1080 with the
 ## interface still to be drawn on top.

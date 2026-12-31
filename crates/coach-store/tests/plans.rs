@@ -9,16 +9,20 @@ use coach_core::model::{
     Source, WorkoutRef,
 };
 use coach_core::workout::{CadenceTarget, Step, Target, Workout};
-use coach_store::{Error, files};
-use common::{Bench, EXAMPLE_PLAN, example_plan, workout};
+use common::{Bench, EXAMPLE_PLAN, example_plan};
 use jiff::civil::date;
 use proptest::prelude::*;
+
+/// A plan or workout file as the app reads it.
+fn read(path: &std::path::Path) -> Document {
+    Document::from_json(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
 
 #[test]
 fn the_example_plan_goes_in_and_comes_out_the_same() {
     let bench = Bench::new();
     let store = &bench.store;
-    let Document::Plan(file) = files::read(EXAMPLE_PLAN.as_ref()).unwrap() else {
+    let Document::Plan(file) = read(EXAMPLE_PLAN.as_ref()) else {
         panic!("not a plan");
     };
     let imported = store
@@ -71,8 +75,8 @@ fn the_example_plan_goes_in_and_comes_out_the_same() {
     let exported = store.read(|r| r.export_plan(imported.plan)).unwrap();
     assert_eq!(exported, *file);
     let path = bench.path("plan.json");
-    files::write_plan(&path, &exported).unwrap();
-    assert_eq!(files::read(&path).unwrap(), Document::Plan(file));
+    std::fs::write(&path, exported.to_json()).unwrap();
+    assert_eq!(read(&path), Document::Plan(file));
 }
 
 #[test]
@@ -112,28 +116,6 @@ fn a_plan_that_is_wrong_leaves_nothing_behind() {
         "plan is not valid: sessions[40].workout: \"NOPE\" is not the code of a workout of this plan"
     );
     assert!(bench.store.read(|r| r.all::<Plan>()).unwrap().is_empty());
-}
-
-#[test]
-fn files_that_are_no_plan_or_workout_are_explained() {
-    let bench = Bench::new();
-    let path = bench.path("workout.json");
-    files::write_workout(&path, &workout("Tempo")).unwrap();
-    assert_eq!(
-        files::read(&path).unwrap(),
-        Document::Workout(workout("Tempo"))
-    );
-    std::fs::write(&path, r#"{"format": "coach-workout", "name": "x"}"#).unwrap();
-    let error = files::read(&path).unwrap_err();
-    assert!(matches!(error, Error::Document { .. }));
-    assert!(
-        error
-            .to_string()
-            .ends_with("workout.json: steps: is missing"),
-        "{error}"
-    );
-    let error = files::read(&bench.path("none.json")).unwrap_err();
-    assert!(matches!(error, Error::Io { .. }));
 }
 
 fn some_workout() -> impl Strategy<Value = Workout> {

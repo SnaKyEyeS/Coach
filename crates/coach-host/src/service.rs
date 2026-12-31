@@ -1,5 +1,5 @@
 //! What runs beside the app in the host and uses it: the coach's MCP server and the
-//! chat, the synchronisation.
+//! chat.
 //!
 //! To plug one in: implement [`Service`] for what runs, and give a [`StartService`]
 //! to [`HostOptions::services`](crate::host::HostOptions::services); the product's

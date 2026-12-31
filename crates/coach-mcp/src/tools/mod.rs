@@ -126,6 +126,9 @@ pub(crate) struct Tool {
     pub(crate) writes: bool,
     /// What the rider reads once it has worked.
     pub(crate) done: &'static str,
+    /// What he reads of it after the coach's answer, among what the coach looked at;
+    /// `None` for a tool that changes something or only helps him to write.
+    pub(crate) seen: Option<&'static str>,
     /// The JSON schema of its arguments.
     pub(crate) schema: fn() -> Value,
     pub(crate) run: fn(Call) -> Running,
@@ -190,22 +193,7 @@ pub fn tool_label(name: &str, state: ToolState) -> String {
 /// write.
 #[must_use]
 pub fn tool_seen(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "get_rider" => "your figures",
-        "get_calendar" => "your calendar",
-        "list_rides" => "your rides",
-        "get_ride" => "a ride",
-        "get_fitness" => "your fitness",
-        "get_power_curve" => "your best powers",
-        "list_plans" => "your plans",
-        "get_plan" => "a plan",
-        "list_workouts" => "the workouts",
-        "get_workout" => "a workout",
-        "list_proposals" => "the proposals",
-        "get_coach_log" => "the coaching log",
-        "get_live_ride" => "your ride",
-        _ => return None,
-    })
+    find(name).and_then(|tool| tool.seen)
 }
 
 pub(crate) fn find(name: &str) -> Option<&'static Tool> {
@@ -310,6 +298,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "get_rider",
             label: "Looking at your figures",
             done: "Looked at your figures",
+            seen: Some("your figures"),
             description: "The rider's profile on a date (default today): weight, FTP, heart-rate \
                           figures with the day each was set, power and heart-rate zones, the bike, \
                           the next FTP test.",
@@ -321,6 +310,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "get_calendar",
             label: "Reading your calendar",
             done: "Read your calendar",
+            seen: Some("your calendar"),
             description: "Planned sessions (status, id, revision, workout steps) and rides done, \
                           day by day with weekly totals. Default: last week and the three from \
                           this one on. At most 92 days.",
@@ -332,6 +322,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "list_rides",
             label: "Looking through your rides",
             done: "Looked through your rides",
+            seen: Some("your rides"),
             description: "Ride summaries of a period (default the last 90 days), the latest first, \
                           paged.",
             writes: false,
@@ -342,6 +333,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "get_ride",
             label: "Studying a ride",
             done: "Studied a ride",
+            seen: Some("a ride"),
             description: "One ride in detail: figures, the efforts against the plan, time in \
                           zones, and what the rider says: their effort (1 very easy to 10 \
                           maximal), how it felt (from best to worst: Strong, Good, Normal, \
@@ -365,6 +357,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "get_fitness",
             label: "Looking at your fitness",
             done: "Looked at your fitness",
+            seen: Some("your fitness"),
             description: "Daily load, fitness (42 days), fatigue (7 days) and form over a period \
                           (default the last 42 days), from the rides in this app.",
             writes: false,
@@ -375,6 +368,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "get_power_curve",
             label: "Looking at your best powers",
             done: "Looked at your best powers",
+            seen: Some("your best powers"),
             description: "Best average power by duration over a period (default the last 90 days), \
                           from the rides in this app.",
             writes: false,
@@ -385,6 +379,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "list_plans",
             label: "Looking at your plans",
             done: "Looked at your plans",
+            seen: Some("your plans"),
             description: "The training plans: id, name, weeks, goal and standing (not_followed; \
                           followed, from a Monday with a first week; or stopped after a week). \
                           Only followed plans are on the calendar.",
@@ -396,6 +391,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "get_plan",
             label: "Reading a plan",
             done: "Read a plan",
+            seen: Some("a plan"),
             description: "One plan as a whole: goal, standing, notes, phases, the codes of its \
                           workouts, and week by week its sessions (id, revision, day, workout, \
                           load) with what each is on the calendar (date, status, ride), if it is. \
@@ -408,6 +404,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "list_workouts",
             label: "Looking through the workouts",
             done: "Looked through the workouts",
+            seen: Some("the workouts"),
             description: "The workout library, paged; filter by text (name, code or tag) or tag.",
             writes: false,
             schema: || {
@@ -427,6 +424,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "get_workout",
             label: "Reading a workout",
             done: "Read a workout",
+            seen: Some("a workout"),
             description: "A library workout as its JSON tree, by id or by code.",
             writes: false,
             schema: || {
@@ -441,6 +439,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "get_format",
             label: "Reading a file format",
             done: "Read a file format",
+            seen: None,
             description: "How a workout or a plan is written, with an example. Read it before \
                           writing one.",
             writes: false,
@@ -456,6 +455,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "check_workout",
             label: "Checking a workout",
             done: "Checked a workout",
+            seen: None,
             description: "Dry run of a workout: every mistake with its place, or its duration, \
                           load and time in zones for this rider. Changes nothing.",
             writes: false,
@@ -466,6 +466,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "list_proposals",
             label: "Looking at the proposals",
             done: "Looked at the proposals",
+            seen: Some("the proposals"),
             description: "Proposals that wait for the rider, and recent ones with their outcome \
                           and the rider's comment.",
             writes: false,
@@ -476,6 +477,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "get_coach_log",
             label: "Reading the coaching log",
             done: "Read the coaching log",
+            seen: Some("the coaching log"),
             description: "The coaching log of a period (default the last 60 days), the latest \
                           first.",
             writes: false,
@@ -486,6 +488,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "get_live_ride",
             label: "Following your ride",
             done: "Followed your ride",
+            seen: Some("your ride"),
             description: "The ride in progress: step, power, heart rate, time in zones. Refused \
                           unless the rider has turned live following on.",
             writes: false,
@@ -496,6 +499,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "propose",
             label: "Proposing a change (waiting for you)",
             done: "Proposed a change",
+            seen: None,
             description: "Put one proposal to the rider: a reason in a sentence or two and a list \
                           of changes, all applied or none. The call returns when the rider has answered: \
                           accepted, declined (with any comment), applied (the rider lets you make this \
@@ -507,8 +511,8 @@ pub(crate) fn all() -> &'static [Tool] {
                           change_session {id, date?, title?, workout?, test?, duration_s?, notes?}\n\
                           move_session {id, to}\n\
                           remove_session {id}\n\
-                          link_ride {id, ride_id}: says a ride not linked to any session was \
-                          the session id; always asked\n\
+                          link_ride {id, ride_id}: says a ride brought in from a file, not \
+                          linked to any session, was the session id; always asked\n\
                           Plans (weeks from 1, days \"monday\" to \"sunday\"):\n\
                           follow_plan {id, starts?, ends_on_goal?, from_week?}: starts is a \
                           Monday, or give ends_on_goal: true\n\
@@ -538,6 +542,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "propose_plan",
             label: "Proposing a plan (waiting for you)",
             done: "Proposed a plan",
+            seen: None,
             description: "Propose a whole plan (weeks and days, goal, phases, workouts, sessions) \
                           in the plan format of get_format. A new plan is not put on the calendar \
                           unless `follow` is given, which always asks the rider. With \
@@ -553,6 +558,7 @@ pub(crate) fn all() -> &'static [Tool] {
             name: "add_log_entry",
             label: "Writing in the coaching log",
             done: "Wrote in the coaching log",
+            seen: None,
             description: "A dated note in your own coaching log: what was decided and why. No \
                           approval needed. At most 2000 characters, not about a future day. The first paragraph of your latest note is what the \
                           rider reads on the home screen for two weeks: make it one or two plain \

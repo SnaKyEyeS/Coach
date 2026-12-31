@@ -288,7 +288,6 @@ fn offers(id: Id<LibraryWorkout>, name: &str) -> Vec<Offer> {
                 of: EditorOpen::Duplicate(id),
             },
         ),
-        Offer::to_ask(Action::Schedule, "Put in the calendar"),
         Offer::new(Action::Delete, "Delete", Command::DeleteWorkout { id }).asking(format!(
             "Delete the workout \"{name}\"? Sessions with it stay in the calendar."
         )),

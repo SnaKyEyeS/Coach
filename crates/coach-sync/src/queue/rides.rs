@@ -24,7 +24,7 @@ use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, ToSpan as _};
 
-use super::SyncQueue;
+use super::{SyncQueue, external_id};
 use crate::platform::{ActivityContent, RemoteActivity};
 
 /// Clocks of two recorders may differ by so much.
@@ -69,7 +69,7 @@ fn was_ridden_with(ours: SignedDuration, later: SignedDuration, theirs: &RemoteA
     let length = match &theirs.content {
         ActivityContent::Open { is_ride: false, .. } => return false,
         ActivityContent::Open { elapsed_s, .. } => *elapsed_s,
-        ActivityContent::Withheld { .. } => None,
+        ActivityContent::Withheld => None,
     };
     let Some(length) = length.map(|seconds| SignedDuration::from_secs(seconds.into())) else {
         return (-CLOCKS_APART..=ours).contains(&later);
@@ -88,7 +88,7 @@ fn was_ridden_with(ours: SignedDuration, later: SignedDuration, theirs: &RemoteA
 pub fn is_one_ride(one: &RemoteActivity, other: &RemoteActivity) -> bool {
     let length = match &one.content {
         ActivityContent::Open { elapsed_s, .. } => elapsed_s.unwrap_or(0),
-        ActivityContent::Withheld { .. } => 0,
+        ActivityContent::Withheld => 0,
     };
     let later = other.started_at.duration_since(one.started_at);
     was_ridden_with(SignedDuration::from_secs(length.into()), later, other)
@@ -108,11 +108,7 @@ fn our_name(theirs: &RemoteActivity) -> Option<Id<Ride>> {
     let ActivityContent::Open { external_id, .. } = &theirs.content else {
         return None;
     };
-    external_id
-        .as_ref()?
-        .strip_prefix("coach-ride-")?
-        .parse()
-        .ok()
+    external_id::ride_of(external_id.as_ref()?)
 }
 
 /// Which of `theirs` each of `ours` is, but for those that have a name there: `named`, by
@@ -186,9 +182,8 @@ impl SyncQueue {
         &self,
         reader: &Reader<'_>,
     ) -> Result<BTreeMap<Id<Ride>, Record<SyncState>>, coach_store::Error> {
-        let states = reader.all::<SyncState>()?.into_iter();
+        let states = reader.sync_states_for(self.key())?.into_iter();
         Ok(states
-            .filter(|state| state.data.target == self.key())
             .filter_map(|state| match state.data.entity {
                 EntityLink::Ride(id) => Some((id, state)),
                 _ => None,
@@ -336,12 +331,8 @@ mod tests {
                     is_ride: true,
                     external_id: None,
                     elapsed_s: Some(minutes * 60),
-                    distance_m: None,
-                    load: None,
                 },
-                None => ActivityContent::Withheld {
-                    owner: "STRAVA".to_owned(),
-                },
+                None => ActivityContent::Withheld,
             },
         }
     }
@@ -422,12 +413,12 @@ mod tests {
     fn our_own_name_for_it_counts_before_the_clock() {
         let both = [ours("a", "17:00", 9), ours("b", "17:10", 60)];
         let mut named = theirs("i1", "17:00", Some(9));
-        called(&mut named, &external_id(EntityLink::Ride(both[1].id)));
+        called(&mut named, &external_id::of(EntityLink::Ride(both[1].id)));
         let there = [theirs("t", "17:10", None), named.clone()];
         assert_eq!(found(&both, &[], &there), ["-", "i1"]);
         // That of a ride which was deleted here is nobody else's; another service's is no name.
         let gone = Id::<Ride>::derived(jiff::Timestamp::UNIX_EPOCH, "gone");
-        called(&mut named, &external_id(EntityLink::Ride(gone)));
+        called(&mut named, &external_id::of(EntityLink::Ride(gone)));
         assert_eq!(found(&both, &[], &[named.clone()]), ["-", "-"]);
         called(&mut named, "garmin_push_1");
         assert_eq!(found(&both, &[], &[named]), ["i1", "-"]);

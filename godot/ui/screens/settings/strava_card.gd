@@ -19,10 +19,8 @@ var _refused := ""
 
 
 static func _secret_field() -> LineEdit:
-	var field := LineEdit.new()
+	var field := UI.line_edit("strava client secret")
 	field.secret = true
-	field.custom_minimum_size.y = Tokens.TARGET
-	field.set_meta("focus_key", "strava client secret")
 	return field
 
 

@@ -368,8 +368,6 @@ class Action:
 	const LEAVE_OUT := "leave_out"
 	## Take up again what was left out.
 	const TAKE_UP_AGAIN := "take_up_again"
-	## Put a workout in the calendar. The day is to be asked for: `schedule`.
-	const SCHEDULE := "schedule"
 	## Change it. A text is to be asked for: `edit_log_entry`; a workout is opened in the editor.
 	const EDIT := "edit"
 	## Make a copy of it.
@@ -10856,7 +10854,7 @@ class SystemState:
 			return raw["backup_text"]
 
 	## Whether the coach can be reached. One of "unknown", "not_installed", "not_signed_in",
-	## {"ready": ...}, {"failed": ...}. Old: read `SystemState.coach_state`.
+	## "ready", {"failed": ...}. Old: read `SystemState.coach_state`.
 	var coach: Variant:
 		get:
 			return raw["coach"]

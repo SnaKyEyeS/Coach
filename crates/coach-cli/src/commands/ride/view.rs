@@ -2,7 +2,7 @@
 
 use coach_devices::control::Load;
 use coach_session::format::{clock, countdown};
-use coach_session::{Alert, PauseCause, RideSnapshot, RideState, Step, StepTarget, Zone};
+use coach_session::{Alert, PauseCause, RideSnapshot, RideState, Step, StepTarget};
 
 fn or_dash(value: Option<impl std::fmt::Display>) -> String {
     value.map_or_else(|| "-".to_owned(), |value| value.to_string())
@@ -43,8 +43,16 @@ fn target(snapshot: &RideSnapshot, step: &Step) -> String {
     }
 }
 
-fn zone(zone: Option<Zone>) -> String {
-    zone.map_or_else(String::new, |zone| format!(" {}", zone.label()))
+/// The zones of the target and of the power ridden, by their numbers, as the ride's state
+/// has them.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Zones {
+    pub(super) target: Option<u8>,
+    pub(super) power: Option<u8>,
+}
+
+fn zone(zone: Option<u8>) -> String {
+    zone.map_or_else(String::new, |zone| format!(" Z{zone}"))
 }
 
 fn position(snapshot: &RideSnapshot) -> String {
@@ -101,7 +109,7 @@ fn place(snapshot: &RideSnapshot) -> Option<String> {
 }
 
 /// The live view, redrawn in place.
-pub(super) fn lines(snapshot: &RideSnapshot, width: usize) -> Vec<String> {
+pub(super) fn lines(snapshot: &RideSnapshot, zones: Zones, width: usize) -> Vec<String> {
     let mut lines = vec![
         format!(
             "{} | {}",
@@ -123,9 +131,9 @@ pub(super) fn lines(snapshot: &RideSnapshot, width: usize) -> Vec<String> {
         format!(
             "  target {:>4} W{}   power 3 s {:>4} W{} ({})",
             or_dash(snapshot.target.map(|w| w.0)),
-            zone(snapshot.target_zone()),
+            zone(zones.target),
             or_dash(snapshot.power_3s.map(|w| w.0)),
-            zone(snapshot.power_zone()),
+            zone(zones.power),
             snapshot.power.source,
         ),
     ];

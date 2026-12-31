@@ -36,6 +36,7 @@
 
 mod annotations;
 mod content;
+pub mod external_id;
 mod reconcile;
 mod rides;
 
@@ -968,7 +969,7 @@ impl SyncQueue {
         job: &Job,
         entries: &mut Option<Vec<RemoteSession>>,
     ) -> Result<Sent, PlatformError> {
-        let external_id = external_id(job.state.entity);
+        let external_id = external_id::of(job.state.entity);
         match &job.task {
             Task::Ride {
                 name,
@@ -1389,22 +1390,6 @@ fn drop_removal(writer: &mut Writer<'_>, mut state: SyncState) -> Result<(), coa
     state.last_error = None;
     writer.set_sync_state(state)?;
     Ok(())
-}
-
-/// What the app calls a thing towards platforms.
-fn external_id(entity: EntityLink) -> String {
-    match entity {
-        EntityLink::Session(id) => format!("coach-session-{id}"),
-        // A session of a plan is never sent anywhere: what is mirrored is the calendar, and
-        // only a followed plan has entries in it.
-        EntityLink::PlanSession(id) => format!("coach-plan-session-{id}"),
-        EntityLink::Ride(id) => format!("coach-ride-{id}"),
-        EntityLink::Workout(id) => format!("coach-workout-{id}"),
-        EntityLink::Plan(id) => format!("coach-plan-{id}"),
-        EntityLink::Course(id) => format!("coach-course-{id}"),
-        EntityLink::Proposal(id) => format!("coach-proposal-{id}"),
-        EntityLink::Conversation(id) => format!("coach-conversation-{id}"),
-    }
 }
 
 impl From<Pushed> for Sent {

@@ -105,9 +105,6 @@ func _left(end: Dictionary, ride: Dictionary, low: bool) -> Control:
 	if chart:
 		_plot = chart.get_child(0)
 		_plot.custom_minimum_size.y = CHART_LEAST if low else CHART_FULL
-		# The span of the time axis, in the core's words.
-		var series: Dictionary = ride.series
-		((chart.get_child(1) as Control).get_child(1) as Label).text = Format.text(series, "time_legend_text")
 		box.add_child(chart)
 	_under_chart(box, chart, ride, low)
 	var efforts: Control = parts._efforts(ride.get("efforts", []))

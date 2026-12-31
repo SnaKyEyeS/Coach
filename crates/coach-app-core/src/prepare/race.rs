@@ -5,7 +5,7 @@ use coach_core::course::{Course, CourseError};
 use coach_core::physics::{DEFAULT_RIDER_MASS, RidingParameters};
 use coach_core::units::{GradePercent, Metres, Watts};
 
-use super::{Place, RideChoice, course_of, riding};
+use super::{FLAT_ROAD, Place, RideChoice, course_of, riding};
 use crate::app::{Core, lock};
 use crate::course::{self, Loaded};
 use crate::error::Result;
@@ -14,9 +14,6 @@ use crate::worlds;
 /// The length of a lap on the flat road, which has neither a start nor an end of its own, in
 /// metres.
 const FLAT_LAP: Metres = Metres(5000.0);
-/// What it is called.
-const FLAT_ROAD: &str = "Flat road";
-
 /// Where a race goes, and who rides it.
 pub(crate) struct Ground {
     /// The road, or why the one that is chosen cannot be ridden, in a sentence.

@@ -99,6 +99,20 @@ static func folder_dialog(title: String, current: String, chosen: Callable) -> F
 	return node
 
 
+## A one-line field that keeps the keyboard by `key` when its screen is made anew.
+static func line_edit(key: String, value := "") -> LineEdit:
+	var field := LineEdit.new()
+	field.text = value
+	field.custom_minimum_size.y = Tokens.TARGET
+	field.set_meta("focus_key", key)
+	return field
+
+
+## A control under its name. `TextField` is the field that says when it was changed.
+static func labelled(named: String, control: Control) -> VBoxContainer:
+	return vbox(4, [label(named, "SmallMuted"), control])
+
+
 static func vbox(gap: int, children: Array = []) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", gap)

@@ -302,13 +302,6 @@ static func behind_the_car(replay: ReplayCore, state := "on_pace", value := 0.5,
 			"state_text": words.get(state)})
 
 
-## The recorded ride of a race just after the flag, which is `age_s` seconds old.
-static func flag_dropped(replay: ReplayCore, age_s := 1.0) -> void:
-	edit_live(replay, func(live: Dictionary) -> void:
-		live.race.merge({"roll_out": null, "pace": null, "notice": {"kind": "flag", "text": "Racing", "age_s": age_s},
-			"change": null, "news": null}, true))
-
-
 ## The recorded ride of a race near its finish: `text` is the distance to go,
 ## `mark` what the core puts beside it ("" none, "last_kilometre", "finish"), and
 ## `notice` what it says across the card, as {kind, text}, or none. The words are

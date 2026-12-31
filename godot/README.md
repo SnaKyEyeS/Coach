@@ -3,8 +3,7 @@
 Godot 4.7, GDScript, Mobile renderer. It draws what the core says and sends it
 commands. **It computes no domain number**: no average, zone, bar height or
 duration is worked out here. If a screen needs something the core does not give,
-draw a marked placeholder and list it in `.plans/front-godot-2026-12-24.md`
-under "Missing from the core".
+draw a marked placeholder and open an issue for what the core is missing.
 
 ## Running
 
@@ -80,8 +79,7 @@ that has a type is typed (an untyped `var x := ...` is a parse error).
 ## Home and calendar
 
 The app opens on the home page (`screens/home/`); the mark in the top bar is the
-button back to it, and Escape on the calendar (`screens/calendar/`) goes there
-too. The core chooses the home page's layout (`home.layout`): `first_start`,
+button back to it. The core chooses the home page's layout (`home.layout`): `first_start`,
 `today` (today's session leads), `rest` (a plan leads and nothing is on today:
 today is one line and the ways into a ride are large) or `ride` (no plan). The page
 draws what `home` says and sends its offers; it works nothing out. A day of the

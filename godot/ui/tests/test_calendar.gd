@@ -101,7 +101,7 @@ func test_the_coach_is_asked_about_a_ride_from_the_calendar() -> void:
 		func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).card.get("ride") != null)[0]
 	card.pressed.emit()
 	await stage.frames(6)
-	check(stage.press("Ask your coach about this ride") or stage.press("Ask the coach about this ride"),
+	check(stage.press("Ask the coach about this ride"),
 		"the pop-up's way to the coach")
 	await stage.frames(6)
 	equal(stage.shell.screen_name, "calendar", "still on the calendar")

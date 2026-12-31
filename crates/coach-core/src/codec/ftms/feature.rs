@@ -44,9 +44,6 @@ const TARGETS: [&str; 17] = [
     "cadence",
 ];
 
-const POWER_TARGET_BIT: u32 = 1 << 3;
-const SIMULATION_BIT: u32 = 1 << 13;
-
 fn set_names(bits: u32, names: &[&'static str]) -> Vec<&'static str> {
     names
         .iter()
@@ -77,18 +74,6 @@ impl FitnessMachineFeature {
             machine: r.u32()?,
             target_settings: r.u32()?,
         })
-    }
-
-    /// Whether ERG mode is offered.
-    #[must_use]
-    pub fn supports_power_target(&self) -> bool {
-        self.target_settings & POWER_TARGET_BIT != 0
-    }
-
-    /// Whether road simulation is offered.
-    #[must_use]
-    pub fn supports_simulation(&self) -> bool {
-        self.target_settings & SIMULATION_BIT != 0
     }
 
     /// Names of the reported quantities.
@@ -144,8 +129,6 @@ mod tests {
             feature.target_features(),
             ["power", "indoor bike simulation"]
         );
-        assert!(feature.supports_power_target());
-        assert!(feature.supports_simulation());
         assert!(FitnessMachineFeature::parse(&[0; 7]).is_err());
     }
 

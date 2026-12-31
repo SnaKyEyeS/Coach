@@ -39,7 +39,7 @@ async fn the_commands_go_through_the_host() {
     let root = tempfile::tempdir().unwrap();
     let root = root.path();
     assert!(said(root, &["host", "status"]).await.contains("no host"));
-    let missing = refused(root, &["--host", "rides"]).await;
+    let missing = refused(root, &["--host", "demo"]).await;
     assert!(missing.contains("coach host start"), "{missing}");
 
     let host = Host::start(HostOptions::new(
@@ -58,10 +58,10 @@ async fn the_commands_go_through_the_host() {
     let status = said(root, &["host", "status"]).await;
     assert!(status.contains(&std::process::id().to_string()), "{status}");
     said(root, &["--host", "demo"]).await;
-    let rides = said(root, &["--host", "rides"]).await;
-    assert!(rides.lines().count() > 5, "{rides}");
-    let recovered = said(root, &["--host", "recover"]).await;
-    assert!(recovered.contains("0 unfinished"), "{recovered}");
+    let everything = r#"{"rides_between":{"first":"1970-01-01","last":"9999-12-31"}}"#;
+    let rides = said(root, &["host", "send", everything]).await;
+    let rides: serde_json::Value = serde_json::from_str(&rides).unwrap();
+    assert!(rides["rides"].as_array().unwrap().len() > 5, "{rides}");
 
     assert!(
         said(root, &["host", "send", "show_this_week"])

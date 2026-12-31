@@ -53,7 +53,7 @@ fn left_under_the_pedals(back_after: u64) -> Result<Vec<f64>, Failure> {
 
 /// What a wheel has shown is put down to the meter of the moment in which it is found, and that is up to some seconds after the
 /// stretch that shows it. So a trainer that stood in for the pedals while he set off can leave its false low bound to the rides
-/// with pedals: `docs/decisions.md` of 28.12 says that it cannot. It costs a later load for five rides, and is no blow.
+/// with pedals (`docs/load-safety.md`, "Open"). It costs a later load for five rides, and is no blow.
 #[test]
 #[ignore = "open: what a meter that stood in has shown is noted under the pedals if they are back within some seconds"]
 fn a_meter_that_stood_in_leaves_nothing_under_the_pedals() -> Result<(), Failure> {

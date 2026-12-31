@@ -11,8 +11,7 @@ use coach_app_core::App;
 use coach_app_core::prepare::RideChoice;
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue};
 use coach_core::model::{
-    Change, Draft, Id, LibraryWorkout, Plan, PlanSession, PlannedSession, PlannedWorkout,
-    ProposalStatus, SessionStatus, Source,
+    Change, Draft, Id, Plan, PlannedSession, PlannedWorkout, ProposalStatus, SessionStatus,
 };
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::SimTransport;
@@ -22,7 +21,6 @@ use jiff::ToSpan as _;
 struct Ridden {
     plan: Id<Plan>,
     entry: Id<PlannedSession>,
-    slot: Id<PlanSession>,
 }
 
 fn entry(app: &App, id: Id<PlannedSession>) -> PlannedSession {
@@ -41,11 +39,7 @@ async fn begin(bench: &Bench) -> Ridden {
     preparation.until(|state| state.can_start).await.unwrap();
     app.start_ride().await.unwrap();
     bench.ride_for(Duration::from_secs(120)).await;
-    Ridden {
-        plan,
-        entry: next,
-        slot: entry(app, next).slot.unwrap(),
-    }
+    Ridden { plan, entry: next }
 }
 
 fn draft(change: Change) -> Draft {
@@ -112,40 +106,28 @@ async fn a_session_that_was_skipped_or_lost_its_workout_meanwhile_is_done_by_the
     }
 }
 
-/// Another workout is put in the place of the one that is being ridden, on the same day: by
-/// the rider in the plan, and by a coach who is free to change sessions. The ride is judged
+/// Another workout is put in the place of the one that is being ridden, on the same day, by
+/// a coach who is free to change sessions. The ride is judged
 /// by what was planned when it was ridden, not by a workout that he never saw.
-async fn is_judged_by_what_was_ridden(is_by_coach: bool) {
+#[tokio::test(start_paused = true)]
+async fn a_ride_is_not_judged_by_a_workout_the_coach_put_there_while_it_was_ridden() {
     let bench = Bench::new();
     let app = &bench.app;
     let ridden = begin(&bench).await;
     let before = entry(app, ridden.entry);
-    let was_accepted = if is_by_coach {
-        let freedom = SettingValue::Text("sessions".to_owned());
-        let set = app.set_setting(COACH_FREEDOM.spec.key, freedom);
-        set.await.unwrap();
-        let change = Change::ReplaceSession {
-            id: ridden.entry,
-            revision: None,
-            session: PlannedSession {
-                workout: Some(PlannedWorkout::from(other_workout())),
-                ..before.clone()
-            },
-        };
-        let made = app.propose_as_coach(draft(change)).await.unwrap();
-        made.status == ProposalStatus::Accepted
-    } else {
-        let known = LibraryWorkout {
-            code: None,
-            plan: None,
-            workout: other_workout(),
-        };
-        let known = app.store().write(|w| w.insert(Source::User, known));
-        let known = known.unwrap().id;
-        app.replace_plan_session_workout(ridden.slot, known)
-            .await
-            .is_ok()
+    let freedom = SettingValue::Text("sessions".to_owned());
+    let set = app.set_setting(COACH_FREEDOM.spec.key, freedom);
+    set.await.unwrap();
+    let change = Change::ReplaceSession {
+        id: ridden.entry,
+        revision: None,
+        session: PlannedSession {
+            workout: Some(PlannedWorkout::from(other_workout())),
+            ..before.clone()
+        },
     };
+    let made = app.propose_as_coach(draft(change)).await.unwrap();
+    let was_accepted = made.status == ProposalStatus::Accepted;
     let end = bench.end().await;
     app.open_ride(end.ride.unwrap()).await.unwrap();
     let review = app.review().latest();
@@ -154,20 +136,10 @@ async fn is_judged_by_what_was_ridden(is_by_coach: bool) {
     assert_eq!(
         planned.planned.duration.map(|span| span.s),
         Some(length),
-        "by the coach: {is_by_coach}, let through: {was_accepted}: \"{}\"",
+        "let through: {was_accepted}: \"{}\"",
         planned.text
     );
     app.close().await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_ride_is_not_judged_by_a_workout_the_rider_put_there_while_he_rode() {
-    is_judged_by_what_was_ridden(false).await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_ride_is_not_judged_by_a_workout_the_coach_put_there_while_it_was_ridden() {
-    is_judged_by_what_was_ridden(true).await;
 }
 
 /// A ride that was interrupted more than a day ago cannot be carried on, and can still be

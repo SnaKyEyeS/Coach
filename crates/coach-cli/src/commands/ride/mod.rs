@@ -285,7 +285,7 @@ async fn ride_with(
     interrupt.set_holds_trainer(false);
     let end = match stage.as_deref() {
         Some(RideStage::Over(end)) => conclude(end),
-        _ => Err("the ride ended unexpectedly: `coach recover` saves it".into()),
+        _ => Err("the ride ended unexpectedly: open the app, which offers to save it".into()),
     };
     end.and(shown)
 }
@@ -296,7 +296,7 @@ fn carried_on(app: &App, carry_on: Option<From>) -> Result<Option<(String, Resum
     let Some(from) = carry_on else {
         if !unfinished.is_empty() {
             say(format_args!(
-                "{} earlier ride(s) were not finished: `coach recover` saves them, --carry-on \
+                "{} earlier ride(s) were not finished: the app offers to save them, --carry-on \
                  goes on with the last",
                 unfinished.len()
             ))?;
@@ -330,6 +330,15 @@ async fn ride(app: &App, interrupt: &mut Interrupt, limits: Limits) {
     // None if it is over already.
     let Some(mut snapshots) = app.session_snapshots() else {
         return;
+    };
+    let live_ride = app.live_ride();
+    let zones = || {
+        let live = live_ride.latest();
+        let ride = live.ride.as_ref();
+        ride.map_or_else(view::Zones::default, |ride| view::Zones {
+            target: ride.target_zone,
+            power: ride.power_zone,
+        })
     };
     let mut screen = match Live::open() {
         Ok(Some(live)) => Screen::Live(live),
@@ -377,7 +386,7 @@ async fn ride(app: &App, interrupt: &mut Interrupt, limits: Limits) {
                 !limits.panic_after.is_some_and(is_over),
                 "asked for by a test"
             );
-            if screen.show(&snapshot, &keys).is_err() && !is_stopping {
+            if screen.show(&snapshot, zones(), &keys).is_err() && !is_stopping {
                 // Nobody is watching any more: the terminal was closed.
                 is_stopping = true;
                 app.act(RideAction::Save);
@@ -385,7 +394,7 @@ async fn ride(app: &App, interrupt: &mut Interrupt, limits: Limits) {
         }
     }
     // Leave the last state on the screen.
-    let _ = screen.show(&Arc::clone(&snapshots.borrow()), &Keys::default());
+    let _ = screen.show(&Arc::clone(&snapshots.borrow()), zones(), &Keys::default());
 }
 
 enum Screen {
@@ -410,10 +419,15 @@ impl Screen {
         }
     }
 
-    fn show(&mut self, snapshot: &RideSnapshot, keys: &Keys) -> std::io::Result<()> {
+    fn show(
+        &mut self,
+        snapshot: &RideSnapshot,
+        zones: view::Zones,
+        keys: &Keys,
+    ) -> std::io::Result<()> {
         match self {
             Self::Live(live) => {
-                let mut lines = view::lines(snapshot, Live::width());
+                let mut lines = view::lines(snapshot, zones, Live::width());
                 let last = if keys.is_asking() { QUESTION } else { HINTS };
                 lines.push(last.to_owned());
                 live.draw(&lines)

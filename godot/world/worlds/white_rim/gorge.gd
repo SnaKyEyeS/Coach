@@ -28,7 +28,6 @@ const CEILING := [[0.0, -68.0], [18.0, -70.0], [22.0, -108.0], [92.0, -114.0], [
 const CELLS_X := [[-7000.0, -1800.0, 80.0], [-1800.0, 400.0, 36.0], [400.0, 700.0, 22.0], [700.0, 4400.0, 13.0],
 	[4400.0, 9000.0, 80.0]]
 const CELLS_Z := [[950.0, 1100.0, 20.0], [1100.0, 3400.0, 14.0], [3400.0, 4500.0, 24.0], [4500.0, 5500.0, 70.0]]
-const OVERLOOK := Vector2(1350, 1450)
 ## The river road: its shelf is a mesh of its own (shelf.gd).
 const TRACK := 4.5  ## m each side that count as the road's floor
 const CLEAR := 17.0  ## m each side the grid is sunk out of the shelf's way

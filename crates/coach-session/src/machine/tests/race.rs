@@ -991,10 +991,6 @@ fn the_journal_explains_his_speed() -> TestResult {
         events.iter().filter(finished).count(),
         rider.status()?.result.len()
     );
-    let status = rider.status()?;
-    assert_eq!(status.events_since(events.len()), []);
-    assert_eq!(status.events_since(events.len() - 1).len(), 1);
-    assert_eq!(status.events_since(usize::MAX), []);
     Ok(())
 }
 

@@ -245,7 +245,7 @@ async fn signing_in_while_the_app_is_open_is_enough() {
     let state = soon(system.until(|state| state.coach != CoachConnection::NotSignedIn))
         .await
         .unwrap();
-    assert!(matches!(state.coach, CoachConnection::Ready { .. }));
+    assert!(matches!(state.coach, CoachConnection::Ready));
     assert_eq!(state.coach_text, None);
     // Not being signed in is no failure of the service: it was never started again.
     assert!(state.unavailable.is_empty());

@@ -13,8 +13,8 @@ use coach_app_core::prepare::RideChoice;
 use coach_app_core::ride::RideAction;
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue};
 use coach_core::model::{
-    Change, Draft, Follow, Id, LibraryWorkout, Plan, PlanDay, PlanSession, PlannedSession,
-    PlannedTest, PlannedWorkout, Proposal, ProposalStatus, Ride, Source,
+    Change, Draft, Follow, Id, Plan, PlanDay, PlanSession, PlannedSession, PlannedTest,
+    PlannedWorkout, Proposal, ProposalStatus, Ride,
 };
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::SimTransport;
@@ -205,18 +205,7 @@ async fn every_door_to_the_ridden_session_is_shut_and_opens_again() {
 
     // The rider's own commands.
     let (id, slot, earlier) = (ridden.entry, ridden.slot, ridden.earlier);
-    let known = LibraryWorkout {
-        code: None,
-        plan: None,
-        workout: ten_minutes(),
-    };
-    let known = app.store().write(|w| w.insert(Source::User, known));
-    let known = known.unwrap().id;
     let refused = [
-        (
-            "replace",
-            app.replace_plan_session_workout(slot, known).await,
-        ),
         ("delete", app.delete_session(id).await),
         ("move", app.move_session(id, later).await.map(drop)),
         ("fulfil", app.fulfil_session(id, earlier).await),

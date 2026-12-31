@@ -4,11 +4,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coach_core::gatt::service as svc;
 use coach_core::sample::{BalanceReference, PowerBalance};
 use coach_core::units::Instant;
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_devices::hub::{DeviceHub, HubOptions, Readings, Timed};
+use coach_devices::profile::is_usable;
 use coach_devices::select::{find, scan_for};
 use coach_devices::transport::{Discovery, Scan, Transport};
 use tokio::time::MissedTickBehavior;
@@ -66,17 +66,11 @@ fn balance(balance: PowerBalance) -> String {
 /// Every heart-rate, power or trainer device heard.
 async fn discover(scan: Scan) -> Result<Vec<Discovery>> {
     let mut found = scan_for(scan, Duration::from_secs(8), |_| None).await;
-    found.retain(|device| device.rssi.is_some() && is_wanted(device));
+    found.retain(|device| device.rssi.is_some() && is_usable(device));
     if found.is_empty() {
         return Err("no sensor or trainer found (run `coach scan`)".into());
     }
     Ok(found)
-}
-
-fn is_wanted(device: &Discovery) -> bool {
-    [svc::HEART_RATE, svc::CYCLING_POWER, svc::FITNESS_MACHINE]
-        .into_iter()
-        .any(|service| device.advertises(service))
 }
 
 pub(crate) async fn run(

@@ -7,8 +7,10 @@
 #                       [--places 2] [--seconds 6] [--out FILE]
 #
 # GODOT names the engine and WESTON the compositor's package; without them,
-# nixpkgs#godot_4 and nixpkgs#weston.
+# godot/engine.sh finds an engine, and nixpkgs#weston is taken.
 here="$(cd "$(dirname "$0")" && pwd)"
-export GODOT="${GODOT:-$(nix build --no-link --print-out-paths 'nixpkgs#godot_4^out')/bin/godot}"
+. "$here/../../engine.sh"
+GODOT="$(godot_engine)" || exit 2
+export GODOT
 export WESTON="${WESTON:-$(nix build --no-link --print-out-paths 'nixpkgs#weston^out')}"
 exec python3 -I "$here/bench_high.py" "$@"
