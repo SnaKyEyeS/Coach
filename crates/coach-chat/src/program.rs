@@ -34,7 +34,7 @@ pub(crate) fn instructions() -> String {
 
 /// Where programs are looked for. The apps of macOS are given a path without the places
 /// that programs are installed in.
-fn search_path() -> Vec<PathBuf> {
+pub(crate) fn search_path() -> Vec<PathBuf> {
     const OF_MACOS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
     let path = std::env::var_os("PATH").unwrap_or_default();
     let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/bin"));
@@ -47,7 +47,11 @@ fn search_path() -> Vec<PathBuf> {
 
 /// The first program of one of these names.
 pub(crate) fn find(names: &[impl AsRef<str>]) -> Option<PathBuf> {
-    let directories = search_path();
+    find_in(&search_path(), names)
+}
+
+/// The first program of one of these names in these directories.
+pub(crate) fn find_in(directories: &[PathBuf], names: &[impl AsRef<str>]) -> Option<PathBuf> {
     names
         .iter()
         .flat_map(|name| {
