@@ -9,7 +9,8 @@
 //! - **States.** The store says which of its areas a write has touched. After each
 //!   command the states that depend on those areas are made again, before the
 //!   command is answered: who has the answer sees the effect.
-//! - **Devices and the ride** have tasks of their own that publish what they see.
+//! - **The ride** has tasks of its own that publish what they see. The devices are watched
+//!   by a task too, which has them shown by a job.
 
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -487,10 +488,12 @@ impl Drop for AtWork {
 
 /// Carries out what is queued, one after the other, until the app is gone.
 ///
-/// **What the pages show of the devices and of the data is published from here and from
-/// nowhere else**: the devices, the preparation, the home page and the interrupted rides.
-/// So a later look is always published later, and no lock is needed to have it so. While
-/// the app is being attached there is no queue yet, and that thread does the same.
+/// **What the pages show of the devices is published from here and from nowhere else**: the
+/// devices themselves with what a search finds, the preparation, the home page and the
+/// interrupted rides. So a later look is always published later, and no lock is needed to
+/// have it so. While the app is being attached there is no queue yet, and that thread does
+/// the same. (What the devices measure, once a second, has its one publisher in the watcher
+/// of the hub.)
 ///
 /// **A ride shares its few threads with every other task.** Its control loop, and what it
 /// calls, takes part in none of this and waits for none of it. For that, a task never does
