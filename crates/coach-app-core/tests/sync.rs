@@ -3919,3 +3919,206 @@ async fn linking_a_ride_from_a_file_writes_nothing_there() {
     is_quiet().await;
     app.close().await;
 }
+
+// --- Try-out of rides linked to sessions ----------------------------------------------------
+
+/// A mirrored calendar in sync, a ride from a file of today and a session of a later day.
+async fn linkable(server: &Server) -> (Bench, Id<Ride>, Id<PlannedSession>) {
+    let bytes = {
+        let bench = Bench::ready().await;
+        let id = ride(&bench).await;
+        std::fs::read(bench.app.fit_file(id).await.unwrap()).unwrap()
+    };
+    let bench = bench(server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let later = later_session(app).await;
+    let FileImport::Ride { ride, .. } = app.import("ride.fit", bytes).await.unwrap() else {
+        panic!("not a ride");
+    };
+    (bench, ride, later)
+}
+
+async fn later_session(app: &App) -> Id<PlannedSession> {
+    let tomorrow = TODAY.tomorrow().unwrap();
+    let weeks = app.weeks_between(tomorrow, tomorrow).await.unwrap();
+    weeks
+        .iter()
+        .flat_map(|week| &week.days)
+        .filter(|day| day.date > TODAY)
+        .find_map(|day| day.cards.iter().find_map(|card| card.session))
+        .unwrap()
+}
+
+async fn compare(app: &App) {
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    until_in_sync(app).await;
+}
+
+/// The event there of a session, by its name and the day it has here.
+async fn event_of(server: &Server, app: &App, id: Id<PlannedSession>) -> usize {
+    let session = app.planned_session(id).await.unwrap().data;
+    let day = session.date.to_string();
+    let events = server.behaviour.events.lock().unwrap();
+    events
+        .iter()
+        .position(|event| {
+            event["name"] == session.title.as_str()
+                && event["start_date_local"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with(&day)
+        })
+        .unwrap()
+}
+
+fn rows_told(app: &App) -> Vec<(String, String)> {
+    let state = app.sync().latest();
+    let rows = state.differences.iter();
+    rows.map(|d| (d.name.clone(), d.what_text.clone()))
+        .collect()
+}
+
+fn link_of(ride: Id<Ride>, session: Id<PlannedSession>) -> Command {
+    Command::LinkRides {
+        links: vec![RideLink { ride, session }],
+        refused: Vec::new(),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn tryout_compared_and_restarted_while_linked_then_unlinked_writes_nothing() {
+    let server = Server::new();
+    let (bench, ride, later) = linkable(&server).await;
+    let app = &bench.app;
+    let before = writes(&server);
+    app.dispatch(link_of(ride, later)).await.unwrap();
+    compare(app).await;
+    compare(app).await;
+    assert_eq!((writes(&server), rows_told(app)), (before, Vec::new()));
+    app.unlink_ride(ride).await.unwrap();
+    compare(app).await;
+    assert_eq!((writes(&server), rows_told(app)), (before, Vec::new()));
+    app.close().await;
+}
+
+/// What is done there to the event while the session is linked is not overwritten, nor
+/// the event deleted, by a link, a comparison or an unlink.
+async fn changed_there_while_linked(change: &str) {
+    let server = Server::new();
+    let (bench, ride, later) = linkable(&server).await;
+    let app = &bench.app;
+    let at = event_of(&server, app, later).await;
+    let before = writes(&server);
+    app.dispatch(link_of(ride, later)).await.unwrap();
+    compare(app).await;
+    {
+        let mut events = server.behaviour.events.lock().unwrap();
+        match change {
+            "renamed" => events[at]["name"] = "Renamed there".into(),
+            "moved" => events[at]["start_date_local"] = "2026-12-31T00:00:00".into(),
+            _ => {
+                events.remove(at);
+            }
+        }
+    }
+    let theirs = server.behaviour.events.lock().unwrap().clone();
+    compare(app).await;
+    let linked = rows_told(app);
+    app.unlink_ride(ride).await.unwrap();
+    compare(app).await;
+    println!("{change}: linked {linked:?}; unlinked {:?}", rows_told(app));
+    assert_eq!(writes(&server), before, "{change}");
+    assert_eq!(*server.behaviour.events.lock().unwrap(), theirs, "{change}");
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn tryout_renamed_there_while_linked_is_not_replaced() {
+    changed_there_while_linked("renamed").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn tryout_moved_there_while_linked_is_not_replaced() {
+    changed_there_while_linked("moved").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn tryout_deleted_there_while_linked_is_not_made_again_unasked() {
+    changed_there_while_linked("deleted").await;
+}
+
+/// A move made while the other side is away, then a link before it is back.
+#[tokio::test(start_paused = true)]
+async fn tryout_a_move_that_waits_when_the_link_is_made() {
+    let server = Server::new();
+    let (bench, ride, later) = linkable(&server).await;
+    let app = &bench.app;
+    let at = event_of(&server, app, later).await;
+    let original = app.planned_session(later).await.unwrap().data.date;
+    let new_day = original.tomorrow().unwrap();
+    let before = writes(&server);
+    server.says(503);
+    app.move_session(later, new_day).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    app.dispatch(link_of(ride, later)).await.unwrap();
+    let asked = server.behaviour.requests.lock().unwrap().len();
+    server.says(0);
+    compare(app).await;
+    let sent: Vec<_> = server.behaviour.requests.lock().unwrap()[asked..]
+        .iter()
+        .filter(|line| !line.starts_with("GET"))
+        .cloned()
+        .collect();
+    let there = server.behaviour.events.lock().unwrap()[at]["start_date_local"].clone();
+    println!(
+        "while linked: sent {sent:?}, there {there}, was {original}, moved to {new_day}, ridden {TODAY}, {:?}, writes {before:?} -> {:?}",
+        rows_told(app),
+        writes(&server)
+    );
+    app.unlink_ride(ride).await.unwrap();
+    assert_eq!(app.planned_session(later).await.unwrap().data.date, new_day);
+    compare(app).await;
+    let there = server.behaviour.events.lock().unwrap()[at]["start_date_local"].clone();
+    println!(
+        "unlinked: there {there}, {:?}, {:?}",
+        rows_told(app),
+        writes(&server)
+    );
+    assert!(there.as_str().unwrap().starts_with(&new_day.to_string()));
+    app.close().await;
+}
+
+/// A session that was never sent when it is linked, and is to do again after.
+#[tokio::test(start_paused = true)]
+async fn tryout_a_session_never_sent_is_sent_once_after_unlink() {
+    let server = Server::new();
+    let (bench, ride, _) = linkable(&server).await;
+    let app = &bench.app;
+    let day = TODAY.tomorrow().unwrap().tomorrow().unwrap();
+    server.says(503);
+    let session = PlannedSession::new(day, "Made while away");
+    let id = app
+        .store()
+        .write(|writer| Ok(writer.insert(Source::User, session.clone())?.id))
+        .unwrap();
+    app.sync_now().await.unwrap_or(());
+    app.dispatch(link_of(ride, id)).await.unwrap();
+    server.says(0);
+    compare(app).await;
+    app.unlink_ride(ride).await.unwrap();
+    compare(app).await;
+    let events = server.behaviour.events.lock().unwrap().clone();
+    let ours: Vec<_> = events
+        .iter()
+        .filter(|event| event["name"] == "Made while away")
+        .map(|event| event["start_date_local"].clone())
+        .collect();
+    assert_eq!(ours.len(), 1, "{ours:?}, {:?}", rows_told(app));
+    assert!(ours[0].as_str().unwrap().starts_with(&day.to_string()));
+    app.close().await;
+}
