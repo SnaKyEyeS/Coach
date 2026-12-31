@@ -3,7 +3,7 @@ extends SettingsPage
 ## a search finds nearby. Reads `devices`, `readings` (what each says, drawn into
 ## its row without making the page anew) and `settings` (whose power counts).
 ## What can be done, and every word for it, is the core's offers. It searches
-## while it is shown. Provisional: the mock-up is not yet reviewed.
+## while it is shown, and ends the search on leaving. Provisional: the mock-up is not yet reviewed.
 
 ## Widths of the columns "Used as", "Now", "Battery" and the last, when wide.
 const COLUMNS := [260, 130, 120]
@@ -32,8 +32,10 @@ func _ready() -> void:
 	_search.call_deferred()
 
 
+## Always: a search that was asked for may not be shown yet, and would run on
+## behind the rider's back. The core takes its commands in order, so this one wins.
 func _exit_tree() -> void:
-	if _searching() and core.status() == "ready":
+	if core.status() == "ready":
 		core.act("stop_search")
 
 
@@ -44,14 +46,10 @@ func _on_changed(area: String) -> void:
 		super(area)
 
 
+## A search still shown on the way in is one that was just ended: ask all the same.
 func _search() -> void:
-	if core.status() == "ready" and not _searching():
+	if is_inside_tree() and core.status() == "ready":
 		core.act("search_devices")
-
-
-func _searching() -> bool:
-	var devices := CoreTypes.devices(core)
-	return devices != null and devices.search_state == CoreTypes.SearchState.SEARCHING
 
 
 ## A name being given is taken back before a question is.

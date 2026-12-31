@@ -45,6 +45,20 @@ func test_an_empty_directory_offers_a_search() -> void:
 	equal(_replay(stage).sent, [{"search_devices": null}], "which begins by itself")
 
 
+## A search that was asked for may not be shown yet when the page is left, and one
+## that is not asked yet is not asked any more.
+func test_leaving_the_page_always_ends_the_search() -> void:
+	var stage := await _on("empty")
+	stage.shell.go("home")
+	await stage.frames(5)
+	equal(_replay(stage).sent, [{"search_devices": null}, {"stop_search": null}], "ended, though not shown")
+	_replay(stage).sent.clear()
+	stage.shell.go("devices")
+	stage.shell.go("home")
+	await stage.frames(5)
+	equal(_replay(stage).sent, [{"stop_search": null}], "and none begun behind it")
+
+
 func test_what_is_remembered_is_shown_in_the_core_s_words() -> void:
 	var stage := await _on("home")
 	var said := stage.texts()

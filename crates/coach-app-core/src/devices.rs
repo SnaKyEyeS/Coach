@@ -1498,6 +1498,31 @@ mod tests {
 
     /// A search that was followed by another has nothing more to say, whatever its task had
     /// still under way.
+    /// The page was left before the search was begun, behind a long command: the order
+    /// of the commands holds, and nothing of the search is left.
+    #[tokio::test]
+    async fn a_search_ended_before_it_has_begun_leaves_none_behind() {
+        let (app, _root) = app_with_devices_around().await;
+        let (go_on, held) = std::sync::mpsc::channel::<()>();
+        let long = app.submit(move |_| {
+            held.recv().unwrap();
+            Ok(())
+        });
+        let asked = app.search_devices();
+        let ended = app.stop_search();
+        go_on.send(()).unwrap();
+        long.await.unwrap();
+        asked.await.unwrap();
+        ended.await.unwrap();
+        // Long enough for a search that had lived on to find something.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        app.submit(|_| Ok(())).await.unwrap();
+        let shown = app.devices().latest();
+        assert_eq!(shown.search, Search::Idle);
+        assert!(shown.nearby.is_empty(), "nothing more is looked for");
+        assert!(lock(&app.core().search).is_none());
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_search_that_was_followed_by_another_does_not_end_it() {
         let (app, _root) = app_with_devices_around().await;
