@@ -1569,3 +1569,18 @@ Append here: date, author, decision, why.
   files of the worlds and of the interface. The command line lost `coach rides`,
   `coach export` and `coach recover`: the app lists rides, makes their files by itself and
   offers to save an interrupted one. Nothing a rider meets and no order to a trainer changes.
+- 2026-12-31, the agent: the fitness is shown in three places, all told by the core: a card
+  on the home page in the place of the last ride's (which is gone, with its "Ride it again"),
+  a line at the left of the calendar's heading, and a chart over either of them. The zones of
+  form are one table (`FORM_ZONES` in `coach-core`), and whatever words form reads it: the
+  card, the line, the chart and the coach's tools. A form on a limit is in the zone nearer to
+  zero, and the figure as it is shown decides.
+- 2026-12-31, the agent: a week's load is one function, for the home page's week, the
+  calendar's week column and the coach: what was ridden and what is still planned, apart, of
+  all followed plans together.
+- 2026-12-31, the agent: what lies ahead is the same averages run over the load that each
+  planned session's card estimates, with no second rule. It is drawn only with a followed
+  plan and says what it takes for granted: the plan ridden as written, today's FTP, no ride
+  outside it, several plans added up, and sessions without an estimate counted as none and
+  told. It ends the evening before the furthest goal, whose load nobody knows, or with the
+  last session.
