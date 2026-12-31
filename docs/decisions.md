@@ -1604,10 +1604,15 @@ Append here: date, author, decision, why.
     its features: started by `process`, an agent would run on a second executor (`async-io`).
     The app starts the program itself with tokio and gives the crate its lines. None of the
     crate's types leaves the module, for its major versions come often.
-  - The crate turns on `preserve_order` of `serde_json`, which holds for every crate that is
-    built with it: a JSON value keeps the order in which it was made and is no longer sorted.
-    Whether it is on depends on which packages are built together. So nothing may depend on
-    that order: the examples and recordings that tests write are sorted by the tests.
+  - JSON maps keep the order they were made in, everywhere: `preserve_order` of `serde_json`
+    is on in the workspace's own dependency. The crate asks for it, and cargo gives a feature
+    to all that is built together; left to that, a package would sort the names of a map when
+    built alone and not in the app, and a test could pass alone and fail in the gate. Nothing
+    may depend on names being sorted. What is hashed, or stored to be compared later, is made
+    of a text whose names are sorted on purpose (`coach-sync/src/hash.rs`): the marks of the
+    differences with intervals.icu, and what was agreed on for each session sent there. Tests
+    hold both to the values that were stored before. The examples and recordings that tests
+    write are sorted by the tests.
   - One task owns the agent; nothing takes a lock. What hears the agent only puts it into a
     queue; the end of a turn comes through that queue too, behind what was said before it; the
     queue is kept short by not reading on; the task waits for all that can happen at once. A
