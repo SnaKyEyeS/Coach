@@ -11,8 +11,9 @@ use btleplug::api::{
 };
 use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures::{Stream, StreamExt};
+use tokio::runtime::Handle;
 use tokio::sync::{mpsc, watch};
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, spawn_blocking};
 
 use super::{
     Characteristic, CharacteristicId, Connection, DeviceId, Discovery, LinkState, Notifications,
@@ -88,6 +89,27 @@ fn device_id(peripheral: &Peripheral) -> DeviceId {
     }
 }
 
+/// Waits until the system's message bus answers, however long that takes: the connection to its
+/// Bluetooth service is made only then.
+///
+/// libdbus makes that connection under a lock of the whole process, and takes the same lock
+/// where another connection that has ended is let go of, which is on the thread of the devices.
+/// So a bus that is silent would hold that thread as well. A connection of our own to its
+/// address needs no such lock. Why it cannot be had, if it cannot, the usual way tells.
+#[cfg(target_os = "linux")]
+fn wait_for_service() {
+    /// Where it is if nobody says otherwise, as for libdbus.
+    const USUAL: &str = "unix:path=/run/dbus/system_bus_socket";
+    let named = std::env::var("DBUS_SYSTEM_BUS_ADDRESS");
+    let address = named.as_deref().unwrap_or(USUAL);
+    if let Ok(mut bus) = dbus::channel::Channel::open_private(address) {
+        let _ = bus.register();
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn wait_for_service() {}
+
 /// The system's Bluetooth adapter.
 pub struct BleTransport {
     adapter: Adapter,
@@ -109,7 +131,18 @@ impl BleTransport {
                 "it is not answering; if this lasts, restart the computer".into(),
             ),
         };
-        let manager = Manager::new().await.map_err(unavailable)?;
+        // Connecting to the system's service blocks its thread, for as long as that service is
+        // silent, and this is called on the one that tells the trainer what to do; in a ride,
+        // too, after a fault of the adapter. So it is done on a thread that may wait. What is
+        // connected lives in this runtime all the same, whose context that thread has.
+        let connecting = spawn_blocking(|| {
+            wait_for_service();
+            Handle::current().block_on(Manager::new())
+        });
+        let manager = connecting
+            .await
+            .map_err(|error| TransportError::Backend(error.to_string()))?
+            .map_err(unavailable)?;
         let adapter = manager
             .adapters()
             .await

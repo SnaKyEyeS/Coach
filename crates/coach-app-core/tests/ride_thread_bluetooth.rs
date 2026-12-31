@@ -64,7 +64,6 @@ fn until(limit: Duration, holds: impl Fn() -> bool) -> Option<Duration> {
 }
 
 #[test]
-#[ignore = "the service's connection is made on the ride's own thread, which stands still for it, a pause unheard: for over five minutes when it was tried"]
 fn a_bluetooth_service_that_does_not_answer_keeps_no_pause_from_the_trainer() {
     if std::env::var_os(ADDRESS).is_some_and(|address| {
         let address = address.to_string_lossy().into_owned();
