@@ -23,6 +23,7 @@ use crate::context::{CourseChoice, RideContext};
 use crate::error::Result;
 use crate::ftp_test::FtpProtocol;
 use crate::offer::{Action, Offer};
+use crate::prepare::FLAT_ROAD;
 use crate::prepare::{Place, RideChoice, flat_lap, imported};
 use crate::race_setup;
 use crate::route_preview::RoutePreview;
@@ -79,7 +80,7 @@ struct Road {
 fn road(core: &Core, place: &Place) -> Option<Road> {
     match place {
         Place::Numbers => Some(Road {
-            title: "Flat road".to_owned(),
+            title: FLAT_ROAD.to_owned(),
             picture_path: None,
             preview: None,
             course: flat_lap().ok()?.course,
@@ -256,7 +257,7 @@ fn free(core: &Core, chosen: Option<Chosen>, flat: &Place) -> QuickStart {
                 .map_or_else(|| "Level".to_owned(), |preview| preview.facts_text.clone());
             (title, facts, picture_path, preview)
         }
-        None => ("Flat road".to_owned(), String::new(), None, None),
+        None => (FLAT_ROAD.to_owned(), String::new(), None, None),
     };
     QuickStart {
         kind: QuickKind::Free,
@@ -285,7 +286,7 @@ fn race(core: &Core, chosen: Option<Chosen>, flat: &Place) -> Result<QuickStart>
             road.picture_path,
             road.preview,
         ),
-        None => ("Flat road".to_owned(), String::new(), None, None),
+        None => (FLAT_ROAD.to_owned(), String::new(), None, None),
     };
     Ok(QuickStart {
         kind: QuickKind::Race,

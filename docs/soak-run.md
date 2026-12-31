@@ -52,7 +52,11 @@ program.
 - **Slopes**: growth per hour of memory, threads, descriptors and the engine's counters,
   taken at rest between actions, after the warm-up. Judged only over an hour and 8 samples
   or more: before that the caches fill, above all the worlds'. Memory is what the process
-  took for itself, swapped out or not.
+  took for itself, swapped out or not. The interface's is known to fail in a long run (31
+  December 2026): on Linux the C library keeps, for each thread, memory that the engine has
+  freed after a ride in a world. Measured in one world: 883 MB after the first ride, 1,455
+  MB after the seventh, while the engine's own count stayed at 235 MB. It is no leak of the
+  app's.
   The nodes of the open conversation with the coach are left out (`other_nodes`): it stands
   in the drawer whole, so it grows with every message, which is data and no leak.
 - **The same pages over the same data** (among the checks) is the sharper test for a leak in

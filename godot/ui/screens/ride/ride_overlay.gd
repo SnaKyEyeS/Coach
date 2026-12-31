@@ -12,17 +12,6 @@ const BUTTONS: Array[String] = [Action.START, Action.GO_ON, Action.SAVE, Action.
 ## Carries out what is pressed.
 var core: CoreProxy
 
-## What is said over the ride for each way the core can be away. Only where its
-## process lives is the ride said to go on.
-const AWAY := {
-	"lost": "Connection lost. Your ride is still recording. Retrying…",
-	"ended": "The core has stopped. Recording has stopped and the trainer may hold its last load: ease off. Starting it again…",
-	"gave_up": "The core keeps stopping. Recording has stopped and the trainer may hold its last load: ease off.",
-	"silent": "Coach is not responding. What you see is old. Retrying…",
-	"version_mismatch": "Screen is not live: close Coach and open it again.",
-	"connecting": "Connecting…",
-}
-
 var _dim := ColorRect.new()
 var _centre := CenterContainer.new()
 var _banner := MarginContainer.new()
@@ -142,7 +131,7 @@ func show_state(live: Dictionary, connection: String) -> void:
 		_make()
 	var text := ""
 	if connection != "ready":
-		text = AWAY.get(connection, AWAY.lost)
+		text = AwayWords.RIDE.get(connection, AwayWords.RIDE.lost)
 	else:
 		var alerts := PackedStringArray()
 		for alert in live.get("alerts", []):

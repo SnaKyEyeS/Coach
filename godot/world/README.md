@@ -138,31 +138,8 @@ Core moves its sun, the fog colour and the rider's shadow; anything painted is t
 
 ## What each world costs
 
-2026-12-24, about 05:00, Iris Xe at 1920x1080, stand-alone, with the rider's silhouette shadow
-(`python3 -I tools/cost_table.py GODOT_BINARY`). The machine was never quiet (load average 9 to 20,
-other agents on the same GPU): counts are exact, **frame times are upper bounds that varied by a
-factor of two between runs** and must be measured again alone before a world is judged on them. High
-Pasture's GPU time (28 ms medium) is high enough to be real. Worlds were being changed during the
-night. Cached start to first frame: 2 to 5 s.
-
-| world | tier | draw calls (max) | triangles (max, M) | instances (k) | p50 ms | p95 ms | GPU ms | load | budget |
-|---|---|---|---|---|---|---|---|---|---|
-| balcony_road | medium | 1033 | 2.0 | 259 | 9.0 | 21.4 | 8.5 | 20 | over: p95 |
-| balcony_road | low | 1012 | 2.0 | 226 | 16.5 | 30.6 | 7.2 | 14 | over: p95 |
-| flemish_sky | medium | 1106 | 1.6 | 458 | 8.8 | 12.6 | 8.5 | 12 | over: p95, instances |
-| flemish_sky | low | 1066 | 1.4 | 281 | 6.7 | 8.9 | 5.9 | 11 | within |
-| hairpins | medium | 663 | 1.8 | 267 | 20.9 | 24.6 | 12.1 | 10 | over: p95 |
-| hairpins | low | 623 | 1.7 | 208 | 10.6 | 16.4 | 9.4 | 16 | over: p95 |
-| high_pasture | medium | 267 | 1.2 | 238 | 28.3 | 38.5 | 28.4 | 15 | over: p95 |
-| high_pasture | low | 244 | 1.0 | 143 | 12.2 | 16.6 | 11.7 | 9 | over: p95 |
-| holloway | medium | 302 | 3.1 | 947 | 12.1 | 14.0 | 7.3 | 15 | over: p95, triangles, instances |
-| holloway | low | 283 | 2.8 | 771 | 7.7 | 14.7 | 6.5 | 14 | over: p95, instances |
-| larch_climb | medium | 476 | 2.3 | 284 | 7.7 | 10.5 | 7.1 | 15 | within |
-| larch_climb | low | 438 | 1.9 | 185 | 21.6 | 24.0 | 5.1 | 13 | over: p95 |
-| old_forest | medium | 314 | 0.8 | 151 | 5.2 | 16.0 | 4.9 | 11 | over: p95 |
-| old_forest | low | 277 | 0.7 | 115 | 5.6 | 10.8 | 3.5 | 18 | within |
-| poster_country | medium | 567 | 1.2 | 142 | 9.6 | 17.9 | 4.8 | 17 | over: p95 |
-| poster_country | low | 552 | 1.1 | 111 | 4.5 | 18.9 | 4.2 | 12 | over: p95 |
+Costs are measured per machine and not written down here: `tools/cost_table.py` (each world's bill as a
+table), `tools/bench_all.sh` and, for High on a dedicated card, `tools/bench_high.sh`.
 
 ## Embedding (how the app uses this)
 
@@ -343,7 +320,7 @@ Run it after a change to how a world looks or to its route.
 
 ## The stand-alone harness
 
-`run.sh` is a thin program (`core/main.gd`) around the same scene, for builders, reviewers and tests.
+`run.sh` is a thin program (`harness/main.gd`) around the same scene, for builders, reviewers and tests.
 
 | argument (after `--`) | meaning |
 |---|---|
@@ -382,9 +359,9 @@ frame time means; the window's size; the renderer: a windowed tool run without
 The harness keeps all of that apart for the price of `project.godot`, `main.tscn` and the links.
 
     world_view.tscn  the one scene a host instances
-    harness/         project.godot, main.tscn and links: the stand-alone project
+    harness/         project.godot, main.tscn, main.gd and links: the stand-alone project
     core/            shared by all worlds: the view, route, landscape, terrain, scatter helper,
-                     camera, rider, the riders of a race, cache; main.gd is the harness
+                     camera, rider, the riders of a race, cache
     kits/<manner>/   generators and shaders shared by the worlds of one manner
     worlds/<name>/   everything that belongs to one world; no world reads another's files
 
@@ -410,7 +387,9 @@ shares lives in a kit; colours, scatter rules, sky settings and landmarks stay i
   `worlds/<name>/shaders/`; change a kit shader only if both worlds of the pair should change.
 
 `kits/poster/` (Balcony Road, Poster Country): the flat-poster manner. Poster Country adds the
-`fields`, `road_evening` and `ridge` shaders.
+`fields`, `road_evening` and `ridge` shaders. White Rim Road, a world without a pair, takes its
+plants from the kit's `kit.gd` and the `sky`, `shadow` and `solid` shaders; its canyon, road, rock
+and water are its own (`worlds/white_rim/`).
 
 - `kit.gd`: firs, poplars, lumpy shrubs, grass tufts, flower heads, round trees, guard stones,
   boulders, houses, church, birds; one surface each, colours in the vertices, passed in by the world.
@@ -497,6 +476,6 @@ one.
 ## Notes
 
 - The environment sets no ambient light and the Holloway's materials are unshaded (painted light). A
-  world with lit materials has to add ambient light in `core/main.gd` (`_environment`) through a new
-  setting.
+  world with lit materials has to add ambient light in `core/world_view.gd` (`_stage`, where the
+  environment is made) through a new setting.
 - Capturing needs a window on an unlocked desktop; it cannot run `--headless`.

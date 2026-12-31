@@ -65,7 +65,6 @@ const TEXT := {
 	"title": 22, "h2": 26, "h1": 30, "target": 54, "countdown": 76, "hero": 132, "hero_power": 150,
 }
 const SPACE := {"xs": 4, "s": 8, "m": 12, "l": 16, "xl": 24}
-const RADIUS := {"chip": 4, "s": 6, "m": 8, "l": 10, "xl": 12}
 
 ## Height of what can be pressed: a word of body size with little above and
 ## below it.

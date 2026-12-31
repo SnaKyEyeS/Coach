@@ -384,11 +384,7 @@ impl ChatEvent {
                 (CoachState::Ready, text, Some(version.clone()))
             }
             Status::Unavailable(failure) => {
-                let state = match failure.kind {
-                    FailureKind::NotInstalled => CoachState::NotInstalled,
-                    FailureKind::NotLoggedIn => CoachState::NotSignedIn,
-                    _ => CoachState::Failed,
-                };
+                let state = failure.kind.lasting_state().unwrap_or(CoachState::Failed);
                 (state, failure.message.clone(), None)
             }
         };

@@ -86,10 +86,7 @@ pub enum CoachConnection {
     /// Claude Code is there, and nobody is signed in.
     NotSignedIn,
     /// The coach can be asked.
-    Ready {
-        /// What kind of subscription it uses, in words, if that is known.
-        subscription: Option<String>,
-    },
+    Ready,
     /// It is there and does not work. Why, in a sentence for the rider.
     Failed(String),
 }
@@ -117,7 +114,7 @@ impl From<&CoachConnection> for CoachState {
             CoachConnection::Unknown => Self::Unknown,
             CoachConnection::NotInstalled => Self::NotInstalled,
             CoachConnection::NotSignedIn => Self::NotSignedIn,
-            CoachConnection::Ready { .. } => Self::Ready,
+            CoachConnection::Ready => Self::Ready,
             CoachConnection::Failed(_) => Self::Failed,
         }
     }
@@ -129,10 +126,7 @@ impl CoachConnection {
     pub fn status(&self) -> String {
         match self {
             Self::Unknown => "Not checked yet: opening the coach checks it.".to_owned(),
-            Self::Ready {
-                subscription: Some(subscription),
-            } => format!("Claude Code is signed in, with a {subscription} subscription."),
-            Self::Ready { subscription: None } => "Claude Code is signed in.".to_owned(),
+            Self::Ready => "Claude Code is signed in.".to_owned(),
             Self::NotInstalled | Self::NotSignedIn | Self::Failed(_) => {
                 self.sentence().unwrap_or_default().to_owned()
             }

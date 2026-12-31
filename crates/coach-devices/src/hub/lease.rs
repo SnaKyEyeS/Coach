@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_core::sample::SourceId;
+use tokio::runtime::Handle;
 use tokio::sync::oneshot;
 use tokio::time::{Instant, sleep, timeout_at};
 
@@ -67,13 +68,13 @@ impl Drop for Free {
 }
 
 impl ControlLease {
-    /// The caller has marked the trainer as held.
-    pub(super) fn new(control: Arc<dyn TrainerControl>, free: Free) -> Self {
+    /// The caller has marked the trainer as held. It is released in this runtime.
+    pub(super) fn new(control: Arc<dyn TrainerControl>, free: Free, runtime: &Handle) -> Self {
         let source = free.source;
         let (let_go, holder) = oneshot::channel::<()>();
         let (done, released) = oneshot::channel();
         let theirs = Arc::clone(&control);
-        tokio::spawn(async move {
+        runtime.spawn(async move {
             // Never sent: it ends when the holder is gone.
             let _ = holder.await;
             free.set(LeaseState::Releasing);

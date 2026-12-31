@@ -108,9 +108,6 @@ async fn from_the_first_launch_to_a_session_done() {
     let shares: f32 = live.zone_times.iter().map(|zone| zone.share).sum();
     assert!((shares - 1.0).abs() < 1e-3, "{shares}");
     assert!(live.zone_times[2].share > 0.15, "{:?}", live.zone_times);
-    let trace = app.ride_trace().await.unwrap();
-    assert!((600..=601).contains(&trace.power_w.len()));
-    assert_eq!(trace.power_w.len(), trace.heart_rate.len());
     // Nothing else can start meanwhile, and the trainer cannot be forgotten.
     assert!(matches!(app.start_ride().await, Err(AppError::NotNow(_))));
     let trainer = app.devices().latest().remembered[0].clone();

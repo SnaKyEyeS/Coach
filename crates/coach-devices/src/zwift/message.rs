@@ -1,6 +1,7 @@
 //! The messages of Zwift's controllers: an opcode, then fields in the wire format of
 //! protocol buffers. Zwift publishes none of this; it is known from the public work of
-//! others (sources in `.plans/zwift-click-2026-12-24.md`).
+//! others (among it the articles on makinolo.com and the code of
+//! github.com/ajchellew/zwiftplay and github.com/OpenBikeControl/bikecontrol).
 
 use std::collections::BTreeSet;
 

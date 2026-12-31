@@ -446,35 +446,11 @@ async fn a_session_is_moved_replaced_and_removed_by_hand() {
     let week = area(&bench, "open_plan")["plan"]["week"].clone();
     assert_eq!(week["heading_text"], "Week 2 · 28 Dec to 3 Jan");
 
-    let [first, second, third] = sessions(&bench, plan).try_into().unwrap();
+    let [first, second, _] = sessions(&bench, plan).try_into().unwrap();
     let to = |id: Id<PlanSession>, week: u16, day: &str| json!({"move_plan_session": {"id": id, "week": week, "weekday": day}});
     done(&bench, to(second.id, 3, "monday")).await;
     assert_eq!(days(&bench)[1], (date(2027, 1, 4), "Second".to_owned()));
     refused(&bench, to(second.id, 4, "monday"), "week").await;
-
-    let workout = coach_core::workout::Workout::from_json(
-        r#"{"name": "Spin", "steps": [{"duration_s": 900,
-            "target": {"type": "steady", "value": 50, "unit": "percent_ftp"}}]}"#,
-    )
-    .unwrap();
-    let workout = bench
-        .app
-        .store()
-        .write(|writer| {
-            let workout = coach_core::model::LibraryWorkout {
-                code: None,
-                plan: None,
-                workout,
-            };
-            writer.insert(Source::User, workout)
-        })
-        .unwrap()
-        .id;
-    let replace = json!({"replace_plan_session_workout": {"id": third.id, "workout": workout}});
-    done(&bench, replace).await;
-    let third_entry = entries(&bench).pop().unwrap().data;
-    assert_eq!(third_entry.title, "Third");
-    assert_eq!(third_entry.workout.unwrap().workout.name, "Spin");
 
     mark_done(&bench, entries(&bench)[0].id).await;
     let ridden = "It has been ridden: it stays where it is.";

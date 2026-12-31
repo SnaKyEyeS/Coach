@@ -238,6 +238,8 @@ much more of every order, until the power meter has found it out.
 | `coach-session/src/machine/tests/shelter.rs`, `shelter/arriving.rs`, `shelter/hills.rs`, `shelter/trainers.rs` | Loads that arrive, hills by the road's measure, odd trainers |
 | `coach-session/src/machine/tests/race/load.rs` | What a race tells the trainer |
 | `coach-session/tests/session.rs` | The whole chain: session, device layer, simulated trainer |
+| `coach-app-core/tests/orders_by_hand.rs`, `first_orders.rs` | Every order of rides through the whole app, against files of them |
+| `coach-app-core/tests/ride_own_thread.rs`, `ride_thread_*.rs`, `coach-host/tests/blocked.rs` | What is held up and what is not while threads stand still, and every end of a ride, in real time |
 | `coach-devices/tests/sim_rider.rs`, `sim_rider_second.rs`, `transport/sim/rider.rs` | The simulated rider himself: he sets off at whatever moment he starts |
 
 The simulators: `coach-core/src/gears/sim.rs` (`RoadPlant`, a road trainer with a flywheel
@@ -338,6 +340,46 @@ Each with its figure in the table `WIDER` of the matrix.
   nothing at 125 rpm, for 1.9 before. Too little load, never too much. Taking it off the wind
   as well for that order would be the better form
   (`what_is_taken_off_for_a_drive_that_begins_anew_is_back_soon`, ignored).
+- **Real gears: a climb taken off a stopped wheel comes back at the road's pace** (issue 151, older,
+  found 2026-12-30). On a climb of 12 % in too hard a gear the brake stops the wheel of one who
+  takes a breath. All of the climb is taken off, and after less than a second and a half, which
+  does not count as a rest, it comes back at the road's own pace of 2 % a second and not under the
+  bound, though he has had none of it: up to 212 W in one order on 5 kg, 155 on 10, 123 on 20 and
+  94 on 62 (`a_climb_that_was_taken_off_on_a_stopped_wheel_comes_back_under_the_bound`, ignored).
+- **The ride's own thread stands still.** The ride's loop, the trainer's orders and the release run on
+  one thread, and nothing that may wait runs there (`architecture.md`, "The ride"). Should something
+  hold it all the same, the trainer keeps its last load, and no pause and no end reaches it. What the
+  first order brings afterwards, in watts at the wheel's speed then (simulated in real time, reviewed
+  independently 2026-12-31; 6 % more slope asked for while it stands, in virtual gears six shifts as
+  well):
+
+  | | Nobody held | Held for 2 s | Held for 5 s |
+  |---|---|---|---|
+  | Virtual gears | 59 W | 59 | 60 |
+  | Virtual gears, the legs rest meanwhile | 60 | 60 | 60 |
+  | Real gears, without a rest | 201 | **330** | 65 |
+  | Real gears, a pause asked for meanwhile | 65 to 132 | **330** | 65 |
+  | A workout's step | 175 | 175 | 175 |
+
+  So the bound holds in virtual gears. **In real gears a slope that rises under pedalling legs has the
+  road's own pace, 2 % a second for at most two seconds at once: after a stall of two seconds that is
+  one order of four percent.** From two and a half seconds on the legs count as rested, and the bound takes
+  over. It was so before the thread, whenever the ride stood still; now only something on that thread can
+  do it. One such call was found and moved, the connection to a Bluetooth service that is silent.
+  **One is known and still there**, older than the thread: libdbus makes a connection under a lock of the
+  whole process, and the ride's thread needs that lock where a connection that has ended is let go of.
+  The program therefore asks the bus first, over a connection of its own that needs no such lock, and
+  makes the real one only once it has answered. That stands in for the cure, which is in the library
+  that makes the connection (to connect by the bus's address). What is left, only while a new
+  connection is made after an earlier one has ended (the adapter failed in a ride): the thread waits as
+  long as a slow bus takes to answer (1.4 s measured with a bus that takes 1.5 s), and without limit
+  should the bus fall silent in the fraction of a millisecond between the two connections. While the
+  app's OTHER threads stand still the ride goes on and gives the orders that it gives without that
+  (200 to 219 W in the third row, by where the tick falls; 201 to 205 W with nobody held).
+- **What a meter that stood in has shown can be noted under the pedals** (virtual gears). If the
+  pedals are back within some 8 s of his setting off, what the trainer's power has shown is kept as
+  theirs: 46.8 kg for 62 in the ride machine, 11 kg at worst in the core. It costs a later load for
+  five rides, and is no blow (`a_meter_that_stood_in_leaves_nothing_under_the_pedals`, ignored).
 - **Pedals heard only every other second**: for the bicycle's own gear each reading is a gap, so no drive lasts until the
   gear is known: after clipping in on 5 kg 4.2 s against nothing on average (1.5 before), 10.4
   at most. No blow. Of the flywheel they teach as much as others do (29.12): in 48,000 whole rides on 3 to 56 kg with a power told every 1.6
@@ -739,6 +781,8 @@ Each with its figure in the table `WIDER` of the matrix.
   flat.
 - The resistance-level order of FTMS (its width is not settled).
 - A computer that sleeps while an answer is awaited.
+- Real Bluetooth on the ride's own thread (since 31.12, `architecture.md`, "The ride"): in
+  simulation the orders of a ride are what they were; it was tried nowhere else.
 
 ## A trial of a trainer's own gears
 

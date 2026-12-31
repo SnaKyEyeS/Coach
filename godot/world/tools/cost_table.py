@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Each world's bill, as the README's table: draw calls, triangles, instances
+"""Each world's bill, as a table: draw calls, triangles, instances
 and frame time of `--bench`, at both tiers. Run it alone on the machine; the
 load average of each run is in the table.
 

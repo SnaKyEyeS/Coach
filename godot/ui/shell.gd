@@ -710,20 +710,7 @@ func is_ready_for_commands() -> bool:
 ## How the core is away, or ""; the ride screen says it itself while a ride is
 ## on it.
 func _connection_words() -> String:
-	var text := ""
-	match core.status():
-		"connecting":
-			text = "Connecting…"
-		"lost":
-			text = "Connection lost. Retrying… The screen may be out of date."
-		"silent":
-			text = "Coach is not responding. What you see is old. Retrying…"
-		"ended":
-			text = "Coach stopped. Restarting…"
-		"gave_up":
-			text = "Coach keeps stopping and is not restarted."
-		"version_mismatch":
-			text = "Two versions of Coach are running. Restart it."
+	var text: String = AwayWords.SHELL.get(core.status(), "")
 	# The ride screen says itself how the core is away; only the button is added.
 	if screen_name == "ride" and screen != null and screen.get(&"overlay") and core.status() != "gave_up":
 		text = ""

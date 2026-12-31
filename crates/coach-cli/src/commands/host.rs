@@ -6,16 +6,14 @@ use std::time::Duration;
 
 use clap::Subcommand;
 use coach_app_core::DataDir;
-use coach_app_core::command::{Answer, Command};
+use coach_app_core::command::Command;
 use coach_app_core::wire::{Area, AreaState};
-use coach_host::client::{Client, ClientError, States};
+use coach_host::client::{Client, States};
 use coach_host::place::RuntimeDir;
 use coach_host::start::{Starter, ensure, find};
-use jiff::civil::Date;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 
-use super::rides::FilesCommand;
 use super::{say, time_limit, unless_interrupted};
 use crate::Result;
 use crate::interrupt::Interrupt;
@@ -211,69 +209,5 @@ pub(crate) async fn demo() -> Result<()> {
         "a plan, a rider and rides are in {}",
         data.display()
     ))?;
-    Ok(())
-}
-
-/// `coach --host rides` and `coach --host recover`.
-pub(crate) async fn files(command: FilesCommand) -> Result<()> {
-    let mut client = Place::of_user()?.connect().await?;
-    match command {
-        FilesCommand::Rides { rides_dir: None } => rides(&client).await,
-        FilesCommand::Recover { rides_dir: None } => recover(&mut client).await,
-        FilesCommand::Export { .. } => Err("the host makes FIT files by itself: \
-             `coach host send` with `fit_file` tells where one is"
-            .into()),
-        _ => Err("the rides are where the host has them: leave --rides-dir out".into()),
-    }
-}
-
-async fn rides(client: &Client) -> Result<()> {
-    let everything = Command::RidesBetween {
-        first: Date::constant(1970, 1, 1),
-        last: Date::constant(9999, 12, 31),
-    };
-    let Answer::Rides(rides) = client.send(everything).await? else {
-        return Err("the host gave another answer".into());
-    };
-    for ride in &rides {
-        let duration = ride.numbers.duration.as_ref();
-        say(format_args!(
-            "{}  {:>8}  {}  {}",
-            ride.date,
-            duration.map_or("-", |duration| &duration.text),
-            ride.id,
-            ride.title
-        ))?;
-    }
-    say(format_args!("{} ride(s)", rides.len()))?;
-    Ok(())
-}
-
-async fn recover(client: &mut Client) -> Result<()> {
-    client.subscribe(&[Area::Launch]);
-    let unfinished = client.until(|states| match states.get(Area::Launch)? {
-        AreaState::Launch(launch) => Some(launch.unfinished.clone()),
-        _ => None,
-    });
-    let unfinished = unfinished.await?;
-    let mut failures = 0;
-    for ride in unfinished.iter().rev() {
-        let directory = ride.directory.clone();
-        match client.send(Command::SaveUnfinished { directory }).await {
-            Ok(_) => say(format_args!(
-                "{}: saved, {}",
-                ride.directory, ride.ridden.text
-            ))?,
-            Err(ClientError::Failed(failure)) => {
-                failures += 1;
-                say(format_args!("{}: {}", ride.directory, failure.message))?;
-            }
-            Err(error) => return Err(error.into()),
-        }
-    }
-    say(format_args!("{} unfinished ride(s)", unfinished.len()))?;
-    if failures > 0 {
-        return Err(format!("{failures} ride(s) could not be saved").into());
-    }
     Ok(())
 }

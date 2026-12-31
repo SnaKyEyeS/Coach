@@ -138,8 +138,6 @@ pub(super) struct Activity {
     name: Option<String>,
     external_id: Option<String>,
     elapsed_time: Option<f64>,
-    distance: Option<f64>,
-    icu_training_load: Option<f64>,
 }
 
 /// Whether an activity is only said to exist. A stub has this note and nothing to go by.
@@ -202,7 +200,7 @@ impl From<Activity> for RemoteActivity {
             id: activity.id.0,
             started_at: activity.start_date_local,
             content: if is_stub {
-                ActivityContent::Withheld { owner: source }
+                ActivityContent::Withheld
             } else {
                 ActivityContent::Open {
                     name: activity.name.unwrap_or_default(),
@@ -216,8 +214,6 @@ impl From<Activity> for RemoteActivity {
                         .elapsed_time
                         .filter(|seconds| *seconds >= 0.0)
                         .map(|seconds| seconds.round() as u32),
-                    distance_m: activity.distance,
-                    load: activity.icu_training_load,
                 }
             },
         }

@@ -241,10 +241,10 @@ async fn sessions_are_moved_skipped_and_restored() {
     );
     assert!(app.move_session(session, TODAY).await.is_err());
 
-    app.show_weeks(date(2027, 3, 31), 2).await.unwrap();
+    app.show_month(date(2027, 3, 31)).await.unwrap();
     let calendar = app.calendar().latest();
-    assert_eq!(calendar.weeks.len(), 2);
-    assert_eq!(calendar.weeks[0].monday, date(2027, 3, 29));
+    assert_eq!(calendar.weeks.len(), 6);
+    assert_eq!(calendar.weeks[0].monday, date(2027, 3, 1));
     app.show_this_week().await.unwrap();
     assert_eq!(app.calendar().latest().weeks.len(), 5);
     let weeks = app
@@ -2202,5 +2202,22 @@ async fn a_battery_that_is_getting_low_is_told_and_no_other() {
             assert_eq!(device["battery_low_text"], expected, "{percent:?}");
         }
         app.close().await;
+    }
+}
+
+/// What is handed out is complete: the devices an app remembers are shown as soon as it
+/// is there, and those of the demo data as soon as they are said to be in.
+#[tokio::test(start_paused = true)]
+async fn the_devices_are_shown_as_soon_as_there_is_something_to_read() {
+    for round in 0..3 {
+        let bench = Bench::new();
+        bench.app.fill_with_demo().await.unwrap();
+        let filled = bench.app.devices().latest().remembered.len();
+        assert_eq!(filled, 3, "filled, round {round}");
+        bench.app.close().await;
+        let again = open(&bench.root, &bench.sim, clock(TODAY));
+        let attached = again.devices().latest().remembered.len();
+        assert_eq!(attached, 3, "attached, round {round}");
+        again.close().await;
     }
 }

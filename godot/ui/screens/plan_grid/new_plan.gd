@@ -23,7 +23,7 @@ func _init(core: CoreProxy) -> void:
 	add_theme_constant_override("separation", 10)
 	add_child(UI.label("New plan", "Title"))
 	var name_field := _field("PlanName", "")
-	_labelled("Name", name_field)
+	add_child(UI.labelled("Name", name_field))
 	var length := Stepper.new("weeks", str(_weeks), "new plan weeks", "weeks", false)
 	length.name = "Length"
 	var shown := length.find_child("Value", true, false) as Label
@@ -33,12 +33,12 @@ func _init(core: CoreProxy) -> void:
 		_weeks = clampi(_weeks + direction, 1, MOST_WEEKS)
 		shown.text = str(_weeks))
 	length.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_labelled("Length", length)
+	add_child(UI.labelled("Length", length))
 	var goal := _field("Goal", "Name of the event")
 	var day := _field("GoalDate", "Day month year")
 	day.custom_minimum_size.x = 130
-	add_child(UI.hbox(10, [UI.expand(UI.vbox(4, [UI.label("Goal (optional)", "SmallMuted"), goal])),
-		UI.vbox(4, [UI.label("Its date", "SmallMuted"), day])]))
+	add_child(UI.hbox(10, [UI.expand(UI.labelled("Goal (optional)", goal)),
+		UI.labelled("Its date", day)]))
 	_problem.name = "Problem"
 	_problem.add_theme_color_override("font_color", Tokens.c("warning"))
 	_problem.visible = false
@@ -69,16 +69,10 @@ static func _is_filled(plan_name: String, goal: String, day: String) -> bool:
 
 
 func _field(named: String, placeholder: String) -> LineEdit:
-	var field := LineEdit.new()
+	var field := UI.line_edit(named)
 	field.name = named
 	field.placeholder_text = placeholder
-	field.custom_minimum_size.y = Tokens.TARGET
-	field.set_meta("focus_key", named)
 	return field
-
-
-func _labelled(label: String, control: Control) -> void:
-	add_child(UI.vbox(4, [UI.label(label, "SmallMuted"), control]))
 
 
 func _create(plan_name: String, goal: String, day: String) -> void:

@@ -22,6 +22,7 @@ use coach_app_core::ride::{Progress, RideAction, RideStage};
 use coach_app_core::wire::Area;
 use coach_app_core::{App, AppError, DeviceSource, Options};
 use futures::FutureExt;
+use tokio::runtime::Handle;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio::time::{MissedTickBehavior, interval, sleep, timeout};
@@ -69,6 +70,11 @@ pub struct HostOptions {
     pub client_silence: Duration,
     /// What runs beside the app.
     pub services: Vec<StartService>,
+    /// The runtime of the app's work and of the services. The host itself, which hears the
+    /// clients and is told to stop, runs where [`Host::start`] and [`Host::run`] are called:
+    /// with another runtime here, nothing that blocks a thread of the app's keeps a rider's
+    /// pause from his ride. None: there too.
+    pub work: Option<Handle>,
 }
 
 impl HostOptions {
@@ -87,6 +93,7 @@ impl HostOptions {
             unattended_work: UNATTENDED_WORK,
             client_silence: CLIENT_SILENCE,
             services: Vec::new(),
+            work: None,
         }
     }
 }
@@ -136,7 +143,8 @@ pub struct Host {
 }
 
 impl Host {
-    /// Starts a host in the runtime this is called in.
+    /// Starts a host in the runtime this is called in, and the app where
+    /// [`HostOptions::work`] says.
     ///
     /// # Errors
     /// [`HostError`]. Nothing is left behind.
@@ -158,7 +166,11 @@ impl Host {
         if let Err(error) = options.runtime.sweep() {
             log(format_args!("an old secret may be left: {error}"));
         }
-        let app = App::attach(options.app)?;
+        let work = options.work.unwrap_or_else(Handle::current);
+        let app = {
+            let _there = work.enter();
+            App::attach(options.app)?
+        };
         let endpoint = match Endpoint::open(&options.runtime, &data) {
             Ok(endpoint) => endpoint,
             Err(source) => {
@@ -169,7 +181,13 @@ impl Host {
                 });
             }
         };
-        let services = Arc::new(Services::start(&app, options.services).await);
+        let (served, starters) = (app.clone(), options.services);
+        let services = work.spawn(async move { Services::start(&served, starters).await });
+        let Ok(services) = services.await.map(Arc::new) else {
+            // Its runtime is gone: a service that fails is no reason for a host to.
+            app.close().await;
+            return Err(AppError::Closed.into());
+        };
         let address = &endpoint.address;
         log(format_args!(
             "{} is served at {} by process {}",

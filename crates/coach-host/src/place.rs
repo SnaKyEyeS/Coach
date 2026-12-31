@@ -130,28 +130,22 @@ impl RuntimeDir {
     }
 
     /// Deletes the files with the secret of the coach's tools that a host left behind
-    /// which was killed: `coach-mcp-<process>.json`, as `coach-chat` names them, here and
-    /// a level higher, where they were before.
+    /// which was killed: `coach-mcp-<process>.json`, as `coach-chat` names them.
     pub(crate) fn sweep(&self) -> io::Result<()> {
-        for directory in [Some(&*self.path), self.path.parent()]
-            .into_iter()
-            .flatten()
-        {
-            let entries = match fs::read_dir(directory) {
-                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                entries => entries?,
-            };
-            for entry in entries {
-                let entry = entry?;
-                let name = entry.file_name();
-                let process = name
-                    .to_str()
-                    .and_then(|name| name.strip_prefix("coach-mcp-")?.strip_suffix(".json"))
-                    .and_then(|process| process.parse().ok())
-                    .and_then(Pid::from_raw);
-                if process.is_some_and(|process| test_kill_process(process).is_err()) {
-                    fs::remove_file(entry.path())?;
-                }
+        let entries = match fs::read_dir(&self.path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            entries => entries?,
+        };
+        for entry in entries {
+            let entry = entry?;
+            let name = entry.file_name();
+            let process = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("coach-mcp-")?.strip_suffix(".json"))
+                .and_then(|process| process.parse().ok())
+                .and_then(Pid::from_raw);
+            if process.is_some_and(|process| test_kill_process(process).is_err()) {
+                fs::remove_file(entry.path())?;
             }
         }
         Ok(())
@@ -169,8 +163,7 @@ impl RuntimeDir {
 
 /// Where the virtual worlds are: `named` on the command line, else `$COACH_WORLDS_DIR`
 /// (`variable`), else `share/coach/worlds` beside the directory of the program, as it
-/// is packaged, or `Resources/worlds` in the bundle of macOS, if that is there. An empty value names nothing. The rider's setting,
-/// if he has set it, wins over all of them; that is the application's part. With it goes
+/// is packaged, or `Resources/worlds` in the bundle of macOS, if that is there. An empty value names nothing. With it goes
 /// which of them it was, for the rider to read.
 #[must_use]
 pub fn worlds_directory(
@@ -546,13 +539,13 @@ mod tests {
             fs::write(&path, "secret").unwrap();
             path
         };
-        let stale = [file(root.path(), gone), file(runtime.path(), gone)];
-        let live = [file(root.path(), ours), file(runtime.path(), ours)];
-        let other = root.path().join("coach-mcp-notes.json");
+        let stale = file(runtime.path(), gone);
+        let live = file(runtime.path(), ours);
+        let other = runtime.path().join("coach-mcp-notes.json");
         fs::write(&other, "").unwrap();
         runtime.sweep().unwrap();
-        assert!(stale.iter().all(|path| !path.exists()));
-        assert!(live.iter().chain([&other]).all(|path| path.exists()));
+        assert!(!stale.exists());
+        assert!(live.exists() && other.exists());
     }
 
     #[test]

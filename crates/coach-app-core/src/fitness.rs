@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use coach_core::metrics::{CURVE_SECONDS, Fitness};
 use coach_core::model::{Id, Record, Ride};
-use coach_store::{Area, Reader};
+use coach_store::Reader;
 use jiff::ToSpan as _;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -20,16 +20,6 @@ use crate::wire::Span;
 
 /// Days shown until the rider asks for others.
 const USUAL_DAYS: u32 = 90;
-
-/// How many days back are shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Period(u32);
-
-impl Default for Period {
-    fn default() -> Self {
-        Self(USUAL_DAYS)
-    }
-}
 
 /// The rider's fitness over a period.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -189,9 +179,8 @@ fn over(reader: &Reader<'_>, first: Date, last: Date) -> Result<FitnessState> {
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<FitnessState> {
-    let Period(length) = core.looks().fitness;
     let today = core.today();
-    let first = today.saturating_sub((i64::from(length) - 1).days());
+    let first = today.saturating_sub((i64::from(USUAL_DAYS) - 1).days());
     let state = over(reader, first, today)?;
     Ok(FitnessState {
         today: state.days.last().map(FitnessToday::from),
@@ -204,15 +193,6 @@ impl App {
     #[must_use]
     pub fn fitness(&self) -> Watch<FitnessState> {
         self.core().states.fitness.watch()
-    }
-
-    /// Shows so many days up to today, from a week to ten years.
-    pub fn show_fitness(&self, days: u32) -> Reply<()> {
-        self.submit(move |core| {
-            core.looks().fitness = Period(days.clamp(7, 3660));
-            core.touch(&[Area::Rides]);
-            Ok(())
-        })
     }
 
     /// The fitness from one day to another, without showing it.

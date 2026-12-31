@@ -429,11 +429,7 @@ async fn rides_of_the_past_weeks_stand_on_their_own() {
 
     assert_eq!(rides(app), before);
     assert!(calendar(app).iter().all(|e| e.data.ride.is_none()));
-    send(
-        app,
-        json!({"show_weeks": {"from": "2026-12-21", "weeks": 2}}),
-    )
-    .await;
+    send(app, json!({"show_month": {"of": "2026-12-21"}})).await;
     let shown = app.calendar().latest();
     for day in days {
         let cards = &shown.day(day).unwrap().cards;
@@ -456,11 +452,7 @@ async fn a_ride_of_today_from_before_following_is_not_paired() {
     let app = &bench.app;
     let (plan, _) = import(app).await;
     follow_to_goal(app, plan).await;
-    send(
-        app,
-        json!({"show_weeks": {"from": "2026-12-28", "weeks": 1}}),
-    )
-    .await;
+    send(app, json!({"show_month": {"of": "2026-12-28"}})).await;
     let shown = app.calendar().latest();
     let cards = &shown.day(NOW).unwrap().cards;
     let said: Vec<&str> = cards.iter().map(|c| &*c.status_text).collect();

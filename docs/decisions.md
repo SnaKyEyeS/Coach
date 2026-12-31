@@ -16,6 +16,7 @@ author; a changed one gets a new entry that says which it replaces.
   server on a subscription, or imported from files. The example plan is only an example.
 - Owner, 23.12: the app opens on a calendar with the next session and the coach. Analysis
   is left to intervals.icu; a past ride shows its basic data.
+  (Replaced by the entry of 2026-12-28: the home page is a page of its own.)
 - Owner, 23.12: a single FTP. A rider profile with dated values; the app proposes changes
   from measured values and never applies them silently.
 - Owner, 23.12: English and metric.
@@ -23,6 +24,7 @@ author; a changed one gets a new entry that says which it replaces.
   words, 1 best), the effort and a note; a past ride's pop-up shows and changes them.
 - Owner, 25.12: the plan page shows the season, each week opening. The plan is changed only
   through the coach there, for now.
+  (Replaced by the entry of 2026-12-28: a plan is edited and made by hand in a grid.)
 - Owner, 25.12: the FTP test page shows both tests side by side, with past tests.
 - Owner, 23.12: the coach's freedom is a setting; 24.12: three steps, and deleting always
   asks, at every step. The coach may read ride notes; it follows a live ride only if
@@ -48,6 +50,7 @@ author; a changed one gets a new entry that says which it replaces.
   file and the words to paste; the rider uploads. The post is factual, without the app's
   name or promotion. Nothing from Strava reaches the coach (Strava's terms, as read on
   24.12).
+  (Replaced by the entry of 2026-12-29: the app uploads rides to Strava itself, when linked.)
 - Owner, 24.12: a ride in a world carries positions of a real place that matches the world,
   in the same file for Strava and intervals.icu. North is up, nothing is turned.
 - Owner, 24.12: **Komoot by file**: the rider downloads the GPX; the app imports it or
@@ -131,7 +134,7 @@ author; a changed one gets a new entry that says which it replaces.
   (Godot) draws them.
 - Owner, 24.12: **assets free or made here only**, no paid packs. Non-commercial and
   attribution licences are allowed, recorded, and kept apart from CC0
-  (`spikes/world-godot/ASSETS.md`).
+  (`godot/world/ASSETS.md`).
 - Owner, 24.12: in ERG a climb changes the speed, not the resistance. In a free ride the
   slope is felt; how much of it is a setting.
 - Owner, 24.12: no memory budget for the worlds. A higher graphics level for a dedicated
@@ -151,6 +154,7 @@ author; a changed one gets a new entry that says which it replaces.
   recorded rides on purpose.
 - Owner, 24.12: in the end the app is installed as a Nix package (a late step; `install.md`).
 - Owner, 25.12: a Mac package (`packaging/macos`) is built only when he asks for one.
+  (Replaced by the entry of 26.12: a rolling build after every push to `develop`.)
 
 ## Open points
 
@@ -159,8 +163,8 @@ Known faults (simulation; each with its figure in `load-safety.md`, "Open"):
 - Virtual gears: a climb comes late (the load waits while the legs slow).
 - A bicycle with a small chainring on a trainer with one sprocket has gears that are far too
   light until it has been ridden on the level for some seconds; on a descent they stay so.
-  Stating the chainring and the sprocket on the trainer (`Bike::on_trainer`) would end it; the
-  setting is not on the screen, and shelved (the entry of 26.12 below).
+  Stating the chainring and the sprocket on the trainer would end it; that setting was shelved and
+  then taken out of the program (the entries of 26.12 and 27.12 below).
 - A trainer that tells no speed, or a wrong one, is handled worse.
 - A very light flywheel, or a speed told two seconds late, lets single orders of 130 to 280 W
   through; real gears on a light flywheel meet a hill harder than on a road.
@@ -218,7 +222,7 @@ Append here: date, author, decision, why.
   time or gap). A name is cut by the interface; a sentence never is. Jersey colours are
   stated once, in the worlds' `core/rider_looks.gd`, and read by the panels.
 - 26.12, engineering: the gate has a step `worlds`, the worlds' own checks that need no
-  renderer (`spikes/world-godot/tools/check.sh`). Those that need one, and two that take
+  renderer (`godot/world/tools/check.sh`). Those that need one, and two that take
   minutes (camera, ground), are run by hand.
 - 26.12, engineering: the load is worked out for every speed that the trainer's wheel may have
   when an order is there, and is made of slope before it is made of wind
@@ -273,10 +277,6 @@ Append here: date, author, decision, why.
   2 % a second; on a light trainer that tells no speed the load was gone for up to 19 s.
   The reviewer of the load had advised to wait for a hilly free ride on a real trainer;
   none had been ridden.
-- 26.12, engineering: GitHub runs the gate on a Mac only when asked by hand, no longer on
-  every push to `develop`: its minutes count ten times, and a day of landings used about a
-  month's allowance of a private repository. Run it before something lands that may differ on
-  a Mac.
 - 26.12, owner: in a race the shelter is a slim bar in the power card ("DRAFT"), shown at
   every moment, in the place of the words; the core tells how full it is (`shelter_fill`:
   full with what the best place behind one wheel saves). And where staying on a wheel takes
@@ -685,7 +685,8 @@ Append here: date, author, decision, why.
   - By hand a session can be moved, removed or given another workout, and a plan renamed or
     duplicated. Plans are made with the coach only. The coach can do what the page can, and always
     asks before following, stopping or deleting. "Put aside" is gone: a plan that is not followed
-    is simply that.
+    is simply that. ("Plans are made with the coach only" is replaced by the entry of
+    2026-12-28: a plan is edited and made by hand in a grid.)
   - Only the calendar is mirrored to intervals.icu, so only followed plans are.
   - Migration 10 turns the plans of before into this: the calendar stays as it was, every entry and
     ride, and each session of a plan gets an identifier of its own. The plan file is version 2 (weeks
@@ -1573,10 +1574,43 @@ Append here: date, author, decision, why.
     the core offers: "N skip to the end". Whether it should ask first, as "End ride" does, is
     the owner's.
   - The file made ready for an upload to Strava by hand is the rider's from then on. It goes
-    to his folder for downloads, or to `for-strava` in the data directory where the system
-    names none, and the app never clears either: it cannot know when he has uploaded it.
+    to his folder for downloads, or to `for-strava` in the data directory with simulated
+    devices and where the system names none. The app never clears either: it cannot know when
+    he has uploaded it.
   - Worlds are made ahead at the quality that is chosen. They were always made at "Medium",
     and the cache keeps one file for a world: each opening of the app replaced the file that a
     ride at "Low" had made, and the next ride at "Low" built its world again.
   - A leak in the interface is looked for over data that does not change (the action `rounds`).
     What grows at rest over hours is judged without the open conversation with the coach.
+- 2026-12-31, the agent: a ride hears its rider from its first moment (issue 172). What it was
+  started as is written beside the journal when that is made, before the ride's loop runs,
+  and no longer by the queue of commands afterwards. So no ride is on without it, and nothing
+  waits for it. A command goes from whoever gives it straight to the ride; the task that
+  shows the ride only answers for it. What is asked between "Start" and the ride's being
+  there is kept and told to it at once, in order: a pause is refused, for there is nothing to
+  pause; an end or a discard makes it a ride that never began, of which nothing is kept and
+  of which the trainer hears nothing.
+- 2026-12-31, the agent: a ride has a thread of its own (issue 172), with the devices and
+  nothing else on it: the ride's loop, the orders and their answers, the readings, the
+  Bluetooth connection, the release. Before, two calls that blocked anywhere in the app held all
+  of that up, and with it the rider's pause. More threads for all were no cure, for as many
+  calls stop them; a loop outside the async runtime would have been safe from the app and still
+  waited for Bluetooth, which lives in it. The place is given with the app's options, so tests
+  keep one runtime and one clock. The host's clients and signals have a thread of their own too: a pause
+  pressed on the screen, and a stop of the host, reach the ride while the app's threads stand
+  still. What the screen shows is not protected: it waits then. At the app's end the ride is told
+  first, before anything is waited for, and no other begins.
+  - What waits is never done on that thread. After its independent review the connection to the
+    system's Bluetooth service is made off it, and only once that service answers. Letting go
+    of the thread at the end of the program waits some seconds at most.
+- 2026-12-31, the agent: the coach's tools read the store on threads that may wait, as
+  everything else does (issue 172), and a debug build fails where a task calls the store
+  on a thread that others share. The store asks the runtime itself where it is: there is no
+  mark to set, and none to forget. A shipped build does not look. A tool that dies of a defect
+  is answered as failed; before, the coach waited for it for good.
+- 2026-12-31, the agent: what nothing used is removed, as much in the program as around it:
+  crates a package named and did not use, traits, functions, commands, state and offers that
+  no screen and no tool of the coach reached, leftovers of the earlier front end, and dead
+  files of the worlds and of the interface. The command line lost `coach rides`,
+  `coach export` and `coach recover`: the app lists rides, makes their files by itself and
+  offers to save an interrupted one. Nothing a rider meets and no order to a trainer changes.

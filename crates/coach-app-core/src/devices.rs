@@ -699,7 +699,7 @@ pub(crate) fn as_they_are(core: &Core) -> Arc<[DeviceState]> {
 
 /// Shows the devices, and all that says something of them, as they are now. A command
 /// does this before it is answered: its effect is seen then, not a moment later.
-fn show(core: &Core) {
+pub(crate) fn show(core: &Core) {
     show_area(core);
     prepare::show(core);
     crate::launch::show_devices(core);

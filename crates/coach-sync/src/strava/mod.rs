@@ -16,8 +16,8 @@
 //! - **Nothing Strava says** goes anywhere but to the rider's screen: its terms forbid use of
 //!   its data with AI, and the coach is one.
 //!
-//! None of it has been tried against the real service: the stand-in of the tests is made
-//! from Strava's documentation.
+//! The stand-in of the tests is made from Strava's documentation. On the real service the
+//! sign-in, an upload and a renewal were seen (2026-12-29); nothing else of it was tried.
 
 pub mod sign_in;
 mod wire;

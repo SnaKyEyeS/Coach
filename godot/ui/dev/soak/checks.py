@@ -194,7 +194,7 @@ def left_behind(soak):
         r"held-trainers\.json",
         r"graphics-card(-untold)?",
         # Made for the rider when he asks, and his from then on: the app never clears it.
-        # Here for want of a folder for downloads. As many as were asked for (below).
+        # With simulated devices it stays with the data. As many as were asked for (below).
         r"for-strava/[^/]+\.fit",
     ]
     made = len(list(soak.data.glob("for-strava/*")))

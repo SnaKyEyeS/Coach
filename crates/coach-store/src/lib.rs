@@ -53,7 +53,6 @@ pub mod change;
 mod data_dir;
 mod entity;
 mod error;
-pub mod files;
 mod following;
 pub mod imports;
 mod proposals;
@@ -63,6 +62,7 @@ pub mod rides;
 mod schema;
 mod store;
 mod stored;
+mod waiting;
 mod writer;
 
 pub use calendar::ImportedPlan;

@@ -65,8 +65,9 @@ pub const DURATION_S: RangeInclusive<u32> = 5..=3600;
 
 /// Longest name, in characters.
 const LONGEST_NAME: usize = 100;
-/// Most laps.
-const MOST_LAPS: u32 = 100;
+/// Most laps of a written race; a rider can choose fewer, see
+/// [`presets::MOST_LAPS`](super::presets::MOST_LAPS).
+const MOST_WRITTEN_LAPS: u32 = 100;
 /// Most orders for one bot.
 const MOST_ORDERS: usize = 50;
 /// The longest that a distance may be, in metres: as long as a course may be.
@@ -334,7 +335,7 @@ fn check_mass_and_orders(mass_kg: Option<f64>, orders: &[Order], report: &mut Re
 impl Validate for RacePlan {
     fn check(&self, report: &mut Report) {
         report.title("name", &self.name, LONGEST_NAME);
-        report.within("laps", self.laps.into(), 1.0, MOST_LAPS.into());
+        report.within("laps", self.laps.into(), 1.0, MOST_WRITTEN_LAPS.into());
         report.within("neutral_m", self.neutral_m.into(), 0.0, LONGEST_M);
 
         let in_groups: u64 = self.groups.iter().map(|group| u64::from(group.count)).sum();

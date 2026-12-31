@@ -73,8 +73,6 @@ pub enum Action {
     LeaveOut,
     /// Take up again what was left out.
     TakeUpAgain,
-    /// Put a workout in the calendar. The day is to be asked for: `schedule`.
-    Schedule,
     /// Change it. A text is to be asked for: `edit_log_entry`; a workout is opened in the
     /// editor.
     Edit,

@@ -1,7 +1,8 @@
 //! A change as the coach writes it, made into a change of the store.
 //!
-//! The coach says less than the store takes: it cannot mark a session done, give
-//! it a ride or rewrite what was ridden, and a session or workout it changes
+//! The coach says less than the store takes: it cannot mark a session done on its own
+//! say or rewrite what was ridden (it can say that a ride brought in from a file was a
+//! planned session, which is always asked), and a session or workout it changes
 //! keeps whatever it does not mention.
 //!
 //! The changes of one proposal are carried out one after the other, so each is
@@ -430,21 +431,24 @@ async fn one(
             weeks,
             phases,
             notes,
-        } => plans::change(
-            app,
-            working,
-            id,
-            revision,
-            plans::Properties {
-                name,
-                goal,
-                weeks,
-                phases,
-                notes,
-            },
-        )?,
+        } => {
+            plans::change(
+                app,
+                working,
+                id,
+                revision,
+                plans::Properties {
+                    name,
+                    goal,
+                    weeks,
+                    phases,
+                    notes,
+                },
+            )
+            .await?
+        }
         ChangeInput::RemovePlan { id, revision } => {
-            plans::current(app, working, id)?;
+            plans::current(app, working, id).await?;
             working.plans.insert(id, None);
             Change::RemovePlan { id, revision }
         }
@@ -455,7 +459,7 @@ async fn one(
             ends_on_goal,
             from_week,
         } => {
-            plans::current(app, working, id)?;
+            plans::current(app, working, id).await?;
             let wish = FollowInput::new(starts, ends_on_goal, from_week);
             Change::FollowPlan {
                 id,
@@ -464,11 +468,11 @@ async fn one(
             }
         }
         ChangeInput::StopPlan { id, revision } => {
-            plans::current(app, working, id)?;
+            plans::current(app, working, id).await?;
             Change::StopPlan { id, revision }
         }
         ChangeInput::DuplicatePlan { id, revision, name } => {
-            plans::current(app, working, id)?;
+            plans::current(app, working, id).await?;
             Change::DuplicatePlan { id, revision, name }
         }
         ChangeInput::AddPlanSession {
@@ -511,7 +515,7 @@ async fn one(
             plans::change_session(app, working, (id, revision), (week, day), content).await?
         }
         ChangeInput::RemovePlanSession { id, revision } => {
-            plans::remove_session(app, working, id, revision)?
+            plans::remove_session(app, working, id, revision).await?
         }
     })
 }

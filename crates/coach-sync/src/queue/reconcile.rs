@@ -300,7 +300,7 @@ impl SyncQueue {
             );
         }
         for Orphan { id, state } in orphans {
-            let external_id = super::external_id(EntityLink::Session(id));
+            let external_id = super::external_id::of(EntityLink::Session(id));
             let is_it = |remote: &&RemoteSession| {
                 state.data.remote_id.as_ref() == Some(&remote.id)
                     || remote.external_id.as_ref() == Some(&external_id)
@@ -357,13 +357,10 @@ impl SyncQueue {
         first: Date,
     ) -> Result<Vec<Known>, coach_store::Error> {
         let mut changed = Vec::new();
-        for state in reader.all::<SyncState>()? {
+        for state in reader.sync_states_for(self.key())? {
             let EntityLink::Session(id) = state.data.entity else {
                 continue;
             };
-            if state.data.target != self.key() {
-                continue;
-            }
             let Some(record) = reader.find(id)? else {
                 continue;
             };
@@ -406,7 +403,7 @@ impl SyncQueue {
 
     fn orphans(&self, reader: &Reader<'_>) -> Result<Vec<Orphan>, coach_store::Error> {
         let mut orphans = Vec::new();
-        for state in reader.all::<SyncState>()? {
+        for state in reader.sync_states_for(self.key())? {
             let EntityLink::Session(id) = state.data.entity else {
                 continue;
             };
@@ -415,10 +412,7 @@ impl SyncQueue {
                 .pending
                 .as_ref()
                 .is_some_and(|pending| pending.operation == SyncOperation::Remove);
-            if state.data.target == self.key()
-                && !is_leaving
-                && !reader.exists(&state.data.entity)?
-            {
+            if !is_leaving && !reader.exists(&state.data.entity)? {
                 orphans.push(Orphan { id, state });
             }
         }

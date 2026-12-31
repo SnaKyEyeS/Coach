@@ -21,7 +21,7 @@ use crate::offer::{Action, Offer};
 use crate::open_plan::{self, OpenedPlan, day_name, with_workout};
 use crate::plain;
 use crate::plan;
-use crate::reply::{Reply, Watch};
+use crate::reply::Reply;
 use crate::ride::write_sparing;
 use crate::view::format::{count, length};
 use crate::view::strip::Block;
@@ -753,12 +753,6 @@ fn of_the_dialog(problems: &Problems) -> String {
 }
 
 impl App {
-    /// The plan that is being edited.
-    #[must_use]
-    pub fn plan_grid_state(&self) -> Watch<PlanGridState> {
-        self.core().states.plan_grid.watch()
-    }
-
     /// Opens a plan's grid, until [`close_plan_grid`](Self::close_plan_grid).
     pub fn open_plan_grid(&self, id: Id<Plan>) -> Reply<()> {
         self.submit(move |core| {

@@ -408,10 +408,6 @@ async fn a_ride_outlives_the_client_that_started_it() {
     }
     let mut client = bench.client().await;
     client.subscribe(&[Area::Ride]);
-    match client.send(Command::RideTrace).await.unwrap() {
-        Answer::Trace(trace) => assert!(trace.at_s.len() >= 2),
-        other => panic!("{other:?}"),
-    }
     let action = RideAction::Save;
     client.send(Command::Act { action }).await.unwrap();
     let end = end_of_ride(&mut client).await;
@@ -685,7 +681,7 @@ async fn the_rider_talks_with_the_coach() {
             FromHost::States(states) => {
                 is_shown |= states.iter().any(|one| {
                     matches!(&one.state, AreaState::System(system)
-                        if matches!(system.coach, CoachConnection::Ready { .. }))
+                        if matches!(system.coach, CoachConnection::Ready))
                 });
             }
             FromHost::Event { event, .. } => {

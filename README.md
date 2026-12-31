@@ -13,7 +13,8 @@ and a Godot 4 interface, in two processes. Beta: nothing is kept compatible.
 - `./check` is the gate: tests, lints, format and the interface's tests.
 - Building it yourself, on Linux or on a Mac: `docs/contributing.md`, "Set-up".
 - `nix build .#macos` makes a zip with the app for a Mac
-  (`packaging/macos/README.md`). Nothing has run on a Mac yet.
+  (`packaging/macos/README.md`). The app has been opened on a Mac by a second contributor. Bluetooth devices on
+  a Mac are unverified.
 
 | To read | |
 |---|---|

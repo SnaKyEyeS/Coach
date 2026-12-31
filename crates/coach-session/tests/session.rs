@@ -28,13 +28,14 @@ use coach_devices::transport::sim::{HEART_RATE, PEDALS, SimTransport, TRAINER};
 use coach_record::journal::{
     AnswerResult, Body, ControlState, Entry, FinishCause, ReferenceReason, Setpoint, TrainerCommand,
 };
+use coach_record::recover::finalise;
 use coach_record::store::{ReopenError, RideDir, RideStore};
 use coach_record::{RideSummary, summarise};
 use coach_session::{
     Alert, Beginning, LinkState, Missing, Outcome, PauseCause, PositionSource, RaceStage,
     ResistanceSource, ResumeError, ResumeFrom, Resumption, RideCommand, RideConfig, RideMode,
     RideSnapshot, RideState, Roles, Session, SessionError, Setup, SleepMeter, StartError,
-    WallClock, recover_unfinished,
+    WallClock,
 };
 use fitparser::profile::MesgNum;
 use fitparser::{FitDataRecord, Value};
@@ -954,11 +955,11 @@ async fn an_aborted_session_releases_the_trainer_and_can_be_recovered() {
     bench.assert_free("aborted");
     assert_eq!(bench.sim.load(), None);
 
-    let recovered = recover_unfinished(&bench.store).unwrap();
-    assert_eq!(recovered.len(), 1);
-    let summary = &recovered[0].result.as_ref().unwrap().summary;
+    let unfinished = bench.store.unfinished().unwrap();
+    assert_eq!(unfinished.len(), 1);
+    let summary = finalise(&unfinished[0]).unwrap().summary;
     assert_eq!(summary.finished, Some(FinishCause::Recovered));
-    assert_consistent(&recovered[0].dir, summary);
+    assert_consistent(&unfinished[0], &summary);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1111,15 +1112,15 @@ fn a_crash_loses_nothing_that_was_ridden() {
     };
     assert_eq!(dirs.len(), 1);
     assert!(!dirs[0].fit_path().exists());
-    let recovered = recover_unfinished(store).unwrap();
-    let finalised = recovered[0].result.as_ref().unwrap();
+    let unfinished = store.unfinished().unwrap();
+    let finalised = finalise(&unfinished[0]).unwrap();
     let summary = &finalised.summary;
     assert_eq!(summary.finished, Some(FinishCause::Recovered));
     assert!(!finalised.skipped.torn_tail);
     let lost = before.elapsed.saturating_sub(summary.timer);
     assert!(lost < Duration::from_secs(1), "{lost:?}");
     assert_eq!(summary.laps.len(), 2);
-    assert_consistent(&recovered[0].dir, summary);
+    assert_consistent(&unfinished[0], summary);
     assert!(store.unfinished().unwrap().is_empty());
 }
 
@@ -1838,7 +1839,9 @@ fn what_cannot_be_carried_on_is_refused_and_left_alone() {
 
         // Saved as it is: finished, and no longer to be carried on.
         let setup = setup_to_carry_on(bench, mode, WHEN_ASKED);
-        assert_eq!(recover_unfinished(&bench.store).unwrap().len(), 1);
+        let unfinished = bench.store.unfinished().unwrap();
+        assert_eq!(unfinished.len(), 1);
+        finalise(&unfinished[0]).unwrap();
         assert!(matches!(
             Session::start(&bench.hub, setup).await,
             Err(StartError::Reopen(ReopenError::Finished))
