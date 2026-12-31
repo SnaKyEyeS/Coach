@@ -1580,3 +1580,8 @@ Append here: date, author, decision, why.
   pressed on the screen, and a stop of the host, reach the ride while the app's threads stand
   still. What the screen shows is not protected: it waits then. At the app's end the ride is told
   first, before anything is waited for.
+- 2026-12-31, the agent: the coach's tools read the store on threads that may wait, as
+  everything else does (issue 172), and a debug build fails where a task calls the store
+  on a thread that others share. The store asks the runtime itself where it is: there is no
+  mark to set, and none to forget. A shipped build does not look. A tool that dies of a defect
+  is answered as failed; before, the coach waited for it for good.

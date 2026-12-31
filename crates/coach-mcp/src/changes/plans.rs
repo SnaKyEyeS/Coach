@@ -3,14 +3,14 @@
 //! What the store refuses (a week the plan does not have, what was ridden, following a
 //! plan that is followed) is left to it: the proposal is rehearsed when it is made.
 
-use coach_app_core::{App, AppError};
+use coach_app_core::App;
 use coach_core::model::{
     Change, Follow, GoalEvent, Id, Phase, Plan, PlanDay, PlanSession, PlannedTest, PlannedWorkout,
 };
 use serde_json::Value;
 
 use super::{Working, gone, planned};
-use crate::tools::{Day, ToolError};
+use crate::tools::{Day, ToolError, read};
 
 /// How a plan is to be followed, as the coach writes it.
 #[derive(serde::Deserialize, Clone, Copy)]
@@ -43,13 +43,12 @@ impl FollowInput {
 }
 
 /// The plan as it stands after the changes so far.
-pub(super) fn current(app: &App, working: &Working, id: Id<Plan>) -> Result<Plan, ToolError> {
+pub(super) async fn current(app: &App, working: &Working, id: Id<Plan>) -> Result<Plan, ToolError> {
     match working.plans.get(&id) {
         Some(Some(plan)) => Ok(plan.clone()),
         Some(None) => Err(gone("the plan")),
         None => {
-            let found = app.store().read(|reader| reader.find(id));
-            let found = found.map_err(AppError::from)?;
+            let found = read(app, move |reader| reader.find(id)).await?;
             let found = found.ok_or_else(|| ToolError::new(format!("there is no plan {id}")))?;
             Ok(found.data)
         }
@@ -95,14 +94,14 @@ pub(super) struct Properties {
 }
 
 /// The name, goal, length, phases or notes of a plan.
-pub(super) fn change(
+pub(super) async fn change(
     app: &App,
     working: &mut Working,
     id: Id<Plan>,
     revision: Option<u32>,
     new: Properties,
 ) -> Result<Change, ToolError> {
-    let before = current(app, working, id)?;
+    let before = current(app, working, id).await?;
     let plan = Plan {
         name: new.name.unwrap_or(before.name),
         goal: new.goal.or(before.goal),
@@ -121,7 +120,7 @@ pub(super) async fn add_session(
     (plan, week, day): (Id<Plan>, u16, PlanDay),
     content: Content,
 ) -> Result<Change, ToolError> {
-    current(app, working, plan)?;
+    current(app, working, plan).await?;
     let workout = match content.workout {
         Some(workout) => Some(planned_in(app, plan, workout).await?),
         None => None,
@@ -144,20 +143,19 @@ pub(super) async fn add_session(
 }
 
 /// The session of a plan after the changes so far, with its stored revision.
-fn session(
+async fn session(
     app: &App,
     working: &Working,
     id: Id<PlanSession>,
 ) -> Result<(u32, PlanSession), ToolError> {
-    let found = app.store().read(|reader| reader.find(id));
-    let found = found.map_err(AppError::from)?;
+    let found = read(app, move |reader| reader.find(id)).await?;
     let found = found.ok_or_else(|| ToolError::new(format!("there is no plan session {id}")))?;
     let session = match working.plan_sessions.get(&id) {
         Some(Some(session)) => session.clone(),
         Some(None) => return Err(gone("the session")),
         None => found.data,
     };
-    current(app, working, session.plan)?;
+    current(app, working, session.plan).await?;
     Ok((found.revision, session))
 }
 
@@ -170,7 +168,7 @@ pub(super) async fn change_session(
     (week, day): (Option<u16>, Option<PlanDay>),
     content: Content,
 ) -> Result<Change, ToolError> {
-    let (stored, mut session) = session(app, working, id)?;
+    let (stored, mut session) = session(app, working, id).await?;
     let named = |session: &PlanSession| {
         let workout = session.workout.as_ref();
         workout
@@ -207,13 +205,13 @@ pub(super) async fn change_session(
     })
 }
 
-pub(super) fn remove_session(
+pub(super) async fn remove_session(
     app: &App,
     working: &mut Working,
     id: Id<PlanSession>,
     revision: Option<u32>,
 ) -> Result<Change, ToolError> {
-    let (stored, _) = session(app, working, id)?;
+    let (stored, _) = session(app, working, id).await?;
     working.plan_sessions.insert(id, None);
     Ok(Change::RemovePlanSession {
         id,

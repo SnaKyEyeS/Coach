@@ -3,7 +3,6 @@
 use std::time::Duration;
 
 use coach_app_core::App;
-use coach_app_core::AppError;
 use coach_app_core::proposals::{ProposalCard, ProposalsState};
 use coach_core::model::settings::COACH_ANSWER_WAIT;
 use coach_core::model::{
@@ -16,7 +15,7 @@ use jiff::{Timestamp, ToSpan as _};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Call, Done, ToolError, object, plan_names, without_nulls};
+use super::{Call, Done, ToolError, object, plan_names, read, without_nulls};
 use crate::changes::{self, ChangeInput, FollowInput};
 
 /// Most pending proposals in one answer.
@@ -348,14 +347,11 @@ fn is_creation(change: &Change) -> bool {
 }
 
 /// Refuses a draft whose every creation already waits for the rider.
-fn check_not_waiting(app: &App, draft: &Draft) -> Result<(), ToolError> {
+async fn check_not_waiting(app: &App, draft: &Draft) -> Result<(), ToolError> {
     if !draft.changes.iter().all(is_creation) {
         return Ok(());
     }
-    let waiting = app
-        .store()
-        .read(|reader| reader.all::<Proposal>())
-        .map_err(AppError::from)?;
+    let waiting = read(app, |reader| reader.all::<Proposal>()).await?;
     let same = waiting.iter().find(|one| {
         one.data.status == ProposalStatus::Pending && one.data.draft.changes == draft.changes
     });
@@ -371,7 +367,7 @@ fn check_not_waiting(app: &App, draft: &Draft) -> Result<(), ToolError> {
 /// Puts a draft to the rider and says what became of it.
 async fn put(call: Call, mut draft: Draft) -> Result<Done, ToolError> {
     draft.expires_at = Some(expiry(call.today(), &draft.changes)?);
-    check_not_waiting(&call.app, &draft)?;
+    check_not_waiting(&call.app, &draft).await?;
     let proposed = call.app.propose_as_coach(draft).await?;
     let id = proposed.id;
     let waited = if proposed.status == ProposalStatus::Pending {

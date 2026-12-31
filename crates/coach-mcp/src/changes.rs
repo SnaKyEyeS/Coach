@@ -430,21 +430,24 @@ async fn one(
             weeks,
             phases,
             notes,
-        } => plans::change(
-            app,
-            working,
-            id,
-            revision,
-            plans::Properties {
-                name,
-                goal,
-                weeks,
-                phases,
-                notes,
-            },
-        )?,
+        } => {
+            plans::change(
+                app,
+                working,
+                id,
+                revision,
+                plans::Properties {
+                    name,
+                    goal,
+                    weeks,
+                    phases,
+                    notes,
+                },
+            )
+            .await?
+        }
         ChangeInput::RemovePlan { id, revision } => {
-            plans::current(app, working, id)?;
+            plans::current(app, working, id).await?;
             working.plans.insert(id, None);
             Change::RemovePlan { id, revision }
         }
@@ -455,7 +458,7 @@ async fn one(
             ends_on_goal,
             from_week,
         } => {
-            plans::current(app, working, id)?;
+            plans::current(app, working, id).await?;
             let wish = FollowInput::new(starts, ends_on_goal, from_week);
             Change::FollowPlan {
                 id,
@@ -464,11 +467,11 @@ async fn one(
             }
         }
         ChangeInput::StopPlan { id, revision } => {
-            plans::current(app, working, id)?;
+            plans::current(app, working, id).await?;
             Change::StopPlan { id, revision }
         }
         ChangeInput::DuplicatePlan { id, revision, name } => {
-            plans::current(app, working, id)?;
+            plans::current(app, working, id).await?;
             Change::DuplicatePlan { id, revision, name }
         }
         ChangeInput::AddPlanSession {
@@ -511,7 +514,7 @@ async fn one(
             plans::change_session(app, working, (id, revision), (week, day), content).await?
         }
         ChangeInput::RemovePlanSession { id, revision } => {
-            plans::remove_session(app, working, id, revision)?
+            plans::remove_session(app, working, id, revision).await?
         }
     })
 }
