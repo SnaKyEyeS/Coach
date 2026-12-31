@@ -25,7 +25,7 @@ use crate::reply::{Reply, Watch};
 use crate::review::JUDGED_WITHOUT_FTP;
 use crate::ride::race_text;
 use crate::ride::{in_hand, write_sparing};
-use crate::ride_link::{RideLink, own_name};
+use crate::ride_link::{RideLink, name_in_session};
 use crate::view::format::{day, day_of_year, distance, heart_rate, power, whole};
 use crate::view::strip::{Block, Stretch, blocks};
 use crate::wire::{Span, Stored};
@@ -507,8 +507,9 @@ pub(crate) fn session_card(
             ),
         ),
         title: ride
-            .and_then(|ride| own_name(core, &ride.data))
-            .unwrap_or(&session.title)
+            .map_or(session.title.as_str(), |ride| {
+                name_in_session(core, &ride.data, session)
+            })
             .to_owned(),
         numbers,
         planned: ride.map(|_| planned),

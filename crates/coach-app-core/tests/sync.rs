@@ -4122,3 +4122,62 @@ async fn tryout_a_session_never_sent_is_sent_once_after_unlink() {
     assert!(ours[0].as_str().unwrap().starts_with(&day.to_string()));
     app.close().await;
 }
+
+/// The query of a request's line, as it was before it was encoded.
+fn decoded(line: &str) -> String {
+    let mut bytes = Vec::new();
+    let mut rest = line.as_bytes();
+    while let Some((&byte, after)) = rest.split_first() {
+        rest = after;
+        bytes.push(match byte {
+            b'+' => b' ',
+            b'%' => {
+                let (hex, after) = rest.split_at(2);
+                rest = after;
+                u8::from_str_radix(std::str::from_utf8(hex).unwrap(), 16).unwrap()
+            }
+            byte => byte,
+        });
+    }
+    String::from_utf8(bytes).unwrap()
+}
+
+/// A ride from a file that is sent after it was said to be a session is called there what
+/// it is called here.
+#[tokio::test(start_paused = true)]
+async fn a_linked_ride_from_a_file_is_sent_by_the_sessions_name() {
+    let server = Server::new();
+    let bytes = {
+        let bench = Bench::ready().await;
+        let id = ride(&bench).await;
+        std::fs::read(bench.app.fit_file(id).await.unwrap()).unwrap()
+    };
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    common::follow_example(app).await;
+    connect(app).await;
+    let ask = SettingValue::Text("ask".to_owned());
+    app.set_setting(UPLOAD_RIDES.spec.key, ask).await.unwrap();
+    until_in_sync(app).await;
+    let later = later_session(app).await;
+    let title = app.planned_session(later).await.unwrap().data.title;
+    let FileImport::Ride { ride, .. } = app.import("ride.fit", bytes).await.unwrap() else {
+        panic!("not a ride");
+    };
+    app.dispatch(link_of(ride, later)).await.unwrap();
+    app.answer_upload(ride, true).await.unwrap();
+    let uploads = "POST /api/v1/athlete/i7/activities";
+    until(app, |s| {
+        s.waiting == 0 && !s.is_busy && server.requests(uploads) == 1
+    })
+    .await;
+    let requests = server.behaviour.requests.lock().unwrap().clone();
+    let sent = requests
+        .iter()
+        .find(|line| line.starts_with(uploads))
+        .unwrap();
+    let sent = decoded(sent);
+    assert!(sent.contains(&format!("name={title}&")), "{sent}");
+    app.close().await;
+}

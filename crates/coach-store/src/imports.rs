@@ -9,6 +9,7 @@
 use std::fs;
 use std::io;
 
+use coach_core::model::{PlannedSession, Ride, RideOrigin};
 use coach_record::store::RideDir;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -58,6 +59,23 @@ impl ImportNote {
         let bytes = fs::read(dir.path().join(NOTE_FILE)).ok()?;
         Some(serde_json::from_slice(&bytes).unwrap_or_default())
     }
+}
+
+/// What the file of an imported ride called it.
+#[must_use]
+pub fn file_title(dir: &RideDir, ride: &Ride) -> Option<String> {
+    let is_import = ride.origin == RideOrigin::Import;
+    is_import.then(|| ImportNote::of(dir)?.title).flatten()
+}
+
+/// What a ride that is a planned session goes by: the name it has of its own, or else the
+/// session's. The name of the file it came from does not count as its own.
+#[must_use]
+pub fn name_in_session<'a>(dir: &RideDir, ride: &'a Ride, session: &'a PlannedSession) -> &'a str {
+    let title = ride.annotations.title.as_deref();
+    title
+        .filter(|title| file_title(dir, ride).as_deref() != Some(*title))
+        .unwrap_or(&session.title)
 }
 
 /// Deletes what an imported ride has besides the files of every ride.

@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use coach_core::model::{Id, PlannedSession, Record, Ride, RideOrigin, SessionStatus};
-use coach_store::imports::ImportNote;
+use coach_store::imports;
 use coach_store::{Reader, Writer};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -17,8 +17,8 @@ use crate::app::{App, Core, lock};
 use crate::calendar::{Moved, make_move};
 use crate::command::Command;
 use crate::error::AppError;
-use crate::plain::{self, Unlinkable};
 use crate::offer::{Action, Offer};
+use crate::plain::{self, Unlinkable};
 use crate::reply::{Reply, Watch};
 use crate::ride::{in_hand, write_sparing};
 use crate::view::format::day;
@@ -201,19 +201,42 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> crate::error::Result<Lin
     })
 }
 
-/// The name a ride has of its own: that of the file it came from does not count, so
-/// that a ride which was a session goes by the session's name.
-pub(crate) fn own_name<'a>(core: &Core, ride: &'a Ride) -> Option<&'a str> {
-    let title = ride.annotations.title.as_deref()?;
-    (file_name(core, ride).as_deref() != Some(title)).then_some(title)
+/// What a ride that is that session goes by.
+pub(crate) fn name_in_session<'a>(
+    core: &Core,
+    ride: &'a Ride,
+    session: &'a PlannedSession,
+) -> &'a str {
+    imports::name_in_session(&core.store.ride_dir(ride), ride, session)
+}
+
+/// The session's name for a ride, where it goes by it: a ride from a file that was a
+/// session. Every other ride goes by [`Ride::title`], as ever.
+pub(crate) fn session_name(
+    core: &Core,
+    reader: &Reader<'_>,
+    ride: &Record<Ride>,
+) -> Result<Option<String>, coach_store::Error> {
+    if ride.data.origin != RideOrigin::Import {
+        return Ok(None);
+    }
+    let session = reader.session_of_ride(ride.id)?;
+    Ok(session.map(|session| name_in_session(core, &ride.data, &session.data).to_owned()))
+}
+
+/// What a ride is called wherever it is read, by the rider or by the coach.
+pub(crate) fn shown_name(
+    core: &Core,
+    reader: &Reader<'_>,
+    ride: &Record<Ride>,
+) -> Result<String, coach_store::Error> {
+    let name = session_name(core, reader, ride)?;
+    Ok(name.unwrap_or_else(|| ride.data.title().to_owned()))
 }
 
 /// What the file of an imported ride called it.
 pub(crate) fn file_name(core: &Core, ride: &Ride) -> Option<String> {
-    let is_import = ride.origin == RideOrigin::Import;
-    is_import
-        .then(|| ImportNote::of(&core.store.ride_dir(ride))?.title)
-        .flatten()
+    imports::file_title(&core.store.ride_dir(ride), ride)
 }
 
 /// What the bar says of rides that were linked: "Linked to Long ride, Zone 2 · moved to
@@ -259,7 +282,10 @@ fn named(reader: &Reader<'_>, link: RideLink) -> Result<String, coach_store::Err
         return Ok(session.data.title);
     }
     Ok(match reader.find(link.ride)? {
-        Some(ride) => format!("the ride of {}", crate::calendar::short_day(ride.data.facts.date)),
+        Some(ride) => format!(
+            "the ride of {}",
+            crate::calendar::short_day(ride.data.facts.date)
+        ),
         None => "one ride".to_owned(),
     })
 }

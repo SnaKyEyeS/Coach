@@ -219,16 +219,20 @@ pub struct RideLine {
     pub is_imported: bool,
 }
 
-fn line(record: &Record<Ride>) -> RideLine {
+fn line(
+    core: &Core,
+    reader: &Reader<'_>,
+    record: &Record<Ride>,
+) -> std::result::Result<RideLine, coach_store::Error> {
     let ride = &record.data;
-    RideLine {
+    Ok(RideLine {
         id: record.id,
         date: ride.facts.date,
         started_at_unix_ms: ride.facts.started_at.as_millisecond(),
-        title: ride.title().to_owned(),
+        title: ride_link::shown_name(core, reader, record)?,
         numbers: ride_numbers(&ride.facts),
         is_imported: ride.origin == RideOrigin::Import,
-    }
+    })
 }
 
 /// Everything there is to show about a ride.
@@ -1093,9 +1097,7 @@ pub(crate) fn review(
     let about = reader.all::<Proposal>()?;
     let (started_at, ended_at) = local(data, ride);
     let title = match &session {
-        Some(session) => ride_link::own_name(core, data)
-            .unwrap_or(&session.data.title)
-            .to_owned(),
+        Some(session) => ride_link::name_in_session(core, data, &session.data).to_owned(),
         None => data.title().to_owned(),
     };
     let file_title_text = session
@@ -1350,18 +1352,23 @@ impl App {
     /// What a ride is called, and its day.
     pub(crate) fn ride_name(&self, id: Id<Ride>) -> Reply<(String, Date)> {
         self.submit(move |core| {
-            let ride = core.store.read(|reader| reader.get(id))?.data;
-            Ok((ride.title().to_owned(), ride.facts.date))
+            Ok(core.store.read(|reader| {
+                let ride = reader.get(id)?;
+                Ok((
+                    ride_link::shown_name(core, reader, &ride)?,
+                    ride.data.facts.date,
+                ))
+            })?)
         })
     }
 
     /// The rides from one day to another, both included, oldest first.
     pub fn rides_between(&self, first: Date, last: Date) -> Reply<Vec<RideLine>> {
         self.submit(move |core| {
-            let rides = core
-                .store
-                .read(|reader| reader.rides_between(first, last))?;
-            Ok(rides.iter().map(line).collect())
+            Ok(core.store.read(|reader| {
+                let rides = reader.rides_between(first, last)?;
+                rides.iter().map(|ride| line(core, reader, ride)).collect()
+            })?)
         })
     }
 

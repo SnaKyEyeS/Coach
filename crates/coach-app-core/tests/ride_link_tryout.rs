@@ -602,7 +602,6 @@ async fn a_ride_linked_by_drag_does_not_stop_the_others_of_link_n() {
 // --- Names -------------------------------------------------------------------------------
 
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 3: Home calls a linked ride by the file's name"]
 async fn home_calls_a_linked_ride_by_the_sessions_name() {
     let bytes = fit_of(TODAY).await;
     let bench = Bench::new();
@@ -618,7 +617,6 @@ async fn home_calls_a_linked_ride_by_the_sessions_name() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 3: the list of rides, which the coach reads, has the file's name"]
 async fn the_list_of_rides_calls_a_linked_ride_by_the_sessions_name() {
     let bytes = fit_of(TODAY).await;
     let bench = Bench::new();
