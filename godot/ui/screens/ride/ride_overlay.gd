@@ -20,7 +20,8 @@ var _foot := MarginContainer.new()
 var _is_race := false
 var _shown := "-"
 var _banner_text := "-"
-## "" for the pause itself, "end" while asking how to end.
+## "" for the pause itself, "end" while asking how to end, "skip" while asking the same
+## because a skip would end the ride.
 var _step := ""
 ## Which offers are being asked about once more (see `OfferBar`).
 var _asking := {}
@@ -71,9 +72,26 @@ func ask_to_end() -> void:
 	_ask("end")
 
 
+## Asks the same before a skip that ends the ride: saving sends the skip.
+func ask_to_skip() -> void:
+	if _step != "skip":
+		_ask("skip")
+
+
 ## Whether the rider is being asked whether to end the ride, or to discard it.
 func is_asking() -> bool:
 	return not _step.is_empty() or not _asking.is_empty()
+
+
+## The question that is open, for `go_on_asking` of the next one: the screen is made anew
+## when the ride's set-up changes, as with a pause. Before the start it goes as he sets off.
+func question() -> Dictionary:
+	return {} if _state == "ready" else {"step": _step, "asking": _asking}
+
+
+func go_on_asking(question_of_before: Dictionary) -> void:
+	_step = question_of_before.get("step", "")
+	_asking = question_of_before.get("asking", {})
 
 
 ## Goes back one question; false if none is open.
@@ -87,9 +105,12 @@ func back() -> bool:
 	return true
 
 
-## What the core offers in the ride as it is now, and what it asks before the end.
-func show_offers(offers: Array[CoreTypes.Offer], end_question: CoreTypes.EndQuestion) -> void:
+## What the core offers in the ride as it is now, what it asks before the end, and
+## whether a skip ends it.
+func show_offers(offers: Array[CoreTypes.Offer], end_question: CoreTypes.EndQuestion, skip_ends := false) -> void:
 	_offers = offers
+	if _step == "skip" and not skip_ends:
+		_ask("")
 	_end_question = end_question
 	var seen := [] if end_question == null else [end_question.title, end_question.explanation]
 	for offer in offers:
@@ -125,9 +146,12 @@ func show_state(live: Dictionary, connection: String) -> void:
 		if progress == _state:
 			_make()
 	if progress != _state:
+		var has_begun := _state != "ready"
 		_state = progress
-		_step = ""
-		_asking.clear()
+		# Who stops pedalling to answer pauses the ride: he is asked all the same.
+		if not (has_begun and (progress == "riding" or _is_paused)):
+			_step = ""
+			_asking.clear()
 		_make()
 	var text := ""
 	if connection != "ready":
@@ -167,7 +191,7 @@ func _make() -> void:
 	UI.clear(_foot)
 	_dim.visible = _is_paused or _state == "finished"
 	var end_ride := ["End ride", "", _ask.bind("end")]
-	if _step == "end":
+	if not _step.is_empty():
 		var title := "" if _end_question == null else _end_question.title
 		var explanation := "" if _end_question == null else _end_question.explanation
 		_centre.add_child(_box(title, explanation,
@@ -249,6 +273,18 @@ func _keys() -> PackedStringArray:
 	return keys
 
 
+## An offer as the open question has it: to save, where a skip asked, is to skip.
+func _as_asked(offer: CoreTypes.Offer) -> CoreTypes.Offer:
+	if _step != "skip" or offer.action != Action.SAVE:
+		return offer
+	var saving := offer.raw.duplicate()
+	for skip in _offers:
+		if skip.action == Action.SKIP:
+			saving.command = skip.command
+			saving.refused_text = skip.refused_text
+	return CoreTypes.Offer.new(saving)
+
+
 func _ask(step: String) -> void:
 	_step = step
 	_asking.clear()
@@ -265,7 +301,7 @@ func _box(title: String, words: String, actions: Array[String], lead: String, bu
 	var offered: Array[CoreTypes.Offer] = []
 	for offer in _offers:
 		if offer.action in actions:
-			offered.append(offer)
+			offered.append(_as_asked(offer))
 	var list := UI.vbox(12, [heading, text,
 		OfferBar.new(offered, core, "", _asking).stacked(Tokens.TARGET_LARGE, lead)])
 	for entry in buttons:

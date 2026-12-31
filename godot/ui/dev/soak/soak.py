@@ -430,7 +430,7 @@ class Soak:
         self.ride("workout", keys=["N", "E", "Up", "Down", "B", "P"], pause=True, row=self.random.randrange(6))
 
     def act_workout_to_the_end(self):
-        """The workout is done when its last step is skipped: the ride is saved by itself."""
+        """The workout is done when its last step is skipped, which is asked first."""
         self.start("workout", row=self.random.randrange(6))
         self.do("skip_to_the_end")
         self.after("workout skipped to its end")

@@ -1571,8 +1571,7 @@ Append here: date, author, decision, why.
 - 2026-12-31, the agent: what the first long run showed (`docs/soak-run.md`).
   - Skipping the last step of a workout completes it, and the ride is saved at once, as when
     the last step runs out. The line of keys said "N next step" there too; it now says what
-    the core offers: "N skip to the end". Whether it should ask first, as "End ride" does, is
-    the owner's.
+    the core offers: "N skip to the end".
   - The file made ready for an upload to Strava by hand is the rider's from then on. It goes
     to his folder for downloads, or to `for-strava` in the data directory with simulated
     devices and where the system names none. The app never clears either: it cannot know when
@@ -1582,6 +1581,15 @@ Append here: date, author, decision, why.
     ride at "Low" had made, and the next ride at "Low" built its world again.
   - A leak in the interface is looked for over data that does not change (the action `rounds`).
     What grows at rest over hours is judged without the open conversation with the coach.
+- 2026-12-31, owner: a skip past the last step asks first, as "End ride" does. The agent:
+  - It is the same question in the same place, for the key and for the button, on both ride
+    screens. "Save ride" sends the skip as before, so the workout counts as completed.
+  - The core says that this skip ends the ride (`ride_setup.ride.skip_ends_ride`); the
+    interface does not work it out. Nothing of what a trainer is told has changed.
+  - The ride goes on while it is asked. If the last step runs out meanwhile, the question goes
+    and the ride ends as it would have.
+  - A skip in the first second of a step is refused by the core as before; on the last step
+    the question may open in it, and what is refused is then the answer.
 - 2026-12-31, the agent: a ride hears its rider from its first moment (issue 172). What it was
   started as is written beside the journal when that is made, before the ride's loop runs,
   and no longer by the queue of commands afterwards. So no ride is on without it, and nothing

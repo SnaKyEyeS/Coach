@@ -262,7 +262,7 @@ func _do_rounds(args: Dictionary) -> Dictionary:
 
 
 ## Presses a key of the ride. N is held back where the workout could then be over within
-## `left_s`, the most that is still to be ridden: past its last step it ends the ride, as
+## `left_s`, the most that is still to be ridden: past its last step it asks to end the ride, as
 ## `_do_skip_to_the_end` has it do.
 func _do_key(args: Dictionary) -> Dictionary:
 	var code: Key = OS.find_keycode_from_string(args.key)
@@ -293,8 +293,8 @@ func _left_after_skip() -> float:
 		func(sum: float, one: CoreTypes.RideStep) -> float: return sum + one.length.s, 0.0)
 
 
-## N, step after step: past the last one the workout is done, and the ride is saved with
-## no more asked.
+## N, step after step: on the last one it asks, as before every end, and with the yes the
+## workout is done and the ride saved.
 func _do_skip_to_the_end(_args: Dictionary) -> Dictionary:
 	var steps: int = CoreTypes.RideSetup.new(_stage.core.object("ride_setup").ride).workout.steps.size()
 	for i in steps:
@@ -304,6 +304,10 @@ func _do_skip_to_the_end(_args: Dictionary) -> Dictionary:
 			return {}
 		equal(int(live().step), i, "each N is one step")
 		_stage.key(KEY_N)
+	if not await until(func() -> bool: return says("End the ride?"), "asked before the end", 10.0):
+		return {}
+	check_ride("while it is asked")
+	await _tap("save")
 	await until(func() -> bool: return says("Ride saved"), "saved", 60.0)
 	return {}
 

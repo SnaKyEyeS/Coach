@@ -31,7 +31,7 @@ Rides are ridden in real time.
   means of the real tests. `soak.py` chooses the actions, kills and starts the programs
   from outside, and measures. `checks.py` judges.
 - In a ride the driver presses keys at random. N, which skips a step, is held back where the
-  workout could then be over before the ride is to end: past the last step it ends the ride.
+  workout could then be over before the ride is to end: past the last step it asks to end the ride.
   That is an action of its own (`workout_to_the_end`).
 
 The report names the card that drew. NVIDIA's driver crashed the engine once in the headless
