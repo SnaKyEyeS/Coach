@@ -2358,3 +2358,99 @@ async fn a_release_that_is_refused_after_an_outage_is_not_told_as_a_load_that_is
         assert_eq!(told.is_empty(), is_taken, "{refusal:?}: {told:?}");
     }
 }
+
+/// The trainer drops out, and when it is back it does not do as it is told, in every way it
+/// can, for a while: riding or paused, all of it or one kind of command. The rider is told
+/// while it lasts and not after, and the alert does not come and go; and whatever is said of
+/// a release ends by saying that the trainer may still hold its load.
+#[tokio::test(start_paused = true)]
+async fn what_is_told_of_a_trainer_that_is_back_and_does_not_obey_lasts_as_long_as_that() {
+    use ResultCode as R;
+    let every: Vec<u8> = (0x00..=0x14).collect();
+    let faults: [(&str, &[u8]); 5] = [
+        ("all", &every),
+        ("control", &[0x00]),
+        ("reset and stop", &[0x01, 0x08]),
+        ("power", &[0x05]),
+        ("start", &[0x07]),
+    ];
+    let answers = [
+        Some(R::OperationFailed),
+        Some(R::InvalidParameter),
+        Some(R::NotSupported),
+        Some(R::ControlNotPermitted),
+        None,
+    ];
+    for (what, op_codes) in faults {
+        for answer in answers {
+            if answer.is_none() && what != "all" {
+                // Silent is silent.
+                continue;
+            }
+            for is_paused in [false, true] {
+                let case = format!("{what}, {answer:?}, paused {is_paused}");
+                let bench = Bench::new();
+                let session = bench.ride(&short()).await;
+                seconds(60).await;
+                // In the end it says yes to all of it, whatever it then does.
+                let set = |is_wrong: bool| match answer {
+                    Some(answer) => {
+                        for &op_code in op_codes {
+                            let answer = if is_wrong { answer } else { R::Success };
+                            bench.sim.always_answer(TRAINER, op_code, answer);
+                        }
+                    }
+                    None => bench.sim.silence_control(TRAINER, is_wrong),
+                };
+                let begun = tokio::time::Instant::now();
+                let mut writes = bench.sim.control_writes(TRAINER).len();
+                let mut timeline = Vec::new();
+                let mut spans = 0;
+                let mut last: Option<String> = None;
+                set(true);
+                bench.sim.drop_link(TRAINER);
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                if is_paused {
+                    session.send(RideCommand::Pause);
+                }
+                for step in 0..24_000 {
+                    if step == 10_000 {
+                        set(false);
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    let at = begun.elapsed().as_millis();
+                    let all = bench.sim.control_writes(TRAINER);
+                    for write in &all[writes..] {
+                        timeline.push(format!("{at} {write:?}"));
+                    }
+                    writes = all.len();
+                    let told = session
+                        .snapshot()
+                        .alerts
+                        .iter()
+                        .find_map(|alert| match alert {
+                            Alert::TrainerNotObeying { reason } => Some(reason.to_string()),
+                            _ => None,
+                        });
+                    if told.is_some() != last.is_some() {
+                        spans += usize::from(told.is_some());
+                        timeline.push(format!("{at} told: {}", told.is_some()));
+                    }
+                    if told != last
+                        && let Some(told) = &told
+                    {
+                        println!("  WORDS {at} {told}");
+                    }
+                    if is_paused && let Some(told) = &told {
+                        let says_so = told.ends_with("it may still hold its load");
+                        assert!(says_so, "{case}: {told}");
+                    }
+                    last = told;
+                }
+                println!("CASE {case}: {spans}\n{}", timeline.join("\n"));
+                assert_eq!(last, None, "{case}: still told");
+                assert!(spans <= 1, "{case}: told {spans} times");
+            }
+        }
+    }
+}
