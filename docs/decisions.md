@@ -1595,3 +1595,5 @@ Append here: date, author, decision, why.
   files of the worlds and of the interface. The command line lost `coach rides`,
   `coach export` and `coach recover`: the app lists rides, makes their files by itself and
   offers to save an interrupted one. Nothing a rider meets and no order to a trainer changes.
+- 2026-12-31, the agent: the interface reads the host's address file once, and takes whatever
+  is not a whole address as no host yet, with no engine error: a host removes it at any moment.
