@@ -140,6 +140,8 @@ pub enum Action {
     Yes,
     /// Say no to a question.
     No,
+    /// Do what was chosen about the differences.
+    Settle,
     /// Have it here as it is at the other side.
     TakeTheirs,
     /// Have it at the other side as it is here.

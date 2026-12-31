@@ -82,7 +82,7 @@ fn a_store_of_version_11_keeps_every_row_and_every_file_of_a_ride() {
         let kept = store.read(|reader| reader.all::<Ride>()).unwrap();
         assert_eq!(kept.len(), rides);
         drop(store);
-        assert_eq!(version(root), 12);
+        assert_eq!(version(root), 13);
         let after = rows(root);
         for (table, rows) in before.iter().filter(|(table, _)| *table != "migration") {
             assert_eq!(after.get(table), Some(rows), "{table}");

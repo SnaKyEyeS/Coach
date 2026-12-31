@@ -34,6 +34,9 @@ static func dot_of(connection: Variant, size_px := 8.0) -> Dot:
 
 ## The least a message is given; where the devices leave less, it lies over their
 ## end while it lasts.
+## The words of the sync were pressed, while differences wait.
+signal differences_wanted
+
 const MESSAGE_MIN := 240.0
 const GAP := 22
 
@@ -41,7 +44,7 @@ var message := MessageLine.new()
 var _content := MarginContainer.new()
 var _room := Control.new()
 var _row: HFlowContainer
-var _sync: Label
+var _sync: Control
 
 
 func _init() -> void:
@@ -74,16 +77,42 @@ func show_state(devices: CoreTypes.DevicesState, sync_state: Dictionary, is_live
 			UI.label(entry.text, "SmallMuted")]))
 	UI.expand(_row)
 	var words := Format.text(sync_state, "state_text") if is_live else ""
-	_sync = UI.label("intervals.icu · " + words if words else "", "SmallMuted")
-	_sync.tooltip_text = Format.text(sync_state, "problem_text")
-	_sync.mouse_filter = Control.MOUSE_FILTER_PASS
-	if _sync.tooltip_text:
-		_sync.add_theme_color_override("font_color", Tokens.c("warning"))
+	var said := "intervals.icu · " + words if words else ""
+	var problem := Format.text(sync_state, "problem_text")
+	if words and not (sync_state.get("differences", []) as Array).is_empty():
+		_sync = _pressable(said)
+	else:
+		var label := UI.label(said, "SmallMuted")
+		label.mouse_filter = Control.MOUSE_FILTER_PASS
+		if problem:
+			label.add_theme_color_override("font_color", Tokens.c("warning"))
+		_sync = label
+	_sync.tooltip_text = problem
 	_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_sync.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_content.add_child(UI.hbox(GAP, [_row, _sync]))
 	_row.sort_children.connect(_place_later)
 	_place_later()
+
+
+## The words as a button that looks like them, in the warm colour of what waits
+## for the rider: the bar is as tall with it as without.
+func _pressable(words: String) -> Button:
+	var button := Button.new()
+	button.text = words
+	button.set_meta("focus_key", "differences")
+	for style in ["normal", "hover", "pressed", "disabled"]:
+		button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	button.add_theme_stylebox_override("focus", ThemeBuilder.focus_ring(4))
+	button.add_theme_font_override("font", Fonts.face("regular"))
+	button.add_theme_font_size_override("font_size", Tokens.size("small"))
+	for colour in ["font_color", "font_focus_color"]:
+		button.add_theme_color_override(colour, Tokens.c("warning"))
+	for colour in ["font_hover_color", "font_pressed_color"]:
+		button.add_theme_color_override(colour, Tokens.c("text"))
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.pressed.connect(func() -> void: differences_wanted.emit())
+	return button
 
 
 func _place_later() -> void:

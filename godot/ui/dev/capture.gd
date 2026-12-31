@@ -25,6 +25,21 @@ var _shots := {
 	"home-no-trace": ["mockup", "ready", _home_day.bind("no-trace")],
 	"home-interrupted": ["mockup", "ready", _recover.bind(false)],
 	"calendar": ["mockup", "ready", _page.bind("calendar")],
+	"differences-bar": ["mockup", "ready", _differ.bind("bar")],
+	"differences-untouched": ["mockup", "ready", _differ.bind("seven")],
+	"differences-chosen": ["mockup", "ready", _differ.bind("chosen")],
+	"differences-settled": ["mockup", "ready", _differ.bind("settled")],
+	"differences-none-left": ["mockup", "ready", _differ.bind("none")],
+	"differences-one": ["mockup", "ready", _differ.bind("one")],
+	"differences-refused": ["mockup", "ready", _differ.bind("refused")],
+	"differences-changed": ["mockup", "ready", _differ.bind("changed")],
+	"differences-gone": ["mockup", "ready", _differ.bind("gone")],
+	"differences-turned-down": ["mockup", "ready", _differ.bind("turned-down")],
+	"import-bar": ["mockup", "ready", _imported],
+	"differences-at-row": ["mockup", "ready", _differ.bind("at")],
+	"differences-calendar": ["mockup", "ready", _differ.bind("calendar")],
+	"differences-popup": ["mockup", "ready", _differ.bind("popup")],
+	"differences-settings": ["mockup", "ready", _differ.bind("settings")],
 	"calendar-popover": ["mockup", "ready", _popover],
 	"calendar-planned": ["mockup", "ready", _planned],
 	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
@@ -84,6 +99,9 @@ var _shots := {
 	"drawer-button-working": ["mockup", "ready", _drawer_closed.bind("quiet")],
 	"drawer-button-unread": ["mockup", "ready", _drawer_closed.bind("answer")],
 	"drawer-button-states": ["mockup", "ready", _button_states],
+	"coach-earlier": ["mockup", "ready", _earlier.bind("")],
+	"coach-earlier-bin": ["mockup", "ready", _earlier.bind("bin")],
+	"coach-earlier-question": ["mockup", "ready", _earlier.bind("question")],
 	"devices-none": ["mockup", "ready", _devices.bind("none")],
 	"devices-found": ["mockup", "ready", _devices.bind("found")],
 	"devices-off": ["mockup", "ready", _devices.bind("off")],
@@ -226,6 +244,86 @@ func _settings(stage: Stage, account: String) -> void:
 	sync.account_text = "Connected" if account == "connected" else "Not connected"
 	stage.fixture.set_area("sync", sync)
 	stage.shell.go("settings")
+
+
+## Just after files were dropped on the Calendar.
+func _imported(stage: Stage) -> void:
+	stage.shell.go("calendar")
+	await stage.frames(6)
+	stage.shell.drop_files(PackedStringArray(["/made/up/openers.zwo"]))
+
+
+## The differences with intervals.icu: in the bar, in their list and its
+## states, and on the calendar's cards.
+func _differ(stage: Stage, state: String) -> void:
+	stage.fixture.differ(["figure:ftp_w"] if state == "one" else [], state == "seven" or state == "chosen")
+	await stage.frames(3)
+	if state == "bar":
+		return
+	if state == "settings":
+		stage.shell.go("settings")
+		return
+	if state in ["calendar", "popup", "at"]:
+		stage.shell.go("calendar")
+		await stage.frames(6)
+		if state == "calendar":
+			return
+		var card: SessionCard = stage.shell.find_children("*", "BaseButton", true, false).filter(
+			func(n: Node) -> bool: return n is SessionCard and (n as SessionCard).differs)[0]
+		if state == "at":
+			card.on_mark = true
+		card.pressed.emit()
+		return
+	stage.shell.open_differences()
+	await stage.frames(5)
+	var rows: Array = stage.fixture.object_of("sync").differences
+	# One of each kind of choice, a deletion among them.
+	match state:
+		"chosen", "settled", "refused":
+			var chosen := ["deleted_here here", "%s there" % rows[1].id, "%s here" % rows[2].id,
+				"ride:i55 there"]
+			if state == "refused":
+				stage.fixture.refused_answers = {str(rows[1].id): "Finish or discard the current ride first."}
+			for key: String in chosen:
+				_press_in(stage, "differences " + key)
+				await stage.frames(3)
+			if state != "chosen":
+				_press_in(stage, "differences settle")
+		"none":
+			for row: Dictionary in rows:
+				_press_in(stage, "differences %s there" % row.id)
+				await stage.frames(2)
+			_press_in(stage, "differences settle")
+		"one":
+			_press_in(stage, "differences figure:ftp_w there")
+		"changed":
+			_press_in(stage, "differences %s there" % rows[1].id)
+			await stage.frames(3)
+			var told: Array = stage.fixture.object_of("sync").differences.duplicate(true)
+			for row: Dictionary in told:
+				if str(row.id) == str(rows[1].id):
+					row.mark = "another"
+					row.note_text = "This changed meanwhile. Look again."
+					for side: Dictionary in [row.here, row.there]:
+						side.chosen = false
+			stage.fixture._set_differences(told)
+		"gone":
+			stage.fixture._set_differences(rows.filter(
+				func(row: Dictionary) -> bool: return str(row.id) != "deleted_here").duplicate(true))
+		"turned-down":
+			# What the service refused, told under the list.
+			var sync: Dictionary = stage.fixture.object_of("sync").duplicate(true)
+			sync.refused_text = "1 refused by intervals.icu."
+			sync.held_back_text = stage.fixture._data.differences.held_back_text
+			stage.fixture.set_area("sync", sync)
+
+
+func _press_in(stage: Stage, key: String) -> void:
+	for button: Button in stage.shell.popover.find_children("*", "Button", true, false):
+		if str(button.get_meta("focus_key", "")) == key and not button.is_queued_for_deletion():
+			button.pressed.emit()
+			return
+	push_error("no button " + key)
 
 
 ## "High" chosen, with the line the core says under it.
@@ -928,6 +1026,37 @@ func _coach(stage: Stage, state: String) -> void:
 	if state == "preview":
 		await stage.frames(3)
 		stage.press("See what it changes")
+
+
+## The drawer's earlier conversations; `then`: the pointer over a row's bin, or
+## its question asked.
+func _earlier(stage: Stage, then: String) -> void:
+	var coach := stage.fixture.chat()
+	coach.delay = 0.0
+	for line: Array in [["c2", "Regarding my season plan: I'd like you to move the long rides to Sunday",
+			"Sat 12 Dec"], ["c3", "Is my FTP still right?", "Sun 29 Nov 2025"]]:
+		coach.conversations.append({"id": line[0], "title": line[1], "group_text": "Earlier", "day_text": line[2],
+			"started_at_unix_ms": 1797000000000, "started_unix_ms": 1797000000000, "started_text": line[2],
+			"delete_confirm_text": "Delete this conversation?", "backend_session": null})
+	stage.shell.go("calendar")
+	await stage.frames(4)
+	stage.shell.toggle_coach(true)
+	await stage.frames(8)
+	var panel := stage.shell.coach_panel
+	for button: Button in panel.find_children("*", "Button", true, false):
+		if str(button.get_meta("focus_key", "")) == "title earlier":
+			button.pressed.emit()
+	await stage.frames(8)
+	if then.is_empty():
+		return
+	var bin := panel.find_children("*", "Button", true, false).filter(func(node: Node) -> bool:
+		return str(node.get_meta("focus_key", "")) == "delete c2")[0] as Button
+	stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+	_move_to(stage, bin.get_global_rect().get_center(), false)
+	await stage.frames(4)
+	if then == "question":
+		bin.pressed.emit()
+	await stage.frames(6)
 
 
 ## The library of the core's example states.

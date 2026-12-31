@@ -7,13 +7,15 @@ signal close_wanted
 ## A command of the core about this session, to be sent.
 signal command_wanted(name: String, arguments: Dictionary)
 signal ride_wanted(session: String)
+## It differs from intervals.icu, and the list is wanted at its row.
+signal difference_wanted(id: String)
 
 var _id := ""
 ## "Ride" is filled where it is the pop-up's one session.
 var _ride_look := "Primary"
 
 
-func _init(card: Dictionary, compact := false) -> void:
+func _init(card: Dictionary, compact := false, difference := {}) -> void:
 	_id = str(card.session)
 	if compact:
 		_ride_look = ""
@@ -44,7 +46,22 @@ func _init(card: Dictionary, compact := false) -> void:
 					break
 	if not card.get("blocks", []).is_empty():
 		add_child(ProfileView.new(card.blocks, 40 if compact else 120, 3.0, 3.0, "Workout profile"))
+	if not difference.is_empty():
+		add_child(_differs(difference))
 	add_child(_actions(card))
+
+
+## One line that it differs, and the way to answer it.
+func _differs(difference: Dictionary) -> Control:
+	var words := UI.paragraph(str(difference.session_text), "SmallMuted", 1.4)
+	words.add_theme_color_override("font_color", Tokens.c("warning"))
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var open := UI.button("Settle…", "Link",
+		func() -> void: difference_wanted.emit(str(difference.id)))
+	open.set_meta("focus_key", "differs " + _id)
+	var row := UI.hbox(8, [UI.expand(words), open])
+	row.name = "Differs"
+	return row
 
 
 ## The buttons the core says the card has.

@@ -251,7 +251,20 @@ pub(super) struct Event {
     external_id: Option<String>,
     name: Option<String>,
     description: Option<String>,
+    category: Option<String>,
+    /// In seconds.
+    moving_time: Option<f64>,
+    workout_doc: Option<WorkoutDoc>,
 }
+
+/// What the platform has read in an entry's text. Only whether it found steps is used.
+#[derive(Deserialize)]
+struct WorkoutDoc {
+    steps: Option<Vec<serde::de::IgnoredAny>>,
+}
+
+/// What every entry of the app is.
+pub(super) const WORKOUT: &str = "WORKOUT";
 
 impl Event {
     /// Whether the app made it, under this identifier.
@@ -262,6 +275,13 @@ impl Event {
 
 impl From<Event> for RemoteSession {
     fn from(event: Event) -> Self {
+        let steps = event.workout_doc.and_then(|doc| doc.steps);
+        let has_steps = steps.is_some_and(|steps| !steps.is_empty());
+        // Of an entry with steps the length is worked out from them, not the rider's.
+        let duration_s = event
+            .moving_time
+            .filter(|seconds| !has_steps && (1.0..1e9).contains(seconds))
+            .map(|seconds| seconds.round() as u32);
         Self {
             id: event.id.0,
             external_id: event.external_id,
@@ -269,6 +289,13 @@ impl From<Event> for RemoteSession {
             starts_at: event.start_date_local.time(),
             title: event.name.unwrap_or_default(),
             description: event.description.unwrap_or_default(),
+            category: event
+                .category
+                .filter(|category| !category.is_empty() && category != WORKOUT),
+            has_steps,
+            duration_s,
+            is_kind_kept: false,
+            is_replacement_refused: false,
         }
     }
 }
@@ -276,7 +303,9 @@ impl From<Event> for RemoteSession {
 /// An entry of the calendar, as it is sent.
 #[derive(Clone, Serialize)]
 pub(super) struct NewEvent<'a> {
-    pub(super) category: &'static str,
+    /// Left out where the kind of entry there is the rider's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) category: Option<&'static str>,
     /// Only of a new one: what the rider has made of it there is his.
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub(super) sport: Option<&'static str>,
@@ -284,8 +313,9 @@ pub(super) struct NewEvent<'a> {
     pub(super) name: &'a str,
     pub(super) description: String,
     pub(super) external_id: &'a str,
+    /// Left out: left as it is. Given as none: taken away.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) moving_time: Option<u32>,
+    pub(super) moving_time: Option<Option<u32>>,
 }
 
 #[derive(Deserialize)]

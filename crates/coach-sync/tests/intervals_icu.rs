@@ -289,6 +289,8 @@ fn upload<'a>(session: &'a PlannedSession, id: Option<&'a str>) -> SessionUpload
         id,
         starts_at: None,
         session,
+        keeps_category: false,
+        clears_duration: false,
     }
 }
 
@@ -343,6 +345,53 @@ fn a_new_session_is_created_under_our_name_for_it_and_no_uid() {
             "external_id": "coach-session-1",
         })
     );
+}
+
+/// The length of an entry with steps is worked out there from them and is nobody's; without,
+/// it is its own. A workout is what every entry of the app is.
+#[test]
+fn a_length_and_a_kind_of_entry_are_read_where_they_are_somebodys() {
+    let entry =
+        |more: &str| format!(r#"{{"id": 1, "start_date_local": "2026-12-26T00:00:00"{more}}}"#);
+    let stepless = entry(r#", "category": "NOTE", "moving_time": 7200, "workout_doc": {}"#);
+    let stepped =
+        entry(r#", "category": "WORKOUT", "moving_time": 600, "workout_doc": {"steps": [{}]}"#);
+    let server = Server::new(&[json(&stepless), json(&stepped)]);
+    let client = server.client();
+    let read = |_| {
+        let there = client.session("1").unwrap().unwrap();
+        (there.category, there.has_steps, there.duration_s)
+    };
+    assert_eq!(read(0), (Some("NOTE".to_owned()), false, Some(7200)));
+    assert_eq!(read(1), (None, true, None));
+}
+
+/// A kind of entry that the rider has taken over is not set back, and a length that ours
+/// has not is taken away where that is asked for.
+#[test]
+fn a_change_sends_neither_a_kept_kind_nor_a_length_that_is_not_meant() {
+    let server = Server::new(&[json(EVENT), json(EVENT)]);
+    let client = server.client();
+    let session = PlannedSession::new(date(2026, 12, 27), "Long ride");
+    client
+        .upsert_session(&SessionUpload {
+            keeps_category: true,
+            ..upload(&session, Some("4711"))
+        })
+        .unwrap();
+    client
+        .upsert_session(&SessionUpload {
+            clears_duration: true,
+            ..upload(&session, Some("4711"))
+        })
+        .unwrap();
+    let body = |at: usize| -> serde_json::Value {
+        serde_json::from_slice(&server.requests()[at].body).unwrap()
+    };
+    assert_eq!(body(0).get("category"), None);
+    assert_eq!(body(0).get("moving_time"), None);
+    assert_eq!(body(1)["category"], "WORKOUT");
+    assert_eq!(body(1).get("moving_time"), Some(&serde_json::Value::Null));
 }
 
 #[test]

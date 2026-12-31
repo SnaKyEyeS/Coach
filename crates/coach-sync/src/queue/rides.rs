@@ -60,22 +60,38 @@ impl RideSpan {
     /// lie in this one.
     #[must_use]
     pub fn is_ridden_with(&self, theirs: &RemoteActivity) -> bool {
-        let later = self.until(theirs);
-        let length = match &theirs.content {
-            ActivityContent::Open { is_ride: false, .. } => return false,
-            ActivityContent::Open { elapsed_s, .. } => *elapsed_s,
-            ActivityContent::Withheld { .. } => None,
-        };
-        let Some(length) = length.map(|seconds| SignedDuration::from_secs(seconds.into())) else {
-            return (-CLOCKS_APART..=self.length).contains(&later);
-        };
-        if later.abs() <= CLOCKS_APART {
-            return true;
-        }
-        let later = later - CLOCKS_APART * i32::from(later.signum());
-        let shared = self.length.min(later + length) - later.max(SignedDuration::ZERO);
-        shared > SignedDuration::ZERO && shared * 2 >= self.length.min(length)
+        was_ridden_with(self.length, self.until(theirs), theirs)
     }
+}
+
+/// Whether a ride of this length and one that began this much later are one.
+fn was_ridden_with(ours: SignedDuration, later: SignedDuration, theirs: &RemoteActivity) -> bool {
+    let length = match &theirs.content {
+        ActivityContent::Open { is_ride: false, .. } => return false,
+        ActivityContent::Open { elapsed_s, .. } => *elapsed_s,
+        ActivityContent::Withheld { .. } => None,
+    };
+    let Some(length) = length.map(|seconds| SignedDuration::from_secs(seconds.into())) else {
+        return (-CLOCKS_APART..=ours).contains(&later);
+    };
+    if later.abs() <= CLOCKS_APART {
+        return true;
+    }
+    let later = later - CLOCKS_APART * i32::from(later.signum());
+    let shared = ours.min(later + length) - later.max(SignedDuration::ZERO);
+    shared > SignedDuration::ZERO && shared * 2 >= ours.min(length)
+}
+
+/// Whether two rides of a platform are one ride, as two recorders send it: by the same
+/// measure by which one there is one of ours.
+#[must_use]
+pub fn is_one_ride(one: &RemoteActivity, other: &RemoteActivity) -> bool {
+    let length = match &one.content {
+        ActivityContent::Open { elapsed_s, .. } => elapsed_s.unwrap_or(0),
+        ActivityContent::Withheld { .. } => 0,
+    };
+    let later = other.started_at.duration_since(one.started_at);
+    was_ridden_with(SignedDuration::from_secs(length.into()), later, other)
 }
 
 /// A ride there that is one of ours.

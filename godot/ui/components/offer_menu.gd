@@ -3,19 +3,28 @@ extends VBoxContainer
 ## What the core offers on a thing, as the lines of a menu under its "…". One
 ## that is to be confirmed asks first, in the menu's place. One that needs
 ## something from the rider first is left out: the menu has no way to ask.
+## An offer with a button of its own needs no menu, only its question.
 
 ## The command of the offer that was taken.
 signal picked(command: Variant)
+## The question that stood alone was answered with no.
+signal declined
 
 var _offers: Array[CoreTypes.Offer]
 var _asked: CoreTypes.Offer
 
 
-func _init(offers: Array[CoreTypes.Offer]) -> void:
+func _init(offers: Array[CoreTypes.Offer], asked: CoreTypes.Offer = null) -> void:
 	_offers = offers
+	_asked = asked
 	add_theme_constant_override("separation", 2)
 	set_meta(Popover.WIDTH, 210.0)
 	_compose()
+
+
+## The question of an offer alone, for the button that is its own.
+static func question(offer: CoreTypes.Offer) -> OfferMenu:
+	return OfferMenu.new([] as Array[CoreTypes.Offer], offer)
 
 
 static func of(offer: CoreTypes.Offer) -> String:
@@ -57,6 +66,9 @@ func _ask(offer: CoreTypes.Offer) -> void:
 	var yes := UI.button(offer.label, "Primary", func() -> void: picked.emit(offer.command), 32)
 	yes.name = "Yes"
 	var no := UI.button("Cancel", "", func() -> void:
+		if _offers.is_empty():
+			declined.emit()
+			return
 		_asked = null
 		_compose(), 32)
 	no.name = "No"

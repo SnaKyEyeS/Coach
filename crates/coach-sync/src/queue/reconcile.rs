@@ -26,7 +26,8 @@
 //! [`SyncQueue::still_asked`] alone says what of it the rider is still to be asked: what
 //! is held back, what is shown to him and what an answer of his may act on go by it.
 //!
-//! Taken over are the day and the name, or the deletion. The text, in which the steps
+//! Taken over are the day, the name, the kind of entry and, of one without steps, the
+//! length; or the deletion. The text, in which the steps
 //! are, never is: it comes back in the platform's own way of writing and would lose what
 //! it cannot hold. A text that was changed there is therefore a difference for as long as
 //! the rider has not said whether ours replaces it or it stays, whatever became of the day
@@ -103,6 +104,13 @@ pub enum Difference {
 }
 
 impl Difference {
+    /// Notes of what was found that the rider has taken over the kind of entry there.
+    pub fn keep_their_kind(&mut self) {
+        if let Self::ChangedThere { theirs, .. } | Self::ChangedBoth { theirs, .. } = self {
+            theirs.is_kind_kept = theirs.category.is_some();
+        }
+    }
+
     /// The session it is about.
     #[must_use]
     pub fn session(&self) -> Id<PlannedSession> {
@@ -490,7 +498,13 @@ impl SyncQueue {
             Difference::Over { .. } | Difference::MovedBack { .. } => return Ok(false),
             Difference::DeletedHere { theirs, .. } => {
                 state.remote_id = Some(theirs.id.clone());
-                state.content_hash = Some(Agreed::of_theirs(theirs).to_string());
+                // Read as it was agreed on; with nothing agreed, as it is.
+                let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
+                let now = agreed.map_or_else(
+                    || Agreed::of_unknown(theirs),
+                    |agreed| agreed.reading(theirs),
+                );
+                state.content_hash = Some(now.to_string());
                 enqueue(writer, state, SyncOperation::Remove)?;
                 return Ok(true);
             }
@@ -499,11 +513,55 @@ impl SyncQueue {
                 state.content_hash = None;
             }
             Difference::ChangedThere { theirs, .. } | Difference::ChangedBoth { theirs, .. } => {
-                state.content_hash = Some(Agreed::of_theirs(theirs).to_string());
+                let ours = writer.get(difference.session())?.data;
+                let mut agreed = Agreed::of_theirs(theirs, &ours);
+                // A kind that he took over before is no part of this question.
+                if theirs.is_kind_kept {
+                    agreed = agreed.keeping_their_kind(theirs);
+                }
+                state.content_hash = Some(agreed.to_string());
             }
         }
         enqueue(writer, state, SyncOperation::Push)?;
         Ok(true)
+    }
+
+    /// Notes what goes with what the caller has taken over of a session, in the write in
+    /// which it did: the kind of entry there; and of a replacement that was refused, that
+    /// ours is not to be sent after all. Nothing else is noted: taken back here, it is
+    /// asked again.
+    ///
+    /// # Errors
+    /// [`coach_store::Error`].
+    pub fn took_over_in(
+        &self,
+        writer: &mut Writer<'_>,
+        difference: &Difference,
+    ) -> Result<(), coach_store::Error> {
+        let (Difference::ChangedThere { theirs, .. } | Difference::ChangedBoth { theirs, .. }) =
+            difference
+        else {
+            return Ok(());
+        };
+        let link = EntityLink::Session(difference.session());
+        let mut state = self.state(writer, link)?;
+        let Some(mut agreed) = state.content_hash.as_deref().and_then(Agreed::parse) else {
+            return Ok(());
+        };
+        if theirs.is_replacement_refused {
+            let ours = writer.get(difference.session())?.data;
+            let ours = hash_of(&as_told(writer, ours)?);
+            agreed = agreed.having_taken(theirs, ours);
+            state.last_error = None;
+        } else if theirs.category.is_none() {
+            return Ok(());
+        }
+        if theirs.category.is_some() {
+            agreed = agreed.keeping_their_kind(theirs);
+        }
+        state.content_hash = Some(agreed.to_string());
+        writer.set_sync_state(state)?;
+        Ok(())
     }
 
     /// Whether a session is no longer what it was when both sides last agreed, so that
@@ -557,11 +615,12 @@ impl SyncQueue {
         theirs: &RemoteSession,
     ) -> Result<(), coach_store::Error> {
         let mut state = self.state(writer, EntityLink::Session(session))?;
-        let now = Agreed::of_theirs(theirs);
+        let ours = as_told(writer, writer.get(session)?.data)?;
+        let now = Agreed::of_theirs(theirs, &ours).keeping_their_kind(theirs);
         let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
         let agreed = agreed.unwrap_or_else(|| now.clone());
-        let ours = as_told(writer, writer.get(session)?.data)?;
         let is_changed_here = hash_of(&ours) != agreed.ours;
+        let is_other_length = theirs.is_other_length(&ours);
         state.pending = None;
         state.last_error = None;
         state.last_sync = Some(writer.now());
@@ -579,8 +638,11 @@ impl SyncQueue {
             if !title.is_empty() {
                 session.title = title.chars().take(200).collect();
             }
+            if is_other_length {
+                session.duration_s = theirs.duration_s;
+            }
         })?;
-        let mut agreed = agreed.with_head_of(theirs);
+        let mut agreed = agreed.with_head_of(theirs, &ours.data);
         if !is_changed_here {
             agreed = agreed.with_ours(hash_of(&as_told(writer, ours.data)?));
         }
@@ -599,8 +661,8 @@ impl SyncQueue {
 fn is_changed_there(state: &SyncState, theirs: &RemoteSession) -> bool {
     let agreed = state.content_hash.as_deref().and_then(Agreed::parse);
     agreed.is_none_or(|agreed| {
-        let now = Agreed::of_theirs(theirs);
-        let agreed = agreed.seeing(&now);
+        let agreed = agreed.seeing(theirs);
+        let now = agreed.reading(theirs);
         agreed.is_text_theirs() || agreed.is_changed_there(&now)
     })
 }
@@ -633,14 +695,28 @@ fn deleted_here(
 /// What the rider should settle about a session that is here.
 fn difference(known: &Known, remote: Option<RemoteSession>) -> Option<Difference> {
     let session = known.id;
-    let Some(theirs) = remote else {
+    let Some(mut theirs) = remote else {
         return Some(Difference::DeletedThere {
             session,
             remote_id: Some(known.remote_id.clone()),
         });
     };
-    let now = Agreed::of_theirs(&theirs);
-    let agreed = &known.agreed.seeing(&now);
+    let agreed = &known.agreed.seeing(&theirs);
+    let now = agreed.reading(&theirs);
+    theirs.is_kind_kept = agreed.is_kept_kind(theirs.category.as_deref());
+    // What was to replace it was refused: he is told, and says what becomes of it.
+    let refused = agreed.refused_text(&hash_of(&known.ours), &now);
+    theirs.is_replacement_refused = false;
+    if let Some(is_text_changed) = refused
+        && (is_text_changed || !theirs.is_named_as(&known.ours))
+    {
+        theirs.is_replacement_refused = true;
+        return Some(Difference::ChangedBoth {
+            session,
+            theirs,
+            is_text_changed,
+        });
+    }
     let is_changed_here = hash_of(&known.ours) != agreed.ours;
     // A text that was left to him is in question again when ours is to be sent.
     let is_text_changed =

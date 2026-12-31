@@ -3,14 +3,18 @@
 // Each test binary uses its own part of this.
 #![allow(dead_code)]
 
+use std::future::{Future, IntoFuture};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use coach_app_core::Reply;
 use coach_app_core::devices::{Connection, Search};
 use coach_app_core::home::HomeState;
 use coach_app_core::library::FileImport;
 use coach_app_core::ride::{LiveRide, RideEnd, RideStage};
-use coach_app_core::{App, Clock, DataDir, DeviceSource, Options};
+use coach_app_core::sync::{DifferenceAction, DifferenceAnswer, DifferenceResult};
+use coach_app_core::{App, AppError, Clock, DataDir, DeviceSource, Options};
 use coach_core::model::{Id, Plan, ProfileField, ProfileValue};
 use coach_devices::hub::{LeaseState, Link};
 use coach_devices::transport::sim::{SimTransport, TRAINER};
@@ -303,4 +307,58 @@ pub async fn home(app: &App) -> Arc<HomeState> {
         last.is_none_or(|ride| !ride.trace_is_coming)
     };
     app.home().until(is_read).await.unwrap()
+}
+
+/// One answer about a difference with intervals.icu, settled alone.
+pub trait SettleOne {
+    /// Settles it by the batch command; an error if the command or its row was refused.
+    fn settle_one(
+        &self,
+        id: impl Into<String>,
+        mark: impl Into<String>,
+        action: DifferenceAction,
+    ) -> Settling;
+}
+
+impl SettleOne for App {
+    fn settle_one(
+        &self,
+        id: impl Into<String>,
+        mark: impl Into<String>,
+        action: DifferenceAction,
+    ) -> Settling {
+        let answer = DifferenceAnswer {
+            id: id.into(),
+            mark: mark.into(),
+            action,
+        };
+        Settling(self.settle_differences(vec![answer]))
+    }
+}
+
+/// An answer on its way. It is carried out whether or not anybody waits for it.
+pub struct Settling(Reply<Vec<DifferenceResult>>);
+
+impl Settling {
+    pub fn poll_now(&mut self) -> Option<Result<(), AppError>> {
+        self.0.poll_now().map(of_one)
+    }
+
+    pub fn forget(self) {}
+}
+
+impl IntoFuture for Settling {
+    type Output = Result<(), AppError>;
+    type IntoFuture = Pin<Box<dyn Future<Output = Self::Output>>>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(async { of_one(self.0.await) })
+    }
+}
+
+fn of_one(results: Result<Vec<DifferenceResult>, AppError>) -> Result<(), AppError> {
+    match results?.pop().and_then(|result| result.refused_text) {
+        Some(why) => Err(AppError::Conflict(why)),
+        None => Ok(()),
+    }
 }
