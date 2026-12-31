@@ -50,9 +50,9 @@ program.
   holds what was done; nothing is left behind; the interface shows what a fresh host has; no
   unexpected line; the ride's loop never stood longer than 1 s.
 - **Slopes**: growth per hour of memory, threads, descriptors and the engine's counters,
-  taken at rest between actions, after the warm-up. Judged only over 10 minutes and 8
-  samples or more, so a short run judges none. A short run that is judged still fills its
-  caches, above all the worlds'; trust the slopes of hours.
+  taken at rest between actions, after the warm-up. Judged only over an hour and 8 samples
+  or more: before that the caches fill, above all the worlds'. Memory is what the process
+  took for itself, swapped out or not.
   The nodes of the open conversation with the coach are left out (`other_nodes`): it stands
   in the drawer whole, so it grows with every message, which is data and no leak.
 - **The same pages over the same data** (among the checks) is the sharper test for a leak in

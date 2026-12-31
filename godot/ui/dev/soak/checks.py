@@ -35,10 +35,10 @@ INTERFACE_EXPECTED = [
 ]
 # Growth per hour that is still taken for none.
 TOLERANCES = {
-    ("host", "rss_mb"): 20,
+    ("host", "memory_mb"): 20,
     ("host", "threads"): 2,
     ("host", "fds"): 4,
-    ("interface", "rss_mb"): 60,
+    ("interface", "memory_mb"): 60,
     ("interface", "threads"): 2,
     ("interface", "fds"): 4,
     ("interface", "objects"): 1500,
@@ -50,8 +50,9 @@ TOLERANCES = {
 # before: half of what one thing left behind a round makes, and of objects a few, which
 # come and go.
 A_ROUND = {"nodes": 0.5, "orphans": 0.5, "resources": 0.5, "objects": 5}
-# The least that a slope is judged by.
-LEAST_SPAN_S, LEAST_SAMPLES = 600, 8
+# The least that a slope is judged by. In the first hour the caches fill, above all the
+# worlds': a step of theirs is no slope.
+LEAST_SPAN_S, LEAST_SAMPLES = 3600, 8
 LENGTH_TOLERANCE_S, CLOCK_TOLERANCE_S = 2.0, 3.0
 
 

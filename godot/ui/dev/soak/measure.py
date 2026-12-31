@@ -11,11 +11,14 @@ LONGEST_STEP_S = 1.0
 
 
 def of_process(pid):
-    """Resident memory in MB, threads and open descriptors; None if it is gone."""
+    """Memory in MB, threads and open descriptors; None if it is gone. `memory_mb` is what
+    the process has taken for itself, in memory or swapped out: on a machine that is short
+    of memory the resident part alone falls while it grows."""
     try:
         with open("/proc/%d/status" % pid) as file:
             status = dict(line.split(":", 1) for line in file)
         return {
+            "memory_mb": sum(int(status[part].split()[0]) for part in ("RssAnon", "VmSwap")) / 1024,
             "rss_mb": int(status["VmRSS"].split()[0]) / 1024,
             "threads": int(status["Threads"]),
             "fds": len(os.listdir("/proc/%d/fd" % pid)),

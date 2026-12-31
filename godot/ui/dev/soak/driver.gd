@@ -143,7 +143,16 @@ func _act(command: String, args: Variant = null) -> Dictionary:
 func _do_rest(_args: Dictionary) -> Dictionary:
 	await _go("devices")
 	await get_tree().create_timer(3.0).timeout
-	return _counters()
+	var counted := _counters()
+	# What is in no tree, by name: only while no world is being made of such parts.
+	if counted.orphans > 0 and _stage.shell._preparing.is_empty():
+		for id in Node.get_orphan_node_ids():
+			var node := instance_from_id(id) as Node
+			if node and node.get_parent() == null:
+				var script := node.get_script() as Script
+				print("orphan: ", node.get_class(), " ", node.name, " ", script.resource_path if script else "",
+					" with ", node.get_child_count(), " below")
+	return counted
 
 
 func _do_go(args: Dictionary) -> Dictionary:
