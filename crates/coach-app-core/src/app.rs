@@ -11,6 +11,8 @@
 //!   command is answered: who has the answer sees the effect.
 //! - **The ride** has tasks of its own that publish what they see. The devices are watched
 //!   by a task too, which has them shown by a job.
+//! - **The ride itself**, its control loop with the devices and what they are told, runs on
+//!   a thread that none of all this can hold up: [`Options::rides`].
 
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -18,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -45,6 +47,8 @@ use crate::graphics;
 use crate::plain;
 use crate::preview::Judge;
 use crate::reply::Reply;
+use crate::ride::RideAction;
+use crate::ride::thread::RideThread;
 use crate::view::format::moment;
 use crate::wire::{State, States};
 use crate::worlds::WorldsFrom;
@@ -94,6 +98,11 @@ pub struct Options {
     pub control: ControlSettings,
     /// How rides behave, as far as neither the settings nor the profile say it.
     pub ride: RideConfig,
+    /// Where the devices and the rides run: a [`RideThread`](crate::RideThread)'s runtime, on
+    /// which nothing else can hold them up. That of the host and of [`App::launch`]. None: with
+    /// everything else, in the runtime that the app is attached in, for a test that moves its
+    /// clock by hand.
+    pub rides: Option<Handle>,
     /// Keep the computer awake during a ride. Default yes, unless the devices are
     /// simulated.
     pub keep_awake: bool,
@@ -132,6 +141,7 @@ impl Options {
             devices,
             control: ControlSettings::default(),
             ride: RideConfig::default(),
+            rides: None,
             index_rides: true,
             worlds: None,
             worlds_from: WorldsFrom::Launch,
@@ -172,6 +182,9 @@ pub(crate) struct Core {
     #[cfg(test)]
     pub(crate) after_look: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     pub(crate) ride: Mutex<Option<ride::Current>>,
+    /// Set, with the lock of `ride` held, when the app is closed: no ride begins any more. One
+    /// that did would never be told to end, and the end waits for it.
+    pub(crate) is_closing: AtomicBool,
     /// The last move of a session: the number its undo names, and how to take it back.
     pub(crate) moved: Mutex<Option<(u32, Vec<Reversal>)>>,
     /// The looks that the rider has asked for again in this run, and when: so that what is
@@ -491,12 +504,13 @@ impl Drop for AtWork {
 /// the same. (What the devices measure, once a second, has its one publisher in the watcher
 /// of the hub.)
 ///
-/// **A ride shares its few threads with every other task.** Its control loop, and what it
-/// calls, takes part in none of this and waits for none of it. For that, a task never does
-/// what may take a while on its own thread: no read or write of the store, no file, and no
-/// lock that somebody holds over one. It queues a job here, or uses `spawn_blocking`, and
-/// awaits the answer if it needs one. The locks of the [`Core`] that a task does take are
-/// held for a moment in memory and never over an `.await`.
+/// **A ride takes part in none of this.** Its control loop, the devices and what they are told
+/// have a thread of their own ([`Options::rides`]). All other tasks share a few: what shows the
+/// ride, too, and the coach. So a task never does what may take a while on its own thread: no
+/// read or write of the store (which looks, in a debug build), no file, and no lock that
+/// somebody holds over one. It queues a job here, or uses `spawn_blocking`, and awaits the
+/// answer if it needs one. The locks of the [`Core`] that a task does take are held for a
+/// moment in memory and never over an `.await`.
 async fn work(core: Weak<Core>, mut jobs: mpsc::UnboundedReceiver<Job>) {
     while let Some(job) = jobs.recv().await {
         let Some(core) = core.upgrade() else { break };
@@ -570,20 +584,32 @@ impl fmt::Debug for App {
 
 impl App {
     /// Starts the app on a runtime of its own, for callers that have none: a window
-    /// that draws frames, a plain program.
+    /// that draws frames, a plain program. Its rides have a thread of their own, unless the
+    /// options name a place for them.
     ///
     /// # Errors
     /// If the runtime cannot be made or the data cannot be opened.
-    pub fn launch(options: Options) -> Result<RunningApp> {
+    pub fn launch(mut options: Options) -> Result<RunningApp> {
+        let no_threads = |source| AppError::Io {
+            name: "the app's background work".to_owned(),
+            source,
+        };
+        let rides = match options.rides {
+            Some(_) => None,
+            None => {
+                let rides = RideThread::start().map_err(no_threads)?;
+                Some(rides.with_log(Arc::clone(&options.log)))
+            }
+        };
+        if let Some(rides) = &rides {
+            options.rides = Some(rides.handle().clone());
+        }
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("coach")
             .enable_all()
             .build()
-            .map_err(|source| AppError::Io {
-                name: "the app's background work".to_owned(),
-                source,
-            })?;
+            .map_err(no_threads)?;
         let app = {
             let _inside = runtime.enter();
             Self::attach(options)?
@@ -591,6 +617,7 @@ impl App {
         Ok(RunningApp {
             app,
             runtime: Some(runtime),
+            _rides: rides,
         })
     }
 
@@ -616,13 +643,15 @@ impl App {
             DeviceSource::Simulated { seed } => Arc::new(SimTransport::new(*seed).with_one_gear()),
             DeviceSource::Other(transport) => Arc::clone(transport),
         };
-        let hub = DeviceHub::new(
-            transport,
-            HubOptions {
-                control: options.control.clone(),
-                debts: Arc::new(Debts::kept_in(options.data.root().join(HELD_TRAINERS))),
-            },
-        );
+        let hub_options = HubOptions {
+            control: options.control.clone(),
+            debts: Arc::new(Debts::kept_in(options.data.root().join(HELD_TRAINERS))),
+        };
+        let hub = {
+            // The devices stay in the runtime they are made in, and a ride goes where they are.
+            let _there = options.rides.as_ref().map(Handle::enter);
+            DeviceHub::new(transport, hub_options)
+        };
         let (jobs, queue) = mpsc::unbounded_channel();
         let today = (options.clock)().date();
         let core = Arc::new(Core {
@@ -633,6 +662,7 @@ impl App {
             #[cfg(test)]
             after_look: Mutex::default(),
             ride: Mutex::default(),
+            is_closing: AtomicBool::new(false),
             moved: Mutex::default(),
             tried_again: Mutex::default(),
             trainer: Arc::default(),
@@ -770,15 +800,23 @@ impl App {
     /// every device disconnected and what was asked for before is done. Nothing more is
     /// sent anywhere: what waits is sent when the app runs again.
     pub async fn close(&self) {
-        self.stop_search().forget();
         self.core.sync.stop();
-        if let Some(strava) = self.core.strava.stop() {
+        let strava = self.core.strava.stop();
+        // Before anything is waited for: the ride ends and frees the trainer by itself, and
+        // there will be no other.
+        {
+            let _ride = lock(&self.core.ride);
+            self.core.is_closing.store(true, Ordering::Relaxed);
+        }
+        self.act(RideAction::Save);
+        self.stop_search().forget();
+        if let Some(strava) = strava {
             // A renewal under way: what it gives is the only refresh token that will do.
             let _ = tokio::task::spawn_blocking(move || strava.settle()).await;
         }
         maps::close(&self.core);
         race_setup::close(&self.core);
-        self.end_ride_and_wait().await;
+        self.without_a_ride().await;
         self.core.hub.close().await;
         // Behind everything that was queued.
         let _ = self.submit(|_| Ok(())).await;
@@ -791,6 +829,8 @@ impl App {
 pub struct RunningApp {
     app: App,
     runtime: Option<Runtime>,
+    /// Goes after everything else: the last thing it does is to let the trainer go.
+    _rides: Option<RideThread>,
 }
 
 impl Deref for RunningApp {

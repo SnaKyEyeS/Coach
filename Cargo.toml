@@ -25,6 +25,8 @@ base64 = "0.23"
 btleplug = "0.13"
 clap = { version = "4", features = ["derive"] }
 crossterm = { version = "0.29", default-features = false, features = ["event-stream", "events"] }
+# The one that btleplug has, on Linux.
+dbus = "0.9"
 # Where the platform has the folder for downloads.
 dirs = "6"
 embedded-io-adapters = { version = "0.7", features = ["std"] }

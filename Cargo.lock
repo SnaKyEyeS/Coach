@@ -470,6 +470,7 @@ dependencies = [
  "async-trait",
  "btleplug",
  "coach-core",
+ "dbus",
  "futures",
  "jiff 0.2.46",
  "serde",
@@ -516,6 +517,7 @@ dependencies = [
  "coach-record",
  "coach-store",
  "coach-sync",
+ "futures",
  "jiff 0.2.46",
  "rmcp",
  "serde",
@@ -572,6 +574,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tokio",
  "uuid",
 ]
 

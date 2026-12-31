@@ -62,6 +62,7 @@ pub mod rides;
 mod schema;
 mod store;
 mod stored;
+mod waiting;
 mod writer;
 
 pub use calendar::ImportedPlan;

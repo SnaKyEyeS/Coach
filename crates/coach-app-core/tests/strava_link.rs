@@ -566,6 +566,38 @@ async fn unlinking_while_a_ride_is_on_its_way_brings_nothing_back() {
     assert_eq!(revoked.form("token"), Some(format!("{REFRESH}2")));
 }
 
+/// The end of the app tells the ride to end, and then waits: for a renewal of the tokens, whose
+/// answer is the only one that will do, and for the ride. One that began in between would
+/// never be told, and the end would wait for as long as he pedals.
+#[tokio::test(start_paused = true)]
+async fn no_ride_begins_while_the_app_closes_and_waits_for_a_renewal() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    setting(app, "strava.publish", "always").await;
+    stand.voids_access();
+    stand.force("POST /oauth/token", Forced::Held);
+    ride(bench).await;
+    until(app, "renewing", || {
+        stand.asked("POST /oauth/token").len() == 2
+    })
+    .await;
+    app.leave_ride();
+    let ending = app.clone();
+    let closed = tokio::spawn(async move { ending.close().await });
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert!(!closed.is_finished(), "it waits for the renewal");
+    let started = app.start_ride().await;
+    stand.release();
+    let hour = Duration::from_secs(3600);
+    let closed = tokio::time::timeout(hour, closed).await;
+    assert!(closed.is_ok(), "the app does not close: {started:?}");
+    assert!(started.is_err());
+    assert_eq!(bench.sim.load(), None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_sign_in_that_is_called_off_links_nothing() {
     let linked = ready().await;
