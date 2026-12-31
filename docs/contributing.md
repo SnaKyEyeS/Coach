@@ -49,8 +49,8 @@ Linux. `coach-core` is built at opt-level 2 also in dev (see `Cargo.toml`).
 ### On a Mac
 
 On GitHub's Mac runners (Apple Silicon) the workspace builds in this shell and `./check`
-runs whole (2026-12-26), in the same parts as on Linux since 2026-12-30. **Nothing has been run on a real Mac**: no window, no Bluetooth,
-no trainer. Note here what turns out otherwise.
+runs whole (2026-12-26), in the same parts as on Linux since 2026-12-30. The app has been opened on a Mac by a second contributor. Bluetooth devices on
+a Mac are unverified. Note here what turns out otherwise.
 
 1. **Apple's command-line tools** (git): `xcode-select --install`.
 

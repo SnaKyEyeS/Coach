@@ -169,8 +169,7 @@ impl RuntimeDir {
 
 /// Where the virtual worlds are: `named` on the command line, else `$COACH_WORLDS_DIR`
 /// (`variable`), else `share/coach/worlds` beside the directory of the program, as it
-/// is packaged, or `Resources/worlds` in the bundle of macOS, if that is there. An empty value names nothing. The rider's setting,
-/// if he has set it, wins over all of them; that is the application's part. With it goes
+/// is packaged, or `Resources/worlds` in the bundle of macOS, if that is there. An empty value names nothing. With it goes
 /// which of them it was, for the rider to read.
 #[must_use]
 pub fn worlds_directory(

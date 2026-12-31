@@ -1,6 +1,7 @@
 //! The messages of a trainer that takes a gear ratio and does the gears itself, over the
 //! same service as the Click. Zwift publishes none of this: it is what others have seen or
-//! written (sources in `.plans/trainer-gears-protocol-2026-12-26.md`), and none of it has
+//! written (above all the articles on makinolo.com and the code of
+//! github.com/cagnulein/qdomyos-zwift), and none of it has
 //! been tried by us on a trainer. Nothing in a ride uses it: only the trial of
 //! `coach gears-probe`.
 //!
