@@ -513,7 +513,6 @@ async fn ticks_are_kept_as_more_rides_come_in_and_link_n_does_just_the_ticked() 
 /// The Undo of "Link 2" with one row unticked, after the rider has said how the unticked
 /// ride felt: it is no part of what was linked.
 #[tokio::test(start_paused = true)]
-#[ignore = "finding 1: a note on the unticked ride takes the Undo of the whole link away"]
 async fn undo_of_several_still_works_after_a_note_on_the_unticked_ride() {
     let files = files().await;
     let bench = Bench::new();

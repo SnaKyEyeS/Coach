@@ -487,8 +487,8 @@ impl Writer<'_> {
             PlannedSession::TABLE => self.restore::<PlannedSession>(&step),
             PlanSession::TABLE => self.restore::<PlanSession>(&step),
             LibraryWorkout::TABLE => self.restore::<LibraryWorkout>(&step),
-            // Only that a link was refused: nothing that is taken back removes a ride.
-            Ride::TABLE => self.restore::<Ride>(&step),
+            // Only that a link was refused: see `take_back_refusal`.
+            Ride::TABLE => self.take_back_refusal(&step),
             Plan::TABLE => {
                 // What the proposal made for it is gone by now: the plan came first.
                 if before.is_none()
@@ -528,6 +528,30 @@ impl Writer<'_> {
             }
         }
         Ok(())
+    }
+
+    /// All that a change which can be taken back says of a ride is that it was no planned
+    /// session. Only that is made as it was: what the rider has said of the ride since
+    /// stays, and of a ride deleted since there is nothing left to say.
+    fn take_back_refusal(&mut self, step: &Step<'_>) -> Result<Option<u32>, Error> {
+        let (Ok(id), Some(former)) = (step.id.parse::<Id<Ride>>(), step.before) else {
+            return Ok(None);
+        };
+        let former = crate::stored::read_value::<Ride>(former.data.clone()).map_err(|why| {
+            Error::Unreadable {
+                what: Ride::NAME,
+                id: step.id.to_owned(),
+                reason: why.to_string(),
+            }
+        })?;
+        let Some(record) = self.find(id)? else {
+            return Ok(None);
+        };
+        let ride = Ride {
+            link_refused: former.link_refused,
+            ..record.data
+        };
+        Ok(Some(self.replace(id, ride, None)?.revision))
     }
 
     /// Makes one thing as it was. Gives its revision now; none if it is not there.
