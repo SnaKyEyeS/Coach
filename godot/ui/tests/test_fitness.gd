@@ -127,7 +127,7 @@ func test_the_chart_opens_at_three_months_and_changes_its_period() -> void:
 		var plot := _plot(stage)
 		var shown: Variant = plot.get("_period")
 		equal(float(shown.first), float(chart.periods[i].first), "period %d" % i)
-		check(shown.last - chart.today <= chart.today - shown.first, "no more ahead than back, %d" % i)
+		check(shown.last - chart.today < [42, 91, 365][i], "no more ahead than the period is long, %d" % i)
 		equal(shown.goals.size(), chart.periods[i].goals.size(), "the goals the core sends, %d" % i)
 		var panel := stage.shell.popover.panel_rect()
 		check(panel.position.y >= 0.0 and panel.end.y <= stage.shell.size.y,

@@ -8686,9 +8686,14 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
-              "goals": [],
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
               "label": "6 weeks",
-              "last": 30,
+              "last": 56,
               "load_high": 60.0,
               "load_marks": [
                 {
@@ -8708,6 +8713,10 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -8716,10 +8725,15 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
-              "goals": [],
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
               "label": "3 months",
-              "last": 30,
-              "load_high": 60.0,
+              "last": 105,
+              "load_high": 80.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -8738,6 +8752,14 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -8746,10 +8768,19 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
-              "goals": [],
+              "goals": [
+                {
+                  "at": 117,
+                  "text": "We Ride Flanders 160 km · 3 Apr"
+                },
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
               "label": "1 year",
-              "last": 30,
-              "load_high": 60.0,
+              "last": 117,
+              "load_high": 80.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -8768,6 +8799,14 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9012,9 +9051,14 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
-              "goals": [],
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
               "label": "6 weeks",
-              "last": 30,
+              "last": 56,
               "load_high": 60.0,
               "load_marks": [
                 {
@@ -9034,6 +9078,10 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9042,10 +9090,15 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
-              "goals": [],
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
               "label": "3 months",
-              "last": 30,
-              "load_high": 60.0,
+              "last": 105,
+              "load_high": 80.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -9064,6 +9117,14 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9072,10 +9133,19 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
-              "goals": [],
+              "goals": [
+                {
+                  "at": 117,
+                  "text": "We Ride Flanders 160 km · 3 Apr"
+                },
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
               "label": "1 year",
-              "last": 30,
-              "load_high": 60.0,
+              "last": 117,
+              "load_high": 80.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -9094,6 +9164,14 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9354,9 +9432,14 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
-              "goals": [],
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
               "label": "6 weeks",
-              "last": 30,
+              "last": 56,
               "load_high": 60.0,
               "load_marks": [
                 {
@@ -9376,6 +9459,10 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9384,10 +9471,15 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
-              "goals": [],
+              "goals": [
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
               "label": "3 months",
-              "last": 30,
-              "load_high": 60.0,
+              "last": 105,
+              "load_high": 80.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -9406,6 +9498,14 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."
@@ -9414,10 +9514,19 @@
               "first": 0,
               "form_high": 30.0,
               "form_low": -40.0,
-              "goals": [],
+              "goals": [
+                {
+                  "at": 117,
+                  "text": "We Ride Flanders 160 km · 3 Apr"
+                },
+                {
+                  "at": 55,
+                  "text": "Club hill climb · 31 Jan"
+                }
+              ],
               "label": "1 year",
-              "last": 30,
-              "load_high": 60.0,
+              "last": 117,
+              "load_high": 80.0,
               "load_marks": [
                 {
                   "label": "0",
@@ -9436,6 +9545,14 @@
                 {
                   "at": 25,
                   "text": "Jan 2027"
+                },
+                {
+                  "at": 56,
+                  "text": "Feb"
+                },
+                {
+                  "at": 84,
+                  "text": "Mar"
                 }
               ],
               "note_text": "Your rides start on 8 Dec 2026 here: early figures are low."

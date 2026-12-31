@@ -229,11 +229,16 @@ async fn the_days_to_come_follow_the_plan_as_written() {
     // of the 19th, 20th, 21st. They run to the evening before the goal of the 27th, which
     // is place 8.
     assert_eq!((ahead.start, chart.today, chart.slots), (2, 3, 9));
-    // There are three days behind today, so no period shows more than three ahead, and
-    // the goal lies beyond.
+    // Only three days lie behind today, and every period still shows all that is ahead,
+    // the goal with it.
     for period in &chart.periods {
-        assert_eq!((period.first, period.last), (0, 6));
-        assert!(period.goals.is_empty());
+        assert_eq!((period.first, period.last), (0, 8));
+        let goals: Vec<(usize, &str)> = period
+            .goals
+            .iter()
+            .map(|goal| (goal.at, goal.text.as_str()))
+            .collect();
+        assert_eq!(goals, [(8, "Hill · 27 Dec")]);
     }
     // From 2.2975 and 11.5401: 100 today, rest, 100 on Thursday, then rest.
     let fitness_of = [2.2975, 4.5963, 4.4881, 6.7351, 6.5767, 6.4219];

@@ -1611,6 +1611,7 @@ Append here: date, author, decision, why.
   outside it, several plans added up, and sessions without an estimate counted as none and
   told. It ends the evening before the furthest goal, whose load nobody knows, or with the
   last session.
-- 2026-12-31, the agent: a period of the chart shows at most as many days ahead as it has
-  days back, so that what was ridden is not squeezed by what is planned; a goal is marked
-  only where it lies inside what is shown.
+- 2026-12-31, the agent: a period of the chart shows at most its own length ahead of today,
+  so that what was ridden is not squeezed by what is planned. The length is the period's by
+  its name, not that of the history there is: who began a few days ago still sees where a
+  plan takes him. A goal is marked only where it lies inside what is shown.

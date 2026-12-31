@@ -194,7 +194,7 @@ pub struct DayMark {
 }
 
 /// A period of the chart. It runs from [`Self::first`] to [`Self::last`], which lies no
-/// further ahead of today than the first lies back.
+/// further ahead of today than the period is long, whatever history there is behind.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChartPeriod {
     /// "6 weeks".
@@ -601,8 +601,9 @@ fn period(
     let today = past.len() - 1;
     let first = today.saturating_sub((past_days - 1) as usize);
     let first_date = past[first].date;
-    // As many days ahead as days back, and no further than the forecast goes.
-    let last = (slots - 1).min(today + (today - first));
+    // As far ahead as the period is long, by its name and not by the history there is,
+    // and no further than the forecast goes.
+    let last = (slots - 1).min(today + (past_days - 1) as usize);
     let coming = ahead.map_or(&[][..], |ahead| {
         let days = &ahead.forecast.days;
         let is_shown = |day: &&FitnessDay| days_between(start, day.date).max(0) as usize <= last;
@@ -966,10 +967,10 @@ mod tests {
         }
     }
 
-    /// Each period shows at most as many days ahead as back, and a goal only if it
-    /// lies in what is shown.
+    /// Each period shows at most its own length ahead, and a goal only if it lies in
+    /// what is shown.
     #[test]
-    fn a_period_shows_no_more_ahead_than_back() {
+    fn a_period_shows_no_more_ahead_than_its_length() {
         let today = date(2026, 12, 25);
         let rides = history(date(2025, 6, 1), today);
         let shown = |goal: Date| {
@@ -994,5 +995,33 @@ mod tests {
         let (periods, end) = shown(date(2027, 4, 24));
         assert_eq!(end, 120);
         assert_eq!(periods, [(41, 41, 0), (90, 90, 0), (364, 120, 1)]);
+    }
+
+    /// A rider who began a few days ago sees where a long plan takes him, as far as
+    /// the period is long; without a session to come there is nothing ahead.
+    #[test]
+    fn a_short_history_shortens_nothing_ahead() {
+        let today = date(2026, 12, 25);
+        let rides = history(date(2026, 12, 22), today);
+        let chart = screen(today, true, &rides, Some(planned(today)))
+            .chart
+            .unwrap();
+        let periods: Vec<(usize, usize, usize)> = chart
+            .periods
+            .iter()
+            .map(|period| {
+                let back = chart.today - period.first;
+                (back, period.last - chart.today, period.goals.len())
+            })
+            .collect();
+        // The goal is 99 days ahead: only the year holds it.
+        assert_eq!(chart.slots - 1 - chart.today, 99);
+        assert_eq!(periods, [(4, 41, 0), (4, 90, 0), (4, 99, 1)]);
+
+        let without = screen(today, true, &rides, None).chart.unwrap();
+        for period in &without.periods {
+            assert_eq!(period.last, without.today);
+            assert!(period.goals.is_empty());
+        }
     }
 }

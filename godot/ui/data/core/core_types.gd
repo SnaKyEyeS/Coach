@@ -1864,7 +1864,7 @@ class ChartForecast:
 
 
 ## A period of the chart. It runs from `Self::first` to `Self::last`, which lies no further
-## ahead of today than the first lies back.
+## ahead of today than the period is long, whatever history there is behind.
 class ChartPeriod:
 	extends Read
 
