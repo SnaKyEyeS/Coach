@@ -176,14 +176,34 @@ pub enum SessionError {
     Stopped(#[from] tokio::task::JoinError),
 }
 
-/// Tells whoever gave a command what became of it.
-type Verdict = oneshot::Sender<Result<(), Refusal>>;
+/// Tells whoever gave a command what became of it. Dropped without a word if the ride was
+/// over before.
+pub type Verdict = oneshot::Sender<Result<(), Refusal>>;
 
 /// A command, and who wants to know about it.
 struct Request {
     command: RideCommand,
     verdict: Option<Verdict>,
 }
+
+/// Gives commands to a ride from any thread, without waiting for anything: they are in the
+/// ride's hands when [`give`](Self::give) returns. It does not keep the ride going, which ends
+/// with its [`Session`].
+#[derive(Clone)]
+pub struct Commands(mpsc::WeakUnboundedSender<Request>);
+
+impl Commands {
+    /// Asks for something. `verdict` is told once it is done and the snapshot shows it.
+    pub fn give(&self, command: RideCommand, verdict: Verdict) {
+        if let Some(ride) = self.0.upgrade() {
+            let verdict = Some(verdict);
+            let _ = ride.send(Request { command, verdict });
+        }
+    }
+}
+
+/// What a caller of [`Session::start_beside`] writes into the directory of a new ride.
+type Beside = Box<dyn FnOnce(&RideDir) + Send>;
 
 /// A ride being ridden.
 ///
@@ -202,10 +222,29 @@ impl Session {
     /// Starts recording and waits for the rider. Borrows from the hub what the
     /// devices say and, if the ride commands a trainer, its control.
     ///
+    /// The ride runs in the hub's runtime ([`DeviceHub::runtime`]), whoever starts it: its
+    /// loop, the orders to the trainer and the release at the end. What may wait for a disk
+    /// has threads of its own there.
+    ///
     /// # Errors
     /// [`StartError`].
     pub async fn start(hub: &DeviceHub, setup: Setup) -> Result<Self, StartError> {
-        Self::start_remembering(hub, setup, shown_by_the_last_rides).await
+        Self::start_beside(hub, setup, |_| {}).await
+    }
+
+    /// The same, with something of the caller's put beside the journal of a new ride: there
+    /// is no moment at which the ride is on and that is not there. `beside` is called with the
+    /// ride's directory on a thread that may wait, before the ride hears of anything; not for a
+    /// ride that is carried on.
+    ///
+    /// # Errors
+    /// [`StartError`].
+    pub async fn start_beside(
+        hub: &DeviceHub,
+        setup: Setup,
+        beside: impl FnOnce(&RideDir) + Send + 'static,
+    ) -> Result<Self, StartError> {
+        Self::start_remembering(hub, setup, shown_by_the_last_rides, Box::new(beside)).await
     }
 
     /// The same with another reader of the last rides.
@@ -213,6 +252,7 @@ impl Session {
         hub: &DeviceHub,
         setup: Setup,
         read: LastRides,
+        beside: Beside,
     ) -> Result<Self, StartError> {
         // Before the devices are looked at, so that nothing falls in between.
         let events = hub.listen();
@@ -234,11 +274,12 @@ impl Session {
                 (frame, machine, Vec::new(), None)
             }
             Beginning::CarryOn { ride, how } => {
+                let interrupted = ride.clone();
                 let Reopened {
                     header,
                     entries,
                     writer,
-                } = ride.reopen()?;
+                } = spawn_blocking(move || interrupted.reopen()).await??;
                 let wall = setup.wall_clock.now;
                 let frame = Frame::resuming(clock, &devices, &header, &entries, wall);
                 let mode = setup.mode;
@@ -263,9 +304,17 @@ impl Session {
             Some(files) => files,
             None => {
                 let header = header(&machine, frame.now(), &setup.wall_clock);
-                setup.store.create(&header)?
+                let store = setup.store;
+                let created = spawn_blocking(move || {
+                    let (dir, writer) = store.create(&header)?;
+                    beside(&dir);
+                    Ok::<_, WriteError>((dir, writer))
+                });
+                created.await??
             }
         };
+        // Where the devices are: nothing between the ride and its trainer runs elsewhere.
+        let _there = hub.runtime().enter();
         let mut recorder = Recorder::start(writer).map_err(WriteError::Io)?;
         if let Some(message) = forgotten {
             let entry = Entry::new(frame.now(), Body::Diagnostic { message });
@@ -281,8 +330,8 @@ impl Session {
         ))
     }
 
-    /// Starts the tasks of a session that has everything it needs. `first` is what
-    /// the machine wants done before anything happens.
+    /// Starts the tasks of a session that has everything it needs, in the runtime this is
+    /// called in. `first` is what the machine wants done before anything happens.
     fn launch(
         (machine, first): (RideMachine, Vec<Effect>),
         lease: Option<ControlLease>,
@@ -341,6 +390,12 @@ impl Session {
         });
         // Not answered: the ride has ended before it.
         answer.await.unwrap_or(Err(Refusal::RideIsOver))
+    }
+
+    /// What gives this ride its commands from elsewhere.
+    #[must_use]
+    pub fn commands(&self) -> Commands {
+        Commands(self.commands.downgrade())
     }
 
     /// The ride as it is now.
@@ -581,11 +636,15 @@ async fn conclude(
         // Also a ride that never started, as far as this one knows: what was recorded
         // decides.
         End::Finished | End::NothingRidden => save(dir).await,
-        End::Discarded => {
-            dir.delete().map_err(SessionError::Delete)?;
-            Ok(None)
-        }
+        End::Discarded => delete(dir).await,
     }
+}
+
+/// Leaves nothing of it. On a thread that may wait: the trainer is being released meanwhile.
+async fn delete(dir: RideDir) -> Result<Option<SavedRide>, SessionError> {
+    let deleted = spawn_blocking(move || dir.delete()).await?;
+    deleted.map_err(SessionError::Delete)?;
+    Ok(None)
 }
 
 /// Keeps a ride that is over, or deletes a recording that holds none.
@@ -593,10 +652,7 @@ async fn save(dir: RideDir) -> Result<Option<SavedRide>, SessionError> {
     let ride = dir.clone();
     let finalised = match spawn_blocking(move || close(&ride)).await? {
         Ok(recover::Closed::Ride(finalised)) => *finalised,
-        Ok(recover::Closed::Nothing) => {
-            dir.delete().map_err(SessionError::Delete)?;
-            return Ok(None);
-        }
+        Ok(recover::Closed::Nothing) => return delete(dir).await,
         Err(source) => return Err(SessionError::Unfinished { dir, source }),
     };
     let ride = dir.clone();
@@ -666,7 +722,7 @@ mod tests {
                 store: store.clone(),
             };
             let begun = tokio::time::Instant::now();
-            let session = Session::start_remembering(&hub, setup, read).await?;
+            let session = Session::start_remembering(&hub, setup, read, Box::new(|_| {})).await?;
             tokio::time::sleep(Duration::from_secs(30)).await;
             let loads = sim.loads().into_iter();
             let loads = loads.map(|held| (held.at.duration_since(begun), held.load));

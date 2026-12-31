@@ -11,12 +11,12 @@ use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 use coach_app_core::worlds::WorldsFrom;
-use coach_app_core::{DataDir, DeviceSource, Options};
-use coach_host::BUILD;
+use coach_app_core::{DataDir, DeviceSource, Options, RideThread};
 use coach_host::coach;
 use coach_host::host::{GRACE, Host, HostError, HostOptions};
 use coach_host::place::{
@@ -25,6 +25,8 @@ use coach_host::place::{
 use coach_host::protocol::Farewell;
 use coach_host::service::StartService;
 use coach_host::start::{ALREADY_RUNNING, FOR_THE_RIDER, StartHostError, Starter, ensure, find};
+use coach_host::{BUILD, log};
+use tokio::runtime::{Builder, Runtime};
 use tokio::signal::unix::{SignalKind, signal};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -145,7 +147,10 @@ fn services(data: &DataDir, runtime: &RuntimeDir) -> Vec<StartService> {
     vec![coach::claude_code(data.root(), runtime)]
 }
 
-async fn run(settled: Settled) -> Result<Farewell, Error> {
+/// Three runtimes, so that what matters more never waits for a thread that something else
+/// blocks: this one hears the clients and the signals, `work` carries the app and the services,
+/// `rides` the devices and the ride's control loop.
+async fn run(settled: Settled, work: &Runtime, rides: &RideThread) -> Result<Farewell, Error> {
     // From the first moment: a signal while it starts is not lost.
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut terminate = signal(SignalKind::terminate())?;
@@ -165,6 +170,7 @@ async fn run(settled: Settled) -> Result<Farewell, Error> {
         DeviceSource::Bluetooth
     };
     let mut app = Options::new(settled.data.clone(), devices);
+    app.rides = Some(rides.handle().clone());
     // A host that was started by another has inherited the variable, if it was set.
     app.starters = starters_directory(
         std::env::var_os(STARTERS_VARIABLE),
@@ -184,6 +190,7 @@ async fn run(settled: Settled) -> Result<Farewell, Error> {
     let host = Host::start(HostOptions {
         grace: Duration::from_secs(settled.grace),
         services: services(&settled.data, &settled.runtime),
+        work: Some(work.handle().clone()),
         ..HostOptions::new(app, settled.runtime)
     });
     Ok(host.await?.run(stop).await)
@@ -258,6 +265,12 @@ fn become_interface(settled: &Settled, interface: &[OsString]) -> Result<(), Err
     Err(format!("{} cannot be started: {error}", program.display()).into())
 }
 
+fn threads(name: &str, count: usize) -> std::io::Result<Runtime> {
+    let mut builder = Builder::new_multi_thread();
+    builder.worker_threads(count).thread_name(name);
+    builder.enable_all().build()
+}
+
 fn carry_out(cli: Cli) -> Result<ExitCode, Error> {
     let settled = settle(cli.whose)?;
     // Before there is any thread.
@@ -266,16 +279,17 @@ fn carry_out(cli: Cli) -> Result<ExitCode, Error> {
         let _ = rustix::process::setsid();
         std::env::set_current_dir("/")?;
     }
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .thread_name("coach-host")
-        .enable_all()
-        .build()?;
+    let runtime = threads("coach-host", 1)?;
     match cli.command {
         None | Some(Command::Run { .. }) => {
-            let farewell = runtime.block_on(run(settled))?;
+            // Outlives everything that is told here to let go of the trainer.
+            let rides = RideThread::start()?.with_log(Arc::new(|line| log(line)));
+            let work = threads("coach-work", 2)?;
+            let farewell = runtime.block_on(run(settled, &work, &rides));
             // Whatever still blocks has nothing to lose: the app is closed.
+            work.shutdown_background();
             runtime.shutdown_background();
+            let farewell = farewell?;
             Ok(match farewell {
                 Farewell::Defect => ExitCode::FAILURE,
                 Farewell::Idle | Farewell::Stopped => ExitCode::SUCCESS,

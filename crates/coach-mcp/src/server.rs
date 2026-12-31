@@ -1,8 +1,10 @@
 //! The server as MCP sees it: lists, calls, resources and prompts.
 
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 
 use coach_app_core::App;
+use futures::FutureExt as _;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
     GetPromptResponse, Implementation, ListPromptsResult, ListResourcesResult, ListToolsResult,
@@ -58,12 +60,14 @@ impl CoachServer {
                     stopped: self.stopped.clone(),
                     arguments,
                 };
-                match (tool.run)(call).await {
-                    Ok(done) => (
+                // One that dies is answered too: the coach would wait for it for good.
+                match AssertUnwindSafe((tool.run)(call)).catch_unwind().await {
+                    Ok(Ok(done)) => (
                         CallToolResult::success(vec![ContentBlock::text(done.result.to_string())]),
                         done.outcome,
                     ),
-                    Err(error) => failure(&error.0),
+                    Ok(Err(error)) => failure(&error.0),
+                    Err(_) => failure("the app has a defect in this tool: it gave no answer"),
                 }
             }
             None => failure(&format!("there is no tool \"{}\"", short(name, 60))),

@@ -88,6 +88,49 @@ async fn wait_for_end(address: &HostAddress) {
     .await;
 }
 
+/// The program gives the ride and its devices, the clients, and the app's other work threads
+/// of their own, and the devices are on theirs: what `blocked.rs` tries holds for it.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_ride_the_clients_and_the_work_have_threads_of_their_own() {
+    let bench = Bench::new();
+    let address = bench.host().await;
+    let mut client = Client::connect(&address, "test").await.unwrap();
+    get_ready(&mut client).await;
+    start_ride(&mut client).await;
+    // How often each has gone to sleep so far: one that carries nothing does not wake.
+    let threads = |name: &str| -> Vec<u64> {
+        let tasks = std::fs::read_dir(format!("/proc/{}/task", address.pid)).unwrap();
+        let of = |task: std::io::Result<std::fs::DirEntry>| {
+            let path = task.ok()?.path();
+            let given = std::fs::read_to_string(path.join("comm")).ok()?;
+            let status = std::fs::read_to_string(path.join("status")).ok()?;
+            let slept = status.lines().find_map(|line| {
+                let count = line.strip_prefix("voluntary_ctxt_switches:")?;
+                count.trim().parse().ok()
+            });
+            slept.filter(|_| given.trim() == name)
+        };
+        tasks.filter_map(of).collect()
+    };
+    let both = || ["coach-ride", "coach-work"].map(threads);
+    let before = both();
+    sleep(Duration::from_secs(2)).await;
+    let after = both();
+    let has_clients = !threads("coach-host").is_empty();
+    // Before anything is judged: a test that fails leaves no host behind.
+    kill_process(pid(&address), Signal::TERM).unwrap();
+    wait_for_end(&address).await;
+    assert_eq!((before[0].len(), after[0].len()), (1, 1));
+    // The simulated devices are told of several times a second, and so is the ride by what
+    // shows it, which is the app's.
+    for (before, after) in before.iter().zip(&after) {
+        let slept = |counts: &[u64]| counts.iter().sum::<u64>();
+        assert!(slept(after) > slept(before) + 8, "{before:?} {after:?}");
+    }
+    assert!(has_clients);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_signal_ends_the_ride_and_then_the_host() {
     for signal in [Signal::TERM, Signal::INT, Signal::HUP] {

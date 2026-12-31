@@ -19,10 +19,12 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use coach_app_core::{App, AppError};
+use coach_store::Reader;
 use jiff::civil::Date;
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value, json};
+use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
 use crate::ServeOptions;
@@ -112,6 +114,20 @@ impl From<AppError> for ToolError {
             _ => Self(error.to_string()),
         }
     }
+}
+
+/// Reads the store for a tool, on a thread that may wait: it may be held for seconds, by a
+/// page that is made or by another program that writes, and a tool runs on a thread that all of
+/// the app's tasks share.
+pub(crate) async fn read<T: Send + 'static>(
+    app: &App,
+    look: impl FnOnce(&Reader<'_>) -> Result<T, coach_store::Error> + Send + 'static,
+) -> Result<T, ToolError> {
+    let store = app.store().clone();
+    let looked = spawn_blocking(move || store.read(look)).await;
+    // A defect in it is this call's alone.
+    let read = looked.map_err(|_| AppError::Closed)?;
+    Ok(read.map_err(AppError::from)?)
 }
 
 type Running = Pin<Box<dyn Future<Output = Result<Done, ToolError>> + Send>>;
