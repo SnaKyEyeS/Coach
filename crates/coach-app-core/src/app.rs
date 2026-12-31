@@ -636,7 +636,10 @@ impl App {
             transport,
             HubOptions {
                 control: options.control.clone(),
-                debts: Arc::new(Debts::kept_in(options.data.root().join(HELD_TRAINERS))),
+                debts: Arc::new(Debts::told_in(options.data.root().join(HELD_TRAINERS), {
+                    let log = Arc::clone(&options.log);
+                    move |line: &str| log(line)
+                })),
             },
         );
         let (jobs, queue) = mpsc::unbounded_channel();

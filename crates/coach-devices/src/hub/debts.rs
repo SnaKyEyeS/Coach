@@ -5,6 +5,7 @@
 //! to it is written down before control is taken and struck out once it is released;
 //! whatever happens in between, the next run of the app finds it.
 
+use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -31,10 +32,27 @@ pub struct Debt {
     pub since: Timestamp,
 }
 
+/// Where what goes wrong with the file is said.
+#[derive(Clone)]
+struct Log(Arc<dyn Fn(&str) + Send + Sync>);
+
+impl Default for Log {
+    fn default() -> Self {
+        Self(Arc::new(|line| eprintln!("{line}")))
+    }
+}
+
+impl fmt::Debug for Log {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Log")
+    }
+}
+
 /// Every trainer that may still hold a load. In memory only, or also in a file.
 #[derive(Debug, Default)]
 pub struct Debts {
     file: Option<PathBuf>,
+    log: Log,
     owed: Mutex<Vec<Debt>>,
     /// Held while the file is written.
     writing: Mutex<()>,
@@ -46,16 +64,40 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Debts {
     /// Those an earlier run has left in this file, which is kept up to date from now
-    /// on. No file: none. One that cannot be read counts as none.
+    /// on. No file: none. One that cannot be read counts as none, and is kept aside.
     #[must_use]
     pub fn kept_in(file: impl Into<PathBuf>) -> Self {
-        let file = file.into();
-        let owed = fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        Self::read(file.into(), Log::default())
+    }
+
+    /// The same, with what goes wrong with the file told to this log.
+    #[must_use]
+    pub fn told_in(file: impl Into<PathBuf>, log: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        Self::read(file.into(), Log(Arc::new(log)))
+    }
+
+    fn read(file: PathBuf, log: Log) -> Self {
+        let read = match fs::read(&file) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::from),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(error) => Err(error),
+        };
+        let owed = read.unwrap_or_else(|error| {
+            // Not to be written over: somebody may still make something of it.
+            let kept = match keep_aside(&file) {
+                Ok(aside) => format!("it is kept as {}", aside.display()),
+                Err(error) => format!("it could not be kept aside: {error}"),
+            };
+            (log.0)(&format!(
+                "the list of trainers that may still hold a load, {}, cannot be read: {error}; \
+                 {kept}",
+                file.display()
+            ));
+            Vec::new()
+        });
         Self {
             file: Some(file),
+            log,
             owed: Mutex::new(owed),
             writing: Mutex::default(),
         }
@@ -90,7 +132,7 @@ impl Debts {
         lock(&self.owed).retain(|debt| debt.address != address);
         let this = Arc::clone(self);
         // Nobody waits for it: at worst a trainer is released once too often.
-        drop(spawn_blocking(move || this.write()));
+        drop(spawn_blocking(move || this.write_and_tell()));
     }
 
     /// Returns once the file says what is owed now, or the disk takes too long.
@@ -100,7 +142,16 @@ impl Debts {
         }
         let this = Arc::clone(self);
         // Without a disk the ride goes on: the release at its end needs none.
-        let _ = timeout(PATIENCE, spawn_blocking(move || this.write())).await;
+        let write = spawn_blocking(move || this.write_and_tell());
+        let _ = timeout(PATIENCE, write).await;
+    }
+
+    fn write_and_tell(&self) {
+        if let Err(error) = self.write() {
+            (self.log.0)(&format!(
+                "the list of trainers that may still hold a load cannot be written: {error}"
+            ));
+        }
     }
 
     /// Writes what is owed at this moment, so that it does not matter in which order
@@ -119,6 +170,18 @@ impl Debts {
         }
         write_whole(file, &serde_json::to_vec_pretty(&owed)?)
     }
+}
+
+/// Renames a file that cannot be read to a name nothing has yet.
+fn keep_aside(file: &Path) -> io::Result<PathBuf> {
+    let mut aside = file.with_extension("unreadable");
+    let mut number = 1;
+    while aside.try_exists()? {
+        number += 1;
+        aside = file.with_extension(format!("unreadable-{number}"));
+    }
+    fs::rename(file, &aside)?;
+    Ok(aside)
 }
 
 /// The old content or the new, never part of either.
