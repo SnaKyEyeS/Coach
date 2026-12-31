@@ -540,7 +540,12 @@ async fn heartbeat(core: Weak<Core>, mut today: Date) {
         let is_new_day = std::mem::replace(&mut today, now) != now;
         core.enqueue(Box::new(move |core| {
             if is_new_day {
-                core.touch(&[Area::Calendar, Area::Profile, Area::Rides]);
+                core.touch(&[
+                    Area::Calendar,
+                    Area::CoachingLog,
+                    Area::Profile,
+                    Area::Rides,
+                ]);
             }
             let noted = core.store.poll().and_then(|_| {
                 let is_due = core

@@ -1,6 +1,7 @@
 //! The library: workouts and courses, taken in from files, put in the calendar.
 
 use std::collections::HashMap;
+use std::io::Read as _;
 use std::sync::Arc;
 
 use coach_core::model::{
@@ -487,6 +488,34 @@ fn add_workout(core: &Core, workout: Workout, left_out: Vec<String>) -> Result<F
     })
 }
 
+/// The largest file that is taken in, in MB: well over any ride or route.
+const MOST_MB: u64 = 64;
+
+/// A file to take in, refused by its size before it is read.
+fn read_to_take_in(path: &std::path::Path, name: &str) -> Result<Vec<u8>> {
+    let fail = |source| AppError::Io {
+        name: name.to_owned(),
+        source,
+    };
+    let too_large = || {
+        AppError::Invalid(format!(
+            "{name} is too large: at most {MOST_MB} MB can be taken in."
+        ))
+    };
+    let most = MOST_MB * 1024 * 1024;
+    if std::fs::metadata(path).map_err(fail)?.len() > most {
+        return Err(too_large());
+    }
+    // Not trusted alone: what grows meanwhile, or tells no size, ends here as well.
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(path).map_err(fail)?;
+    file.take(most + 1).read_to_end(&mut bytes).map_err(fail)?;
+    if bytes.len() as u64 > most {
+        return Err(too_large());
+    }
+    Ok(bytes)
+}
+
 impl App {
     /// The library.
     #[must_use]
@@ -507,10 +536,7 @@ impl App {
         self.submit(move |core| {
             let name = path.file_name().unwrap_or(path.as_os_str());
             let name = name.to_string_lossy().into_owned();
-            let bytes = std::fs::read(&path).map_err(|source| AppError::Io {
-                name: name.clone(),
-                source,
-            })?;
+            let bytes = read_to_take_in(&path, &name)?;
             take_in(core, &bytes, &name)
         })
     }

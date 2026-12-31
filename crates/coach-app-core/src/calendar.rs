@@ -863,6 +863,12 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {
             .iter()
             .flat_map(|week| &week.days)
             .all(|day| day.cards.is_empty());
+    // However far off it is, a session to come is something.
+    let is_empty = is_empty
+        && !reader
+            .sessions_between(today, Date::MAX)?
+            .iter()
+            .any(|session| session.data.status == SessionStatus::Planned);
     Ok(CalendarState {
         empty_text: is_empty.then(|| "Nothing here yet. Follow a plan, or just ride.".to_owned()),
         today,

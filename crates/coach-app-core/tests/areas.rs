@@ -23,8 +23,8 @@ use coach_app_core::settings::Zoom;
 use coach_app_core::{App, AppError, CourseChoice, DataDir, DeviceSource, Options};
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue, ZOOM};
 use coach_core::model::{
-    Bike, Change, DeviceRole, Draft, EntityLink, Id, LogEntry, Plan, PlannedSession, ProfileEntry,
-    ProfileField, ProfileValue, ProposalStatus, Ride, Source,
+    Bike, Change, Device, DeviceRole, Draft, EntityLink, Id, LogEntry, Plan, PlannedSession,
+    ProfileEntry, ProfileField, ProfileValue, ProposalStatus, Ride, Source,
 };
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::{HEART_RATE, PEDALS, TRAINER};
@@ -2263,4 +2263,110 @@ async fn why_a_rides_files_cannot_be_used_is_said_and_logged() {
     let logged = log.lock().unwrap().join("\n");
     assert!(logged.contains("cannot be used: "), "{logged}");
     assert!(logged.contains("os error"), "{logged}");
+}
+
+/// The indoor FTP, where there is one, is what targets use and so what Home shows.
+#[tokio::test(start_paused = true)]
+async fn home_shows_the_ftp_that_targets_use() {
+    let bench = Bench::ready().await;
+    bench
+        .app
+        .set_figure(ProfileValue::IndoorFtp(Some(180)), None)
+        .await
+        .unwrap();
+    let state = common::home(&bench.app).await;
+    let text = &state.ftp.as_ref().unwrap().text;
+    assert_eq!(text, "FTP 180 W, set 22 Dec");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_calendar_is_not_called_empty_while_a_session_is_to_come() {
+    let bench = Bench::ready().await;
+    let mut calendar = bench.app.calendar();
+    let state = calendar.until(|state| state.empty_text.is_some()).await;
+    assert!(state.is_some());
+    let far = date(2027, 6, 7);
+    bench
+        .app
+        .store()
+        .write(|writer| writer.insert(Source::User, PlannedSession::new(far, "Far off")))
+        .unwrap();
+    let filled = calendar.until(|state| state.empty_text.is_none());
+    let filled = tokio::time::timeout(Duration::from_secs(60), filled).await;
+    assert!(filled.is_ok(), "{:?}", calendar.latest().empty_text);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_year_renames_the_days_of_the_coachs_notes() {
+    let root = tempfile::tempdir().unwrap();
+    let sim = coach_devices::transport::sim::SimTransport::new(3);
+    let app = open(&root, &sim, clock(date(2026, 12, 31)));
+    let note = LogEntry {
+        date: date(2026, 12, 31),
+        text: "Rode well.".to_owned(),
+        links: Vec::new(),
+    };
+    app.add_log_entry(Source::Coach, note).await.unwrap();
+    let mut notes = app.coach_notes();
+    let shows = |heading: &'static str| {
+        move |state: &coach_app_core::coach::CoachNotes| {
+            state.notes.iter().any(|note| note.heading_text == heading)
+        }
+    };
+    assert!(notes.until(shows("Thu 31 Dec")).await.is_some());
+    let later = tokio::time::timeout(
+        Duration::from_secs(12 * 3600),
+        notes.until(shows("Thu 31 Dec 2026")),
+    );
+    assert!(later.await.is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_too_large_to_be_a_ride_or_a_route_is_not_read() {
+    let bench = Bench::new();
+    let path = bench.root.path().join("film.gpx");
+    let file = std::fs::File::create(&path).unwrap();
+    // No bytes of it are on the disk.
+    file.set_len(65 * 1024 * 1024).unwrap();
+    let error = bench.app.import_file(&path).await.unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "film.gpx is too large: at most 64 MB can be taken in."
+    );
+}
+
+/// A write of what a device told that fails is logged, and made at the next change.
+#[tokio::test(start_paused = true)]
+async fn what_a_device_told_is_written_again_after_a_failed_write() {
+    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let lines = Arc::clone(&log);
+    let bench = Bench::with(|_, options| {
+        options.log = Arc::new(move |line| lines.lock().unwrap().push(line.to_owned()));
+    });
+    let database = rusqlite::Connection::open(bench.app.data_directory().join("coach.db")).unwrap();
+    database
+        .execute_batch(
+            "CREATE TRIGGER refused BEFORE UPDATE ON device
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    bench.connect().await;
+    let knows_all = || {
+        let devices = bench
+            .app
+            .store()
+            .read(|reader| reader.all::<Device>())
+            .unwrap();
+        devices.len() == 3 && devices.iter().all(|d| !d.data.capabilities.is_empty())
+    };
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(!knows_all());
+    let logged = log.lock().unwrap().join("\n");
+    assert!(logged.contains("could not be written"), "{logged}");
+    database.execute_batch("DROP TRIGGER refused;").unwrap();
+    bench.sim.drop_link(HEART_RATE);
+    bench.sim.drop_link(PEDALS);
+    bench.sim.drop_link(TRAINER);
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert!(knows_all());
 }

@@ -616,14 +616,19 @@ fn no_plan_text(seen: &Seen) -> String {
 }
 
 fn ftp_line(seen: &Seen, protocol: FtpProtocol) -> FtpLine {
+    // The figure that targets use: the indoor one where there is one.
+    let field = match seen.rider.profile.on(seen.rider.today).indoor_ftp {
+        Some(_) => ProfileField::IndoorFtp,
+        None => ProfileField::Ftp,
+    };
     let latest = seen
         .rider
         .profile
-        .series(ProfileField::Ftp)
+        .series(field)
         .take_while(|entry| entry.from <= seen.rider.today)
         .last();
     let text = match latest.map(|entry| (&entry.value, entry.from)) {
-        Some((ProfileValue::Ftp(watts), from)) => {
+        Some((ProfileValue::Ftp(watts) | ProfileValue::IndoorFtp(Some(watts)), from)) => {
             let set = if from.year() == seen.rider.today.year() {
                 from.strftime("%-d %b").to_string()
             } else {
