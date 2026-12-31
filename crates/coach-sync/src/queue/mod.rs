@@ -47,8 +47,8 @@ use std::time::Duration;
 use coach_core::ftp_test::FtpProtocol;
 use coach_core::model::settings::FTP_TEST;
 use coach_core::model::{
-    EntityLink, Id, PendingOperation, PlannedSession, ProblemKind, Record, Ride, RideOrigin,
-    SessionStatus, SyncOperation, SyncProblem, SyncState, ToldAnnotations,
+    EntityLink, Id, PendingOperation, PlannedSession, ProblemKind, Record, Ride, SessionStatus,
+    SyncOperation, SyncProblem, SyncState, ToldAnnotations,
 };
 use coach_record::store::{RideDir, Upload};
 use coach_store::imports::{ImportNote, ORIGINAL_FILE, name_in_session};
@@ -923,13 +923,13 @@ impl SyncQueue {
                 Some(ride) => {
                     let session = reader.session_of_ride(id)?;
                     let dir = self.store.ride_dir(&ride.data);
-                    // A ride from a file that was a session goes by its name, here as
-                    // wherever it is read.
+                    // A ride that was a session goes by its name, here as wherever it is
+                    // read.
                     let name = match &session {
-                        Some(session) if ride.data.origin == RideOrigin::Import => {
+                        Some(session) => {
                             name_in_session(&dir, &ride.data, &session.data).to_owned()
                         }
-                        _ => ride.data.title().to_owned(),
+                        None => ride.data.title().to_owned(),
                     };
                     let session = match session {
                         Some(session) => {

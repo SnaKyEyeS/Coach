@@ -1568,3 +1568,6 @@ Append here: date, author, decision, why.
 - 2026-12-31, the agent: what an attempt to send met is kept by its kind (migration 15), not
   as a sentence; the words are chosen where it is shown. What was kept as free text before is
   "earlier".
+- 2026-12-31, the agent: a ride that was a session, recorded by the app or taken in from a
+  file, goes by one name everywhere, what is sent to a platform included: the rider's own
+  name for it, or else the session's. Rides already sent are not sent again.

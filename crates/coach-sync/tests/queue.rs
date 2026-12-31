@@ -887,6 +887,21 @@ fn a_sent_ride_that_cannot_be_noted_in_its_own_files_is_reported() {
     );
 }
 
+#[test]
+fn a_ride_the_app_recorded_for_a_session_goes_by_the_sessions_name() {
+    let bench = Bench::new();
+    let session = bench.synced();
+    let ride = bench.ride();
+    bench
+        .store
+        .write(|w| w.fulfil_session(session, ride.id))
+        .unwrap();
+    bench.queue.send_ride(ride.id).unwrap();
+    bench.run();
+    let log = bench.fake.log();
+    assert!(log.iter().any(|line| line == "ride Long ride"), "{log:?}");
+}
+
 /// The owner's history came from files of his intervals.icu account.
 #[test]
 fn a_ride_never_goes_back_to_where_it_came_from() {
