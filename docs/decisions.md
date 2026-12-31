@@ -1615,3 +1615,5 @@ Append here: date, author, decision, why.
   so that what was ridden is not squeezed by what is planned. The length is the period's by
   its name, not that of the history there is: who began a few days ago still sees where a
   plan takes him. A goal is marked only where it lies inside what is shown.
+- 2026-12-31, the agent: the interface reads the host's address file once, and takes whatever
+  is not a whole address as no host yet, with no engine error: a host removes it at any moment.
