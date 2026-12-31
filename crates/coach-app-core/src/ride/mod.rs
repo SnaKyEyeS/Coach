@@ -18,6 +18,7 @@ mod workout;
 
 use std::ops::Range;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use coach_core::gears::ShiftMode;
@@ -948,6 +949,9 @@ impl App {
         let core = self.core();
         {
             let mut ride = lock(&core.ride);
+            if core.is_closing.load(Ordering::Relaxed) {
+                return self.submit(|_| Err(AppError::Closed));
+            }
             if ride.is_some() {
                 return self.submit(|_| Err(AppError::NotNow("A ride is in progress.")));
             }

@@ -11,12 +11,12 @@ use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 use coach_app_core::worlds::WorldsFrom;
 use coach_app_core::{DataDir, DeviceSource, Options, RideThread};
-use coach_host::BUILD;
 use coach_host::coach;
 use coach_host::host::{GRACE, Host, HostError, HostOptions};
 use coach_host::place::{
@@ -25,6 +25,7 @@ use coach_host::place::{
 use coach_host::protocol::Farewell;
 use coach_host::service::StartService;
 use coach_host::start::{ALREADY_RUNNING, Starter, ensure, find};
+use coach_host::{BUILD, log};
 use tokio::runtime::{Builder, Runtime};
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -282,7 +283,7 @@ fn carry_out(cli: Cli) -> Result<ExitCode, Error> {
     match cli.command {
         None | Some(Command::Run { .. }) => {
             // Outlives everything that is told here to let go of the trainer.
-            let rides = RideThread::start()?;
+            let rides = RideThread::start()?.with_log(Arc::new(|line| log(line)));
             let work = threads("coach-work", 2)?;
             let farewell = runtime.block_on(run(settled, &work, &rides));
             // Whatever still blocks has nothing to lose: the app is closed.

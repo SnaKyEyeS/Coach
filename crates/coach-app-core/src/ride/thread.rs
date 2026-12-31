@@ -1,10 +1,15 @@
 //! The thread of a ride and its devices.
 
+use std::fmt;
 use std::io;
-use std::thread::JoinHandle;
+use std::sync::Arc;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 use tokio::runtime::{Builder, Handle};
 use tokio::sync::oneshot;
+
+use crate::app::Log;
 
 /// The name of the thread, for whoever looks at the process.
 pub const NAME: &str = "coach-ride";
@@ -21,14 +26,22 @@ pub const NAME: &str = "coach-ride";
 /// Its clock is the real one. A test that moves the clock by hand has one runtime for all, and
 /// gives the app none of these.
 ///
-/// Dropping it ends what still runs on it, without waiting for a disk: close the app first.
-#[derive(Debug)]
+/// Dropping it ends what still runs on it, without waiting for a disk: close the app first. It
+/// ends between two tasks. Should one of them never come back, against the rule, it is waited
+/// for some seconds only and then left behind, for the program must be able to end: a trainer
+/// that was not released by then is written down as [owed](coach_devices::hub::Debts), and the
+/// next start releases it.
 pub struct RideThread {
     handle: Handle,
     /// Dropped to end it.
     goes_on: Option<oneshot::Sender<()>>,
-    thread: Option<JoinHandle<()>>,
+    /// Closed by the thread when it ends.
+    ended: mpsc::Receiver<()>,
+    log: Log,
 }
+
+/// How long the end of the thread is waited for. No task keeps it for a hundredth of that.
+const PATIENCE: Duration = Duration::from_secs(5);
 
 impl RideThread {
     /// Starts it.
@@ -42,19 +55,29 @@ impl RideThread {
             .thread_name("coach-ride-disk")
             .build()?;
         let handle = runtime.handle().clone();
-        let (goes_on, ended) = oneshot::channel::<()>();
-        let thread = std::thread::Builder::new()
+        let (goes_on, dropped) = oneshot::channel::<()>();
+        let (lives, ended) = mpsc::channel::<()>();
+        std::thread::Builder::new()
             .name(NAME.to_owned())
             .spawn(move || {
                 // Never sent. A task that panics ends alone: tokio sees to that.
-                let _ = runtime.block_on(ended);
+                let _ = runtime.block_on(dropped);
                 runtime.shutdown_background();
+                drop(lives);
             })?;
         Ok(Self {
             handle,
             goes_on: Some(goes_on),
-            thread: Some(thread),
+            ended,
+            log: Arc::new(|_| {}),
         })
+    }
+
+    /// Says here if it could not be ended.
+    #[must_use]
+    pub fn with_log(mut self, log: Log) -> Self {
+        self.log = log;
+        self
     }
 
     /// The runtime on it.
@@ -64,12 +87,20 @@ impl RideThread {
     }
 }
 
+impl fmt::Debug for RideThread {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RideThread").finish_non_exhaustive()
+    }
+}
+
 impl Drop for RideThread {
     fn drop(&mut self) {
         drop(self.goes_on.take());
-        if let Some(thread) = self.thread.take() {
-            // It ends between two tasks.
-            let _ = thread.join();
+        if self.ended.recv_timeout(PATIENCE) == Err(RecvTimeoutError::Timeout) {
+            (self.log)(
+                "the ride's thread does not end and is left behind: a trainer that still holds a \
+                 load is released at the next start",
+            );
         }
     }
 }

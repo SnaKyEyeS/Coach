@@ -20,7 +20,6 @@ use common::make_worlds;
 /// A program that is told to stop ends within a minute, whatever hangs in it: a host that stays
 /// keeps the trainer's link from the next one.
 #[test]
-#[ignore = "letting go of the ride's thread waits for a call that blocks on it, for as long as that takes"]
 fn a_call_that_never_returns_on_the_rides_thread_does_not_keep_the_program() {
     let rides = RideThread::start().unwrap();
     let (goes_on, waits) = std::sync::mpsc::channel::<()>();

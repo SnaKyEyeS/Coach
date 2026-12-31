@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -182,6 +182,9 @@ pub(crate) struct Core {
     #[cfg(test)]
     pub(crate) after_look: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     pub(crate) ride: Mutex<Option<ride::Current>>,
+    /// Set, with the lock of `ride` held, when the app is closed: no ride begins any more. One
+    /// that did would never be told to end, and the end waits for it.
+    pub(crate) is_closing: AtomicBool,
     /// The last move of a session: the number its undo names, and how to take it back.
     pub(crate) moved: Mutex<Option<(u32, Vec<Reversal>)>>,
     /// The looks that the rider has asked for again in this run, and when: so that what is
@@ -608,7 +611,10 @@ impl App {
         };
         let rides = match options.rides {
             Some(_) => None,
-            None => Some(RideThread::start().map_err(no_threads)?),
+            None => {
+                let rides = RideThread::start().map_err(no_threads)?;
+                Some(rides.with_log(Arc::clone(&options.log)))
+            }
         };
         if let Some(rides) = &rides {
             options.rides = Some(rides.handle().clone());
@@ -671,6 +677,7 @@ impl App {
             #[cfg(test)]
             after_look: Mutex::default(),
             ride: Mutex::default(),
+            is_closing: AtomicBool::new(false),
             moved: Mutex::default(),
             tried_again: Mutex::default(),
             trainer: Arc::default(),
@@ -811,7 +818,12 @@ impl App {
     pub async fn close(&self) {
         self.core.sync.stop();
         let strava = self.core.strava.stop();
-        // Before anything is waited for: the ride ends and frees the trainer by itself.
+        // Before anything is waited for: the ride ends and frees the trainer by itself, and
+        // there will be no other.
+        {
+            let _ride = lock(&self.core.ride);
+            self.core.is_closing.store(true, Ordering::Relaxed);
+        }
         self.act(RideAction::Save);
         self.stop_search().forget();
         if let Some(strava) = strava {
