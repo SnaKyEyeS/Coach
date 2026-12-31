@@ -39,5 +39,7 @@ mod shifters;
 pub mod start;
 mod watch;
 
+pub use log::log;
+
 /// Names this build of the host: programs made from the same sources have the same.
 pub const BUILD: &str = env!("COACH_BUILD");

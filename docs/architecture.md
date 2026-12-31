@@ -66,8 +66,10 @@ Areas: `calendar`, `coach_notes`, `devices`, `readings`, `fitness`, `launch`, `l
 - Commands are carried out **one after the other** by one queue (`work` in `app.rs`), on a
   thread that may wait. The states of the data and of the devices are published from there
   only: whoever looks later publishes later.
-- Every other task shares **two threads with the ride**. None of them reads the store or a
-  file on such a thread, or takes a lock that is held over one: it queues a job.
+- Every other task shares **two threads**, not the ride's (below). None of them reads the store
+  or a file on such a thread, or takes a lock that is held over one: it queues a job or uses
+  a thread that may wait. A debug build fails where a task calls the store itself
+  (`coach-store/src/waiting.rs`).
 - The wire's rules (names, units, times) are at the top of `wire.rs`; the protocol is in
   `protocol.md`.
 - Golden examples of every state, command, answer and failure are in
@@ -245,6 +247,39 @@ A `RideMode` is a **resistance source** (workout, slope, course, level, none) an
 **position source** (none, road, course, race), chosen independently. Speed and distance always
 come from our physics and the reference power, never from the trainer's wheel.
 `load-safety.md` says how the load is kept safe.
+
+**Where it runs.** On a thread of its own (`RideThread`, "coach-ride"), with the devices and
+nothing else: a call that blocks elsewhere in the app cannot hold it.
+
+| Threads | What |
+|---|---|
+| `coach-ride`, one | The hub, its devices and their links (Bluetooth's too), the ride's loop, the rig, the release |
+| `coach-host`, one | The clients' connections, signals, the host's own life |
+| `coach-work`, two | The app's other tasks: what shows the ride and brings it home, synchronising, the services |
+| of the runtimes, that may wait | The queue of commands; what a ride does with its files |
+| `journal` | Writes the journal |
+
+- An order goes from the ride's loop to the rig, to the trainer's control, to the link; a reading
+  comes from the link through its driver and the hub to the loop: every step on `coach-ride`.
+  Commands come in through a channel from whatever thread gives them, states go out through
+  one that nobody is waited for at.
+- **The rule: nothing that may wait runs on `coach-ride`**: no store, no file, no lock that
+  somebody holds over one. The hub runs where it was made and the session where its hub is,
+  whoever calls them; what is new there keeps to that by itself.
+  The connection to the system's Bluetooth service (D-Bus) is made by a call that waits, also in
+  a ride after the adapter has failed: it is made on a thread that may wait and then lives here,
+  and only once the service has answered, for libdbus has a lock that this thread needs too
+  (`transport/ble.rs`). Asking first stands in for the cure, which belongs to the library that
+  makes the connection: a bus that is slow, or falls silent just after it has answered, can
+  still hold this thread while a connection is made (`load-safety.md`, "Open").
+- Should something hold `coach-ride` for good, the program still ends: it waits for that thread
+  for some seconds and says so in the log. The trainer keeps its load then, is written down as
+  owed, and is released at the next start. What an order can be after a stall of that thread is in
+  `load-safety.md`, "Open".
+- The app is told where by `Options.rides`, the host by `HostOptions.work`. Tests that move the clock
+  by hand name neither: one runtime has one clock, and everything runs in it.
+- What shows the ride runs among the app's tasks: while both of their threads are blocked, the
+  screen stands still and the ride does not.
 
 ## Recording and the store
 

@@ -1563,6 +1563,32 @@ Append here: date, author, decision, why.
   `spawn_blocking`, never by a task alone. Otherwise the runtime sees nothing at work, and the
   paused clock of a test runs on for as long as the disk takes: rides were saved minutes after
   they had ended.
+- 2026-12-31, the agent: a ride hears its rider from its first moment (issue 172). What it was
+  started as is written beside the journal when that is made, before the ride's loop runs,
+  and no longer by the queue of commands afterwards. So no ride is on without it, and nothing
+  waits for it. A command goes from whoever gives it straight to the ride; the task that
+  shows the ride only answers for it. What is asked between "Start" and the ride's being
+  there is kept and told to it at once, in order: a pause is refused, for there is nothing to
+  pause; an end or a discard makes it a ride that never began, of which nothing is kept and
+  of which the trainer hears nothing.
+- 2026-12-31, the agent: a ride has a thread of its own (issue 172), with the devices and
+  nothing else on it: the ride's loop, the orders and their answers, the readings, the
+  Bluetooth connection, the release. Before, two calls that blocked anywhere in the app held all
+  of that up, and with it the rider's pause. More threads for all were no cure, for as many
+  calls stop them; a loop outside the async runtime would have been safe from the app and still
+  waited for Bluetooth, which lives in it. The place is given with the app's options, so tests
+  keep one runtime and one clock. The host's clients and signals have a thread of their own too: a pause
+  pressed on the screen, and a stop of the host, reach the ride while the app's threads stand
+  still. What the screen shows is not protected: it waits then. At the app's end the ride is told
+  first, before anything is waited for, and no other begins.
+  - What waits is never done on that thread. After its independent review the connection to the
+    system's Bluetooth service is made off it, and only once that service answers. Letting go
+    of the thread at the end of the program waits some seconds at most.
+- 2026-12-31, the agent: the coach's tools read the store on threads that may wait, as
+  everything else does (issue 172), and a debug build fails where a task calls the store
+  on a thread that others share. The store asks the runtime itself where it is: there is no
+  mark to set, and none to forget. A shipped build does not look. A tool that dies of a defect
+  is answered as failed; before, the coach waited for it for good.
 - 2026-12-31, the agent: what nothing used is removed, as much in the program as around it:
   crates a package named and did not use, traits, functions, commands, state and offers that
   no screen and no tool of the coach reached, leftovers of the earlier front end, and dead

@@ -3,14 +3,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use coach_app_core::{App, AppError};
+use coach_app_core::App;
 use coach_core::model::{Id, Plan, PlanSession, PlannedSession, Record, SessionStatus, Standing};
 use jiff::civil::Date;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::calendar::{chosen_protocol, summary};
-use super::{Call, Done, ToolError, object, without_nulls};
+use super::{Call, Done, ToolError, object, read, without_nulls};
 
 /// The plans, with where each stands.
 pub(super) async fn list_plans(call: Call) -> Result<Done, ToolError> {
@@ -18,7 +18,8 @@ pub(super) async fn list_plans(call: Call) -> Result<Done, ToolError> {
     #[serde(deny_unknown_fields)]
     struct None {}
     let None {} = call.arguments()?;
-    let plans: Vec<Value> = stored_plans(&call.app)?
+    let plans: Vec<Value> = stored_plans(&call.app)
+        .await?
         .into_iter()
         .map(|plan| {
             without_nulls(json!({
@@ -34,9 +35,8 @@ pub(super) async fn list_plans(call: Call) -> Result<Done, ToolError> {
     Ok(json!({"today": call.today(), "plans": plans}).into())
 }
 
-fn stored_plans(app: &App) -> Result<Vec<Record<Plan>>, ToolError> {
-    let plans = app.store().read(|reader| reader.all::<Plan>());
-    Ok(plans.map_err(AppError::from)?)
+async fn stored_plans(app: &App) -> Result<Vec<Record<Plan>>, ToolError> {
+    read(app, |reader| reader.all::<Plan>()).await
 }
 
 pub(super) fn get_plan_schema() -> Value {
@@ -73,7 +73,7 @@ pub(super) async fn get_plan(call: Call) -> Result<Done, ToolError> {
 /// The plans that are followed, for the resource: one as it is, several in a list.
 pub(crate) async fn active_plan(app: &App) -> Result<Value, ToolError> {
     let mut plans = Vec::new();
-    for plan in stored_plans(app)? {
+    for plan in stored_plans(app).await? {
         if matches!(plan.data.standing, Standing::Followed { .. }) {
             plans.push(plan_value(app, plan.id, (None, None)).await?);
         }
@@ -106,16 +106,16 @@ struct Read {
 }
 
 impl Read {
-    fn of(app: &App, id: Id<Plan>) -> Result<Self, ToolError> {
-        let read = app.store().read(|reader| {
+    async fn of(app: &App, id: Id<Plan>) -> Result<Self, ToolError> {
+        read(app, move |reader| {
             Ok(Self {
                 plan: reader.get(id)?,
                 sessions: reader.plan_sessions_of(id)?,
                 rows: reader.sessions_of(id)?,
                 entries: reader.entries_by_session(id)?,
             })
-        });
-        Ok(read.map_err(AppError::from)?)
+        })
+        .await
     }
 }
 
@@ -188,7 +188,7 @@ async fn plan_value(
     asked: (Option<u16>, Option<u16>),
 ) -> Result<Value, ToolError> {
     let overview = app.plan_overview(id).await?;
-    let read = Read::of(app, id)?;
+    let read = Read::of(app, id).await?;
     let (first, last) = range(read.plan.data.weeks, asked)?;
     // One week alone is read to be looked into.
     let is_detailed = first == last && asked.0.is_some();

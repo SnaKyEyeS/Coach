@@ -14,6 +14,7 @@ use rusqlite::{Connection, ErrorCode, TransactionBehavior};
 use crate::backup::Backups;
 use crate::change::{self, Area, Counters};
 use crate::schema::{MIGRATIONS, Migration, migrate, version};
+use crate::waiting::may_wait_here;
 use crate::{DataDir, Error, Reader, SetAside, Writer};
 
 /// How long to wait for another process that is writing.
@@ -28,7 +29,9 @@ type Listener = Arc<dyn Fn(&BTreeSet<Area>) + Send + Sync>;
 type SetAsideListener = Box<dyn Fn(&[SetAside]) + Send>;
 
 /// The store. Cheap to clone; all clones are the same store. Calls block for as
-/// long as the disk takes, usually well below a millisecond.
+/// long as the disk takes, usually well below a millisecond, and for seconds while another
+/// reads or writes long: a task of an async runtime calls them on a thread that may wait
+/// (`spawn_blocking`), which a debug build checks.
 #[derive(Clone)]
 pub struct Store {
     shared: Arc<Shared>,
@@ -169,7 +172,9 @@ impl Store {
     ///
     /// # Errors
     /// Whatever `look` returns, or an [`Error`] of the database.
+    #[track_caller]
     pub fn read<R>(&self, look: impl FnOnce(&Reader<'_>) -> Result<R, Error>) -> Result<R, Error> {
+        may_wait_here();
         let mut database = lock(&self.shared.database);
         let transaction = database.connection.transaction()?;
         let reader = Reader::new(&transaction);
@@ -227,10 +232,12 @@ impl Store {
     ///
     /// # Errors
     /// Whatever `change` returns, or an [`Error`] of the database.
+    #[track_caller]
     pub fn write<R>(
         &self,
         change: impl FnOnce(&mut Writer<'_>) -> Result<R, Error>,
     ) -> Result<R, Error> {
+        may_wait_here();
         let mut database = lock(&self.shared.database);
         // The database keeps milliseconds: what is returned is what is stored.
         let now =
@@ -269,10 +276,12 @@ impl Store {
     ///
     /// # Errors
     /// What `attempt` returns.
+    #[track_caller]
     pub fn rehearse<R>(
         &self,
         attempt: impl FnOnce(&mut Writer<'_>) -> Result<R, Error>,
     ) -> Result<R, Error> {
+        may_wait_here();
         let mut database = lock(&self.shared.database);
         let now =
             Timestamp::from_millisecond((self.shared.clock)().as_millisecond()).unwrap_or_default();
@@ -301,7 +310,9 @@ impl Store {
     ///
     /// # Errors
     /// [`Error`].
+    #[track_caller]
     pub fn poll(&self) -> Result<BTreeSet<Area>, Error> {
+        may_wait_here();
         let mut database = lock(&self.shared.database);
         let data_version = change::data_version(&database.connection)?;
         if data_version == database.data_version {
