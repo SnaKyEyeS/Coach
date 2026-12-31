@@ -53,6 +53,31 @@ func test_the_keys_of_a_workout() -> void:
 	await until(func() -> bool: return str(live().get("power_source_kind")) != source, "P: the other power meter", 10.0)
 
 
+## Past the last step the ride ends: asked first. No leaves it going, yes completes it.
+func test_a_skip_past_the_last_step_asks_first() -> void:
+	var stage := await open_real("skip-to-the-end")
+	if not await _start_workout(stage):
+		return
+	await get_tree().create_timer(3.0).timeout
+	stage.key(KEY_N)
+	await until(func() -> bool: return _target() == 132.0, "the last step", 10.0)
+	await get_tree().create_timer(1.5).timeout
+	stage.key(KEY_N)
+	await stage.frames(5)
+	check(says("End the ride?"), "asked: " + stage.texts())
+	var left := _left()
+	await get_tree().create_timer(3.0).timeout
+	check(live().get("progress") == "riding" and _left() < left - 1.0 and _target() == 132.0,
+		"the clock and the target go on while it is asked")
+	press("Keep riding")
+	await stage.frames(5)
+	check(not says("End the ride?") and live().get("progress") == "riding", "no: it goes on")
+	stage.key(KEY_N)
+	await stage.frames(5)
+	press("save")
+	await until(func() -> bool: return says("Ride saved"), "yes: saved", 30.0)
+
+
 ## The pause, the way back and the end of a ride, each by the core's offer.
 func test_pause_go_on_and_save_by_the_core_s_offers() -> void:
 	var stage := await open_real("offers-save")

@@ -36,6 +36,9 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 const SIMULATED: &str = "COACH_SIMULATED";
 const DATA_DIR: &str = "COACH_DATA_DIR";
 const WORLDS_DIR: &str = "COACH_WORLDS_DIR";
+/// Another server for intervals.icu: a stand-in on this machine, for a run of the app on
+/// invented data (`godot/soak.sh`). Taken with simulated devices only.
+const INTERVALS_SERVER: &str = "COACH_INTERVALS_SERVER";
 /// Tells the interface which build of the host it was started with.
 const BUILD_VARIABLE: &str = "COACH_BUILD";
 /// The exit status of `launch` when it could not become the interface; any other is the
@@ -98,6 +101,7 @@ struct Settled {
     runtime: RuntimeDir,
     worlds: Option<(PathBuf, WorldsFrom)>,
     is_simulated: bool,
+    intervals_server: Option<String>,
     grace: u64,
 }
 
@@ -116,6 +120,10 @@ fn settle(whose: Whose) -> Result<Settled, Error> {
     if is_simulated && whose.data_dir.is_none() && !is_named(DATA_DIR) {
         return Err("simulated devices need a data directory of their own: --data-dir".into());
     }
+    let intervals_server = std::env::var_os(INTERVALS_SERVER)
+        .filter(|value| !value.is_empty())
+        .map(|value| stand_in(&value, is_simulated))
+        .transpose()?;
     let data = match whose.data_dir {
         Some(path) => DataDir::at(plain(&std::path::absolute(path)?)),
         None => DataDir::of_user()?,
@@ -138,8 +146,25 @@ fn settle(whose: Whose) -> Result<Settled, Error> {
         runtime,
         worlds,
         is_simulated,
+        intervals_server,
         grace: whose.grace,
     })
+}
+
+/// The address of a stand-in for a service, which may only be on this machine, and only for
+/// invented data: an account's key goes wherever this says. Anything else is refused rather
+/// than left aside, so that nobody takes the real service for the stand-in.
+fn stand_in(value: &std::ffi::OsStr, is_simulated: bool) -> Result<String, Error> {
+    if !is_simulated {
+        return Err(format!("{INTERVALS_SERVER} is taken with simulated devices only").into());
+    }
+    let address = value.to_str().filter(|address| {
+        let port = address.strip_prefix("http://127.0.0.1:");
+        port.is_some_and(|port| port.parse::<u16>().is_ok())
+    });
+    let address = address
+        .ok_or_else(|| format!("{INTERVALS_SERVER} must be http://127.0.0.1: and a port"))?;
+    Ok(address.to_owned())
 }
 
 /// What runs beside the app: a new service gets its line here.
@@ -179,6 +204,7 @@ async fn run(settled: Settled, work: &Runtime, rides: &RideThread) -> Result<Far
     // A host in the background stands at the root.
     .map(std::path::absolute)
     .transpose()?;
+    app.intervals_server = settled.intervals_server;
     if let Some((worlds, from)) = settled.worlds {
         app.worlds = Some(worlds);
         app.worlds_from = from;

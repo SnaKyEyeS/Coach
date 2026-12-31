@@ -226,12 +226,14 @@ var _shots := {
 	"ride-ready": ["mockup", "ready", _ride.bind(false, "ready")],
 	"ride-paused": ["mockup", "ready", _ride.bind(false, "paused")],
 	"ride-end": ["mockup", "ready", _ride.bind(false, "end")],
+	"ride-skip-asked": ["mockup", "ready", _ride.bind(false, "skip")],
 	"ride-lost": ["mockup", "ready", _ride.bind(false, "lost")],
 	"ride-saved": ["mockup", "ready", _ride.bind(false, "saved")],
 	"ride-world": ["mockup", "ready", _ride.bind(true, "")],
 	"ride-world-time": ["mockup", "ready", _ride.bind(true, "time")],
 	"ride-world-paused": ["mockup", "ready", _ride.bind(true, "paused")],
 	"ride-no-ftp": ["mockup", "ready", _no_ftp.bind(false)],
+	"ride-world-skip-asked": ["mockup", "ready", _ride.bind(true, "skip")],
 	"ride-world-no-ftp": ["mockup", "ready", _no_ftp.bind(true)],
 }
 
@@ -1366,6 +1368,16 @@ func _ride(stage: Stage, world: bool, state: String, world_id := "larch_climb") 
 			stage.fixture.show_snapshot(0, {"progress": "paused"})
 			await stage.frames()
 			stage.press("End ride")
+		"skip":
+			# Past the last step the ride ends, so it asks.
+			var setup: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+			setup.ride.skip_ends_ride = true
+			for offer: Dictionary in setup.ride.offers:
+				if offer.action == "skip":
+					offer.label = "Skip to the end"
+			stage.fixture.set_area("ride_setup", setup)
+			await stage.frames(4)
+			stage.key(KEY_N)
 		"lost":
 			stage.fixture.set_status("lost")
 		"saved":
