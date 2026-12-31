@@ -29,6 +29,12 @@ const LOW := {"msaa": "0", "smaa": "1", "scale": "0.75", "density": "0.5", "rang
 const HIGH := {"msaa": "4", "sun-shadows": "1", "air": "1"}
 const High := preload("high.gd")
 
+
+## The share of the plants a ride at `quality` builds: what its cache is named by.
+static func density_of(quality: String) -> float:
+	var tier := LOW if quality == "low" else HIGH if quality == "high" else {}
+	return float(tier.get("density", "1"))
+
 ## Cost knobs and switches, as the harness's flags: msaa, smaa, scale, density,
 ## range, no-glow, no-shadows, no-extras, no-fades, no-cache, sun-shadows, no-air, air, time,
 ## glow-more, contact, long-shadows. Set before
