@@ -1,0 +1,155 @@
+//! What is done towards a trainer does not depend on how the list of what is owed to it
+//! is kept: the same commands, in the same order, at the same moments, whether the file of
+//! an earlier run is good, damaged, unreadable, or cannot be written.
+
+#![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+
+use std::fs;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use coach_core::units::Watts;
+use coach_devices::control::Load;
+use coach_devices::hub::{Debts, DeviceHub, HubOptions, found};
+use coach_devices::transport::sim::{SimTransport, TRAINER, TRAINER_ADDRESS};
+use tokio::time::{Instant, sleep};
+
+/// What the trainer was written, each with the milliseconds since the start.
+type Written = Vec<(u128, Vec<u8>)>;
+
+/// The file as an earlier run left it.
+#[derive(Clone, Copy)]
+enum File {
+    Absent,
+    Owing,
+    Damaged,
+    /// Something that cannot be read stands in its place.
+    Unreadable,
+    /// Its place cannot be written to.
+    Unwritable,
+}
+
+fn prepare(root: &Path, file: File) -> std::path::PathBuf {
+    let path = root.join("debts.json");
+    match file {
+        File::Absent => {}
+        File::Owing => fs::write(
+            &path,
+            format!(
+                r#"[{{"address":"{TRAINER_ADDRESS}","name":"{TRAINER}","since":"2026-12-30T10:00:00Z"}}]"#
+            ),
+        )
+        .unwrap(),
+        File::Damaged => fs::write(&path, b"[{\"address\":").unwrap(),
+        File::Unreadable => fs::create_dir(&path).unwrap(),
+        // Where it is written first, before it takes the file's place.
+        File::Unwritable => fs::create_dir(path.with_extension("tmp")).unwrap(),
+    }
+    path
+}
+
+/// One run of the app against a trainer: a lease that commands nothing, then one that
+/// holds a load and loses the link, then the release made up for when it is back.
+async fn run(file: File) -> (Vec<String>, Written) {
+    let root = tempfile::tempdir().unwrap();
+    let path = prepare(root.path(), file);
+    let sim = SimTransport::new(1);
+    let options = HubOptions {
+        debts: Arc::new(Debts::kept_in(&path)),
+        ..HubOptions::default()
+    };
+    let owed_at_start: Vec<String> = options.debts.all().into_iter().map(|d| d.address).collect();
+    let hub = DeviceHub::new(Arc::new(sim.clone()), options);
+    let mut scan = hub.scan().await.unwrap();
+    let discovery = loop {
+        let discovery = scan.recv().await.unwrap();
+        if discovery.name.as_deref() == Some(TRAINER) {
+            break discovery;
+        }
+    };
+    drop(scan);
+    hub.remember(found(&discovery));
+    sleep(Duration::from_millis(100)).await;
+    let source = hub.states().borrow()[0].source;
+
+    let written = Arc::new(Mutex::new(Written::new()));
+    let start = Instant::now();
+    let watching = tokio::spawn({
+        let (sim, written) = (sim.clone(), Arc::clone(&written));
+        async move {
+            loop {
+                {
+                    let mut written = written.lock().unwrap();
+                    let writes = sim.control_writes(TRAINER);
+                    let at = start.elapsed().as_millis();
+                    let new = writes.iter().skip(written.len()).cloned();
+                    let new: Vec<_> = new.map(|bytes| (at, bytes)).collect();
+                    written.extend(new);
+                }
+                sleep(Duration::from_millis(10)).await;
+            }
+        }
+    });
+
+    let lease = hub.lease(source).await.unwrap();
+    lease.release().await.unwrap();
+    sleep(Duration::from_secs(5)).await;
+    let lease = hub.lease(source).await.unwrap();
+    lease.control().hold(Load::Power(Watts(200))).await.unwrap();
+    sim.fail_connects(TRAINER, 1000);
+    sim.drop_link(TRAINER);
+    assert!(lease.release().await.is_err());
+    assert!(hub.debts().has(TRAINER_ADDRESS));
+    sim.fail_connects(TRAINER, 0);
+    sleep(Duration::from_secs(40)).await;
+    assert_eq!(sim.load(), None);
+    assert!(!hub.debts().has(TRAINER_ADDRESS));
+    watching.abort();
+    let written = written.lock().unwrap().clone();
+    (owed_at_start, written)
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_owed() {
+    for file in [
+        File::Absent,
+        File::Damaged,
+        File::Unreadable,
+        File::Unwritable,
+    ] {
+        let (owed, written) = run(file).await;
+        assert_eq!(owed, Vec::<String>::new());
+        assert_eq!(written, unowed(), "{written:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn owed_from_an_earlier_run() {
+    let (owed, written) = run(File::Owing).await;
+    assert_eq!(owed, [TRAINER_ADDRESS]);
+    assert_eq!(written, owing(), "{written:?}");
+}
+
+/// The first lease commands nothing and so releases nothing. Then: control asked for, the
+/// load, and after the lost link control asked for again and the level road.
+fn unowed() -> Written {
+    vec![
+        (5010, vec![0]),
+        (5030, vec![5, 200, 0]),
+        (36050, vec![0]),
+        (36070, vec![17, 0, 0, 0, 0, 0, 0]),
+    ]
+}
+
+/// The same, after the first lease has made up for what was owed.
+fn owing() -> Written {
+    vec![
+        (10, vec![0]),
+        (30, vec![17, 0, 0, 0, 0, 0, 0]),
+        (5050, vec![0]),
+        (5070, vec![5, 200, 0]),
+        (36090, vec![0]),
+        (36110, vec![17, 0, 0, 0, 0, 0, 0]),
+    ]
+}
