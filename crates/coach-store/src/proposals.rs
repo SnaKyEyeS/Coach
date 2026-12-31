@@ -484,7 +484,7 @@ impl Writer<'_> {
         };
         match kind {
             ProfileEntry::TABLE => self.restore::<ProfileEntry>(&step),
-            PlannedSession::TABLE => self.restore::<PlannedSession>(&step),
+            PlannedSession::TABLE => self.take_back_entry(&step),
             PlanSession::TABLE => self.restore::<PlanSession>(&step),
             LibraryWorkout::TABLE => self.restore::<LibraryWorkout>(&step),
             // Only that a link was refused: see `take_back_refusal`.
@@ -528,6 +528,23 @@ impl Writer<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Makes an entry of the calendar as it was. Where that takes its ride from it, the
+    /// rule of a session that has lost its ride holds here too.
+    fn take_back_entry(&mut self, step: &Step<'_>) -> Result<Option<u32>, Error> {
+        let id: Option<Id<PlannedSession>> = step.id.parse().ok();
+        let was_held = match id {
+            Some(id) => self.find(id)?.is_some_and(|now| now.data.held_by_plan),
+            None => false,
+        };
+        let revision = self.restore::<PlannedSession>(step)?;
+        if let (true, Some(id), Some(_)) = (was_held, id, revision)
+            && self.without_its_ride(id, was_held)?
+        {
+            return Ok(None);
+        }
+        Ok(revision)
     }
 
     /// All that a change which can be taken back says of a ride is that it was no planned

@@ -584,9 +584,10 @@ async fn what_was_not_linked_is_named_with_its_reason() {
     app.close().await;
 }
 
-/// Unlinking after the plan has let the session go leaves what would be there had the two
-/// never been linked: no session to do, and the ride.
-async fn unlinked_after(let_go: &str) {
+/// A ride and its session parted after the plan has let the session go leave what would be
+/// there had they never been linked: no session to do, and the ride unless it was that
+/// which went.
+async fn parted_after(let_go: &str, how: &str) {
     let bytes = fit_of(TODAY).await;
     let bench = Bench::new();
     let app = &bench.app;
@@ -601,14 +602,20 @@ async fn unlinked_after(let_go: &str) {
     let id: Id<PlannedSession> = id.parse().unwrap();
     let plan = one.plan.unwrap();
     let ride = take_in(app, &bytes).await;
-    moved(app, &link(&[(ride, id)])).await;
+    let made = moved(app, &link(&[(ride, id)])).await;
     match let_go {
         "stopped" => app.stop_plan(plan).await.unwrap(),
         _ => app.delete_plan(plan).await.unwrap(),
     }
     flush(app).await;
     assert_eq!(session(app, id).await.ride, Some(ride), "{let_go}");
-    app.unlink_ride(ride).await.unwrap();
+    match how {
+        "unlinked" => app.unlink_ride(ride).await.unwrap(),
+        "deleted" => app.delete_ride(ride).await.unwrap(),
+        _ => {
+            app.dispatch(of(&made.undo)).await.unwrap();
+        }
+    }
     flush(app).await;
     let (sessions, rides) = stored(app);
     let left: Vec<_> = sessions
@@ -621,18 +628,35 @@ async fn unlinked_after(let_go: &str) {
         .filter(|(_, session)| session.plan == Some(plan) || session.date > TODAY)
         .collect();
     assert!(to_do.is_empty(), "{let_go}: {to_do:?}");
-    assert_eq!(rides.len(), 1, "{let_go}");
+    let kept = usize::from(how != "deleted");
+    assert_eq!(rides.len(), kept, "{let_go} {how}");
     app.close().await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn unlinking_after_the_plan_was_stopped_leaves_nothing_to_do() {
-    unlinked_after("stopped").await;
+    parted_after("stopped", "unlinked").await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn unlinking_after_the_plan_was_deleted_leaves_nothing_to_do() {
-    unlinked_after("deleted").await;
+    parted_after("deleted", "unlinked").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn deleting_the_ride_after_the_plan_was_stopped_leaves_nothing_to_do() {
+    parted_after("stopped", "deleted").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn deleting_the_ride_after_the_plan_was_deleted_leaves_nothing_to_do() {
+    parted_after("deleted", "deleted").await;
+}
+
+/// Deleting the plan changes the entry, so that the link is no longer undone there.
+#[tokio::test(start_paused = true)]
+async fn undoing_the_link_after_the_plan_was_stopped_leaves_nothing_to_do() {
+    parted_after("stopped", "undone").await;
 }
 
 #[tokio::test(start_paused = true)]

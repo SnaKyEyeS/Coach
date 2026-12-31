@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use coach_core::metrics::{CURVE_SECONDS, best_averages};
 use coach_core::model::{
-    BestPower, Id, JournalStamp, PlannedSession, RaceFacts, Record, Ride, RideAnnotations, RideBar,
-    RideFacts, RideLook, RideOrigin, Source,
+    BestPower, Id, JournalStamp, RaceFacts, Record, Ride, RideAnnotations, RideBar, RideFacts,
+    RideLook, RideOrigin, Source,
 };
 use coach_record::Ride as RecordedRide;
 use coach_record::store::{RideDir, RideStore};
@@ -219,7 +219,7 @@ impl Writer<'_> {
 
     pub(crate) fn release_ride(&mut self, id: Id<Ride>) -> Result<(), Error> {
         if let Some(session) = self.session_of_ride(id)? {
-            self.edit(session.id, PlannedSession::release_ride)?;
+            self.release_session(session.id)?;
         }
         Ok(())
     }
