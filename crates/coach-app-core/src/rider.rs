@@ -297,7 +297,7 @@ fn ranges(
         .map(|index| {
             let high = upper_percent.get(index).map(|percent| {
                 // Within a value or two of the exact bound.
-                let mut high = (percent / 100.0 * reference).round() as u16 + 2;
+                let mut high = ((percent / 100.0 * reference).round() as u16).saturating_add(2);
                 while high > low && !is_in(index, high) {
                     high -= 1;
                 }
@@ -309,12 +309,12 @@ fn ranges(
                 low,
                 high,
                 text: match high {
-                    Some(high) if low == 0 => format!("under {} {unit}", high + 1),
+                    Some(high) if low == 0 => format!("under {} {unit}", high.saturating_add(1)),
                     Some(high) => format!("{low}–{high} {unit}"),
                     None => format!("over {} {unit}", low.saturating_sub(1)),
                 },
             };
-            low = high.map_or(low, |high| high + 1);
+            low = high.map_or(low, |high| high.saturating_add(1));
             range
         })
         .collect()
@@ -550,5 +550,12 @@ mod tests {
         assert_eq!(zones.len(), 5);
         assert_eq!(zones[0].high, Some(123));
         assert!(heart_rate_zone_ranges(&RiderOn::default()).is_empty());
+    }
+    /// A bound that was stored before there was a ceiling is shown, not fallen over.
+    #[test]
+    fn a_huge_stored_power_zone_does_not_overflow() {
+        let zones = PowerZones::new([55.0, 75.0, 90.0, 105.0, 120.0, 100_000.0]).unwrap();
+        let ranges = power_zone_ranges(&zones, Watts(250));
+        assert_eq!(ranges[6].low, u16::MAX);
     }
 }

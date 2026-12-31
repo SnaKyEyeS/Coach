@@ -242,6 +242,7 @@ fn figure(field: &str) -> &'static str {
         "threshold_heart_rate" => "The threshold heart rate",
         "resting_heart_rate" => "The resting heart rate",
         "mass_kg" => "The bike's weight",
+        "power_zones" => "A power zone's upper bound",
         "week" => "The week",
         _ => "That figure",
     }

@@ -22,6 +22,7 @@ use coach_app_core::ride::{RideAction, RideStage, TrainerEnd};
 use coach_app_core::settings::Zoom;
 use coach_app_core::{App, AppError, CourseChoice, DataDir, DeviceSource, Options};
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue, ZOOM};
+use coach_core::metrics::PowerZones;
 use coach_core::model::{
     Bike, Change, Device, DeviceRole, Draft, EntityLink, Id, LogEntry, Plan, PlannedSession,
     ProfileEntry, ProfileField, ProfileValue, ProposalStatus, Ride, Source,
@@ -2369,4 +2370,18 @@ async fn what_a_device_told_is_written_again_after_a_failed_write() {
     bench.sim.drop_link(TRAINER);
     tokio::time::sleep(Duration::from_secs(30)).await;
     assert!(knows_all());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_absurd_power_zone_is_refused_in_a_sentence() {
+    let bench = Bench::ready().await;
+    let zones = PowerZones::new([55.0, 75.0, 90.0, 105.0, 120.0, 30_000.0]).unwrap();
+    let refused = bench
+        .app
+        .set_figure(ProfileValue::PowerZones(zones), None)
+        .await;
+    assert_eq!(
+        refused.unwrap_err().to_string(),
+        "A power zone's upper bound must be from 1 to 1000."
+    );
 }
