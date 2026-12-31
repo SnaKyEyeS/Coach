@@ -187,7 +187,8 @@ def preparation(session):
             "can_start": True, "missing": [], "remarks": [], "failure": None,
             "stand_in_text": None, "is_ftp_asked": False,
             "loading_text": "Loading the world",
-            "set_off_text": "Once the world is ready, pedal to set off."}
+            "set_off_text": "Once the world is ready, pedal to set off.",
+            "starting_text": "Starting…"}
 
 
 def rider():

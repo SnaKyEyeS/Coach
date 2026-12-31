@@ -80143,7 +80143,7 @@
     }
   },
   "preparation, a planned test": {
-    "revision": 14,
+    "revision": 9,
     "state": {
       "preparation": {
         "can_start": true,
@@ -81070,6 +81070,7 @@
           "label": "Start the ride",
           "refused_text": null
         },
+        "starting_text": "Starting…",
         "test_page": {
           "head_text": "Planned for Thu 31 Dec · FTP 190 W, set on Mon 7 Dec 2026",
           "past_tests": [
@@ -82224,7 +82225,7 @@
     }
   },
   "preparation, a test": {
-    "revision": 13,
+    "revision": 8,
     "state": {
       "preparation": {
         "can_start": true,
@@ -83151,6 +83152,7 @@
           "label": "Start the ride",
           "refused_text": null
         },
+        "starting_text": "Starting…",
         "test_page": {
           "head_text": "Planned for Thu 31 Dec · FTP 190 W, set on Mon 7 Dec 2026",
           "past_tests": [

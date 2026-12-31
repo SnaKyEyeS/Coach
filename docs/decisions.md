@@ -1553,3 +1553,8 @@ Append here: date, author, decision, why.
 - 2026-12-31, the agent: on the loading screen "Back" is off from the moment the core is
   asked to start. The ride comes then in any case, and is ended like any other; a start that
   is called off half way would have to give the trainer back for a moment nobody notices.
+- 2026-12-31, the agent: leaving the Devices page always ends the search, shown or not: a
+  search is begun and shown by the queue of commands, which may still be at something else.
+  The same order makes the end win.
+- 2026-12-31, the agent: while the start of a ride in a world is asked and not answered, the
+  loading screen says "Starting…" where it said how to set off.

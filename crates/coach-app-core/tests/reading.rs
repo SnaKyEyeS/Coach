@@ -178,6 +178,7 @@ const ONLY_INFORM: &[&str] = &[
     "result_text",
     "right_text",
     "set_off_text",
+    "starting_text",
     "setup_text",
     "share_text",
     "source_text",

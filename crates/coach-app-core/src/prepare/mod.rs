@@ -380,6 +380,8 @@ pub struct PreparationState {
     pub loading_text: String,
     /// And what the rider does once the world is there.
     pub set_off_text: String,
+    /// And in its place once the start is asked, until it is answered.
+    pub starting_text: String,
 }
 
 impl Default for PreparationState {
@@ -405,6 +407,7 @@ impl Default for PreparationState {
             is_ftp_asked: false,
             loading_text: LOADING.to_owned(),
             set_off_text: SET_OFF.to_owned(),
+            starting_text: STARTING.to_owned(),
             missing: Arc::default(),
             remarks: Arc::default(),
             failure: None,
@@ -866,6 +869,7 @@ pub(crate) fn show(core: &Core) {
     let state = PreparationState {
         loading_text: LOADING.to_owned(),
         set_off_text: SET_OFF.to_owned(),
+        starting_text: STARTING.to_owned(),
         stand_in_text: (source == PowerSource::PowerMeter)
             .then(|| crate::devices::stand_in(states))
             .flatten(),
@@ -910,6 +914,7 @@ pub(crate) fn show(core: &Core) {
 const LOADING: &str = "Loading the world";
 /// True of a ride and of a race, whose neutral start the pedals set off as well.
 const SET_OFF: &str = "Once the world is ready, pedal to set off.";
+const STARTING: &str = "Starting…";
 
 /// Said before a ride without a workout of a rider without an FTP, above the button
 /// that goes to set it.

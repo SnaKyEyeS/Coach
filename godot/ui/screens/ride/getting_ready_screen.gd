@@ -15,6 +15,8 @@ const BAR_HIGH := 6.0
 
 var _asked := false
 var _way_back: Button
+## The line under the bar, which says "Starting…" while the answer is awaited.
+var _line: Label
 ## The world being built, its bar and its per cent: the bar is filled in place,
 ## and nothing else is made anew for it.
 var _world: WorldSlot
@@ -82,7 +84,8 @@ func _card() -> Control:
 		parts.append(_centred(UI.label(str(place.route_name), "Muted"), "Route"))
 	parts.append(UI.margin(_progress(), 0, 12, 0, 0))
 	parts.append(_centred(UI.label(Format.text(preparation, "loading_text"), ""), "Doing"))
-	parts.append(_centred(UI.label(Format.text(preparation, "set_off_text"), "Muted"), "SetOff"))
+	_line = UI.label(Format.text(preparation, "starting_text" if _asked else "set_off_text"), "Muted")
+	parts.append(_centred(_line, "SetOff"))
 	_way_back = UI.button("Back", "", escape)
 	_way_back.name = "Back"
 	_way_back.disabled = _asked
@@ -146,6 +149,8 @@ func _start() -> void:
 	_asked = true
 	if is_instance_valid(_way_back):
 		_way_back.disabled = true
+	if is_instance_valid(_line):
+		_line.text = Format.text(core.object("preparation"), "starting_text")
 	var result: Dictionary = await core.act("start_ride")
 	# The page before the ride says why it did not start.
 	if not result.get("ok", false) and is_inside_tree():

@@ -19669,7 +19669,7 @@
     }
   },
   "preparation, after a test": {
-    "revision": 15,
+    "revision": 10,
     "state": {
       "preparation": {
         "can_start": true,
@@ -20005,6 +20005,7 @@
           "label": "Start the ride",
           "refused_text": null
         },
+        "starting_text": "Starting…",
         "test_page": {
           "head_text": "Planned for Thu 31 Dec · FTP 210 W, set on Mon 7 Dec 2026",
           "past_tests": [
@@ -20329,7 +20330,7 @@
     }
   },
   "preparation, after the ride": {
-    "revision": 13,
+    "revision": 8,
     "state": {
       "preparation": {
         "can_start": true,
@@ -20549,12 +20550,13 @@
           "label": "Start the ride",
           "refused_text": null
         },
+        "starting_text": "Starting…",
         "test_page": null
       }
     }
   },
   "preparation, before the ride": {
-    "revision": 12,
+    "revision": 7,
     "state": {
       "preparation": {
         "can_start": true,
@@ -20774,6 +20776,7 @@
           "label": "Start the ride",
           "refused_text": null
         },
+        "starting_text": "Starting…",
         "test_page": null
       }
     }
@@ -20932,12 +20935,13 @@
         "set_off_text": "Once the world is ready, pedal to set off.",
         "stand_in_text": null,
         "start_offer": null,
+        "starting_text": "Starting…",
         "test_page": null
       }
     }
   },
   "preparation, in a world": {
-    "revision": 24,
+    "revision": 19,
     "state": {
       "preparation": {
         "can_start": true,
@@ -21155,12 +21159,13 @@
           "label": "Start the ride",
           "refused_text": null
         },
+        "starting_text": "Starting…",
         "test_page": null
       }
     }
   },
   "preparation, in the ride": {
-    "revision": 12,
+    "revision": 7,
     "state": {
       "preparation": {
         "can_start": true,
@@ -21380,6 +21385,7 @@
           "label": "Start the ride",
           "refused_text": null
         },
+        "starting_text": "Starting…",
         "test_page": null
       }
     }

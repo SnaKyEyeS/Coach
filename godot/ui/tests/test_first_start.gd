@@ -165,17 +165,25 @@ func test_first_start_there_is_no_way_back_once_the_start_is_asked() -> void:
 	var stage := await _started_in_a_world()
 	var back := stage.shell.screen.find_child("Back", true, false) as Button
 	check(not back.disabled, "back while the world is built")
+	var line := stage.shell.screen.find_child("SetOff", true, false) as Label
+	var stood := line.get_global_rect()
+	var bar := stage.shell.screen.find_child("Progress", true, false) as Control
+	var bar_stood := bar.get_global_rect()
 	_worlds[0].world_ready.emit({})
 	while _starts(stage) == 0:
 		await stage.frames(1)
 	equal(stage.shell.screen_name, "getting_ready", "asked, and not answered")
 	check(back.disabled, "not after")
+	equal(line.text, str(stage.core.object("preparation").starting_text), "and the line says so")
+	equal([line.get_global_rect(), bar.get_global_rect()], [stood, bar_stood], "where it stood")
 	stage.shell.screen.escape()
 	equal(stage.shell.screen_name, "getting_ready", "and not by Escape")
 	# The page may be made anew meanwhile.
 	stage.shell.screen.refresh()
 	back = stage.shell.screen.find_child("Back", true, false) as Button
 	check(back != null and back.disabled, "nor on the page made anew")
+	line = stage.shell.screen.find_child("SetOff", true, false) as Label
+	equal(line.text, str(stage.core.object("preparation").starting_text), "nor has the line gone back")
 	await stage.frames(10)
 	equal(stage.shell.screen_name, "ride", "the ride comes")
 	equal(_worlds.size(), 1, "in the world that was built")

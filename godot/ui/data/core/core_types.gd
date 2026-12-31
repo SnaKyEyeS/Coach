@@ -6966,6 +6966,11 @@ class PreparationState:
 		get:
 			return raw["set_off_text"]
 
+	## And in its place once the start is asked, until it is answered.
+	var starting_text: String:
+		get:
+			return raw["starting_text"]
+
 
 ## A step of a workout as it is laid out on the strip.
 class PreviewStep:
