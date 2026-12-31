@@ -62,6 +62,8 @@ pub struct SignedIn {
 /// A sign-in that is under way. Dropping it stops listening.
 pub struct SignIn {
     listeners: Vec<TcpListener>,
+    /// Dropped after `listeners`, which tells whoever waits that nothing listens.
+    closing: Option<mpsc::Sender<()>>,
     setup: Setup,
     application: Application,
     state: String,
@@ -198,6 +200,7 @@ impl SignIn {
         );
         Ok(Self {
             listeners,
+            closing: None,
             setup,
             application,
             state,
@@ -211,6 +214,14 @@ impl SignIn {
         &self.url
     }
 
+    /// What to wait on for the listeners to be closed: its `recv` returns, with an
+    /// error, once nothing listens any more.
+    pub fn closed(&mut self) -> mpsc::Receiver<()> {
+        let (closing, closed) = mpsc::channel();
+        self.closing = Some(closing);
+        closed
+    }
+
     /// Waits for the browser to come back, and exchanges its code for tokens. Blocks, at
     /// most for the time set; `cancel` ends it sooner. Nothing listens after it returns.
     ///
@@ -220,11 +231,13 @@ impl SignIn {
         let answer = self.wait(cancel)?;
         let Self {
             listeners,
+            closing,
             setup,
             application,
             ..
         } = self;
         drop(listeners);
+        drop(closing);
         let value = |wanted: &str| {
             answer
                 .iter()
