@@ -73,9 +73,13 @@ fn a_program_whose_ride_hangs_ends_and_the_next_one_frees_the_trainer() {
     });
 
     let (goes_on, waits) = std::sync::mpsc::channel::<()>();
+    let (hangs, it_hangs) = std::sync::mpsc::channel();
     rides.handle().spawn(async move {
+        let _ = hangs.send(());
         let _ = waits.recv();
     });
+    // Else the ride could hear its end first, on a computer that has much to do.
+    it_hangs.recv().unwrap();
     // As the host does: it gives the app some time, and goes.
     let begun = Instant::now();
     work.block_on(async {
