@@ -5,7 +5,7 @@
 //! that a crash may lose the entries of the last instants, which are still in
 //! memory.
 
-use std::io;
+use std::io::{self, Write as _};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -199,14 +199,19 @@ fn write<S: Sink>(
             Err(WriteError::Unreadable) => {}
             Err(WriteError::Io(error)) => {
                 let said = coach_record::disk_in_plain_words(&error).to_owned();
+                // The rider first: the log may be on the same disk.
+                let _ = report.send(Err(said));
                 let error = error.to_string();
                 if failure.is_none() {
-                    // For the log: the journal may never take it.
-                    eprintln!("the ride's journal cannot be written: {error}");
+                    // For the log: the journal may never take it. Not `eprintln!`, which
+                    // panics if the log is full as well, and would end this thread.
+                    let _ = writeln!(
+                        io::stderr(),
+                        "the ride's journal cannot be written: {error}"
+                    );
                 }
                 let lost = failure.take().map_or(0, |(_, lost)| lost);
-                failure = Some((error.clone(), lost + u64::from(written.is_some())));
-                let _ = report.send(Err(said));
+                failure = Some((error, lost + u64::from(written.is_some())));
             }
         }
     }
@@ -344,7 +349,6 @@ pub(crate) mod tests {
     /// rider is told until then. In a process of its own, whose standard error is full.
     #[cfg(target_os = "linux")]
     #[test]
-    #[ignore = "found in the read of `consolidation-faults`: the journal's thread ends"]
     fn a_disk_too_full_for_the_log_as_well_does_not_end_the_journal() -> TestResult {
         const CHILD: &str = "COACH_TEST_STANDARD_ERROR_IS_FULL";
         const NAME: &str =
