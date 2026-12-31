@@ -8668,7 +8668,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -8680,7 +8682,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -8692,7 +8696,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -8704,7 +8710,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -8817,7 +8825,9 @@
             ],
             "text": "Paterberg · 2.2 km · 40 m"
           }
-        ]
+        ],
+        "waiting": 1,
+        "waiting_text": "1 new route in your folder"
       }
     }
   },
@@ -17752,16 +17762,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -18038,16 +18038,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -18186,7 +18176,7 @@
               }
             ],
             "heading_text": "Week 3 · 21 Dec to 27 Dec",
-            "totals_text": "20 min 25 s of 7 h 20 · load 18",
+            "totals_text": "20 min 26 s of 7 h 20 · load 18",
             "week": 3
           },
           "weeks": [
@@ -33760,6 +33750,7 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }
@@ -33832,6 +33823,18 @@
         "refused_text": null,
         "state_text": "in sync",
         "status": "in sync",
+        "take_profile": {
+          "about_text": null,
+          "action": "take_profile",
+          "command": {
+            "pull_profile": null
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Take from intervals.icu",
+          "refused_text": null
+        },
         "waiting": 0,
         "would_mirror": 78
       }
@@ -33867,13 +33870,14 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }
     }
   },
   "sync, connected": {
-    "revision": 52,
+    "revision": 40,
     "state": {
       "sync": {
         "account": "connected",
@@ -33881,63 +33885,8 @@
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": "today 17:50",
-        "compared_unix_ms": 1797958243000,
+        "compared_unix_ms": 1797958238020,
         "differences": [
-          {
-            "day_text": null,
-            "here": {
-              "caption": "both stay as they are",
-              "chosen": false,
-              "effect": "leaves",
-              "offer": {
-                "about_text": null,
-                "action": "ignore",
-                "command": {
-                  "choose_difference": {
-                    "action": "leave",
-                    "id": "figure:ftp_w",
-                    "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Leave it",
-                "refused_text": null
-              },
-              "text": "210 W"
-            },
-            "id": "figure:ftp_w",
-            "kind": "figure",
-            "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d",
-            "name": "FTP",
-            "note_text": null,
-            "session": null,
-            "session_text": null,
-            "there": {
-              "caption": "",
-              "chosen": false,
-              "effect": "takes_over",
-              "offer": {
-                "about_text": null,
-                "action": "take_theirs",
-                "command": {
-                  "choose_difference": {
-                    "action": "take_theirs",
-                    "id": "figure:ftp_w",
-                    "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Take it over",
-                "refused_text": null
-              },
-              "text": "220 W"
-            },
-            "what_text": "Your profile"
-          },
           {
             "day_text": "Sun 13 Dec, 09:00",
             "here": {
@@ -33994,7 +33943,7 @@
             "what_text": "only there"
           }
         ],
-        "differences_text": "2 differences with intervals.icu",
+        "differences_text": "1 difference with intervals.icu",
         "foot": {
           "line": "Nothing is written until you press Settle.",
           "settle": {
@@ -34020,8 +33969,20 @@
         "question": null,
         "refused": 78,
         "refused_text": "78 refused by intervals.icu.",
-        "state_text": "2 to settle",
-        "status": "2 to settle",
+        "state_text": "1 to settle",
+        "status": "1 to settle",
+        "take_profile": {
+          "about_text": null,
+          "action": "take_profile",
+          "command": {
+            "pull_profile": null
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Take from intervals.icu",
+          "refused_text": null
+        },
         "waiting": 0,
         "would_mirror": null
       }
@@ -34057,6 +34018,7 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }
@@ -34092,6 +34054,7 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }

@@ -124,6 +124,9 @@ pub struct SyncOverview {
     /// What is different there and waits for the rider, and what can be done about each.
     /// Nothing of it changes anything by itself.
     pub differences: Vec<SyncDifference>,
+    /// Reads the rider's figures there once and proposes those that differ; none without an
+    /// account.
+    pub take_profile: Option<Offer>,
     /// What is there that cannot be read, and so cannot be answered; none if nothing is.
     pub held_back_text: Option<String>,
     /// How many it has refused, as a sentence; none if none.
@@ -200,6 +203,8 @@ pub(crate) struct Sync {
     compared: AtomicU64,
     /// What the rider wants sent to the account.
     wishes: Mutex<Wishes>,
+    /// The rider's figures there are being read, at his press.
+    pulling_profile: AtomicBool,
     wake: Arc<Notify>,
 }
 
@@ -215,6 +220,7 @@ impl Default for Sync {
             changes: AtomicU64::new(1),
             compared: AtomicU64::default(),
             wishes: Mutex::default(),
+            pulling_profile: AtomicBool::default(),
             wake: Arc::default(),
         }
     }
@@ -722,6 +728,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
             count => Some(format!("{count} differences with {NAME}")),
         },
         differences,
+        take_profile: (account != AccountState::NotConnected).then(|| take_profile(core)),
         held_back_text,
         refused_text,
         foot,
@@ -738,6 +745,18 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         last_sync: last.map(in_words),
         status,
     })
+}
+
+/// The press that reads the figures there, or says that they are being read.
+fn take_profile(core: &Core) -> Offer {
+    let is_reading = core.sync.pulling_profile.load(Ordering::Relaxed);
+    let label = if is_reading {
+        format!("Reading {NAME}…")
+    } else {
+        format!("Take from {NAME}")
+    };
+    Offer::new(Action::TakeProfile, label, Command::PullProfile)
+        .unless(is_reading.then_some("Being read now."))
 }
 
 /// How many planned sessions would be sent at once if the calendar were mirrored now, and

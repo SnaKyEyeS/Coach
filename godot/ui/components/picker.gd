@@ -18,6 +18,8 @@ var shell: Shell
 var selected := ""
 var body := VBoxContainer.new()
 var footer := HBoxContainer.new()
+## The title's line, where a picker may put a word of its own.
+var head: HBoxContainer
 ## The one that uses what is selected.
 var use_button: Button
 var _title: Label
@@ -32,7 +34,8 @@ func _init(in_shell: Shell, title: String, use_text: String) -> void:
 	add_theme_constant_override("separation", 12)
 	_title = UI.label(title, "H2")
 	_about.size_flags_vertical = Control.SIZE_SHRINK_END
-	add_child(UI.hbox(16, [_title, UI.spacer(), _about]))
+	head = UI.hbox(16, [_title, UI.spacer(), _about])
+	add_child(head)
 	add_child(body)
 	footer.add_theme_constant_override("separation", 10)
 	use_button = UI.button(use_text, "Primary", func() -> void: use())

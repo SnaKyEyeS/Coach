@@ -52,7 +52,7 @@ func compose() -> Control:
 	if not narrow:
 		right.custom_minimum_size.x = 340
 		right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	return page(columns)
+	return page(columns, TakeProfileButton.new(core))
 
 
 ## The latest changes of the profile that can still be taken back, two at most.

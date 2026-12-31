@@ -47,6 +47,14 @@ impl Core {
         self.add_notice(text.into(), true);
     }
 
+    /// Takes back a notice of these words, where one stands: it is not true any more.
+    pub(crate) fn forget_notice(&self, text: &str) {
+        self.states.notices.change(|state| {
+            let left = state.notices.iter().filter(|notice| notice.text != text);
+            state.notices = left.cloned().collect();
+        });
+    }
+
     fn add_notice(&self, text: String, is_urgent: bool) {
         let at = self.now().timestamp().as_millisecond();
         let at_text = self.moment_text(at);

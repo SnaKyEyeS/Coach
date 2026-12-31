@@ -439,6 +439,8 @@ class Action:
 	const TAKE_THEIRS := "take_theirs"
 	## Have it at the other side as it is here.
 	const KEEP_MINE := "keep_mine"
+	## Read the rider's figures at the other side once, to propose those that differ.
+	const TAKE_PROFILE := "take_profile"
 	## Look for devices.
 	const SEARCH := "search"
 	## Stop that.
@@ -656,8 +658,6 @@ class DifferenceKind:
 	const SESSION_CHANGED_BOTH := "session_changed_both"
 	## A ride is there and not here.
 	const RIDE := "ride"
-	## A figure of the rider is another one there.
-	const FIGURE := "figure"
 
 
 ## The mark that stands beside the distance to go.
@@ -3386,6 +3386,18 @@ class FoundRoutesState:
 	var problem_text: Variant:
 		get:
 			return raw["problem_text"]
+
+	## How many of them the line below counts: those that are new, or else those that were there;
+	## none if nothing waits. An int, or null.
+	var waiting: Variant:
+		get:
+			var value: Variant = raw["waiting"]
+			return null if value == null else int(value)
+
+	## That in a line: "2 new routes in your folder", "3 routes in your folder". A text, or null.
+	var waiting_text: Variant:
+		get:
+			return raw["waiting_text"]
 
 	## What has come since he chose the folder, in the order it came.
 	var arrived: Array[FoundRoute]:
@@ -10812,6 +10824,13 @@ class SyncOverview:
 			for one: Dictionary in raw["differences"]:
 				all.append(SyncDifference.new(one))
 			return all
+
+	## Reads the rider's figures there once and proposes those that differ; none without an account.
+	## May be null.
+	var take_profile: Offer:
+		get:
+			var value: Variant = raw["take_profile"]
+			return Offer.new(value) if value is Dictionary else null
 
 	## What is there that cannot be read, and so cannot be answered; none if nothing is. A text, or
 	## null.

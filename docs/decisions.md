@@ -1578,3 +1578,12 @@ Append here: date, author, decision, why.
 - 2026-12-31, the agent: a ride that was a session, recorded by the app or taken in from a
   file, goes by one name everywhere, what is sent to a platform included: the rider's own
   name for it, or else the session's. Rides already sent are not sent again.
+- Owner, 31.12: the rider's figures on intervals.icu are taken once, at a press ("Take from
+  intervals.icu" on Settings > Rider); from then on the app is the source of truth.
+- 2026-12-31, the agent: so a comparison with the service no longer reads the figures: they
+  are no longer a difference to settle, and a later change there is not proposed by itself.
+  The press makes the same proposal as before; that nothing differs is said in a notice.
+- 2026-12-31, the agent: the routes that turned up in the watched folder are offered in the
+  route picker without a world, as a line in the dialog's title row and a list over it.
+- 2026-12-31, the agent: the ride's zone bar starts from the setting; a click switches it for
+  that ride alone.
