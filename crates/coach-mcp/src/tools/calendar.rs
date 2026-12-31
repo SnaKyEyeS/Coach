@@ -138,6 +138,8 @@ pub(super) async fn get_calendar(call: Call) -> Result<Done, ToolError> {
             "planned_load": totals.planned_load.round(),
             "done_duration_s": totals.done_time.s,
             "done_load": totals.done_load.round(),
+            "still_planned_load": totals.to_come_load.round(),
+            "week_load": (totals.done_load + totals.to_come_load).round(),
             "done_distance_m": totals.done_distance_m.round(),
             "days": days,
         }));

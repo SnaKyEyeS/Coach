@@ -172,6 +172,7 @@ pub mod strava_post;
 pub mod sync;
 pub mod system;
 pub mod view;
+mod week_load;
 pub mod wire;
 pub mod workout_editor;
 pub mod worlds;

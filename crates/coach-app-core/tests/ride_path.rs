@@ -552,12 +552,12 @@ async fn a_rider_without_an_ftp_can_ride_all_but_a_workout() {
             .iter()
             .all(|card| why(card).is_some_and(|why| why.contains("load")))
     );
-    assert_eq!(app.fitness().latest().rides_without_load, 5);
+    assert_eq!(without_load(app).await, 5);
 
     // Set later, it changes no ride that is over, even if they are all read again.
     bench.set_rider(190).await;
     app.reindex_rides().await.unwrap();
-    assert_eq!(app.fitness().latest().rides_without_load, 5);
+    assert_eq!(without_load(app).await, 5);
     let review = wire(app.review().latest().ride().unwrap());
     assert!(review["figures"]["load"].is_null() && review["figures"]["ftp_w"].is_null());
     // The next one has everything.
@@ -620,4 +620,14 @@ async fn a_ride_without_an_ftp_is_carried_on_without_one() {
     app.act(RideAction::Save);
     assert_eq!(bench.end().await.title, "Ride saved");
     app.close().await;
+}
+
+/// Rides of the last three months that the fitness cannot count.
+async fn without_load(app: &App) -> usize {
+    use jiff::ToSpan as _;
+    let first = TODAY.saturating_sub(89.days());
+    app.fitness_between(first, TODAY)
+        .await
+        .unwrap()
+        .rides_without_load
 }

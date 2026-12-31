@@ -294,19 +294,14 @@ pub fn make_worlds(directory: &std::path::Path) {
     std::fs::create_dir_all(directory.join("no_world")).unwrap();
 }
 
-/// The home page once the launch is over, every command so far is done and the last ride's
-/// chart is read.
+/// The home page once the launch is over and every command so far is done.
 pub async fn home(app: &App) -> Arc<HomeState> {
     app.home()
         .until(|state| state.layout.is_some())
         .await
         .unwrap();
     app.show_this_week().await.unwrap();
-    let is_read = |state: &HomeState| {
-        let last = state.last_ride.as_ref();
-        last.is_none_or(|ride| !ride.trace_is_coming)
-    };
-    app.home().until(is_read).await.unwrap()
+    app.home().latest()
 }
 
 /// One answer about a difference with intervals.icu, settled alone.

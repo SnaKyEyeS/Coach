@@ -358,8 +358,9 @@ pub(crate) fn all() -> &'static [Tool] {
             label: "Looking at your fitness",
             done: "Looked at your fitness",
             seen: Some("your fitness"),
-            description: "Daily load, fitness (42 days), fatigue (7 days) and form over a period \
-                          (default the last 42 days), from the rides in this app.",
+            description: "Daily load, fitness (42 days), fatigue (7 days), form and its zone \
+                          over a period (default the last 42 days), from the rides in this app, \
+                          and where they go if the followed plans are ridden as written.",
             writes: false,
             schema: calendar::period_schema,
             run: tool!(rides::get_fitness),
