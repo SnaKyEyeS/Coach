@@ -11,8 +11,9 @@ use std::time::Duration;
 use coach_app_core::coach::SessionChange;
 use coach_app_core::library::FileImport;
 use coach_app_core::proposals::ProposalCard;
+use coach_core::model::Source;
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue};
-use coach_core::model::{ProfileField, ProfileValue, SessionStatus};
+use coach_core::model::{PlannedSession, ProfileField, ProfileValue, SessionStatus};
 use coach_mcp::ServeOptions;
 use common::{Bench, Told, call, client};
 use serde_json::{Value, json};
@@ -297,6 +298,25 @@ async fn freedom_applies_at_once_but_never_to_figures_and_settings() {
         bench.call("propose", own).await.error(),
         "changes[0]: coach.freedom: only the rider changes how the coach may act; tell the rider that \
          it is in the settings"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_that_is_in_the_calendar_already_is_refused_with_why() {
+    let bench = Bench::new().await;
+    let arguments = json!({"reason": "r", "changes": [
+        {"create_session": {"date": "2027-02-03", "title": "Easy hour", "duration_s": 3600}},
+    ]});
+    let there = PlannedSession::new(jiff::civil::date(2027, 2, 3), "Easy hour");
+    bench
+        .app
+        .store()
+        .write(|writer| writer.insert(Source::User, there))
+        .unwrap();
+    let refused = bench.call("propose", arguments).await;
+    assert_eq!(
+        refused.error(),
+        "Easy hour is in the calendar on Wed 3 Feb already."
     );
 }
 
