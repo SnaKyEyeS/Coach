@@ -21,8 +21,8 @@ use coach_app_core::review::{Annotation, PlanVerdict, Publication, ReviewState, 
 use coach_app_core::ride::{RideAction, RideStage, TrainerEnd};
 use coach_app_core::settings::Zoom;
 use coach_app_core::{App, AppError, CourseChoice, DataDir, DeviceSource, Options};
-use coach_core::model::settings::{COACH_FREEDOM, SettingValue, ZOOM};
 use coach_core::metrics::PowerZones;
+use coach_core::model::settings::{COACH_FREEDOM, SettingValue, ZOOM};
 use coach_core::model::{
     Bike, Change, Device, DeviceRole, Draft, EntityLink, Id, LogEntry, Plan, PlannedSession,
     ProfileEntry, ProfileField, ProfileValue, ProposalStatus, Ride, Source,

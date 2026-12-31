@@ -355,3 +355,22 @@ async fn a_ride_carried_on_has_the_minutes_that_were_added() {
     bench.end().await;
     app.close().await;
 }
+
+/// The ride starts with the zone bar the rider has chosen in Settings.
+#[tokio::test(start_paused = true)]
+async fn the_setup_carries_the_choice_of_the_zone_bar() {
+    for (chosen, by_time) in [("power", false), ("time", true)] {
+        let bench = common::Bench::ready().await;
+        let value = coach_core::model::settings::SettingValue::Text(chosen.to_owned());
+        bench.app.set_setting("ride.zone_bar", value).await.unwrap();
+        bench
+            .app
+            .choose(coach_app_core::prepare::RideChoice::Free)
+            .await
+            .unwrap();
+        bench.app.start_ride().await.unwrap();
+        bench.ride_for(std::time::Duration::from_secs(3)).await;
+        let setup = bench.app.ride_setup().latest().ride.clone().unwrap();
+        assert_eq!(setup.zone_bar_by_time, by_time, "{chosen}");
+    }
+}

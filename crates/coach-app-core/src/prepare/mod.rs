@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use coach_core::gears::{GearsConfig, ShiftMode};
 use coach_core::model::settings::{
-    AUTO_PAUSE, FTP_TEST, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE, SHIFTING_MODE, VIRTUAL_GEARS,
+    AUTO_PAUSE, FTP_TEST, GRADIENT_FELT, POWER_MATCHING, POWER_SOURCE, SHIFTING_MODE,
+    VIRTUAL_GEARS, ZONE_BAR,
 };
 use coach_core::model::{Bike, Id, LibraryWorkout, PlannedSession, ProfileValue, RiderOn};
 use coach_core::physics::RidingParameters;
@@ -462,6 +463,7 @@ pub(crate) struct Launch {
     pub(crate) intensity: u16,
     pub(crate) protocol: Option<FtpProtocol>,
     pub(crate) rider: RiderOn,
+    pub(crate) zone_bar_by_time: bool,
 }
 
 impl Launch {
@@ -993,9 +995,17 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
             ..GearsConfig::default()
         };
         let gears = (gears, reader.setting(&VIRTUAL_GEARS)?);
-        Ok((core.rider(reader), default_bike(reader), settings, gears))
+        let by_time = reader.setting(&ZONE_BAR)? == "time";
+        Ok((
+            core.rider(reader),
+            default_bike(reader),
+            settings,
+            gears,
+            by_time,
+        ))
     })?;
-    let (rider, bike, (matching, auto_pause, default_source, felt), (gears, has_gears)) = on;
+    let (rider, bike, settings, (gears, has_gears), zone_bar_by_time) = on;
+    let (matching, auto_pause, default_source, felt) = settings;
     let rider = rider?;
     let today = rider.profile.on(rider.today);
     let protocol = context.workout.as_ref().and_then(FtpProtocol::of);
@@ -1068,6 +1078,7 @@ pub(crate) fn launch(core: &Core, origin: Origin) -> Result<Launch> {
         intensity,
         protocol,
         rider: today,
+        zone_bar_by_time,
     })
 }
 

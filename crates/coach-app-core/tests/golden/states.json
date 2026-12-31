@@ -10334,7 +10334,7 @@
     }
   },
   "home, after the ride": {
-    "revision": 7,
+    "revision": 8,
     "state": {
       "home": {
         "coach": {
@@ -10435,8 +10435,8 @@
             "distance_m": 5524.844137879679,
             "distance_text": "5.5 km",
             "duration": {
-              "s": 700.0,
-              "text": "11 min 40 s"
+              "s": 701.0,
+              "text": "11 min 41 s"
             },
             "load": 14.181886264339157,
             "load_text": "14",
@@ -10458,7 +10458,7 @@
             "label": "Open",
             "refused_text": null
           },
-          "title": "Free ride",
+          "title": "Core and balance",
           "trace": null,
           "trace_is_coming": true
         },
@@ -11110,7 +11110,7 @@
                   "zone": 2
                 }
               ],
-              "facts_text": "11 min 40 s · load 14",
+              "facts_text": "11 min 41 s · load 14",
               "id": "01a29e96-9b40-73ec-a085-c212cf214431",
               "offer": {
                 "about_text": null,
@@ -11311,7 +11311,7 @@
                     ],
                     "description": "",
                     "drag": null,
-                    "facts_text": "Tue 22 Dec 2026 · 11 min 40 s · load 14 · Done",
+                    "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 14 · Done",
                     "is_imported": false,
                     "link_targets": [],
                     "load_label": "Load 14",
@@ -11325,8 +11325,8 @@
                       "distance_m": 5524.844137879679,
                       "distance_text": "5.5 km",
                       "duration": {
-                        "s": 700.0,
-                        "text": "11 min 40 s"
+                        "s": 701.0,
+                        "text": "11 min 41 s"
                       },
                       "load": 14.181886264339157,
                       "load_text": "14",
@@ -11388,7 +11388,7 @@
                   "plan_name": "Ronde van Vlaanderen 160 km"
                 },
                 {
-                  "facts_text": "11 min 40 s · load 14 · Done",
+                  "facts_text": "11 min 41 s · load 14 · Done",
                   "plan_name": "Club hill climb"
                 }
               ],
@@ -11542,7 +11542,7 @@
               "title_text": "Endurance"
             }
           ],
-          "totals_text": "11 min 40 s of 7 h 50 planned · load 14"
+          "totals_text": "11 min 41 s of 7 h 50 planned · load 14"
         }
       }
     }
@@ -30326,7 +30326,8 @@
               "upper_w": 189,
               "zone": 3
             }
-          ]
+          ],
+          "zone_bar_by_time": false
         }
       }
     }
@@ -30454,7 +30455,8 @@
               "upper_w": 189,
               "zone": 3
             }
-          ]
+          ],
+          "zone_bar_by_time": false
         }
       }
     }
@@ -30582,7 +30584,8 @@
               "upper_w": 189,
               "zone": 3
             }
-          ]
+          ],
+          "zone_bar_by_time": false
         }
       }
     }

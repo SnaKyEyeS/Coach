@@ -235,6 +235,9 @@ pub struct RideSetup {
     pub steps: Vec<String>,
     /// The zone bar: the rider's zones on a scale of power. Empty without an FTP.
     pub zone_bar: Vec<Segment>,
+    /// Whether the bar starts as the time in each zone instead: the setting "Zone bar" as
+    /// it was when the ride started. A click on the bar switches it for this ride.
+    pub zone_bar_by_time: bool,
     /// The course, if it goes along one.
     pub course: Option<Arc<CourseView>>,
     /// The virtual world, by its name.

@@ -9130,6 +9130,12 @@ class RideSetup:
 				all.append(Segment.new(one))
 			return all
 
+	## Whether the bar starts as the time in each zone instead: the setting "Zone bar" as it was
+	## when the ride started. A click on the bar switches it for this ride.
+	var zone_bar_by_time: bool:
+		get:
+			return raw["zone_bar_by_time"]
+
 	## The course, if it goes along one. May be null.
 	var course: CourseView:
 		get:
