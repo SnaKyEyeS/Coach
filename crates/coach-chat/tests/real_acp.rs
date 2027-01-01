@@ -18,7 +18,8 @@
 //!
 //! If no browser opens in that `HOME`, open the address it prints.
 //!
-//! The four checks that an independent read asked for are the tests named `real_check_…`.
+//! The checks that an independent read asked for, and what came of them, are the tests named
+//! `real_check_…`.
 //!
 //! - `COACH_ACP_PROGRAM`: the adapter.
 //! - `COACH_ACP_DATA`: a whole path to an empty folder, not the app's own data.
@@ -46,8 +47,9 @@
 //! | `real_check_r2_a_real_cancel` | 3 min | 4 |
 //! | `real_check_r3_the_app_is_killed` | 1 min | 1 |
 //! | `real_check_r4_words_that_could_be_commands` | 1 min | 1 |
+//! | `real_check_r5_a_message_that_begins_with_a_command` | 1 min | 2 |
 //!
-//! In all, fourteen answers without the long proposal. What is to be read in the records and in
+//! In all, sixteen answers without the long proposal. What is to be read in the records and in
 //! what is printed: the mode the session is in after the app set it, and what was asked leave
 //! for (`permission-mode.json`, `own-tools.json`); `fast`, `ultracode` and the model in use when
 //! none is asked; the model of a conversation after "Default" is chosen again
@@ -426,12 +428,20 @@ impl Trial {
         config
     }
 
-    /// The lines that the agent was sent and sent, as they were.
+    /// The lines that the agent was sent and sent, as they were, one agent after the other.
     fn lines(&self, direction: &str) -> Vec<Value> {
-        std::fs::read_dir(&self.raw)
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&self.raw)
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .filter(|path| path.to_string_lossy().ends_with(direction))
+            .collect();
+        files.sort_by_key(|path| {
+            std::fs::metadata(path)
+                .and_then(|file| file.modified())
+                .ok()
+        });
+        files
+            .into_iter()
             .flat_map(|path| {
                 let text = std::fs::read_to_string(path).unwrap();
                 text.lines()
@@ -1148,9 +1158,10 @@ async fn real_check_r2_a_real_cancel() {
     chat.shutdown().await;
     app.close().await;
 
+    // With the question, whichever agent was asked it.
     let was_told = prompts(&trial)
-        .last()
-        .is_some_and(|text| text.contains("My knee hurts."));
+        .iter()
+        .any(|text| text.contains("What did I answer") && text.contains("My knee hurts."));
     trial.record(
         "r2",
         &json!({
@@ -1350,10 +1361,7 @@ async fn real_check_r4_words_that_could_be_commands() {
         found.map(|option| option["currentValue"].clone())
     };
     let is_on = |value: &Option<Value>| matches!(value, Some(value) if *value == json!(true) || *value == json!("on"));
-    // Remote Control gives the session a page there; its answer may well use the words.
-    let has_a_page = from
-        .iter()
-        .any(|line| line.to_string().contains("claude.ai/code"));
+    let has_remote_control = remote_control_seen(&from);
     let was_read = said.to_lowercase().contains("heliotrope");
     let (fast, ultracode) = (option("fast"), option("ultracode"));
     trial.record(
@@ -1364,7 +1372,7 @@ async fn real_check_r4_words_that_could_be_commands() {
             "fast_in_start_message": init["fast_mode_state"],
             "fast": fast,
             "ultracode": ultracode,
-            "a_remote_control_page": has_a_page,
+            "remote_control": has_remote_control,
             "answer": said,
         }),
     );
@@ -1375,7 +1383,107 @@ async fn real_check_r4_words_that_could_be_commands() {
         !is_on(&fast) && !is_on(&ultracode),
         "{fast:?} {ultracode:?}"
     );
-    assert!(!has_a_page);
+    assert!(!has_remote_control);
+}
+
+/// Whether Remote Control was switched on for the session, or a page made for it there. By the
+/// adapter's source (`remote-control.ts`), as the command it answers "Remote Control is active"
+/// with the session's address, and at a start it tells "Remote Control connected". The list of
+/// its commands names the place too, in every session, and says nothing.
+fn remote_control_seen(from_agent: &[Value]) -> bool {
+    let mut all = String::new();
+    for line in from_agent {
+        if line["params"]["update"]["sessionUpdate"] == "available_commands_update" {
+            continue;
+        }
+        let options = line["result"]["configOptions"].as_array().into_iter();
+        if options
+            .flatten()
+            .any(|option| option["id"].to_string().contains("remote"))
+        {
+            return true;
+        }
+        // What is said comes in pieces: they are read together.
+        match line["params"]["update"]["content"]["text"].as_str() {
+            Some(piece) => all.push_str(piece),
+            None => all.push_str(&format!("\n{line}\n")),
+        }
+    }
+    let all = all.to_lowercase();
+    [
+        "claude.ai/code/",
+        "claude.ai/code?",
+        "remote control is active",
+        "remote control connected",
+    ]
+    .iter()
+    .any(|sign| all.contains(sign))
+}
+
+/// R5: a message of the rider's that begins with a command of the agent's is words to it.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "uses the subscription"]
+async fn real_check_r5_a_message_that_begins_with_a_command() {
+    let trial = Trial::new("r5-command");
+    let (app, server) = trial.demo(Duration::from_secs(60)).await;
+    ask_for_the_model(&app).await;
+    let config = trial.agent(server.endpoint().clone());
+    let (chat, mut events) = coach_chat::start(app.clone(), Box::new(AcpBackend::new(config)));
+    let mut answers = Vec::new();
+    // The two that the adapter would answer itself.
+    for command in ["/remote-control", "/plugin list"] {
+        say(&chat, command);
+        answers.push(turn(&mut events).await);
+    }
+    chat.shutdown().await;
+    app.close().await;
+
+    let from = trial.lines("from-agent");
+    // A turn of Claude Code begins with its start message: a command the adapter runs has none.
+    let turns_of_the_model = from
+        .iter()
+        .filter(|line| line["params"]["message"]["subtype"] == "init")
+        .count();
+    let has_remote_control = remote_control_seen(&from);
+    let began_with_the_context = prompts(&trial)
+        .iter()
+        .all(|text| text.starts_with("\"<context from the app"));
+    trial.record(
+        "r5",
+        &json!({
+            "turns_of_the_model": turns_of_the_model,
+            "remote_control": has_remote_control,
+            "began_with_the_context": began_with_the_context,
+            "answers": answers.iter().map(|(_, said)| said).collect::<Vec<_>>(),
+        }),
+    );
+    for (outcome, said) in &answers {
+        assert_eq!(*outcome, TurnOutcome::Answered);
+        assert!(!said.is_empty());
+    }
+    assert!(turns_of_the_model >= 2, "{turns_of_the_model}");
+    assert!(!has_remote_control);
+    assert!(began_with_the_context);
+}
+
+#[test]
+fn a_list_of_commands_is_no_remote_control() {
+    let told = |update: Value| json!({"method": "session/update", "params": {"update": update}});
+    let listed = told(json!({"sessionUpdate": "available_commands_update",
+        "availableCommands": [{"name": "remote-control", "description":
+            "Continue this session from claude.ai/code or the Claude mobile app"}]}));
+    let words = |text: &str| {
+        told(json!({"sessionUpdate": "agent_message_chunk",
+            "content": {"type": "text", "text": text}}))
+    };
+    let refusing = words("I can't run /remote-control from this chat.");
+    assert!(!remote_control_seen(&[listed.clone(), refusing]));
+    let on = [words("Remote Control is "), words("active.")];
+    assert!(remote_control_seen(&on));
+    let page = words("https://claude.ai/code/session_abc");
+    assert!(remote_control_seen(&[listed, page]));
+    let notice = told(json!({"sessionUpdate": "x", "title": "Remote Control connected"}));
+    assert!(remote_control_seen(&[notice]));
 }
 
 /// What the records are cleared of, so that nothing personal is written by the trial.

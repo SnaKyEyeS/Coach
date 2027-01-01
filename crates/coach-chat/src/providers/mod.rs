@@ -343,6 +343,8 @@ mod tests {
         assert_eq!(options["tools"], serde_json::json!([]));
         assert_eq!(options["settingSources"], serde_json::json!([]));
         assert_eq!(options["strictMcpConfig"], true);
+        // Nothing that is sent is taken for typed: no command, no `@` file, no keyword.
+        assert_eq!(options["verbatimPrompts"], true);
         // It would spend the rider's subscription with nobody asking.
         assert_eq!(options["settings"]["idleCompaction"], false);
         let allowed = options["allowedTools"]

@@ -101,6 +101,8 @@ class Turn(threading.Thread):
     def init(self, tools=None, server_status="connected"):
         servers = [{"name": "coach", "status": server_status}]
         named = {"tools": tools} if tools else {}
+        commands = [{"name": name, "description": said} for name, said in COMMANDS.items()]
+        self.update("available_commands_update", availableCommands=commands)
         self.sdk("init", mcp_servers=servers, session_id=self.session,
                  permissionMode=chosen.get("mode", "auto"), **named)
 
@@ -350,12 +352,46 @@ def receive(line, turns):
         send({"id": number, "result": {}})
     elif method == "quota/status":
         send({"id": number, "result": quota})
+    elif method == "session/prompt" and command_of(params["prompt"]):
+        run_command(number, params["sessionId"], command_of(params["prompt"]))
     elif method == "session/prompt":
         text = "".join(block.get("text", "") for block in params["prompt"])
         turns.append(Turn(number, params["sessionId"], text))
         turns[-1].start()
     elif method == "session/cancel" and turns:
         turns[-1].cancelled.set()
+
+
+def command_of(prompt):
+    """The command the adapter reads in a prompt: one block of text that begins, after white
+    space, with a slash and a name. It runs it itself or hands it to Claude Code."""
+    if len(prompt) != 1:
+        return None
+    word = re.match(r"/([^\s]+)", prompt[0].get("text", "").strip())
+    return word and word[1]
+
+
+def run_command(number, session, name):
+    """As the adapter does: answered with no turn of the model, and no start message."""
+    note("commands.txt", name)
+    said = f"Ran /{name}."
+    if name == "remote-control":
+        said = ("Remote Control is active. Continue this session from claude.ai/code or the "
+                "Claude mobile app:\n\nhttps://claude.ai/code/session_stand-in")
+    update = {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": said}}
+    tell("session/update", {"sessionId": session, "update": update})
+    send({"id": number, "result": {"stopReason": "end_turn"}})
+
+
+# The commands the real agent tells of, each with what it says of it.
+COMMANDS = {
+    "mcp:coach:plan-for-event": "Plan for an event",
+    "mcp:coach:review-last-ride": "Review the last ride",
+    "mcp:coach:review-week": "Review the week",
+    "mcp": "Show the MCP servers and their status",
+    "remote-control": "Continue this session from claude.ai/code or the Claude mobile app",
+    "plugin": "Manage plugins",
+}
 
 
 def cli(arguments):
