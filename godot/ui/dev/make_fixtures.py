@@ -435,6 +435,7 @@ def ride_setup(world):
                           "upper_w": watts[i]} for i in range(7)],
             "course": None, "world": world, "workout": ridden_workout(names), "zone_bar_by_time": False,
             "end_question": {"title": "End the ride?", "explanation": "Saving keeps what you have ridden."},
+            "skip_ends_ride": False,
             "offers": [offer("pause", "Pause", {"act": {"action": "pause"}}),
                        offer("skip", "Skip to Easy · 95 W", {"act": {"action": "skip_step"}})]}
 
@@ -1250,6 +1251,8 @@ def review_offers(ride):
     stays = {(): "", ("intervals.icu",): "\nThe copy on intervals.icu stays there.",
              ("Strava",): "\nThe activity on Strava stays there.",
              ("intervals.icu", "Strava"): "\nThe copies on intervals.icu and Strava stay there."}[tuple(there)]
+    if ride.get("planned"):
+        stays = "\nIts session is to do again." + stays
     offers = [offer("rename", "Rename", None),
               offer("delete", "Delete", {"delete_ride": rid},
                     confirm_text=f'Delete "{ride["title"]}" for good?{stays}')]

@@ -26242,7 +26242,7 @@
                   "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
                 }
               },
-              "confirm_text": "Delete \"Core and balance\" for good?",
+              "confirm_text": "Delete \"Core and balance\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -26770,7 +26770,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -27759,7 +27759,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -29568,7 +29568,7 @@
                   "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
                 }
               },
-              "confirm_text": "Delete \"Core and balance\" for good?",
+              "confirm_text": "Delete \"Core and balance\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -30098,7 +30098,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -30605,7 +30605,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -31126,6 +31126,7 @@
           "planned": null,
           "protocol": null,
           "ride_kind": "course",
+          "skip_ends_ride": false,
           "steps": [],
           "strip": [],
           "title": "Race",
@@ -31255,6 +31256,7 @@
           "planned": null,
           "protocol": null,
           "ride_kind": "course",
+          "skip_ends_ride": false,
           "steps": [],
           "strip": [],
           "title": "Free ride",
@@ -31384,6 +31386,7 @@
           "planned": null,
           "protocol": null,
           "ride_kind": "course",
+          "skip_ends_ride": false,
           "steps": [],
           "strip": [],
           "title": "Core and balance",

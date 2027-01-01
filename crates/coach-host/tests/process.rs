@@ -553,3 +553,71 @@ async fn the_data_of_a_newer_build_is_refused_in_words() {
     let said = String::from_utf8(refused.stderr).unwrap();
     assert!(said.contains("newer Coach"), "{said}");
 }
+
+#[test]
+fn a_stand_in_for_intervals_icu_is_on_this_machine_and_for_invented_data_only() {
+    let bench = Bench::new();
+    let run = |address: &str, sim: &[&str]| {
+        let refused = Process::new(PROGRAM)
+            .args(["run", "--grace", "1", "--data-dir"])
+            .arg(&bench.data)
+            .args(sim)
+            .env("COACH_INTERVALS_SERVER", address)
+            .env("XDG_RUNTIME_DIR", bench.root.path().join("run"))
+            .env_remove("COACH_SIMULATED")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert!(!refused.status.success(), "{address}");
+        String::from_utf8(refused.stderr).unwrap()
+    };
+    let said = run("http://127.0.0.1:8080", &[]);
+    assert!(said.contains("simulated devices only"), "{said}");
+    for elsewhere in [
+        "https://example.org",
+        "http://127.0.0.1:80@example.org",
+        "http://127.0.0.1:",
+    ] {
+        let said = run(elsewhere, &["--sim"]);
+        assert!(said.contains("must be http://127.0.0.1:"), "{said}");
+    }
+    assert!(!bench.data.exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_is_tried_at_the_stand_in_that_was_named() {
+    let bench = Bench::new();
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", server.local_addr().unwrap());
+    let asked = std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        let (mut stream, _) = server.accept().unwrap();
+        let mut buffer = [0; 4096];
+        let length = stream.read(&mut buffer).unwrap();
+        // A refusal does: the question is who is asked.
+        let no = "HTTP/1.1 401 X\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+        stream.write_all(no.as_bytes()).unwrap();
+        String::from_utf8_lossy(&buffer[..length]).into_owned()
+    });
+    let mut started = Process::new(PROGRAM)
+        .args(["start", "--sim", "--grace", "5", "--data-dir"])
+        .arg(&bench.data)
+        .env("COACH_INTERVALS_SERVER", &address)
+        .env("XDG_RUNTIME_DIR", bench.root.path().join("run"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    assert!(started.wait().unwrap().success());
+    let host = bench.host().await;
+    let client = Client::connect(&host, "test").await.unwrap();
+    let command = Command::ConnectIntervals {
+        athlete_id: "i7".to_owned(),
+        api_key: coach_sync::secret::Secret::new("made-up"),
+    };
+    assert!(soon(client.send(command)).await.is_err());
+    let request = asked.join().unwrap();
+    assert!(request.starts_with("GET /api/v1/athlete/i7 "), "{request}");
+    kill_process(pid(&host), Signal::TERM).unwrap();
+    wait_for_end(&host).await;
+}

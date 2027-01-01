@@ -340,6 +340,19 @@ async fn files_of_every_kind_are_taken_in() {
     app.close().await;
 }
 
+/// What is asked before this ride is deleted.
+async fn delete_question(app: &App, ride: Id<Ride>) -> String {
+    app.open_ride(ride).await.unwrap();
+    let review = app.review().latest().ride().cloned().unwrap();
+    let delete = review
+        .offers
+        .iter()
+        .find(|one| one.action == Action::Delete);
+    let question = delete.unwrap().confirm_text.clone().unwrap();
+    app.close_ride().await.unwrap();
+    question
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_ride_of_another_recorder_is_taken_in_and_can_fulfil_a_session() {
     // A FIT file as any recorder makes one: our own.
@@ -384,6 +397,12 @@ async fn a_ride_of_another_recorder_is_taken_in_and_can_fulfil_a_session() {
         (CardStatus::Done, Some(tomorrow))
     );
     assert!(app.move_session(session, date(2026, 12, 30)).await.is_err());
+    // Deleting it would give the session back, and the question says so.
+    let question = delete_question(app, ride).await;
+    assert!(
+        question.ends_with("for good?\nIts session is to do again."),
+        "{question}"
+    );
     let review = app.ride_review(ride, 50).await.unwrap();
     assert!(review.is_imported && review.series.power_w.len() <= 50);
     assert_eq!(*app.review().latest(), ReviewState::Closed);

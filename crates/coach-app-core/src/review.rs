@@ -493,23 +493,28 @@ fn figure_list(of: &RideFigures) -> Vec<FigureLine> {
     .collect()
 }
 
-/// Where else a ride is, where deleting it here does not reach.
+/// What the question before a ride is deleted has to tell: its session, and where else
+/// the ride is, where deleting it here does not reach.
 #[derive(Clone, Copy)]
-struct Elsewhere {
+struct Deleting {
+    /// Its planned session stays, to be done again.
+    session_again: bool,
     intervals: bool,
     strava: bool,
 }
 
 /// The question before a ride is deleted.
-fn delete_question(title: &str, on_intervals: bool, on_strava: bool) -> String {
+fn delete_question(title: &str, of: Deleting) -> String {
     let question = format!("Delete \"{title}\" for good?");
-    let stays = match (on_intervals, on_strava) {
-        (false, false) => return question,
-        (true, false) => "The copy on intervals.icu stays there.",
-        (false, true) => "The activity on Strava stays there.",
-        (true, true) => "The copies on intervals.icu and Strava stay there.",
+    let again = of.session_again.then_some("Its session is to do again.");
+    let stays = match (of.intervals, of.strava) {
+        (false, false) => None,
+        (true, false) => Some("The copy on intervals.icu stays there."),
+        (false, true) => Some("The activity on Strava stays there."),
+        (true, true) => Some("The copies on intervals.icu and Strava stay there."),
     };
-    format!("{question}\n{stays}")
+    let lines = [Some(question.as_str()), again, stays];
+    lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
 }
 
 /// What can be done with a ride. What it is asked of him comes first.
@@ -545,7 +550,7 @@ fn offers(
     asks_to_upload: bool,
     strava_offer: Option<Offer>,
     fit_file: FitFile,
-    copies: Elsewhere,
+    deleting: Deleting,
 ) -> Vec<Offer> {
     let mut offers = Vec::new();
     if asks_to_upload {
@@ -563,7 +568,7 @@ fn offers(
         offers.push(Offer::new(Action::MakeFile, "Make the FIT file", make));
     }
     offers.push(Offer::to_ask(Action::Rename, "Rename"));
-    let question = delete_question(title, copies.intervals, copies.strava);
+    let question = delete_question(title, deleting);
     offers.push(Offer::new(Action::Delete, "Delete", Command::DeleteRide { id }).asking(question));
     offers
 }
@@ -1141,6 +1146,10 @@ pub(crate) fn review(
     });
     let protocol = test_of(core, data);
     let test = protocol.and_then(|protocol| ftp_test::evaluate(protocol, &by_step(ride)));
+    let session_again = match &session {
+        Some(session) => reader.stays_without_its_ride(&session.data)?,
+        None => false,
+    };
     let planned = session.map(|session| {
         let planned = session_numbers(core, &session.data, &rider);
         // A test that says something was ridden as it is meant to be: a ramp ends when the
@@ -1216,7 +1225,8 @@ pub(crate) fn review(
             asks_to_upload,
             strava_offer,
             fit_file,
-            Elsewhere {
+            Deleting {
+                session_again,
                 intervals: sync::is_there(reader, record.id)? || sync::came_from_there(core, data),
                 strava: matches!(publication, Publication::Wanted(Transfer::Sent { .. })),
             },
@@ -1502,11 +1512,21 @@ mod tests {
                 Some("The copies on intervals.icu and Strava stay there."),
             ),
         ];
-        for (on_intervals, on_strava, said) in cases {
-            let question = delete_question("Sweet spot", on_intervals, on_strava);
-            let asked = "Delete \"Sweet spot\" for good?";
-            let whole = said.map_or_else(|| asked.to_owned(), |line| format!("{asked}\n{line}"));
-            assert_eq!(question, whole);
+        for (intervals, strava, said) in cases {
+            for session_again in [false, true] {
+                let question = delete_question(
+                    "Sweet spot",
+                    Deleting {
+                        session_again,
+                        intervals,
+                        strava,
+                    },
+                );
+                let again = session_again.then_some("Its session is to do again.");
+                let lines = [Some("Delete \"Sweet spot\" for good?"), again, said];
+                let whole = lines.into_iter().flatten().collect::<Vec<_>>().join("\n");
+                assert_eq!(question, whole);
+            }
         }
     }
 }

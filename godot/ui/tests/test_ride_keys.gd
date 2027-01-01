@@ -58,5 +58,21 @@ func test_the_keys_are_told_where_the_ride_stands_still_and_not_while_riding() -
 	check(not stage.texts().contains("Space"), "a clean screen")
 	stage.key(KEY_SPACE)
 	await stage.frames(3)
-	for words in ["Space  carry on", "N  next step", "B  back", "E  one minute more", "P  power meter"]:
+	for words in ["Space  carry on", "N  skip to Easy · 95 W", "B  back", "E  one minute more", "P  power meter"]:
 		check(stage.texts().contains(words), words)
+
+
+## On the last step N ends the workout, and with it the ride: it is told so, in the
+## core's words, also once he goes there during the pause.
+func test_the_key_that_skips_says_where_to() -> void:
+	var stage := await _riding()
+	stage.key(KEY_SPACE)
+	await stage.frames(3)
+	check(stage.texts().contains("N  skip to Easy · 95 W"), "to the next step")
+	var setup: Dictionary = stage.core.object("ride_setup").duplicate(true)
+	for offer: Dictionary in setup.ride.offers:
+		if offer.action == "skip":
+			offer.label = "Skip to the end"
+	stage.fixture.set_area("ride_setup", setup)
+	await stage.frames(3)
+	check(stage.texts().contains("N  skip to the end"), "to the end: " + stage.texts())

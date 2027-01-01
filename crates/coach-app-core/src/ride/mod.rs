@@ -229,6 +229,9 @@ pub struct RideSetup {
     /// What to ask him once before the ride is ended now, above the offers `save` and
     /// `discard`.
     pub end_question: EndQuestion,
+    /// Whether the offer `skip` ends the ride and saves it, as on the last step: then the
+    /// same is asked before it is sent, and saving means to send it.
+    pub skip_ends_ride: bool,
     /// As `workout.length`.
     pub planned: Option<Span>,
     /// As `workout.steps`: the strip, a block for each step; empty without one.

@@ -317,6 +317,48 @@ async fn what_can_be_done_follows_the_ride() {
     app.close().await;
 }
 
+/// The screen asks before a skip that ends the ride, because it is told so. The skip itself
+/// is the same everywhere.
+#[tokio::test(start_paused = true)]
+async fn a_skip_that_ends_the_ride_is_told() {
+    let bench = riding(workout()).await;
+    let app = &bench.app;
+    let ends = || app_json(&bench)["skip_ends_ride"].clone();
+    for _ in 0..5 {
+        assert_eq!(ends(), false);
+        bench
+            .ride_for(bench.live().elapsed.time() + Duration::from_secs(5))
+            .await;
+        app.ask(RideAction::SkipStep).await.unwrap();
+    }
+    assert_eq!(ends(), true);
+    let skip = offer(&setup(&bench), Action::Skip).unwrap().clone();
+    assert_eq!(skip.label, "Skip to the end");
+    // In the first second of a step it is refused, on the last one too.
+    assert!(app.ask(RideAction::SkipStep).await.is_err());
+    // Back a step, the last one is ahead again.
+    app.ask(RideAction::Back).await.unwrap();
+    assert_eq!(ends(), false);
+    app.act(RideAction::Discard);
+    bench.end().await;
+    app.close().await;
+
+    // Without steps there is nothing to skip.
+    let bench = Bench::ready().await;
+    bench.app.choose(RideChoice::Free).await.unwrap();
+    bench.app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(5)).await;
+    assert_eq!(app_json(&bench)["skip_ends_ride"], false);
+    bench.app.act(RideAction::Discard);
+    bench.end().await;
+    bench.app.close().await;
+}
+
+/// As a client has it.
+fn app_json(bench: &Bench) -> serde_json::Value {
+    serde_json::to_value(setup(bench)).unwrap()
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_ride_carried_on_has_the_minutes_that_were_added() {
     let bench = riding(workout()).await;

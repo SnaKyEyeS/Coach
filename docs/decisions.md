@@ -1563,6 +1563,33 @@ Append here: date, author, decision, why.
   `spawn_blocking`, never by a task alone. Otherwise the runtime sees nothing at work, and the
   paused clock of a test runs on for as long as the disk takes: rides were saved minutes after
   they had ended.
+- 2026-12-31, the agent: the long run of the whole app (`godot/soak.sh`, `docs/soak-run.md`)
+  is a tool beside the gate, not part of it. It drives the interface with the means of the
+  real tests and kills and measures the programs from outside; the program has no hook for
+  it. The one thing added: `coach-host` takes the address of a stand-in for intervals.icu
+  from `COACH_INTERVALS_SERVER`, with simulated devices and on this machine only.
+- 2026-12-31, the agent: what the first long run showed (`docs/soak-run.md`).
+  - Skipping the last step of a workout completes it, and the ride is saved at once, as when
+    the last step runs out. The line of keys said "N next step" there too; it now says what
+    the core offers: "N skip to the end".
+  - The file made ready for an upload to Strava by hand is the rider's from then on. It goes
+    to his folder for downloads, or to `for-strava` in the data directory with simulated
+    devices and where the system names none. The app never clears either: it cannot know when
+    he has uploaded it.
+  - Worlds are made ahead at the quality that is chosen. They were always made at "Medium",
+    and the cache keeps one file for a world: each opening of the app replaced the file that a
+    ride at "Low" had made, and the next ride at "Low" built its world again.
+  - A leak in the interface is looked for over data that does not change (the action `rounds`).
+    What grows at rest over hours is judged without the open conversation with the coach.
+- 2026-12-31, owner: a skip past the last step asks first, as "End ride" does. The agent:
+  - It is the same question in the same place, for the key and for the button, on both ride
+    screens. "Save ride" sends the skip as before, so the workout counts as completed.
+  - The core says that this skip ends the ride (`ride_setup.ride.skip_ends_ride`); the
+    interface does not work it out. Nothing of what a trainer is told has changed.
+  - The ride goes on while it is asked. If the last step runs out meanwhile, the question goes
+    and the ride ends as it would have.
+  - A skip in the first second of a step is refused by the core as before; on the last step
+    the question may open in it, and what is refused is then the answer.
 - 2026-12-31, the agent: a ride hears its rider from its first moment (issue 172). What it was
   started as is written beside the journal when that is made, before the ride's loop runs,
   and no longer by the queue of commands afterwards. So no ride is on without it, and nothing
@@ -1662,3 +1689,7 @@ Append here: date, author, decision, why.
 - 2026-12-31, the agent: Settings > Rider shows the power zones and the heart-rate zones one
   under the other. They are shown only; where the heart rate they rest on is not set, one line
   says which to set.
+- 2026-12-31, the agent: the question before deleting a ride that was a planned session says
+  that the session is to do again, unless the session goes with the ride.
+- 2026-12-31, the agent: what is made ahead of a world is what a ride would read at the
+  quality in force; a build for a quality that is no longer chosen is given up.

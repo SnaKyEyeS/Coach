@@ -9331,6 +9331,12 @@ class RideSetup:
 		get:
 			return EndQuestion.new(raw["end_question"])
 
+	## Whether the offer `skip` ends the ride and saves it, as on the last step: then the same is
+	## asked before it is sent, and saving means to send it.
+	var skip_ends_ride: bool:
+		get:
+			return raw["skip_ends_ride"]
+
 	## As `workout.length`. May be null. Old: read `RideWorkout.length`.
 	var planned: Span:
 		get:
