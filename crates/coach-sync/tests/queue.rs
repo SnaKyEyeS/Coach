@@ -557,15 +557,21 @@ fn a_run_ends_when_going_on_is_no_use() {
             bench.plan(&format!("S{number}"), DAY);
         }
         bench.queue.send_calendar(FIRST, LAST).unwrap();
-        bench.fake.fail(&vec![Fault::Before(error); count]);
+        bench.fake.fail(&vec![Fault::Before(error.clone()); count]);
         let report = bench.run();
         assert_eq!((report.failed, report.halt), (count, Some(halt)));
+        let hindrance = Some(SyncProblem::from(&error));
+        assert_eq!(bench.queue.hindrance(), hindrance);
+        // A run that asks nothing learns nothing.
+        bench.queue.run_only(|_| false).unwrap();
+        assert_eq!(bench.queue.hindrance(), hindrance);
         assert_eq!(
             report.next,
             next.map(|s| bench.now() + Duration::from_secs(s))
         );
         bench.wait(90);
         assert_eq!(bench.run().done, 5);
+        assert_eq!(bench.queue.hindrance(), None);
     }
 }
 

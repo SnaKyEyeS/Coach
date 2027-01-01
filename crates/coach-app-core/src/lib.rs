@@ -164,6 +164,7 @@ pub mod ride_link;
 pub mod rider;
 pub mod route_preview;
 mod sentence;
+mod service_state;
 pub mod services;
 pub mod settings;
 mod starters;
