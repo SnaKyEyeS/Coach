@@ -72,6 +72,7 @@
         "start_check": "claude",
         "sign_in": { "leading": ["--cli"] },
         "data_note": "Your rides and plan go to Anthropic.",
+        "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
         "install_link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1"
       }
     }

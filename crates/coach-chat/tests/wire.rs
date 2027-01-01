@@ -16,7 +16,7 @@ use coach_app_core::offer::{Action, Offer};
 use coach_app_core::open_page::OpenPage;
 use coach_app_core::wire::Span;
 use coach_chat::{
-    CallState, CardStatus, ChatCommand, ChatEvent, Failure, FailureKind, ProviderCard,
+    CallState, CardStatus, ChatCommand, ChatEvent, Failure, FailureKind, PageWords, ProviderCard,
     ProviderCards, Quota, Remedy, Status, Suggestion, TurnOutcome, Usage, Working,
 };
 use coach_core::model::{Id, Speaker};
@@ -317,6 +317,7 @@ fn every_event_can_be_sent() {
                     id: "claude".to_owned(),
                     name: "Claude Code".to_owned(),
                     note: "Your rides and plan go to Anthropic.".to_owned(),
+                    sign_in_note: "Your Claude Code sign-in; no account is stored here.".to_owned(),
                     status: CardStatus::Downloading,
                     status_text: "Downloading 112 of 244 MB".to_owned(),
                     detail_text: None,
@@ -334,6 +335,7 @@ fn every_event_can_be_sent() {
                     default_model_id: None,
                     offered_efforts: Vec::new(),
                 }],
+                words: PageWords::default(),
             }),
             ChatEvent::Failed(limit),
             ChatEvent::trouble(&signed_out, |_| String::new()),

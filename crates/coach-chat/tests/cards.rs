@@ -338,8 +338,8 @@ async fn an_agent_is_installed_signed_in_to_and_ready() {
         code: "right-code".to_owned(),
     });
     let card = talk.card(CardStatus::Ready).await;
-    assert_eq!(card.status_text, "Claude Code is ready.");
-    assert!(card.offers.is_empty());
+    assert_eq!(card.status_text, "Ready");
+    assert_eq!(label(&card), "Look again");
     // "Default" among them, which is the choice of one who has made none.
     assert_eq!(card.models.len(), 5);
     assert!(card.models.iter().any(|offer| offer.is_chosen));

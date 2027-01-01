@@ -15,7 +15,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use super::card::{About, ProviderCards, Step, card, megabytes};
+use super::card::{About, PageWords, ProviderCards, Step, card, megabytes};
 use super::reach::{Presence, Provider};
 use crate::backend::{Failure, FailureKind, Offers, Status};
 use crate::install::{InstallError, InstallEvent};
@@ -410,6 +410,7 @@ impl Desk {
                     id,
                     name: provider.name(),
                     note: provider.note(),
+                    sign_in_note: provider.sign_in_note(),
                     link: provider.link(),
                     download,
                     is_present,
@@ -431,6 +432,7 @@ impl Desk {
         ProviderCards {
             chosen: chosen.to_owned(),
             cards,
+            words: PageWords::default(),
         }
     }
 }

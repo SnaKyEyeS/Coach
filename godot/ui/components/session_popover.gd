@@ -212,13 +212,21 @@ func _head(ride: Dictionary) -> Control:
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	close.custom_minimum_size.y = Tokens.BAR_BUTTON
 	_more.custom_minimum_size.y = Tokens.BAR_BUTTON
+	# The three dots stand on the cross's line: their button is the cross's.
+	var more := _more
+	close.resized.connect(func() -> void:
+		if more.text.is_empty():
+			more.custom_minimum_size = close.size)
 	var again: Variant = ride.get("again")
 	var button: Button = null
 	if again is Dictionary:
 		button = UI.button(str(again.label), "", func() -> void: again_wanted.emit(again.command), Tokens.BAR_BUTTON)
 		button.set_meta("focus_key", "ride again")
-		button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	return UI.hbox(16, [left, button, UI.hbox(2, [_more, close])])
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# One row, with one middle line.
+	var at_end := UI.hbox(14, [button, UI.hbox(2, [_more, close])])
+	at_end.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return UI.hbox(16, [left, at_end])
 
 
 ## A field in the name's place, over it, so that nothing moves: Enter or leaving it

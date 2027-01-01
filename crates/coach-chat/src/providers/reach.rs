@@ -42,6 +42,10 @@ pub trait Provider: Send + Sync + 'static {
     fn name(&self) -> &str;
     /// Where the rider's data goes when it answers.
     fn note(&self) -> &str;
+    /// Whose sign-in it uses, for him to read.
+    fn sign_in_note(&self) -> &str {
+        ""
+    }
     /// Where he gets it himself.
     fn link(&self) -> &str;
 
@@ -132,6 +136,10 @@ impl Provider for ClaudeCode {
 
     fn note(&self) -> &str {
         self.entry.data_note()
+    }
+
+    fn sign_in_note(&self) -> &str {
+        self.entry.sign_in_note()
     }
 
     fn link(&self) -> &str {
@@ -237,6 +245,10 @@ impl Provider for Agent {
 
     fn note(&self) -> &str {
         self.entry.data_note()
+    }
+
+    fn sign_in_note(&self) -> &str {
+        self.entry.sign_in_note()
     }
 
     fn link(&self) -> &str {

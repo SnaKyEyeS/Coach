@@ -119,7 +119,7 @@ func _row(plan: Dictionary) -> Control:
 	open.name = "Open"
 	open.set_meta("focus_key", "plan " + str(plan.id))
 	open.pressed.connect(func() -> void: _open(plan))
-	var more := UI.button("…", "Quiet", Callable(), Tokens.BAR_BUTTON)
+	var more := SignButton.new(Tokens.BAR_BUTTON)
 	more.name = "More"
 	more.tooltip_text = "What can be done with %s" % plan.name
 	more.set_meta("focus_key", "more " + str(plan.id))

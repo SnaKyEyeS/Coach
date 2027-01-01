@@ -27,6 +27,7 @@ fn claude<'a>() -> About<'a> {
         id: "claude",
         name: "Claude Code",
         note: "Your rides and plan go to Anthropic.",
+        sign_in_note: "Your Claude Code sign-in; no account is stored here.",
         link: "https://example.invalid/claude-code",
         download: Some(244_064_373),
         is_present: Some(true),
@@ -238,7 +239,7 @@ fn every_status_has_its_words_and_its_one_action() {
                 absent,
                 "Install"
             ),
-            ("ready", Ready, "Claude Code is ready.", ""),
+            ("ready", Ready, "Ready", "Look again"),
             ("sign_in", SignIn, signed_out, "Sign in"),
             (
                 "sign_in_did_not_work",
@@ -300,6 +301,7 @@ fn the_examples_are_the_golden_ones() {
             let event = ChatEvent::Providers(ProviderCards {
                 chosen: card.id.clone(),
                 cards: vec![card],
+                words: PageWords::default(),
             });
             let mut event = serde_json::to_value(event).unwrap();
             event.sort_all_objects();

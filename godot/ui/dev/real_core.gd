@@ -458,10 +458,11 @@ func _coach() -> void:
 	await _until("signed out again", func() -> bool: return _says("not signed in"))
 	DirAccess.remove_absolute(marker)
 	# The panel has looked by itself when it opened; wait for the button to be back.
-	await _until("Check again, or signed in already", func() -> bool:
-		return chat.readiness() == "ready" or _stage.find_text("Check again") != null)
+	# Signed out, it is looked at again when the drawer is opened anew.
 	if chat.readiness() != "ready":
-		_press("Check again")
+		_press("×")
+		await _stage.frames(5)
+		_press("How was last week?")
 	await _until("signed in again", func() -> bool: return chat.readiness() == "ready")
 	await _failures()
 	_press("×")
@@ -502,8 +503,8 @@ func _failures() -> void:
 	await _until("not installed is said", func() -> bool: return _says("not installed"))
 	await _shot("coach-not_installed")
 	DirAccess.rename_absolute(program + ".away", program)
-	await _until("Check again can be pressed", func() -> bool: return _stage.find_text("Check again") != null)
-	_press("Check again")
+	await _until("Look again can be pressed", func() -> bool: return _stage.find_text("Look again") != null)
+	_press("Look again")
 	await _until("found again", func() -> bool: return chat.readiness() == "ready")
 
 

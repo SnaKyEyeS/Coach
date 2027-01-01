@@ -43,8 +43,8 @@ pub use claude::{ClaudeCodeBackend, ClaudeConfig};
 pub use digest::digest;
 pub use install::{Found, Install, InstallError, InstallErrorKind, InstallEvent, Installer};
 pub use providers::{
-    AGENT_SETTINGS, Agent, AgentEntry, AgentSettings, CardStatus, ClaudeCode, Desk, Presence,
-    Provider, ProviderCard, ProviderCards, builtin_agents,
+    AGENT_SETTINGS, Agent, AgentEntry, AgentSettings, CardStatus, ClaudeCode, Desk, PageWords,
+    Presence, Provider, ProviderCard, ProviderCards, builtin_agents,
 };
 pub use scripted::{ScriptStep, ScriptedBackend, Sent};
 pub use service::{

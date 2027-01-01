@@ -43,6 +43,8 @@ pub struct ProviderCard {
     pub name: String,
     /// Where his data goes.
     pub note: String,
+    /// Whose sign-in it is; empty if there is nothing to say of that.
+    pub sign_in_note: String,
     /// Where it stands.
     pub status: CardStatus,
     /// That in a sentence.
@@ -70,6 +72,30 @@ pub struct ProviderCard {
     pub offered_efforts: Vec<Choosable>,
 }
 
+/// The words of the page on which the rider chooses his coach.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PageWords {
+    /// The heading of the chosen coach, and what the choice is called.
+    pub coach: String,
+    /// The heading of what the rider lets it do.
+    pub may: String,
+    /// What the choice of a model is called.
+    pub model: String,
+    /// What the choice of an effort is called.
+    pub effort: String,
+}
+
+impl Default for PageWords {
+    fn default() -> Self {
+        Self {
+            coach: "Coach".to_owned(),
+            may: "What it may do".to_owned(),
+            model: "Model".to_owned(),
+            effort: "Effort".to_owned(),
+        }
+    }
+}
+
 /// The providers there are, and which one the rider has chosen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProviderCards {
@@ -77,6 +103,8 @@ pub struct ProviderCards {
     pub chosen: String,
     /// One for each, in the order of a list.
     pub cards: Vec<ProviderCard>,
+    /// The words of the page they are chosen on.
+    pub words: PageWords,
 }
 
 /// What an installation that runs is doing.
@@ -91,6 +119,7 @@ pub(crate) struct About<'a> {
     pub(crate) id: &'a str,
     pub(crate) name: &'a str,
     pub(crate) note: &'a str,
+    pub(crate) sign_in_note: &'a str,
     pub(crate) link: &'a str,
     /// What the app would download; none if it cannot fetch it.
     pub(crate) download: Option<u64>,
@@ -282,7 +311,10 @@ fn where_it_stands(about: &About<'_>) -> Stands {
     match about.account {
         None => stands(CardStatus::Checking, format!("Looking for {name}.")),
         Some(Status::Ready { .. }) => match about.unfit {
-            None => stands(CardStatus::Ready, format!("{name} is ready.")),
+            None => Stands {
+                offer: look_again(),
+                ..stands(CardStatus::Ready, "Ready")
+            },
             Some(failure) => failed(failure),
         },
         Some(Status::Unavailable(failure)) if failure.kind == FailureKind::NotLoggedIn => Stands {
@@ -320,6 +352,7 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         id: about.id.to_owned(),
         name: about.name.to_owned(),
         note: about.note.to_owned(),
+        sign_in_note: about.sign_in_note.to_owned(),
         status: stands.status,
         status_text: stands.text,
         detail_text: (about.installing.is_none() && about.is_present != Some(false))

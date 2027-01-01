@@ -1,5 +1,5 @@
 class_name RideMore
-extends Button
+extends SignButton
 ## What can be done with a saved ride itself, beside its cross: the core's offers
 ## to rename and to delete it, under "…". Where it offers only one of them, that
 ## is the button.
@@ -20,9 +20,8 @@ var _list: HangList
 
 ## The ride's offers that are of this button; nothing to show without any.
 func _init(ride: Dictionary) -> void:
+	super(Tokens.TARGET)
 	name = "More"
-	theme_type_variation = "Quiet"
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	set_meta("focus_key", "ride more")
 	for offer: Dictionary in ride.get("offers", []):
@@ -32,13 +31,11 @@ func _init(ride: Dictionary) -> void:
 	if _offers.size() == 1:
 		var offer := _offers[0]
 		text = offer.label
+		custom_minimum_size.x = 0
 		disabled = offer.refused_text != null
 		tooltip_text = "" if offer.refused_text == null else str(offer.refused_text)
 	else:
-		text = "…"
 		accessibility_name = "More"
-		add_theme_font_size_override("font_size", 22)
-		custom_minimum_size = Vector2(Tokens.TARGET, 0)
 	pressed.connect(_press)
 
 

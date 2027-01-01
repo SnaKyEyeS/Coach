@@ -99,7 +99,7 @@ func _head(plan: Dictionary) -> Control:
 	# As wide as the name, and no wider than there is room for.
 	title.custom_minimum_size.x = minf(Draw.width(str(plan.name), Tokens.size("h1"), "medium") + 2.0,
 		maxf(column_width() * 0.45, 200.0))
-	var more := UI.button("…", "Quiet", Callable(), Tokens.BAR_BUTTON)
+	var more := SignButton.new(Tokens.BAR_BUTTON)
 	more.name = "More"
 	more.tooltip_text = "What can be done with this plan"
 	more.set_meta("focus_key", "plan menu")

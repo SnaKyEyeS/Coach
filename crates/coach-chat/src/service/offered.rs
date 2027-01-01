@@ -13,7 +13,7 @@ use coach_mcp::Endpoint;
 
 use super::{ChatEvent, Done, Purpose, Service, TurnOutcome};
 use crate::backend::{ChatBackend, Failure, FailureKind, Status};
-use crate::providers::{Desk, Presence, ProviderCards};
+use crate::providers::{Desk, PageWords, Presence, ProviderCards};
 use crate::scripted::ScriptedBackend;
 
 /// What follows when a provider's program has been looked for.
@@ -310,6 +310,7 @@ impl Service {
             self.tell(ChatEvent::Providers(ProviderCards {
                 chosen: String::new(),
                 cards: Vec::new(),
+                words: PageWords::default(),
             }));
             return;
         };

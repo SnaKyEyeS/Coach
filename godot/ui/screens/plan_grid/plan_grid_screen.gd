@@ -112,7 +112,7 @@ func _head(grid: Dictionary) -> Control:
 		"medium") + 28.0, 160.0, 300.0), Tokens.BAR_BUTTON)
 	field.committed.connect(func(text: String) -> void: _change({"rename": text}))
 	field.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var more := UI.button("…", "Quiet", Callable(), Tokens.BAR_BUTTON)
+	var more := SignButton.new(Tokens.BAR_BUTTON)
 	more.name = "More"
 	more.tooltip_text = "What can be done with this plan"
 	more.set_meta("focus_key", "plan menu")
@@ -256,7 +256,7 @@ func _row(grid: Dictionary, week: Dictionary) -> Control:
 		sum.add_child(UI.label(hours, "Small"))
 		sum.add_child(UI.label("load %s" % week.load_text, "TinyMuted"))
 	sum.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var more := UI.button("…", "Quiet", Callable(), Tokens.BAR_BUTTON)
+	var more := SignButton.new(Tokens.BAR_BUTTON)
 	more.name = "WeekMore"
 	more.set_meta("focus_key", "week menu %d" % number)
 	more.tooltip_text = "What can be done with %s" % week.label
