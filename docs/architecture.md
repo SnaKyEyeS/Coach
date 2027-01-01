@@ -43,7 +43,7 @@ its last client unless a ride is on.
 | `coach-sync` | File formats, route importers, platform traits, intervals.icu, Strava, the upload queue, map tiles | core, record, store |
 | `coach-app-core` | The application: commands in, states out | all of the above |
 | `coach-mcp` | The MCP server: the coach's tools | app-core, core, store |
-| `coach-chat` | The chat: drives the installed Claude Code; a client for agents of any vendor (Claude's included) and an installer of them, not used yet | app-core, core, mcp |
+| `coach-chat` | The chat: drives the installed Claude Code; a client for agents of any vendor (Claude's included), an installer of them and the coach on a model's API with a key, not used yet | app-core, core, mcp |
 | `coach-host` | The process: socket, lock, services | app-core, core, devices, record, mcp, chat |
 | `coach-cli` | Development harness (`coach`) | app-core, core, devices, record, session, host |
 
@@ -149,7 +149,8 @@ marked.
 - `coach-mcp`: tools over the application (`src/tools/`). Reading is free. Changes are
   **proposals** that the rider accepts or declines, unless a setting gives the coach that
   freedom. Deleting, the profile and settings always ask. Streamable HTTP on 127.0.0.1
-  with a secret per run.
+  with a secret per run. The tools are reached through one `Toolbox`, by the server and
+  by the loop of the API's way alike.
   Plans are read with `list_plans` and `get_plan`, made or replaced with `propose_plan`, and
   followed, stopped, duplicated, removed or changed session by session with `propose`. Following,
   stopping, removing and replacing are always asked, whatever the setting.
@@ -167,6 +168,20 @@ marked.
   The agent is given the app's MCP server and an empty directory, is offered no files and no
   terminal, and gets leave for the app's tools only, one call at a time. What it can do with
   tools of its own is not checked.
+- The second way to a model, equal to the agents: `ApiBackend` (`coach-chat/src/api/`), a
+  model's API with the rider's key, which nothing in the app uses yet. There is no child and
+  no server: the one tool loop is the app's own and calls `coach_mcp::Toolbox`, which the
+  MCP server uses too, so what is taken out of what the coach writes, the record of his
+  calls and the wait for the rider's answer are one path. What one API says differently from
+  another is behind the `Dialect` trait (`api/dialect.rs`); Anthropic's Messages API is the
+  only one so far. A conversation is the API's own messages, only ever added to and held in
+  memory: after a restart the coach is told of it in short. Whenever a turn ends, every call
+  in the history has its result. A request is tried again only where the service says it is
+  busy or failed, never for a key or a bill; a change of which nothing is known is not made
+  again. The key is a value that cannot be printed, tied to one address; redirects are not
+  followed. The rules each have a test in `tests/api.rs`, against a stand-in of the API;
+  `tests/both.rs` holds it to the agents' rows. Nothing of it has been tried against the
+  real service.
 - Claude over the protocol (`AcpConfig::claude`, used by nothing yet) is the direct
   adapter's equal against stand-ins, row by row in `tests/both.rs`, whose head names where
   the two differ. Its entry in `providers/agents.json` says what is Claude's own: the

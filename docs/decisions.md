@@ -1723,3 +1723,24 @@ Append here: date, author, decision, why.
     ends.
   - Where an agent keeps its settings and sign-in is not decided by the owner; until it is,
     it is where the rider's own Claude Code keeps them.
+- 2027-01-01, the agent: the core of the coach's second way, on a model's API with a key.
+  Nothing a rider sees changes; no key is stored yet.
+  - One way to a tool, `coach_mcp::Toolbox`, for the MCP server and for the app's own loop.
+  - The workspace's HTTP client and TLS (`ureq` with rustls), on a thread for each request;
+    no new dependency in what is built. The vendor's Rust library is not used: it would
+    bring a second HTTP client.
+  - A conversation's history is held in memory only, as the API's own messages, and only
+    added to. After a restart the coach is told of it in short, as after a lost session.
+  - A request is tried again three times for a busy or failing service or a rate limit,
+    after the wait the service names; one over 30 seconds is not sat out. Never for a key, a
+    bill or a spend limit, and not once words of the answer were shown.
+  - A turn is held to 25 requests, 50 tools, 6 calls that mean nothing, 16,000 tokens an
+    answer and 64,000 a turn, 3 minutes of silence and 30 minutes of the model's time. A
+    tool's time is not counted and may be an hour, so a proposal can wait for the rider.
+  - A change whose outcome is not known is told to the model as unknown, and the same
+    change is not run again in that turn.
+  - Two kinds of failure are new: a key that is not accepted, and an account without
+    credit.
+  - No thinking setting and no sampling is sent; effort only where the model takes one.
+    Neither the service's fallback to another model nor the early streaming of a tool's
+    arguments is asked for.
