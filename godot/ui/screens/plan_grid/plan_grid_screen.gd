@@ -12,7 +12,7 @@ const Popups := preload("res://ui/screens/plan_grid/grid_popups.gd")
 const PHASE_WIDE := 84
 const NUMBER_WIDE := 26
 const SUM_WIDE := 62
-const MENU_WIDE := 28
+const MENU_WIDE := Tokens.TARGET
 const STRIP_WIDE := 216
 const GAP := 6
 ## This near the edge of the rows a drag moves them, this far a frame.

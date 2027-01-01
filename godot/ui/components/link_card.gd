@@ -71,14 +71,13 @@ func _build() -> void:
 	var put_off: Dictionary = _question.put_off
 	var away := SignButton.cross(str(put_off.label),
 		func() -> void: command_wanted.emit(put_off.command))
-	away.custom_minimum_size = Vector2(24, 24)
-	away.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	away.name = "PutOff"
-	var words := UI.vbox(6, [])
+	var lines: Array[Label] = []
 	var caption := Format.text(_question, "caption_text")
 	if caption:
-		words.add_child(UI.paragraph(caption, "SmallMuted", 1.3))
-	words.add_child(UI.paragraph(str(_question.title_text), "Subtitle", 1.25))
+		lines.append(UI.paragraph(caption, "SmallMuted", 1.3))
+	lines.append(UI.paragraph(str(_question.title_text), "Subtitle", 1.25))
+	var words := UI.vbox(6, [UI.level(lines[0], away)] + lines.slice(1))
 	UI.expand(words)
 	var box := UI.vbox(12, [UI.hbox(8, [words, away])])
 	if not rows.is_empty():

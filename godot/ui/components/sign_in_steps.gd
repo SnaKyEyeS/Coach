@@ -5,6 +5,8 @@ class_name SignInSteps
 
 const HINT := "Sign in there, then paste the code here."
 const OPEN := "Open the sign-in page"
+const SEND := "Send code"
+const CHECKING := "Checking the code…"
 
 
 ## The page's link, or null: only a web address is handed to the desktop.
@@ -43,8 +45,15 @@ static func code(chat: CoachChat, placeholder: String) -> LineEdit:
 
 
 static func send(chat: CoachChat) -> Button:
-	var sent: bool = chat.signing_in.get("sent", false)
-	var button := UI.button("Checking the code…" if sent else "Send code", "Primary",
-		func() -> void: chat.send_code())
-	button.disabled = sent
+	var button := UI.button(SEND, "Primary", func() -> void: chat.send_code())
+	button.set_meta("focus_key", "sign-in send")
+	UI.as_wide_as(button, [SEND, CHECKING])
+	tell_send(button, chat)
 	return button
+
+
+## The button says that the code is being checked, until the core answers.
+static func tell_send(button: Button, chat: CoachChat) -> void:
+	var sent: bool = chat.signing_in.get("sent", false)
+	button.text = CHECKING if sent else SEND
+	button.disabled = sent

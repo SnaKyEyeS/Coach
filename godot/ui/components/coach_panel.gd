@@ -61,7 +61,8 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 	_core = core
 	_chat = chat
 	theme_type_variation = "SidePanel"
-	var close := SignButton.cross("Close the coach panel", func() -> void: closed.emit())
+	var close := SignButton.cross("Close the coach panel", func() -> void: closed.emit(),
+		Vector2(Tokens.TARGET, Tokens.TARGET))
 	UI.expand(_names)
 	_names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_draw_names()
@@ -278,6 +279,9 @@ func _draw_chat() -> void:
 	_draw_chips()
 	var shape := _shape_now()
 	var last := _live_text()
+	var stands := _messages.find_child("Stands", true, false) as Label
+	if stands:
+		stands.text = str(_chat.card().get("status_text", stands.text))
 	if shape == _shape and _streaming and last != "":
 		var said := Markdown.to_bbcode(last.strip_edges())
 		if said == _streaming.text:
@@ -332,7 +336,18 @@ func _shape_now() -> String:
 		_chat.is_available(), _chat.previews, _chat.unfolded, _core.object("proposals"),
 		_chat.broken(), _chat.signing_in.get("url"), _chat.signing_in.get("sent"), _chat.sign_in_said,
 		_chat.answer_open, _chat.answered, _chat.answers_elsewhere(), _chat.shown_conversation(),
-		_coach_text(), _chat.providers, _chat.is_pressed, _chat.working()])
+		_coach_text(), _told_of_the_coach(), _chat.is_pressed, _chat.working()])
+
+
+## The providers as the drawer is built from them: not how far a download is,
+## whose words alone change.
+func _told_of_the_coach() -> Dictionary:
+	var told: Dictionary = _chat.providers.duplicate(true)
+	for card: Dictionary in told.get("cards", []):
+		card.erase("progress")
+		if str(card.status) == "downloading":
+			card.erase("status_text")
+	return told
 
 
 ## What the core says keeps the coach away, or "".
@@ -451,6 +466,7 @@ func _blocker(failure: Dictionary) -> Control:
 		var words := _coach_text() if _coach_text() else str(failure.get("text", ""))
 		return UI.panel("Well", UI.vbox(10, [UI.paragraph(words, "", 1.45), _check_again()]))
 	var parts: Array = [UI.paragraph(str(card.status_text), "", 1.45)]
+	parts[0].name = "Stands"
 	if str(card.status) == "signing_in" and str(_chat.signing_in.get("url", "")) != "":
 		parts.append_array(_sign_in_steps())
 	elif str(card.status) == "sign_in" and _chat.sign_in_said:
@@ -460,6 +476,7 @@ func _blocker(failure: Dictionary) -> Control:
 			func() -> void: _chat.press(offer.command))
 		button.disabled = _chat.is_pressed or offer.refused_text != null
 		button.set_meta("focus_key", "coach action")
+		button.set_meta("deed", str(offer.action))
 		parts.append(button)
 		if offer.refused_text != null:
 			parts.append(UI.paragraph(str(offer.refused_text), "SmallMuted", 1.45))

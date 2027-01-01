@@ -209,10 +209,11 @@ func _head(ride: Dictionary) -> Control:
 	_more.closed.connect(func() -> void: _free_up.call_deferred())
 	var close := SignButton.cross("Close", func() -> void: close_wanted.emit())
 	close.set_meta("focus_key", "close")
-	# The button, the dots and the cross are one height, and share a middle line.
-	close.custom_minimum_size = Vector2(Tokens.TARGET, Tokens.BAR_BUTTON)
+	# As wide as the dots beside it.
+	close.custom_minimum_size = SignButton.RIDE
+	# The button, the dots and the cross share a middle line.
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_more.custom_minimum_size = Vector2(Tokens.TARGET if _more.text.is_empty() else 0, Tokens.BAR_BUTTON)
+	_more.custom_minimum_size = Vector2(SignButton.RIDE.x if _more.text.is_empty() else 0.0, SignButton.RIDE.y)
 	_more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var again: Variant = ride.get("again")
 	var button: Button = null

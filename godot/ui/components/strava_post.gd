@@ -35,11 +35,10 @@ func _init(post: Dictionary, when := "") -> void:
 
 
 func _head(when: String) -> Control:
-	var words := UI.vbox(2, [UI.label("Ready for Strava", "Title")])
+	var close := SignButton.cross("Close", func() -> void: close_wanted.emit())
+	var words := UI.vbox(2, [UI.level(UI.label("Ready for Strava", "Title"), close)])
 	if when:
 		words.add_child(UI.label(when, "Muted"))
-	var close := SignButton.cross("Close", func() -> void: close_wanted.emit())
-	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	close.set_meta("focus_key", "post close")
 	return UI.hbox(12, [UI.expand(words), close])
 

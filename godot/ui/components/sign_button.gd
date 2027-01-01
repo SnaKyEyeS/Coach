@@ -6,6 +6,12 @@ extends Button
 
 enum Sign { MORE, AGAIN, CROSS }
 
+## What is hit is larger than what is drawn: the least size of a cross that
+## closes a dialog, of one on a line of a message, and of the dots of a ride.
+const DIALOG := Vector2(37, 38)
+const LINE := Vector2(35, 32)
+const RIDE := Vector2(42, 38)
+
 const DOT := 1.8
 const DOT_STEP := 6.0
 ## From the middle of the cross to the end of an arm, each way.
@@ -17,11 +23,11 @@ const STROKE := 1.6
 var sign_of := Sign.MORE
 
 
-## Square, `height` each way.
+## `height` high, and no narrower than a target is.
 func _init(height := Tokens.TARGET, of := Sign.MORE) -> void:
 	sign_of = of
 	theme_type_variation = "" if of == Sign.AGAIN else "Quiet"
-	custom_minimum_size = Vector2(height, height)
+	custom_minimum_size = Vector2(maxf(height, Tokens.TARGET), height)
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
@@ -56,8 +62,9 @@ func _draw() -> void:
 
 ## A cross that closes or dismisses, named for the pointer, the keyboard and who
 ## cannot see it.
-static func cross(name_of: String, pressed_on: Callable, height := Tokens.TARGET) -> SignButton:
-	var node := SignButton.new(height, Sign.CROSS)
+static func cross(name_of: String, pressed_on: Callable, hit := DIALOG) -> SignButton:
+	var node := SignButton.new(Tokens.TARGET, Sign.CROSS)
+	node.custom_minimum_size = hit
 	node.tooltip_text = name_of
 	node.accessibility_name = name_of
 	node.set_meta("focus_key", name_of)

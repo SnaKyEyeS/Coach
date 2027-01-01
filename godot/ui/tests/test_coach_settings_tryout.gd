@@ -1,7 +1,6 @@
 extends TestCase
 ## Settings > Coach as tried by a reader who did not write it, with the pointer's
-## and the keyboard's own events. An `open_…` method is a finding that is not
-## cured: it runs only with COACH_OPEN=1.
+## and the keyboard's own events.
 
 const CHOSEN := "claude"
 
@@ -148,14 +147,14 @@ func test_statuses_told_in_one_frame_draw_the_last_one() -> void:
 	equal(stage.shell.screen.find_children("CoachCard", "", true, false).size(), 1, "one card")
 
 
-func open_a_click_on_cancel_is_not_lost_when_the_download_goes_on() -> void:
+func test_a_click_on_cancel_is_not_lost_when_the_download_goes_on() -> void:
 	var stage := await _page("downloading")
 	_clear(stage)
 	await _click_across_a_telling(stage, _key_of(stage, "coach action"), 0.6)
 	equal(_told(stage), ["cancel_install"], "pressed, 148 of 244 MB told, let go")
 
 
-func open_a_click_elsewhere_on_the_page_is_not_lost_when_the_download_goes_on() -> void:
+func test_a_click_elsewhere_on_the_page_is_not_lost_when_the_download_goes_on() -> void:
 	var stage := await _page("downloading")
 	var radio := _key_of(stage, "coach.freedom=nothing")
 	_clear(stage)
@@ -165,7 +164,7 @@ func open_a_click_elsewhere_on_the_page_is_not_lost_when_the_download_goes_on() 
 	equal(stage.shell.screen_name, "rider", "the title row")
 
 
-func open_space_held_on_cancel_is_not_lost_when_the_download_goes_on() -> void:
+func test_space_held_on_cancel_is_not_lost_when_the_download_goes_on() -> void:
 	var stage := await _page("downloading")
 	_clear(stage)
 	_key_of(stage, "coach action").grab_focus()
@@ -184,11 +183,12 @@ func open_space_held_on_cancel_is_not_lost_when_the_download_goes_on() -> void:
 
 
 ## Enter after a click presses whatever the button of the card has become.
-func open_enter_after_a_click_does_not_do_the_opposite_of_the_click() -> void:
+func test_enter_after_a_click_does_not_do_the_opposite_of_the_click() -> void:
 	var stage := await _page("not_installed")
 	_clear(stage)
 	await _click(stage, _key_of(stage, "coach action"))
-	check(not _focus(stage).has_focus(true), "no ring after a click")
+	# The click's unseen place is let go with the button it was on.
+	check(_focus(stage) == null or not _focus(stage).has_focus(true), "no ring after a click")
 	stage.key(KEY_ENTER)
 	await stage.frames(6)
 	equal(_told(stage), ["install"], "Install clicked, then Enter")
@@ -252,7 +252,7 @@ func test_a_list_stays_open_while_the_status_changes_and_the_change_comes_after(
 	check(stage.texts().contains("Not signed in to Claude."), "then the card as it is")
 
 
-func open_a_refused_model_is_not_left_shown_as_chosen() -> void:
+func test_a_refused_model_is_not_left_shown_as_chosen() -> void:
 	var stage := await _page("ready")
 	stage.fixture.fail_with = "This cannot be changed now."
 	_clear(stage)
@@ -293,7 +293,7 @@ func test_each_control_of_what_it_may_do_sends_one_command() -> void:
 		check(stage.fixture.sent.size() <= 1, "%s: %s (was %s)" % [key, stage.fixture.sent, was])
 
 
-func open_a_double_click_on_a_choice_of_what_it_may_do_sends_one_command() -> void:
+func test_a_double_click_on_a_choice_of_what_it_may_do_sends_one_command() -> void:
 	var stage := await _page("ready")
 	for key: String in _rows_buttons(stage):
 		var button := _key_of(stage, key) as BaseButton
@@ -305,7 +305,7 @@ func open_a_double_click_on_a_choice_of_what_it_may_do_sends_one_command() -> vo
 		check(stage.fixture.sent.size() <= 1, "%s: %d commands" % [key, stage.fixture.sent.size()])
 
 
-func open_a_refused_choice_of_what_it_may_do_is_not_left_lit() -> void:
+func test_a_refused_choice_of_what_it_may_do_is_not_left_lit() -> void:
 	for key: String in ["coach.freedom=sessions", "coach.sees_live_ride=true", "coach.looks_at_rides=false"]:
 		var stage := await _page("ready")
 		var was := _lit(stage)
@@ -480,7 +480,7 @@ func test_nothing_is_made_while_nothing_is_told() -> void:
 		equal(made, 0, example)
 
 
-func open_the_same_card_told_again_makes_nothing_anew() -> void:
+func test_the_same_card_told_again_makes_nothing_anew() -> void:
 	var stage := await _page("ready")
 	var made := await _count_made(stage, func() -> void: await _tell(stage, "ready"))
 	equal(made, 0, "nodes made for an unchanged card")
@@ -490,7 +490,7 @@ func open_the_same_card_told_again_makes_nothing_anew() -> void:
 
 ## The drawer lies over the page and moves nothing (the project's decision): what
 ## is under it is reached by closing it, and the keyboard does not go there.
-func open_beside_the_drawer_the_keyboard_stays_on_what_can_be_seen() -> void:
+func test_beside_the_drawer_the_keyboard_stays_on_what_can_be_seen() -> void:
 	for window: Vector2i in [Vector2i(960, 600), Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		var stage := await _page("downloading", window)
 		stage.key(KEY_C)
@@ -561,7 +561,7 @@ func _button(stage: Stage, texts: Array) -> Button:
 	return null
 
 
-func open_send_code_says_that_the_code_is_being_checked() -> void:
+func test_send_code_says_that_the_code_is_being_checked() -> void:
 	var stage := await _with_a_code()
 	await _click(stage, _button(stage, ["Send code"]))
 	equal(_told(stage), ["sign_in_code"], "sent")
@@ -569,7 +569,7 @@ func open_send_code_says_that_the_code_is_being_checked() -> void:
 	equal([button.text, button.disabled], ["Checking the code…", true], "the page says so")
 
 
-func open_a_code_is_sent_once_however_often_it_is_asked_to_be() -> void:
+func test_a_code_is_sent_once_however_often_it_is_asked_to_be() -> void:
 	var stage := await _with_a_code()
 	var at := _button(stage, ["Send code"]).get_global_rect().get_center()
 	stage.click(at)
@@ -592,7 +592,7 @@ func _shot(name_of: String) -> Stage:
 	return stage
 
 
-func open_a_cross_stands_on_the_line_of_the_title_beside_it() -> void:
+func test_a_cross_stands_on_the_line_of_the_title_beside_it() -> void:
 	for pair: Array in [["fitness-6-weeks", "Fitness"], ["calendar-planned", "Sweet spot 3 × 12"],
 			["calendar-strava-post", "Ready for Strava"]]:
 		var stage := await _shot(pair[0])
@@ -607,7 +607,7 @@ func open_a_cross_stands_on_the_line_of_the_title_beside_it() -> void:
 
 
 ## Before the cross was drawn: 35 by 32 on a message's line, as on the link's card.
-func open_a_dismiss_cross_is_as_easy_to_hit_as_before() -> void:
+func test_a_dismiss_cross_is_as_easy_to_hit_as_before() -> void:
 	var stage := await open()
 	stage.core.failed.emit("This cannot be done now.")
 	await stage.frames(10)
@@ -615,7 +615,7 @@ func open_a_dismiss_cross_is_as_easy_to_hit_as_before() -> void:
 	check(cross.size.x >= 35 and cross.size.y >= 32, "a message's: %s" % cross.size)
 
 
-func open_the_riders_remove_crosses_are_drawn_too() -> void:
+func test_the_riders_remove_crosses_are_drawn_too() -> void:
 	var capture: Variant = load("res://ui/dev/capture.gd").new()
 	var replay := ReplayCore.new("race", -1)
 	var stage := Stage.new(Vector2i(1280, 720), "mockup", "ready", "dark", replay)

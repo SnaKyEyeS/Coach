@@ -67,6 +67,70 @@ static func icon_button(sign_text: String, name_of: String, pressed: Callable, s
 	return node
 
 
+## A list of what the core offers shows as chosen only what the core says is:
+## what is picked in it is handed on, and the list goes back until the core's
+## next state moves it. A refused choice is so never left standing.
+static func core_list(list: OptionButton, picked: Callable) -> void:
+	list.item_selected.connect(func(index: int) -> void:
+		var chosen := int(list.get_meta("chosen", -1))
+		list.select(chosen)
+		if chosen < 0:
+			list.text = str(list.get_meta("unchosen", ""))
+		picked.call(index))
+
+
+## Shows `index` as the core's choice in such a list; -1 for none, which then
+## reads `unchosen`.
+static func choose_item(list: OptionButton, index: int, unchosen := "") -> void:
+	list.set_meta("chosen", index)
+	list.set_meta("unchosen", unchosen)
+	list.select(index)
+	if index < 0:
+		list.text = unchosen
+
+
+## A list whose chosen name is cut with "…" where it is too long for it, and is
+## then told whole when pointed at.
+static func cut_list(list: OptionButton) -> void:
+	list.fit_to_longest_item = false
+	list.clip_text = true
+	list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var say := func() -> void:
+		var font := list.get_theme_font("font")
+		var room := list.size.x - list.get_theme_stylebox("normal").get_minimum_size().x \
+			- list.get_theme_icon("arrow").get_width() - list.get_theme_constant("arrow_margin")
+		var wide := font.get_string_size(list.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			list.get_theme_font_size("font_size")).x
+		list.tooltip_text = list.text if wide > room else ""
+	list.draw.connect(say)
+
+
+## A button as wide as the longest of the words it will carry, so that a change
+## of its words moves nothing.
+static func as_wide_as(button: Button, words: Array) -> void:
+	button.ready.connect(func() -> void:
+		var font := button.get_theme_font("font")
+		var size := button.get_theme_font_size("font_size")
+		var widest := 0.0
+		for one: String in words:
+			widest = maxf(widest, font.get_string_size(one, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+		button.custom_minimum_size.x = ceilf(widest + button.get_theme_stylebox("normal").get_minimum_size().x))
+
+
+## `title`, to stand beside `button` at the top of a row: the middle of its first
+## line and the button's are one, whatever their heights. Returns what is to be
+## placed where the title would be; the button is placed at the row's top.
+static func level(title: Label, button: Control) -> Control:
+	var held := MarginContainer.new()
+	held.add_child(title)
+	held.size_flags_horizontal = title.size_flags_horizontal
+	button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	title.ready.connect(func() -> void:
+		var down := (button.get_combined_minimum_size().y - title.get_line_height()) / 2.0
+		held.add_theme_constant_override("margin_top", maxi(roundi(down), 0)))
+	return held
+
+
 ## The computer's own dialog to open one file; `chosen` gets its path. The caller
 ## adds it to the tree and pops it up.
 static func file_dialog(title: String, filters: PackedStringArray, chosen: Callable) -> FileDialog:

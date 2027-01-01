@@ -14,7 +14,7 @@ static func open(shell: Shell, core: CoreProxy, heading: String, cards: Array,
 	var close := SignButton.cross("Close", func() -> void: shell.close_popover())
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var title := UI.paragraph(heading, "Title", 1.2)
-	var box := UI.vbox(14, [UI.hbox(16, [UI.expand(title), close])])
+	var box := UI.vbox(14, [UI.hbox(16, [UI.level(title, close), close])])
 	box.name = "DayPopup"
 	for i in cards.size():
 		# The day stands over the pop-up: the card's own line of it says it again.
