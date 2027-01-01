@@ -33,6 +33,7 @@ use coach_core::engine::{Engine, Phase};
 use coach_core::physics::{RidingParameters, air_left};
 use coach_core::rise::{Air, EASIEST_GEAR, Legs, Rise, SLOW, USUAL_SPEED, Wheel};
 use coach_core::road_load::RoadLoad;
+use coach_core::trainer::{self, road_force};
 use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::{Load, ResistanceLevel};
 use coach_record::journal::Setpoint;
@@ -52,8 +53,6 @@ pub(super) enum Scale {
     /// Percent of what the brake can do.
     Level,
 }
-
-const GRAVITY: f64 = 9.806_65;
 
 /// Longest time that one decision may account for: after a stall the load goes
 /// on from where it was.
@@ -224,8 +223,7 @@ impl Direct {
     /// that with the square of the speed.
     fn road_told(&self, air: f64) -> (f64, f64) {
         let slope = f64::from(self.value) / 100.0 + self.riding.rolling_resistance;
-        let slope = self.config.trainer.mass * GRAVITY * slope;
-        (slope, 0.5 * self.wind_resistance(air))
+        road_force(slope, self.wind_resistance(air), self.config.trainer.mass)
     }
 
     /// The speed of the trainer's wheel. If nothing is known of it, it is taken for a usual one,
@@ -238,7 +236,7 @@ impl Direct {
 
     /// What one percent of slope is, in newtons.
     fn a_percent(&self) -> f64 {
-        self.config.trainer.mass * GRAVITY / 100.0
+        trainer::a_percent(self.config.trainer.mass)
     }
 
     /// Lets come what the legs do not have yet, as fast as any load may rise: what is owed to

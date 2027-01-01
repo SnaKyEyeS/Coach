@@ -1,12 +1,12 @@
 //! The road of a gear.
 
 use crate::codec::ftms::SimulationParameters;
-use crate::physics::RidingParameters;
+use crate::physics::{GRAVITY, RidingParameters};
+use crate::trainer::road_force;
 use crate::units::{GradePercent, MetresPerSecond};
 
 use super::GearsConfig;
 
-const GRAVITY: f64 = 9.806_65;
 /// The most that FTMS can say.
 const MAX_ROLLING: f64 = 0.0255;
 const MAX_WIND: f64 = 2.55;
@@ -70,10 +70,7 @@ pub(super) fn balance(road: &SimulationParameters, speed: f64, mass: f64) -> f64
 /// Its force in newtons where the wheel stands, and what comes to that with the square of the speed.
 pub(super) fn parts(road: &SimulationParameters, mass: f64) -> (f64, f64) {
     let slope = f64::from(road.grade.0) / 100.0 + f64::from(road.rolling_resistance);
-    (
-        mass * GRAVITY * slope,
-        0.5 * f64::from(road.wind_resistance),
-    )
+    road_force(slope, road.wind_resistance.into(), mass)
 }
 
 /// By how much force the same road can differ from one time that it is told to another: a step

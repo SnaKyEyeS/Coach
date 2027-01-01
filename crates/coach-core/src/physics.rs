@@ -15,8 +15,8 @@ use core::time::Duration;
 
 use crate::units::{GradePercent, Metres, MetresPerSecond, Watts};
 
-/// Standard gravity, m/s².
-const GRAVITY: f64 = 9.806_65;
+/// Standard gravity, m/s²: for the simulated bicycle, and for what a trainer makes of a road.
+pub const GRAVITY: f64 = 9.806_65;
 
 /// Longest integration step. Steady speeds do not depend on it; it only sets
 /// how finely an acceleration is followed.
