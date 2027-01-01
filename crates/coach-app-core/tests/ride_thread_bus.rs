@@ -41,6 +41,10 @@ struct Bus {
     /// It takes so long to answer the first word, in milliseconds.
     takes: AtomicU64,
     streams: Mutex<Vec<UnixStream>>,
+    /// From this one on it does not even greet.
+    mute_from: AtomicUsize,
+    /// So many have gone.
+    left: AtomicUsize,
     /// How many wait for the answer to their first word now.
     asking: AtomicUsize,
     /// How many have asked for the adapters. They get no answer.
@@ -53,6 +57,8 @@ impl Bus {
             came: AtomicUsize::new(0),
             silent_from: AtomicUsize::new(usize::MAX),
             takes: AtomicU64::new(0),
+            mute_from: AtomicUsize::new(usize::MAX),
+            left: AtomicUsize::new(0),
             streams: Mutex::default(),
             asking: AtomicUsize::new(0),
             asked: AtomicUsize::new(0),
@@ -68,7 +74,10 @@ impl Bus {
                     .unwrap()
                     .push(stream.try_clone().unwrap());
                 let bus = Arc::clone(&here);
-                std::thread::spawn(move || bus.talk(stream, number));
+                std::thread::spawn(move || {
+                    bus.talk(stream, number);
+                    bus.left.fetch_add(1, Ordering::SeqCst);
+                });
             }
         });
         bus
@@ -85,6 +94,10 @@ impl Bus {
             }
             let line = String::from_utf8_lossy(&line);
             if line.contains("AUTH") {
+                if number >= self.mute_from.load(Ordering::SeqCst) {
+                    self.asking.fetch_add(1, Ordering::SeqCst);
+                    std::thread::park();
+                }
                 stream
                     .write_all(b"OK 0123456789abcdef0123456789abcdef\r\n")
                     .ok()?;
@@ -146,7 +159,8 @@ fn until(limit: Duration, holds: impl Fn() -> bool) -> Option<Duration> {
 
 const LONG: Duration = Duration::from_secs(6);
 
-/// How long a pause took, asked while this happens. None: not within some seconds.
+/// How long a pause took, asked while this happens, or the longest that the ride's thread stood
+/// still, for an end and every order wait for that as well. None: not within some seconds.
 fn pause_in(case: &str, socket: &str) -> Option<Duration> {
     let bus = Bus::at(socket);
     let shared = tokio::runtime::Builder::new_multi_thread()
@@ -192,7 +206,10 @@ fn pause_in(case: &str, socket: &str) -> Option<Duration> {
     assert!(until(LONG, || bus.asked.load(Ordering::SeqCst) == 1).is_some());
     let connected = bus.came.load(Ordering::SeqCst) - 1;
     match case {
-        "silent" => bus.silent_from.store(connected + 1, Ordering::SeqCst),
+        "silent" | "silent, the old one alive" => {
+            bus.silent_from.store(connected + 1, Ordering::SeqCst);
+        }
+        "mute" => bus.mute_from.store(connected + 1, Ordering::SeqCst),
         // It answers whoever comes next, and nobody after that. One connection is made for a
         // try; should there ever be two again, the second finds a silent bus.
         "silent between the two" => bus.silent_from.store(connected + 2, Ordering::SeqCst),
@@ -205,7 +222,7 @@ fn pause_in(case: &str, socket: &str) -> Option<Duration> {
         .spawn(async { BleTransport::new().await.err() });
     match case {
         // The new one waits for its name while the first ends: else nothing is tried.
-        "silent" | "slow" => {
+        "silent" | "slow" | "mute" | "silent, the old one alive" => {
             assert!(until(LONG, || bus.asking.load(Ordering::SeqCst) == 1).is_some());
         }
         // Both are connected.
@@ -217,13 +234,34 @@ fn pause_in(case: &str, socket: &str) -> Option<Duration> {
         }
     }
     std::thread::sleep(Duration::from_millis(100));
+    let stood_still = Arc::new(AtomicU64::new(0));
+    let longest = Arc::clone(&stood_still);
+    rides.handle().spawn(async move {
+        loop {
+            let begun = Instant::now();
+            tokio::time::sleep(Duration::from_millis(2)).await;
+            let took = u64::try_from(begun.elapsed().as_micros()).unwrap();
+            longest.fetch_max(took, Ordering::SeqCst);
+        }
+    });
     // And now the first one ends, and its last user lets go of it.
-    bus.end(connected);
+    if case != "silent, the old one alive" {
+        bus.end(connected);
+    }
     old.abort();
     std::thread::sleep(Duration::from_millis(20));
     assert!(sim.load().is_some());
     app.act(RideAction::Pause);
-    until(LONG, || sim.load().is_none())
+    let took = until(LONG, || sim.load().is_none());
+    if case == "silent, the old one alive" {
+        // Closed by its last user, on the ride's thread, and by nobody else.
+        assert!(until(LONG, || bus.left.load(Ordering::SeqCst) == 1).is_some());
+    }
+    // Longer than the slow bus takes.
+    std::thread::sleep(Duration::from_secs(2));
+    let stood_still = Duration::from_micros(stood_still.load(Ordering::SeqCst));
+    assert!(stood_still > Duration::ZERO);
+    took.map(|took| took.max(stood_still))
 }
 
 /// This case, in a process of its own.
@@ -277,4 +315,19 @@ fn a_slow_bus_keeps_no_pause_waiting_while_an_earlier_connection_ends() {
 fn a_bus_that_falls_silent_between_the_two_connections_keeps_no_pause_waiting() {
     let test = "a_bus_that_falls_silent_between_the_two_connections_keeps_no_pause_waiting";
     assert!(try_it(test, "silent between the two").is_some_and(|took| took < SOON));
+}
+
+/// It lets the new one in and does not greet it: libdbus waits for that in another place.
+#[test]
+fn a_bus_that_does_not_even_greet_keeps_no_pause_waiting() {
+    let test = "a_bus_that_does_not_even_greet_keeps_no_pause_waiting";
+    assert!(try_it(test, "mute").is_some_and(|took| took < SOON));
+}
+
+/// From 0.9.2 on the last user of a session closes its connection, one that is well too.
+#[test]
+fn an_earlier_connection_that_is_well_is_closed_while_the_bus_is_silent_and_holds_no_pause() {
+    let test =
+        "an_earlier_connection_that_is_well_is_closed_while_the_bus_is_silent_and_holds_no_pause";
+    assert!(try_it(test, "silent, the old one alive").is_some_and(|took| took < SOON));
 }

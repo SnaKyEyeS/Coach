@@ -54,3 +54,33 @@ async fn a_second_writer_does_not_put_half_a_list_in_its_place() {
     .unwrap();
     assert_eq!(next_start(&file).await, [OLD, NEW]);
 }
+
+/// Trainers are taken and released by several at once, each write on a thread of its own as in
+/// the app: whoever has taken one finds it in the list until he has released it, whatever write
+/// of a release is under way, and in the end the list holds nothing.
+#[test]
+fn whatever_runs_at_once_a_trainer_that_is_taken_is_in_the_list() {
+    let (_root, file) = folder_with(&[OLD]);
+    let debts = Debts::kept_in(&file);
+    // Long enough for the writes of releases to be overtaken while they sync.
+    *lock(&debts.disk.takes) = Duration::from_micros(300);
+    std::thread::scope(|scope| {
+        for address in ["A1", "B2", "C3", "D4"] {
+            let (debts, file) = (&debts, &file);
+            scope.spawn(move || {
+                for round in 0..150_u64 {
+                    debts.owe(address, "Trainer");
+                    debts.write().unwrap();
+                    for _ in 0..round % 4 {
+                        assert!(Debts::kept_in(file).has(address), "{address}, {round}");
+                        std::thread::sleep(Duration::from_micros(100 * (round % 7)));
+                    }
+                    lock(&debts.owed).retain(|debt| debt.address != address);
+                    scope.spawn(move || debts.strike().unwrap());
+                }
+            });
+        }
+    });
+    assert_eq!(addresses(&Debts::kept_in(&file)), [OLD]);
+    assert!(!temporary_for(&file).exists());
+}
