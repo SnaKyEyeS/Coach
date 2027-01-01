@@ -512,6 +512,44 @@ async fn a_link_that_is_no_longer_accepted_is_made_again_and_what_waited_goes() 
     until_shows(app, "published").await;
 }
 
+/// A run ends at the first ride that the link is refused for: the others are not tried. They
+/// wait for the sign-in all the same, and say so; signed in again, none says it any more.
+#[tokio::test(start_paused = true)]
+async fn every_ride_that_waits_for_a_sign_in_says_so_and_no_ride_after_it() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    setting(app, "strava.publish", "always").await;
+    stand.voids_all();
+    let first = ride(bench).await;
+    until(app, "refused", || strava(app)["link"] == "refused").await;
+    send(app, &json!({"close_ride": null})).await.unwrap();
+    let second = ride(bench).await;
+    pass(Duration::from_secs(3600)).await;
+    for id in [second, first] {
+        send(app, &json!({"open_ride": {"id": id}})).await.unwrap();
+        let shown = row(app, "strava");
+        assert_eq!(shown["state_text"], "Link again in Settings");
+        assert_eq!(shown["status"], "trouble");
+        assert_eq!(
+            review(app)["publication_text"],
+            "Waiting: sign in to Strava again in Settings"
+        );
+    }
+
+    // Linked again, and Strava has not answered about the first ride yet.
+    stand.force("POST /api/v3/uploads", Forced::Held);
+    press(app, &strava(app)["offers"], "Link again").await;
+    come_back(app).await;
+    for id in [second, first] {
+        send(app, &json!({"open_ride": {"id": id}})).await.unwrap();
+        assert_eq!(row(app, "strava")["state_text"], "Sending…");
+        assert_eq!(review(app)["publication_text"], "Being sent to Strava");
+    }
+    stand.release();
+    until_shows(app, "published").await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn unlinking_forgets_everything_whether_strava_answers_or_not() {
     for silent in [false, true] {

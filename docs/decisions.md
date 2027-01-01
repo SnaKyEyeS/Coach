@@ -1693,3 +1693,8 @@ Append here: date, author, decision, why.
   that the session is to do again, unless the session goes with the ride.
 - 2026-12-31, the agent: what is made ahead of a world is what a ride would read at the
   quality in force; a build for a quality that is no longer chosen is given up.
+- 2027-01-01, the agent: whether a ride that waits for Strava waits for a sign-in, or for the
+  subscription, is read from the link itself and no longer from the ride's last attempt.
+  Before, only the first ride that waited said "Link again in Settings": a run ends there, so
+  any other said "Sending…" until the rider had signed in again. For a moment after Strava's
+  refusal the first did too, which two tests met by chance.

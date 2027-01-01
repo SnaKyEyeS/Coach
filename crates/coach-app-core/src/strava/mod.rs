@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use coach_core::model::settings::{STRAVA_PUBLISH, SettingValue};
-use coach_core::model::{EntityLink, Id, Ride, Source, SyncState};
+use coach_core::model::{EntityLink, Id, ProblemKind, Ride, Source, SyncProblem, SyncState};
 use coach_store::{Area, Reader};
 use coach_sync::platform::PlatformError;
 use coach_sync::queue::{ComposeError, Composed, Composer, Halt, SyncQueue};
@@ -141,14 +141,6 @@ impl Link {
 
     fn client(&self) -> Option<Client> {
         lock(&self.inner).client.clone()
-    }
-
-    /// The name under which the linked account's states are stored.
-    fn key(&self) -> Option<String> {
-        lock(&self.inner)
-            .client
-            .as_ref()
-            .map(|client| client.queue.key().to_owned())
     }
 
     pub(crate) fn is_linked(&self) -> bool {
@@ -414,6 +406,24 @@ fn is_said_there(core: &Core, id: Id<Ride>) -> Result<bool> {
     Ok(state.is_some_and(|state| state.data.last_sync.is_some()))
 }
 
+/// A ride that waits, by how the link stands now. That is known of the link and not of the
+/// ride: the last attempt is noted a moment after the link has changed, and a run that the
+/// link ends tries none of the rides after the first.
+fn by_the_link(mut state: SyncState, trouble: Option<Trouble>) -> SyncState {
+    if state.pending.is_none() {
+        return state;
+    }
+    state.last_error = match trouble {
+        Some(Trouble::Refused) => Some(SyncProblem::of(ProblemKind::Unauthorised)),
+        Some(Trouble::Suspended) => Some(SyncProblem::of(ProblemKind::Suspended)),
+        // Signed in again since: it goes now.
+        None => state
+            .last_error
+            .filter(|problem| problem.kind != ProblemKind::Unauthorised),
+    };
+    state
+}
+
 /// How a ride stands with Strava: with the account that is linked, or else what the rider
 /// has said of it himself. Without a link, a ride that any account of his has is there.
 pub(crate) fn state_of(
@@ -422,13 +432,13 @@ pub(crate) fn state_of(
     id: Id<Ride>,
 ) -> std::result::Result<Option<SyncState>, coach_store::Error> {
     let link = EntityLink::Ride(id);
-    let account = core.strava.key();
-    if let Some(key) = &account
-        && let Some(state) = reader.sync_state(key, link)?
+    let client = core.strava.client();
+    if let Some(client) = &client
+        && let Some(state) = reader.sync_state(client.queue.key(), link)?
     {
-        return Ok(Some(state.data));
+        return Ok(Some(by_the_link(state.data, client.strava.trouble())));
     }
-    if account.is_none() {
+    if client.is_none() {
         let of_an_account = |state: &SyncState| {
             let target = state.target.strip_prefix(NAME);
             target.is_some_and(|rest| rest.starts_with('/')) && state.last_sync.is_some()
