@@ -159,6 +159,8 @@ impl Desk {
             match &found {
                 // What it said of itself is of a program that is gone.
                 Presence::Missing => one.forget_program(),
+                // As is what was said of one that no longer runs.
+                Presence::Broken { .. } => one.forget_program(),
                 Presence::Present { program, .. } => {
                     one.failed = None;
                     if let Some(Presence::Present {
@@ -200,8 +202,11 @@ impl Desk {
                     _ => !matches!(one.presence, Some(Presence::Missing)),
                 },
             };
+            let is_ready = matches!(status, Status::Ready { .. });
             match (&one.presence, is_there) {
                 (Some(Presence::Present { .. }), true) => {}
+                // Only one that answers shows that a broken copy runs after all.
+                (Some(Presence::Broken { .. }), true) if !is_ready => {}
                 (_, true) => {
                     one.failed = None;
                     one.presence = Some(Presence::Present {
@@ -361,7 +366,7 @@ impl Desk {
             let mut known = self.known();
             known.installing = None;
             let one = known.each.entry(id.clone()).or_default();
-            if found == Presence::Missing {
+            if matches!(found, Presence::Missing | Presence::Broken { .. }) {
                 one.failed = failed;
             }
         }
@@ -409,6 +414,7 @@ impl Desk {
                 let (is_present, version) = match &one.presence {
                     None => (None, None),
                     Some(Presence::Missing) => (Some(false), None),
+                    Some(Presence::Broken { .. }) => (Some(true), None),
                     Some(Presence::Present { version, .. }) => (Some(true), version.as_deref()),
                 };
                 card(&About {
@@ -418,6 +424,7 @@ impl Desk {
                     link: provider.link(),
                     download,
                     is_present,
+                    is_broken: matches!(one.presence, Some(Presence::Broken { .. })),
                     version,
                     account: one.account.as_ref(),
                     unfit: one.unfit.as_ref(),

@@ -1027,7 +1027,6 @@ fn offers_to_install(card: &ProviderCard) -> bool {
 /// installer renames what the disk may not have yet), or one that was damaged. The rider reads
 /// that something is wrong and can only look again; the cure would be to delete a folder by hand.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "finding 6: a damaged copy cannot be installed again"]
 async fn a_damaged_copy_can_be_installed_again() {
     let card = card_of_a_copy("").await;
     assert!(offers_to_install(&card), "{card:#?}");
@@ -1036,7 +1035,6 @@ async fn a_damaged_copy_can_be_installed_again() {
 /// The same with the adapter whole and the Claude Code beside it gone or damaged: whatever is
 /// asked of it by `--cli` fails, and the card says that the coach is ready.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "finding 6: an agent without its Claude Code is said to be ready"]
 async fn an_agent_without_its_claude_code_is_not_ready() {
     let bench = Bench::agent();
     let text = format!(

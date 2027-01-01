@@ -186,6 +186,13 @@ impl AgentEntry {
         &self.coach.data_note
     }
 
+    /// What leads from its program to a second one that it needs, Claude Code beside Claude's
+    /// adapter: none if there is no such program.
+    pub(crate) fn second_program(&self) -> Option<&[String]> {
+        let leading = &self.coach.sign_in.as_ref()?.leading;
+        (!leading.is_empty()).then_some(leading.as_slice())
+    }
+
     /// Where the rider gets it himself.
     #[must_use]
     pub fn install_link(&self) -> &str {

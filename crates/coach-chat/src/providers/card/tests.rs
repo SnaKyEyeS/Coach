@@ -31,6 +31,7 @@ fn claude<'a>() -> About<'a> {
         link: "https://example.invalid/claude-code",
         download: Some(244_064_373),
         is_present: Some(true),
+        is_broken: false,
         version: Some("2.1.357"),
         account: None,
         unfit: None,

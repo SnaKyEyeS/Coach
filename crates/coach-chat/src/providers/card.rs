@@ -97,6 +97,8 @@ pub(crate) struct About<'a> {
     pub(crate) download: Option<u64>,
     /// Whether its program is there; none if nobody has looked.
     pub(crate) is_present: Option<bool>,
+    /// Whether the app's copy of it is there and does not run.
+    pub(crate) is_broken: bool,
     /// The version its program said when it was looked for.
     pub(crate) version: Option<&'a str>,
     /// What it last said of itself.
@@ -285,6 +287,29 @@ fn not_installed(about: &About<'_>) -> Stands {
     }
 }
 
+/// The app's copy is there and does not run: installing it again is the cure.
+fn broken(about: &About<'_>) -> Stands {
+    // Why the last installation did not work says more.
+    if about.failed.is_some() {
+        return not_installed(about);
+    }
+    let name = about.name;
+    match about.download {
+        Some(_) => Stands {
+            offer: Some(install(about)),
+            ..stands(
+                CardStatus::DoesNotRun,
+                format!("{name} cannot be started. Install it again."),
+            )
+        },
+        None => Stands {
+            offer: look_again(),
+            has_link: true,
+            ..stands(CardStatus::DoesNotRun, format!("{name} cannot be started."))
+        },
+    }
+}
+
 fn where_it_stands(about: &About<'_>) -> Stands {
     let name = about.name;
     match about.installing {
@@ -322,6 +347,9 @@ fn where_it_stands(about: &About<'_>) -> Stands {
             if failure.kind == FailureKind::NotInstalled);
     if is_gone {
         return not_installed(about);
+    }
+    if about.is_broken {
+        return broken(about);
     }
     match about.account {
         None => stands(CardStatus::Checking, format!("Looking for {name}.")),

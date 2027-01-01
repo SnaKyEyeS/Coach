@@ -32,6 +32,11 @@ pub enum Presence {
         /// The version it said, if it was asked.
         version: Option<String>,
     },
+    /// The app's copy is there and does not run.
+    Broken {
+        /// Where.
+        program: PathBuf,
+    },
 }
 
 /// A coach the rider can choose, as the app reaches it.
@@ -223,6 +228,7 @@ impl Provider for Agent {
                 program: Some(program),
                 version: Some(version),
             },
+            Found::Broken { program, .. } => Presence::Broken { program },
             Found::Missing => Presence::Missing,
         }
     }
