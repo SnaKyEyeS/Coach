@@ -1790,9 +1790,11 @@ Append here: date, author, decision, why.
     variant that was not named is picked. One that the agent does not offer leaves the agent's
     own default, and he is told once, in the quiet line over the answer, with the model the
     agent says it uses. Never a refusal.
-  - A coach's profile may still name a default of its own; none does. A conversation that is
-    taken up is asked for nothing either: whether it keeps a model chosen earlier is the
-    agent's affair, and is not checked for Claude.
+  - A coach's profile may still name a default of its own; none does. A conversation keeps the
+    model chosen for it when it is taken up. So where the rider goes back to "Default" while
+    the app runs, the agent is asked for the model it picked for a new session, or, where none
+    was seen, for its own entry for the default (which can be another model). After the app is
+    started again nothing is asked, and such a conversation keeps the chosen model.
 - 2027-01-01, the owner: an agent that the app drives keeps its settings and sign-in in the
   app's data folder (`coach/agents/<id>/settings`), not with the rider's own Claude Code.
   - The agent, its sign-in, its status look and its version question are all told so by the
@@ -1813,3 +1815,13 @@ Append here: date, author, decision, why.
   rider's files.
 - 2027-01-01, the agent: a tool that is not the app's is named as another's wherever it is
   shown ("Using another tool: …"). The turn goes on, as decided for every agent.
+- 2027-01-01, the agent, after the trial of Claude's agent:
+  - The agent has no tools but the app's; it is also put in the mode that asks, whatever the
+    account starts a session in. A session that cannot be put in it is not talked in.
+  - A path with `@` in anything sent stays text, over both ways: no file is put into a
+    conversation by what a title, a note or the rider says.
+  - The models a card offers are those the agent says it has, after "Default"; its own entry
+    for the default is left out. The setting takes a model's identifier.
+  - The agent's sign-in opens the browser itself, and the rider is never asked to paste a code.
+  - Unverified: the direct link with `@`, a browser that does not open, and another account's
+    modes and models.

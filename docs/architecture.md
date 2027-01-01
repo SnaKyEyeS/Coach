@@ -179,9 +179,19 @@ marked.
   `--cli` and the start check. The check is the one the direct adapter makes
   (`claude_check.rs`), on the start message the agent passes on at each turn: words or a call
   before it, or an end without it, stop the turn. Only a message of the session that is talked
-  in counts. The mode in which Claude Code refuses what is not allowed is asked for. Model and
-  effort are set in the session's options, the allowance is asked after each turn. With no
-  model chosen, neither way asks for one. The two keep apart: the app's agent has its settings
+  in counts. Model and effort are set in the session's options, the allowance is asked after
+  each turn. With no model chosen, neither way asks for one.
+  What holds the agent to the app's tools is that it has no others: `tools: []`, no settings
+  files and only the app's MCP server at `session/new`, and the start check, which stops a
+  turn whose start message lists anything else. The account chooses the mode a session starts
+  in, which can be one where Claude decides by itself what to allow ("auto"); the app puts it
+  in `default`, which asks, before anything is said, and talks in no session that cannot be.
+  A path with `@` in what is sent would put that file into the conversation without any tool:
+  both ways set `CLAUDE_CODE_DISABLE_ATTACHMENTS`, by which it stays text. Unverified: that
+  over the direct link, which was not tried, and that a later version of Claude Code keeps it.
+  The agent's sign-in opens the browser itself, with the rider's environment; its address is
+  not passed on, as that one gives a code to paste. Unverified: what it prints where no
+  browser opens. The two keep apart: the app's agent has its settings
   and sign-in in `agents/<id>/settings` of the coach's folder and runs in `agents/<id>/work`
   (`AgentFolders`), so neither takes up the other's conversations. The shapes its stand-in speaks are in
   `tests/golden/acp/`, each marked seen or guessed; `tests/real_acp.rs` is the trial with the
