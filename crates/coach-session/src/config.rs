@@ -10,6 +10,7 @@ use coach_core::physics::{EQUIPMENT_MASS, RidingParameters};
 use coach_core::road_load::PlayedShelter;
 use coach_core::trainer::TrainerFigures;
 use coach_core::units::{GradePercent, Watts};
+use coach_devices::device::STALE_AFTER;
 
 /// How a slope, a course or a level of the brake is passed on to the trainer. A
 /// workout's power targets have [`PowerMatchConfig`] instead.
@@ -114,7 +115,7 @@ impl Default for RideConfig {
             auto_start: true,
             auto_pause: Some(Duration::from_secs(2)),
             trainer_grace: Duration::from_secs(10),
-            stale_after: Duration::from_secs(5),
+            stale_after: STALE_AFTER,
             history: Duration::from_secs(600),
             resistance: ResistanceConfig::default(),
             gears: None,

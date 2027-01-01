@@ -21,7 +21,7 @@ use crate::device::elapsed;
 const NOT_FOLLOWING_ALERT: Duration = Duration::from_secs(10);
 /// How long the load must have been held back without a known cadence before the
 /// rider is told. Every start does so for some seconds.
-pub(super) const HELD_BACK_ALERT: Duration = Duration::from_secs(10);
+const HELD_BACK_ALERT: Duration = Duration::from_secs(10);
 
 /// Since when something has been true.
 pub(super) fn keep(since: &mut Option<Instant>, is_true: bool, now: Instant) {
@@ -29,6 +29,18 @@ pub(super) fn keep(since: &mut Option<Instant>, is_true: bool, now: Instant) {
         since.get_or_insert(now);
     } else {
         *since = None;
+    }
+}
+
+/// Whether it has been true for so long.
+fn lasts(since: Option<Instant>, limit: Duration, now: Instant) -> bool {
+    since.is_some_and(|since| elapsed(since, now) >= limit)
+}
+
+/// Tells the rider that the load is held back if it has been for long, whatever holds it back.
+pub(super) fn tell_held_back(since: Option<Instant>, now: Instant, alerts: &mut Vec<Alert>) {
+    if lasts(since, HELD_BACK_ALERT, now) {
+        alerts.push(Alert::LoadHeldBack);
     }
 }
 
@@ -136,18 +148,13 @@ impl Erg {
     }
 
     pub(super) fn alerts(&self, now: Instant, alerts: &mut Vec<Alert>) {
-        let lasts = |since: Option<Instant>, limit| {
-            since.is_some_and(|since: Instant| elapsed(since, now) >= limit)
-        };
-        if lasts(self.not_following_since, NOT_FOLLOWING_ALERT) {
+        if lasts(self.not_following_since, NOT_FOLLOWING_ALERT, now) {
             alerts.push(Alert::TrainerNotFollowing);
         }
         if self.diagnostics.map(|d| d.state) == Some(MatchState::ReferenceImplausible) {
             alerts.push(Alert::ReferenceImplausible);
         }
-        if lasts(self.held_back_since, HELD_BACK_ALERT) {
-            alerts.push(Alert::LoadHeldBack);
-        }
+        tell_held_back(self.held_back_since, now, alerts);
         if let Some(free) = &self.free {
             free.alerts(now, alerts);
         }

@@ -41,6 +41,10 @@ const LAST_MUTE_RETRY: Duration = Duration::from_secs(120);
 /// Time left to the stack to withdraw a connection attempt given up.
 const WITHDRAWAL_GRACE: Duration = Duration::from_millis(500);
 
+/// A quantity of which nothing has been heard for so long is not known any more: for a device, and
+/// for the ride that looks at it.
+pub const STALE_AFTER: Duration = Duration::from_secs(5);
+
 /// How to run a device.
 #[derive(Clone)]
 pub struct DeviceOptions {
@@ -54,7 +58,7 @@ pub struct DeviceOptions {
     pub controls: Vec<ControlFactory>,
     /// Settings of the control.
     pub control: ControlSettings,
-    /// A quantity silent for this long is stale (longer for slow ones).
+    /// A quantity silent for this long is stale (longer for slow ones). Default [`STALE_AFTER`].
     pub stale_after: Duration,
     /// A device silent altogether for this long is reconnected.
     pub silent_after: Duration,
@@ -77,7 +81,7 @@ impl DeviceOptions {
             drivers: standard_drivers(),
             controls: standard_controls(),
             control: ControlSettings::default(),
-            stale_after: Duration::from_secs(5),
+            stale_after: STALE_AFTER,
             silent_after: Duration::from_secs(30),
             is_trainer: false,
             wake: Arc::default(),

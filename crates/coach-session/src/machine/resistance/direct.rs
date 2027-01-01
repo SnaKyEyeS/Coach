@@ -38,11 +38,10 @@ use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
 use coach_devices::control::{Load, ResistanceLevel};
 use coach_record::journal::Setpoint;
 
-use super::erg::{HELD_BACK_ALERT, keep};
+use super::erg::{keep, tell_held_back};
 use super::{Decision, Order, PERIOD_MS, Situation, is_sudden};
 use crate::alert::Alert;
 use crate::config::ResistanceConfig;
-use crate::device::elapsed;
 use crate::refusal::Refusal;
 
 /// What the numbers of a [`Direct`] mean.
@@ -460,9 +459,6 @@ impl Direct {
     }
 
     pub(super) fn alerts(&self, now: Instant, alerts: &mut Vec<Alert>) {
-        let since = self.held_back_since;
-        if since.is_some_and(|since| elapsed(since, now) >= HELD_BACK_ALERT) {
-            alerts.push(Alert::LoadHeldBack);
-        }
+        tell_held_back(self.held_back_since, now, alerts);
     }
 }
