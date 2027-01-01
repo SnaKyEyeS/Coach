@@ -196,6 +196,11 @@ impl AgentEntry {
         (!leading.is_empty()).then_some(leading.as_slice())
     }
 
+    /// Whether it has a command line to sign in and out with.
+    pub(crate) fn signs_in(&self) -> bool {
+        self.coach.sign_in.is_some()
+    }
+
     /// Whose sign-in it uses.
     #[must_use]
     pub fn sign_in_note(&self) -> &str {

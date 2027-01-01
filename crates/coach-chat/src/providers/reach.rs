@@ -54,6 +54,11 @@ pub trait Provider: Send + Sync + 'static {
     /// Where he gets it himself.
     fn link(&self) -> &str;
 
+    /// Whether the app keeps its sign-in, and so can sign out of it.
+    fn keeps_sign_in(&self) -> bool {
+        false
+    }
+
     /// Looks for its program. Blocks.
     fn look(&self) -> Presence;
 
@@ -227,6 +232,10 @@ impl Provider for Agent {
         self.entry.sign_in_note()
     }
 
+    fn keeps_sign_in(&self) -> bool {
+        self.entry.signs_in()
+    }
+
     fn link(&self) -> &str {
         self.entry.install_link()
     }
@@ -295,7 +304,7 @@ mod tests {
         assert!(
             agent
                 .sign_in_note()
-                .starts_with("Coach keeps its own sign-in")
+                .starts_with("Signed in with your Claude account")
         );
         let config = agent.config(server, None);
         let set: Vec<_> = config

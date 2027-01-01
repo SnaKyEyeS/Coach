@@ -17,7 +17,7 @@ use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
     Agent, AgentEntry, CardStatus, Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCode, Desk,
     Installer, Presence, Provider, ProviderCard, ProviderCards, ScriptedBackend, Status, TurnEvent,
-    Usage, builtin_agents,
+    TurnOutcome, Usage, builtin_agents,
 };
 use coach_core::model::Speaker;
 use coach_mcp::Endpoint;
@@ -346,6 +346,66 @@ async fn an_agent_is_installed_signed_in_to_and_ready() {
     assert_eq!(card.models.len(), 5);
     assert!(card.models.iter().any(|offer| offer.is_chosen));
     assert_eq!(card.efforts.len(), 5);
+    talk.end().await;
+    desk.stop();
+}
+
+/// The app keeps the sign-in of its agent, so it offers to sign out of it: an answer under way is
+/// stopped, the program is told to forget the account, and the card asks for a sign-in again.
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_out_stops_the_answer_and_asks_for_a_sign_in_again() {
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
+    let place = Place::new();
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    assert_eq!(card.sign_in_note, "");
+    talk.press(&card);
+    let card = talk.card(CardStatus::Ready).await;
+    assert_eq!(
+        card.sign_in_note,
+        "Signed in with your Claude account, kept by this app."
+    );
+    let sign_out = card.offers.iter().find(|offer| offer.label == "Sign out");
+    let sign_out: ChatCommand =
+        serde_json::from_value(sign_out.unwrap().command.clone().unwrap().into()).unwrap();
+    assert_eq!(sign_out, ChatCommand::SignOut);
+
+    talk.say(ChatCommand::Send {
+        text: "fake:wait".to_owned(),
+        at: None,
+    });
+    while !matches!(talk.next().await, ChatEvent::Text { .. }) {}
+    // A program that stays signed in is told of.
+    let work = place.coach().join("agents/claude/work");
+    std::fs::write(work.join("stays-signed-in"), "").unwrap();
+    talk.say(sign_out.clone());
+    loop {
+        if let ChatEvent::Failed(failure) = talk.next().await {
+            assert_eq!(failure.message, "Signing out did not work. Try again.");
+            break;
+        }
+    }
+    assert!(talk.seen.iter().any(|event| matches!(
+        event,
+        ChatEvent::TurnEnded {
+            outcome: TurnOutcome::Cancelled,
+            ..
+        }
+    )));
+
+    std::fs::remove_file(work.join("stays-signed-in")).unwrap();
+    talk.say(sign_out);
+    let card = talk.card(CardStatus::SignIn).await;
+    assert_eq!(card.sign_in_note, "");
+    assert_eq!(label(&card), "Sign in");
+    assert_eq!(card.offers.len(), 1);
+    // It was told with what the sign-in is told with and no setting of the rider's.
+    let given = std::fs::read_to_string(work.join("logout-env.txt")).unwrap();
+    assert!(given.lines().any(|name| name == "CLAUDE_CONFIG_DIR"));
+    assert!(!given.contains("ANTHROPIC"), "{given}");
     talk.end().await;
     desk.stop();
 }

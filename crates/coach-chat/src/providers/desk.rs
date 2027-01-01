@@ -422,6 +422,7 @@ impl Desk {
                     name: provider.name(),
                     note: provider.note(),
                     sign_in_note: provider.sign_in_note(),
+                    keeps_sign_in: provider.keeps_sign_in(),
                     link: provider.link(),
                     download,
                     is_present,

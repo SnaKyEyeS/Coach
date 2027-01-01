@@ -346,6 +346,12 @@ impl ChatBackend for AcpBackend {
         self.config.cli().map(sign_in::start)
     }
 
+    fn sign_out(&mut self) -> Option<Pending<Status>> {
+        // As the sign-in, by the program's own command line, so with the same environment.
+        let cli = self.config.cli()?;
+        Some(Box::pin(async move { cli.sign_out().await }))
+    }
+
     fn shutdown(&mut self) -> Pending<()> {
         // It may be used again: later turns are under another.
         std::mem::take(&mut self.turns).cancel();

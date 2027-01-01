@@ -371,6 +371,12 @@ def cli(arguments):
         if os.path.exists("signed-out"):
             os.remove("signed-out")
         print("Login successful.")
+    elif arguments[:2] == ["auth", "logout"]:
+        with open("logout-env.txt", "w", encoding="utf-8") as file:
+            file.write("".join(name + "\n" for name in sorted(os.environ)))
+        # A file of this name has it stay signed in.
+        if not os.path.exists("stays-signed-in"):
+            open("signed-out", "w", encoding="utf-8").close()
     elif arguments[:2] == ["auth", "status"]:
         if os.path.exists("signed-out"):
             print('{"loggedIn": false}')

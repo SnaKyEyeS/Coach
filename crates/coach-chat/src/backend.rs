@@ -395,6 +395,13 @@ pub trait ChatBackend: Send + Sync {
         None
     }
 
+    /// Signs out of the account the app keeps for it and says how it stands then; none if
+    /// this backend keeps none. To be called with no turn under way, once the backend has
+    /// been shut down.
+    fn sign_out(&mut self) -> Option<Pending<Status>> {
+        None
+    }
+
     /// Ends it. It may be started again.
     fn shutdown(&mut self) -> Pending<()>;
 }

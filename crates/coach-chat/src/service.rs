@@ -170,6 +170,9 @@ pub enum ChatCommand {
     },
     /// Have the rider sign in to Claude, without a terminal.
     SignIn,
+    /// Sign out of the account the app keeps for the coach shown. An answer under way is
+    /// stopped first.
+    SignOut,
     /// The code that the sign-in page shows.
     SignInCode {
         /// As he pasted it.
@@ -526,6 +529,7 @@ fn spawn(app: App, begin: Begin) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
             started: None,
             turn: None,
             sign_in: None,
+            is_signing_out: false,
             signing_in: String::new(),
             calls: BTreeMap::new(),
             seen: BTreeSet::new(),
@@ -565,6 +569,8 @@ enum Purpose {
 enum Done {
     /// A backend said how it stands.
     Status(Purpose, String, Status),
+    /// A backend was to sign out, and says how it stands.
+    SignedOut(String, Status),
     /// A provider's program was looked for.
     Looked(String),
 }
@@ -657,6 +663,8 @@ struct Service {
     started: Option<(Id<Conversation>, String, String)>,
     turn: Option<Running>,
     sign_in: Option<SignIn>,
+    /// Whether an account is being forgotten: until it is, nothing is asked of a coach.
+    is_signing_out: bool,
     /// The provider it is for.
     signing_in: String,
     /// The tool calls of each conversation.
@@ -817,6 +825,7 @@ impl Service {
                             self.status_came(purpose, id, status).await;
                         }
                         Ok(Done::Looked(id)) => self.looked(&id).await,
+                        Ok(Done::SignedOut(id, status)) => self.signed_out(id, status).await,
                         // Only by a defect.
                         Err(error) => tracing::warn!(%error, "a task of the chat's failed"),
                     }
@@ -933,7 +942,7 @@ impl Service {
     }
 
     async fn command(&mut self, command: ChatCommand) {
-        if self.is_starting() {
+        if self.is_starting() || self.is_signing_out {
             match command {
                 ChatCommand::Send { .. }
                 | ChatCommand::Answer { .. }
@@ -1013,6 +1022,7 @@ impl Service {
             ChatCommand::Looking { at } => self.looking(at).await,
             ChatCommand::LookAgain { ride } => self.look_again(ride).await,
             ChatCommand::SignIn => self.sign_in(),
+            ChatCommand::SignOut => self.sign_out().await,
             ChatCommand::SignInCode { code } => {
                 if let Some(running) = &self.sign_in {
                     // One code is waited for; a second while it is read is dropped
@@ -1082,6 +1092,45 @@ impl Service {
         } else if let Some(offered) = &self.offered {
             offered.desk.set_signing_in(Some(id.clone()));
             self.signing_in = id;
+        }
+    }
+
+    /// Stops what the coach shown is doing, ends it, and has its account forgotten. What is
+    /// sent meanwhile waits.
+    async fn sign_out(&mut self) {
+        if self.sign_in.is_some() || self.is_signing_out {
+            return;
+        }
+        let id = self.shown_id();
+        if id == self.answering_id() {
+            // A look is made again later, and then says that nobody is signed in.
+            self.stop_look(LookEnding::Waits).await;
+            self.stop_turn().await;
+            self.backend.shutdown().await;
+            self.started = None;
+        }
+        let backend = self.shown_backend();
+        backend.shutdown().await;
+        match backend.sign_out() {
+            Some(signed_out) => {
+                self.is_signing_out = true;
+                self.tasks
+                    .spawn(async move { Done::SignedOut(id, signed_out.await) });
+            }
+            None => self.fail(FailureKind::Service, "There is no account to sign out of."),
+        }
+    }
+
+    /// The account has been asked to be forgotten: how it stands now, and what waited.
+    async fn signed_out(&mut self, id: String, status: Status) {
+        self.is_signing_out = false;
+        let is_still_in = matches!(status, Status::Ready { .. });
+        self.status_came(Purpose::Rider, id, status).await;
+        if is_still_in {
+            self.fail(FailureKind::Service, "Signing out did not work. Try again.");
+        }
+        for command in std::mem::take(&mut self.held) {
+            self.carry_out(command).await;
         }
     }
 
@@ -1341,6 +1390,9 @@ impl Service {
     /// under way. Nothing is said to it.
     async fn prewarm(&mut self) {
         if self.at.is_none() || self.ready != Some(true) || self.turn.is_some() {
+            return;
+        }
+        if self.is_signing_out {
             return;
         }
         if self.app.ride().latest().is_active() {
@@ -2072,6 +2124,7 @@ impl Service {
             || self.looks.waiting.is_none()
             || is_resting
             || self.is_starting()
+            || self.is_signing_out
             || self.app.ride().latest().is_active()
         {
             return;
