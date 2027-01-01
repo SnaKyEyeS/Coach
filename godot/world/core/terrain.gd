@@ -58,10 +58,15 @@ func arrays() -> Array:
 	return _built
 
 
-func finish(parent: Node3D) -> void:
+## Collects the jobs' group.
+func _wait() -> void:
 	if _group >= 0:
 		WorkerThreadPool.wait_for_group_task_completion(_group)
 		_group = -1  # spent: the pool forgets it, so nothing may ask after it
+
+
+func finish(parent: Node3D) -> void:
+	_wait()
 	_ground = world.ground_material(land)
 	# Off the main thread, the meshes are handed to the renderer a few at a
 	# frame (see Planting.spawn).
