@@ -52,11 +52,13 @@ async fn the_strip_follows_what_the_rider_changes() {
     let app = &bench.app;
     let before = setup(&bench);
     assert_eq!(before.planned.as_ref().unwrap().s, 2400.0);
+    assert_eq!(before.planned_of_text.as_deref(), Some("of 40 min"));
     assert_eq!(before.strip[0].right, 0.25);
     // A minute more of the first step moves everything behind it.
     app.ask(RideAction::ExtendStep(60)).await.unwrap();
     let longer = setup(&bench);
     assert_eq!(longer.planned.as_ref().unwrap().s, 2460.0);
+    assert_eq!(longer.planned_of_text.as_deref(), Some("of 41 min"));
     assert!((longer.strip[0].right - 660.0 / 2460.0).abs() < 1e-6);
     // Easier, the blocks are lower against the FTP.
     assert!((longer.strip[1].left_height - 0.9).abs() < 0.01);

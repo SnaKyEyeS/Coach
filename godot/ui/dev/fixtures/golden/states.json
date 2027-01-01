@@ -14596,8 +14596,8 @@
         "is_ready": false,
         "unfinished": [
           {
-            "average_power_text": "245 W",
-            "average_power_w": 245.42857142857142,
+            "average_power_text": "240 W",
+            "average_power_w": 240.34285714285716,
             "cannot_carry_on": null,
             "carrying_on": {
               "devices": [
@@ -14649,22 +14649,22 @@
                 }
               ]
             },
-            "directory": "2026-12-22T16-51-30Z",
+            "directory": "2026-12-22T16-51-16Z",
             "discard_question": "Discard 1 minute of riding? This cannot be undone.",
-            "distance_m": 308.614125626126,
-            "distance_text": "310 m",
+            "distance_m": 304.693343136748,
+            "distance_text": "300 m",
             "efforts_done": 0,
             "efforts_planned": 0,
             "efforts_text": null,
-            "id": "2026-12-22T16-51-30Z",
-            "interrupted_at": "2026-12-22T17:52:41.04",
+            "id": "2026-12-22T16-51-16Z",
+            "interrupted_at": "2026-12-22T17:52:27.06",
             "offers": [
               {
                 "about_text": "The ride goes on where the recording stops, 1:10 in, as soon as you pedal, and the power comes back gently. The time in between is kept as a pause in the same ride.",
                 "action": "go_on",
                 "command": {
                   "carry_on": {
-                    "directory": "2026-12-22T16-51-30Z",
+                    "directory": "2026-12-22T16-51-16Z",
                     "from": "same_second"
                   }
                 },
@@ -14679,7 +14679,7 @@
                 "action": "save",
                 "command": {
                   "save_unfinished": {
-                    "directory": "2026-12-22T16-51-30Z"
+                    "directory": "2026-12-22T16-51-16Z"
                   }
                 },
                 "confirm_text": null,
@@ -14693,7 +14693,7 @@
                 "action": "discard",
                 "command": {
                   "discard_unfinished": {
-                    "directory": "2026-12-22T16-51-30Z"
+                    "directory": "2026-12-22T16-51-16Z"
                   }
                 },
                 "confirm_text": "Discard 1 minute of riding? This cannot be undone.",
@@ -14710,7 +14710,7 @@
               "s": 70.0,
               "text": "1:10"
             },
-            "started_at": "2026-12-22T17:51:31.04",
+            "started_at": "2026-12-22T17:51:17.06",
             "strip": [],
             "strip_position": 0.0,
             "title": "Free ride",
@@ -26226,7 +26226,8 @@
             "problem_text": null,
             "retry": null,
             "state": "writing",
-            "text": null
+            "text": null,
+            "wants_settings": false
           },
           "effort_offers": [
             {
@@ -27222,7 +27223,8 @@
             "problem_text": null,
             "retry": null,
             "state": "writing",
-            "text": null
+            "text": null,
+            "wants_settings": false
           },
           "effort_offers": [
             {
@@ -27280,7 +27282,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:41.25",
+          "ended_at": "2026-12-22T17:41:42.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -27340,8 +27342,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:40",
-              "value": 700.0
+              "text": "11:41",
+              "value": 701.0
             },
             {
               "key": "distance",
@@ -27365,12 +27367,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "elapsed": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -27381,7 +27383,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.41348413766692,
+            "speed_kmh": 28.37295135002403,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -27541,9 +27543,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957701270,
+          "saved_at_unix_ms": 1797957701770,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957701270,
+          "saved_unix_ms": 1797957701770,
           "series": {
             "altitude_m": [
               25.0,
@@ -28927,8 +28929,8 @@
               "name": "intervals.icu",
               "offer": null,
               "service": "intervals_icu",
-              "state_text": "Sending…",
-              "status": "working"
+              "state_text": "Key no longer accepted",
+              "status": "trouble"
             },
             {
               "link_text": null,
@@ -28963,14 +28965,16 @@
           "upload": {
             "waiting": {
               "next_attempt_unix_ms": null,
-              "problem": null,
+              "problem": {
+                "kind": "unauthorised"
+              },
               "since_unix_ms": 1798043551810
             }
           },
           "upload_page": null,
           "upload_page_url": null,
           "upload_state": "waiting",
-          "upload_text": "Waiting to be sent to intervals.icu",
+          "upload_text": "Waiting to be sent to intervals.icu: the key is no longer accepted",
           "when": "Wed 23 Dec 2026, 17:30 to 17:32",
           "when_text": "Wed 23 Dec 2026, 17:30 to 17:32"
         },
@@ -29026,7 +29030,8 @@
             "problem_text": null,
             "retry": null,
             "state": "writing",
-            "text": null
+            "text": null,
+            "wants_settings": false
           },
           "effort_offers": [
             {
@@ -29552,7 +29557,8 @@
             "problem_text": null,
             "retry": null,
             "state": "writing",
-            "text": null
+            "text": null,
+            "wants_settings": false
           },
           "effort_offers": [
             {
@@ -31354,6 +31360,7 @@
             }
           ],
           "planned": null,
+          "planned_of_text": null,
           "protocol": null,
           "ride_kind": "course",
           "skip_ends_ride": false,
@@ -31484,6 +31491,7 @@
             }
           ],
           "planned": null,
+          "planned_of_text": null,
           "protocol": null,
           "ride_kind": "course",
           "skip_ends_ride": false,
@@ -31614,6 +31622,7 @@
             }
           ],
           "planned": null,
+          "planned_of_text": null,
           "protocol": null,
           "ride_kind": "course",
           "skip_ends_ride": false,
@@ -35197,13 +35206,13 @@
         "coach": "ready",
         "coach_is_trouble": false,
         "coach_state": "ready",
-        "coach_state_text": "Claude Code is signed in.",
-        "coach_status": "Claude Code is signed in.",
+        "coach_state_text": "The coach is signed in.",
+        "coach_status": "The coach is signed in.",
         "coach_text": null,
         "data_directory": "/home/rider/coach/data",
         "data_directory_path": "/home/rider/coach/data",
         "data_size": "26 MB",
-        "data_size_bytes": 26400230,
+        "data_size_bytes": 26478510,
         "data_size_text": "26 MB",
         "services_down": [
           {

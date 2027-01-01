@@ -1886,6 +1886,62 @@ Append here: date, author, decision, why.
     fail and sends himself. The same words said again with no answer between are told once.
   - The chat ends in four seconds at the most, of the host's five, whatever an agent does.
   - An example card of an installable agent says what that agent's entry says.
+- 2027-01-01, the agent: the two ride screens share their parts, and the plain one has the
+  function of the one over a world, in its own look (the owner decided both stay).
+  - Shared: the power display, the zone bar, the workout's profile with the ridden power,
+    the buttons that come with the mouse (Pause, End, intensity, Back, +1 min, Skip), the
+    step's progress, the three steps to come, the next step's card and the keys.
+  - On the plain screen the buttons are one row that fades in and out in a band reserved
+    between the profile and the figures: they cover nothing and nothing moves. A slope the
+    trainer holds is told once there, in the bottom row, and not at all without a road.
+  - The plain screen's head is taller (136 design units, before 112) to hold the three steps.
+  - Its profile is drawn by the same part as over a world, in the theme's colours: on a
+    workout with short steps it now shows a window with the whole above it, and the
+    position mark moves with each report of the core instead of gliding between two.
+  - A ride button pressed with the mouse does not keep the keyboard: Enter and Space never
+    repeat a click. No ride button is there while anything is asked of the rider (the end, a
+    skip that ends the ride, a discard, the window's close) or while the ride waits under a
+    prompt. In a narrow window the buttons' key boxes go first, then "Skip to ..." reads
+    "Skip".
+  - Over a world, decided by the owner: the planned length follows the time ridden ("17:20
+    of 1 h 05"), and a measured temperature is the last line of the heart-rate card, which is
+    taller by that line only while there is one. The workout's title is not shown there.
+  - A gradient is drawn from the core's words of the road on both screens, and no figure that
+    rounds to nothing is written with a minus.
+- 2027-01-01, the agent: the list of trainers that are owed a release is replaced in one atomic
+  step (written beside, synced, renamed over it), so that a death at any moment leaves the old
+  list or the new one (issue 190). The rule is asymmetric. A write that adds a debt syncs the
+  file and the folder, and the taking waits for it: a lost debt is a trainer not released. A
+  write that only strikes one out does not sync the folder and holds no lock over a sync, so that
+  no taking waits for one: a debt that comes back is one release too many, which only makes a
+  load smaller. No failure to sync a folder or to keep an unread list aside stops the new list
+  (second name, else copy, else rename, else written over): a debt that is certain is worth more
+  than a list nobody could read. What a death has left beside the list is removed when a hub is
+  made, not by whoever only reads the list, who could be reading while another writes.
+- 2027-01-01, the agent: the library's release 0.9.2 of `bluez-async` cures the wait of the
+  ride's thread while a connection to the Bluetooth service is made (issue 181), so the app's
+  stand-in, asking the bus first, is removed and with it `coach-devices`' own use of D-Bus. The
+  connection is still made on a thread that may wait. A dropped session now closes its
+  connection to the bus; nothing in the app counted on it staying open (by reading, and
+  `ble_sessions.rs`). Tried with the tests' stand-in bus only, never with a real adapter or a
+  real bus that falls silent.
+- 2027-01-01, the agent: how a coach stands is asked of the one that is named, not of whichever
+  is chosen by the time it is asked. A gate test that hung by chance (`providers_read.rs`, a
+  coach chosen in the middle of an answer) was the program's fault. The rider chose another
+  coach, went back before that one's program was found, and chose it again: the find, taken
+  while the first was the chosen one, had the first asked and the other noted as being asked.
+  No answer ever ended that, so the other was never asked, its card stayed at "Looking for
+  ..." and it never took over until the app was started again. No released app offers a second
+  coach yet. `cards.rs` holds the look back to meet it each time. The test that failed now
+  says at which step nothing more came, and what came before.
+  The same day, the next case: which coach answers changed only as a step of the chat's loop
+  ended, so what ended and began again within one step stayed with the coach the rider had
+  left. That was a message that cuts a look at a ride, one that waits for the chat's start,
+  and, by way of a question asked of the former coach, a look that falls due. The hand-over is
+  now one function, and whatever begins with a coach passes through it. A turn that runs is
+  let end by the coach who began it; a sign-in of the coach left is over with the choice, not
+  when its program has ended. A look that is cut is made again later, as before, now by the
+  chosen coach. `choices.rs` forces each order.
 - 2027-01-01, the agent, on the switch of the coach to the app's own agent:
   - The direct link to the rider's Claude Code is removed, and with it the sign-in code that
     only it asked for. Nothing of it is taken over: the coach starts not installed, and what it

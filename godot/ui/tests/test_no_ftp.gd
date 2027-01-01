@@ -47,8 +47,9 @@ func test_over_a_world_it_is_said_in_the_power_card() -> void:
 	var stage := await _free_ride(Vector2i(1920, 1080), true)
 	var view: Control = (stage.shell.screen as RideScreen).layout
 	var power: Control = view.get(&"power")
-	equal(power.get(&"no_zones"), WHY, "the sentence")
-	equal(power.get(&"zones"), [], "no bar")
+	var bar: ZoneBar = view.get(&"zone_bar")
+	equal(bar.missing(), WHY, "the sentence")
+	equal(bar.zones, [] as Array[ZoneBar.Zone], "no bar")
 	equal(power.get(&"target"), "", "no target")
 
 

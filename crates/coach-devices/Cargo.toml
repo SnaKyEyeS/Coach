@@ -21,9 +21,6 @@ thiserror.workspace = true
 tokio.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-dbus.workspace = true
-
 [dev-dependencies]
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

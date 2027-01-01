@@ -101,6 +101,24 @@ is done the shell says it with its undo in the bar at the foot, as every passing
 so that it lies over nothing and nothing moves for it. The day the session landed on is
 outlined.
 
+## The two ride screens
+
+The plain one (`screens/ride/ride_layout.gd`, a ride without a world) and the one over
+a world or a road (`screens/ride/b2/layout.gd`) share their parts: both are a
+`ride_view.gd`, which makes the power display, the zone bar, the workout's profile, the
+road's graph and the buttons and tells them from the typed layer. The steps' words and
+drawing are `screens/ride/parts/steps.gd`, the keys `parts/ride_keys.gd`. A part's look
+is its `page` flag (theme colours) or not (the ride's own, over a world), and where an
+arrangement puts it. Something a ride gains goes into the shared part, not into one screen.
+
+Over a world the buttons stand in the corners and under the rail, over the picture. The
+plain screen has something everywhere, so they are one row (`controls.row`) in a band that
+is reserved between the profile and the figures: they cover nothing and move nothing.
+
+Whether the buttons may be there at all is the overlay's to say (`covers()`, with the
+window's close question): a new question belongs in that rule, not in a flag on a button.
+A `OverlayButton` gives the keyboard up after a click, so it never repeats on Enter.
+
 ## Keys of the ride
 
 Space pause, up/right and down/left intensity, N next step, B back (begin the

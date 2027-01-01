@@ -692,11 +692,34 @@ async fn a_start_message_told_otherwise_stops_every_turn_in_words() {
 
 // ---- Through the chat ----
 
+/// What the chat tells, with what a test needs to say where it stood when nothing more came.
+struct Events {
+    told: UnboundedReceiver<ChatEvent>,
+    seen: Vec<ChatEvent>,
+    step: &'static str,
+}
+
+impl Events {
+    fn new(told: UnboundedReceiver<ChatEvent>) -> Self {
+        Self {
+            told,
+            seen: Vec::new(),
+            step: "at the beginning",
+        }
+    }
+
+    /// What is waited for from now on, for the words of a failure.
+    fn step(&mut self, step: &'static str) {
+        self.step = step;
+        self.seen.clear();
+    }
+}
+
 struct Talk {
     bench: Bench,
     app: App,
     chat: Chat,
-    events: UnboundedReceiver<ChatEvent>,
+    events: Events,
     _server: Handle,
 }
 
@@ -714,15 +737,17 @@ fn say(chat: &Chat, text: &str) {
     });
 }
 
-async fn next(events: &mut UnboundedReceiver<ChatEvent>) -> ChatEvent {
-    timeout(LONG, events.recv())
-        .await
-        .expect("an event")
-        .expect("the chat runs")
+async fn next(events: &mut Events) -> ChatEvent {
+    let Ok(event) = timeout(LONG, events.told.recv()).await else {
+        panic!("nothing more {}, after {:#?}", events.step, events.seen);
+    };
+    let event = event.expect("the chat runs");
+    events.seen.push(event.clone());
+    event
 }
 
 /// Everything up to the end of a turn.
-async fn turn(events: &mut UnboundedReceiver<ChatEvent>) -> (TurnOutcome, Vec<ChatEvent>) {
+async fn turn(events: &mut Events) -> (TurnOutcome, Vec<ChatEvent>) {
     let mut seen = Vec::new();
     loop {
         let event = next(events).await;
@@ -744,7 +769,7 @@ impl Talk {
             bench,
             app,
             chat,
-            events,
+            events: Events::new(events),
             _server: server,
         }
     }
@@ -962,7 +987,7 @@ fn installed(stand_ins: &StandIns, version: &str) -> String {
 struct Cards {
     app: App,
     chat: Chat,
-    events: UnboundedReceiver<ChatEvent>,
+    events: Events,
     desk: Desk,
 }
 
@@ -978,7 +1003,7 @@ impl Cards {
         Self {
             app,
             chat,
-            events,
+            events: Events::new(events),
             desk,
         }
     }
@@ -1140,8 +1165,10 @@ async fn a_coach_chosen_in_the_middle_of_an_answer_takes_the_next() {
     let mut cards = Cards::new(root.path(), providers).await;
     cards.chat.command(ChatCommand::ListProviders);
     cards.card(|card| card.status == CardStatus::Ready).await;
+    cards.events.step("of the answer's first words");
     say(&cards.chat, "fake:wait");
     while !is_text(&next(&mut cards.events).await) {}
+    cards.events.step("until the chosen coach is ready");
     for id in ["other", "claude", "other"] {
         let id = id.to_owned();
         cards.chat.command(ChatCommand::SelectProvider { id });
@@ -1150,8 +1177,10 @@ async fn a_coach_chosen_in_the_middle_of_an_answer_takes_the_next() {
         .card(|card| card.id == "other" && card.status == CardStatus::Ready)
         .await;
     // The answer of the first still runs.
+    cards.events.step("until the answer is stopped");
     cards.chat.command(ChatCommand::Cancel);
     assert_eq!(turn(&mut cards.events).await.0, TurnOutcome::Cancelled);
+    cards.events.step("until the chosen coach has answered");
     say(&cards.chat, "Hi");
     let (outcome, events) = turn(&mut cards.events).await;
     cards.end().await;

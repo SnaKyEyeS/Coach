@@ -7,6 +7,7 @@ const Layout := preload("res://ui/screens/ride/b2/layout.gd")
 const VitalsCard := preload("res://ui/screens/ride/b2/vitals_card.gd")
 const Graph := preload("res://ui/screens/ride/b2/graph.gd")
 const PowerCard := preload("res://ui/screens/ride/b2/power_card.gd")
+const Steps := preload("res://ui/screens/ride/parts/steps.gd")
 # The sample ride of the approved mock-ups, the fixed values the pieces are fed with.
 const FTP := 190.0
 const BOUNDS := [0.0, 105.0, 143.0, 171.0, 200.0, 228.0, 285.0, 342.0]
@@ -46,7 +47,8 @@ func test_the_rail_shows_the_step_and_three_rows() -> void:
 	equal(rail.more, "then 2 more", "the rest")
 	equal(rail.design_height(), 8.0 + 192.0 + 3 * 40.0 + 30.0 + 8.0, "height")
 	equal(rail.size, Vector2(324, rail.design_height()), "its size")
-	check(not rail.back.visible and not rail.skip.visible, "no control while the mouse rests")
+	var controls: Controls = scene.controls
+	check(not controls.back.visible and not controls.skip.visible, "no control while the mouse rests")
 	await _done(scene)
 
 
@@ -54,9 +56,9 @@ func test_the_last_ten_seconds_open_the_next_step() -> void:
 	var scene := await _pieces("last10")
 	var rail: Rail = scene.rail
 	equal(rail.design_height(), 8.0 + 132.0 + 164.0 + 2 * 40.0 + 30.0 + 8.0, "height")
-	rail.controls = true
-	rail.changed()
-	check(not rail.back.visible, "no control over the countdown")
+	var controls: Controls = scene.controls
+	controls.wake()
+	check(not controls.back.visible and not controls.skip.visible, "no control over the countdown")
 	var graph: Graph = scene.graph
 	var marked: Array = graph.parts().filter(func(p: Dictionary) -> bool: return p.next)
 	equal(marked.size(), 1, "the next block is marked")
@@ -74,23 +76,23 @@ func test_the_controls_come_with_the_mouse_and_go_when_it_rests() -> void:
 		rail.controls = shown
 		rail.changed())
 	controls.pause_wanted.connect(func() -> void: heard.append("pause"))
-	rail.skip_wanted.connect(func() -> void: heard.append("skip"))
+	controls.skip_wanted.connect(func() -> void: heard.append("skip"))
 	check(not controls.pause.visible, "at rest")
 	var motion := InputEventMouseMotion.new()
 	motion.position = Vector2(900, 500)
 	scene.view.push_input(motion)
 	await get_tree().process_frame
 	check(controls.pause.visible and controls.end.visible and controls.easier.visible, "shown")
-	check(rail.back.visible and rail.minute.visible and rail.skip.visible, "the rail's too")
-	equal(rail.skip.text, "Skip to Easy · 95 W", "where skipping leads")
+	check(controls.back.visible and controls.minute.visible and controls.skip.visible, "the step's too")
+	equal(controls.skip.text, "Skip to Easy · 95 W", "where skipping leads")
 	controls.pause.pressed.emit()
-	rail.skip.pressed.emit()
+	controls.skip.pressed.emit()
 	equal(heard, ["pause", "skip"], "what is wanted")
 	equal(controls.pause.get_global_rect().position, Vector2(1636, 24), "pause at the top right")
 	check(not controls.pause.get_global_rect().intersects(rail.get_global_rect()), "clear of the rail")
 	check(controls.easier.get_global_rect().end.y < scene.power.position.y, "intensity above the power")
 	controls.rest()
-	check(not controls.pause.visible and not rail.back.visible, "gone")
+	check(not controls.pause.visible and not controls.back.visible, "gone")
 	await _done(scene)
 
 
@@ -133,15 +135,15 @@ func test_a_window_keeps_to_the_plot_and_shows_the_whole_under_it() -> void:
 
 func test_the_zone_ridden_in_is_raised_as_one_piece_as_wide_as_its_zone() -> void:
 	var scene := await _pieces("riding")
-	var power: PowerCard = scene.power
-	check(power.zones.size() >= 5, "zones on the bar")
-	var narrow := PowerCard.Zone.new(3, 0.50, 0.55, "")
-	for entry: PowerCard.Zone in power.zones + [narrow]:
-		var from := PowerCard.BAR.position.x + PowerCard.BAR.size.x * entry.start
-		var wide := maxf(PowerCard.BAR.size.x * (entry.end - entry.start) - 2.0, 1.0)
-		var raised := power.raised_boxes(entry)
+	var bar: ZoneBar = scene.bar
+	check(bar.zones.size() >= 5, "zones on the bar")
+	var narrow := ZoneBar.Zone.new(3, 0.50, 0.55, "")
+	for entry: ZoneBar.Zone in bar.zones + [narrow]:
+		var from := ZoneBar.CARD_BAR.position.x + ZoneBar.CARD_BAR.size.x * entry.start
+		var wide := maxf(ZoneBar.CARD_BAR.size.x * (entry.end - entry.start) - 2.0, 1.0)
+		var raised := bar.raised_boxes(entry)
 		var said := "Z%d" % entry.zone
-		if wide >= PowerCard.RAISED_NAME:
+		if wide >= ZoneBar.RAISED_NAME:
 			equal(raised.size(), 1, "one piece: " + said)
 			check(absf(raised[0].position.x - from) < 0.001, "its left edge is the zone's: " + said)
 			check(absf(raised[0].size.x - wide) < 0.001, "and its right edge: " + said)
@@ -162,7 +164,7 @@ func test_it_scales_to_a_smaller_window_and_draws_without_zones() -> void:
 	await _done(scene)
 	for state in ["nozones", "controls", "last10", "short"]:
 		scene = await _pieces(state, Vector2i(1280, 720))
-		equal(scene.power.zones.is_empty(), state == "nozones", state)
+		equal(scene.bar.zones.is_empty(), state == "nozones", state)
 		await _done(scene)
 
 
@@ -231,7 +233,7 @@ static func _build(state: String, panel: Color) -> Dictionary:
 	var left: float = step.at + step.s - now
 
 	var rail := Rail.new()
-	var current := Rail.Current.new()
+	var current := Steps.Current.new()
 	current.name = step.name
 	current.detail = "%d W · %d %% FTP" % [step.from, roundi(step.from / FTP * 100)]
 	current.countdown = _clock(left)
@@ -239,20 +241,19 @@ static func _build(state: String, panel: Color) -> Dictionary:
 	current.done_text = "%s of %s" % [_clock(now - step.at), _clock(step.s)]
 	current.zone = _zone_of(step.from)
 	rail.current = current
-	var rows: Array[Rail.Row] = []
+	var rows: Array[Steps.Row] = []
 	if short:
-		rows.assign([Rail.Row.new("Off 4 of 8", "30 s", "95 W", 1), Rail.Row.new("4 × 30 / 30 s", "", "228 / 95 W", 5),
-			Rail.Row.new("Endurance", "20 min", "133 W", 2)])
+		rows.assign([Steps.Row.new("Off 4 of 8", "30 s", "95 W", 1), Steps.Row.new("4 × 30 / 30 s", "", "228 / 95 W", 5),
+			Steps.Row.new("Endurance", "20 min", "133 W", 2)])
 		rail.more = "then Cool-down · 12 min"
 	else:
 		for next: Dictionary in steps.slice(i + 1, i + 4):
-			rows.append(Rail.Row.new(next.name, "%d min" % (next.s / 60), "%d W" % next.from, _zone_of(next.from)))
+			rows.append(Steps.Row.new(next.name, "%d min" % (next.s / 60), "%d W" % next.from, _zone_of(next.from)))
 		var more := steps.size() - i - 4
 		rail.more = "then %d more" % more if more > 0 else ""
 	rail.rows = rows
 	rail.closing = last
 	rail.closing_left = 0.7
-	rail.skip_text = "Skip to %s · %s" % [rows[0].name, rows[0].aim]
 
 	var card := PowerCard.new()
 	card.source = "Pedals"
@@ -260,14 +261,15 @@ static func _build(state: String, panel: Color) -> Dictionary:
 	card.target = str(step.from)
 	card.adherence = "on target"
 	card.on_target = true
-	var zones: Array[PowerCard.Zone] = []
+	var bar := ZoneBar.new(true)
+	var zones: Array[ZoneBar.Zone] = []
 	for z in 7:
-		zones.append(PowerCard.Zone.new(z + 1, BOUNDS[z] / BOUNDS[-1], BOUNDS[z + 1] / BOUNDS[-1],
+		zones.append(ZoneBar.Zone.new(z + 1, BOUNDS[z] / BOUNDS[-1], BOUNDS[z + 1] / BOUNDS[-1],
 			str(int(BOUNDS[z + 1])) if z < 6 else ""))
-	card.zones = zones
-	card.zone = _zone_of(power)
-	card.needle = power / BOUNDS[-1]
-	card.mark = step.from / BOUNDS[-1]
+	bar.zones = zones
+	bar.zone = _zone_of(power)
+	bar.needle = power / BOUNDS[-1]
+	bar.mark = step.from / BOUNDS[-1]
 
 	var vitals := VitalsCard.new()
 	vitals.heart = "161" if last else "163" if short else "154"
@@ -310,18 +312,21 @@ static func _build(state: String, panel: Color) -> Dictionary:
 	graph.right_word = "left"
 
 	var controls := Controls.new()
+	controls.has_step = true
+	controls.skip_text = "Skip to %s · %s" % [rows[0].name, rows[0].aim]
+	controls.closing = last
 	if state == "nozones":
 		rail.current = null
 		card.target = ""
 		card.adherence = ""
-		card.zones = []
-		card.mark = -1.0
-		card.no_zones = "FTP not set: no zones or load. Set it on the Rider page."
+		bar.zones = []
+		bar.mark = -1.0
+		bar.no_zones = "FTP not set: no zones or load. Set it on the Rider page."
 		graph.blocks = []
 		graph.right_figure = ""
 		graph.right_word = ""
 
-	var scene := {"graph": graph, "rail": rail, "power": card, "vitals": vitals, "controls": controls}
+	var scene := {"graph": graph, "rail": rail, "power": card, "bar": bar, "vitals": vitals, "controls": controls}
 	for piece: Control in scene.values():
 		piece.set("panel_colour", panel)
 	return scene

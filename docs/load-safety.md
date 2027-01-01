@@ -222,6 +222,27 @@ much more of every order, until the power meter has found it out.
   exempt for as long as its wheel has not been told slower. Once the gear is known the
   cadence says at once how fast a driven wheel is, and none of this applies.
 - **Nothing is learned while nobody rides** (the trim, the real gear, power matching).
+- **A release that is owed is on the disk** from before control is taken until the release is
+  confirmed, and the next start makes up for it. The list is replaced, or removed, in one step:
+  a death at any moment of its writing leaves the old list or the new one, never part of one
+  (`hub/debts.rs`, tried at every step of both writes). **The two writes are not alike, because
+  their losses are not.**
+  - *A debt that is added* and lost is a trainer that is not released: its write syncs the file
+    and then the folder, and taking control waits for it, 2 s at most. It is two syncs (three
+    where a list that was not read had to be copied), after those of another taking's write that
+    is under way. On a disk whose syncs take 0.7 s a taking waits 1.4 s; from 1 s a sync it
+    waits the 2 s and goes on, the list in its place but its folder perhaps not yet synced.
+  - *A debt that is struck out* and comes back is one release too many at the next start, which
+    only makes a load smaller: its write does not sync the folder, and no taking waits for a sync
+    of it. It still syncs its file, for the other debts in the list.
+  - A folder that cannot be synced, or a list that was not read and cannot be kept aside, does
+    not stop the new list: a debt that is certain is worth more. A list that was not read is kept
+    under a second name, else as a copy, else renamed, else written over.
+  - A list that makes no sense is put aside at the start.
+  - Not covered: a disk that does not take the list in time or at all, which the ride does not
+    wait for; a list that can be neither linked nor copied, at a death between its renaming and
+    the new list's (the next start then finds none); and a loss of power, which is not tried (the
+    order of the syncs is).
 
 ## How it is tested today
 
@@ -366,17 +387,17 @@ Each with its figure in the table `WIDER` of the matrix.
   one order of four percent.** From two and a half seconds on the legs count as rested, and the bound takes
   over. It was so before the thread, whenever the ride stood still; now only something on that thread can
   do it. One such call was found and moved, the connection to a Bluetooth service that is silent.
-  **One is known and still there**, older than the thread: libdbus makes a connection under a lock of the
-  whole process, and the ride's thread needs that lock where a connection that has ended is let go of.
-  The program therefore asks the bus first, over a connection of its own that needs no such lock, and
-  makes the real one only once it has answered. That stands in for the cure, which is in the library
-  that makes the connection (to connect by the bus's address). What is left, only while a new
-  connection is made after an earlier one has ended (the adapter failed in a ride): the thread waits as
-  long as a slow bus takes to answer (1.4 s measured with a bus that takes 1.5 s), and without limit
-  should the bus fall silent in the fraction of a millisecond between the two connections. While the
+  Another, older than the thread, was cured by the library that makes the connection (release 0.9.2 of
+  `bluez-async`): it made a connection under a lock of libdbus that the ride's thread needs where a
+  connection that has ended is let go of. Shown with a bus that is a test's own stand-in only
+  (`ride_thread_bus.rs`). What is left of that lock: where nothing can be reached at the bus's
+  address, the library falls back to its old call, which holds it. That normally fails at once as
+  well, and can hold the ride's thread only if the bus comes back, and is silent, between the two
+  attempts (read from its source, not tried). **Never tried either: a real adapter, a real bus that
+  is slow or falls silent, and what the real BlueZ does when an old connection to it closes while a
+  new one holds the same trainer** (only against a stand-in, `ble_sessions.rs`). While the
   app's OTHER threads stand still the ride goes on and gives the orders that it gives without that
   (200 to 219 W in the third row, by where the tick falls; 201 to 205 W with nobody held).
-  Followed in issue 181.
 - **What a meter that stood in has shown can be noted under the pedals** (virtual gears). If the
   pedals are back within some 8 s of his setting off, what the trainer's power has shown is kept as
   theirs: 46.8 kg for 62 in the ride machine, 11 kg at worst in the core. It costs a later load for

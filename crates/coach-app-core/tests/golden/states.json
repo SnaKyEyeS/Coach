@@ -14596,8 +14596,8 @@
         "is_ready": false,
         "unfinished": [
           {
-            "average_power_text": "245 W",
-            "average_power_w": 245.42857142857142,
+            "average_power_text": "240 W",
+            "average_power_w": 240.34285714285716,
             "cannot_carry_on": null,
             "carrying_on": {
               "devices": [
@@ -14649,22 +14649,22 @@
                 }
               ]
             },
-            "directory": "2026-12-22T16-51-30Z",
+            "directory": "2026-12-22T16-51-16Z",
             "discard_question": "Discard 1 minute of riding? This cannot be undone.",
-            "distance_m": 308.614125626126,
-            "distance_text": "310 m",
+            "distance_m": 304.693343136748,
+            "distance_text": "300 m",
             "efforts_done": 0,
             "efforts_planned": 0,
             "efforts_text": null,
-            "id": "2026-12-22T16-51-30Z",
-            "interrupted_at": "2026-12-22T17:52:41.04",
+            "id": "2026-12-22T16-51-16Z",
+            "interrupted_at": "2026-12-22T17:52:27.06",
             "offers": [
               {
                 "about_text": "The ride goes on where the recording stops, 1:10 in, as soon as you pedal, and the power comes back gently. The time in between is kept as a pause in the same ride.",
                 "action": "go_on",
                 "command": {
                   "carry_on": {
-                    "directory": "2026-12-22T16-51-30Z",
+                    "directory": "2026-12-22T16-51-16Z",
                     "from": "same_second"
                   }
                 },
@@ -14679,7 +14679,7 @@
                 "action": "save",
                 "command": {
                   "save_unfinished": {
-                    "directory": "2026-12-22T16-51-30Z"
+                    "directory": "2026-12-22T16-51-16Z"
                   }
                 },
                 "confirm_text": null,
@@ -14693,7 +14693,7 @@
                 "action": "discard",
                 "command": {
                   "discard_unfinished": {
-                    "directory": "2026-12-22T16-51-30Z"
+                    "directory": "2026-12-22T16-51-16Z"
                   }
                 },
                 "confirm_text": "Discard 1 minute of riding? This cannot be undone.",
@@ -14710,7 +14710,7 @@
               "s": 70.0,
               "text": "1:10"
             },
-            "started_at": "2026-12-22T17:51:31.04",
+            "started_at": "2026-12-22T17:51:17.06",
             "strip": [],
             "strip_position": 0.0,
             "title": "Free ride",
@@ -31360,6 +31360,7 @@
             }
           ],
           "planned": null,
+          "planned_of_text": null,
           "protocol": null,
           "ride_kind": "course",
           "skip_ends_ride": false,
@@ -31490,6 +31491,7 @@
             }
           ],
           "planned": null,
+          "planned_of_text": null,
           "protocol": null,
           "ride_kind": "course",
           "skip_ends_ride": false,
@@ -31620,6 +31622,7 @@
             }
           ],
           "planned": null,
+          "planned_of_text": null,
           "protocol": null,
           "ride_kind": "course",
           "skip_ends_ride": false,

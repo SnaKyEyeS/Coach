@@ -74,6 +74,9 @@ pub fn clock(day: Date) -> Clock {
 pub fn options(root: &TempDir, sim: &SimTransport, clock: Clock) -> Options {
     Options {
         clock,
+        // Where nothing listens: an account on the data of a test must never be asked about
+        // at intervals.icu itself. A test with a stand-in puts its address here.
+        intervals_server: Some("http://127.0.0.1:9".to_owned()),
         ..Options::new(
             DataDir::at(root.path().join("data")),
             DeviceSource::Other(Arc::new(sim.clone())),
