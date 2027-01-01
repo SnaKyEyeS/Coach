@@ -173,37 +173,76 @@ impl Debts {
         }
     }
 
+    /// Removes what a run that died while writing has left beside the file. For the
+    /// start of whoever writes the list, not of whoever only reads it: a write under
+    /// way has its file there.
+    pub(super) fn clear_leftover(&self) {
+        if let Some(file) = &self.file {
+            let _alone = lock(&self.writing);
+            // If it stays, the next write writes over it; nothing ever reads it.
+            drop(fs::remove_file(temporary_for(file)));
+        }
+    }
+
     /// Writes what is owed at this moment, so that it does not matter in which order
     /// several come to it.
     fn write(&self) -> io::Result<()> {
+        self.write_in_steps(&mut || Ok(()))
+    }
+
+    /// The list is replaced, or removed, in one step of the file system: whenever the
+    /// app dies, the next start finds the old list or the new one.
+    ///
+    /// `step` is asked before anything is done and after each thing that changes the
+    /// disk. The tests let it fail, which leaves the disk as a death there would.
+    fn write_in_steps(&self, step: &mut Step<'_>) -> io::Result<()> {
         let Some(file) = &self.file else {
             return Ok(());
         };
         let _alone = lock(&self.writing);
         let owed = self.all();
+        step()?;
         let new = if owed.is_empty() {
             None
         } else {
-            Some(write_beside(file, &serde_json::to_vec_pretty(&owed)?)?)
+            Some(write_beside(
+                file,
+                &serde_json::to_vec_pretty(&owed)?,
+                step,
+            )?)
         };
-        // Not before: if the new list cannot be written, the old one is still there for the
-        // next start.
-        if self.is_unread.swap(false, Ordering::Relaxed) {
-            let kept = put_aside(file);
-            self.log.say(&format!(
-                "the list of trainers that could not be read is written anew; {kept}"
-            ));
+        // Not before: a list that cannot be written leaves everything as it was.
+        if self.is_unread.load(Ordering::Relaxed) {
+            // It gets a second name and keeps its own until the new one takes it. If it
+            // cannot be kept, it is not written over.
+            let kept = keep_too(file)?;
+            if let Some(aside) = kept {
+                sync_folder(file)?;
+                self.log.say(&format!(
+                    "the list of trainers that could not be read is written anew; it is kept \
+                     as {}",
+                    aside.display()
+                ));
+            }
+            self.is_unread.store(false, Ordering::Relaxed);
+            step()?;
         }
         match new {
             // The old content or the new, never part of either.
-            Some(new) => fs::rename(new, file),
+            Some(new) => fs::rename(new, file)?,
             None => match fs::remove_file(file) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => {}
             },
         }
+        step()?;
+        sync_folder(file)?;
+        step()
     }
 }
+
+/// What the writer asks between the things that it does.
+type Step<'a> = dyn FnMut() -> io::Result<()> + 'a;
 
 /// Keeps a file from being written over, for somebody may still make something of it, and
 /// says what became of it.
@@ -214,23 +253,70 @@ fn put_aside(file: &Path) -> String {
     }
 }
 
-/// Renames a file that cannot be read to a name nothing has yet.
+/// Renames a file that makes no sense to a name nothing has yet.
 fn keep_aside(file: &Path) -> io::Result<PathBuf> {
+    let aside = free_name(file)?;
+    fs::rename(file, &aside)?;
+    Ok(aside)
+}
+
+/// Gives a file that could not be read a second name, under which it stays when a new
+/// list takes its own. None if it is gone.
+fn keep_too(file: &Path) -> io::Result<Option<PathBuf>> {
+    let aside = free_name(file)?;
+    // A folder in the list's place holds no list, and has to make way.
+    if file.is_dir() {
+        fs::rename(file, &aside)?;
+        return Ok(Some(aside));
+    }
+    match fs::hard_link(file, &aside) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        // A file system without second names: a copy, if it can be read by now.
+        Err(_) => {
+            fs::copy(file, &aside)?;
+            File::open(&aside)?.sync_all()?;
+        }
+    }
+    Ok(Some(aside))
+}
+
+/// The first name to keep a list under that nothing has yet.
+fn free_name(file: &Path) -> io::Result<PathBuf> {
     let mut aside = file.with_extension("unreadable");
     let mut number = 1;
     while aside.try_exists()? {
         number += 1;
         aside = file.with_extension(format!("unreadable-{number}"));
     }
-    fs::rename(file, &aside)?;
     Ok(aside)
 }
 
+/// Where the next list is written before it takes the file's place.
+fn temporary_for(file: &Path) -> PathBuf {
+    file.with_extension("tmp")
+}
+
 /// Writes what is to take the place of a file beside it, down to the disk. Its path.
-fn write_beside(path: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
-    let temporary = path.with_extension("tmp");
+fn write_beside(path: &Path, bytes: &[u8], step: &mut Step<'_>) -> io::Result<PathBuf> {
+    let temporary = temporary_for(path);
     let mut file = File::create(&temporary)?;
+    step()?;
     file.write_all(bytes)?;
+    step()?;
     file.sync_all()?;
+    step()?;
     Ok(temporary)
 }
+
+/// A name given or taken is on the disk only with its folder.
+fn sync_folder(file: &Path) -> io::Result<()> {
+    let folder = match file.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    };
+    File::open(folder)?.sync_all()
+}
+
+#[cfg(test)]
+mod tests;

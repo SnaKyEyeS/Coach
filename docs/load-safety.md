@@ -222,6 +222,13 @@ much more of every order, until the power meter has found it out.
   exempt for as long as its wheel has not been told slower. Once the gear is known the
   cadence says at once how fast a driven wheel is, and none of this applies.
 - **Nothing is learned while nobody rides** (the trim, the real gear, power matching).
+- **A release that is owed is on the disk** from before control is taken until the release is
+  confirmed, and the next start makes up for it. The list is replaced, or removed, in one step:
+  a death at any moment of its writing leaves the old list or the new one, never part of one
+  (`hub/debts.rs`, tried at every step of the writer). A list that makes no sense is put aside;
+  one that could not be read is left, and kept under a second name when a new one takes its
+  place. Not covered: a disk that does not take the list in time or at all, which the ride does
+  not wait for (2 s), and a loss of power, which is not tried.
 
 ## How it is tested today
 

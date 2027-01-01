@@ -1819,3 +1819,10 @@ Append here: date, author, decision, why.
   rider's files.
 - 2027-01-01, the agent: a tool that is not the app's is named as another's wherever it is
   shown ("Using another tool: …"). The turn goes on, as decided for every agent.
+- 2027-01-01, the agent: the list of trainers that are owed a release is replaced in one atomic
+  step (written beside, synced, renamed over it, the folder synced), so that a death at any
+  moment leaves the old list or the new one (issue 190). A list that could not be read keeps its
+  own name until the new one takes it, and gets a second one first (a hard link, else a copy);
+  if it can be given neither, it is not written over and the new list is not written. A folder
+  in its place is moved away. What a death has left beside the list is removed when a hub is
+  made, not by whoever only reads the list, who could be reading while another writes.
