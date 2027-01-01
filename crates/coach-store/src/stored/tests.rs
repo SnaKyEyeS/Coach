@@ -94,9 +94,16 @@ fn rows(database: &Path) -> BTreeMap<String, String> {
 }
 
 /// The rows of the tables that no migration since the fixtures has rewritten: version 10
-/// rewrites plans and what stands for them, which the tests in `plans_migration` see to.
+/// rewrites plans and what stands for them, which the tests in `plans_migration` see to, and
+/// version 15 the reasons in what stands on a platform (`sync_problem_migration`).
 fn kept(mut rows: BTreeMap<String, String>) -> BTreeMap<String, String> {
-    const REWRITTEN: [&str; 4] = ["plan ", "planned_session ", "plan_session ", "proposal "];
+    const REWRITTEN: [&str; 5] = [
+        "plan ",
+        "planned_session ",
+        "plan_session ",
+        "proposal ",
+        "sync_state ",
+    ];
     rows.retain(|row, _| !REWRITTEN.iter().any(|table| row.starts_with(table)));
     assert!(rows.len() > 20);
     rows

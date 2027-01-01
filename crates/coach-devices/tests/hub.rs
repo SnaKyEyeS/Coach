@@ -2,7 +2,8 @@
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
 
-use std::sync::Arc;
+use std::fs;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use coach_core::gatt::characteristic as ch;
@@ -810,4 +811,55 @@ async fn a_trainer_gives_the_heart_rate_only_once_it_relays_one() {
     bench.sim.relay_heart_rate(TRAINER, None);
     seconds(60).await;
     assert_eq!(bench.state(TRAINER).stale, []);
+}
+
+/// What goes to the log, and the list that writes to it.
+fn with_log(file: &std::path::Path) -> (Arc<Mutex<Vec<String>>>, Arc<Debts>) {
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let lines = Arc::clone(&said);
+    let log = move |line: &str| lines.lock().unwrap().push(line.to_owned());
+    (said, Arc::new(Debts::told_in(file, log)))
+}
+
+#[test]
+fn a_list_that_cannot_be_read_is_kept_aside_and_told() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("debts.json");
+    for (content, kept) in [("[{", "debts.unreadable"), ("]", "debts.unreadable-2")] {
+        fs::write(&file, content).unwrap();
+        let (said, debts) = with_log(&file);
+        assert!(debts.all().is_empty());
+        assert_eq!(fs::read_to_string(root.path().join(kept)).unwrap(), content);
+        assert!(!file.exists());
+        let said = said.lock().unwrap().join("\n");
+        assert!(
+            said.contains("cannot be read") && said.contains(kept),
+            "{said}"
+        );
+    }
+    // None is not one that cannot be read.
+    let (said, _) = with_log(&file);
+    assert!(said.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_that_cannot_be_written_is_told() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("debts.json");
+    // Where it is written first, before it takes the file's place.
+    fs::create_dir(file.with_extension("tmp")).unwrap();
+    let (said, debts) = with_log(&file);
+    let sim = SimTransport::new(1);
+    let options = HubOptions {
+        debts,
+        ..HubOptions::default()
+    };
+    let bench = Bench {
+        hub: DeviceHub::new(Arc::new(sim.clone()), options),
+        sim,
+    };
+    bench.remember_all().await;
+    let _lease = bench.hub.lease(bench.source(TRAINER)).await.unwrap();
+    let said = said.lock().unwrap().join("\n");
+    assert!(said.contains("cannot be written"), "{said}");
 }

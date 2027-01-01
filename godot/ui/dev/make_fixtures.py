@@ -201,7 +201,7 @@ def rider():
     return {"figures": [figure("weight_kg", "Weight", "kg", 60.0), figure("height_cm", "Height", "cm", None),
                         figure("birth_year", "Birth year", "", None), figure("ftp_w", "FTP", "W", 190),
                         figure("max_heart_rate", "Maximum heart rate", "bpm", 198),
-                        figure("threshold_heart_rate", "Threshold heart rate", "bpm", None),
+                        figure("threshold_heart_rate", "Threshold heart rate", "bpm", 172),
                         figure("resting_heart_rate", "Resting heart rate", "bpm", None)],
             "bike": {"name": "Road bike", "mass_kg": 10.0, "drag_area_m2": 0.32, "drivetrain_efficiency": 0.976,
                      "rolling_resistance": 0.004, "wheel_circumference_mm": 2136, "is_default": True},
@@ -209,7 +209,15 @@ def rider():
             "next_test": {"date": "2026-12-31", "day": "Thu 31 Dec", "session": ident()},
             "power_zones": [{"zone": i + 1, "name": n, "low": bounds[i], "high": bounds[i + 1] - 1}
                             for i, n in enumerate(names)],
-            "heart_rate_zones": [],
+            # Five zones of a threshold of 172, as the core words them.
+            "heart_rate_zones": [{"zone": i + 1, "name": n, "low": low, "high": high, "text": text}
+                                 for i, (n, low, high, text) in enumerate([
+                                     ("Recovery", 0, 117, "under 118 bpm"),
+                                     ("Endurance", 118, 143, "118–143 bpm"),
+                                     ("Tempo", 144, 162, "144–162 bpm"),
+                                     ("Threshold", 163, 181, "163–181 bpm"),
+                                     ("VO2 max", 182, None, "over 181 bpm")])],
+            "heart_rate_zones_missing": None, "heart_rate_zones_missing_text": None,
             "history": [{"id": ident(), "text": "FTP set to 190 W",
                          "entry": {"from": "2026-12-07", "value": {"ftp_w": 190}}},
                         {"id": ident(), "text": "Weight set to 60 kg",
@@ -383,12 +391,12 @@ def differences(cal):
         session(2, "session_changed_both", "changed on both sides",
                 ["Endurance, Zone 2", *keep],
                 ["Endurance 1 h 30", "take_theirs", "Take theirs", "takes_over"]),
-        row("figure:ftp_w", "figure", "FTP", None, "Your profile",
-            ["210 W", "leave", "Leave it", "leaves", "both stay as they are"],
-            ["220 W", "take_theirs", "Take it over", "takes_over"]),
-        row("figure:weight_kg", "figure", "Weight", None, "Your profile",
-            ["72 kg", "leave", "Leave it", "leaves", "both stay as they are"],
-            ["71.5 kg", "take_theirs", "Take it over", "takes_over"]),
+        row("ride:i56", "ride", "Lunch ride", "Tue 22 Dec, 12:10", "only there",
+            ["Not here", "leave", "Leave it", "leaves", "stays only there"],
+            ["48 min", "take_theirs", "Take it in", "takes_over"]),
+        row("ride:i57", "ride", "Evening spin", "Wed 23 Dec, 18:30", "only there",
+            ["Not here", "leave", "Leave it", "leaves", "stays only there"],
+            ["1 h 05", "take_theirs", "Take it in", "takes_over"]),
         row("ride:i55", "ride", "Sunday ride", "Sun 20 Dec, 09:00", "only there",
             ["Not here", "leave", "Leave it", "leaves", "stays only there"],
             ["2 h 01", "take_theirs", "Take it in", "takes_over"]),
@@ -425,7 +433,7 @@ def ride_setup(world):
             "strip": blocks(SS12), "steps": names,
             "zone_bar": [{"zone": i + 1, "start": percent[i] / 180, "end": percent[i + 1] / 180,
                           "upper_w": watts[i]} for i in range(7)],
-            "course": None, "world": world, "workout": ridden_workout(names),
+            "course": None, "world": world, "workout": ridden_workout(names), "zone_bar_by_time": False,
             "end_question": {"title": "End the ride?", "explanation": "Saving keeps what you have ridden."},
             "skip_ends_ride": False,
             "offers": [offer("pause", "Pause", {"act": {"action": "pause"}}),
@@ -591,7 +599,8 @@ def core_words(data):
     states["sync"].update({"account_text": "Connected · in sync", "differences_text": None,
                            "held_back_text": None, "refused_text": None,
                            "foot": {"line": "Nothing left to settle.", "settle": None},
-                           "gone_text": "Not asked any more."})
+                           "gone_text": "Not asked any more.",
+                           "take_profile": offer("take_profile", "Take from intervals.icu", {"pull_profile": None})})
     states["system"]["coach_status"] = "Claude Code is signed in, with a Team subscription."
 
     for zone in states["rider"]["power_zones"]:
@@ -1095,6 +1104,8 @@ def step6(data):
                  f"{figures['average_heart_rate']:.0f} bpm"),
                 ("max_heart_rate", "Highest heart rate", figures["max_heart_rate"],
                  f"{figures['max_heart_rate']:.0f} bpm")]
+        if figures.get("intensity_text"):
+            rows.insert(4, ("intensity", "Intensity", figures["intensity"], figures["intensity_text"]))
         one.update({"figure_list": [{"key": k, "name": n, "value": v, "text": t} for k, n, v, t in rows],
                     "fit_file": "made", "upload_state": one["upload"], "upload_page_url": None,
                     "publication_state": "open", "saved_unix_ms": one["saved_at_unix_ms"],
@@ -1234,8 +1245,19 @@ def ride_again():
 
 def review_offers(ride):
     rid = {"id": ride["id"]}
+    # As the core words it: a copy is told of where the ride's row says there is one.
+    there = [name for name, row in zip(("intervals.icu", "Strava"), ride.get("services", []))
+             if row["state_text"] in ("Sent", "From intervals.icu")]
+    stays = {(): "", ("intervals.icu",): "\nThe copy on intervals.icu stays there.",
+             ("Strava",): "\nThe activity on Strava stays there.",
+             ("intervals.icu", "Strava"): "\nThe copies on intervals.icu and Strava stay there."}[tuple(there)]
+    if ride.get("planned"):
+        # Today in these fixtures is 23 December.
+        past = ride.get("started_at", "")[:10] < "2026-12-23"
+        stays = ("\nIts session will show as missed." if past else "\nIts session is to do again.") + stays
     offers = [offer("rename", "Rename", None),
-              offer("delete", "Delete", {"delete_ride": rid}, confirm_text=f'Delete "{ride["title"]}"?')]
+              offer("delete", "Delete", {"delete_ride": rid},
+                    confirm_text=f'Delete "{ride["title"]}" for good?{stays}')]
     offers.insert(0, publish_offer(ride["id"]))
     if ride["asks_to_upload"]:
         offers += [offer("upload", "Send to intervals.icu", {"answer_upload": {**rid, "send": True}}),

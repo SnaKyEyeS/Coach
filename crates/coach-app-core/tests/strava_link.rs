@@ -735,3 +735,146 @@ async fn the_rows_and_the_settings_of_a_rider_without_a_link() {
     link(app).await;
     assert_eq!(item("strava.publish").unwrap()["value"], "always");
 }
+
+/// The new tokens cannot be saved: the link there was stays as it was, and what waits for
+/// it still goes.
+#[tokio::test(start_paused = true)]
+async fn signing_in_again_leaves_the_link_alone_until_the_new_one_is_saved() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    setting(app, "strava.publish", "always").await;
+    stand.force("POST /api/v3/uploads", answer(502, "{}"));
+    ride(bench).await;
+    until(app, "tried", || uploads(stand) == 1).await;
+    // Where the tokens are kept, there is no place for them.
+    let kept = app.data_directory().join("strava.json");
+    fs::remove_file(&kept).unwrap();
+    fs::create_dir(&kept).unwrap();
+    link(app).await;
+    let problem = strava(app)["problem_text"].as_str().unwrap().to_owned();
+    assert!(problem.starts_with("The link was not saved."), "{problem}");
+    fs::remove_dir(&kept).unwrap();
+    until_shows(app, "published").await;
+    assert_eq!(uploads(stand), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_ride_that_is_on_strava_offers_nothing_to_prepare_once_unlinked() {
+    let linked = linked().await;
+    let (bench, _stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    setting(app, "strava.publish", "always").await;
+    ride(bench).await;
+    until_shows(app, "published").await;
+    press(app, &strava(app)["offers"], "Unlink").await;
+    assert_eq!(strava(app)["link"], "not_linked");
+    assert_eq!(review(app)["publication_state"], "published");
+    let offers = labels(&review(app)["offers"]);
+    assert!(
+        !offers
+            .iter()
+            .any(|label| label.contains("Strava") || label.contains("Prepare")),
+        "{offers:?}"
+    );
+    // And its row still leads there.
+    assert_eq!(row(app, "strava")["link_text"], "View on Strava");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sent_ride_that_cannot_be_noted_in_its_own_files_is_logged() {
+    let linked = linked().await;
+    let (bench, _stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    ride(bench).await;
+    let rides = fs::read_dir(app.data_directory().join("rides")).unwrap();
+    for ride in rides {
+        let state = ride.unwrap().path().join("state.json");
+        let _ = fs::remove_file(&state);
+        fs::create_dir(&state).unwrap();
+    }
+    let offer = row(app, "strava")["offer"].clone();
+    send(app, &offer["command"]).await.unwrap();
+    until_shows(app, "published").await;
+    let logged = linked.log.lock().unwrap().join("\n");
+    assert!(
+        logged.contains("not noted in the ride's own files"),
+        "{logged}"
+    );
+}
+
+// ---- The read of `consolidation-faults` ------------------------------------------------
+
+/// The recording of a ride cannot be read for now, as with a disk that answers with an error:
+/// this computer's own fault. The ride goes to Strava once it can be read, and is not given up.
+#[tokio::test(start_paused = true)]
+async fn a_ride_whose_recording_cannot_be_read_for_now_is_not_given_up() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    ride(bench).await;
+    let command = row(app, "strava")["offer"]["command"].clone();
+    let rides = fs::read_dir(app.data_directory().join("rides")).unwrap();
+    let journal = rides.last().unwrap().unwrap().path().join("journal.jsonl");
+    // Another ride, so that the first is read from the disk again.
+    pass(Duration::from_secs(3600)).await;
+    ride(bench).await;
+    let away = journal.with_extension("away");
+    fs::rename(&journal, &away).unwrap();
+    fs::create_dir(&journal).unwrap();
+    send(app, &command).await.unwrap();
+    until(app, "tried", || {
+        linked
+            .log
+            .lock()
+            .unwrap()
+            .join("\n")
+            .contains("cannot be used")
+    })
+    .await;
+    pass(Duration::from_secs(30)).await;
+    fs::remove_dir(&journal).unwrap();
+    fs::rename(&away, &journal).unwrap();
+    for _ in 0..30 {
+        pass(Duration::from_secs(600)).await;
+        std::thread::sleep(Duration::from_millis(5));
+        if uploads(stand) > 0 {
+            break;
+        }
+    }
+    let id: Id<Ride> = serde_json::from_value(command["send_to_strava"]["ride_id"].clone())
+        .unwrap_or_else(|_| panic!("{command}"));
+    app.open_ride(id).await.unwrap();
+    assert_eq!(uploads(stand), 1, "{}", row(app, "strava"));
+}
+
+/// The recording is gone for good: the ride is given up at once, and he reads why.
+#[tokio::test(start_paused = true)]
+async fn a_ride_whose_recording_is_gone_is_given_up_with_the_reason() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    let id = ride(bench).await;
+    let command = row(app, "strava")["offer"]["command"].clone();
+    let rides = fs::read_dir(app.data_directory().join("rides")).unwrap();
+    let journal = rides.last().unwrap().unwrap().path().join("journal.jsonl");
+    // Another ride, so that the first is read from the disk again.
+    pass(Duration::from_secs(3600)).await;
+    ride(bench).await;
+    let away = journal.with_extension("away");
+    fs::rename(&journal, &away).unwrap();
+    send(app, &command).await.unwrap();
+    let is_said = || {
+        let log = linked.log.lock().unwrap().join("\n");
+        log.contains("cannot be used")
+    };
+    until(app, "tried", is_said).await;
+    pass(Duration::from_secs(30)).await;
+    // Back, only so that the page of the ride can be opened.
+    fs::rename(&away, &journal).unwrap();
+    pass(Duration::from_secs(6 * 3600)).await;
+    app.open_ride(id).await.unwrap();
+    let row = row(app, "strava");
+    assert_eq!(uploads(stand), 0, "{row}");
+    assert_eq!(row["state_text"], "Not sent: the ride has no recording");
+}

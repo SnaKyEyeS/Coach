@@ -57,5 +57,6 @@ to be named in `export_presets.cfg` (`include_filter`), or be kept as it is in i
 
 ## Not tried
 
-No part of this has run on a Mac yet: opening it, Bluetooth and its permission, keeping
-awake, and how fast the worlds are drawn there.
+The tests run on a Mac on every pull request, and the app has been opened on one. Not known
+to be tried there: Bluetooth and its permission, keeping awake, and how fast the worlds are
+drawn.

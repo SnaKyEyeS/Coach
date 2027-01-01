@@ -457,11 +457,11 @@ async fn a_session_is_moved_replaced_and_removed_by_hand() {
     refused(&bench, to(first.id, 2, "friday"), ridden).await;
     let opened = open(&bench, plan).await;
     let offers = opened["week"]["days"][1]["sessions"][0]["offers"].clone();
-    // Replace and remove.
+    // Remove is all there is.
     for offer in offers.as_array().unwrap() {
         assert_eq!(offer["refused_text"], ridden, "{offers}");
     }
-    assert_eq!(offers.as_array().unwrap().len(), 2);
+    assert_eq!(offers.as_array().unwrap().len(), 1);
 
     done(&bench, json!({"remove_plan_session": {"id": second.id}})).await;
     assert_eq!(sessions(&bench, plan).len(), 2);

@@ -23,12 +23,13 @@ func test_the_intensity_of_a_ride_is_the_core_s_text() -> void:
 	var ride: Dictionary = review.open if review.get("open") else stage.fixture._data.reviews.values()[0]
 	ride = ride.duplicate(true)
 	ride.figures.intensity = 0.7621
+	ride.figure_list = ride.figure_list.filter(func(line: Dictionary) -> bool: return line.key != "intensity")
 	var shown: Control = Popover_.new(ride)
 	stage.shell.add_child(shown)
 	await stage.frames(3)
 	check(not stage.texts().contains("% of FTP"), "nothing is computed from the fraction")
 	shown.queue_free()
-	ride.figures.intensity_text = "76 % of FTP"
+	ride.figure_list.append({"key": "intensity", "name": "Intensity", "value": 0.7621, "text": "76 % of FTP"})
 	shown = Popover_.new(ride)
 	stage.shell.add_child(shown)
 	await stage.frames(3)

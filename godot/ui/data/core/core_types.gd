@@ -439,6 +439,8 @@ class Action:
 	const TAKE_THEIRS := "take_theirs"
 	## Have it at the other side as it is here.
 	const KEEP_MINE := "keep_mine"
+	## Read the rider's figures at the other side once, to propose those that differ.
+	const TAKE_PROFILE := "take_profile"
 	## Look for devices.
 	const SEARCH := "search"
 	## Stop that.
@@ -656,8 +658,6 @@ class DifferenceKind:
 	const SESSION_CHANGED_BOTH := "session_changed_both"
 	## A ride is there and not here.
 	const RIDE := "ride"
-	## A figure of the rider is another one there.
-	const FIGURE := "figure"
 
 
 ## The mark that stands beside the distance to go.
@@ -869,6 +869,45 @@ class PowerSource:
 	const POWER_METER := "power_meter"
 	## The trainer.
 	const TRAINER := "trainer"
+
+
+## What an attempt at a platform met.
+class ProblemKind:
+	## There is no connection.
+	const OFFLINE := "offline"
+	## It was sent and no answer came.
+	const NO_ANSWER := "no_answer"
+	## The key or token is not accepted.
+	const UNAUTHORISED := "unauthorised"
+	## Too much was asked.
+	const RATE_LIMITED := "rate_limited"
+	## It has no such thing.
+	const NOT_FOUND := "not_found"
+	## It does not want it; why, in `SyncProblem::said`.
+	const REFUSED := "refused"
+	## The app has nothing it could hand over, so the platform was not asked; why, in
+	## `SyncProblem::said`.
+	const UNSENDABLE := "unsendable"
+	## It takes nothing from the account for now.
+	const SUSPENDED := "suspended"
+	## It has a fault of its own.
+	const SERVER_FAULT := "server_fault"
+	## It answered something the app does not understand.
+	const NOT_UNDERSTOOD := "not_understood"
+	## It cannot do it; what, in `SyncProblem::said`.
+	const NOT_SUPPORTED := "not_supported"
+	## The workout of a session cannot be written for the platform.
+	const UNWRITABLE_WORKOUT := "unwritable_workout"
+	## The platform was handed a file and has not finished it.
+	const UNFINISHED := "unfinished"
+	## This computer's own data could not be read or written.
+	const LOCAL := "local"
+	## The thing itself cannot be read on this computer.
+	const UNREADABLE := "unreadable"
+	## The sessions here could not be read, so nothing was compared.
+	const SESSIONS_UNREAD := "sessions_unread"
+	## Noted before the kind was kept.
+	const EARLIER := "earlier"
 
 
 ## A figure of the profile.
@@ -3608,6 +3647,19 @@ class FoundRoutesState:
 	var problem_text: Variant:
 		get:
 			return raw["problem_text"]
+
+	## How many wait, new or there already, as the list holds them; none if nothing does. An int, or
+	## null.
+	var waiting: Variant:
+		get:
+			var value: Variant = raw["waiting"]
+			return null if value == null else int(value)
+
+	## That in a line: "2 new routes in your folder", or "3 routes in your folder" if not all of
+	## them are new. A text, or null.
+	var waiting_text: Variant:
+		get:
+			return raw["waiting_text"]
 
 	## What has come since he chose the folder, in the order it came.
 	var arrived: Array[FoundRoute]:
@@ -9313,6 +9365,12 @@ class RideSetup:
 				all.append(Segment.new(one))
 			return all
 
+	## Whether the bar starts as the time in each zone instead: the setting "Zone bar" as it was
+	## when the ride started. A click on the bar switches it for this ride.
+	var zone_bar_by_time: bool:
+		get:
+			return raw["zone_bar_by_time"]
+
 	## The course, if it goes along one. May be null.
 	var course: CourseView:
 		get:
@@ -9514,6 +9572,17 @@ class RiderState:
 			for one: Dictionary in raw["heart_rate_zones"]:
 				all.append(ZoneRange.new(one))
 			return all
+
+	## The heart rate they rest on, while it is not known and there are none. A word of `ZoneBasis`,
+	## or null.
+	var heart_rate_zones_missing: Variant:
+		get:
+			return raw["heart_rate_zones_missing"]
+
+	## That in words, with what to do. A text, or null.
+	var heart_rate_zones_missing_text: Variant:
+		get:
+			return raw["heart_rate_zones_missing_text"]
 
 	## Every change of every figure, the latest first.
 	var history: Array[HistoryLine]:
@@ -10985,6 +11054,13 @@ class SyncOverview:
 				all.append(SyncDifference.new(one))
 			return all
 
+	## Reads the rider's figures there once and proposes those that differ; none without an account.
+	## May be null.
+	var take_profile: Offer:
+		get:
+			var value: Variant = raw["take_profile"]
+			return Offer.new(value) if value is Dictionary else null
+
 	## What is there that cannot be read, and so cannot be answered; none if nothing is. A text, or
 	## null.
 	var held_back_text: Variant:
@@ -11017,6 +11093,28 @@ class SyncOverview:
 	var compare_problem: Variant:
 		get:
 			return raw["compare_problem"]
+
+
+## Why something has not been done on a platform: the kind of failure, which the app words for
+## the rider, and beside it what was said of it.
+class SyncProblem:
+	extends Read
+
+	## Which. A word of `ProblemKind`.
+	var kind: String:
+		get:
+			return raw["kind"]
+
+	## The service's own words, or for a developer what lies under the kind.
+	var said: String:
+		get:
+			return raw["said"]
+
+	## It was given up after this many attempts. An int, or null.
+	var attempts: Variant:
+		get:
+			var value: Variant = raw["attempts"]
+			return null if value == null else int(value)
 
 
 ## The app on this computer.

@@ -748,7 +748,7 @@
               "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
             }
           },
-          "confirm_text": "Delete \"Sweet spot 2 × 10\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+          "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session is to do again.",
           "is_advised": false,
           "is_chosen": false,
           "label": "Delete",

@@ -386,7 +386,6 @@ pub(crate) fn item(
         calendar_date: entry.map(|row| row.data.date),
         calendar_text,
         offers: vec![
-            Offer::to_ask(Action::ChooseWorkout, "Replace workout").unless(ridden),
             Offer::new(Action::Remove, "Remove", Command::RemovePlanSession { id })
                 .asking(asked(
                     core,

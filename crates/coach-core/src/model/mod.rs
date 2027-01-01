@@ -52,7 +52,9 @@ pub use race::{
     KeptAttack, KeptBot, LONGEST_BOT_NAME, LastRace, MOST_ATTACKS, NEUTRAL_M, is_name, seen_name,
 };
 pub use record::{EntityLink, Record, Source};
-pub use sync::{PendingOperation, SyncOperation, SyncState, Told, ToldAnnotations};
+pub use sync::{
+    PendingOperation, ProblemKind, SyncOperation, SyncProblem, SyncState, Told, ToldAnnotations,
+};
 
 /// Longest title or other single line, in characters.
 const LINE: usize = 200;

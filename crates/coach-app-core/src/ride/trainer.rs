@@ -6,12 +6,13 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use coach_core::sample::{Capability, SourceId};
+use coach_devices::control::ControlError;
 use coach_devices::hub::{ControlLease, DeviceState, HubError, LeaseState, Link};
 use serde::{Deserialize, Serialize};
 
 use crate::app::{App, Core, lock};
 use crate::devices::{display_name, state_of};
-use crate::error::{AppError, Result};
+use crate::error::AppError;
 use crate::reply::Reply;
 
 /// How long to wait before a trainer that has just dropped out is looked for again.
@@ -48,13 +49,9 @@ pub(crate) fn release_offer(core: &Core, state: &DeviceState) -> Option<ReleaseO
 }
 
 /// Whoever may have loaded it, this takes the load off.
-async fn release(lease: ControlLease) -> Result<()> {
+async fn release(lease: ControlLease) -> std::result::Result<(), ControlError> {
     lease.control().assume_held();
-    lease
-        .release()
-        .await
-        .map(|_| ())
-        .map_err(AppError::NotReleased)
+    lease.release().await.map(|_| ())
 }
 
 fn is_there(state: &DeviceState) -> bool {
@@ -83,19 +80,22 @@ pub(crate) async fn free_as_soon_as_it_is_there(core: Weak<Core>, address: Strin
             return;
         }
         let failure = match this.hub.lease(source).await {
-            Ok(lease) => release(lease).await.err().map(|error| error.to_string()),
+            Ok(lease) => release(lease).await.err().map(|error| {
+                (this.options.log)(&format!("the trainer could not be released: {error}"));
+                error.in_plain_words().to_owned()
+            }),
             // It has just dropped out, or was let go of.
             Err(HubError::NotConnected | HubError::Unknown) => {
                 tokio::time::sleep(AGAIN).await;
                 continue;
             }
-            Err(error) => Some(format!(
-                "the trainer could not be released: {error}. Unplug it for a moment."
-            )),
+            // Of what the hub says of itself, in words of ours.
+            Err(error) => Some(error.to_string()),
         };
-        if let Some(why) = failure {
+        if let Some(cause) = failure {
             this.urgent(format!(
-                "The trainer may still hold the power of an earlier ride: {why}"
+                "The trainer may still hold the power of an earlier ride: the trainer could not \
+                 be released: {cause}. Unplug it for a moment."
             ));
         }
         return;
@@ -120,7 +120,11 @@ impl App {
                 return Err(IN_A_RIDE);
             }
             let state = state_of(&core, &address)?;
-            release(core.hub.lease(state.source).await?).await?;
+            let released = release(core.hub.lease(state.source).await?).await;
+            released.map_err(|error| {
+                (core.options.log)(&format!("the trainer could not be released: {error}"));
+                AppError::NotReleased(error)
+            })?;
             Ok(format!(
                 "{} released. Pedals still heavy? Unplug it briefly.",
                 display_name(&state)

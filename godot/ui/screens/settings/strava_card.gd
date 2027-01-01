@@ -194,9 +194,8 @@ func _confirm(offer: Dictionary) -> void:
 		shell.close_popover()
 		_take(offer))
 	var no := UI.button("Cancel", "Primary", func() -> void: shell.close_popover())
-	no.ready.connect(no.grab_focus)
 	shell.open_popover(Popover.new(UI.vbox(18, [UI.paragraph(str(offer.confirm_text), "Lead", 1.4),
-		UI.flow(10, [no, yes])]), 420.0))
+		SafeAnswers.row(no, yes, 10)]), 420.0))
 
 
 ## How to set it up: the core's steps and note, and the page where the codes are

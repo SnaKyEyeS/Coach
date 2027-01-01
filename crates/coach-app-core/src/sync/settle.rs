@@ -21,8 +21,8 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use super::differences::{
-    ALL_DELETED, DifferenceAction, DifferenceEffect, Seen, SyncDifference, figure_key, figures,
-    list, ride_key, session_key,
+    ALL_DELETED, DifferenceAction, DifferenceEffect, Seen, SyncDifference, list, ride_key,
+    session_key,
 };
 use super::{Client, NO_ACCOUNT, ask};
 use crate::app::{App, Core, lock};
@@ -463,27 +463,8 @@ fn settle_one(
         }
         return Ok(());
     }
-    take_figure(core, id, mark)
-}
-
-/// Takes a figure over, as it is there.
-fn take_figure(core: &Core, id: &str, mark: &str) -> Result<()> {
-    let today = core.today();
-    core.store.write(|writer| {
-        let seen = lock(&core.sync.seen).clone();
-        let checked = list(core, writer, &seen)
-            .and_then(|shown| answerable(&shown, id, mark, DifferenceAction::TakeTheirs));
-        if let Err(refused) = checked {
-            return Ok(Err(refused));
-        }
-        let own = writer.profile()?.on(today);
-        let values = seen.rider.map(|rider| figures(&rider, &own));
-        let mut values = values.unwrap_or_default().into_iter();
-        let Some(value) = values.find(|value| figure_key(value.field()) == id) else {
-            return Ok(Err(SETTLED));
-        };
-        apply(core, writer, &figures_draft(vec![value], today))
-    })?
+    // Only a ride can be answered here.
+    Err(SETTLED)
 }
 
 fn draft(changes: Vec<Change>, reason: String) -> Draft {
@@ -593,22 +574,10 @@ fn take_over(difference: &Difference, ours: &Record<PlannedSession>) -> Option<D
     Some(draft(vec![change], format!("It was changed at {NAME}.")))
 }
 
-/// Leaves a figure or a ride as it is. A proposal to take over that figure and nothing
-/// else is answered by it.
+/// Leaves a ride as it is.
 fn leave(core: &Core, client: &Client, id: &str, mark: &str) -> Result<()> {
-    core.store.write(|writer| {
-        writer.leave_alone(client.queue.key(), id, mark)?;
-        for proposal in writer.proposals(coach_core::model::ProposalStatus::Pending)? {
-            let changes = &proposal.data.draft.changes;
-            let is_it = changes.iter().all(|change| {
-                matches!(change, Change::SetProfile(entry) if figure_key(entry.value.field()) == id)
-            });
-            if proposal.source == Source::Sync && is_it {
-                writer.decline(proposal.id, "You left it as it is.")?;
-            }
-        }
-        Ok(())
-    })?;
+    core.store
+        .write(|writer| writer.leave_alone(client.queue.key(), id, mark))?;
     Ok(())
 }
 

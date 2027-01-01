@@ -35,7 +35,9 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use coach_core::model::settings::{MIRROR_CALENDAR, SettingValue};
-use coach_core::model::{EntityLink, Id, Record, Ride, RideAnnotations, SyncState, feel_word};
+use coach_core::model::{
+    EntityLink, Id, ProblemKind, Record, Ride, RideAnnotations, SyncProblem, SyncState, feel_word,
+};
 use coach_store::imports::ImportNote;
 use coach_store::{Area, Reader};
 use coach_sync::intervals_icu::{IntervalsIcu, NAME, activity_page};
@@ -45,7 +47,7 @@ use jiff::civil::Date;
 use jiff::{ToSpan as _, Zoned};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
-use tokio::task::spawn_blocking;
+use tokio::task::{JoinError, spawn_blocking};
 use tokio::time::Instant;
 
 use crate::app::{App, Core, lock};
@@ -122,6 +124,9 @@ pub struct SyncOverview {
     /// What is different there and waits for the rider, and what can be done about each.
     /// Nothing of it changes anything by itself.
     pub differences: Vec<SyncDifference>,
+    /// Reads the rider's figures there once and proposes those that differ; none without an
+    /// account.
+    pub take_profile: Option<Offer>,
     /// What is there that cannot be read, and so cannot be answered; none if nothing is.
     pub held_back_text: Option<String>,
     /// How many it has refused, as a sentence; none if none.
@@ -198,6 +203,8 @@ pub(crate) struct Sync {
     compared: AtomicU64,
     /// What the rider wants sent to the account.
     wishes: Mutex<Wishes>,
+    /// The rider's figures there are being read, at his press.
+    pulling_profile: AtomicBool,
     wake: Arc<Notify>,
 }
 
@@ -213,6 +220,7 @@ impl Default for Sync {
             changes: AtomicU64::new(1),
             compared: AtomicU64::default(),
             wishes: Mutex::default(),
+            pulling_profile: AtomicBool::default(),
             wake: Arc::default(),
         }
     }
@@ -364,14 +372,11 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
         // The next one has been told to begin.
         return None;
     }
-    let report = match result {
-        Ok(Ok(report)) => report,
-        Ok(Err(error)) => {
-            core.notice(format!("Nothing could be sent to intervals.icu. {error}"));
-            RunReport::default()
-        }
-        Err(_) => RunReport::default(),
-    };
+    let (report, notice) = report_of("intervals.icu", result, ToString::to_string);
+    if let Some(notice) = notice {
+        core.notice(notice);
+    }
+    log_unnoted(core, &report);
     let wait_for = |next: jiff::Timestamp| {
         let wait = next.duration_since(core.now().timestamp());
         Duration::try_from(wait).unwrap_or(SETTLE).max(SETTLE)
@@ -389,6 +394,31 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
     };
     show(core);
     next.map(|wait| Instant::now() + wait)
+}
+
+/// What a run that sends came to, and what the rider is told if it did not get to its end.
+pub(crate) fn report_of<E>(
+    to: &str,
+    run: std::result::Result<std::result::Result<RunReport, E>, JoinError>,
+    why: impl FnOnce(&E) -> String,
+) -> (RunReport, Option<String>) {
+    let why = match run {
+        Ok(Ok(report)) => return (report, None),
+        Ok(Err(error)) => why(&error),
+        // The panic itself has said where it happened.
+        Err(_) => "Something went wrong in the app.".to_owned(),
+    };
+    let said = format!("Nothing could be sent to {to}. {why}");
+    (RunReport::default(), Some(said))
+}
+
+/// Says in the log which sent rides could not be noted in their own files.
+pub(crate) fn log_unnoted(core: &Core, report: &RunReport) {
+    for ride in &report.unnoted {
+        (core.options.log)(&format!(
+            "sent, but not noted in the ride's own files: {ride}"
+        ));
+    }
 }
 
 /// Everything that talks to the platform by itself, on a thread that may wait.
@@ -456,7 +486,8 @@ fn halt(error: &PlatformError) -> Option<Halt> {
         PlatformError::NotFound
         | PlatformError::Refused(_)
         | PlatformError::NotUnderstood(_)
-        | PlatformError::NotSupported(_) => None,
+        | PlatformError::NotSupported(_)
+        | PlatformError::UnwritableWorkout(_) => None,
     }
 }
 
@@ -480,7 +511,6 @@ pub(crate) fn moment(at: jiff::Timestamp, now: &Zoned) -> String {
 
 /// Where a ride stands with intervals.icu, in words; none if there is nothing to say.
 pub(crate) fn upload_text(status: &SyncStatus, now: &Zoned) -> Option<String> {
-    let offline = PlatformError::Offline(String::new()).to_string();
     Some(match status {
         SyncStatus::NotSent => return None,
         SyncStatus::Done { at } => format!("Uploaded to {NAME} · {}", moment(*at, now)),
@@ -490,23 +520,27 @@ pub(crate) fn upload_text(status: &SyncStatus, now: &Zoned) -> Option<String> {
         SyncStatus::Waiting {
             problem: Some(problem),
             ..
-        } if problem.starts_with(&offline) => "Offline: the ride is sent later".to_owned(),
-        // Not tried again by itself: the rider has to do something about it.
-        SyncStatus::Waiting {
-            problem: Some(problem),
-            ..
-        } if *problem == PlatformError::Unauthorised.to_string() => {
-            format!("Waiting to be sent to {NAME}: the key is no longer accepted")
-        }
-        SyncStatus::Waiting {
-            problem: Some(problem),
-            ..
-        } => format!(
-            "Waiting to be sent to {NAME}, tried again later: {}",
-            plain::attempt(problem)
-        ),
+        } => match problem.kind {
+            ProblemKind::Offline => "Offline: the ride is sent later".to_owned(),
+            // Not tried again by itself: the rider has to do something about it.
+            ProblemKind::Unauthorised => {
+                format!("Waiting to be sent to {NAME}: the key is no longer accepted")
+            }
+            _ => format!(
+                "Waiting to be sent to {NAME}, tried again later: {}",
+                plain::attempt(problem)
+            ),
+        },
         SyncStatus::Refused { reason } => {
-            format!("Refused by {NAME}: {}", plain::attempt(reason))
+            let by = match reason.kind {
+                ProblemKind::Unsendable => "to",
+                _ => "by",
+            };
+            format!(
+                "{} {by} {NAME}: {}",
+                plain::given_up(reason),
+                plain::attempt(reason)
+            )
         }
     })
 }
@@ -595,8 +629,17 @@ pub(crate) fn new_state(platform: &str, entity: EntityLink) -> SyncState {
 }
 
 /// What an attempt met, as a sentence of its own.
-fn said(problem: &str) -> String {
+fn said(problem: &SyncProblem) -> String {
     plain::sentence(&plain::attempt(problem))
+}
+
+/// Whether something was given up. What was of what is said of a ride is noted with it.
+fn is_refused(state: &SyncState) -> bool {
+    let was_told = state
+        .told
+        .as_ref()
+        .is_some_and(|told| told.refused.is_some());
+    state.pending.is_none() && (state.last_error.is_some() || was_told)
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
@@ -614,7 +657,21 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         Some(key) => reader.sync_states_for(key)?,
         None => Vec::new(),
     };
-    let mut states: Vec<SyncState> = records.into_iter().map(|record| record.data).collect();
+    let last = records
+        .iter()
+        .filter_map(|record| record.data.last_sync)
+        .max();
+    let mut states = Vec::with_capacity(records.len());
+    for state in records.into_iter().map(|record| record.data) {
+        // What is known of a ride that was deleted here is kept so that no comparison offers
+        // it back. Nothing of it waits, and nothing was refused.
+        let is_deleted = matches!(state.entity, EntityLink::Ride(_))
+            && (state.pending.is_some() || is_refused(&state))
+            && !reader.exists(&state.entity)?;
+        if !is_deleted {
+            states.push(state);
+        }
+    }
     states.sort_by_key(|state| state.pending.as_ref().map(|pending| pending.since));
     // What was noted of a calendar that is not mirrored any more is not sent.
     let is_wanted = |state: &SyncState| {
@@ -626,15 +683,6 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         .iter()
         .filter(|state| state.pending.is_some() && is_wanted(state))
         .collect();
-    // What was given up of what is said of a ride is noted with it.
-    let is_refused = |state: &&SyncState| {
-        let was_told = state
-            .told
-            .as_ref()
-            .is_some_and(|told| told.refused.is_some());
-        state.pending.is_none() && (state.last_error.is_some() || was_told)
-    };
-    let last = states.iter().filter_map(|state| state.last_sync).max();
     let now = core.now();
     let count = u32::try_from(waiting.len()).unwrap_or(u32::MAX);
     let mut differences = differences::list(core, reader, &seen)?;
@@ -646,7 +694,17 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         EntityLink::Session(id) => !rows.contains(&id),
         _ => true,
     };
-    let refused = states.iter().filter(is_refused).filter(has_no_row).count();
+    // What the service was never handed it has not refused.
+    let was_handed = |state: &&SyncState| {
+        let why = state.last_error.as_ref();
+        why.is_none_or(|why| why.kind != ProblemKind::Unsendable)
+    };
+    let refused = states
+        .iter()
+        .filter(|state| is_refused(state))
+        .filter(was_handed)
+        .filter(has_no_row)
+        .count();
     let refused = u32::try_from(refused).unwrap_or(u32::MAX);
     let refused_text = (refused > 0).then(|| format!("{refused} refused by {NAME}."));
     // With nothing to answer, that is not all there is to say.
@@ -679,12 +737,12 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let compare_problem = seen.session_problem.or(seen.problem);
     let problem = waiting.iter().find_map(|state| state.last_error.clone());
     Ok(SyncOverview {
-        problem_text: problem.as_deref().map(said),
+        problem_text: problem.as_ref().map(said),
         state_text: status.clone(),
         last_sent_unix_ms: last.map(|at| at.as_millisecond()),
         last_sent_text: last.map(in_words),
         compared_text: seen.compared_at.map(in_words),
-        compare_problem_text: compare_problem.as_deref().map(said),
+        compare_problem_text: compare_problem.as_ref().map(said),
         account,
         account_text: match account {
             AccountState::NotConnected => "Not connected".to_owned(),
@@ -702,22 +760,35 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
             count => Some(format!("{count} differences with {NAME}")),
         },
         differences,
+        take_profile: (account != AccountState::NotConnected).then(|| take_profile(core)),
         held_back_text,
         refused_text,
         foot,
         gone_text: settle::GONE_TEXT.to_owned(),
         compared_unix_ms: seen.compared_at.map(|at| at.as_millisecond()),
-        compare_problem,
+        compare_problem: compare_problem.as_ref().map(plain::attempt),
         is_busy: progress.is_busy,
         waiting: count,
         refused,
         would_mirror: would_mirror(core, reader)?.map(|(sent, _)| sent),
         question: question(core, reader)?,
-        problem,
+        problem: problem.as_ref().map(plain::attempt),
         last_sync_unix_ms: last.map(|at| at.as_millisecond()),
         last_sync: last.map(in_words),
         status,
     })
+}
+
+/// The press that reads the figures there, or says that they are being read.
+fn take_profile(core: &Core) -> Offer {
+    let is_reading = core.sync.pulling_profile.load(Ordering::Relaxed);
+    let label = if is_reading {
+        format!("Reading {NAME}…")
+    } else {
+        format!("Take from {NAME}")
+    };
+    Offer::new(Action::TakeProfile, label, Command::PullProfile)
+        .unless(is_reading.then_some("Being read now."))
 }
 
 /// How many planned sessions would be sent at once if the calendar were mirrored now, and
@@ -823,6 +894,23 @@ pub(crate) fn came_from_there(core: &Core, ride: &Ride) -> bool {
     ImportNote::of(&core.store.ride_dir(ride)).is_some_and(|note| note.is_from(NAME))
 }
 
+/// Whether a ride is known to be on intervals.icu, with whatever account: also with one that
+/// is not connected any more.
+pub(crate) fn is_there(
+    reader: &Reader<'_>,
+    ride: Id<Ride>,
+) -> std::result::Result<bool, coach_store::Error> {
+    let states = reader.sync_states_of(EntityLink::Ride(ride))?;
+    Ok(states.iter().any(|state| {
+        let account = state.data.target.strip_prefix(NAME);
+        account.is_some_and(|account| account.starts_with('/'))
+            && matches!(
+                SyncStatus::of(Some(&state.data)),
+                SyncStatus::Done { .. } | SyncStatus::Found
+            )
+    }))
+}
+
 /// Said of such a ride where others say how far their upload is.
 pub(crate) fn taken_in_text() -> String {
     format!("Taken in from {NAME}")
@@ -919,4 +1007,22 @@ async fn ask<T: Send + 'static>(
 ) -> Result<T> {
     let answer = spawn_blocking(question).await;
     Ok(answer.map_err(|_| AppError::Closed)??)
+}
+
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod run_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_run_that_breaks_is_told_like_one_the_store_stopped() {
+        let run: std::result::Result<Result<RunReport>, JoinError> =
+            spawn_blocking(|| panic!("a defect")).await;
+        let (report, notice) = report_of("Strava", run, ToString::to_string);
+        assert_eq!(report.done, 0);
+        assert_eq!(
+            notice.as_deref(),
+            Some("Nothing could be sent to Strava. Something went wrong in the app.")
+        );
+    }
 }

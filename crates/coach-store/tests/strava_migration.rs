@@ -82,11 +82,17 @@ fn a_store_of_version_11_keeps_every_row_and_every_file_of_a_ride() {
         let kept = store.read(|reader| reader.all::<Ride>()).unwrap();
         assert_eq!(kept.len(), rides);
         drop(store);
-        assert_eq!(version(root), 14);
+        assert_eq!(version(root), 15);
         let after = rows(root);
-        for (table, rows) in before.iter().filter(|(table, _)| *table != "migration") {
+        // Migration 15 rewrites the reasons in what stands on a platform; see its own test.
+        let rewritten = ["migration", "sync_state"];
+        for (table, rows) in before
+            .iter()
+            .filter(|(t, _)| !rewritten.contains(&t.as_str()))
+        {
             assert_eq!(after.get(table), Some(rows), "{table}");
         }
+        assert_eq!(after["sync_state"].len(), before["sync_state"].len());
         for name in ["journal.jsonl", "ride.fit", "state.json"] {
             let text = fs::read_to_string(folder.join(name)).unwrap();
             assert_eq!(text, format!("not a real {name}"));

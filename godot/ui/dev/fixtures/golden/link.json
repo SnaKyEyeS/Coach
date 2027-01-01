@@ -17068,7 +17068,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000008"
                 }
               },
-              "confirm_text": "Delete \"Long ride\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Long ride\" for good?",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",

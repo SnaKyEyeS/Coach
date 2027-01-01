@@ -210,16 +210,13 @@ pub(crate) fn name_in_session<'a>(
     imports::name_in_session(&core.store.ride_dir(ride), ride, session)
 }
 
-/// The session's name for a ride, where it goes by it: a ride from a file that was a
-/// session. Every other ride goes by [`Ride::title`], as ever.
+/// The name of a ride that was a session, recorded by the app or taken in from a file.
+/// Every other ride goes by [`Ride::title`].
 pub(crate) fn session_name(
     core: &Core,
     reader: &Reader<'_>,
     ride: &Record<Ride>,
 ) -> Result<Option<String>, coach_store::Error> {
-    if ride.data.origin != RideOrigin::Import {
-        return Ok(None);
-    }
     let session = reader.session_of_ride(ride.id)?;
     Ok(session.map(|session| name_in_session(core, &ride.data, &session.data).to_owned()))
 }

@@ -601,7 +601,7 @@ impl From<&AppError> for Failure {
                 }
                 _ => FailureKind::Storage,
             },
-            AppError::Ride(_) | AppError::Unwritten(_) | AppError::Io { .. } => {
+            AppError::Ride { .. } | AppError::Unwritten(_) | AppError::Io { .. } => {
                 FailureKind::Storage
             }
             AppError::Account(_) => FailureKind::Invalid,

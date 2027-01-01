@@ -24,7 +24,7 @@ use coach_host::place::{
 };
 use coach_host::protocol::Farewell;
 use coach_host::service::StartService;
-use coach_host::start::{ALREADY_RUNNING, Starter, ensure, find};
+use coach_host::start::{ALREADY_RUNNING, FOR_THE_RIDER, StartHostError, Starter, ensure, find};
 use coach_host::{BUILD, log};
 use tokio::runtime::{Builder, Runtime};
 use tokio::signal::unix::{SignalKind, signal};
@@ -351,7 +351,16 @@ fn main() -> ExitCode {
     match carry_out(Cli::parse()) {
         Ok(code) => code,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "error: {error}");
+            let mut errors = std::io::stderr();
+            // A sentence for the rider already: the interface shows it as it is.
+            let _ = if error.is::<StartHostError>() {
+                writeln!(errors, "{error}")
+            } else {
+                writeln!(errors, "error: {error}")
+            };
+            if let Some(said) = error.downcast_ref().and_then(HostError::for_the_rider) {
+                let _ = writeln!(errors, "{FOR_THE_RIDER}{said}");
+            }
             match error.downcast_ref() {
                 Some(HostError::AlreadyRunning { .. }) => ExitCode::from(ALREADY_RUNNING),
                 _ => ExitCode::FAILURE,

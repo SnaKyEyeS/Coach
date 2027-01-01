@@ -1,6 +1,7 @@
 //! What a ride has measured about the rider, as proposals (decision 66). The app
 //! suggests; only the rider changes his profile.
 
+use crate::view::format;
 use std::time::Duration;
 
 use coach_core::model::{Change, Draft, EntityLink, Id, ProfileEntry, ProfileValue, Ride, RiderOn};
@@ -83,7 +84,8 @@ pub(crate) fn maximum_heart_rate(
     let Bpm(known) = rider.max_heart_rate?;
     let held = highest_held(heart_rates).filter(|held| held.bpm > known)?;
     let evidence = format!(
-        "{} bpm held for {} s at {}, with a clean signal before and after.",
+        "Measured in your ride of {}: {} bpm held for {} s at {}, with a clean signal before and after.",
+        format::day(date),
         held.bpm,
         held.seconds,
         clock(held.at)
@@ -108,7 +110,11 @@ pub(crate) fn ftp(
     if rider.ftp_indoors() == Some(Watts(result.ftp_w)) {
         return None;
     }
-    let mut evidence = result.reasoning.clone();
+    let mut evidence = format!(
+        "Measured in your ride of {}. {}",
+        format::day(date),
+        result.reasoning
+    );
     if let Some(weight) = rider.weight_kg {
         evidence += &format!(
             " That is {:.2} W/kg at {weight} kg.",
@@ -203,7 +209,7 @@ mod tests {
         assert_eq!(
             draft.map(|d| d.evidence),
             Some(vec![
-                "201 bpm held for 12 s at 0:20, with a clean signal before and after.".to_owned()
+                "Measured in your ride of Fri 25 Dec: 201 bpm held for 12 s at 0:20, with a clean signal before and after.".to_owned()
             ])
         );
     }

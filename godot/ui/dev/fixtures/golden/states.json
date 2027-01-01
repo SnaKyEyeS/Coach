@@ -9601,7 +9601,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -9613,7 +9615,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -9625,7 +9629,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -9637,7 +9643,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -9750,7 +9758,9 @@
             ],
             "text": "Paterberg · 2.2 km · 40 m"
           }
-        ]
+        ],
+        "waiting": 2,
+        "waiting_text": "2 routes in your folder"
       }
     }
   },
@@ -18508,16 +18518,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -18794,16 +18794,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -18942,7 +18932,7 @@
               }
             ],
             "heading_text": "Week 3 · 21 Dec to 27 Dec",
-            "totals_text": "20 min 25 s of 7 h 20 · load 18",
+            "totals_text": "20 min 26 s of 7 h 20 · load 18",
             "week": 3
           },
           "weeks": [
@@ -26064,7 +26054,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:41.25",
+          "ended_at": "2026-12-22T17:41:42.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -26124,8 +26114,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:40",
-              "value": 700.0
+              "text": "11:41",
+              "value": 701.0
             },
             {
               "key": "distance",
@@ -26149,12 +26139,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "elapsed": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -26165,7 +26155,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.41348413766692,
+            "speed_kmh": 28.37295135002403,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -26252,7 +26242,7 @@
                   "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
                 }
               },
-              "confirm_text": "Delete \"Core and balance\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Core and balance\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -26352,9 +26342,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957701270,
+          "saved_at_unix_ms": 1797957701770,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957701270,
+          "saved_unix_ms": 1797957701770,
           "series": {
             "altitude_m": [
               25.0,
@@ -26780,7 +26770,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -27769,7 +27759,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -28479,7 +28469,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000002"
                 }
               },
-              "confirm_text": "Delete \"Race\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Race\" for good?",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -29079,7 +29069,7 @@
                   "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
                 }
               },
-              "confirm_text": "Delete \"Ramp test\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Ramp test\" for good?",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -29390,7 +29380,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:41.25",
+          "ended_at": "2026-12-22T17:41:42.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -29450,8 +29440,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:40",
-              "value": 700.0
+              "text": "11:41",
+              "value": 701.0
             },
             {
               "key": "distance",
@@ -29475,12 +29465,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "elapsed": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -29491,7 +29481,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.41348413766692,
+            "speed_kmh": 28.37295135002403,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -29578,7 +29568,7 @@
                   "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
                 }
               },
-              "confirm_text": "Delete \"Core and balance\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Core and balance\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -29678,9 +29668,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957701270,
+          "saved_at_unix_ms": 1797957701770,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957701270,
+          "saved_unix_ms": 1797957701770,
           "series": {
             "altitude_m": [
               25.0,
@@ -30108,7 +30098,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -30615,7 +30605,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -31161,7 +31151,8 @@
               "upper_w": 189,
               "zone": 3
             }
-          ]
+          ],
+          "zone_bar_by_time": false
         }
       }
     }
@@ -31290,7 +31281,8 @@
               "upper_w": 189,
               "zone": 3
             }
-          ]
+          ],
+          "zone_bar_by_time": false
         }
       }
     }
@@ -31419,7 +31411,8 @@
               "upper_w": 189,
               "zone": 3
             }
-          ]
+          ],
+          "zone_bar_by_time": false
         }
       }
     }
@@ -31560,6 +31553,8 @@
             "zone": 3
           }
         ],
+        "heart_rate_zones_missing": null,
+        "heart_rate_zones_missing_text": null,
         "history": [
           {
             "entry": {
@@ -31706,7 +31701,7 @@
                 "s": 460.0,
                 "text": "7:40"
               },
-              "best_w": 143.06666666666666,
+              "best_w": 143.15,
               "ftp_w": 107,
               "protocol": "ramp",
               "reasoning": "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W."
@@ -31903,6 +31898,8 @@
             "zone": 3
           }
         ],
+        "heart_rate_zones_missing": null,
+        "heart_rate_zones_missing_text": null,
         "history": [
           {
             "entry": {
@@ -32204,6 +32201,8 @@
             "zone": 3
           }
         ],
+        "heart_rate_zones_missing": null,
+        "heart_rate_zones_missing_text": null,
         "history": [
           {
             "entry": {
@@ -32468,6 +32467,8 @@
         ],
         "ftp_text": null,
         "heart_rate_zones": [],
+        "heart_rate_zones_missing": "threshold",
+        "heart_rate_zones_missing_text": "Set your threshold heart rate to see your heart-rate zones.",
         "history": [],
         "next_test": null,
         "past_tests": [],
@@ -32636,6 +32637,8 @@
             "zone": 3
           }
         ],
+        "heart_rate_zones_missing": null,
+        "heart_rate_zones_missing_text": null,
         "history": [
           {
             "entry": {
@@ -34594,6 +34597,7 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }
@@ -34666,6 +34670,18 @@
         "refused_text": null,
         "state_text": "in sync",
         "status": "in sync",
+        "take_profile": {
+          "about_text": null,
+          "action": "take_profile",
+          "command": {
+            "pull_profile": null
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Take from intervals.icu",
+          "refused_text": null
+        },
         "waiting": 0,
         "would_mirror": 78
       }
@@ -34701,13 +34717,14 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }
     }
   },
   "sync, connected": {
-    "revision": 52,
+    "revision": 38,
     "state": {
       "sync": {
         "account": "connected",
@@ -34715,63 +34732,8 @@
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": "today 17:50",
-        "compared_unix_ms": 1797958243000,
+        "compared_unix_ms": 1797958238020,
         "differences": [
-          {
-            "day_text": null,
-            "here": {
-              "caption": "both stay as they are",
-              "chosen": false,
-              "effect": "leaves",
-              "offer": {
-                "about_text": null,
-                "action": "ignore",
-                "command": {
-                  "choose_difference": {
-                    "action": "leave",
-                    "id": "figure:ftp_w",
-                    "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Leave it",
-                "refused_text": null
-              },
-              "text": "210 W"
-            },
-            "id": "figure:ftp_w",
-            "kind": "figure",
-            "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d",
-            "name": "FTP",
-            "note_text": null,
-            "session": null,
-            "session_text": null,
-            "there": {
-              "caption": "",
-              "chosen": false,
-              "effect": "takes_over",
-              "offer": {
-                "about_text": null,
-                "action": "take_theirs",
-                "command": {
-                  "choose_difference": {
-                    "action": "take_theirs",
-                    "id": "figure:ftp_w",
-                    "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Take it over",
-                "refused_text": null
-              },
-              "text": "220 W"
-            },
-            "what_text": "Your profile"
-          },
           {
             "day_text": "Sun 13 Dec, 09:00",
             "here": {
@@ -34828,7 +34790,7 @@
             "what_text": "only there"
           }
         ],
-        "differences_text": "2 differences with intervals.icu",
+        "differences_text": "1 difference with intervals.icu",
         "foot": {
           "line": "Nothing is written until you press Settle.",
           "settle": {
@@ -34854,8 +34816,20 @@
         "question": null,
         "refused": 78,
         "refused_text": "78 refused by intervals.icu.",
-        "state_text": "2 to settle",
-        "status": "2 to settle",
+        "state_text": "1 to settle",
+        "status": "1 to settle",
+        "take_profile": {
+          "about_text": null,
+          "action": "take_profile",
+          "command": {
+            "pull_profile": null
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Take from intervals.icu",
+          "refused_text": null
+        },
         "waiting": 0,
         "would_mirror": null
       }
@@ -34891,6 +34865,7 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }
@@ -34926,6 +34901,7 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }

@@ -83,6 +83,25 @@ func test_zone_bar_switches_on_click() -> void:
 	check(not bar.by_time, "and back")
 
 
+func test_the_zone_bar_starts_from_the_setting() -> void:
+	for world in [false, true]:
+		var stage := await open()
+		stage.fixture._data.ride_setup.zone_bar_by_time = true
+		stage.fixture.start_ride(world)
+		stage.fixture.hold()
+		await stage.frames(5)
+		var screen := stage.shell.screen as RideScreen
+		check(screen.layout.by_time, "time in each zone, world %s" % world)
+		# Pressed once: the other, for this ride.
+		stage.key(KEY_Z)
+		await stage.frames(3)
+		check(not screen.layout.by_time, "switched, world %s" % world)
+		stage.fixture.show_snapshot(1)
+		stage.fixture.set_area("ride_setup", stage.fixture.object_of("ride_setup").duplicate(true))
+		await stage.frames(3)
+		check(not screen.layout.by_time, "stays switched, world %s" % world)
+
+
 func test_needle_glides_between_snapshots_and_stops() -> void:
 	var stage := await _riding()
 	var bar: ZoneBar = _layout(stage).zone_bar

@@ -27,8 +27,7 @@ use coach_app_core::sync::{
 use coach_app_core::{App, AppError, Reply};
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{
-    Change, Draft, Id, PlannedSession, ProfileEntry, ProfileField, ProfileValue, Ride,
-    SessionStatus, Source,
+    Change, Draft, Id, PlannedSession, ProfileEntry, ProfileValue, Ride, SessionStatus, Source,
 };
 use common::{Bench, TODAY, clock, options};
 use serde_json::{Value, json};
@@ -386,8 +385,6 @@ enum Side {
 }
 use Side::{Here, There};
 
-const FTP: &str = "figure:ftp_w";
-const WEIGHT: &str = "figure:weight_kg";
 const RIDE: &str = "ride:i55";
 const GROUP: &str = "deleted_here";
 const CHANGED: &str = "This changed meanwhile. Look again.";
@@ -538,11 +535,11 @@ struct Everything {
 
 impl Everything {
     /// The names of all rows: three sessions that were changed, one that was deleted
-    /// there, those deleted here, two figures and a ride.
+    /// there, those deleted here and a ride.
     fn names(&self) -> Vec<String> {
         let sessions = [self.moved, self.rewritten, self.deleted_there, self.both];
         let mut names: Vec<String> = sessions.into_iter().map(row_name).collect();
-        names.extend([GROUP, FTP, WEIGHT, RIDE].map(str::to_owned));
+        names.extend([GROUP, RIDE].map(str::to_owned));
         names
     }
 }
@@ -623,7 +620,7 @@ async fn choosing_leaves_every_row_of_the_store_and_asks_nothing_there() {
         for name in all.names() {
             choose(app, &name, side).await;
         }
-        assert_eq!(answers(app).len(), 8, "{side:?}");
+        assert_eq!(answers(app).len(), 6, "{side:?}");
     }
     // Pressed again, a value is chosen no more.
     for name in all.names() {
@@ -648,7 +645,7 @@ async fn choosing_leaves_every_row_of_the_store_and_asks_nothing_there() {
     let mut again = options(&all.bench.root, &all.bench.sim, clock(TODAY));
     again.intervals_server = Some(server.address.clone());
     let app = App::attach(again).unwrap();
-    until(&app, |s| s.differences.len() == 8 && !s.is_busy).await;
+    until(&app, |s| s.differences.len() == 6 && !s.is_busy).await;
     settled(&app).await;
     assert_eq!(line(&app), UNTOUCHED);
     assert_eq!(server.since(writes), [0; 3]);
@@ -669,7 +666,7 @@ async fn the_foot_is_true_of_ours_of_everything() {
     }
     assert_eq!(
         line(app),
-        "Replaces 3, sends 1 again and deletes 4 on intervals.icu. Leaves 3 as they are."
+        "Replaces 3, sends 1 again and deletes 4 on intervals.icu. Leaves 1 as it is."
     );
     let before = server.writes();
     let ours = |id| session_of(app, id).unwrap();
@@ -690,8 +687,6 @@ async fn the_foot_is_true_of_ours_of_everything() {
     for id in &all.group {
         assert_eq!(server.entries(*id), [] as [Value; 0]);
     }
-    let ftp = all.bench.rider_value(ProfileField::Ftp);
-    assert_eq!(ftp, Some(ProfileValue::Ftp(190)));
     assert_eq!(rides(app), 0);
     assert_eq!(rows(app), [""; 0]);
     assert_eq!(app.sync().latest().status, "in sync");
@@ -713,7 +708,7 @@ async fn the_foot_is_true_of_theirs_of_everything() {
     }
     assert_eq!(
         line(app),
-        "Takes 5 over and deletes 1 here. Leaves 5 as they are."
+        "Takes 3 over and deletes 1 here. Leaves 5 as they are."
     );
     let before = server.writes();
     let there = server.behaviour.events.lock().unwrap().clone();
@@ -726,12 +721,6 @@ async fn the_foot_is_true_of_theirs_of_everything() {
     assert_eq!(day(all.both), "2027-02-11");
     assert_eq!(session_of(app, all.deleted_there), None);
     assert_eq!(session_of(app, all.rewritten), rewritten);
-    let figure = |field| all.bench.rider_value(field);
-    assert_eq!(figure(ProfileField::Ftp), Some(ProfileValue::Ftp(200)));
-    let weight = Some(ProfileValue::Weight(60.0));
-    assert_eq!(figure(ProfileField::Weight), weight);
-    let heart = Some(ProfileValue::MaxHeartRate(191));
-    assert_eq!(figure(ProfileField::MaxHeartRate), heart);
     assert_eq!(rides(app), 1);
     assert!(app.proposals().latest().pending.is_empty());
     settled(app).await;
@@ -1010,7 +999,7 @@ async fn stale_and_foreign_answers_do_nothing_and_the_others_are_done() {
     let foreign = vec![
         DifferenceAnswer {
             id: "session:nobody".to_owned(),
-            ..find(FTP)
+            ..find(RIDE)
         },
         DifferenceAnswer {
             id: "ride:i77".to_owned(),
@@ -1018,9 +1007,9 @@ async fn stale_and_foreign_answers_do_nothing_and_the_others_are_done() {
             ..find(RIDE)
         },
         DifferenceAnswer {
-            mark: find(WEIGHT).mark,
+            mark: find(&row_name(all.rewritten)).mark,
             action: TakeTheirs,
-            ..find(FTP)
+            ..find(RIDE)
         },
         DifferenceAnswer {
             action: Leave,
@@ -1031,8 +1020,8 @@ async fn stale_and_foreign_answers_do_nothing_and_the_others_are_done() {
             ..find(GROUP)
         },
         DifferenceAnswer {
-            action: KeepMine,
-            ..find(WEIGHT)
+            action: Leave,
+            ..find(&row_name(all.deleted_there))
         },
         DifferenceAnswer {
             action: KeepMine,
@@ -1069,8 +1058,6 @@ async fn stale_and_foreign_answers_do_nothing_and_the_others_are_done() {
     assert_eq!(server.since(before), [1, 2, 4]);
     assert_eq!(server.entries(all.moved)[0]["name"], "Not seen yet");
     assert_eq!(rows(app), [&*moved]);
-    let ftp = all.bench.rider_value(ProfileField::Ftp);
-    assert_eq!(ftp, Some(ProfileValue::Ftp(190)));
     assert_eq!(rides(app), 0);
     app.close().await;
 }
@@ -1133,7 +1120,7 @@ async fn the_same_settle_twice_does_everything_once() {
             assert_eq!(rows(app), [""; 0], "{name}");
             assert_eq!(rides(app), usize::from(side == There), "{name}");
             let done = app.proposals().latest().recent.len();
-            assert_eq!(done, if side == There { 5 } else { 0 }, "{name}");
+            assert_eq!(done, if side == There { 3 } else { 0 }, "{name}");
             app.close().await;
         }
     }
@@ -1159,30 +1146,32 @@ async fn what_is_chosen_during_a_settle_is_still_chosen_after_it() {
     *server.behaviour.file.lock().unwrap() = file;
     let all = everything(&server).await;
     let app = &all.bench.app;
+    let moved = row_name(all.moved);
     choose(app, RIDE, There).await;
-    choose(app, FTP, There).await;
+    choose(app, &moved, There).await;
     let given = answers(app);
     let (asked, let_go) = server.hold(FILE);
     let settling = app.settle_differences(given);
     asked.await.unwrap();
-    choose(app, WEIGHT, There).await;
-    *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "210"));
+    let both = row_name(all.both);
+    choose(app, &both, There).await;
+    server.edit(all.moved, |event| event["name"] = "Not seen yet".into());
     app.sync_now().await.unwrap();
     pass_until(app, |s| {
-        let ftp = s.differences.iter().find(|d| d.id == FTP);
-        ftp.unwrap().there.text == "210 W" && !s.is_busy
+        let row = s.differences.iter().find(|d| d.id == moved);
+        row.unwrap().there.text.contains("Not seen yet") && !s.is_busy
     })
     .await;
-    choose(app, FTP, There).await;
+    choose(app, &moved, There).await;
     let_go.send(()).unwrap();
     let results = settling.await.unwrap();
-    assert_eq!(refused(&results), [(FTP, CHANGED)]);
-    let ftp = all.bench.rider_value(ProfileField::Ftp);
-    assert_eq!(ftp, Some(ProfileValue::Ftp(190)), "210 was not settled");
-    assert!(row_of(app, WEIGHT).unwrap().there.chosen);
-    let is_chosen = row_of(app, FTP).unwrap().there.chosen;
+    assert_eq!(refused(&results), [(&*moved, CHANGED)]);
+    let title = session_of(app, all.moved).unwrap().title;
+    assert_ne!(title, "Not seen yet", "it was not settled");
+    assert!(row_of(app, &both).unwrap().there.chosen);
+    let is_chosen = row_of(app, &moved).unwrap().there.chosen;
     app.close().await;
-    assert!(is_chosen, "210 W was chosen, and is not any more");
+    assert!(is_chosen, "the new one was chosen, and is not any more");
 }
 
 const FILE: &str = "GET /api/v1/activity/i55/file";
@@ -1213,11 +1202,9 @@ async fn an_account_that_is_left_during_a_settle_takes_all_answers_with_it() {
         let results = settling.await.unwrap();
         let no_account = "No account of intervals.icu is connected.";
         let why: Vec<_> = refused(&results).iter().map(|(_, why)| *why).collect();
-        assert_eq!(why, [no_account; 8], "{next}");
+        assert_eq!(why, [no_account; 6], "{next}");
         assert_eq!(session_of(app, all.moved), moved);
         assert!(session_of(app, all.deleted_there).is_some());
-        let ftp = all.bench.rider_value(ProfileField::Ftp);
-        assert_eq!(ftp, Some(ProfileValue::Ftp(190)));
         assert_eq!(rides(app), 0);
         settled(app).await;
         assert_eq!(server.since(before), [0; 3]);
@@ -1235,17 +1222,18 @@ async fn a_list_that_is_closed_while_it_settles_says_nothing_of_it_when_it_is_op
     let all = everything(&server).await;
     let app = &all.bench.app;
     choose(app, RIDE, There).await;
-    choose(app, FTP, There).await;
+    choose(app, &row_name(all.moved), There).await;
     let (asked, let_go) = server.hold(FILE);
     let settling = app.settle_differences(answers(app));
     asked.await.unwrap();
     app.forget_difference_choices().await.unwrap();
-    choose(app, WEIGHT, Here).await;
+    let steps = row_name(all.rewritten);
+    choose(app, &steps, There).await;
     let_go.send(()).unwrap();
     assert_eq!(refused(&settling.await.unwrap()), NONE);
     assert_eq!(rides(app), 1);
     assert_eq!(line(app), "Leaves 1 as it is.");
-    choose(app, WEIGHT, Here).await;
+    choose(app, &steps, There).await;
     assert_eq!(line(app), UNTOUCHED);
     app.close().await;
 }
@@ -1265,7 +1253,6 @@ async fn what_was_taken_over_can_be_undone() {
         for id in sessions {
             choose(app, &row_name(id), There).await;
         }
-        choose(app, FTP, There).await;
         let there = [all.moved, all.both].map(|id| server.entries(id));
         let before = server.writes();
         assert_eq!(refused(&settle(app).await), NONE);
@@ -1274,15 +1261,13 @@ async fn what_was_taken_over_can_be_undone() {
             assert_eq!(server.since(before), [0, 2, 0]);
         }
         let done = app.proposals().latest().recent.clone();
-        assert_eq!(done.len(), 4);
+        assert_eq!(done.len(), 3);
         for card in done.iter() {
             assert_eq!(card.source, Source::Sync);
             app.undo(card.id).await.unwrap();
         }
         let back = sessions.map(|id| session_of(app, id).unwrap());
         assert_eq!(back, ours);
-        let ftp = all.bench.rider_value(ProfileField::Ftp);
-        assert_eq!(ftp, Some(ProfileValue::Ftp(190)));
         look_again(app).await;
         if is_sent {
             assert_eq!(server.since(before), [1, 4, 0]);
@@ -1297,15 +1282,14 @@ async fn what_was_taken_over_can_be_undone() {
                 assert!(row_of(app, &row_name(id)).is_some(), "asked again");
             }
         }
-        assert!(row_of(app, FTP).is_some(), "asked again");
         app.close().await;
     }
 }
 
 /// What it takes over changes that and nothing else: what the coach proposed of other
-/// things waits still, and the figures that were not chosen are as they were.
+/// things waits still, and the profile is as it was, whatever the figures there say.
 #[tokio::test(start_paused = true)]
-async fn taking_one_figure_changes_no_other_and_leaves_other_proposals_waiting() {
+async fn taking_one_session_changes_no_other_and_leaves_other_proposals_waiting() {
     let server = Server::new();
     let all = everything(&server).await;
     let app = &all.bench.app;
@@ -1316,16 +1300,12 @@ async fn taking_one_figure_changes_no_other_and_leaves_other_proposals_waiting()
     });
     let made = app.propose_as_coach(draft(heart)).await.unwrap();
     let before = app.store().read(|r| r.profile()).unwrap();
-    choose(app, FTP, There).await;
-    assert_eq!(app.store().read(|r| r.profile()).unwrap(), before);
+    let both = session_of(app, all.both);
+    choose(app, &row_name(all.moved), There).await;
     assert_eq!(refused(&settle(app).await), NONE);
     look_again(app).await;
-    let figure = |field| all.bench.rider_value(field);
-    assert_eq!(figure(ProfileField::Ftp), Some(ProfileValue::Ftp(200)));
-    let weight = Some(ProfileValue::Weight(61.0));
-    assert_eq!(figure(ProfileField::Weight), weight);
-    let heart = Some(ProfileValue::MaxHeartRate(191));
-    assert_eq!(figure(ProfileField::MaxHeartRate), heart);
+    assert_eq!(app.store().read(|r| r.profile()).unwrap(), before);
+    assert_eq!(session_of(app, all.both), both);
     let pending: Vec<_> = app
         .proposals()
         .latest()
@@ -1337,8 +1317,6 @@ async fn taking_one_figure_changes_no_other_and_leaves_other_proposals_waiting()
     app.close().await;
 }
 
-/// The ride of a session starts while the file of another ride is read: that session is
-/// left as it is, says why, and everything else is done.
 #[tokio::test(start_paused = true)]
 async fn a_ride_that_starts_during_a_settle_keeps_its_session_and_the_rest_is_done() {
     let file = some_file().await;
@@ -1371,8 +1349,6 @@ async fn a_ride_that_starts_during_a_settle_keeps_its_session_and_the_rest_is_do
     assert_eq!(refused(&results), [(&*name, why)]);
     assert_eq!(session_of(app, all.moved), ridden);
     assert_eq!(session_of(app, all.deleted_there), None);
-    let ftp = all.bench.rider_value(ProfileField::Ftp);
-    assert_eq!(ftp, Some(ProfileValue::Ftp(200)));
     assert_eq!(rides(app), 1);
     assert!(app.proposals().latest().pending.is_empty());
     let row = row_of(app, &name).unwrap();
@@ -1435,15 +1411,15 @@ async fn an_app_that_closes_during_a_settle_leaves_nothing_half_done() {
     app.close().await;
     let_go.send(()).unwrap();
     if let Ok(results) = settling.await {
-        assert_eq!(refused(&results).len(), 8, "{results:?}");
+        assert_eq!(refused(&results).len(), 6, "{results:?}");
     }
     assert!(all_that_is_kept(app) == kept, "something was done");
     let mut again = options(&all.bench.root, &all.bench.sim, clock(TODAY));
     again.intervals_server = Some(server.address.clone());
     let app = App::attach(again).unwrap();
-    until(&app, |s| s.differences.len() == 8 && !s.is_busy).await;
+    until(&app, |s| s.differences.len() == 6 && !s.is_busy).await;
     settled(&app).await;
-    assert_eq!(rows(&app).len(), 8);
+    assert_eq!(rows(&app).len(), 6);
     assert_eq!(server.since(before), [0; 3]);
     app.close().await;
 }
@@ -1479,7 +1455,7 @@ async fn a_ride_whose_file_does_not_come_stays_and_the_rest_is_done() {
         let row = row_of(app, RIDE).unwrap();
         assert_eq!(row.note_text.as_deref(), Some(failed[0].1), "{wrong:?}");
         assert!(!row.there.chosen);
-        let said = "7 settled. The rest waits for later.";
+        let said = "5 settled. The rest waits for later.";
         assert_eq!(line(app), said, "{wrong:?}");
         server.is_well();
         choose(app, RIDE, There).await;
@@ -1556,7 +1532,7 @@ async fn a_deletion_that_is_refused_there_is_asked_again_and_the_others_are_done
     let row = row_of(app, &row_name(all.group[1])).unwrap();
     assert!(!row.here.chosen);
     assert_eq!(server.entries(all.group[1]).len(), 1);
-    assert_eq!(rows(app).len(), 8);
+    assert_eq!(rows(app).len(), 6);
     app.close().await;
 }
 
@@ -1786,7 +1762,7 @@ async fn rounds(count: u32, told: &mpsc::Sender<u32>) {
         others.push(std::thread::spawn(move || {
             while is_on.load(Ordering::Relaxed) {
                 let note = |writer: &mut coach_store::Writer<'_>| {
-                    writer.leave_alone("nobody", "figure:none", "x")
+                    writer.leave_alone("nobody", "ride:none", "x")
                 };
                 app.store().write(note).unwrap();
                 // No faster than the pages can be made, or they fall behind without end.
@@ -1796,8 +1772,6 @@ async fn rounds(count: u32, told: &mpsc::Sender<u32>) {
     }
     for round in 0..count {
         // Something is another every time.
-        let ftp = (205 + round % 7).to_string();
-        *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", &ftp));
         let other_day = format!("2027-02-{:02}T00:00:00", 10 + round % 9);
         for id in [all.moved, all.both] {
             server.edit(id, |event| {
@@ -1818,7 +1792,7 @@ async fn rounds(count: u32, told: &mpsc::Sender<u32>) {
                 asked.push(app.choose_difference(id, mark, action));
             }
             let action = match (row.id.split(':').next().unwrap(), round % 2) {
-                ("figure" | "ride", 0) => Leave,
+                ("ride", 0) => Leave,
                 (_, 0) => KeepMine,
                 _ => TakeTheirs,
             };
