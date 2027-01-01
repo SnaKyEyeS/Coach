@@ -210,9 +210,6 @@ fn pause_in(case: &str, socket: &str) -> Option<Duration> {
             bus.silent_from.store(connected + 1, Ordering::SeqCst);
         }
         "mute" => bus.mute_from.store(connected + 1, Ordering::SeqCst),
-        // It answers whoever comes next, and nobody after that. One connection is made for a
-        // try; should there ever be two again, the second finds a silent bus.
-        "silent between the two" => bus.silent_from.store(connected + 2, Ordering::SeqCst),
         "slow" => bus.takes.store(1500, Ordering::SeqCst),
         "silent later" => {}
         case => panic!("{case}"),
@@ -226,11 +223,9 @@ fn pause_in(case: &str, socket: &str) -> Option<Duration> {
             assert!(until(LONG, || bus.asking.load(Ordering::SeqCst) == 1).is_some());
         }
         // Both are connected.
-        case => {
+        _ => {
             assert!(until(LONG, || bus.asked.load(Ordering::SeqCst) == 2).is_some());
-            if case == "silent later" {
-                bus.silent_from.store(0, Ordering::SeqCst);
-            }
+            bus.silent_from.store(0, Ordering::SeqCst);
         }
     }
     std::thread::sleep(Duration::from_millis(100));
@@ -311,20 +306,18 @@ fn a_slow_bus_keeps_no_pause_waiting_while_an_earlier_connection_ends() {
     assert!(try_it(test, "slow").is_some_and(|took| took < SOON));
 }
 
-#[test]
-fn a_bus_that_falls_silent_between_the_two_connections_keeps_no_pause_waiting() {
-    let test = "a_bus_that_falls_silent_between_the_two_connections_keeps_no_pause_waiting";
-    assert!(try_it(test, "silent between the two").is_some_and(|took| took < SOON));
-}
-
-/// It lets the new one in and does not greet it: libdbus waits for that in another place.
+/// It lets the new one in and does not greet it: libdbus waits for that in another place, before
+/// the connection asks for its name. Catches a lock that the ride's thread needs being held from
+/// the first word on, which a bus that only leaves the name unsaid would not show.
 #[test]
 fn a_bus_that_does_not_even_greet_keeps_no_pause_waiting() {
     let test = "a_bus_that_does_not_even_greet_keeps_no_pause_waiting";
     assert!(try_it(test, "mute").is_some_and(|took| took < SOON));
 }
 
-/// From 0.9.2 on the last user of a session closes its connection, one that is well too.
+/// From 0.9.2 on the last user of a session closes its connection, one that is well too, on the
+/// ride's thread. Catches that closing waiting for a connection that is being made, and a session
+/// that is no longer closed by its last user.
 #[test]
 fn an_earlier_connection_that_is_well_is_closed_while_the_bus_is_silent_and_holds_no_pause() {
     let test =

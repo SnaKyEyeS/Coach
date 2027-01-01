@@ -390,8 +390,12 @@ Each with its figure in the table `WIDER` of the matrix.
   Another, older than the thread, was cured by the library that makes the connection (release 0.9.2 of
   `bluez-async`): it made a connection under a lock of libdbus that the ride's thread needs where a
   connection that has ended is let go of. Shown with a bus that is a test's own stand-in only
-  (`ride_thread_bus.rs`): **a real adapter, and a real bus that is slow or falls silent, were never
-  tried.** While the
+  (`ride_thread_bus.rs`). What is left of that lock: where nothing can be reached at the bus's
+  address, the library falls back to its old call, which holds it. That normally fails at once as
+  well, and can hold the ride's thread only if the bus comes back, and is silent, between the two
+  attempts (read from its source, not tried). **Never tried either: a real adapter, a real bus that
+  is slow or falls silent, and what the real BlueZ does when an old connection to it closes while a
+  new one holds the same trainer** (only against a stand-in, `ble_sessions.rs`). While the
   app's OTHER threads stand still the ride goes on and gives the orders that it gives without that
   (200 to 219 W in the third row, by where the tick falls; 201 to 205 W with nobody held).
 - **What a meter that stood in has shown can be noted under the pedals** (virtual gears). If the

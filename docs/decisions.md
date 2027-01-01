@@ -1833,5 +1833,6 @@ Append here: date, author, decision, why.
   ride's thread while a connection to the Bluetooth service is made (issue 181), so the app's
   stand-in, asking the bus first, is removed and with it `coach-devices`' own use of D-Bus. The
   connection is still made on a thread that may wait. A dropped session now closes its
-  connection to the bus; nothing in the app counted on it staying open (by reading). Tried with
-  the tests' stand-in bus only, never with a real adapter or a real bus that falls silent.
+  connection to the bus; nothing in the app counted on it staying open (by reading, and
+  `ble_sessions.rs`). Tried with the tests' stand-in bus only, never with a real adapter or a
+  real bus that falls silent.
