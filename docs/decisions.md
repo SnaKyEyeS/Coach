@@ -1710,3 +1710,16 @@ Append here: date, author, decision, why.
     every agent; the direct adapter stops there.
   - A sign-in that is given up takes with it what the agent's program started for it.
   - The real shapes are partly guesses (marked in `tests/golden/acp/`).
+- 2027-01-01, the agent: the core tells and takes what a settings page needs of the coach's
+  providers, as a card for each (`docs/protocol.md`). The coach still runs on the direct
+  adapter.
+  - Every word of a card is made in the core; it holds no path and no text of an error.
+  - The chosen provider is the setting `coach.provider`, without a migration. It is not a row
+    of the settings screen.
+  - A provider that is not ready does not replace the one that answers.
+  - One installation at a time. It belongs to the host, not to the chat.
+  - A program of the rider's that does not say its version is passed over for the app's copy,
+    and the card says nothing of it. A program being asked its version is ended when the host
+    ends.
+  - Where an agent keeps its settings and sign-in is not decided by the owner; until it is,
+    it is where the rider's own Claude Code keeps them.

@@ -179,7 +179,15 @@ marked.
   conversation goes on under either. The shapes its stand-in speaks are in
   `tests/golden/acp/`, each marked seen or guessed; `tests/real_acp.rs` is the trial with the
   real adapter, never run by the gate.
-- `Installer` (`coach-chat/src/install/`), also used by nothing yet, finds an agent's program
+- The providers (`coach-chat/src/providers/`) are what the rider can choose from. A
+  `Provider` says where its program is, whether the app can install it and what answers
+  (`reach.rs`); the `Desk` holds what is known of each and owns the installation, and outlives
+  the chat (`desk.rs`); a card is made from that by a function of it alone (`card.rs`).
+  `start_with` takes a desk where `start` takes one backend, and switches between turns once
+  the chosen provider is ready (`service/offered.rs`). The host gives it the installed Claude
+  Code only. Where an agent that the app drives keeps its settings and sign-in is one value,
+  `AGENT_SETTINGS`.
+- `Installer` (`coach-chat/src/install/`), used by no provider of the product yet, finds an agent's program
   (where programs are, then the app's copy in `<data>/coach/agents/<id>/<version>/`) and
   installs the release that `coach-chat/src/providers/agents.json` names: https only, held to
   the release's SHA-256, unpacked beside its place with nothing let out of the folder, asked
