@@ -346,8 +346,7 @@ pub struct RideMachine {
 
     recent_power: Recent,
     history: History,
-    /// None if the ride goes nowhere.
-    road: Option<Road>,
+    road: Road,
     journal_failure: Option<Arc<str>>,
 }
 
@@ -383,9 +382,7 @@ impl RideMachine {
         now: Instant,
     ) -> Result<Self, SetupError> {
         let assigned = roles.assign(&devices)?;
-        let trainer = assigned
-            .trainer
-            .filter(|_| mode.resistance != ResistanceSource::None);
+        let trainer = assigned.trainer;
         if mode.resistance == ResistanceSource::Course && mode.course().is_none() {
             return Err(SetupError::NoCourse);
         }
@@ -543,7 +540,7 @@ impl RideMachine {
     /// The race, for the head of the journal; none if it is no race.
     #[must_use]
     pub fn race(&self) -> Option<RaceRecord> {
-        self.road.as_ref().and_then(Road::race_record)
+        self.road.race_record()
     }
 
     fn has_workout(&self) -> bool {
@@ -647,16 +644,14 @@ impl RideMachine {
         metrics.advance(self.now);
         let timer = self.engine.snapshot().timer;
         let power = self.recent_power.latest(self.now).unwrap_or_default();
-        if let Some(road) = &mut self.road {
-            road.advance(power, self.resistance.slope(), timer);
-        }
+        self.road.advance(power, self.resistance.slope(), timer);
         self.record_race();
         if !self.history.is_due(timer) {
             return;
         }
         let sample = self.history_sample(timer);
         self.history.push(sample, self.step_position());
-        let Some(road) = &self.road else { return };
+        let road = &self.road;
         // A workout has an end of its own, and a race goes on until the rider ends it.
         let is_over = road.is_over() && !road.is_race();
         let (place, record) = (road.race_place(), road.record());
@@ -670,15 +665,14 @@ impl RideMachine {
     }
 
     fn record_race(&mut self) {
-        let records = self.road.as_mut().map(Road::take_race_records);
-        for body in records.unwrap_or_default() {
+        for body in self.road.take_race_records() {
             self.record(body);
         }
     }
 
     /// The load of the road here. The gradient is that of the course, level without one.
     fn road_load(&self) -> RoadLoad {
-        self.road.as_ref().map(Road::load).unwrap_or_default()
+        self.road.load()
     }
 
     fn finish(&mut self, end: End) {
@@ -797,9 +791,7 @@ impl RideMachine {
             RideCommand::Mark(text) => self.record(Body::Marker { text }),
             RideCommand::Finish if phase == Phase::Ready => self.finish(End::NothingRidden),
             RideCommand::Finish => {
-                if let Some(road) = &mut self.road {
-                    road.end_race();
-                }
+                self.road.end_race();
                 self.record_race();
                 self.drive(engine::Input::Stop);
             }
@@ -911,12 +903,7 @@ impl RideMachine {
     /// Whether the simulated bicycle still moves on a route: legs may rest there
     /// without stopping the ride. A workout's clock stands still with them.
     fn is_rolling(&self) -> bool {
-        let is_route = !self.has_workout() && self.road.as_ref().is_some_and(Road::is_course);
-        is_route
-            && self
-                .road
-                .as_ref()
-                .is_some_and(|road| road.speed() >= ROLLING)
+        !self.has_workout() && self.road.is_course() && self.road.speed() >= ROLLING
     }
 
     fn is_trainer_lost(&self) -> bool {
@@ -958,7 +945,7 @@ impl RideMachine {
 
     /// How far the race is; none if it is no race.
     fn race_stage(&self) -> Option<RaceStage> {
-        self.road.as_ref().and_then(Road::race_stage)
+        self.road.race_stage()
     }
 
     // ---- Devices ------------------------------------------------------------
@@ -1396,7 +1383,7 @@ impl RideMachine {
             is_pedalling: self.is_pedalling(),
             is_trainer_away: self.is_trainer_away(),
             road: self.road_load(),
-            speed: self.road.as_ref().map_or(MetresPerSecond(0.0), Road::speed),
+            speed: self.road.speed(),
             now: self.now,
         };
         let order = match self.resistance.decide(&self.engine, &situation, force) {

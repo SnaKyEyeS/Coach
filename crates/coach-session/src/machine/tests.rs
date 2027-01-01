@@ -2985,10 +2985,7 @@ fn the_journal_brings_back_the_ride_as_it_was_at_every_moment() -> TestResult {
         RideMode::workout(workout()?).along(climb()?),
         slope(3.0),
         RideMode::route(climb()?),
-        RideMode {
-            resistance: ResistanceSource::Level(ResistanceLevel::percent(30.0)),
-            position: PositionSource::None,
-        },
+        RideMode::level(ResistanceLevel::percent(30.0)),
     ];
     // One after the other, seven seconds apart.
     let commands = [
@@ -3022,10 +3019,6 @@ fn the_journal_brings_back_the_ride_as_it_was_at_every_moment() -> TestResult {
                     break 'ride;
                 }
                 moments += 1;
-                if mode.position == PositionSource::None {
-                    // Nothing tells the time every second here.
-                    bench.command(RideCommand::Mark("now".to_owned()));
-                }
                 let (machine, first) = carried_on(
                     &mode,
                     &config,

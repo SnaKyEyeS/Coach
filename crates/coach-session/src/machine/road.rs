@@ -66,7 +66,7 @@ pub(super) struct Before {
 pub(super) struct Differs;
 
 impl Road {
-    /// None if the ride goes nowhere.
+    /// At its beginning.
     ///
     /// # Errors
     /// [`SetupError::Race`] if the race cannot be ridden on its course.
@@ -74,7 +74,7 @@ impl Road {
         position: &PositionSource,
         parameters: RidingParameters,
         shelter: PlayedShelter,
-    ) -> Result<Option<Self>, SetupError> {
+    ) -> Result<Self, SetupError> {
         let alone = |course| {
             let rider = Rider::Alone(Alone {
                 parameters,
@@ -84,7 +84,6 @@ impl Road {
             (course, rider)
         };
         let (course, rider) = match position {
-            PositionSource::None => return Ok(None),
             PositionSource::Road => alone(None),
             PositionSource::Course(course) => alone(Some(Arc::clone(course))),
             PositionSource::Race(race) => {
@@ -95,11 +94,11 @@ impl Road {
                 )
             }
         };
-        Ok(Some(Self {
+        Ok(Self {
             course,
             rider,
             timer: Duration::ZERO,
-        }))
+        })
     }
 
     fn racing(&self) -> Option<&Racing> {
