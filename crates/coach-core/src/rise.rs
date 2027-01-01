@@ -645,7 +645,6 @@ impl Wheel {
         let go_on = |speed: &mut f64, pushed: f64, flywheel: f64, seconds: f64| {
             *speed = (*speed + pushed / flywheel.max(1.0) * seconds).clamp(0.0, FASTEST);
         };
-        let pushed = |power: f64, speed: f64, force: f64| power / speed.max(1.0) - force;
         // As fast as it can be, where there will be no reading to put it right.
         let fastest = |speed: &mut f64, seconds: f64| {
             let pushed = pushed(power, *speed, force(*speed));
@@ -821,7 +820,8 @@ impl Wheel {
         let (steps, step) = in_steps(age + NEXT_MS);
         let mut faster = speed;
         for _ in 0..steps {
-            let pushed = watts / faster.max(1.0) - force(faster).max(self.trainer.least_force);
+            let brake = force(faster).max(self.trainer.least_force);
+            let pushed = pushed(watts, faster, brake);
             faster = (faster + pushed / flywheel.max(1.0) * step).clamp(speed, FASTEST.max(speed));
         }
         faster - speed
@@ -848,6 +848,12 @@ impl Wheel {
         self.told.now(now)?;
         Some(self.told.change(now).0 <= -WHEEL_SLOWING)
     }
+}
+
+/// The force by which these watts speed the wheel up that turns so fast, against this one of its
+/// brake. At a low speed not more than at 1 m/s.
+fn pushed(watts: f64, speed: f64, brake: f64) -> f64 {
+    watts / speed.max(1.0) - brake
 }
 
 /// So much time in small steps: how many, and of how many seconds.
