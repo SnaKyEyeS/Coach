@@ -466,6 +466,12 @@ async fn a_ride_is_told_in_one_shape_from_its_start_to_its_end() {
     assert_eq!(area(&bench, "live_ride")["ride"]["pause"], "asked");
     app.act(coach_app_core::ride::RideAction::Save);
     bench.end().await;
+    // The release of the trainer is offered at once, not when a device next says something.
+    let ended = tokio::time::Instant::now();
+    let mut devices = app.devices();
+    let offered = devices.until(|state| state.remembered.iter().any(|card| card.release.is_some()));
+    assert!(offered.await.is_some());
+    assert_eq!(tokio::time::Instant::now(), ended);
 
     // After it.
     let over = area(&bench, "ride_stage");
