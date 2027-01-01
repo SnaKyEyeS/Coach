@@ -312,11 +312,9 @@ nothing else: a call that blocks elsewhere in the app cannot hold it.
   somebody holds over one. The hub runs where it was made and the session where its hub is,
   whoever calls them; what is new there keeps to that by itself.
   The connection to the system's Bluetooth service (D-Bus) is made by a call that waits, also in
-  a ride after the adapter has failed: it is made on a thread that may wait and then lives here,
-  and only once the service has answered, for libdbus has a lock that this thread needs too
-  (`transport/ble.rs`). Asking first stands in for the cure, which belongs to the library that
-  makes the connection: a bus that is slow, or falls silent just after it has answered, can
-  still hold this thread while a connection is made (`load-safety.md`, "Open"; issue 181).
+  a ride after the adapter has failed: it is made on a thread that may wait and then lives here
+  (`transport/ble.rs`). It must not be made under a lock that this thread needs too, which is the
+  library's part (`bluez-async` from 0.9.2 on; `tests/ride_thread_bus.rs`).
 - Should something hold `coach-ride` for good, the program still ends: it waits for that thread
   for some seconds and says so in the log. The trainer keeps its load then, is written down as
   owed, and is released at the next start. What an order can be after a stall of that thread is in

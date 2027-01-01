@@ -89,10 +89,8 @@ fn let_in(listener: &UnixListener) -> UnixStream {
     stream
 }
 
-/// Lets a try in, up to where it has asked for the adapters, and says so. It asks first, by a
-/// connection of its own, whether anybody answers.
+/// Lets a try in, up to where it has asked for the adapters, and says so.
 fn let_try_in(listener: &UnixListener, tell: &Sender<()>) -> (UnixStream, usize) {
-    drop(let_in(listener));
     let mut stream = let_in(listener);
     let serial = loop {
         let (serial, text) = message(&mut stream);
