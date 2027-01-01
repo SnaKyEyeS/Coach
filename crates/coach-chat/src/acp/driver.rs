@@ -140,10 +140,16 @@ impl Driver {
                         }
                     }
                     Some(Order::Turn(message)) => self.turn(message).await,
-                    Some(Order::Delete(session)) => self.delete(session).await,
+                    Some(Order::Delete(session)) => self.delete(session),
                     Some(Order::Shutdown(done)) => {
-                        self.stop().await;
-                        self.finish_deleting().await;
+                        let child = self.child.take();
+                        let stopped = async {
+                            if let Some(child) = child {
+                                child.stop().await;
+                            }
+                        };
+                        // Side by side, so that their times do not add up.
+                        tokio::join!(stopped, self.finish_deleting());
                         let _ = done.send(());
                     }
                     None => break,
@@ -160,19 +166,23 @@ impl Driver {
     }
 
     /// Starts an agent that has the session deleted and ends. The one that talks in it ends
-    /// first, and the session is not taken up again.
-    async fn delete(&mut self, session: String) {
+    /// first, and the session is not taken up again. Nothing here waits for either.
+    fn delete(&mut self, session: String) {
+        let mut before = None;
         if self.session.as_deref() == Some(session.as_str()) {
-            self.stop().await;
+            before = self.child.take();
             self.session = None;
             self.is_instructed = false;
         }
         while self.deleting.try_join_next().is_some() {}
-        let Ok(mut child) = Running::start(&self.config, Purpose::Delete(session)) else {
-            return;
-        };
-        let limit = self.config.start_limit;
+        let config = self.config.clone();
         self.deleting.spawn(async move {
+            if let Some(child) = before {
+                child.stop().await;
+            }
+            let Ok(mut child) = Running::start(&config, Purpose::Delete(session)) else {
+                return;
+            };
             let done = async {
                 while let Some(heard) = child.next().await {
                     if matches!(heard, Heard::Ready(_)) {
@@ -180,7 +190,7 @@ impl Driver {
                     }
                 }
             };
-            let _ = timeout(limit, done).await;
+            let _ = timeout(config.start_limit, done).await;
             child.stop().await;
         });
     }
