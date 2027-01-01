@@ -3,8 +3,8 @@ extends VBoxContainer
 ## about it, its model and effort, and what is said of the account and of the
 ## data. Every word and every command is the card's.
 ##
-## While a status passes (a download, a check, a sign-in) the lines keep their
-## places: what stands below does not move.
+## Where it stands and what is to do about it keep their two lines whatever the
+## status is, so that what stands below never moves.
 
 ## The least height of the line that says where it stands: two lines of text.
 const SAID := 40
@@ -24,8 +24,7 @@ func _init(in_shell: Shell, card: Dictionary, words: Dictionary) -> void:
 	add_theme_constant_override("separation", 14)
 	var status := str(card.status)
 	add_child(_said(card))
-	if status != "ready":
-		add_child(_action(card))
+	add_child(_account(card) if status == "ready" else _action(card))
 	var signs_in := status == "signing_in" and not chat.signing_in.is_empty()
 	var choices := _sign_in() if signs_in else _choices(card, words)
 	if choices:
@@ -40,21 +39,19 @@ func _init(in_shell: Shell, card: Dictionary, words: Dictionary) -> void:
 	add_child(quiet)
 
 
-## The dot and the sentence; of a ready one its version, and another look.
+## The dot and the sentence; of a ready one another look.
 func _said(card: Dictionary) -> Control:
 	var is_ready := str(card.status) == "ready"
 	var dot := DeviceStatus.Dot.new(Tokens.c("good" if is_ready else "muted"), not is_ready)
 	var line := UI.hbox(10, [dot])
 	line.name = "Said"
-	line.custom_minimum_size.y = Tokens.TARGET if is_ready else SAID
+	line.custom_minimum_size.y = SAID
 	if not is_ready:
 		line.add_child(UI.expand(UI.paragraph(str(card.status_text), "", 1.4)))
 		return line
 	var said := UI.label(str(card.status_text))
 	said.add_theme_font_override("font", Fonts.face("semibold"))
-	line.add_child(said)
-	var version := Format.text(card, "detail_text")
-	line.add_child(UI.expand(UI.label("· " + version if version else "", "Muted")))
+	line.add_child(UI.expand(said))
 	for offer: Dictionary in card.offers:
 		var again := SignButton.new(Tokens.TARGET, SignButton.Sign.AGAIN)
 		again.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -62,6 +59,17 @@ func _said(card: Dictionary) -> Control:
 		again.accessibility_name = str(offer.label)
 		line.add_child(_wired(again, offer))
 	return line
+
+
+## The line under a ready one, where the others have their button: its version.
+func _account(card: Dictionary) -> Control:
+	var under_the_dot := Control.new()
+	under_the_dot.custom_minimum_size.x = DeviceStatus.Dot.new(Color.TRANSPARENT, false).custom_minimum_size.x
+	var version := UI.label(Format.text(card, "detail_text"), "Muted")
+	var row := UI.hbox(10, [under_the_dot, version])
+	row.name = "Account"
+	row.custom_minimum_size.y = Tokens.TARGET
+	return row
 
 
 ## The one thing the card offers, with what goes with it. Its height is the same

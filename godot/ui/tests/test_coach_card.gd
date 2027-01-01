@@ -109,8 +109,8 @@ func test_a_ready_one_says_ready_and_its_version_and_looks_again() -> void:
 	var stage := await _page("ready")
 	var said := _named(stage, "Said")
 	var texts := stage.texts()
-	check(texts.contains("Ready") and texts.contains("· Version 2.1.357"), "ready, and the version")
-	check(_named(stage, "Action") == null, "no row of its own for an action")
+	check(texts.contains("Ready") and texts.contains("Version 2.1.357"), "ready, and the version")
+	check(_named(stage, "Action") == null, "its version where the others have a button")
 	var again: Button = _buttons(stage, "coach action")[0]
 	check(again is SignButton and (again as SignButton).sign_of == SignButton.Sign.AGAIN, "a sign")
 	equal([again.text, again.tooltip_text, said.is_ancestor_of(again)], ["", "Look again", true],
@@ -210,7 +210,8 @@ func test_what_passes_moves_nothing_below() -> void:
 	var where := func() -> Array:
 		return [_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()]
 	var first: Array = where.call()
-	for example: String in ["downloading", "checking_download", "looking", "failed", "sign_in", "signing_in"]:
+	for example: String in ["downloading", "checking_download", "ready", "looking", "ready", "failed", "sign_in",
+			"signing_in"]:
 		stage.fixture.chat().card_of = example
 		stage.shell.chat.list_providers()
 		await stage.frames(8)
