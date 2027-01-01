@@ -1791,7 +1791,7 @@ Append here: date, author, decision, why.
     prompt. In a narrow window the buttons' key boxes go first, then "Skip to ..." reads
     "Skip".
   - Over a world, decided by the owner: the planned length follows the time ridden ("17:20
-    of 1 h 05"), and a measured temperature is the last line of the heart-rate card. The
-    workout's title is not shown there.
+    of 1 h 05"), and a measured temperature is the last line of the heart-rate card, which is
+    taller by that line only while there is one. The workout's title is not shown there.
   - A gradient is drawn from the core's words of the road on both screens, and no figure that
     rounds to nothing is written with a minus.

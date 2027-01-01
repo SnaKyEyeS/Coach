@@ -5,6 +5,7 @@ extends TestCase
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const RideLayout := preload("res://ui/screens/ride/ride_layout.gd")
 const WorldLayout := preload("res://ui/screens/ride/b2/layout.gd")
+const VitalsCard := preload("res://ui/screens/ride/b2/vitals_card.gd")
 
 
 func _riding(window := Vector2i(1920, 1080), world := false) -> Stage:
@@ -355,16 +356,18 @@ func test_the_planned_time_follows_the_time_ridden() -> void:
 	equal(graph.get(&"left_word"), "elapsed", "without a planned length")
 
 
-func test_the_temperature_is_the_card_s_last_line_and_moves_nothing() -> void:
+func test_the_temperature_is_the_card_s_last_line_and_takes_no_room_without_one() -> void:
 	var stage := await _riding(Vector2i(1920, 1080), true)
 	var layout: Control = (stage.shell.screen as RideScreen).layout
 	var vitals: Control = layout.get(&"vitals")
-	equal(vitals.get(&"temperature"), "20.4 °C", "told when measured")
-	var rect := vitals.get_global_rect()
-	var stats: Array = vitals.get(&"stats").duplicate(true)
-	for pair: Array in [[null, ""], [-0.04, "0.0 °C"], [21.0, "21.0 °C"]]:
+	# The card as it was before it told a temperature: its rectangle, and where
+	# its numbers' line is written (what it draws above does not depend on either).
+	var without := Rect2(1520, 924, 384, 140)
+	equal(VitalsCard.STATS, 124.0, "the numbers' line")
+	for pair: Array in [[null, "", without], [-0.04, "0.0 °C", Rect2(1520, 900, 384, 164)],
+			[null, "", without], [21.0, "21.0 °C", Rect2(1520, 900, 384, 164)]]:
 		stage.fixture.show_snapshot(0, {"temperature_c": pair[0]})
 		await stage.frames(3)
 		equal(vitals.get(&"temperature"), pair[1], "with %s" % [pair[0]])
-		equal(vitals.get_global_rect(), rect, "the card stays, with %s" % [pair[0]])
-	check(not str(stats).contains("°"), "not among the numbers")
+		equal(vitals.get_global_rect(), pair[2], "the card, with %s" % [pair[0]])
+	check(not str(vitals.get(&"stats")).contains("°"), "not among the numbers")

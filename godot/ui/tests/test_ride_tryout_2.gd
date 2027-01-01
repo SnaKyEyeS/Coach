@@ -98,11 +98,15 @@ func test_the_keyboard_reaches_the_row_by_tab_and_keeps_it() -> void:
 		check(_button(stage, &"pause").visible, "stays with the keyboard in it, world %s" % world)
 
 
-func test_the_temperature_comes_and_goes_and_moves_nothing() -> void:
+## But the heart-rate card over a world: the owner decided that it is taller with
+## a thermometer and no taller without (`test_ride_parity.gd` pins both).
+func test_the_temperature_comes_and_goes_and_moves_nothing_else() -> void:
 	for world in BOTH:
 		var stage := await _riding(world, Vector2i(1280, 720))
 		var rects := func() -> Array:
-			return _layout(stage).find_children("*", "Control", true, false).map(
+			var card: Variant = _layout(stage).get(&"vitals")
+			return _layout(stage).find_children("*", "Control", true, false).filter(
+				func(c: Control) -> bool: return c != card).map(
 				func(c: Control) -> Rect2: return c.get_global_rect())
 		await _move(stage)
 		var before: Array = rects.call()
