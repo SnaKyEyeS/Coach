@@ -203,7 +203,7 @@ impl Place {
 
     fn left(&self) -> Vec<String> {
         let mut names = names(&self.home());
-        names.retain(|name| name != "lock");
+        names.retain(|name| !["lock", "settings", "work"].contains(&name.as_str()));
         names
     }
 

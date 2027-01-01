@@ -27,6 +27,8 @@ pub(super) struct Choice {
 /// What can be chosen in a session, as its opening says.
 #[derive(Debug, Default)]
 pub(super) struct Offered {
+    /// The session is a new one: what it has chosen is the agent's own.
+    pub(super) is_new: bool,
     pub(super) options: Vec<SessionConfigOption>,
     pub(super) modes: Option<SessionModeState>,
 }
@@ -93,22 +95,27 @@ fn choosable(found: Option<(&SessionConfigOption, &SessionConfigSelect)>) -> Vec
         .collect()
 }
 
-/// What the agent says it uses, which is the current value of its model: its name, or, of one
-/// that is only called the default, the beginning of what is said of it.
-fn in_use(select: &SessionConfigSelect) -> Option<String> {
-    let current = values(select)
-        .into_iter()
-        .find(|option| option.value == select.current_value)?;
-    if !current.name.to_ascii_lowercase().starts_with("default") {
-        return Some(current.name.clone());
+/// What a value of the model is called: its name, or, of one that is only called the default,
+/// the beginning of what is said of it.
+fn called(option: &SessionConfigSelectOption) -> Option<String> {
+    if !option.name.to_ascii_lowercase().starts_with("default") {
+        return Some(option.name.clone());
     }
-    let about = current.description.as_deref()?;
+    let about = option.description.as_deref()?;
     let end = [" · ", ", ", ". ", "; ", " ("]
         .iter()
         .filter_map(|mark| about.find(mark))
         .min();
     let first = about[..end.unwrap_or(about.len())].trim();
     (!first.is_empty() && first.chars().count() <= 40).then(|| first.to_owned())
+}
+
+/// What the agent says it uses, which is the current value of its model.
+fn in_use(select: &SessionConfigSelect) -> Option<String> {
+    let current = values(select)
+        .into_iter()
+        .find(|option| option.value == select.current_value)?;
+    called(current)
 }
 
 /// The line for a model that is not offered.
@@ -195,19 +202,25 @@ pub(super) async fn apply(
     choice: &Choice,
 ) -> Result<Offers, Trouble> {
     ask_mode(agent, profile, session, &mut offered).await?;
+    let is_new = offered.is_new;
     let mut options = offered.options;
     let mut notes = Vec::new();
     let no_model = || Trouble::Failed(failure::of(profile, FailureKind::NoModel));
     let riders = Some(choice.riders.0.as_str()).filter(|model| !model.is_empty());
     let usual = profile.default_model.as_deref();
-    // What "Default" stands for: the profile's, or else what the agent uses as it is opened.
-    let default_model = model(&options).map(|(_, select)| {
-        let found = usual.and_then(|usual| pick(&values(select), usual));
-        found
-            .map_or(&select.current_value, |found| &found.value)
-            .0
-            .to_string()
+    // What "Default" stands for: the profile's, or else what the agent itself has in a new
+    // session. One that was taken up may still have what was chosen for it before.
+    let default = model(&options).and_then(|(_, select)| {
+        let offered = values(select);
+        let found = usual.and_then(|usual| pick(&offered, usual));
+        let own = offered
+            .iter()
+            .copied()
+            .find(|option| option.value == select.current_value);
+        found.or_else(|| own.filter(|_| is_new))
     });
+    let default_model = default.map(|option| option.value.0.to_string());
+    let default_name = default.and_then(called);
     if let Some(wanted) = riders.or(usual) {
         let found = model(&options).and_then(|(found, select)| {
             let value = pick(&values(select), wanted)?;
@@ -268,6 +281,7 @@ pub(super) async fn apply(
     Ok(Offers {
         models: choosable(model(&options)),
         default_model,
+        default_name,
         efforts: choosable(effort(&options)),
         notes,
     })

@@ -239,10 +239,15 @@ impl Desk {
     }
 
     /// Notes what a provider's session offers to be chosen.
-    pub(crate) fn set_offers(&self, id: &str, offers: Offers) {
+    pub(crate) fn set_offers(&self, id: &str, mut offers: Offers) {
         {
             let mut known = self.known();
             let one = known.each.entry(id.to_owned()).or_default();
+            // A session that was taken up does not say what the agent uses by itself.
+            if offers.default_model.is_none() {
+                offers.default_model.clone_from(&one.offers.default_model);
+                offers.default_name.clone_from(&one.offers.default_name);
+            }
             if one.offers == offers {
                 return;
             }

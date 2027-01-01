@@ -137,6 +137,7 @@ impl Running {
         let program =
             find(config).ok_or_else(|| failure::of(profile, FailureKind::NotInstalled))?;
         let cannot = |error| failure::cannot_start(profile, &error);
+        config.prepare_folders().map_err(cannot)?;
         fs::create_dir_all(&config.workspace).map_err(cannot)?;
         let mut command = Command::new(program);
         program::clear_environment(&mut command, &profile.passed_on);

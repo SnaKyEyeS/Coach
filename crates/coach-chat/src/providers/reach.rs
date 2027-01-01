@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL, Setting};
 use coach_mcp::Endpoint;
 
-use super::{AGENT_SETTINGS, AgentEntry, AgentSettings};
+use super::AgentEntry;
 use crate::acp::{AcpBackend, AcpConfig};
 use crate::backend::ChatBackend;
 use crate::claude::{ClaudeCodeBackend, ClaudeConfig, is_missing};
@@ -173,7 +173,6 @@ pub struct Agent {
     entry: AgentEntry,
     installer: Installer,
     folder: PathBuf,
-    settings: AgentSettings,
 }
 
 impl Agent {
@@ -184,41 +183,12 @@ impl Agent {
             entry,
             installer,
             folder: folder.into(),
-            settings: AGENT_SETTINGS,
-        }
-    }
-
-    /// Keeps its settings and sign-in there instead of where [`AGENT_SETTINGS`] says.
-    #[must_use]
-    pub fn keeping_settings(mut self, settings: AgentSettings) -> Self {
-        self.settings = settings;
-        self
-    }
-
-    /// Where it is run from. Claude's is where the direct adapter works, so that its
-    /// conversations can be taken up.
-    fn workspace(&self) -> PathBuf {
-        if self.entry.id == CLAUDE {
-            self.folder.join("workspace")
-        } else {
-            self.folder
-                .join("agents")
-                .join(&self.entry.id)
-                .join("workspace")
         }
     }
 
     fn config(&self, server: Endpoint, program: Option<&Path>) -> AcpConfig {
-        let mut profile = self.entry.profile();
-        let own = self
-            .folder
-            .join("agents")
-            .join(&self.entry.id)
-            .join("settings");
-        if let AgentSettings::Apps = self.settings {
-            self.entry.keep_settings_in(&mut profile, &own);
-        }
-        let mut config = AcpConfig::new(profile, self.workspace(), server);
+        let profile = self.entry.profile();
+        let mut config = AcpConfig::of_agent(profile, &self.folder, &self.entry.id, server);
         // Without one none is to be run: not whatever the search path holds, which may be
         // what was found not to run.
         config.program = Some(program.map_or_else(PathBuf::new, Path::to_owned));
@@ -287,39 +257,26 @@ mod tests {
     use super::*;
     use crate::providers::builtin_agents;
 
-    fn value<'a>(config: &'a AcpConfig, name: &str) -> Option<&'a str> {
-        let set = config
-            .profile
-            .environment
-            .iter()
-            .find(|(key, _)| key == name);
-        set.map(|(_, value)| value.as_str())
-    }
-
     #[test]
-    fn where_an_agent_keeps_its_settings_is_one_value() {
+    fn an_agent_keeps_to_the_app_s_own_folders() {
         let entry = builtin_agents().unwrap_or_default().remove(0);
-        let server = || Endpoint {
+        let server = Endpoint {
             url: "http://127.0.0.1:1/mcp".to_owned(),
             secret: "secret".to_owned(),
         };
-        let agent = |settings| {
-            let installer = Installer::new("/coach");
-            Agent::new(entry.clone(), installer, "/coach").keeping_settings(settings)
-        };
-        // The rider's own home: nothing is set, and his own variable goes on.
-        let riders = agent(AgentSettings::Riders).config(server(), None);
-        assert_eq!(value(&riders, "CLAUDE_CONFIG_DIR"), None);
-        assert_eq!(riders.profile.passed_on, ["CLAUDE_CONFIG_DIR"]);
-        // The app's folder: set for the agent and its commands, and his is not passed on.
-        let apps = agent(AgentSettings::Apps).config(server(), None);
-        assert_eq!(
-            value(&apps, "CLAUDE_CONFIG_DIR"),
-            Some("/coach/agents/claude/settings")
-        );
-        assert!(apps.profile.passed_on.is_empty());
-        assert_eq!(AGENT_SETTINGS, AgentSettings::Riders);
-        assert_eq!(riders.workspace, Path::new("/coach/workspace"));
-        assert_eq!(riders.program.as_deref(), Some(Path::new("")));
+        let installer = Installer::new("/coach");
+        let config = Agent::new(entry, installer, "/coach").config(server, None);
+        let set: Vec<_> = config
+            .profile
+            .environment
+            .iter()
+            .filter(|(name, _)| name == "CLAUDE_CONFIG_DIR")
+            .map(|(_, value)| value.as_str())
+            .collect();
+        assert_eq!(set, ["/coach/agents/claude/settings"]);
+        // The rider's own does not go on to it.
+        assert!(config.profile.passed_on.is_empty());
+        assert_eq!(config.workspace, Path::new("/coach/agents/claude/work"));
+        assert_eq!(config.program.as_deref(), Some(Path::new("")));
     }
 }

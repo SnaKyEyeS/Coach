@@ -28,7 +28,7 @@ pub const CHAT: &str = "chat";
 /// says something.
 #[must_use]
 pub fn claude_code(data: &Path, runtime: &RuntimeDir) -> StartService {
-    let folder = data.join("coach");
+    let folder = coach_chat::coach_folder(data);
     // Beside the host's own secret; what a crash leaves there the next host deletes.
     let secrets = runtime.path().to_owned();
     // The list is part of the program: a test of the chat reads it.

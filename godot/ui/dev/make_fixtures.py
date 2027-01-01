@@ -544,9 +544,10 @@ def core_words(data):
     states["worlds"] = worlds()
     states["coach_notes"] = coach_notes()
     states["settings"]["items"].append({
-        "key": "coach.model", "group": "coach", "label": "The coach's model", "help": "", "default": "sonnet",
-        "value": "sonnet", "is_set": False,
-        "form": {"choice": [{"value": v, "label": v.capitalize()} for v in ("haiku", "sonnet", "opus", "fable")]}})
+        "key": "coach.model", "group": "coach", "label": "The coach's model", "help": "", "default": "",
+        "value": "", "is_set": False,
+        "form": {"choice": [{"value": v, "label": v.capitalize() or "Default"}
+                            for v in ("", "haiku", "sonnet", "opus", "fable")]}})
     for one in states["proposals"]["pending"]:
         lines = []
         for change in one["changes"]:
@@ -1153,7 +1154,8 @@ def step6(data):
     model = next(item for item in items if item["key"] == "coach.model")
     model["help"] = ""
     model["form"] = {"choice": [{"value": v, "label": label} for v, label in (
-        ("haiku", "Haiku: quickest, uses the least"), ("sonnet", "Sonnet"), ("opus", "Opus: uses more"),
+        ("", "Default"), ("haiku", "Haiku: quickest, uses the least"), ("sonnet", "Sonnet"),
+        ("opus", "Opus: uses more"),
         ("fable", "Fable: the largest, uses the most"))]}
     items.append({
         **model, "key": "coach.effort", "label": "The coach's effort", "default": "medium", "value": "medium",

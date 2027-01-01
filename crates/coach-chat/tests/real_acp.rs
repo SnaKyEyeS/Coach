@@ -2,23 +2,29 @@
 //! installed `claude-agent-acp` on a subscription, on the app's demo data. It uses the
 //! subscription and the network, so every test of it only runs when asked for.
 //!
+//! The agent works as the app runs it: its settings, its sign-in and the folder it runs in are
+//! those the app would make in the data folder `COACH_ACP_DATA`, and its `HOME` is a folder of
+//! the trial's own that is removed after each test. So it is signed in for itself, once:
+//!
 //! ```sh
-//! COACH_ACP_PROGRAM=/path/claude-agent-acp COACH_ACP_HOME=/path/scratch-home \
-//! COACH_ACP_RECORD=/path/records \
-//!   cargo test -p coach-chat --test real_acp -- --ignored --nocapture --test-threads=1 \
-//!   --skip fifty_five
+//! export COACH_ACP_PROGRAM=/path/claude-agent-acp COACH_ACP_DATA=/path/scratch-data
+//!
+//! HOME=$(mktemp -d) CLAUDE_CONFIG_DIR=$COACH_ACP_DATA/coach/agents/claude/settings \
+//!   $COACH_ACP_PROGRAM --cli auth login --claudeai
+//!
+//! COACH_ACP_RECORD=/path/records cargo test -p coach-chat --test real_acp -- \
+//!   --ignored --nocapture --test-threads=1 --skip fifty_five
 //! ```
 //!
+//! If no browser opens in that `HOME`, open the address it prints.
+//!
 //! - `COACH_ACP_PROGRAM`: the adapter.
-//! - `COACH_ACP_HOME`: the `HOME` the agent is given. It must be signed in already:
-//!   `HOME=$COACH_ACP_HOME $COACH_ACP_PROGRAM --cli auth login --claudeai`.
+//! - `COACH_ACP_DATA`: a whole path to an empty folder, not the app's own data.
 //! - `COACH_ACP_RECORD`: where the lines that passed are written, with everything that
 //!   could be personal taken out (see [`scrub`]). The folder is made.
-//! - `COACH_DIRECT_CLAUDE`: the program the direct adapter runs; without it, the Claude Code
-//!   inside the adapter (`--cli`).
-//! - `COACH_ACP_REHEARSAL=1`: run against the stand-ins of `tests/fake`, to see that the trial
-//!   itself works: `COACH_ACP_PROGRAM=$PWD/crates/coach-chat/tests/fake/claude-agent-acp`,
-//!   `COACH_DIRECT_CLAUDE=…/fake/claude`. Nothing is waited for and no answer is judged.
+//! - `COACH_ACP_REHEARSAL=1`: run against the stand-in of `tests/fake`, to see that the trial
+//!   itself works: `COACH_ACP_PROGRAM=$PWD/crates/coach-chat/tests/fake/claude-agent-acp`.
+//!   Nothing is waited for and no answer is judged.
 //!
 //! | Test | Takes | Answers of the subscription |
 //! |---|---|---|
@@ -26,18 +32,19 @@
 //! | `the_values_offered_for_model_and_effort` | 1 min | 0 |
 //! | `the_start_check_a_tool_call_and_the_allowance` | 1 min | 1 |
 //! | `a_session_that_is_not_there_is_given_up` | 1 min | 1 |
-//! | `a_conversation_of_the_direct_adapter_goes_on` | 1 min | 2 |
+//! | `a_conversation_taken_up_after_a_chosen_model` | 1 min | 2 |
 //! | `a_proposal_left_ten_minutes` | 11 min | 1 |
 //! | `a_proposal_left_fifty_five_minutes` (left out above; run by name) | 57 min | 1 |
-//! | `a_look_leaves_the_home_as_it_was` | 20 s | 0 |
+//! | `a_look_writes_nothing_outside_the_agent_s_folders` | 20 s | 0 |
 //! | `a_path_in_the_context` | 1 min | 1 |
 //!
 //! What is only guessed of the adapter, and is to be read in the records and in what is printed:
 //! the whole error of a lost session (`lost-error.json`); `permissionMode` in the start message,
-//! and whether the session has modes; the models with their descriptions, and which is current
-//! where none is asked for; how a signed-in account is said; whether a look changes files of the
-//! home; whether a path with `@` in what the app says pulls that file into the conversation. The
-//! words of a refusal by the service (its status, its `errorKind`) cannot be made to happen here:
+//! and whether the session has modes; the models with their descriptions; which model the agent
+//! uses when none is asked, and which a conversation has that is taken up after one was chosen;
+//! how a signed-in account is said; whether anything is written outside the agent's two folders;
+//! whether a path with `@` in what the app says pulls that file into the conversation. The words
+//! of a refusal by the service (its status, its `errorKind`) cannot be made to happen here:
 //! whoever meets one records it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -49,8 +56,8 @@ use std::time::Duration;
 
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    AcpBackend, AcpConfig, ChatBackend, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig,
-    Said, Start, Status, Turn, TurnEvent, TurnOutcome,
+    AcpBackend, AcpConfig, AgentFolders, ChatBackend, ChatCommand, ChatEvent, Said, Start, Status,
+    Turn, TurnEvent, TurnOutcome,
 };
 use coach_mcp::{Endpoint, ServeOptions};
 use serde_json::{Map, Value, json};
@@ -203,8 +210,10 @@ fn worded_all(value: &Value, places: &[String]) -> Value {
     }
 }
 
+type Listing = BTreeMap<PathBuf, (u64, std::time::SystemTime)>;
+
 /// The files under a folder, each with its size and when it was last written.
-fn listing(folder: &Path) -> BTreeMap<PathBuf, (u64, std::time::SystemTime)> {
+fn listing(folder: &Path) -> Listing {
     let mut found = BTreeMap::new();
     let mut open = vec![folder.to_owned()];
     while let Some(next) = open.pop() {
@@ -308,6 +317,8 @@ struct Trial {
     _records: Records,
     root: TempDir,
     home: PathBuf,
+    /// The app's data folder, which is kept: the agent is signed in there.
+    data: PathBuf,
     program: PathBuf,
     raw: PathBuf,
 }
@@ -330,12 +341,16 @@ impl Trial {
 
     fn new(name: &'static str) -> Self {
         let program = variable("COACH_ACP_PROGRAM");
-        let home = variable("COACH_ACP_HOME");
+        let data = variable("COACH_ACP_DATA");
+        assert!(data.is_absolute(), "COACH_ACP_DATA is a whole path");
         let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        std::fs::create_dir_all(&home).unwrap();
         let raw = root.path().join("raw");
         std::fs::create_dir_all(&raw).unwrap();
         let places = [
             Some(home.clone()),
+            Some(data.clone()),
             std::env::var_os("HOME").map(PathBuf::from),
         ]
         .into_iter()
@@ -351,6 +366,7 @@ impl Trial {
         Self {
             root,
             home,
+            data,
             program,
             raw,
             _records: records,
@@ -359,7 +375,8 @@ impl Trial {
 
     /// Claude's agent as the app runs it, in the trial's home, recorded.
     fn agent(&self, server: Endpoint) -> AcpConfig {
-        let mut config = AcpConfig::claude(self.root.path().join("chat"), server).unwrap();
+        let folder = coach_chat::coach_folder(&self.data);
+        let mut config = AcpConfig::claude(folder, server).unwrap();
         let recorder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake/record.py");
         let wrapper = self.root.path().join("recorded-agent");
         script(
@@ -373,7 +390,7 @@ impl Trial {
         );
         config.program = Some(wrapper);
         let mut profile = (*config.profile).clone();
-        // Its login is the trial's home's, whatever this computer's variables say.
+        // A home of the trial's own, whatever this computer's variables say.
         profile.passed_on.clear();
         let home = self.home.to_string_lossy().into_owned();
         profile.environment.push(("HOME".to_owned(), home.clone()));
@@ -381,27 +398,6 @@ impl Trial {
             .environment
             .push(("XDG_CONFIG_HOME".to_owned(), format!("{home}/.config")));
         config.profile = Arc::new(profile);
-        config
-    }
-
-    /// The direct adapter, in the same home and directory.
-    fn direct(&self, server: Endpoint) -> ClaudeConfig {
-        let command = std::env::var_os("COACH_DIRECT_CLAUDE").map_or_else(
-            || format!("'{}' --cli", self.program.display()),
-            |claude| format!("'{}'", PathBuf::from(claude).display()),
-        );
-        let wrapper = self.root.path().join("direct-claude");
-        let home = self.home.display();
-        script(
-            &wrapper,
-            &format!(
-                "#!/bin/sh\nunset CLAUDE_CONFIG_DIR\nHOME='{home}' XDG_CONFIG_HOME='{home}/.config' \
-                 exec {command} \"$@\"\n"
-            ),
-        );
-        let mut config = ClaudeConfig::new(self.root.path().join("chat"), server);
-        config.program = Some(wrapper);
-        config.secret_directory = Some(self.root.path().to_owned());
         config
     }
 
@@ -642,40 +638,43 @@ async fn a_session_that_is_not_there_is_given_up() {
     app.close().await;
 }
 
+/// Whether a conversation that is taken up still has the model chosen before, when the rider
+/// has gone back to "Default" and nothing is asked.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "uses the subscription"]
-async fn a_conversation_of_the_direct_adapter_goes_on() {
+async fn a_conversation_taken_up_after_a_chosen_model() {
     let trial = Trial::new("resume");
     let (app, server) = trial.demo(Duration::from_secs(60)).await;
-    let mut direct = ClaudeCodeBackend::new(trial.direct(server.endpoint().clone()));
-    let events = finish(direct.send(ask(
-        "Remember the word cobalt for this conversation. Answer with one word: ready.",
-    )))
-    .await;
+    let started = |session: Option<String>, model: &str| Start {
+        session,
+        model: model.to_owned(),
+        effort: String::new(),
+    };
+    let mut first = AcpBackend::new(trial.agent(server.endpoint().clone()));
+    first.start(started(None, "opus"));
+    let events = finish(first.send(ask("Answer with one word: ready."))).await;
     let Some(TurnEvent::Session(session)) = events.first().cloned() else {
         panic!("{events:?}");
     };
-    direct.shutdown().await;
+    first.shutdown().await;
 
-    let mut agent = AcpBackend::new(trial.agent(server.endpoint().clone()));
-    agent.start(Start {
-        session: Some(session.clone()),
-        model: String::new(),
-        effort: String::new(),
-    });
-    let events = finish(agent.send(ask("Which word did I ask you to remember?"))).await;
+    let mut second = AcpBackend::new(trial.agent(server.endpoint().clone()));
+    second.start(started(Some(session), ""));
+    let events = finish(second.send(ask("Answer with one word: again."))).await;
     assert!(
         matches!(events.last(), Some(TurnEvent::Ended(_))),
         "{events:?}"
     );
-    assert_eq!(events.first(), Some(&TurnEvent::Session(session)));
-    if !rehearsing() {
-        assert!(
-            answer(&events).to_lowercase().contains("cobalt"),
-            "{events:?}"
-        );
-    }
-    agent.shutdown().await;
+    let taken_up: Vec<Value> = trial
+        .lines("from-agent")
+        .into_iter()
+        .filter(|line| {
+            line["result"]["configOptions"].is_array() && line["result"]["sessionId"].is_null()
+        })
+        .map(|line| line["result"]["configOptions"].clone())
+        .collect();
+    trial.record("taken-up", &Value::Array(taken_up));
+    second.shutdown().await;
     app.close().await;
 }
 
@@ -763,39 +762,44 @@ async fn a_proposal_left_fifty_five_minutes() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Claude's agent, signed in"]
-async fn a_look_leaves_the_home_as_it_was() {
+async fn a_look_writes_nothing_outside_the_agent_s_folders() {
     let trial = Trial::new("look");
-    let before = listing(&trial.home);
+    let folders = AgentFolders::of(&coach_chat::coach_folder(&trial.data), "claude");
+    folders.prepare().unwrap();
+    let beside = || {
+        let mut found = listing(&trial.data);
+        found.retain(|path, _| {
+            let whole = trial.data.join(path);
+            !whole.starts_with(&folders.settings) && !whole.starts_with(&folders.work)
+        });
+        found
+    };
+    let before = (listing(&trial.home), beside());
     let mut backend = AcpBackend::new(trial.agent(nowhere()));
     println!("status: {:?}", backend.status().await);
     backend.shutdown().await;
     // What the agent writes as it ends is on the disk by now.
     tokio::time::sleep(Duration::from_secs(2)).await;
-    let after = listing(&trial.home);
-    let name = |path: &PathBuf| path.display().to_string();
-    let gone: Vec<_> = before
-        .keys()
-        .filter(|p| !after.contains_key(*p))
-        .map(name)
-        .collect();
-    let new: Vec<_> = after
-        .keys()
-        .filter(|p| !before.contains_key(*p))
-        .map(name)
-        .collect();
-    let changed: Vec<_> = after
-        .iter()
-        .filter_map(|(path, now)| {
-            let was = before.get(path).filter(|was| *was != now)?;
-            let is_whole = !path.extension().is_some_and(|e| e == "json")
-                || std::fs::read(trial.home.join(path))
-                    .is_ok_and(|text| serde_json::from_slice::<Value>(&text).is_ok());
-            Some(json!({"file": name(path), "was": was.0, "is": now.0, "json_whole": is_whole}))
-        })
-        .collect();
+    let after = (listing(&trial.home), beside());
+    let names = |files: &Listing| files.keys().map(|p| p.display().to_string()).collect();
+    let differs = |was: &Listing, is: &Listing| -> Vec<String> {
+        let changed = is.iter().filter(|(path, now)| was.get(*path) != Some(now));
+        let gone = was.keys().filter(|path| !is.contains_key(*path));
+        changed
+            .map(|(path, now)| format!("{} ({} bytes)", path.display(), now.0))
+            .chain(gone.map(|path| format!("{} (gone)", path.display())))
+            .collect()
+    };
+    let in_settings: Vec<String> = names(&listing(&folders.settings));
+    let in_work: Vec<String> = names(&listing(&folders.work));
     trial.record(
-        "home",
-        &json!({"gone": gone, "new": new, "changed": changed}),
+        "written",
+        &json!({
+            "in_home": differs(&before.0, &after.0),
+            "in_data_beside_the_two_folders": differs(&before.1, &after.1),
+            "in_settings": in_settings,
+            "in_work": in_work,
+        }),
     );
 }
 

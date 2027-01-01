@@ -51,7 +51,8 @@ pub struct ClaudeConfig {
     /// The `claude` to run; none looks for it on the `PATH` and in
     /// `~/.local/bin`.
     pub program: Option<PathBuf>,
-    /// The model, as `--model` takes it, unless the rider has chosen one.
+    /// The model, as `--model` takes it, unless the rider has chosen one; empty asks for none,
+    /// and Claude Code uses its own.
     pub model: String,
     /// The effort, as `--effort` takes it, unless the rider has chosen one.
     pub effort: String,
@@ -83,7 +84,7 @@ impl ClaudeConfig {
     pub fn new(directory: impl Into<PathBuf>, server: Endpoint) -> Self {
         Self {
             program: None,
-            model: "sonnet".to_owned(),
+            model: String::new(),
             effort: "medium".to_owned(),
             directory: directory.into(),
             secret_directory: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),

@@ -135,8 +135,12 @@ impl Bench {
     }
 
     /// Where both work: the same directory, so that one takes up the other's conversations.
+    /// Where each way runs: the direct adapter in the rider's terms, the agent in its own.
     fn workspace(&self) -> PathBuf {
-        self.directory.path().join("workspace")
+        match self.way {
+            Way::Direct => self.directory.path().join("workspace"),
+            Way::Acp => self.directory.path().join("agents/claude/work"),
+        }
     }
 
     fn file(&self, name: &str) -> String {
@@ -477,29 +481,23 @@ async fn a_foreign_tool_after_the_start() {
     assert_eq!(events.last(), Some(&ended()));
 }
 
+/// The app's own agent keeps its settings and sign-in apart from the rider's Claude Code, so
+/// neither takes up the other's conversations; each runs where it did before.
 #[tokio::test]
-async fn a_conversation_of_the_direct_adapter_goes_on() {
-    // The same directory, as the app has it.
+async fn the_agent_has_folders_of_its_own() {
     let direct = Bench::new(Way::Direct);
-    let mut backend = direct.backend();
-    let events = finish(backend.send(said("Hi"))).await;
-    let Some(TurnEvent::Session(session)) = events.first() else {
-        panic!("{events:?}")
-    };
-    backend.shutdown().await;
-
     let mut agent = Bench::new(Way::Acp);
-    agent.directory = direct.directory;
-    let mut backend = agent.backend();
-    backend.start(start(Some(session)));
-    let events = finish(backend.send(said("Go on"))).await;
-    assert_eq!(events[0], TurnEvent::Session(session.clone()));
-    assert_eq!(agent.received("session/resume")[0]["sessionId"], *session);
-    // It remembers: nothing is told again.
-    assert_eq!(agent.prompts(), ["Go on"]);
-    let resumed = &agent.received("session/resume")[0];
-    assert_eq!(resumed["cwd"], json!(agent.workspace()));
-    assert!(resumed["_meta"]["claudeCode"]["options"]["strictMcpConfig"] == true);
+    agent.directory = tempfile::tempdir().unwrap();
+    let (data, mut backend) = (agent.directory.path().to_owned(), agent.backend());
+    assert_ne!(direct.workspace(), agent.workspace());
+    finish(backend.send(said("Hi"))).await;
+    assert_eq!(
+        agent.received("session/new")[0]["cwd"],
+        json!(data.join("agents/claude/work"))
+    );
+    use std::os::unix::fs::PermissionsExt as _;
+    let settings = std::fs::metadata(data.join("agents/claude/settings")).unwrap();
+    assert_eq!(settings.permissions().mode() & 0o777, 0o700);
     backend.shutdown().await;
 }
 
@@ -642,7 +640,7 @@ async fn another_effort_is_told_and_the_conversation_goes_on() {
 }
 
 #[tokio::test]
-async fn a_rider_who_chose_nothing_gets_the_profile_s_default() {
+async fn a_rider_who_chose_no_model_gets_what_the_agent_picks() {
     for way in WAYS {
         let bench = Bench::new(way);
         let mut backend = bench.backend();
@@ -652,10 +650,8 @@ async fn a_rider_who_chose_nothing_gets_the_profile_s_default() {
         match way {
             Way::Direct => {
                 let given = bench.file("args.txt");
-                assert!(
-                    given.contains("--model\nsonnet\n--effort\nmedium"),
-                    "{given}"
-                );
+                assert!(!given.contains("--model"), "{given}");
+                assert!(given.contains("--effort\nmedium"), "{given}");
             }
             Way::Acp => {
                 let set: Vec<_> = bench
@@ -663,18 +659,13 @@ async fn a_rider_who_chose_nothing_gets_the_profile_s_default() {
                     .iter()
                     .map(|set| (set["configId"].clone(), set["value"].clone()))
                     .collect();
-                assert_eq!(
-                    set,
-                    [
-                        (json!("model"), json!("sonnet")),
-                        (json!("effort"), json!("medium"))
-                    ]
-                );
+                assert_eq!(set, [(json!("effort"), json!("medium"))]);
                 let offers = backend.offers().unwrap_or_default();
                 assert!(offers.notes.is_empty(), "{offers:?}");
                 let models: Vec<_> = offers.models.iter().map(|one| one.id.as_str()).collect();
                 assert_eq!(models, ["default", "sonnet", "opus", "haiku"]);
-                assert_eq!(offers.default_model.as_deref(), Some("sonnet"));
+                assert_eq!(offers.default_model.as_deref(), Some("default"));
+                assert_eq!(offers.default_name.as_deref(), Some("Sonnet"));
                 assert!(!offers.efforts.is_empty());
             }
         }
@@ -683,28 +674,25 @@ async fn a_rider_who_chose_nothing_gets_the_profile_s_default() {
 }
 
 #[tokio::test]
-async fn a_profile_without_a_default_asks_for_no_model() {
+async fn a_profile_with_a_default_asks_for_it() {
     let bench = Bench::new(Way::Acp);
     let mut config = bench.acp_config();
-    std::sync::Arc::make_mut(&mut config.profile).default_model = None;
+    std::sync::Arc::make_mut(&mut config.profile).default_model = Some("opus".to_owned());
     let mut backend = AcpBackend::new(config);
     let events = finish(backend.send(said("Hi"))).await;
     assert_eq!(events.last(), Some(&ended()));
     let set = bench.received("session/set_config_option");
-    assert!(set.iter().all(|set| set["configId"] != "model"), "{set:?}");
+    let model = set.iter().find(|set| set["configId"] == "model");
+    assert_eq!(model.map(|set| &set["value"]), Some(&json!("opus")));
     let offers = backend.offers().unwrap_or_default();
-    assert!(offers.notes.is_empty(), "{offers:?}");
-    assert_eq!(offers.default_model.as_deref(), Some("default"));
+    assert_eq!(offers.default_model.as_deref(), Some("opus"));
     backend.shutdown().await;
 }
 
 #[tokio::test]
 async fn a_model_that_is_not_offered_leaves_the_agent_s_default() {
-    // One he chose, and the profile's default where that is not offered.
-    for (model, usual, name) in [
-        ("fable", Some("sonnet"), "Fable"),
-        ("", Some("fable"), "Fable"),
-    ] {
+    // One he chose, and a profile's default where that is not offered.
+    for (model, usual) in [("fable", None), ("", Some("fable"))] {
         let bench = Bench::new(Way::Acp);
         let mut config = bench.acp_config();
         std::sync::Arc::make_mut(&mut config.profile).default_model = usual.map(str::to_owned);
@@ -719,9 +707,7 @@ async fn a_model_that_is_not_offered_leaves_the_agent_s_default() {
         assert!(set.iter().all(|set| set["configId"] != "model"), "{set:?}");
         assert_eq!(
             backend.offers().unwrap_or_default().notes,
-            [format!(
-                "This coach does not offer {name}; its default is used (Sonnet)."
-            )]
+            ["This coach does not offer Fable; its default is used (Sonnet)."]
         );
         backend.shutdown().await;
     }

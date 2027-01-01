@@ -16,6 +16,7 @@ use crate::backend::Offers;
 static NONE: Offers = Offers {
     models: Vec::new(),
     default_model: None,
+    default_name: None,
     efforts: Vec::new(),
     notes: Vec::new(),
 };

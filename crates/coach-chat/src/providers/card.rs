@@ -135,7 +135,12 @@ fn offer(action: Action, label: &str, command: ChatCommand) -> Offer {
     }
 }
 
-fn choices((setting, chosen): &(&Setting<String>, String)) -> Vec<Offer> {
+/// The values to choose from. `default_name` is what the agent says it uses when none is asked,
+/// which is said of the value that asks for none.
+fn choices(
+    (setting, chosen): &(&Setting<String>, String),
+    default_name: Option<&str>,
+) -> Vec<Offer> {
     let SettingKind::Choice { options, .. } = setting.spec.kind else {
         return Vec::new();
     };
@@ -148,7 +153,13 @@ fn choices((setting, chosen): &(&Setting<String>, String)) -> Vec<Offer> {
             };
             Offer {
                 is_chosen: option.value == chosen,
-                ..Offer::of_another(Action::Choose, option.label, Some(&set))
+                ..match default_name.filter(|_| option.value.is_empty()) {
+                    Some(name) => {
+                        let label = format!("{} ({name})", option.label);
+                        Offer::of_another(Action::Choose, &label, Some(&set))
+                    }
+                    None => Offer::of_another(Action::Choose, option.label, Some(&set)),
+                }
             }
         })
         .collect()
@@ -313,7 +324,10 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         _ => about.version,
     };
     let [models, efforts] = match &about.choices {
-        Some([model, effort]) => [choices(model), choices(effort)],
+        Some([model, effort]) => {
+            let default_name = about.offers.default_name.as_deref();
+            [choices(model, default_name), choices(effort, None)]
+        }
         None => [Vec::new(), Vec::new()],
     };
     ProviderCard {

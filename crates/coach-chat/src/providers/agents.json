@@ -37,10 +37,8 @@
           "darwin-x86_64": { "download": 230907040 }
         },
         "errors": "claude",
-        "default_model": "sonnet",
         "effort": "medium",
         "mode": "dontAsk",
-        "pass_env": ["CLAUDE_CONFIG_DIR"],
         "settings_variable": "CLAUDE_CONFIG_DIR",
         "env": {
           "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",

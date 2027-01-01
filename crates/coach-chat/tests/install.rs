@@ -14,7 +14,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use coach_chat::{
-    AgentEntry, Found, Install, InstallError, InstallErrorKind, InstallEvent, Installer,
+    AgentEntry, AgentFolders, Found, Install, InstallError, InstallErrorKind, InstallEvent,
+    Installer,
 };
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -252,13 +253,13 @@ impl Place {
         self.root.join("coach/agents/agent")
     }
 
-    /// What is in the agent's folder, but for the lock.
+    /// What is in the agent's folder, but for the lock and the folders it works with.
     fn left(&self) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(self.home())
             .map(|entries| {
                 entries
                     .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-                    .filter(|name| name != "lock")
+                    .filter(|name| !["lock", "settings", "work"].contains(&name.as_str()))
                     .collect()
             })
             .unwrap_or_default();
@@ -1140,4 +1141,66 @@ fn stopping_the_installer_ends_a_program_that_is_being_asked() {
     fs::remove_file(&says).unwrap();
     assert_eq!(place.installer.find(&entry), Found::Missing);
     assert!(!says.exists());
+}
+
+/// The agent's settings and sign-in stay whatever is installed, fails or is tidied; and a
+/// program is asked its version in the folders it is run in.
+#[test]
+fn the_agent_s_folders_are_the_app_s_and_no_installation_touches_them() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let place = place();
+    let said = place.root.join("said");
+    let program = format!(
+        "#!/bin/sh\necho \"$FOLDER_OF_AGENT|$PWD\" >> '{}'\necho {VERSION}\n",
+        said.display()
+    );
+    let entry = |server: &Server, bytes: &[u8]| {
+        AgentEntry::from_json(&format!(
+            r#"{{"id": "agent", "name": "Agent", "version": "{VERSION}",
+                "distribution": {{"binary": {{"{PLATFORM}": {{
+                    "archive": "{}/agent.tar.gz", "cmd": "./agent", "sha256": "{}"}}}}}},
+                "x-coach": {{"programs": ["agent"], "data_note": "note",
+                    "install_link": "https://example.invalid/agent",
+                    "settings_variable": "FOLDER_OF_AGENT",
+                    "sizes": {{"{PLATFORM}": {{"download": {}, "measured_unpacked": 1048576}}}}}}}}"#,
+            server.address,
+            hex(bytes),
+            bytes.len() + 100,
+        ))
+        .unwrap()
+    };
+    let folders = AgentFolders::of(&place.root.join("coach"), "agent");
+    assert_eq!(folders.settings, place.home().join("settings"));
+    folders.prepare().unwrap();
+    let kept = folders.settings.join("sign-in");
+    fs::write(&kept, "his").unwrap();
+    // Opened to others by whoever: closed again.
+    fs::set_permissions(&folders.settings, fs::Permissions::from_mode(0o755)).unwrap();
+
+    // One that an earlier version left, and one that the rider has himself.
+    place.put("1.9.0", PROGRAM);
+    let broken = tar_gz(&[Item::File("agent", "#!/bin/sh\nexit 1\n")]);
+    let server = Server::serving(broken.clone());
+    let events = all(place.installer.install(&entry(&server, &broken)));
+    assert_eq!(failure(&events).kind, InstallErrorKind::DoesNotRun);
+    place.installer.tidy();
+    let bytes = tar_gz(&[Item::File("agent", &program)]);
+    let server = Server::serving(bytes.clone());
+    done(&place, &entry(&server, &bytes));
+    place.installer.tidy();
+    fs::create_dir_all(place.root.join("bin")).unwrap();
+    write_program(&place.root.join("bin/agent"), &program);
+    let found = place.installer.find(&entry(&server, &bytes));
+    assert!(matches!(found, Found::OnPath { .. }), "{found:?}");
+
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "his");
+    let mode = fs::metadata(&folders.settings)
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700);
+    let expected = format!("{}|{}", folders.settings.display(), folders.work.display());
+    let said = fs::read_to_string(&said).unwrap();
+    assert_eq!(said.lines().collect::<Vec<_>>(), [&expected, &expected]);
+    assert_eq!(fs::read_dir(&folders.work).unwrap().count(), 0);
 }
