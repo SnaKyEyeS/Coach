@@ -1829,3 +1829,9 @@ Append here: date, author, decision, why.
   (second name, else copy, else rename, else written over): a debt that is certain is worth more
   than a list nobody could read. What a death has left beside the list is removed when a hub is
   made, not by whoever only reads the list, who could be reading while another writes.
+- 2027-01-01, the agent: the library's release 0.9.2 of `bluez-async` cures the wait of the
+  ride's thread while a connection to the Bluetooth service is made (issue 181), so the app's
+  stand-in, asking the bus first, is removed and with it `coach-devices`' own use of D-Bus. The
+  connection is still made on a thread that may wait. A dropped session now closes its
+  connection to the bus; nothing in the app counted on it staying open (by reading). Tried with
+  the tests' stand-in bus only, never with a real adapter or a real bus that falls silent.

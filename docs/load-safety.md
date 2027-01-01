@@ -387,17 +387,13 @@ Each with its figure in the table `WIDER` of the matrix.
   one order of four percent.** From two and a half seconds on the legs count as rested, and the bound takes
   over. It was so before the thread, whenever the ride stood still; now only something on that thread can
   do it. One such call was found and moved, the connection to a Bluetooth service that is silent.
-  **One is known and still there**, older than the thread: libdbus makes a connection under a lock of the
-  whole process, and the ride's thread needs that lock where a connection that has ended is let go of.
-  The program therefore asks the bus first, over a connection of its own that needs no such lock, and
-  makes the real one only once it has answered. That stands in for the cure, which is in the library
-  that makes the connection (to connect by the bus's address). What is left, only while a new
-  connection is made after an earlier one has ended (the adapter failed in a ride): the thread waits as
-  long as a slow bus takes to answer (1.4 s measured with a bus that takes 1.5 s), and without limit
-  should the bus fall silent in the fraction of a millisecond between the two connections. While the
+  Another, older than the thread, was cured by the library that makes the connection (release 0.9.2 of
+  `bluez-async`): it made a connection under a lock of libdbus that the ride's thread needs where a
+  connection that has ended is let go of. Shown with a bus that is a test's own stand-in only
+  (`ride_thread_bus.rs`): **a real adapter, and a real bus that is slow or falls silent, were never
+  tried.** While the
   app's OTHER threads stand still the ride goes on and gives the orders that it gives without that
   (200 to 219 W in the third row, by where the tick falls; 201 to 205 W with nobody held).
-  Followed in issue 181.
 - **What a meter that stood in has shown can be noted under the pedals** (virtual gears). If the
   pedals are back within some 8 s of his setting off, what the trainer's power has shown is kept as
   theirs: 46.8 kg for 62 in the ride machine, 11 kg at worst in the core. It costs a later load for
