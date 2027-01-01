@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use agent_client_protocol::v1::schema::{
     ContentBlock, Meta, SessionUpdate, ToolCallStatus, ToolCallUpdate, ToolKind,
 };
+use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use super::profile::Profile;
@@ -70,6 +71,37 @@ fn ours(name: &str) -> Option<&'static str> {
 /// so that shows nothing; what it fetches can carry something out.
 fn only_looks(kind: ToolKind) -> bool {
     matches!(kind, ToolKind::Read | ToolKind::Search | ToolKind::Think)
+}
+
+/// Of what was said of a call, as it came: which call it is, if something that decides whose tool
+/// it is of is there and cannot be read. The protocol's types take that for nothing said, and it
+/// is not: it may be another's name. `is_read` is whether they could read the message at all.
+///
+/// What is null is not there, as the protocol has it. Without an identifier that can be read it
+/// is said of no call.
+pub(super) fn garbled(profile: &Profile, call: &Value, is_read: bool) -> Option<String> {
+    let id = call.get("toolCallId")?.as_str()?;
+    let is_text = |value: Option<&Value>| value.is_none_or(|v| v.is_null() || v.is_string());
+    let mut fields = ["name", "title", "kind"].iter();
+    let are_read = fields.all(|field| is_text(call.get(field))) && is_own_name_read(profile, call);
+    (!is_read || !are_read).then(|| id.to_owned())
+}
+
+/// Whether the agent's own field for the name holds a text or is not there. Where something
+/// else stands on the way to it, it cannot be said that it is not.
+fn is_own_name_read(profile: &Profile, call: &Value) -> bool {
+    let Some(pointer) = &profile.tool_name else {
+        return true;
+    };
+    let mut value = call.get("_meta");
+    for key in pointer.split('/').skip(1) {
+        value = match value {
+            None | Some(Value::Null) => return true,
+            Some(Value::Object(fields)) => fields.get(key),
+            Some(_) => return false,
+        };
+    }
+    value.is_none_or(|value| value.is_null() || value.is_string())
 }
 
 /// What is said of a call at one time, whether it is its first or a later one.
@@ -171,6 +203,12 @@ impl Call {
         }
     }
 
+    /// Something was said of it that cannot be read: it is another's from here on.
+    fn distrust(&mut self) {
+        self.who = Named::Foreign;
+        self.fell.cancel();
+    }
+
     /// Takes in what is said of the call: each name it ever has counts.
     fn hear(&mut self, told: &Told<'_>, profile: &Profile) {
         let now = told.names(profile);
@@ -179,7 +217,7 @@ impl Call {
         }
         self.who = self.who.and(now);
         if self.who == Named::Foreign {
-            self.fell.cancel();
+            self.distrust();
         }
     }
 
@@ -293,6 +331,26 @@ impl Reading {
         (leave, events)
     }
 
+    /// Something that cannot be read was said of this call: see [`garbled`].
+    pub(super) fn distrust(&mut self, profile: &Profile, call: &str) -> Vec<TurnEvent> {
+        let told = Told {
+            call,
+            meta: None,
+            name: None,
+            title: None,
+            kind: None,
+            status: None,
+        };
+        let Some(call) = self.known(call) else {
+            return Vec::new();
+        };
+        call.distrust();
+        match call.shown {
+            Some(_) => call.show(&told, profile, false),
+            None => Vec::new(),
+        }
+    }
+
     /// The events that an update stands for. One that is not known here is none.
     pub(super) fn update(&mut self, profile: &Profile, update: &SessionUpdate) -> Vec<TurnEvent> {
         match update {
@@ -339,7 +397,7 @@ impl Reading {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
 
@@ -746,6 +804,96 @@ mod tests {
             read(&mut reading, &profile, turned);
             assert!(leave.fell.is_cancelled());
         }
+    }
+
+    #[test]
+    fn what_is_there_and_cannot_be_read_is_told_from_what_is_not_there() {
+        let plain = Profile::new("Agent", &[]);
+        let mut own = Profile::new("Agent", &[]);
+        own.tool_name = Some("/vendor/tool/name".to_owned());
+        let with = |field: &str, value: &Value| {
+            let mut call = json!({"toolCallId": "a"});
+            call[field] = value.clone();
+            call
+        };
+        let id = Some("a".to_owned());
+        let unreadable = [
+            json!(["Bash"]),
+            json!({"is": "Bash"}),
+            json!(5),
+            json!(true),
+        ];
+        for field in ["name", "title", "kind"] {
+            for value in &unreadable {
+                let call = with(field, value);
+                assert_eq!(garbled(&plain, &call, true), id, "{call}");
+            }
+            for value in [Value::Null, json!(""), json!("no such")] {
+                let call = with(field, &value);
+                assert_eq!(garbled(&plain, &call, true), None, "{call}");
+            }
+        }
+        // The agent's own field, and all that stands on the way to it.
+        for value in &unreadable {
+            let mut on_the_way = vec![
+                json!({"vendor": value}),
+                json!({"vendor": {"tool": value}}),
+                json!({"vendor": {"tool": {"name": value}}}),
+                value.clone(),
+            ];
+            // An object is a way on, and the name is not there.
+            on_the_way.retain(|meta| !matches!(meta, Value::Object(_) if meta == value));
+            for meta in on_the_way {
+                let call = with("_meta", &meta);
+                let is_way_on = value.is_object() && meta["vendor"]["tool"]["name"].is_null();
+                let expected = id.clone().filter(|_| !is_way_on);
+                assert_eq!(garbled(&own, &call, true), expected, "{call}");
+                // Nobody reads it for an agent that has no such field.
+                assert_eq!(garbled(&plain, &call, true), None, "{call}");
+            }
+        }
+        for meta in [
+            Value::Null,
+            json!({}),
+            json!({"other": 5}),
+            json!({"vendor": null}),
+            json!({"vendor": {"tool": {"name": null}}}),
+            json!({"vendor": {"tool": {"name": "Bash"}}}),
+        ] {
+            assert_eq!(garbled(&own, &with("_meta", &meta), true), None, "{meta}");
+        }
+        // One that cannot be read as a whole; and what is said of no call.
+        assert_eq!(garbled(&plain, &json!({"toolCallId": "a"}), false), id);
+        for call in [
+            json!({}),
+            json!({"toolCallId": 5, "name": 5}),
+            json!({"toolCallId": null, "name": 5}),
+            json!("a"),
+            json!(null),
+        ] {
+            assert_eq!(garbled(&plain, &call, false), None, "{call}");
+        }
+    }
+
+    #[test]
+    fn a_call_of_which_something_unreadable_was_said_is_another_s_for_good() {
+        let profile = Profile::new("Agent", &[]);
+        let mut reading = Reading::default();
+        read(&mut reading, &profile, call("get_rider"));
+        let request = json!({"toolCallId": "a", "name": "get_rider"});
+        let request = serde_json::from_value(request).unwrap_or_else(|e| unreachable!("{e}"));
+        let (leave, _) = reading.asked_for(&profile, &request);
+        let shown = [finished("a", "get_rider", true), started("a (2)", OTHER)];
+        assert_eq!(reading.distrust(&profile, "a"), shown);
+        assert!(leave.is_some_and(|leave| leave.fell.is_cancelled()));
+        assert!(reading.asked_for(&profile, &request).0.is_none());
+        read(&mut reading, &profile, call("get_rider"));
+        assert!(reading.asked_for(&profile, &request).0.is_none());
+        // Before anything else was said of it, as well. It is not shown by that alone.
+        assert_eq!(reading.distrust(&profile, "b"), []);
+        let request = json!({"toolCallId": "b", "name": "get_rider"});
+        let request = serde_json::from_value(request).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!(reading.asked_for(&profile, &request).0.is_none());
     }
 
     #[test]

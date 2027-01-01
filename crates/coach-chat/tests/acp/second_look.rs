@@ -215,7 +215,6 @@ async fn an_agent_without_names_that_gives_one_is_held_to_it() {
 /// The rule says: a field that holds no text makes the call another's. The protocol's own `name`
 /// is such a field too, and a word of the agent's that cannot be read is no word for it.
 #[tokio::test]
-#[ignore = "finding 9: a name that cannot be read is taken for none, and the call stays ours"]
 async fn a_name_that_cannot_be_read_is_not_passed_over() {
     let begin = || begins(json!({"toolCallId": "a", "title": "x", "name": "coach_get_rider"}));
     let ask = || json!(["ask", {"toolCallId": "a"}]);

@@ -11,8 +11,8 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     AgentCapabilities, CancelNotification, HttpHeader, Implementation, InitializeRequest,
     LoadSessionRequest, McpServer, McpServerHttp, NewSessionRequest, PromptRequest, PromptResponse,
-    RequestPermissionRequest, ResumeSessionRequest, SessionNotification, SystemPrompt,
-    SystemPromptMode,
+    RequestPermissionRequest, ResumeSessionRequest, SessionNotification, SessionUpdate,
+    SystemPrompt, SystemPromptMode,
 };
 use agent_client_protocol::{
     Agent, Client, Dispatch, ErrorCode, Lines, TransportFrame, is_incoming_transport_closed,
@@ -21,6 +21,8 @@ use agent_client_protocol::{
 use coach_mcp::Endpoint;
 use futures::channel::mpsc as lines;
 use futures::{SinkExt as _, Stream, StreamExt as _};
+use serde::Deserialize as _;
+use serde_json::Value;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::{ChildStdin, ChildStdout};
 use tokio::sync::{mpsc, watch};
@@ -30,6 +32,7 @@ use tokio_util::sync::CancellationToken;
 use super::failure;
 use super::permission::Responder;
 use super::profile::{AgentError, Profile};
+use super::updates::garbled;
 use crate::backend::{Failure, FailureKind};
 use crate::program;
 
@@ -50,6 +53,11 @@ pub(super) enum Heard {
     Ready(Result<Opened, Trouble>),
     /// Something of a session.
     Update(Box<SessionNotification>),
+    /// Something was said of this call that cannot be read, in this session if that can be.
+    Garbled {
+        session: Option<String>,
+        call: String,
+    },
     /// It asks leave for a call.
     Permission(Box<RequestPermissionRequest>, Responder),
     /// The end of the turn.
@@ -337,39 +345,60 @@ async fn write(
 
 /// Takes what the agent sends and puts it into the queue. It runs inside the connection's
 /// loop: it must return at once.
-fn hear(queue: &Queue, message: v1::Dispatch) -> Result<(), agent_client_protocol::Error> {
+///
+/// What it says of a tool call is looked at as it came, too: the types take what they cannot read
+/// for nothing said.
+fn hear(
+    queue: &Queue,
+    profile: &Profile,
+    message: v1::Dispatch,
+) -> Result<(), agent_client_protocol::Error> {
+    // Put before what it was found in.
+    let doubt = |said: &Value, call: &Value, is_read: bool| {
+        if let Some(call) = garbled(profile, call, is_read) {
+            tracing::debug!("something said of a tool call cannot be read");
+            let session = said["sessionId"].as_str().map(str::to_owned);
+            queue.put(Heard::Garbled { session, call });
+        }
+    };
     match message {
         Dispatch::Response(answer, waiting) => return waiting.route_with_result(answer),
         Dispatch::Notification(note) => {
-            let (method, params) = note.into_parts();
-            let update = (method == "session/update")
-                .then(|| serde_json::from_value::<SessionNotification>(params).ok())
-                .flatten();
-            queue.put(update.map_or_else(
-                || {
-                    tracing::debug!(method, "a notification that is not known here");
-                    Heard::Other
-                },
-                |update| Heard::Update(Box::new(update)),
-            ));
+            let (method, said) = note.into_parts();
+            if method != "session/update" {
+                tracing::debug!(method, "a notification that is not known here");
+                queue.put(Heard::Other);
+                return Ok(());
+            }
+            let update = SessionNotification::deserialize(&said).ok();
+            let is_of_call = update.as_ref().is_none_or(|update| {
+                let update = &update.update;
+                matches!(
+                    update,
+                    SessionUpdate::ToolCall(_) | SessionUpdate::ToolCallUpdate(_)
+                )
+            });
+            if is_of_call {
+                doubt(&said, &said["update"], update.is_some());
+            }
+            queue.put(update.map_or(Heard::Other, |update| Heard::Update(Box::new(update))));
         }
         Dispatch::Request(request, responder) => {
-            let (method, params) = request.into_parts();
+            let (method, asked) = request.into_parts();
             if method != "session/request_permission" {
                 tracing::debug!(method, "a request that is not known here");
                 responder.respond_with_error(ErrorCode::METHOD_NOT_FOUND.into())?;
                 queue.put(Heard::Other);
                 return Ok(());
             }
-            match serde_json::from_value::<RequestPermissionRequest>(params) {
-                Ok(request) => {
-                    queue.put(Heard::Permission(Box::new(request), responder.cast()));
-                }
-                Err(_) => {
-                    responder.respond_with_error(ErrorCode::INVALID_PARAMS.into())?;
-                    queue.put(Heard::Other);
-                }
-            }
+            let request = RequestPermissionRequest::deserialize(&asked).ok();
+            doubt(&asked, &asked["toolCall"], request.is_some());
+            let Some(request) = request else {
+                responder.respond_with_error(ErrorCode::INVALID_PARAMS.into())?;
+                queue.put(Heard::Other);
+                return Ok(());
+            };
+            queue.put(Heard::Permission(Box::new(request), responder.cast()));
         }
     }
     Ok(())
@@ -415,12 +444,13 @@ pub(super) fn connect(
     };
     let hearer = queue.clone();
     let deaf = queue.clone();
+    let reader = Arc::clone(&opening.profile);
     let talking = async move {
         let ended = Client
             .v1()
             .name("coach")
             .on_receive_dispatch(
-                async move |message: v1::Dispatch, _agent| hear(&hearer, message),
+                async move |message: v1::Dispatch, _agent| hear(&hearer, &reader, message),
                 on_receive_dispatch!(),
             )
             .connect_with(transport, async move |agent| {

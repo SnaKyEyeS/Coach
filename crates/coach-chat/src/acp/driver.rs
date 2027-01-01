@@ -51,6 +51,8 @@ pub(super) struct Driver {
     is_instructed: bool,
     /// How often in a row an agent has died as it was to take this session up.
     deaths: u32,
+    /// When the last of them was.
+    died: Option<Instant>,
     /// The rider's model and effort. Not told to an agent yet; another choice is another
     /// child, as it will have to be.
     chosen: (String, String),
@@ -58,6 +60,8 @@ pub(super) struct Driver {
 
 /// So often in a row an agent may die as it is to take a session up, before that is given up.
 const MOST_DEATHS: u32 = 2;
+/// How long after such a death it is tried again: what it died of may pass.
+const RESUME_PAUSE: Duration = Duration::from_secs(2);
 
 /// How one attempt at a turn went.
 enum Attempt {
@@ -92,6 +96,7 @@ impl Driver {
             session: None,
             is_instructed: false,
             deaths: 0,
+            died: None,
             chosen: Default::default(),
         }
     }
@@ -105,8 +110,11 @@ impl Driver {
                 order = orders.recv() => match order {
                     Some(Order::Prepare(start)) => {
                         self.begin(start).await;
-                        // What is wrong is said when a message is sent.
-                        let _ = self.ensure();
+                        // What is wrong is said when a message is sent, and one that has just
+                        // died of this session is left until then.
+                        if self.rests_until().is_none() {
+                            let _ = self.ensure();
+                        }
                     }
                     Some(Order::Turn(message)) => self.turn(message).await,
                     Some(Order::Shutdown(done)) => {
@@ -154,7 +162,7 @@ impl Driver {
         }
         if self.session != start.session {
             self.is_instructed = start.session.is_some();
-            self.deaths = 0;
+            (self.deaths, self.died) = (0, None);
         }
         self.session = start.session;
         self.chosen = chosen;
@@ -175,6 +183,7 @@ impl Driver {
             None | Some(Heard::Ready(Err(Trouble::Closed))) => {
                 if self.is_resuming() {
                     self.deaths += 1;
+                    self.died = Some(Instant::now());
                 }
                 self.kill().await;
                 Err(Trouble::Closed)
@@ -184,7 +193,7 @@ impl Driver {
                 Err(trouble)
             }
             Some(Heard::Ready(Ok(opened))) => {
-                self.deaths = 0;
+                (self.deaths, self.died) = (0, None);
                 self.is_instructed &= opened.talk.as_ref().is_some_and(|talk| talk.is_resumed);
                 if let Some(child) = &mut self.child {
                     child.talk = opened.talk;
@@ -207,7 +216,26 @@ impl Driver {
                 permission::answer(responder, &request.options, None);
                 Ok(())
             }
-            Some(Heard::Update(_) | Heard::Answer(..) | Heard::Other) => Ok(()),
+            Some(Heard::Update(_) | Heard::Garbled { .. } | Heard::Answer(..) | Heard::Other) => {
+                Ok(())
+            }
+        }
+    }
+
+    /// Until when no child is asked to take the session up, if the last has just died of it.
+    fn rests_until(&self) -> Option<Instant> {
+        let until = self.died.filter(|_| self.session.is_some())? + RESUME_PAUSE;
+        (until > Instant::now()).then_some(until)
+    }
+
+    /// Waits that out. Whether it did, and was not cancelled.
+    async fn rest(&self, cancel: &CancellationToken) -> bool {
+        let Some(until) = self.rests_until() else {
+            return true;
+        };
+        tokio::select! {
+            () = sleep_until(until) => true,
+            () = cancel.cancelled() => false,
         }
     }
 
@@ -260,6 +288,9 @@ impl Driver {
         // meanwhile makes room for another.
         while let Some(heard) = self.child.as_mut().and_then(Running::waiting) {
             let _ = self.take(heard).await;
+        }
+        if self.child.is_none() && !self.rest(&message.cancel).await {
+            return Attempt::Over(TurnEvent::Cancelled);
         }
         if let Err(failure) = self.ensure() {
             return Attempt::Over(TurnEvent::Failed(failure));
@@ -462,6 +493,12 @@ impl<'a> Turn<'a> {
                             self.unread
                                 .extend(self.reading.update(&self.config.profile, &said.update));
                         }
+                        Some(Heard::Garbled { session, call }) => {
+                            if session.is_none_or(|session| session == talk.session) {
+                                let events = self.reading.distrust(&self.config.profile, &call);
+                                self.unread.extend(events);
+                            }
+                        }
                         Some(Heard::Permission(request, responder)) => {
                             if *request.session_id.0 == *talk.session {
                                 self.ask(&request, responder);
@@ -518,5 +555,51 @@ impl<'a> Turn<'a> {
     async fn settle(&mut self) {
         self.is_over.cancel();
         while self.asked.next().await.is_some() {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coach_mcp::Endpoint;
+
+    use super::*;
+    use crate::acp::Profile;
+
+    fn driver() -> Driver {
+        let server = Endpoint {
+            url: String::new(),
+            secret: String::new(),
+        };
+        let profile = Profile::new("Agent", &[]);
+        Driver::new(Arc::new(AcpConfig::new(profile, "", server)))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_session_that_an_agent_died_of_is_left_for_a_moment() {
+        let never = CancellationToken::new();
+        let waited = async |driver: &Driver, cancel: &CancellationToken| {
+            let began = Instant::now();
+            (driver.rest(cancel).await, began.elapsed())
+        };
+        let mut driver = driver();
+        driver.session = Some("earlier".to_owned());
+        assert_eq!(waited(&driver, &never).await, (true, Duration::ZERO));
+        driver.died = Some(Instant::now());
+        let cancel = CancellationToken::new();
+        let soon = Duration::from_millis(100);
+        let cancels = async {
+            tokio::time::sleep(soon).await;
+            cancel.cancel();
+        };
+        let (cancelled, ()) = tokio::join!(waited(&driver, &cancel), cancels);
+        assert_eq!(cancelled, (false, soon));
+        // What has gone by counts.
+        let rest = RESUME_PAUSE.saturating_sub(soon);
+        assert_eq!(waited(&driver, &never).await, (true, rest));
+        assert_eq!(waited(&driver, &never).await, (true, Duration::ZERO));
+        // Nothing is waited for with a new session.
+        driver.died = Some(Instant::now());
+        driver.session = None;
+        assert_eq!(waited(&driver, &never).await, (true, Duration::ZERO));
     }
 }
