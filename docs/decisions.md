@@ -1644,3 +1644,9 @@ Append here: date, author, decision, why.
   plan takes him. A goal is marked only where it lies inside what is shown.
 - 2026-12-31, the agent: the interface reads the host's address file once, and takes whatever
   is not a whole address as no host yet, with no engine error: a host removes it at any moment.
+- 2027-01-01, the agent: what several worlds did alike exists once. In `godot/world/core/`: the
+  base world makes a material of a shader, the built things' solid material, the sun's direction
+  and the skies' cloud marks; `scatter.gd` holds what scatter rules share, `tiled_terrain.gd`
+  the tiled ground of a world with its own land. The two painted-sky worlds share a base world in
+  their kit. The checks share one grid of triangles (`tools/built.gd`) and take the road's half
+  width from core. Verges, shrubs and other code that only looks alike stays in its world.
