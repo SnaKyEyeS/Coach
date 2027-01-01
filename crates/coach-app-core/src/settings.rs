@@ -3,14 +3,14 @@
 use std::sync::Arc;
 
 use coach_core::model::settings::{
-    COACH_LOOKS_WITH_KEYS, COACH_PROVIDER, ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting,
-    SettingKind, SettingType, SettingValue, WORLDS_QUALITY, ZOOM,
+    COACH_LOOKS_AT_RIDES, COACH_LOOKS_WITH_KEYS, COACH_PROVIDER, ChoiceOption, MIRROR_CALENDAR,
+    STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue, WORLDS_QUALITY, ZOOM,
 };
 use coach_core::model::{Conversation, Id, Source};
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
 
-use crate::app::{App, Core};
+use crate::app::{App, Core, lock};
 use crate::command::Command;
 use crate::error::Result;
 use crate::graphics;
@@ -246,7 +246,12 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
                 }
                 _ => value,
             };
-            let help = if key == WORLDS_QUALITY.spec.key {
+            let billing = lock(&core.billing).clone();
+            let help = if key == COACH_LOOKS_AT_RIDES.spec.key
+                && let Some(billing) = &billing
+            {
+                billing
+            } else if key == WORLDS_QUALITY.spec.key {
                 let chosen = String::from_value(value.clone()).unwrap_or_default();
                 graphics::note(core, &chosen)
             } else if is_publish && is_linked {
@@ -335,6 +340,16 @@ impl App {
                 writer.set_setting(Source::User, COACH_PROVIDER.spec.key, &id)?;
                 look::drop_unless_looking(writer)
             })?)
+        })
+    }
+
+    /// Notes who pays for the chosen coach, where that is not what the setting of the look
+    /// says by itself. For the service that runs the chat.
+    pub fn set_coach_billing(&self, text: Option<String>) -> Reply<()> {
+        self.submit(move |core| {
+            *lock(&core.billing) = text;
+            core.show_settings();
+            Ok(())
         })
     }
 

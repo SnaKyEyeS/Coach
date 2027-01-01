@@ -16,6 +16,8 @@ coach-record.workspace = true
 coach-store.workspace = true
 embedded-io-adapters.workspace = true
 jiff.workspace = true
+# Not called: it takes trace-level logging out of the build (see the workspace's note).
+log.workspace = true
 # XML with the line and column of everything, which the error messages need.
 roxmltree.workspace = true
 rustyfit.workspace = true

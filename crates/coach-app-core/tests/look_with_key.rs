@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use coach_app_core::prepare::RideChoice;
 use coach_app_core::ride::RideAction;
-use coach_core::model::settings::{COACH_LOOKS_AT_RIDES, SettingValue};
-use coach_core::model::{Id, Ride};
+use coach_core::model::settings::{COACH_LOOKS_AT_RIDES, RIDER_ALONE, SettingValue};
+use coach_core::model::{Change, Draft, Id, Ride, SettingChange};
 use common::Bench;
 
 async fn ride_and_save(bench: &Bench) -> Id<Ride> {
@@ -83,4 +83,26 @@ async fn looks_that_wait_are_dropped_when_a_key_s_provider_is_chosen() {
         .await
         .unwrap();
     assert!(!is_noted(&bench, ride));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_coach_cannot_propose_who_it_is_or_what_it_costs() {
+    let bench = Bench::ready().await;
+    let propose = |key: &str, value: &str| {
+        bench.app.propose_as_coach(Draft {
+            reason: "r".to_owned(),
+            changes: vec![Change::SetSetting(SettingChange {
+                key: key.to_owned(),
+                value: SettingValue::Text(value.to_owned()),
+            })],
+            about: None,
+            evidence: Vec::new(),
+            expires_at: None,
+        })
+    };
+    for key in RIDER_ALONE {
+        let refused = propose(key, "x").await.unwrap_err().to_string();
+        assert!(refused.contains("Only you can change"), "{key}: {refused}");
+    }
+    assert!(propose("ride.power_source", "trainer").await.is_ok());
 }

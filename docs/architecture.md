@@ -47,6 +47,12 @@ its last client unless a ride is on.
 | `coach-host` | The process: socket, lock, services | app-core, core, devices, record, mcp, chat |
 | `coach-cli` | Development harness (`coach`) | app-core, core, devices, record, session, host |
 
+**No trace-level logging exists in a build of this workspace.** At that level the HTTP
+client writes every byte it sends to the log, the rider's API key and the sign-ins of the
+services among them; the workspace takes the level out at compile time (the feature
+`max_level_debug` of `log`, in `Cargo.toml`). A developer who needs a dependency's traces
+removes the feature for that build, and must not use a real key or account with it.
+
 ## Commands and states
 
 `coach-app-core` is the boundary. Whatever a rider can do is a `Command`

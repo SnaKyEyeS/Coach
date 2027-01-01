@@ -665,6 +665,7 @@ dependencies = [
  "coach-sync",
  "embedded-io-adapters",
  "jiff 0.2.46",
+ "log",
  "proptest",
  "roxmltree",
  "rusqlite",

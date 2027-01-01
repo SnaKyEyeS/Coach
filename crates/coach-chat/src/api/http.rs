@@ -9,12 +9,9 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use ureq::Agent;
 use ureq::http::{HeaderMap, HeaderValue};
-use ureq::unversioned::resolver::DefaultResolver;
-use ureq::unversioned::transport::{Connector as _, RustlsConnector, TcpConnector};
 
 use super::ApiKey;
 use super::dialect::Request;
-use super::keyed::{self, WritesKey};
 
 /// Longest line of a stream, and most of a stream, in bytes.
 const LINE: u64 = 4 << 20;
@@ -79,13 +76,25 @@ pub(super) fn send(
 ) -> Sent {
     let (sender, receiver) = mpsc::channel(64);
     let url = format!("{}{}", key.address(), request.path);
-    let agent = agent(key, key_header, url.starts_with("http://"), longest);
+    let agent = agent(url.starts_with("http://"), longest);
     let closes = Closes(agent.clone());
-    let length = key.secret().len();
+    let (header, before) = key_header;
+    // Marked as a secret, for whatever writes headers out. The client writes the bytes it
+    // sends to the log at the level of traces, which no build of the workspace has.
+    let secret = HeaderValue::from_str(&format!("{before}{}", key.secret()));
+    let secret = secret.map(|mut secret| {
+        secret.set_sensitive(true);
+        secret
+    });
     // No task of the runtime: a read that blocks would hold up its shutdown.
     let spawned = thread::Builder::new()
         .name("coach-api".to_owned())
-        .spawn(move || fetch(&agent, &url, key_header, length, &request, &sender));
+        .spawn(move || {
+            // A key that no header can carry leaves the request unsent.
+            if let Ok(secret) = secret {
+                fetch(&agent, &url, (header, secret), &request, &sender);
+            }
+        });
     // Without a thread the sender is gone, which the caller reads as a broken request.
     drop(spawned);
     Sent {
@@ -94,12 +103,7 @@ pub(super) fn send(
     }
 }
 
-fn agent(
-    key: &ApiKey,
-    (header, before): (&'static str, &'static str),
-    is_plain: bool,
-    longest: Duration,
-) -> Agent {
+fn agent(is_plain: bool, longest: Duration) -> Agent {
     let longest = longest.saturating_add(SPARE);
     let config = Agent::config_builder()
         // Plain only for what [`ApiKey::new`] let through: a stand-in of a test.
@@ -117,28 +121,16 @@ fn agent(
         .user_agent(concat!("coach/", env!("CARGO_PKG_VERSION")))
         .proxy(None)
         .build();
-    let connector =
-        ().chain(TcpConnector::default())
-            .chain(RustlsConnector::default())
-            .chain(WritesKey::new(key.clone(), header, before));
-    Agent::with_parts(config, connector, DefaultResolver::default())
+    Agent::new_with_config(config)
 }
 
 fn fetch(
     agent: &Agent,
     url: &str,
-    (header, before): (&'static str, &'static str),
-    key_length: usize,
+    (header, secret): (&'static str, HeaderValue),
     request: &Request,
     sender: &mpsc::Sender<Got>,
 ) {
-    // The client is given a stand-in of the key; the key itself is put in its place just
-    // before the bytes leave ([`keyed`]).
-    let stand_in = format!("{before}{}", keyed::stand_in(key_length));
-    let Ok(mut secret) = HeaderValue::from_str(&stand_in) else {
-        return;
-    };
-    secret.set_sensitive(true);
     let response = match &request.body {
         Some(body) => {
             let mut builder = agent.post(url).header(header, secret);

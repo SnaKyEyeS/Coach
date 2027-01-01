@@ -268,6 +268,51 @@ fn is_a_line(text: &str) -> bool {
     text.chars().count() <= LONGEST_TEXT && !text.contains(['\n', '\0'])
 }
 
+/// The settings that the coach may propose to change; the rider says yes to each.
+///
+/// Every setting stands here or in [`RIDER_ALONE`], which a test holds to: a new one has to
+/// be put in one of the two. One that stands in neither is refused to the coach.
+pub static COACH_MAY_PROPOSE: &[&str] = &[
+    "ride.auto_pause",
+    "ride.power_source",
+    "ride.power_matching",
+    "ride.gradient_felt",
+    "ride.virtual_gears",
+    "ride.shifting_mode",
+    "ride.ftp_test",
+    "ride.zone_bar",
+    "route.smoothing",
+    "worlds.quality",
+    "maps.shown",
+    "strava.publish",
+    "interface.theme",
+    "interface.zoom",
+    "interface.coach_width",
+];
+
+/// The settings that nobody may even propose: who the coach is, what it costs and how far it
+/// acts; addresses, folders and keys; what is sent to the rider's account.
+pub static RIDER_ALONE: &[&str] = &[
+    "coach.freedom",
+    "coach.sees_live_ride",
+    "coach.looks_at_rides",
+    "coach.looks_with_keys",
+    "coach.answer_wait",
+    "coach.model",
+    "coach.effort",
+    "coach.provider",
+    "maps.server",
+    "routes.folder",
+    "sync.rides",
+    "sync.calendar",
+];
+
+/// Whether the coach may propose to change the setting stored under `key`.
+#[must_use]
+pub fn coach_may_propose(key: &str) -> bool {
+    COACH_MAY_PROPOSE.contains(&key)
+}
+
 /// The setting stored under `key`.
 #[must_use]
 pub fn find(key: &str) -> Option<&'static SettingSpec> {
@@ -698,6 +743,28 @@ pub static ALL: &[&SettingSpec] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_setting_is_the_coach_s_to_propose_or_the_rider_s_alone() {
+        for spec in ALL {
+            let lists = [COACH_MAY_PROPOSE, RIDER_ALONE];
+            let stands = lists.iter().filter(|list| list.contains(&spec.key)).count();
+            assert_eq!(
+                stands, 1,
+                "{}: put it in COACH_MAY_PROPOSE or in RIDER_ALONE",
+                spec.key
+            );
+        }
+        for key in COACH_MAY_PROPOSE.iter().chain(RIDER_ALONE) {
+            assert!(find(key).is_some(), "{key} is no setting");
+        }
+        // Whatever is named for the coach is the rider's.
+        assert!(
+            !COACH_MAY_PROPOSE
+                .iter()
+                .any(|key| key.starts_with("coach."))
+        );
+    }
 
     #[test]
     fn every_setting_is_described_and_its_default_valid() {

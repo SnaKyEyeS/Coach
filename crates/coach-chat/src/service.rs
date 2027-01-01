@@ -758,6 +758,7 @@ impl Service {
         saved.mark_unchanged();
         let mut deleted = self.app.rides_deleted();
         deleted.mark_unchanged();
+        self.tell_billing().await;
         let mut settings = self.app.settings();
         let mut is_looking = self.looks_by_itself().await;
         if let Ok(left) = self.app.ride_left_to_look_at().await {

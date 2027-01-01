@@ -22,6 +22,9 @@ coach-mcp.workspace = true
 flate2.workspace = true
 futures.workspace = true
 jiff.workspace = true
+# Not called by the program: it takes trace-level logging out of the build (see the
+# workspace's note). The tests catch what the libraries log and search it for a key.
+log.workspace = true
 rustix = { workspace = true, features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -37,7 +40,5 @@ zip.workspace = true
 [dev-dependencies]
 coach-chat = { path = ".", features = ["test-stand-ins"] }
 coach-sync = { workspace = true, features = ["no-real-strava"] }
-# To catch what the libraries below log, and search it for a key.
-log = "0.4"
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "test-util"] }

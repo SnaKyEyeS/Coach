@@ -5,7 +5,6 @@ mod dialect;
 mod failure;
 mod http;
 mod key;
-mod keyed;
 mod turn;
 
 use std::collections::HashMap;

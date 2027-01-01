@@ -217,6 +217,9 @@ pub(crate) struct Core {
     pub(crate) deleted: watch::Sender<u64>,
     /// Whether the coach works with nobody there to answer him.
     pub(crate) unattended: AtomicBool,
+    /// Who pays for the chosen coach, as the chat says; none where the settings' own words
+    /// hold.
+    pub(crate) billing: Mutex<Option<String>>,
     touched: Mutex<BTreeSet<Area>>,
     jobs: mpsc::UnboundedSender<Job>,
     handle: Handle,
@@ -448,6 +451,12 @@ impl Core {
         self.show(&states.link_question, |reader| {
             ride_link::load(self, reader)
         });
+    }
+
+    /// Makes the settings' screen again, for what it shows that the store does not hold.
+    pub(crate) fn show_settings(&self) {
+        let states = &self.states;
+        self.show(&states.settings, |reader| settings::load(self, reader));
     }
 
     /// Makes again what depends on the card the interface is on.
@@ -684,6 +693,7 @@ impl App {
             saved: watch::Sender::new(None),
             deleted: watch::Sender::new(0),
             unattended: AtomicBool::new(false),
+            billing: Mutex::default(),
             touched: Mutex::new(Area::ALL.iter().copied().collect()),
             jobs,
             handle: Handle::current(),

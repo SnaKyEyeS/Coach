@@ -550,3 +550,29 @@ async fn a_look_is_a_turn_like_another_to_long_answers() {
     assert!(text.chars().count() <= 300 && text.ends_with('.'), "{text}");
     bench.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_look_that_was_made_stays_whatever_is_chosen_later() {
+    let backend = ScriptedBackend::new().events(Duration::from_millis(5), answered("Well ridden."));
+    let mut bench = Bench::new(backend).await;
+    let ride = bench.save_ride(0).await;
+    bench.turn().await;
+    let made = bench.look(ride).await.unwrap();
+    assert_eq!(made.state, LookWord::Ready);
+
+    let app = &bench.app;
+    let off = SettingValue::Bool(false);
+    app.set_setting(COACH_LOOKS_AT_RIDES.spec.key, off)
+        .await
+        .unwrap();
+    assert_eq!(bench.look(ride).await, Some(made.clone()));
+    bench
+        .app
+        .choose_coach_provider("api-anthropic")
+        .await
+        .unwrap();
+    assert_eq!(bench.look(ride).await, Some(made));
+    let kept = bench.app.conversations().await.unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].ride, Some(ride));
+}

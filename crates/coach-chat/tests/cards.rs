@@ -711,3 +711,64 @@ async fn a_chat_without_providers_lists_none() {
     assert!(talk.cards.as_ref().unwrap().cards.is_empty());
     talk.end().await;
 }
+
+/// A provider that the rider's key pays, by its name.
+struct Keyed;
+
+impl Provider for Keyed {
+    fn id(&self) -> &str {
+        "api-test"
+    }
+
+    fn name(&self) -> &str {
+        "A key"
+    }
+
+    fn note(&self) -> &str {
+        "Nothing leaves this computer."
+    }
+
+    fn link(&self) -> &str {
+        "https://example.invalid/key"
+    }
+
+    fn look(&self) -> Presence {
+        Presence::Present {
+            program: None,
+            version: None,
+        }
+    }
+
+    fn backend(&self, _server: Endpoint, _program: Option<&Path>) -> Box<dyn ChatBackend> {
+        Box::new(ScriptedBackend::new())
+    }
+}
+
+/// The line under the look's setting is the chosen provider's.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_setting_of_the_look_says_who_pays() {
+    let place = Place::new();
+    let desk = Desk::new(vec![
+        Arc::new(place.claude_code(fake("claude"))) as Arc<dyn Provider>,
+        Arc::new(Keyed),
+    ]);
+    let mut talk = Talk::new(place.app(), &desk);
+    let help = |talk: &Talk| {
+        let settings = talk.app.settings().latest();
+        let mut items = settings.items.iter();
+        let look = items.find(|item| item.key == "coach.looks_at_rides");
+        look.unwrap().help.clone()
+    };
+    talk.say(ChatCommand::ListProviders);
+    talk.card(CardStatus::Ready).await;
+    assert_eq!(help(&talk), "Uses your Claude subscription.");
+    let select = |id: &str| ChatCommand::SelectProvider { id: id.to_owned() };
+    talk.say(select("api-test"));
+    talk.card_that(|card| card.id == "api-test").await;
+    assert_eq!(help(&talk), "Billed to your API key.");
+    talk.say(select("claude"));
+    talk.card_that(|card| card.id == "claude").await;
+    assert_eq!(help(&talk), "Uses your Claude subscription.");
+    talk.end().await;
+    desk.stop();
+}

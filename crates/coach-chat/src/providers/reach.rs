@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL, Setting};
+use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL, Setting, is_key_provider};
 use coach_mcp::Endpoint;
 
 use super::{AGENT_SETTINGS, AgentEntry, AgentSettings};
@@ -19,6 +19,7 @@ use crate::install::{Found, Install, Installer};
 /// Where Claude Code is explained to whoever installs it by hand. Not verified.
 const CLAUDE_CODE_LINK: &str = "https://code.claude.com/docs/en/setup";
 const CLAUDE: &str = "claude";
+const BILLED_TO_KEY: &str = "Billed to your API key.";
 
 /// Whether a provider's program is there.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +45,12 @@ pub trait Provider: Send + Sync + 'static {
     fn note(&self) -> &str;
     /// Where he gets it himself.
     fn link(&self) -> &str;
+
+    /// Who pays for a look at a ride, for the line under the setting of the look; none where
+    /// the setting's own words hold, which speak of a Claude subscription.
+    fn billing_text(&self) -> Option<&str> {
+        is_key_provider(self.id()).then_some(BILLED_TO_KEY)
+    }
 
     /// Looks for its program. Blocks.
     fn look(&self) -> Presence;

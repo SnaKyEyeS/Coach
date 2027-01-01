@@ -39,6 +39,10 @@ fitparser = "0.12"
 flate2 = "~1.1"
 futures = "0.3"
 jiff = { version = "0.2", features = ["serde"] }
+# No trace-level logging exists in a build of this workspace: what HTTP clients write at that
+# level is every byte they send, keys and tokens included. The crates that speak HTTP with a
+# secret name this dependency, and cargo gives the feature to all that is built with them.
+log = { version = "0.4", features = ["max_level_debug"] }
 proptest = "1"
 # The server and, in tests, the client of the Model Context Protocol.
 rmcp = { version = "=3.17.0", default-features = false, features = ["server", "transport-streamable-http-server"] }

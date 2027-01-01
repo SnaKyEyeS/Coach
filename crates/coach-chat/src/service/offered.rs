@@ -95,6 +95,17 @@ impl Service {
             .map_or_else(String::new, |offered| offered.chosen.clone())
     }
 
+    /// Tells the app who pays with the chosen provider.
+    pub(super) async fn tell_billing(&self) {
+        let Some(offered) = &self.offered else {
+            return;
+        };
+        let provider = offered.desk.provider(&offered.chosen);
+        let text = provider.and_then(|provider| provider.billing_text().map(str::to_owned));
+        // A host that stops tells nobody anything.
+        let _ = self.app.set_coach_billing(text).await;
+    }
+
     /// The provider that answers.
     pub(super) fn answering_id(&self) -> String {
         self.offered
@@ -185,6 +196,7 @@ impl Service {
                 running.cancel.cancel();
             }
         }
+        self.tell_billing().await;
         self.list_providers().await;
     }
 

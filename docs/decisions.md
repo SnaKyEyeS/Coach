@@ -1763,8 +1763,13 @@ Append here: date, author, decision, why.
   - A tool's result is cut at 60,000 characters, with a last line that says so. Words that
     the model declined are taken out of the history; what its tools had done stays. A call
     in an answer that ends for another reason than to have it run is dropped.
-  - The key is written into the request by a layer of the HTTP client's transport, below
-    its logging, which writes headers out byte by byte at the level of traces.
+  - The HTTP client writes every byte it sends to the log at the level of traces, the key
+    with them: no build of the workspace has that level (`docs/architecture.md`).
+  - What the coach may propose to change is a list of settings by name. Who the coach is,
+    what it costs, addresses, folders and what goes to the rider's account are not on it; a
+    new setting has to be put on one of two lists.
+  - A look that was made stays, whatever is chosen later; only what is not made yet is
+    dropped. With a key, the line under the look's setting says that it is billed to it.
   - With a provider that a key pays (its name begins with `api-`), the coach does not look
     at a ride by itself unless the rider turned that on for the provider. One place in the
     app says it; choosing such a provider drops the looks that wait.

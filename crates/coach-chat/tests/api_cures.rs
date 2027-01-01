@@ -7,7 +7,7 @@
 
 mod api_stand_in;
 
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufReader, Read as _};
 use std::net::TcpListener;
 use std::sync::mpsc;
 use std::thread;
@@ -351,65 +351,14 @@ async fn a_stop_ends_a_request_that_the_service_does_not_read() {
 
 // ---- The key ----
 
-#[tokio::test]
-async fn the_key_is_written_into_its_header_and_nowhere_else() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let (kept, was_sent) = mpsc::channel();
-    thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        let mut out = stream.try_clone().unwrap();
-        let mut reader = BufReader::new(stream);
-        let (mut head, mut length) = (String::new(), 0);
-        loop {
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            if let Some(value) = line.strip_prefix("content-length:") {
-                length = value.trim().parse().unwrap();
-            }
-            let is_end = line.trim().is_empty();
-            head.push_str(&line);
-            if is_end {
-                break;
-            }
-        }
-        let mut body = vec![0; length];
-        reader.read_exact(&mut body).unwrap();
-        out.write_all(b"HTTP/1.1 401 X\r\ncontent-length: 0\r\n\r\n")
-            .unwrap();
-        kept.send((head, String::from_utf8(body).unwrap())).unwrap();
-    });
-    // Words that look like the header and the stand-in of the key.
-    let like = format!("x-api-key: {}\r\n", "*".repeat(KEY.len()));
-    send(&mut Bench::new().backend(&address), &like).await;
-    let (head, body) = was_sent.recv_timeout(LONG).unwrap();
+#[test]
+fn no_build_of_the_workspace_has_trace_level_logging() {
     assert!(
-        head.contains(&format!("\r\nx-api-key: {KEY}\r\n")),
-        "{head}"
+        log::STATIC_MAX_LEVEL <= log::LevelFilter::Debug,
+        "The HTTP client writes every byte it sends to the log at the level of traces, the \
+         rider's API key among them. The feature `max_level_debug` of `log` is what keeps \
+         that out of the program: see `docs/architecture.md`."
     );
-    assert!(!body.contains(KEY));
-    assert!(body.contains(&"*".repeat(KEY.len())));
-}
-
-/// The client's transport is put together here, so that it encrypts is asked of it.
-#[tokio::test]
-async fn an_encrypted_address_is_spoken_to_encrypted() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("https://{}", listener.local_addr().unwrap());
-    let (kept, was_sent) = mpsc::channel();
-    thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut first = vec![0; 4096];
-        let length = stream.read(&mut first).unwrap();
-        first.truncate(length);
-        kept.send(first).unwrap();
-    });
-    send(&mut Bench::new().backend(&address), "Hi").await;
-    let first = was_sent.recv_timeout(LONG).unwrap();
-    // The beginning of a TLS handshake.
-    assert_eq!(first[..2], [0x16, 0x03], "{first:?}");
-    let has = |what: &[u8]| first.windows(what.len()).any(|window| window == what);
-    assert!(!has(KEY.as_bytes()) && !has(b"x-api-key"));
 }
 
 // ---- After a restart ----

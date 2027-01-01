@@ -147,8 +147,8 @@ fn command(value: Value) -> Option<Map<String, Value>> {
     }
 }
 
-/// The look as the page of the ride shows it; none if the setting is off or none was ever
-/// wanted.
+/// The look as the page of the ride shows it; none if none was ever wanted, or if it was
+/// not made and rides are not looked at.
 pub(crate) fn shown(
     core: &Core,
     reader: &Reader<'_>,
@@ -157,7 +157,8 @@ pub(crate) fn shown(
     let Some(look) = &record.data.look else {
         return Ok(None);
     };
-    if !looks_by_itself(reader)? {
+    // A look that was made is the rider's, whatever he chooses later.
+    if look.state != LookState::Ready && !looks_by_itself(reader)? {
         return Ok(None);
     }
     let state = match look.state {
@@ -208,9 +209,6 @@ fn not_looked(core: &Core, ride: Id<Ride>) -> String {
 
 /// The latest look that is made, for the coach's line on the home page.
 pub(crate) fn line(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {
-    if !looks_by_itself(reader)? {
-        return Ok(None);
-    }
     let now = core.now();
     let today = now.date();
     let oldest = today.saturating_sub(LINE_DAYS.days());

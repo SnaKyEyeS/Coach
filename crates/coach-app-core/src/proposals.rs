@@ -5,7 +5,7 @@ mod lines;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use coach_core::model::settings::{COACH_FREEDOM, COACH_LOOKS_WITH_KEYS};
+use coach_core::model::settings::{self, COACH_FREEDOM};
 use coach_core::model::{
     Change, Decision, Draft, EntityLink, Id, LibraryWorkout, Plan, PlanDay, PlanSession,
     PlannedSession, Profile, ProfileEntry, ProfileField, ProfileValue, Proposal, ProposalStatus,
@@ -970,11 +970,21 @@ pub(crate) fn put(
     Ok(made)
 }
 
-/// Whether nobody may even suggest it: what leaves the computer, and what spends the
-/// rider's money by itself.
-fn is_for_the_rider_alone(change: &Change) -> bool {
-    matches!(change, Change::SetSetting(setting)
-        if sync::is_of_account(&setting.key) || setting.key == COACH_LOOKS_WITH_KEYS.spec.key)
+/// Why nobody may even suggest this change, if so: a setting that is the rider's alone
+/// ([`settings::RIDER_ALONE`]). A key that is no setting at all is for the check of the
+/// draft to name.
+fn refused_to_the_coach(change: &Change) -> Option<&'static str> {
+    let Change::SetSetting(setting) = change else {
+        return None;
+    };
+    let key = setting.key.as_str();
+    if settings::find(key).is_none() || settings::coach_may_propose(key) {
+        None
+    } else if sync::is_of_account(key) {
+        Some("Only you can change what is sent to intervals.icu.")
+    } else {
+        Some("Only you can change this setting, in Settings.")
+    }
 }
 
 impl App {
@@ -1056,10 +1066,8 @@ impl App {
     /// earlier one that cannot hold beside it is closed.
     pub fn propose_as_coach(&self, draft: Draft) -> Reply<Proposed> {
         self.submit(move |core: &Arc<Core>| {
-            if draft.changes.iter().any(is_for_the_rider_alone) {
-                return Err(AppError::Conflict(
-                    "Only you can change what is sent to intervals.icu.".to_owned(),
-                ));
+            if let Some(why) = draft.changes.iter().find_map(refused_to_the_coach) {
+                return Err(AppError::Conflict(why.to_owned()));
             }
             if let Some(about) = &draft.about
                 && !core.store.read(|reader| reader.exists(about))?
