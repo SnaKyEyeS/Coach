@@ -2,9 +2,9 @@
 //! is making a new connection to it (as after a fault of the adapter), and an earlier
 //! connection has ended and is let go of, which is on the ride's thread.
 //!
-//! libdbus makes the connection that `bluez-async` asks for under a lock of the whole process,
-//! and takes that lock for a moment wherever it looks at a connection that has ended. So the
-//! ride's thread waits for as long as that connection takes, whatever thread makes it.
+//! libdbus has locks of the whole process, and takes one wherever it looks at a connection that
+//! has ended. A connection that is made under that lock keeps the ride's thread waiting for as
+//! long as it takes, whatever thread makes it: `bluez-async` did that before 0.9.2.
 //!
 //! The bus is a socket of this test's own: nothing of the computer's own is asked. Each case has
 //! a process of its own, for the lock is the process's, and the address is told by a variable.
@@ -193,7 +193,8 @@ fn pause_in(case: &str, socket: &str) -> Option<Duration> {
     let connected = bus.came.load(Ordering::SeqCst) - 1;
     match case {
         "silent" => bus.silent_from.store(connected + 1, Ordering::SeqCst),
-        // It answers whoever comes next, and nobody after that.
+        // It answers whoever comes next, and nobody after that. One connection is made for a
+        // try; should there ever be two again, the second finds a silent bus.
         "silent between the two" => bus.silent_from.store(connected + 2, Ordering::SeqCst),
         "slow" => bus.takes.store(1500, Ordering::SeqCst),
         "silent later" => {}
@@ -203,19 +204,18 @@ fn pause_in(case: &str, socket: &str) -> Option<Duration> {
         .handle()
         .spawn(async { BleTransport::new().await.err() });
     match case {
-        // Its real connection, which is the second where the bus is asked first.
-        "slow" => {
-            until(Duration::from_secs(3), || {
-                bus.came.load(Ordering::SeqCst) == connected + 3
-            });
+        // The new one waits for its name while the first ends: else nothing is tried.
+        "silent" | "slow" => {
+            assert!(until(LONG, || bus.asking.load(Ordering::SeqCst) == 1).is_some());
         }
-        "silent later" => {
+        // Both are connected.
+        case => {
             assert!(until(LONG, || bus.asked.load(Ordering::SeqCst) == 2).is_some());
-            bus.silent_from.store(0, Ordering::SeqCst);
+            if case == "silent later" {
+                bus.silent_from.store(0, Ordering::SeqCst);
+            }
         }
-        _ => {}
     }
-    until(LONG, || bus.asking.load(Ordering::SeqCst) == 1);
     std::thread::sleep(Duration::from_millis(100));
     // And now the first one ends, and its last user lets go of it.
     bus.end(connected);
@@ -268,14 +268,12 @@ fn a_bus_that_falls_silent_once_everything_is_connected_keeps_no_pause_waiting()
 }
 
 #[test]
-#[ignore = "open: the real connection is made under libdbus' lock, for as long as the bus takes to answer it"]
 fn a_slow_bus_keeps_no_pause_waiting_while_an_earlier_connection_ends() {
     let test = "a_slow_bus_keeps_no_pause_waiting_while_an_earlier_connection_ends";
     assert!(try_it(test, "slow").is_some_and(|took| took < SOON));
 }
 
 #[test]
-#[ignore = "open: a bus that falls silent in the few milliseconds between being asked and being connected to"]
 fn a_bus_that_falls_silent_between_the_two_connections_keeps_no_pause_waiting() {
     let test = "a_bus_that_falls_silent_between_the_two_connections_keeps_no_pause_waiting";
     assert!(try_it(test, "silent between the two").is_some_and(|took| took < SOON));
