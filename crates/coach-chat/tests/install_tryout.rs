@@ -399,20 +399,40 @@ fn backslashes_and_drive_letters_stay_names() {
     assert_eq!(names(&place.home().join(VERSION)).len(), 3);
 }
 
+/// Two names that differ only by case, or only by how an accent is written, are two files where
+/// the file system tells them apart. Where it holds them for one name, the archive is refused:
+/// the second would be written over the first, and the first may be the program.
 #[test]
-fn names_that_differ_by_case_or_form_are_two_files_here() {
-    let bytes = tar_gz(&[
+fn names_that_differ_by_case_or_form_are_two_files_or_refused() {
+    let cases = tar_gz(&[
         Item::File("agent", PROGRAM),
         Item::File("Agent", "#!/bin/sh\nexit 1\n"),
     ]);
-    installed("agent.tar.gz", bytes);
-    let bytes = zip_of(&[
+    if told_apart("agent", "Agent") {
+        installed("agent.tar.gz", cases);
+    } else {
+        let what = "two names of one file, by case";
+        refused("agent.tar.gz", cases, InstallErrorKind::Unsafe, what);
+    }
+    let forms = zip_of(&[
         ("agent", 0o755, PROGRAM.as_bytes()),
         ("\u{e9}", 0o644, b"composed"),
         ("e\u{301}", 0o644, b"decomposed"),
     ]);
-    let place = installed("agent.zip", bytes);
-    assert_eq!(names(&place.home().join(VERSION)).len(), 3);
+    if told_apart("\u{e9}", "e\u{301}") {
+        let place = installed("agent.zip", forms);
+        assert_eq!(names(&place.home().join(VERSION)).len(), 3);
+    } else {
+        let what = "two names of one file, by form";
+        refused("agent.zip", forms, InstallErrorKind::Unsafe, what);
+    }
+}
+
+/// Whether the file system under the temporary folders holds these two names as two files.
+fn told_apart(one: &str, other: &str) -> bool {
+    let probe = TempDir::new().unwrap();
+    fs::write(probe.path().join(one), b"").unwrap();
+    !probe.path().join(other).exists()
 }
 
 #[test]
