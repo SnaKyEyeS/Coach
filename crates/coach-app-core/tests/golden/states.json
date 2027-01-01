@@ -31356,6 +31356,7 @@
             }
           ],
           "planned": null,
+          "planned_of_text": null,
           "protocol": null,
           "ride_kind": "course",
           "skip_ends_ride": false,
@@ -31486,6 +31487,7 @@
             }
           ],
           "planned": null,
+          "planned_of_text": null,
           "protocol": null,
           "ride_kind": "course",
           "skip_ends_ride": false,
@@ -31616,6 +31618,7 @@
             }
           ],
           "planned": null,
+          "planned_of_text": null,
           "protocol": null,
           "ride_kind": "course",
           "skip_ends_ride": false,

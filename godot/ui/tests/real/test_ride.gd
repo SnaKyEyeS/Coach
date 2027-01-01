@@ -138,3 +138,51 @@ func test_a_workout_of_the_library_is_ridden_from_the_workouts() -> void:
 	var ride := stage.shell.screen.find_child("Ride", true, false) as Button
 	ride.pressed.emit()
 	await until(func() -> bool: return stage.shell.screen_name == "start", "before the ride", 20.0)
+
+
+## The buttons that come with the mouse, on the plain screen and over a world, to
+## the summary: the same ones, and the core does what each of them says.
+func test_a_workout_by_the_buttons_on_the_plain_screen() -> void:
+	await _by_the_buttons(false)
+
+
+func test_a_workout_by_the_buttons_over_a_world() -> void:
+	await _by_the_buttons(true)
+
+
+func _by_the_buttons(world: bool) -> void:
+	var stage := await open_real("buttons-%s" % world)
+	if world:
+		await stage.core.act("choose_place", {"place": {"world": "flemish_sky"}})
+	if await _start_workout(stage):
+		var screen := stage.shell.screen
+		equal(screen.get(&"layout").get_script().resource_path.get_file(),
+			"layout.gd" if world else "ride_layout.gd", "the screen, world %s" % world)
+		await get_tree().create_timer(3.0).timeout
+		var motion := InputEventMouseMotion.new()
+		motion.position = Vector2(700, 400)
+		stage.push_input(motion, true)
+		await stage.frames(5)
+		var left := _left()
+		press("+1 min")
+		await until(func() -> bool: return _left() > left + 50.0, "+1 min", 10.0)
+		var target := _target()
+		press("+ ↑")
+		await until(func() -> bool: return _target() > target, "harder", 10.0)
+		press("− ↓")
+		await until(func() -> bool: return _target() == target, "easier", 10.0)
+		stage.push_input(motion, true)
+		await stage.frames(5)
+		var controls: Node = stage.shell.screen.get(&"layout").get(&"controls")
+		(controls.get(&"skip") as Button).pressed.emit()
+		await until(func() -> bool: return _target() == 132.0, "skip: the next step", 10.0)
+		await get_tree().create_timer(1.5).timeout
+		(controls.get(&"back") as Button).pressed.emit()
+		await until(func() -> bool: return _target() == 110.0, "back", 10.0)
+		stage.push_input(motion, true)
+		await stage.frames(5)
+		press("End")
+		await stage.frames(5)
+		check(says("End the ride?"), "asked, world %s" % world)
+		press("save")
+		await until(func() -> bool: return says("Ride saved"), "saved, world %s" % world, 30.0)

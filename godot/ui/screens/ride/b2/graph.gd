@@ -6,6 +6,8 @@ extends "res://ui/screens/ride/b2/piece.gd"
 ## When it shows a part of the workout, the whole is drawn under it as a
 ## hairline above with that part marked. The window glides from one the core says
 ## to the next.
+## On the plain screen (`page`) it is the same in the theme's colours and takes
+## the whole of its room: solid blocks, the past faded, nothing under the ends.
 
 const HEIGHT := 220.0
 const LEFT := 484.0
@@ -18,6 +20,11 @@ const FOOT := 42.0
 ## The hairline's box: its top and height.
 const HAIR_TOP := 43.0
 const HAIR_HEIGHT := 26.0
+## On the plain screen: the hairline's top, and the room above the blocks with
+## and without it, for the marks of what goes over.
+const PAGE_HAIR_TOP := 2.0
+const PAGE_TOP := 14.0
+const PAGE_TOP_WINDOWED := 40.0
 ## A window glides to the next in about the time between two snapshots.
 const GLIDE_S := 1.0
 
@@ -103,6 +110,10 @@ func is_whole() -> bool:
 
 ## The plot, in design units.
 func plot() -> Rect2:
+	if page:
+		var top := PAGE_TOP if is_whole() else PAGE_TOP_WINDOWED
+		return Rect2(margin_left, top, maxf(size.x / k - margin_left - margin_right, 1.0),
+			maxf(size.y / k - top, 1.0))
 	var height := SCALE if is_whole() else SCALE_WINDOWED
 	return Rect2(margin_left, HEIGHT - FOOT - height, maxf(size.x / k - margin_left - margin_right, 1.0), height)
 
@@ -185,6 +196,8 @@ func paint() -> void:
 
 
 func _paint_shade() -> void:
+	if page:
+		return
 	if boxed:
 		Draw.rounded(self, Rect2(Vector2.ZERO, size), Tokens.ride("dot_edge"), px(12))
 		return
@@ -223,9 +236,9 @@ func _paint_part(part: Dictionary) -> void:
 	if not part.has_height:
 		var ceiling := px(plot().position.y)
 		var faded := 0.5 if part.done else 1.0
-		draw_rect(Rect2(top[0].x, ceiling, top[1].x - top[0].x, base - ceiling), Color(Tokens.ride("muted"), 0.16 * faded))
+		draw_rect(Rect2(top[0].x, ceiling, top[1].x - top[0].x, base - ceiling), Color(colour("muted"), 0.16 * faded))
 		for x: float in [top[0].x, top[1].x]:
-			draw_line(Vector2(x, ceiling), Vector2(x, base), Color(Tokens.ride("muted"), faded), px(1.5), true)
+			draw_line(Vector2(x, ceiling), Vector2(x, base), Color(colour("muted"), faded), px(1.5), true)
 		return
 	# At least a pixel high, or there is no shape to fill.
 	var shape := PackedVector2Array([Vector2(top[0].x, base), Vector2(top[0].x, minf(top[0].y, base - 1.0)),
@@ -233,15 +246,18 @@ func _paint_part(part: Dictionary) -> void:
 	if part.free:
 		# No fill and no line to follow: its outline, dark under light.
 		shape.append(shape[0])
-		draw_polyline(shape, Color(Tokens.ride("shade"), 0.7), px(4), true)
-		draw_polyline(shape, Color(Tokens.ride("muted"), 0.6 if part.done else 1.0), px(1.5), true)
+		draw_polyline(shape, Color(colour("shade"), 0.7), px(4), true)
+		draw_polyline(shape, Color(colour("muted"), 0.6 if part.done else 1.0), px(1.5), true)
 		return
-	var colour := Tokens.ride_zone(blocks[part.block].zone)
-	var shade := Tokens.ride("shade")
+	var tone := zone_colour(blocks[part.block].zone)
+	if page:
+		draw_colored_polygon(shape, Color(tone, 0.4 if part.done else 1.0))
+		return
+	var shade := colour("shade")
 	draw_colored_polygon(shape, Color(shade, 0.42 if part.done else 0.5))
-	draw_colored_polygon(shape, Color(colour, 0.95 if part.next else 0.3 if part.done else 0.62))
+	draw_colored_polygon(shape, Color(tone, 0.95 if part.next else 0.3 if part.done else 0.62))
 	draw_line(top[0], top[1], Color(shade, 0.7), px(5), true)
-	draw_line(top[0], top[1], Color(colour, 0.75 if part.done else 1.0), px(2.5), true)
+	draw_line(top[0], top[1], Color(tone, 0.75 if part.done else 1.0), px(2.5), true)
 
 
 func _paint_next() -> void:
@@ -252,13 +268,13 @@ func _paint_next() -> void:
 		var base := px(plot().end.y)
 		if part.has_height:
 			draw_polyline(PackedVector2Array([Vector2(top[0].x, base), top[0], top[1], Vector2(top[1].x, base)]),
-				Tokens.ride("ink"), px(2.5), true)
+				colour("ink"), px(2.5), true)
 		else:
 			# No top: there is no height to aim for.
 			for x: float in [top[0].x, top[1].x]:
-				draw_line(Vector2(x, px(plot().position.y)), Vector2(x, base), Tokens.ride("ink"), px(2.5), true)
+				draw_line(Vector2(x, px(plot().position.y)), Vector2(x, base), colour("ink"), px(2.5), true)
 		if next_text and next_width() >= 60.0:
-			write(Vector2((top[0].x + top[1].x) / 2.0, base - px(14)), next_text, 22, Tokens.ride("on_zone"),
+			write(Vector2((top[0].x + top[1].x) / 2.0, base - px(14)), next_text, 22, colour("on_zone"),
 				"semibold", HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -268,7 +284,8 @@ func _paint_labels() -> void:
 		var block: Block = blocks[part.block]
 		var wide := px(x_of(part.b) - x_of(part.a))
 		if block.label and not part.done and not part.next and advance(block.label, 14, "semibold") + px(4) <= wide:
-			write(at((x_of(part.a) + x_of(part.b)) / 2.0, plot().end.y - 9.0), block.label, 14, Tokens.ride("ink"),
+			write(at((x_of(part.a) + x_of(part.b)) / 2.0, plot().end.y - 9.0), block.label, 14,
+				colour("on_zone" if page else "ink"),
 				"semibold", HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -287,20 +304,20 @@ func _paint_line() -> void:
 		var line := PackedVector2Array()
 		for point in run:
 			line.append(point * k)
-		draw_polyline(line, Color(Tokens.ride("shadow"), 0.7), px(5), true)
-		draw_polyline(line, Tokens.ride("line"), px(2), true)
+		draw_polyline(line, Color(colour("shadow"), 0.7), px(5), true)
+		draw_polyline(line, colour("line"), px(2), true)
 	if now < from or now > to:
 		return
 	var area := plot()
 	var x := px(x_of(now))
 	var top := Vector2(x, px(area.position.y - 4))
 	var bottom := Vector2(x, px(area.end.y))
-	draw_line(top, bottom, Color(Tokens.ride("shadow"), 0.7), px(5))
-	draw_line(top, bottom, Tokens.ride("line"), px(2))
+	draw_line(top, bottom, Color(colour("shadow"), 0.7), px(5))
+	draw_line(top, bottom, colour("line"), px(2))
 	var centre := dot()
 	if centre.x >= 0.0:
-		draw_circle(centre * k, px(8.5), Tokens.ride("dot_edge"), true, -1.0, true)
-		draw_circle(centre * k, px(5.5), Tokens.ride("line"), true, -1.0, true)
+		draw_circle(centre * k, px(8.5), colour("dot_edge"), true, -1.0, true)
+		draw_circle(centre * k, px(5.5), colour("line"), true, -1.0, true)
 
 
 ## The highest place of each stretch of the line that goes over the top of the
@@ -329,45 +346,49 @@ func _paint_over() -> void:
 	for mark in over_marks():
 		var tip := (mark + Vector2(0, -12)) * k
 		var points := PackedVector2Array([tip, (mark + Vector2(7, -3)) * k, (mark + Vector2(-7, -3)) * k])
-		draw_colored_polygon(points, Tokens.ride("line"))
+		draw_colored_polygon(points, colour("line"))
 		points.append(tip)
-		draw_polyline(points, Color(Tokens.ride("shadow"), 0.7), maxf(px(1), 1.0), true)
+		draw_polyline(points, Color(colour("shadow"), 0.7), maxf(px(1), 1.0), true)
 
 
 func _paint_hairline() -> void:
 	var area := plot()
 	var whole := func(place: float) -> float: return area.position.x + area.size.x * place
 	_paint_hair_ground()
-	var foot := HAIR_TOP + HAIR_HEIGHT - 3.0
+	var foot := hair_top() + HAIR_HEIGHT - 3.0
 	for block in blocks:
 		var x0: float = whole.call(block.left)
-		var colour := Tokens.ride_zone(block.zone)
+		var tone := zone_colour(block.zone)
 		var tall := clampf(block.left_height, 0.1, 1.0) * 18.0
 		var mark := box(x0, foot - tall, maxf(whole.call(block.right) - x0 - 1.0, 1.0), tall)
 		var strength := 0.45 if block.right <= now else 1.0
 		if not block.has_height:
 			draw_rect(box(x0, foot - 18.0, maxf(whole.call(block.right) - x0 - 1.0, 1.0), 18.0),
-				Color(colour, 0.25 * strength))
+				Color(tone, 0.25 * strength))
 		elif block.free:
-			draw_rect(mark, Color(colour, strength), false, maxf(px(1), 1.0))
+			draw_rect(mark, Color(tone, strength), false, maxf(px(1), 1.0))
 		else:
-			draw_rect(mark, Color(colour, strength))
+			draw_rect(mark, Color(tone, strength))
 	_paint_hair_window(from, to, now)
 
 
 func _paint_hair_ground() -> void:
 	var area := plot()
-	Draw.rounded(self, box(area.position.x - 4, HAIR_TOP, area.size.x + 8, HAIR_HEIGHT),
-		Color(Tokens.ride("shade"), 0.55), px(4))
+	var ground := colour("raised") if page else Color(colour("shade"), 0.55)
+	Draw.rounded(self, box(area.position.x - 4, hair_top(), area.size.x + 8, HAIR_HEIGHT), ground, px(4))
 
 
 ## The part of the whole that is shown, and where the rider is: shares of it.
 func _paint_hair_window(a: float, b: float, rider: float) -> void:
 	var area := plot()
 	var start := area.position.x + area.size.x * a
-	Draw.rounded(self, box(start, HAIR_TOP - 1.0, area.size.x * (b - a), HAIR_HEIGHT + 2.0), Color.TRANSPARENT,
-		px(3), Tokens.ride("ink"), maxi(1, int(px(2))))
-	draw_rect(box(area.position.x + area.size.x * rider - 1.5, HAIR_TOP, 3, HAIR_HEIGHT), Tokens.ride("line"))
+	Draw.rounded(self, box(start, hair_top() - 1.0, area.size.x * (b - a), HAIR_HEIGHT + 2.0), Color.TRANSPARENT,
+		px(3), colour("ink"), maxi(1, int(px(2))))
+	draw_rect(box(area.position.x + area.size.x * rider - 1.5, hair_top(), 3, HAIR_HEIGHT), colour("line"))
+
+
+func hair_top() -> float:
+	return PAGE_HAIR_TOP if page else HAIR_TOP
 
 
 func _paint_ends() -> void:

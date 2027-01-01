@@ -9343,6 +9343,11 @@ class RideSetup:
 			var value: Variant = raw["planned"]
 			return Span.new(value) if value is Dictionary else null
 
+	## That as it is said after the time ridden: "of 1 h 05". A text, or null.
+	var planned_of_text: Variant:
+		get:
+			return raw["planned_of_text"]
+
 	## As `workout.steps`: the strip, a block for each step; empty without one. Old: read
 	## `RideWorkout.steps`.
 	var strip: Array[Block]:

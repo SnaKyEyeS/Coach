@@ -1,7 +1,7 @@
 extends Screen
 ## The ride. Plain, or over the world slot when the ride has a world. Every
-## snapshot of `live_ride` only updates the pieces; over a world a change of the
-## ride's set-up does too. It fills the window whatever its size: everything scales with it.
+## snapshot of `live_ride` only updates the pieces; so does a change of the
+## ride's set-up. It fills the window whatever its size: everything scales with it.
 
 const RideLayout := preload("res://ui/screens/ride/ride_layout.gd")
 const WorldLayout := preload("res://ui/screens/ride/b2/layout.gd")
@@ -11,6 +11,7 @@ const SavedView := preload("res://ui/screens/ride/saved_view.gd")
 const SummaryPage := preload("res://ui/screens/ride/summary_page.gd")
 const RaceAbove := preload("res://ui/screens/ride/race_above.gd")
 const FtpResult := preload("res://ui/screens/ftp/ftp_result.gd")
+const RideKeys := preload("res://ui/screens/ride/parts/ride_keys.gd")
 
 var layout: RideView
 ## The page after a saved ride, while it is up. Unlike the ride it is a page like
@@ -61,7 +62,7 @@ func _on_changed(area: String) -> void:
 	elif area == "ride_road":
 		_apply_road()
 		_apply()
-	elif area == "ride_setup" and layout is WorldLayout and _same_world():
+	elif area == "ride_setup" and layout and _same_world():
 		last_setup = core.object("ride_setup").ride
 		layout.show_setup(last_setup)
 		_apply_offers()
@@ -116,6 +117,7 @@ func compose() -> Control:
 		return waiting
 	overlay = Overlay.new()
 	overlay.core = core
+	overlay.covering_changed.connect(cover_controls)
 	overlay.go_on_asking(asked[0], asked[1])
 	_apply_offers()
 	if _has_world():
@@ -126,6 +128,7 @@ func compose() -> Control:
 		layout = _over(RaceAbove.new())
 	else:
 		layout = RideLayout.new(shell)
+		_hear(layout)
 	layout.by_time = _by_time
 	layout.add_child(overlay)
 	layout.show_setup(last_setup)
@@ -140,9 +143,14 @@ func compose() -> Control:
 ## The arrangement over a place: a world, or the road of a race from above.
 func _over(behind: WorldSlot) -> WorldLayout:
 	var over := WorldLayout.new(behind, shell)
-	over.offer_wanted.connect(carry_out)
-	over.end_wanted.connect(overlay.ask_to_end)
+	_hear(over)
 	return over
+
+
+## The buttons of either screen.
+func _hear(view: RideView) -> void:
+	view.offer_wanted.connect(carry_out)
+	view.end_wanted.connect(overlay.ask_to_end)
 
 
 func _summary(end: Dictionary, ride: Dictionary) -> Control:
@@ -269,7 +277,15 @@ func _apply() -> void:
 	_by_time = layout.by_time
 	var connected: bool = core.status() == "ready"
 	layout.set_stale(not connected)
-	overlay.show_state(last_live, core.status())
+	overlay.show_state(CoreTypes.LiveRide.new(last_live), core.status())
+	cover_controls()
+
+
+## No button of the ride is there while something is asked over it, by the ride
+## or by the window that is being closed.
+func cover_controls() -> void:
+	if layout and overlay:
+		layout.controls.cover(overlay.covers() or shell.closing_box != null)
 
 
 ## Sends what the core offers for `action`, as it is. Nothing happens if it
@@ -296,9 +312,7 @@ func _offers(action: String) -> bool:
 ## that himself, G changes between the two ways of shifting. What the core does not
 ## offer now, or refuses, sends nothing.
 func _shift(code: Key, gears: CoreTypes.LiveGears) -> void:
-	var wanted: String = {KEY_UP: CoreTypes.Action.SHIFT_UP, KEY_DOWN: CoreTypes.Action.SHIFT_DOWN,
-		KEY_RIGHT: CoreTypes.Action.LARGER_CHAINRING, KEY_LEFT: CoreTypes.Action.SMALLER_CHAINRING,
-		KEY_G: CoreTypes.Action.CHOOSE_SHIFTING}.get(code, "")
+	var wanted: String = RideKeys.GEARS.get(code, "")
 	for offer in gears.offers:
 		# Of the two ways of shifting, G takes the one that is not chosen.
 		if offer.action == wanted and offer.refused_text == null and offer.command != null \
@@ -332,28 +346,13 @@ func handle_key(key: InputEventKey) -> bool:
 		return false
 	# In a ride with gears the arrows and G are the gears'.
 	var gears: Variant = last_live.get("gears")
-	if gears is Dictionary and key.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_G]:
+	if gears is Dictionary and RideKeys.GEARS.has(key.keycode):
 		if not key.echo:
 			_shift(key.keycode, CoreTypes.LiveGears.new(gears))
 		return true
-	var action := ""
-	match key.keycode:
-		KEY_SPACE, KEY_Z:
-			pass
-		KEY_UP, KEY_RIGHT:
-			action = CoreTypes.Action.HARDER
-		KEY_DOWN, KEY_LEFT:
-			action = CoreTypes.Action.EASIER
-		KEY_N:
-			action = CoreTypes.Action.SKIP
-		KEY_B:
-			action = CoreTypes.Action.BACK
-		KEY_E:
-			action = CoreTypes.Action.EXTEND
-		KEY_P:
-			action = CoreTypes.Action.SWITCH_POWER
-		_:
-			return false
+	var action: String = RideKeys.ACTIONS.get(key.keycode, "")
+	if action.is_empty() and key.keycode not in [KEY_SPACE, KEY_Z]:
+		return false
 	if key.echo:
 		return true
 	if key.keycode == KEY_Z:

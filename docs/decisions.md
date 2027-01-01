@@ -1819,3 +1819,25 @@ Append here: date, author, decision, why.
   rider's files.
 - 2027-01-01, the agent: a tool that is not the app's is named as another's wherever it is
   shown ("Using another tool: …"). The turn goes on, as decided for every agent.
+- 2027-01-01, the agent: the two ride screens share their parts, and the plain one has the
+  function of the one over a world, in its own look (the owner decided both stay).
+  - Shared: the power display, the zone bar, the workout's profile with the ridden power,
+    the buttons that come with the mouse (Pause, End, intensity, Back, +1 min, Skip), the
+    step's progress, the three steps to come, the next step's card and the keys.
+  - On the plain screen the buttons are one row that fades in and out in a band reserved
+    between the profile and the figures: they cover nothing and nothing moves. A slope the
+    trainer holds is told once there, in the bottom row, and not at all without a road.
+  - The plain screen's head is taller (136 design units, before 112) to hold the three steps.
+  - Its profile is drawn by the same part as over a world, in the theme's colours: on a
+    workout with short steps it now shows a window with the whole above it, and the
+    position mark moves with each report of the core instead of gliding between two.
+  - A ride button pressed with the mouse does not keep the keyboard: Enter and Space never
+    repeat a click. No ride button is there while anything is asked of the rider (the end, a
+    skip that ends the ride, a discard, the window's close) or while the ride waits under a
+    prompt. In a narrow window the buttons' key boxes go first, then "Skip to ..." reads
+    "Skip".
+  - Over a world, decided by the owner: the planned length follows the time ridden ("17:20
+    of 1 h 05"), and a measured temperature is the last line of the heart-rate card, which is
+    taller by that line only while there is one. The workout's title is not shown there.
+  - A gradient is drawn from the core's words of the road on both screens, and no figure that
+    rounds to nothing is written with a minus.
