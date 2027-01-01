@@ -1773,3 +1773,49 @@ Append here: date, author, decision, why.
   the tiled ground of a world with its own land. The two painted-sky worlds share a base world in
   their kit. The checks share one grid of triangles (`tools/built.gd`) and take the road's half
   width from core. Verges, shrubs and other code that only looks alike stays in its world.
+- 2027-01-01, the agent: the core tells and takes what a settings page needs of the coach's
+  providers, as a card for each (`docs/protocol.md`). The coach still runs on the direct
+  adapter.
+  - Every word of a card is made in the core; it holds no path and no text of an error.
+  - The chosen provider is the setting `coach.provider`, without a migration. It is not a row
+    of the settings screen.
+  - A provider that is not ready does not replace the one that answers.
+  - One installation at a time. It belongs to the host, not to the chat.
+  - A program of the rider's that does not say its version is passed over for the app's copy,
+    and the card says nothing of it. A program being asked its version is ended when the host
+    ends.
+  - Where an agent keeps its settings and sign-in is not decided by the owner; until it is,
+    it is where the rider's own Claude Code keeps them.
+- 2027-01-01, the owner, the coach's model: "Default" (nothing chosen) is whatever the agent
+  itself picks. The app asks for no model, over the direct link too, which until now asked for
+  Sonnet. What that takes from the rider's allowance is then the agent's choice. A stored
+  choice stays a choice.
+  - The settings page says "Default", and "Default (…)" with the agent's own name for its model
+    once the agent has told it.
+  - A chosen model is matched by the agent's own identifier or name, never by likeness, so no
+    variant that was not named is picked. One that the agent does not offer leaves the agent's
+    own default, and he is told once, in the quiet line over the answer, with the model the
+    agent says it uses. Never a refusal.
+  - A coach's profile may still name a default of its own; none does. A conversation that is
+    taken up is asked for nothing either: whether it keeps a model chosen earlier is the
+    agent's affair, and is not checked for Claude.
+- 2027-01-01, the owner: an agent that the app drives keeps its settings and sign-in in the
+  app's data folder (`coach/agents/<id>/settings`), not with the rider's own Claude Code.
+  - The agent, its sign-in, its status look and its version question are all told so by the
+    variable its vendor documents (`CLAUDE_CONFIG_DIR`, a field of the profile), and run in an
+    empty folder beside it. The rider's own value of that variable does not go on to them.
+    `HOME` is left as it is: the system's keychain, certificates and proxies are found there.
+  - The folder is for the rider alone (0700), outside the installed versions: a new version
+    keeps the sign-in, and no installation or tidying touches it.
+  - So he signs the app's agent in once, and the conversations of one are not the other's.
+  - The direct link is unchanged, until it is removed.
+  - Unverified: on a Mac the vendor's program keeps its sign-in in the system's keychain, so
+    the app's copy may share the rider's own sign-in there. Whether anything is still written
+    to the home folder is not checked either.
+- 2027-01-01, the agent: nothing waits inside the chat's loop. A program is looked for and
+  asked how it stands beside it, so that a cancel and the host's end are heard at once; they
+  end those programs with what they started. A message sent before the first look has ended
+  waits for it. A program that is only looked at is let end by itself, as it may be writing the
+  rider's files.
+- 2027-01-01, the agent: a tool that is not the app's is named as another's wherever it is
+  shown ("Using another tool: …"). The turn goes on, as decided for every agent.

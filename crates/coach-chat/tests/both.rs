@@ -9,7 +9,7 @@
 //! | resume | `a_conversation_of_the_direct_adapter_goes_on`, `a_lost_session_is_given_up_once` |
 //! | start check | `nothing_is_taken_before_the_start_check`, `our_server_turning_it_away` |
 //! | a proposal waiting 55 minutes | `a_proposal_waits_for_the_rider`, `the_limits_hold_a_proposal_for_an_hour` |
-//! | effort and model | `the_rider_s_model_and_effort`, `an_effort_that_is_not_known` |
+//! | effort and model | `a_rider_who_chose_nothing_gets_the_profile_s_default`, `the_rider_s_model_and_effort`, `a_model_that_is_not_offered_leaves_the_agent_s_default`, `an_effort_that_is_not_known` |
 //! | working line, tools, cancel, crash, look | `the_chat_is_told_the_same…` and the rest |
 //!
 //! Where the two truly differ, the difference is named here, each with the test that holds
@@ -18,7 +18,8 @@
 //! | Difference | Held by |
 //! |---|---|
 //! | the protocol tells no tokens; the time of a turn is measured here | `same` |
-//! | an effort that is not offered is left out, where Claude Code refuses the option | `an_effort_that_is_not_known` |
+//! | an effort that is not offered is left out and the rider told, where Claude Code refuses the option | `an_effort_that_is_not_known` |
+//! | a model that is not offered leaves the agent's default and the rider told, where Claude Code has no list and answers that there is no such model | `a_model_that_is_not_offered_leaves_the_agent_s_default` |
 //! | a tool that is not the app's, after a good start, is refused and shown, not fatal (decided for every agent) | `a_foreign_tool_after_the_start` |
 //! | a message that begins with a slash is told as the rider's words, where Claude Code has its commands switched off | `a_message_that_begins_with_a_slash` |
 //! | the agent takes a session up before it is told anything, so a busy service or a limit can be said there, and the session stays. The direct adapter has no such step: it keeps a session too where Claude Code began before it failed (`a_conversation_is_not_lost_to_a_busy_service`), and by its code gives up one where it failed before beginning | `a_session_that_cannot_be_had_just_now_stays` |
@@ -134,8 +135,12 @@ impl Bench {
     }
 
     /// Where both work: the same directory, so that one takes up the other's conversations.
+    /// Where each way runs: the direct adapter in the rider's terms, the agent in its own.
     fn workspace(&self) -> PathBuf {
-        self.directory.path().join("workspace")
+        match self.way {
+            Way::Direct => self.directory.path().join("workspace"),
+            Way::Acp => self.directory.path().join("agents/claude/work"),
+        }
     }
 
     fn file(&self, name: &str) -> String {
@@ -476,29 +481,23 @@ async fn a_foreign_tool_after_the_start() {
     assert_eq!(events.last(), Some(&ended()));
 }
 
+/// The app's own agent keeps its settings and sign-in apart from the rider's Claude Code, so
+/// neither takes up the other's conversations; each runs where it did before.
 #[tokio::test]
-async fn a_conversation_of_the_direct_adapter_goes_on() {
-    // The same directory, as the app has it.
+async fn the_agent_has_folders_of_its_own() {
     let direct = Bench::new(Way::Direct);
-    let mut backend = direct.backend();
-    let events = finish(backend.send(said("Hi"))).await;
-    let Some(TurnEvent::Session(session)) = events.first() else {
-        panic!("{events:?}")
-    };
-    backend.shutdown().await;
-
     let mut agent = Bench::new(Way::Acp);
-    agent.directory = direct.directory;
-    let mut backend = agent.backend();
-    backend.start(start(Some(session)));
-    let events = finish(backend.send(said("Go on"))).await;
-    assert_eq!(events[0], TurnEvent::Session(session.clone()));
-    assert_eq!(agent.received("session/resume")[0]["sessionId"], *session);
-    // It remembers: nothing is told again.
-    assert_eq!(agent.prompts(), ["Go on"]);
-    let resumed = &agent.received("session/resume")[0];
-    assert_eq!(resumed["cwd"], json!(agent.workspace()));
-    assert!(resumed["_meta"]["claudeCode"]["options"]["strictMcpConfig"] == true);
+    agent.directory = tempfile::tempdir().unwrap();
+    let (data, mut backend) = (agent.directory.path().to_owned(), agent.backend());
+    assert_ne!(direct.workspace(), agent.workspace());
+    finish(backend.send(said("Hi"))).await;
+    assert_eq!(
+        agent.received("session/new")[0]["cwd"],
+        json!(data.join("agents/claude/work"))
+    );
+    use std::os::unix::fs::PermissionsExt as _;
+    let settings = std::fs::metadata(data.join("agents/claude/settings")).unwrap();
+    assert_eq!(settings.permissions().mode() & 0o777, 0o700);
     backend.shutdown().await;
 }
 
@@ -621,15 +620,6 @@ async fn the_rider_s_model_and_effort() {
         }
         backend.shutdown().await;
     }
-    // Without a choice it is the usual ones: the default of the agent is Sonnet already, so
-    // only the effort is set.
-    let bench = Bench::new(Way::Acp);
-    let mut backend = bench.backend();
-    finish(backend.send(said("Hi"))).await;
-    let set = bench.received("session/set_config_option");
-    assert_eq!(set.len(), 1, "{set:?}");
-    assert_eq!(set[0]["value"], "medium");
-    backend.shutdown().await;
 }
 
 #[tokio::test]
@@ -650,19 +640,77 @@ async fn another_effort_is_told_and_the_conversation_goes_on() {
 }
 
 #[tokio::test]
-async fn a_model_that_is_not_offered_is_said_so() {
+async fn a_rider_who_chose_no_model_gets_what_the_agent_picks() {
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        backend.start(start(None));
+        let events = finish(backend.send(said("Hi"))).await;
+        assert_eq!(events.last(), Some(&ended()), "{way:?}");
+        match way {
+            Way::Direct => {
+                let given = bench.file("args.txt");
+                assert!(!given.contains("--model"), "{given}");
+                assert!(given.contains("--effort\nmedium"), "{given}");
+            }
+            Way::Acp => {
+                let set: Vec<_> = bench
+                    .received("session/set_config_option")
+                    .iter()
+                    .map(|set| (set["configId"].clone(), set["value"].clone()))
+                    .collect();
+                assert_eq!(set, [(json!("effort"), json!("medium"))]);
+                let offers = backend.offers().unwrap_or_default();
+                assert!(offers.notes.is_empty(), "{offers:?}");
+                let models: Vec<_> = offers.models.iter().map(|one| one.id.as_str()).collect();
+                assert_eq!(models, ["default", "sonnet", "opus", "haiku"]);
+                assert_eq!(offers.default_model.as_deref(), Some("default"));
+                assert_eq!(offers.default_name.as_deref(), Some("Sonnet"));
+                assert!(!offers.efforts.is_empty());
+            }
+        }
+        backend.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_profile_with_a_default_asks_for_it() {
     let bench = Bench::new(Way::Acp);
-    let mut backend = bench.backend();
-    backend.start(Start {
-        model: "fable".to_owned(),
-        ..start(None)
-    });
+    let mut config = bench.acp_config();
+    std::sync::Arc::make_mut(&mut config.profile).default_model = Some("opus".to_owned());
+    let mut backend = AcpBackend::new(config);
     let events = finish(backend.send(said("Hi"))).await;
-    assert_eq!(events.len(), 1, "{events:?}");
-    let failure = failure(&events);
-    assert_eq!(failure.kind, FailureKind::NoModel);
-    assert!(failure.message.contains("Choose another"), "{failure:?}");
-    assert!(bench.received("session/prompt").is_empty());
+    assert_eq!(events.last(), Some(&ended()));
+    let set = bench.received("session/set_config_option");
+    let model = set.iter().find(|set| set["configId"] == "model");
+    assert_eq!(model.map(|set| &set["value"]), Some(&json!("opus")));
+    let offers = backend.offers().unwrap_or_default();
+    assert_eq!(offers.default_model.as_deref(), Some("opus"));
+    backend.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_model_that_is_not_offered_leaves_the_agent_s_default() {
+    // One he chose, and a profile's default where that is not offered.
+    for (model, usual) in [("fable", None), ("", Some("fable"))] {
+        let bench = Bench::new(Way::Acp);
+        let mut config = bench.acp_config();
+        std::sync::Arc::make_mut(&mut config.profile).default_model = usual.map(str::to_owned);
+        let mut backend = AcpBackend::new(config);
+        backend.start(Start {
+            model: model.to_owned(),
+            ..start(None)
+        });
+        let events = finish(backend.send(said("Hi"))).await;
+        assert_eq!(events, [session(), text("Hello."), ended()]);
+        let set = bench.received("session/set_config_option");
+        assert!(set.iter().all(|set| set["configId"] != "model"), "{set:?}");
+        assert_eq!(
+            backend.offers().unwrap_or_default().notes,
+            ["This coach does not offer Fable; its default is used (Sonnet)."]
+        );
+        backend.shutdown().await;
+    }
 }
 
 #[tokio::test]
@@ -681,6 +729,13 @@ async fn an_agent_that_offers_nothing_to_choose_is_left_as_it_is() {
     let events = finish(backend.send(said("Hi"))).await;
     assert_eq!(events, [session(), text("Hello."), ended()]);
     assert!(bench.received("session/set_config_option").is_empty());
+    assert_eq!(
+        backend.offers().unwrap_or_default().notes,
+        [
+            "This coach does not offer Opus; its default is used.",
+            "This coach does not offer the effort Highest; its default is used."
+        ]
+    );
 }
 
 #[tokio::test]
@@ -1211,4 +1266,33 @@ async fn a_ride_is_looked_at() {
             .iter()
             .any(|line| line.starts_with("ended Answered"))
     );
+}
+
+#[tokio::test]
+async fn the_agent_is_asked_to_refuse_what_is_not_allowed() {
+    // By whichever of the protocol's two ways it offers the mode.
+    for (how, method, field) in [
+        ("modes", "session/set_mode", "modeId"),
+        ("mode-option", "session/set_config_option", "value"),
+    ] {
+        let limits = Limits {
+            how: vec![how.to_owned()],
+            ..Limits::default()
+        };
+        let bench = Bench::with(Way::Acp, limits);
+        let mut backend = bench.backend();
+        let events = finish(backend.send(said("Hi"))).await;
+        assert_eq!(events, [session(), text("Hello."), ended()], "{how}");
+        let begun = &bench.received("session/new")[0];
+        assert_eq!(
+            begun["_meta"]["claudeCode"]["options"]["permissionMode"],
+            "dontAsk"
+        );
+        let set = bench.received(method);
+        assert!(
+            set.iter().any(|set| set[field] == "dontAsk"),
+            "{how} {set:?}"
+        );
+        backend.shutdown().await;
+    }
 }

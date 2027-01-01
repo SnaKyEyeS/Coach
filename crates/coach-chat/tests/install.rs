@@ -14,7 +14,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use coach_chat::{
-    AgentEntry, Found, Install, InstallError, InstallErrorKind, InstallEvent, Installer,
+    AgentEntry, AgentFolders, Found, Install, InstallError, InstallErrorKind, InstallEvent,
+    Installer,
 };
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -252,13 +253,13 @@ impl Place {
         self.root.join("coach/agents/agent")
     }
 
-    /// What is in the agent's folder, but for the lock.
+    /// What is in the agent's folder, but for the lock and the folders it works with.
     fn left(&self) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(self.home())
             .map(|entries| {
                 entries
                     .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-                    .filter(|name| name != "lock")
+                    .filter(|name| !["lock", "settings", "work"].contains(&name.as_str()))
                     .collect()
             })
             .unwrap_or_default();
@@ -1008,14 +1009,12 @@ fn the_rider_s_own_program_is_found_first() {
             version: Some("7.0.1".to_owned())
         }
     );
+    // One that does not run is passed over.
     write_program(&own, "#!/bin/sh\nexit 1\n");
-    assert_eq!(
+    assert!(matches!(
         place.installer.find(&entry),
-        Found::OnPath {
-            program: own,
-            version: None
-        }
-    );
+        Found::Installed { .. }
+    ));
 }
 
 #[test]
@@ -1079,4 +1078,129 @@ fn a_zip_that_claims_a_huge_size_is_refused() {
         bytes[at + offset..at + offset + 4].copy_from_slice(&claim);
     }
     refused(bytes, "agent.zip");
+}
+
+#[test]
+fn a_program_of_the_rider_s_that_does_not_run_does_not_hide_the_app_s_copy() {
+    let place = place();
+    let entry = entry_at("http://127.0.0.1:1/agent.tar.gz", b"");
+    fs::create_dir_all(place.root.join("bin")).unwrap();
+    write_program(&place.root.join("bin/agent"), "#!/bin/sh\nexit 1\n");
+    assert_eq!(place.installer.find(&entry), Found::Missing);
+    place.put(VERSION, PROGRAM);
+    assert_eq!(
+        place.installer.find(&entry),
+        Found::Installed {
+            program: place.home().join(VERSION).join("agent"),
+            version: VERSION.to_owned()
+        }
+    );
+}
+
+/// A program that says which group it is and never ends.
+fn hangs(at: &Path, says: &Path) {
+    write_program(
+        at,
+        &format!("#!/bin/sh\necho $$ > '{}'\nsleep 600\n", says.display()),
+    );
+}
+
+#[test]
+fn stopping_the_installer_ends_a_program_that_is_being_asked() {
+    let place = place();
+    let entry = entry_at("http://127.0.0.1:1/agent.tar.gz", b"");
+    fs::create_dir_all(place.root.join("bin")).unwrap();
+    let says = place.root.join("pid");
+    hangs(&place.root.join("bin/agent"), &says);
+    let installer = place.installer.clone();
+    let asked = entry.clone();
+    let looking = thread::spawn(move || installer.find(&asked));
+    let until = Instant::now() + Duration::from_secs(30);
+    while !fs::read_to_string(&says).is_ok_and(|text| text.ends_with('\n')) {
+        assert!(Instant::now() < until, "it never began");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let group: i32 = fs::read_to_string(&says).unwrap().trim().parse().unwrap();
+    let group = rustix::process::Pid::from_raw(group).unwrap();
+    let began = Instant::now();
+    place.installer.stop();
+    // Ended by the time `stop` returns, as the host may end right after: the program that was
+    // asked leads the group and is collected by then.
+    assert!(rustix::process::test_kill_process(group).is_err());
+    // What it had started was killed with it, and is the system's to collect, in its own time.
+    while rustix::process::test_kill_process_group(group).is_ok() {
+        assert!(
+            began.elapsed() < Duration::from_secs(5),
+            "the group is still there"
+        );
+        thread::yield_now();
+    }
+    assert!(began.elapsed() < Duration::from_secs(5));
+    assert_eq!(looking.join().unwrap(), Found::Missing);
+    // Nothing is begun any more.
+    fs::remove_file(&says).unwrap();
+    assert_eq!(place.installer.find(&entry), Found::Missing);
+    assert!(!says.exists());
+}
+
+/// The agent's settings and sign-in stay whatever is installed, fails or is tidied; and a
+/// program is asked its version in the folders it is run in.
+#[test]
+fn the_agent_s_folders_are_the_app_s_and_no_installation_touches_them() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let place = place();
+    let said = place.root.join("said");
+    let program = format!(
+        "#!/bin/sh\necho \"$FOLDER_OF_AGENT|$PWD\" >> '{}'\necho {VERSION}\n",
+        said.display()
+    );
+    let entry = |server: &Server, bytes: &[u8]| {
+        AgentEntry::from_json(&format!(
+            r#"{{"id": "agent", "name": "Agent", "version": "{VERSION}",
+                "distribution": {{"binary": {{"{PLATFORM}": {{
+                    "archive": "{}/agent.tar.gz", "cmd": "./agent", "sha256": "{}"}}}}}},
+                "x-coach": {{"programs": ["agent"], "data_note": "note",
+                    "install_link": "https://example.invalid/agent",
+                    "settings_variable": "FOLDER_OF_AGENT",
+                    "sizes": {{"{PLATFORM}": {{"download": {}, "measured_unpacked": 1048576}}}}}}}}"#,
+            server.address,
+            hex(bytes),
+            bytes.len() + 100,
+        ))
+        .unwrap()
+    };
+    let folders = AgentFolders::of(&place.root.join("coach"), "agent");
+    assert_eq!(folders.settings, place.home().join("settings"));
+    folders.prepare().unwrap();
+    let kept = folders.settings.join("sign-in");
+    fs::write(&kept, "his").unwrap();
+    // Opened to others by whoever: closed again.
+    fs::set_permissions(&folders.settings, fs::Permissions::from_mode(0o755)).unwrap();
+
+    // One that an earlier version left, and one that the rider has himself.
+    place.put("1.9.0", PROGRAM);
+    let broken = tar_gz(&[Item::File("agent", "#!/bin/sh\nexit 1\n")]);
+    let server = Server::serving(broken.clone());
+    let events = all(place.installer.install(&entry(&server, &broken)));
+    assert_eq!(failure(&events).kind, InstallErrorKind::DoesNotRun);
+    place.installer.tidy();
+    let bytes = tar_gz(&[Item::File("agent", &program)]);
+    let server = Server::serving(bytes.clone());
+    done(&place, &entry(&server, &bytes));
+    place.installer.tidy();
+    fs::create_dir_all(place.root.join("bin")).unwrap();
+    write_program(&place.root.join("bin/agent"), &program);
+    let found = place.installer.find(&entry(&server, &bytes));
+    assert!(matches!(found, Found::OnPath { .. }), "{found:?}");
+
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "his");
+    let mode = fs::metadata(&folders.settings)
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700);
+    let expected = format!("{}|{}", folders.settings.display(), folders.work.display());
+    let said = fs::read_to_string(&said).unwrap();
+    assert_eq!(said.lines().collect::<Vec<_>>(), [&expected, &expected]);
+    assert_eq!(fs::read_dir(&folders.work).unwrap().count(), 0);
 }

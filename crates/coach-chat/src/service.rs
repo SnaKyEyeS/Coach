@@ -19,9 +19,11 @@ use coach_core::model::{
 };
 use coach_mcp::{Standing, ToolState, tool_label, tool_seen};
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
+use tokio::sync::{mpsc, watch};
+use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::Instant;
+
+mod offered;
 
 use crate::backend::Remedy;
 use crate::backend::{
@@ -30,6 +32,9 @@ use crate::backend::{
 };
 use crate::context::{self, quoted};
 use crate::digest::digest;
+use crate::providers::{Desk, ProviderCards};
+use coach_mcp::Endpoint;
+use offered::{Offered, Then};
 
 /// How long a look that the rider has broken off waits after his last word, so that it is
 /// not begun and broken off again while he talks.
@@ -171,6 +176,20 @@ pub enum ChatCommand {
     },
     /// Give the sign-in up.
     CancelSignIn,
+    /// Tell the providers' cards, and look how the chosen one stands.
+    ListProviders,
+    /// Choose a provider. It answers once it is ready; until then the one before does.
+    SelectProvider {
+        /// Its id, as its card has it.
+        id: String,
+    },
+    /// Install a provider's program. Nothing happens while an installation runs.
+    Install {
+        /// Its id.
+        id: String,
+    },
+    /// Give the installation up.
+    CancelInstall,
     /// Cancel what runs and end the backend. No command is taken after this.
     Shutdown,
 }
@@ -340,6 +359,9 @@ pub enum ChatEvent {
         /// Whether he gave it up.
         cancelled: bool,
     },
+    /// The providers there are, each with its card, and which is chosen: told after
+    /// `list_providers`, and from then on whenever one reads otherwise.
+    Providers(ProviderCards),
     /// Something could not be done. Goes with the next version of the protocol.
     Failed(Failure),
     /// Something could not be done.
@@ -462,30 +484,65 @@ pub fn start(
     app: App,
     backend: Box<dyn ChatBackend>,
 ) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
+    spawn(app, Begin::With(backend))
+}
+
+/// The same with providers to choose from, whose backends are given the app's tools at
+/// `server`. What is known of them is in `desk`, which outlives the chat.
+#[must_use]
+pub fn start_with(
+    app: App,
+    desk: &Desk,
+    server: Endpoint,
+) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
+    spawn(app, Begin::Offered(desk.clone(), server))
+}
+
+/// What answers in a chat that starts.
+enum Begin {
+    With(Box<dyn ChatBackend>),
+    Offered(Desk, Endpoint),
+}
+
+fn spawn(app: App, begin: Begin) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
     let (commands, taken) = mpsc::unbounded_channel();
     let (events, told) = mpsc::unbounded_channel();
-    let (statuses, looked) = mpsc::unbounded_channel();
-    let service = Service {
-        app,
-        backend,
-        events,
-        current: None,
-        started: None,
-        turn: None,
-        sign_in: None,
-        calls: BTreeMap::new(),
-        seen: BTreeSet::new(),
-        told: BTreeMap::new(),
-        statuses,
-        ready: None,
-        at: None,
-        suggested: Vec::new(),
-        is_suggestion_due: false,
-        looks: Looks::default(),
-        pinned: None,
-        is_closing: false,
-    };
-    let task = tokio::spawn(service.run(taken, looked));
+    let task = tokio::spawn(async move {
+        let (backend, offered) = match begin {
+            Begin::With(backend) => (backend, None),
+            Begin::Offered(desk, server) => {
+                let chosen = app.coach_provider().await.unwrap_or_default();
+                let (offered, backend) = Offered::begin(desk, server, &chosen);
+                (backend, Some(offered))
+            }
+        };
+        let service = Service {
+            app,
+            backend,
+            offered,
+            events,
+            current: None,
+            started: None,
+            turn: None,
+            sign_in: None,
+            signing_in: String::new(),
+            calls: BTreeMap::new(),
+            seen: BTreeSet::new(),
+            told: BTreeMap::new(),
+            tasks: JoinSet::new(),
+            looking: BTreeMap::new(),
+            held: Vec::new(),
+            noted: BTreeSet::new(),
+            ready: None,
+            at: None,
+            suggested: Vec::new(),
+            is_suggestion_due: false,
+            looks: Looks::default(),
+            pinned: None,
+            is_closing: false,
+        };
+        service.run(taken).await;
+    });
     (Chat { commands, task }, told)
 }
 
@@ -498,6 +555,16 @@ enum Purpose {
     Pane,
     /// A ride is to be looked at.
     Look,
+    /// The card of a provider is drawn.
+    Card,
+}
+
+/// What a task that ran beside the chat's loop has come to.
+enum Done {
+    /// A backend said how it stands.
+    Status(Purpose, String, Status),
+    /// A provider's program was looked for.
+    Looked(String),
 }
 
 /// A ride that is to be looked at.
@@ -575,7 +642,10 @@ struct Running {
 
 struct Service {
     app: App,
+    /// What answers.
     backend: Box<dyn ChatBackend>,
+    /// The providers it was started with, if with any.
+    offered: Option<Offered>,
     events: mpsc::UnboundedSender<ChatEvent>,
     /// The conversation the next message goes to; none begins one.
     current: Option<Id<Conversation>>,
@@ -583,14 +653,23 @@ struct Service {
     started: Option<(Id<Conversation>, String, String)>,
     turn: Option<Running>,
     sign_in: Option<SignIn>,
+    /// The provider it is for.
+    signing_in: String,
     /// The tool calls of each conversation.
     calls: BTreeMap<Id<Conversation>, u32>,
     /// The proposals that have been looked at.
     seen: BTreeSet<Id<Proposal>>,
     /// What the coach was last told of the proposals of each conversation.
     told: BTreeMap<Id<Conversation>, String>,
-    /// Where the answers to what was asked of the backend's status come.
-    statuses: mpsc::UnboundedSender<(Purpose, Status)>,
+    /// What runs beside the loop: whatever may take its time, so that the loop never
+    /// waits for a program.
+    tasks: JoinSet<Done>,
+    /// The providers whose program is being looked for, with what follows from each look.
+    looking: BTreeMap<String, Vec<Then>>,
+    /// What was asked before there was a backend to ask it of.
+    held: Vec<ChatCommand>,
+    /// What the rider has been told of what the coach does not offer him.
+    noted: BTreeSet<String>,
     /// Whether the coach could be talked to when last looked.
     ready: Option<bool>,
     /// The page beside the pane; none while it is closed.
@@ -607,6 +686,15 @@ struct Service {
 async fn next_step(sign_in: &mut Option<SignIn>) -> Option<SignInStep> {
     match sign_in {
         Some(running) => running.steps.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn next_change(
+    changes: &mut Option<watch::Receiver<u64>>,
+) -> Result<(), watch::error::RecvError> {
+    match changes {
+        Some(changes) => changes.changed().await,
         None => std::future::pending().await,
     }
 }
@@ -649,11 +737,7 @@ fn looked_at(seen: &[&str]) -> Option<String> {
 }
 
 impl Service {
-    async fn run(
-        mut self,
-        mut commands: mpsc::UnboundedReceiver<ChatCommand>,
-        mut statuses: mpsc::UnboundedReceiver<(Purpose, Status)>,
-    ) {
+    async fn run(mut self, mut commands: mpsc::UnboundedReceiver<ChatCommand>) {
         let mut proposals = self.app.proposals();
         let now = proposals.latest();
         self.seen = now
@@ -664,6 +748,7 @@ impl Service {
             .collect();
         let mut plans = self.app.plan();
         let mut ride = self.app.ride();
+        self.first_look();
         // Before the question, so that a ride saved meanwhile is not missed.
         // Seen without asking anything: that the coach is not there at all.
         if let Some(failure) = self.backend.missing() {
@@ -688,10 +773,14 @@ impl Service {
         }
         let mut has_settings = true;
         let mut is_deleting = true;
+        let desk = self.offered.as_ref().map(|offered| offered.desk.clone());
+        let mut cards = desk.as_ref().map(Desk::subscribe);
         let mut is_watching = true;
         let mut has_plans = true;
         let mut has_rides = true;
         let mut is_saving = true;
+        // A chat started again tells a client that had asked before.
+        self.settle().await;
         loop {
             self.start_look();
             if std::mem::take(&mut self.is_suggestion_due) {
@@ -701,13 +790,36 @@ impl Service {
             tokio::select! {
                 command = commands.recv() => match command {
                     Some(ChatCommand::Shutdown) | None => break,
-                    Some(command) => self.command(command).await,
+                    Some(command) => {
+                        self.command(command).await;
+                        self.settle().await;
+                    }
                 },
-                event = next_event(&mut self.turn) => self.turn_event(event).await,
-                step = next_step(&mut self.sign_in) => self.sign_in_step(step).await,
-                Some((purpose, status)) = statuses.recv() => {
-                    self.status_came(purpose, status).await;
+                event = next_event(&mut self.turn) => {
+                    self.turn_event(event).await;
+                    if self.turn.is_none() {
+                        self.settle().await;
+                    }
                 }
+                step = next_step(&mut self.sign_in) => {
+                    self.sign_in_step(step).await;
+                    self.settle().await;
+                }
+                Some(done) = self.tasks.join_next(), if !self.tasks.is_empty() => {
+                    match done {
+                        Ok(Done::Status(purpose, id, status)) => {
+                            self.status_came(purpose, id, status).await;
+                        }
+                        Ok(Done::Looked(id)) => self.looked(&id).await,
+                        // Only by a defect.
+                        Err(error) => tracing::warn!(%error, "a task of the chat's failed"),
+                    }
+                    self.settle().await;
+                }
+                changed = next_change(&mut cards) => match changed {
+                    Ok(()) => self.settle().await,
+                    Err(_) => cards = None,
+                },
                 state = proposals.changed(), if is_watching => match state {
                     Some(state) => self.proposals_changed(&state).await,
                     None => is_watching = false,
@@ -735,6 +847,8 @@ impl Service {
                 },
                 state = settings.changed(), if has_settings => match state {
                     Some(state) => {
+                        // The model and the effort are on the cards.
+                        self.settle().await;
                         let wanted = state.get(&COACH_LOOKS_AT_RIDES).unwrap_or(false);
                         if std::mem::replace(&mut is_looking, wanted) && !wanted {
                             self.looking_was_switched_off().await;
@@ -748,10 +862,16 @@ impl Service {
         self.is_closing = true;
         if let Some(running) = &self.sign_in {
             running.cancel.cancel();
+            if let Some(desk) = &desk {
+                desk.set_signing_in(None);
+            }
         }
+        // With what they run: a program that hangs is ended with its group.
+        self.tasks.shutdown().await;
         self.stop_turn().await;
         self.app.set_coach_unattended(false);
         self.backend.shutdown().await;
+        self.end_shown().await;
     }
 
     fn tell(&self, event: ChatEvent) {
@@ -764,6 +884,13 @@ impl Service {
     }
 
     fn tell_failure(&self, failure: Failure) {
+        // What it says of the account stands on the card as well.
+        if failure.kind.lasting_state().is_some()
+            && let Some(offered) = &self.offered
+        {
+            let status = Status::Unavailable(failure.clone());
+            offered.desk.said(&self.answering_id(), &status);
+        }
         self.tell(ChatEvent::trouble(&failure, |at| self.app.moment_text(at)));
         self.tell(ChatEvent::Failed(failure));
     }
@@ -800,11 +927,55 @@ impl Service {
     }
 
     async fn command(&mut self, command: ChatCommand) {
+        if self.is_starting() {
+            match command {
+                ChatCommand::Send { .. }
+                | ChatCommand::Answer { .. }
+                | ChatCommand::SignIn
+                | ChatCommand::SignInCode { .. }
+                | ChatCommand::CheckStatus => return self.held.push(command),
+                // What he has sent is taken and stopped: it cannot be stopped unseen.
+                ChatCommand::Cancel => {
+                    for held in std::mem::take(&mut self.held) {
+                        if matches!(held, ChatCommand::Send { .. } | ChatCommand::Answer { .. }) {
+                            self.carry_out(held).await;
+                            self.cancel();
+                        } else {
+                            self.held.push(held);
+                        }
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
+        self.carry_out(command).await;
+    }
+
+    async fn carry_out(&mut self, command: ChatCommand) {
         match command {
-            // Waited for: what is sent next is answered after what this says.
             ChatCommand::CheckStatus => {
-                let status = self.backend.status().await;
-                self.status_came(Purpose::Rider, status).await;
+                let id = self.shown_id();
+                // One that was installed meanwhile is asked with its own backend.
+                if let Some(offered) = &self.offered {
+                    offered.desk.forget_failure(&id);
+                    self.look_for(&id, Then::CheckStatus);
+                } else {
+                    self.ask_status(Purpose::Rider);
+                }
+            }
+            ChatCommand::ListProviders => self.list_providers().await,
+            ChatCommand::SelectProvider { id } => self.select(id).await,
+            ChatCommand::Install { id } => {
+                if let Some(offered) = &self.offered {
+                    offered.desk.set_listed();
+                    offered.desk.install(&id);
+                }
+            }
+            ChatCommand::CancelInstall => {
+                if let Some(offered) = &self.offered {
+                    offered.desk.cancel_install();
+                }
             }
             ChatCommand::Preview { proposal } => self.preview(proposal).await,
             ChatCommand::List => self.list().await,
@@ -855,14 +1026,21 @@ impl Service {
     /// Has the backend say how it stands; it may take its time, and the chat goes on
     /// meanwhile.
     fn ask_status(&mut self, purpose: Purpose) {
-        let status = self.backend.status();
-        let statuses = self.statuses.clone();
-        tokio::spawn(async move {
-            let _ = statuses.send((purpose, status.await));
-        });
+        let (id, status) = if matches!(purpose, Purpose::Card | Purpose::Rider) {
+            (self.shown_id(), self.shown_backend().status())
+        } else {
+            (self.answering_id(), self.backend.status())
+        };
+        self.tasks
+            .spawn(async move { Done::Status(purpose, id, status.await) });
     }
 
-    async fn status_came(&mut self, purpose: Purpose, status: Status) {
+    async fn status_came(&mut self, purpose: Purpose, id: String, status: Status) {
+        self.noted(&id, &status);
+        // Of one that does not answer yet, only its card is told.
+        if id != self.answering_id() && matches!(purpose, Purpose::Rider | Purpose::Card) {
+            return;
+        }
         self.ready = Some(matches!(status, Status::Ready { .. }));
         self.is_suggestion_due = true;
         match purpose {
@@ -872,6 +1050,10 @@ impl Service {
                 self.prewarm().await;
             }
             Purpose::Pane => self.prewarm().await,
+            Purpose::Card => {
+                self.tell(ChatEvent::connection(&status));
+                self.prewarm().await;
+            }
             Purpose::Look => {
                 // Why a look cannot be made is said with the ride.
                 if matches!(status, Status::Unavailable(_)) {
@@ -887,9 +1069,13 @@ impl Service {
         if self.sign_in.is_some() {
             return;
         }
-        self.sign_in = self.backend.sign_in();
+        let id = self.shown_id();
+        self.sign_in = self.shown_backend().sign_in();
         if self.sign_in.is_none() {
             self.fail(FailureKind::Service, "There is no account to sign in to.");
+        } else if let Some(offered) = &self.offered {
+            offered.desk.set_signing_in(Some(id.clone()));
+            self.signing_in = id;
         }
     }
 
@@ -901,12 +1087,23 @@ impl Service {
                 // The child is started anew, and takes the new login up.
                 self.started = None;
                 self.tell(ChatEvent::SignInEnded { cancelled: false });
-                self.status_came(Purpose::Rider, status).await;
+                let id = std::mem::take(&mut self.signing_in);
+                // Noted before the sign-in is over for the card, which would ask again.
+                self.noted(&id, &status);
+                self.signed_in_ended();
+                self.status_came(Purpose::Rider, id, status).await;
             }
             Some(SignInStep::Cancelled) | None => {
                 self.sign_in = None;
+                self.signed_in_ended();
                 self.tell(ChatEvent::SignInEnded { cancelled: true });
             }
+        }
+    }
+
+    fn signed_in_ended(&mut self) {
+        if let Some(offered) = &self.offered {
+            offered.desk.set_signing_in(None);
         }
     }
 
@@ -1102,8 +1299,13 @@ impl Service {
     fn chosen(&self) -> (String, String) {
         let settings = self.app.settings().latest();
         let model = settings.get(&COACH_MODEL).unwrap_or_default();
-        let effort = settings.get(&COACH_EFFORT).unwrap_or_default();
-        (model, effort)
+        // Only what he has chosen himself: the usual effort is the backend's own.
+        let has_said = settings
+            .items
+            .iter()
+            .any(|item| item.key == COACH_EFFORT.spec.key && item.is_set);
+        let effort = settings.get(&COACH_EFFORT).filter(|_| has_said);
+        (model, effort.unwrap_or_default())
     }
 
     /// Tells the backend which conversation follows.
@@ -1164,7 +1366,7 @@ impl Service {
             self.pinned = None;
             return;
         }
-        if was_closed && self.ready != Some(true) {
+        if was_closed && self.ready != Some(true) && !self.is_starting() {
             self.ask_status(Purpose::Pane);
         }
         self.suggest(true).await;
@@ -1634,9 +1836,17 @@ impl Service {
         if running.look.is_some() && !running.may_have_proposed() {
             proposals.clear();
         }
+        self.note_fitness(outcome, failure.as_ref());
         // Of a look that did not come to its end only what waits for him is kept.
         let is_kept = running.look.is_none() || outcome == TurnOutcome::Answered;
         if (is_kept && !running.text.trim().is_empty()) || !proposals.is_empty() {
+            // Said once, in the quiet line over an answer of the rider's own.
+            let mut notes = match self.backend.offers() {
+                Some(offers) if running.look.is_none() => offers.notes,
+                _ => Vec::new(),
+            };
+            notes.retain(|note| self.noted.insert(note.clone()));
+            notes.extend(looked_at(&running.looked));
             let message = Message {
                 conversation,
                 speaker: Speaker::Coach,
@@ -1647,7 +1857,7 @@ impl Service {
                     String::new()
                 },
                 proposals: proposals.clone(),
-                looked: looked_at(&running.looked),
+                looked: (!notes.is_empty()).then(|| notes.join(" ")),
             };
             self.keep(conversation, message).await;
         }
@@ -1785,6 +1995,7 @@ impl Service {
             || self.looks.checking.is_some()
             || self.looks.waiting.is_none()
             || is_resting
+            || self.is_starting()
             || self.app.ride().latest().is_active()
         {
             return;

@@ -193,7 +193,10 @@ pub enum ToolState {
 /// What the rider reads of a call of the tool of this name.
 #[must_use]
 pub fn tool_label(name: &str, state: ToolState) -> String {
-    let (running, done) = find(name).map_or(("Working", "Done"), |tool| (tool.label, tool.done));
+    let Some(tool) = find(name) else {
+        return another_s(name, state);
+    };
+    let (running, done) = (tool.label, tool.done);
     match state {
         ToolState::Running => running.to_owned(),
         ToolState::Done => done.to_owned(),
@@ -202,6 +205,21 @@ pub fn tool_label(name: &str, state: ToolState) -> String {
             let what = running.split_once(" (").map_or(running, |(what, _)| what);
             format!("{what}: it did not work")
         }
+    }
+}
+
+/// The same of a tool that is not the app's, which an agent may have of its own: it is said to
+/// be another, by its own name where it has one.
+fn another_s(name: &str, state: ToolState) -> String {
+    // What stands for one without a name.
+    let named = match name {
+        "" | "other" => String::new(),
+        name => format!(": {name}"),
+    };
+    match state {
+        ToolState::Running => format!("Using another tool{named}"),
+        ToolState::Done => format!("Used another tool{named}"),
+        ToolState::Failed => format!("Using another tool{named}: it did not work"),
     }
 }
 

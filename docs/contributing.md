@@ -196,7 +196,8 @@ A test that asks a real service or a real account is marked `#[ignore]` and stay
 
   In this order. The second needs `python3`, which the dev shell brings. These
   commands were read in the code, not run for this page. `coach-chat` has golden files of its own
-  (`COACH_WRITE_GOLDEN=1 cargo test -p coach-chat --test wire`). The worlds' `world.json`
+  (`COACH_WRITE_GOLDEN=1 cargo test -p coach-chat`, before the fixtures' script, which copies
+  the providers' cards). The worlds' `world.json`
   and maps are made by tools in `godot/world/tools/`.
 
 ## Tests and data

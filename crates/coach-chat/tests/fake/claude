@@ -33,6 +33,7 @@ esac
 printf '%s\n' "$@" >args.txt
 env >env.txt
 echo started >>starts.txt
+echo $$ >>pids.txt
 
 case " $* " in
 *" --effort fake:unknown "*)

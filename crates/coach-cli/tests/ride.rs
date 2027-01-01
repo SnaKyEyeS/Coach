@@ -90,7 +90,7 @@ impl Bench {
         assert_eq!(writes.last().map(String::as_str), Some("11000000000000"));
     }
 
-    /// Waits until the ride has gone on for so long.
+    /// Waits until the journal on the disk holds so many seconds ridden.
     fn wait_for_seconds_ridden(&self, seconds: u64) {
         let started = Instant::now();
         loop {
@@ -100,7 +100,7 @@ impl Bench {
                 .filter_map(|entry| {
                     fs::read_to_string(entry.ok()?.path().join("journal.jsonl")).ok()
                 })
-                .any(|journal| last_time(&journal) >= seconds * 1000);
+                .any(|journal| seconds_ridden(&journal) >= seconds);
             if reached {
                 return;
             }
@@ -122,18 +122,32 @@ fn workout_of(ride: &Path) -> Option<String> {
     journal.header().workout.as_ref().map(|w| w.name.clone())
 }
 
-/// Time from the start of the recording to the last whole line of a journal, in
-/// milliseconds.
-fn last_time(journal: &str) -> u64 {
-    let parse = |line| serde_json::from_str::<serde_json::Value>(line).ok();
-    let origin = journal.lines().next().and_then(parse);
-    let origin = origin.and_then(|header| header["origin_ms"].as_u64());
-    let last = journal
-        .lines()
-        .rev()
-        .filter_map(parse)
-        .find_map(|entry| entry["t"].as_u64());
-    last.zip(origin).map_or(0, |(last, origin)| last - origin)
+/// How many whole seconds a journal holds of the ride: from the entry with which it begins to
+/// the last one there is, without the pauses. Each of them is a record of the FIT file.
+///
+/// The time of the header is no beginning. After it the ride's files are made safe on the disk,
+/// which takes the machine's time, and on a fast clock that is seconds; the samples of that
+/// while are in the journal as well, and some from before the header.
+fn seconds_ridden(journal: &str) -> u64 {
+    let (mut now, mut ridden, mut running_since) = (0, 0, None);
+    for line in journal.lines().skip(1) {
+        // The last line may be half written.
+        let Ok(entry) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
+        // A sample may be written after something that came later.
+        now = entry["t"].as_u64().unwrap().max(now);
+        match entry["k"].as_str().unwrap() {
+            "start" | "resume" => running_since = Some(now),
+            "pause" | "finished" => ridden += running_since.take().map_or(0, |since| now - since),
+            _ => {}
+        }
+    }
+    (ridden + running_since.map_or(0, |since| now - since)) / 1000
+}
+
+fn journal(ride: &Path) -> String {
+    fs::read_to_string(ride.join("journal.jsonl")).unwrap()
 }
 
 fn stdout(output: &Output) -> String {
@@ -264,8 +278,7 @@ fn a_signal_or_a_closed_pipe_saves_the_ride() {
             .spawn()
             .unwrap();
         let mut output = child.stdout.take().unwrap();
-        // The ride itself begins with the first sign of pedalling, a little later.
-        bench.wait_for_seconds_ridden(23);
+        bench.wait_for_seconds_ridden(20);
         if ending == "pipe" {
             drop(output);
             child.wait().unwrap();
@@ -277,8 +290,10 @@ fn a_signal_or_a_closed_pipe_saves_the_ride() {
             assert!(text.contains("ride saved"), "{ending}: {text}");
         }
         bench.assert_released();
-        let records = fit_records(&bench.only_ride());
-        assert!(records >= 19, "{ending}: {records} records");
+        let ride = bench.only_ride();
+        let ridden = seconds_ridden(&journal(&ride));
+        assert!(ridden >= 20, "{ending}: {ridden} s");
+        assert_eq!(fit_records(&ride) as u64, ridden, "{ending}");
     }
 }
 
@@ -293,17 +308,22 @@ fn a_killed_ride_is_left_to_be_saved() {
         .unwrap();
     bench.wait_for_seconds_ridden(10);
     // Not touched while it is being recorded.
-    let recorded = RideDir::open(bench.only_ride());
+    let ride = bench.only_ride();
+    let recorded = RideDir::open(&ride);
     assert!(recorded.is_being_recorded().unwrap());
-    // The ride itself begins with the first sign of pedalling, a little later.
-    bench.wait_for_seconds_ridden(63);
+    bench.wait_for_seconds_ridden(60);
     child.kill().unwrap();
     child.wait().unwrap();
 
     assert!(!recorded.is_being_recorded().unwrap());
     assert!(!recorded.state().finished);
+    let left = journal(&ride);
+    let ridden = seconds_ridden(&left);
+    assert!(ridden >= 60, "{ridden} s");
     finalise(&recorded).unwrap();
-    assert!(fit_records(&bench.only_ride()) >= 59);
+    // Nothing of it is lost: every second is in the file, and the journal has only got its end.
+    assert_eq!(fit_records(&ride) as u64, ridden);
+    assert!(journal(&ride).starts_with(&left));
 }
 
 // ---- In a terminal ----------------------------------------------------------------

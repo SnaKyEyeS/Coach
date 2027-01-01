@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use coach_app_core::App;
 use coach_app_core::system::{CoachConnection, CoachState};
 use coach_chat::{
-    Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig, Failure,
-    FailureKind, TurnOutcome,
+    Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCode, Desk, Failure, FailureKind, Provider,
+    TurnOutcome, builtin_agents,
 };
 use coach_core::model::{Conversation, Id, Speaker};
 use coach_mcp::{Endpoint, Handle, ServeOptions};
@@ -28,24 +28,59 @@ pub const CHAT: &str = "chat";
 /// says something.
 #[must_use]
 pub fn claude_code(data: &Path, runtime: &RuntimeDir) -> StartService {
-    let directory = data.join("coach");
+    let folder = coach_chat::coach_folder(data);
     // Beside the host's own secret; what a crash leaves there the next host deletes.
     let secrets = runtime.path().to_owned();
-    with_backend(move |server| {
-        Box::new(ClaudeCodeBackend::new(ClaudeConfig {
-            secret_directory: Some(secrets.clone()),
-            ..ClaudeConfig::new(directory.clone(), server)
-        }))
-    })
+    // The list is part of the program: a test of the chat reads it.
+    let providers = builtin_agents()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|entry| entry.id == "claude")
+        .map(|entry| {
+            let claude = ClaudeCode::new(entry, folder.clone());
+            Arc::new(claude.with_secret_directory(secrets.clone())) as Arc<dyn Provider>
+        })
+        .collect();
+    with_desk(Desk::new(providers))
+}
+
+/// The coach with these providers. What is installing goes on when the chat is started
+/// again, and is given up when the host ends.
+#[must_use]
+pub fn with_desk(desk: Desk) -> StartService {
+    let held = Held(desk);
+    service(move |app, server| coach_chat::start_with(app, held.desk(), server))
+}
+
+/// Dropped with the service's recipe, as the host ends: no program is left behind.
+struct Held(Desk);
+
+impl Held {
+    // Through a method: the closure then holds the guard itself, not its field.
+    fn desk(&self) -> &Desk {
+        &self.0
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.stop();
+    }
 }
 
 /// The coach with something else that answers, made when the address of the MCP server
 /// is known: for tests.
 #[must_use]
 pub fn with_backend(
-    backend: impl FnMut(Endpoint) -> Box<dyn ChatBackend> + Send + 'static,
+    mut backend: impl FnMut(Endpoint) -> Box<dyn ChatBackend> + Send + 'static,
 ) -> StartService {
-    let backend = Arc::new(Mutex::new(backend));
+    service(move |app, server| coach_chat::start(app, backend(server)))
+}
+
+type Started = (Chat, mpsc::UnboundedReceiver<ChatEvent>);
+
+fn service(chat: impl FnMut(App, Endpoint) -> Started + Send + 'static) -> StartService {
+    let begin = Arc::new(Mutex::new(chat));
     // The conversation that is shown: a chat that is started again takes it up.
     let shown = Shown::default();
     StartService {
@@ -53,7 +88,7 @@ pub fn with_backend(
         called: CALLED,
         refusal: Some(refusal),
         start: Box::new(move |app, events| {
-            let backend = Arc::clone(&backend);
+            let begin = Arc::clone(&begin);
             let shown = Arc::clone(&shown);
             Box::pin(async move {
                 // The chat cannot be without its tools: one failure for both.
@@ -63,10 +98,10 @@ pub fn with_backend(
                         why: NO_TOOLS.to_owned(),
                         cause: error.to_string(),
                     })?;
-                let backend = (backend.lock().unwrap_or_else(PoisonError::into_inner))(
+                let (chat, told) = (begin.lock().unwrap_or_else(PoisonError::into_inner))(
+                    app.clone(),
                     server.endpoint().clone(),
                 );
-                let (chat, told) = coach_chat::start(app.clone(), backend);
                 let taken_up = *shown.lock().unwrap_or_else(PoisonError::into_inner);
                 if let Some(conversation) = taken_up {
                     chat.command(ChatCommand::Open {
