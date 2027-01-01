@@ -1868,3 +1868,11 @@ Append here: date, author, decision, why.
   - Unverified against the real agent: that it honours the setting of the compaction, that
     `session/delete` and `auth logout` do what they say, and that Claude Code writes its last
     within that time.
+- 2027-01-01, the agent, on the commands of Claude's agent:
+  - The rider's words are only words there too. The app neither shows nor uses the agent's
+    list of commands.
+  - What is sent begins with the app's context, or says first that the rider said it: the
+    adapter reads a command only at the beginning. Claude Code is also told to take nothing
+    sent to it for typed (`verbatimPrompts`): no command, no `@` file, no keyword.
+  - The adapter runs `/remote-control` and `/plugin` itself, whatever that setting: the first
+    line is what holds them off. A new version of the adapter is read for this again.

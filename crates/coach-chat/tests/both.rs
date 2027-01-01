@@ -836,6 +836,58 @@ async fn a_message_that_begins_with_a_slash() {
     }
 }
 
+/// Every command the agent tells of, and those the adapter and Claude Code take without
+/// telling of them.
+const COMMAND_NAMES: &[&str] = &[
+    "mcp:coach:plan-for-event",
+    "mcp:coach:review-last-ride",
+    "mcp:coach:review-week",
+    "mcp",
+    "remote-control",
+    "plugin",
+    "plugins",
+    "marketplace",
+    "usage",
+    "clear",
+    "reset",
+    "new",
+    "compact",
+    "model",
+];
+
+/// Whatever the rider's message begins with, the agent runs no command of its own: not through
+/// the chat, where the app's context comes first, and not where a message reaches the backend
+/// bare.
+#[tokio::test]
+async fn a_command_of_the_agent_is_only_words() {
+    let mut talk = Talk::new(Way::Acp).await;
+    for name in COMMAND_NAMES {
+        let typed = format!("  /{name} list");
+        talk.send(&typed);
+        let seen = talk.turn(Vec::new()).await;
+        assert!(
+            seen.last().unwrap().starts_with("ended Answered"),
+            "{name}: {seen:?}"
+        );
+        let prompt = talk.bench.prompts().pop().unwrap();
+        assert!(prompt.starts_with("<context from the app"), "{prompt}");
+        assert!(prompt.ends_with(&typed), "{prompt}");
+    }
+    assert_eq!(talk.bench.file("commands.txt"), "");
+    talk.done().await;
+
+    let bench = Bench::new(Way::Acp);
+    let mut backend = bench.backend();
+    backend.start(start(None));
+    for name in COMMAND_NAMES {
+        finish(backend.send(Said::from(format!("/{name}")))).await;
+        let prompt = bench.prompts().pop().unwrap();
+        assert_eq!(prompt, format!("The rider says: /{name}"));
+    }
+    assert_eq!(bench.file("commands.txt"), "");
+    backend.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_child_made_ready_is_told_nothing() {
     for way in WAYS {

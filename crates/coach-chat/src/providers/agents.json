@@ -57,6 +57,7 @@
               "tools": [],
               "settingSources": [],
               "strictMcpConfig": true,
+              "verbatimPrompts": true,
               "allowedTools": "${app_tools}",
               "extraArgs": { "no-chrome": null, "disable-slash-commands": null },
               "settings": { "idleCompaction": false }
