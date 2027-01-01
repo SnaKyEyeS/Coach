@@ -535,7 +535,10 @@ async fn the_installed_claude_code_is_ready_signed_out_or_missing() {
     let card = talk
         .card_that(|card| card.status_text == "Signing in did not work. Start it again.")
         .await;
-    assert_eq!((card.status, label(&card)), (CardStatus::SignIn, "Sign in"));
+    assert_eq!(
+        (card.status, label(&card)),
+        (CardStatus::SignIn, "Try again")
+    );
     talk.press(&card);
     talk.card(CardStatus::SigningIn).await;
     talk.say(ChatCommand::SignInCode {
@@ -897,10 +900,47 @@ async fn a_coach_that_fails_its_check_is_ready_again_after_an_answer() {
         .iter()
         .map(|one| one.id.as_str())
         .collect();
-    assert_eq!(models, ["default", "sonnet", "opus", "haiku"]);
-    assert_eq!(card.default_model_id.as_deref(), Some("default"));
-    let default = card.models.iter().find(|offer| offer.is_chosen).unwrap();
-    assert_eq!(default.label, "Default (Sonnet)");
+    assert_eq!(models, ["opus", "claude-fable-5-2", "sonnet", "haiku"]);
+    assert_eq!(card.default_model_id.as_deref(), Some("claude-fable-5-2"));
+    let labels: Vec<_> = card
+        .models
+        .iter()
+        .map(|offer| offer.label.as_str())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "Default (Fable 5.2)",
+            "Opus 5.6",
+            "Fable 5.2",
+            "Sonnet 5.6",
+            "Haiku 5.5"
+        ]
+    );
+    assert!(card.models[0].is_chosen);
+    // What is pressed can be set, whether the settings screen names it or not; one that is
+    // not among them stays to be seen.
+    let app = place.app();
+    for (value, chosen) in [
+        ("claude-fable-5-2", "Fable 5.2"),
+        ("fable", "Fable: the largest, uses the most"),
+    ] {
+        app.set_setting(
+            "coach.model",
+            coach_core::model::settings::SettingValue::Text(value.to_owned()),
+        )
+        .await
+        .unwrap();
+        talk.say(ChatCommand::ListProviders);
+        let card = talk
+            .card_that(|card| {
+                let mut models = card.models.iter();
+                models.any(|offer| offer.is_chosen && offer.label == chosen)
+            })
+            .await;
+        let found = card.models.iter().filter(|offer| offer.is_chosen);
+        assert_eq!(found.count(), 1, "{:?}", card.models);
+    }
     talk.end().await;
     desk.stop();
 }
@@ -937,7 +977,7 @@ async fn a_choice_that_is_not_offered_is_told_once() {
     assert_eq!(
         quiet,
         [
-            Some("This coach does not offer Fable; its default is used (Sonnet).".to_owned()),
+            Some("This coach does not offer Fable; its default is used (Fable 5.2).".to_owned()),
             None
         ]
     );

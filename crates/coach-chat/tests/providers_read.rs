@@ -367,19 +367,19 @@ async fn the_start_of_another_session_proves_nothing() {
     assert_eq!(kind, Some(FailureKind::NotIsolated), "{events:?}");
 }
 
-/// The commands that are asked for the version, the account and the sign-in get no more of the
-/// app's environment than the agent does, but for what opens a browser.
+/// The commands that are asked for the version and the account get no more of the app's
+/// environment than the agent does. The sign-in has the rider's own, as it is to open his
+/// browser, with what the profile sets on top.
 #[tokio::test]
 async fn the_sign_in_is_given_nothing_of_the_app_s() {
     let bench = Bench::agent();
     bench.stand_ins.alter(
         "claude-agent-acp",
         "    note(\"cli.txt\", \" \".join(arguments))",
-        "    note(\"cli.txt\", \" \".join(arguments))\n    note(\"cli-env.txt\", \"\\n\".join(os.environ))",
+        "    note(\"cli.txt\", \" \".join(arguments))\n    login = \"login\" in arguments\n    names = \"\\n\".join(f\"{k}={v}\" if login else k for k, v in os.environ.items())\n    note(\"login-env.txt\" if login else \"cli-env.txt\", names)",
     );
     bench.write("signed-out");
     let mut sign_in = bench.backend().sign_in().unwrap();
-    while !matches!(sign_in.steps.recv().await, Some(SignInStep::Page(_))) {}
     sign_in.code.send("right-code".to_owned()).await.unwrap();
     while !matches!(sign_in.steps.recv().await, Some(SignInStep::Ended(_))) {}
     let known: BTreeSet<&str> = [
@@ -391,6 +391,7 @@ async fn the_sign_in_is_given_nothing_of_the_app_s() {
         "XDG_RUNTIME_DIR",
         "XDG_CONFIG_HOME",
         "CLAUDE_CONFIG_DIR",
+        "CLAUDE_CODE_DISABLE_ATTACHMENTS",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
         "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
         "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO",
@@ -418,16 +419,32 @@ async fn the_sign_in_is_given_nothing_of_the_app_s() {
     for key in given.lines() {
         assert!(known.contains(key), "{key}");
     }
+    // Cargo's variable stands for one of the rider's own.
+    let riders = bench.file("login-env.txt");
+    assert!(riders.contains("CARGO_MANIFEST_DIR="), "{riders}");
+    assert!(
+        riders
+            .lines()
+            .any(|line| line == "CLAUDE_CODE_DISABLE_ATTACHMENTS=1"),
+        "{riders}"
+    );
 }
 
-/// The direct adapter has Claude Code refuse whatever is not allowed (`--permission-mode dontAsk`).
-/// Over the protocol no mode is sent: it is whatever the agent takes for the rider's.
+/// The direct adapter has Claude Code refuse whatever is not allowed (`--permission-mode
+/// dontAsk`). Its agent starts in the account's mode, which can be "auto": it is put in the one
+/// that asks, and has the app's tools only.
 #[tokio::test]
-async fn claude_code_is_told_to_refuse_what_is_not_allowed() {
+async fn claude_code_is_told_to_ask_for_what_is_not_allowed() {
     let bench = Bench::agent();
     assert!(is_answered(&finish(bench.backend().send(said("Hi"))).await));
     let options = &bench.received("session/new")[0]["_meta"]["claudeCode"]["options"];
-    assert_eq!(options["permissionMode"], "dontAsk", "{options}");
+    assert_eq!(options["tools"], json!([]), "{options}");
+    let set = bench.received("session/set_config_option");
+    assert!(
+        set.iter()
+            .any(|set| set["configId"] == "mode" && set["value"] == "default"),
+        "{set:?}"
+    );
 }
 
 /// The app refuses a tool of another's only if it is asked. One that ran without is shown, by the

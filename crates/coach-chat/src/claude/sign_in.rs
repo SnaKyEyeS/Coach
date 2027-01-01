@@ -31,6 +31,15 @@ const FOR_A_BROWSER: [&str; 7] = [
     "XDG_DATA_DIRS",
     "BROWSER",
 ];
+/// What the program says when no browser opens. Not seen of `auth login` itself: it prints
+/// the address in any case, and may say nothing of a browser that did not open.
+const NO_BROWSER: [&str; 2] = ["failed to open browser", "couldn't open your browser"];
+/// The sentences of a sign-in that did not work, after which it can be tried again.
+pub(crate) const FAILED: [&str; 3] = [
+    "Your browser could not be opened.",
+    "Signing in took too long. Start it again.",
+    "Signing in did not work. Start it again.",
+];
 /// No address is longer, and no more of what is printed is kept.
 const KEPT: usize = 8 * 1024;
 /// How long writing a code to it may take.
@@ -70,9 +79,19 @@ async fn run(
     let passed = FOR_A_BROWSER
         .iter()
         .filter_map(|&key| Some((key, std::env::var_os(key)?)));
+    if cli.signs_in_by_browser {
+        // The program opens the browser itself, for which it has all that the rider's own
+        // terminal would give it. What is set for it stays as it is set.
+        let riders = std::env::vars_os().filter(|(key, _)| {
+            let mut set = cli.environment.iter();
+            !set.any(|(name, _)| name.as_str() == key)
+        });
+        login.envs(riders);
+    } else {
+        login.envs(passed);
+    }
     login
         .args(["auth", "login", "--claudeai"])
-        .envs(passed)
         .stdin(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = match login.spawn() {
@@ -89,6 +108,7 @@ async fn run(
         return not_done("Claude Code cannot be spoken to.");
     };
     let (pages, mut found) = mpsc::channel(2);
+    let (blind, mut is_blind) = mpsc::channel(2);
     let end = Instant::now() + cli.sign_in_limit;
     let talk = async {
         let mut input: ChildStdin = input;
@@ -98,7 +118,9 @@ async fn run(
         loop {
             tokio::select! {
                 status = &mut exit => return status.ok(),
-                Some(url) = found.recv(), if !is_told => {
+                // By the browser, the rider is never shown the address, whose page gives a
+                // code to be pasted.
+                Some(url) = found.recv(), if !is_told && !cli.signs_in_by_browser => {
                     is_told = true;
                     let _ = steps.send(SignInStep::Page(url)).await;
                 }
@@ -112,13 +134,17 @@ async fn run(
         }
     };
     let reading = async {
-        tokio::join!(look(output, pages.clone()), look(errors, pages));
+        tokio::join!(
+            look(output, pages.clone(), blind.clone()),
+            look(errors, pages, blind)
+        );
         std::future::pending::<()>().await;
     };
     let exit = tokio::select! {
         exit = talk => exit,
         () = reading => None,
-        () = sleep_until(end) => return not_done("Signing in took too long. Start it again."),
+        Some(()) = is_blind.recv(), if cli.signs_in_by_browser => return not_done(FAILED[0]),
+        () = sleep_until(end) => return not_done(FAILED[1]),
     };
     // It has ended by itself: what it opened stays.
     if exit.is_some()
@@ -131,7 +157,7 @@ async fn run(
             if failure.kind == FailureKind::NotLoggedIn
                 && !exit.is_some_and(|exit| exit.success()) =>
         {
-            not_done("Signing in did not work. Start it again.")
+            not_done(FAILED[2])
         }
         status => status,
     }
@@ -141,8 +167,13 @@ fn not_done(message: &str) -> Status {
     Status::Unavailable(Failure::new(FailureKind::NotLoggedIn, message))
 }
 
-/// Reads what is printed until it ends, and passes on each address of a page in it.
-async fn look(mut printed: impl AsyncRead + Unpin, pages: mpsc::Sender<String>) {
+/// Reads what is printed until it ends, passes on each address of a page in it, and tells of a
+/// browser that did not open.
+async fn look(
+    mut printed: impl AsyncRead + Unpin,
+    pages: mpsc::Sender<String>,
+    blind: mpsc::Sender<()>,
+) {
     let mut kept = Vec::new();
     let mut chunk = [0; 1024];
     loop {
@@ -150,7 +181,12 @@ async fn look(mut printed: impl AsyncRead + Unpin, pages: mpsc::Sender<String>) 
             Ok(0) | Err(_) => return,
             Ok(read) => kept.extend_from_slice(&chunk[..read]),
         }
-        if let Some(url) = address(&String::from_utf8_lossy(&kept)) {
+        let text = String::from_utf8_lossy(&kept);
+        let lower = text.to_lowercase();
+        if NO_BROWSER.iter().any(|said| lower.contains(said)) {
+            let _ = blind.try_send(());
+        }
+        if let Some(url) = address(&text) {
             let _ = pages.try_send(url);
             kept.clear();
         }

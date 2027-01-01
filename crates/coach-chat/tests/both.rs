@@ -612,6 +612,7 @@ async fn the_rider_s_model_and_effort() {
                 assert_eq!(
                     set,
                     [
+                        (json!("mode"), json!("default")),
                         (json!("model"), json!("opus")),
                         (json!("effort"), json!("max"))
                     ]
@@ -659,18 +660,68 @@ async fn a_rider_who_chose_no_model_gets_what_the_agent_picks() {
                     .iter()
                     .map(|set| (set["configId"].clone(), set["value"].clone()))
                     .collect();
-                assert_eq!(set, [(json!("effort"), json!("medium"))]);
+                assert_eq!(
+                    set,
+                    [
+                        (json!("mode"), json!("default")),
+                        (json!("effort"), json!("medium"))
+                    ]
+                );
                 let offers = backend.offers().unwrap_or_default();
                 assert!(offers.notes.is_empty(), "{offers:?}");
+                // The agent's entry for its default is not one beside the app's own.
                 let models: Vec<_> = offers.models.iter().map(|one| one.id.as_str()).collect();
-                assert_eq!(models, ["default", "sonnet", "opus", "haiku"]);
-                assert_eq!(offers.default_model.as_deref(), Some("default"));
-                assert_eq!(offers.default_name.as_deref(), Some("Sonnet"));
+                assert_eq!(models, ["opus", "claude-fable-5-2", "sonnet", "haiku"]);
+                assert_eq!(offers.default_model.as_deref(), Some("claude-fable-5-2"));
+                assert_eq!(offers.default_name.as_deref(), Some("Fable 5.2"));
                 assert!(!offers.efforts.is_empty());
             }
         }
         backend.shutdown().await;
     }
+}
+
+#[tokio::test]
+async fn going_back_to_default_undoes_the_model_of_a_conversation() {
+    // Seen in a new session, the agent's own pick is asked for; else its entry for the default.
+    for (first_is_new, asked) in [(true, "claude-fable-5-2"), (false, "default")] {
+        let bench = Bench::new(Way::Acp);
+        let mut backend = bench.backend();
+        if !first_is_new {
+            std::fs::create_dir_all(bench.workspace()).unwrap();
+            std::fs::write(bench.workspace().join("model.txt"), "sonnet").unwrap();
+        }
+        let begun = (!first_is_new).then_some("session-1");
+        backend.start(Start {
+            model: "opus".to_owned(),
+            ..start(begun)
+        });
+        finish(backend.send(said("Hi"))).await;
+        backend.start(start(Some("session-1")));
+        let events = finish(backend.send(said("Go on"))).await;
+        assert_eq!(events.last(), Some(&ended()));
+        let models: Vec<_> = bench
+            .received("session/set_config_option")
+            .iter()
+            .filter(|set| set["configId"] == "model")
+            .map(|set| set["value"].clone())
+            .collect();
+        assert_eq!(models, [json!("opus"), json!(asked)]);
+        assert!(backend.offers().unwrap_or_default().notes.is_empty());
+        backend.shutdown().await;
+    }
+}
+
+/// One whose rider never chose a model is taken up as it is.
+#[tokio::test]
+async fn a_conversation_of_a_rider_who_never_chose_is_left_its_model() {
+    let bench = Bench::new(Way::Acp);
+    let mut backend = bench.backend();
+    backend.start(start(Some("session-1")));
+    finish(backend.send(said("Go on"))).await;
+    let set = bench.received("session/set_config_option");
+    assert!(set.iter().all(|set| set["configId"] != "model"), "{set:?}");
+    backend.shutdown().await;
 }
 
 #[tokio::test]
@@ -707,7 +758,7 @@ async fn a_model_that_is_not_offered_leaves_the_agent_s_default() {
         assert!(set.iter().all(|set| set["configId"] != "model"), "{set:?}");
         assert_eq!(
             backend.offers().unwrap_or_default().notes,
-            ["This coach does not offer Fable; its default is used (Sonnet)."]
+            ["This coach does not offer Fable; its default is used (Fable 5.2)."]
         );
         backend.shutdown().await;
     }
@@ -907,6 +958,8 @@ async fn step(sign_in: &mut SignIn) -> SignInStep {
         .expect("the sign-in runs")
 }
 
+/// The direct adapter shows the page's address and takes the code that it gives. The agent's
+/// program opens the browser itself: no address is passed on, so no code is asked of the rider.
 #[tokio::test]
 async fn signing_in() {
     let mut told = Vec::new();
@@ -914,33 +967,61 @@ async fn signing_in() {
         let bench = Bench::new(way);
         bench.write("signed-out");
         let mut backend = bench.backend();
-        let mut steps = Vec::new();
+        let mut ends = Vec::new();
         for code in ["wrong-code", " right-code "] {
             let mut sign_in = backend.sign_in().expect("there is an account");
-            steps.push(step(&mut sign_in).await);
+            if way == Way::Direct {
+                assert_eq!(
+                    step(&mut sign_in).await,
+                    SignInStep::Page("https://claude.example/oauth?state=abc".to_owned())
+                );
+            }
+            // The stand-in takes a code where the real one hears from the browser.
             sign_in.code.send(code.to_owned()).await.unwrap();
-            steps.push(step(&mut sign_in).await);
+            ends.push(step(&mut sign_in).await);
         }
         assert_eq!(
             bench.file("login-args.txt"),
             "auth\nlogin\n--claudeai\n",
             "{way:?}"
         );
-        told.push(steps);
+        told.push(ends);
     }
     assert_eq!(told[0], told[1]);
-    assert_eq!(
-        told[1][0],
-        SignInStep::Page("https://claude.example/oauth?state=abc".to_owned())
-    );
-    let SignInStep::Ended(Status::Unavailable(failure)) = &told[1][1] else {
+    let SignInStep::Ended(Status::Unavailable(failure)) = &told[1][0] else {
         panic!("{:?}", told[1]);
     };
     assert_eq!(failure.message, "Signing in did not work. Start it again.");
     assert!(matches!(
-        told[1][3],
+        told[1][1],
         SignInStep::Ended(Status::Ready { .. })
     ));
+}
+
+/// One whose browser does not open is not waited for, and one that is not answered ends in
+/// time.
+#[tokio::test]
+async fn a_sign_in_by_the_browser_never_hangs() {
+    for (file, sentence) in [
+        (Some("no-browser"), "Your browser could not be opened."),
+        (None, "Signing in took too long. Start it again."),
+    ] {
+        let limits = Limits {
+            sign_in: Duration::from_millis(if file.is_some() { 60_000 } else { 1500 }),
+            ..Limits::default()
+        };
+        let bench = Bench::with(Way::Acp, limits);
+        bench.write("signed-out");
+        if let Some(file) = file {
+            bench.write(file);
+        }
+        let mut sign_in = bench.backend().sign_in().expect("there is an account");
+        let SignInStep::Ended(Status::Unavailable(failure)) = step(&mut sign_in).await else {
+            panic!("{file:?}");
+        };
+        assert_eq!(failure.message, sentence);
+        assert_eq!(failure.kind, FailureKind::NotLoggedIn);
+    }
 }
 
 #[tokio::test]
@@ -953,7 +1034,18 @@ async fn a_sign_in_is_given_up_with_all_it_started() {
             bench.write("login-child");
         }
         let mut sign_in = bench.backend().sign_in().expect("there is an account");
-        let first = step(&mut sign_in).await;
+        if way == Way::Direct {
+            assert!(matches!(step(&mut sign_in).await, SignInStep::Page(_)));
+        } else {
+            let started = async {
+                while bench.file("pids.txt").is_empty() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            };
+            tokio::time::timeout(LONG, started)
+                .await
+                .expect("it starts");
+        }
         sign_in.cancel.cancel();
         let last = step(&mut sign_in).await;
         if way == Way::Acp {
@@ -979,10 +1071,10 @@ async fn a_sign_in_is_given_up_with_all_it_started() {
         if matches!(over, SignInStep::Page(_)) {
             over = step(&mut sign_in).await;
         }
-        told.push((first, last, over));
+        told.push((last, over));
     }
     assert_eq!(told[0], told[1]);
-    assert_eq!(told[1].1, SignInStep::Cancelled);
+    assert_eq!(told[1].0, SignInStep::Cancelled);
 }
 
 // ---- Through the chat, as the interface drives it ----
@@ -1269,30 +1361,93 @@ async fn a_ride_is_looked_at() {
 }
 
 #[tokio::test]
-async fn the_agent_is_asked_to_refuse_what_is_not_allowed() {
+async fn the_agent_is_put_in_the_mode_that_asks_before_anything_is_said() {
     // By whichever of the protocol's two ways it offers the mode.
     for (how, method, field) in [
-        ("modes", "session/set_mode", "modeId"),
-        ("mode-option", "session/set_config_option", "value"),
+        (None, "session/set_config_option", "value"),
+        (Some("modes-only"), "session/set_mode", "modeId"),
+        (Some("no-options"), "session/set_mode", "modeId"),
     ] {
         let limits = Limits {
-            how: vec![how.to_owned()],
+            how: how.into_iter().map(str::to_owned).collect(),
             ..Limits::default()
         };
         let bench = Bench::with(Way::Acp, limits);
         let mut backend = bench.backend();
         let events = finish(backend.send(said("Hi"))).await;
-        assert_eq!(events, [session(), text("Hello."), ended()], "{how}");
-        let begun = &bench.received("session/new")[0];
-        assert_eq!(
-            begun["_meta"]["claudeCode"]["options"]["permissionMode"],
-            "dontAsk"
-        );
-        let set = bench.received(method);
+        assert_eq!(events, [session(), text("Hello."), ended()], "{how:?}");
+        // It is given no tools of its own, and reads no settings of anybody's.
+        let options = &bench.received("session/new")[0]["_meta"]["claudeCode"]["options"];
+        assert_eq!(options["tools"], json!([]));
+        assert_eq!(options["settingSources"], json!([]));
+        assert_eq!(options["strictMcpConfig"], true);
+        let all = bench.file("received.jsonl");
+        let lines: Vec<Value> = all
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let set = lines
+            .iter()
+            .position(|line| line["method"] == method && line["params"][field] == "default");
+        let prompt = lines
+            .iter()
+            .position(|line| line["method"] == "session/prompt");
         assert!(
-            set.iter().any(|set| set[field] == "dontAsk"),
-            "{how} {set:?}"
+            set.is_some_and(|set| Some(set) < prompt),
+            "{how:?}: {lines:?}"
         );
+        backend.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_session_that_cannot_be_put_in_that_mode_is_not_talked_in() {
+    for how in ["no-mode", "mode-refused"] {
+        for modes_only in [false, true] {
+            let mut how = vec![how.to_owned()];
+            if modes_only {
+                how.push("modes-only".to_owned());
+            }
+            let limits = Limits {
+                how: how.clone(),
+                ..Limits::default()
+            };
+            let bench = Bench::with(Way::Acp, limits);
+            let mut backend = bench.backend();
+            let events = finish(backend.send(said("Hi"))).await;
+            let failed = failure(&events);
+            assert_eq!(failed.kind, FailureKind::NotIsolated, "{how:?}");
+            assert_eq!(
+                failed.message,
+                "Claude Code failed a safety check, so it was stopped."
+            );
+            assert!(bench.prompts().is_empty(), "{how:?}");
+            backend.shutdown().await;
+        }
+    }
+}
+
+/// A path with "@" pulls a file into Claude Code's conversation unless it is told not to, by a
+/// variable of its own. Every child of both ways has it, and what is said goes as written.
+#[tokio::test]
+async fn a_path_in_what_is_said_stays_text() {
+    let said_text = "look at @/etc/hostname, @~/notes, @../up.txt, @\"a file.txt\" and \
+                     somebody@example.org";
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        let events = finish(backend.send(said(said_text))).await;
+        assert_eq!(events.last(), Some(&ended()), "{way:?}");
+        let given = bench.file("env.txt");
+        assert!(
+            given
+                .lines()
+                .any(|line| line == "CLAUDE_CODE_DISABLE_ATTACHMENTS=1"),
+            "{way:?}: {given}"
+        );
+        if way == Way::Acp {
+            assert!(bench.prompts().concat().contains(said_text));
+        }
         backend.shutdown().await;
     }
 }

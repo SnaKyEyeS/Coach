@@ -38,9 +38,10 @@
         },
         "errors": "claude",
         "effort": "medium",
-        "mode": "dontAsk",
+        "mode": "default",
         "settings_variable": "CLAUDE_CONFIG_DIR",
         "env": {
+          "CLAUDE_CODE_DISABLE_ATTACHMENTS": "1",
           "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
           "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
           "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO": "1",
@@ -54,7 +55,6 @@
           "claudeCode": {
             "options": {
               "tools": [],
-              "permissionMode": "dontAsk",
               "settingSources": [],
               "strictMcpConfig": true,
               "allowedTools": "${app_tools}",

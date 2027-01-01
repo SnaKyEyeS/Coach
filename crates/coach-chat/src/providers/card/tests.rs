@@ -245,7 +245,7 @@ fn every_status_has_its_words_and_its_one_action() {
                 "sign_in_did_not_work",
                 SignIn,
                 "Signing in did not work. Start it again.",
-                "Sign in"
+                "Try again"
             ),
             (
                 "signing_in",

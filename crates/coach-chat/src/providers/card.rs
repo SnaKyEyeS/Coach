@@ -9,6 +9,7 @@ use coach_core::model::settings::{Setting, SettingKind, SettingValue};
 use serde::{Deserialize, Serialize};
 
 use crate::backend::{Choosable, Failure, FailureKind, Offers, Status};
+use crate::claude::sign_in;
 use crate::install::{InstallError, InstallErrorKind};
 use crate::service::ChatCommand;
 
@@ -133,6 +134,38 @@ fn offer(action: Action, label: &str, command: ChatCommand) -> Offer {
         is_advised: matches!(action, Action::Install | Action::SignIn),
         ..Offer::of_another(action, label, Some(&command))
     }
+}
+
+/// The models to choose from: where the agent has said which it offers, those, by its names and
+/// in its order, after the one that asks for none; until then the setting's own.
+fn models(chosen: &(&Setting<String>, String), offers: &Offers) -> Vec<Offer> {
+    let default_name = offers.default_name.as_deref();
+    let mut named = choices(chosen, default_name);
+    if offers.models.is_empty() {
+        return named;
+    }
+    let (setting, chosen) = chosen;
+    let offered = offers.models.iter().map(|model| {
+        let set = Command::SetSetting {
+            key: setting.spec.key.to_owned(),
+            value: SettingValue::Text(model.id.clone()),
+        };
+        Offer {
+            is_chosen: model.id == *chosen,
+            ..Offer::of_another(Action::Choose, &model.name, Some(&set))
+        }
+    });
+    let offered: Vec<Offer> = offered.collect();
+    let is_offered = chosen.is_empty() || offered.iter().any(|offer| offer.is_chosen);
+    // One he chose elsewhere and that is not offered stays to be seen.
+    // The first of the setting's is the one that asks for none.
+    let mut place = 0;
+    named.retain(|offer| {
+        place += 1;
+        place == 1 || (!is_offered && offer.is_chosen)
+    });
+    named.extend(offered);
+    named
 }
 
 /// The values to choose from. `default_name` is what the agent says it uses when none is asked,
@@ -297,7 +330,15 @@ fn where_it_stands(about: &About<'_>) -> Stands {
             Some(failure) => failed(failure),
         },
         Some(Status::Unavailable(failure)) if failure.kind == FailureKind::NotLoggedIn => Stands {
-            offer: Some(offer(Action::SignIn, "Sign in", ChatCommand::SignIn)),
+            offer: Some(offer(
+                Action::SignIn,
+                if sign_in::FAILED.contains(&failure.message.as_str()) {
+                    "Try again"
+                } else {
+                    "Sign in"
+                },
+                ChatCommand::SignIn,
+            )),
             ..stands(CardStatus::SignIn, failure.message.clone())
         },
         Some(Status::Unavailable(failure)) => failed(failure),
@@ -324,10 +365,7 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         _ => about.version,
     };
     let [models, efforts] = match &about.choices {
-        Some([model, effort]) => {
-            let default_name = about.offers.default_name.as_deref();
-            [choices(model, default_name), choices(effort, None)]
-        }
+        Some([model, effort]) => [models(model, about.offers), choices(effort, None)],
         None => [Vec::new(), Vec::new()],
     };
     ProviderCard {

@@ -236,6 +236,7 @@ impl AcpConfig {
             passed_on: self.profile.passed_on.clone(),
             environment: self.profile.environment.clone(),
             sign_in_limit: self.sign_in_limit,
+            signs_in_by_browser: true,
         })
     }
 }

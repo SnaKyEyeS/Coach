@@ -302,11 +302,17 @@ mod tests {
             Some("CLAUDE_CONFIG_DIR")
         );
         assert_eq!(profile.usual_effort, "medium");
-        assert_eq!(profile.mode.as_deref(), Some("dontAsk"));
+        // The mode in which the agent asks, whatever the account starts a session in.
+        assert_eq!(profile.mode.as_deref(), Some("default"));
+        // No file is put into a conversation for a path with "@".
+        assert!(
+            profile
+                .environment
+                .contains(&("CLAUDE_CODE_DISABLE_ATTACHMENTS".to_owned(), "1".to_owned()))
+        );
         let meta = Value::Object(profile.session_meta.unwrap_or_default());
         let options = &meta["claudeCode"]["options"];
         assert_eq!(options["tools"], serde_json::json!([]));
-        assert_eq!(options["permissionMode"], "dontAsk");
         assert_eq!(options["settingSources"], serde_json::json!([]));
         assert_eq!(options["strictMcpConfig"], true);
         let allowed = options["allowedTools"]
