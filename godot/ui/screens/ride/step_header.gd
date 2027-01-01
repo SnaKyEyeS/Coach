@@ -44,7 +44,8 @@ func paint() -> void:
 	if closing:
 		Steps.paint_card(self, Rect2(x0, 6, x1 - x0, 124), rows[0], closing_left, 54)
 		return
-	words(x1, 18, "NEXT", 12, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
+	# At the column's left: Pause and End lie over the corner.
+	words(x0, 18, "NEXT", 12, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
 	for i in mini(rows.size(), Steps.ROWS):
 		Steps.paint_row(self, x0, x1, x1 - 120, 22 + i * 30, rows[i], 16)
 	if more:

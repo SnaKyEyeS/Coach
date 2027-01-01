@@ -35,8 +35,8 @@ var skip_text := ""
 ## the bottom left corner of the intensity's panel, in design units; a foot below 0
 ## is above the foot of the screen, where the power card is. The defaults are the
 ## places over a world.
-var step_at := Vector2(24, 200)
-var skip_at := Vector2(16, 262)
+var step_at := Vector2(40, 208)
+var skip_at := Vector2(32, 262)
 var intensity_at := Vector2(16, -256)
 
 var pause: OverlayButton

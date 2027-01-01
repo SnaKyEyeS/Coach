@@ -195,3 +195,14 @@ func test_no_button_lies_under_the_dimming_of_a_pause() -> void:
 		await stage.frames(3)
 		await _move_the_mouse(stage)
 		check((button.call(&"pause") as Button).visible, "back with the ride, world %s" % world)
+
+
+## Where the buttons stood before the two screens shared them.
+func test_over_a_world_the_buttons_stand_where_they_did() -> void:
+	var stage := await _riding(Vector2i(1920, 1080), true)
+	var controls: Control = (stage.shell.screen as RideScreen).layout.get(&"controls")
+	await _move_the_mouse(stage)
+	for pinned: Array in [[&"back", Rect2(40, 208, 105, 40)], [&"minute", Rect2(153, 208, 95, 40)],
+			[&"skip", Rect2(32, 262, 292, 36)]]:
+		var button: Button = controls.get(pinned[0])
+		equal(button.get_global_rect(), pinned[1], str(pinned[0]))
