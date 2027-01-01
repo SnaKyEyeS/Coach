@@ -115,6 +115,10 @@ Over a world the buttons stand in the corners and under the rail, over the pictu
 plain screen has something everywhere, so they are one row (`controls.row`) in a band that
 is reserved between the profile and the figures: they cover nothing and move nothing.
 
+Whether the buttons may be there at all is the overlay's to say (`covers()`, with the
+window's close question): a new question belongs in that rule, not in a flag on a button.
+A `OverlayButton` gives the keyboard up after a click, so it never repeats on Enter.
+
 ## Keys of the ride
 
 Space pause, up/right and down/left intensity, N next step, B back (begin the

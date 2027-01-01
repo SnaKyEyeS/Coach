@@ -1,10 +1,14 @@
 extends "res://ui/screens/ride/b2/piece.gd"
-## Heart rate and cadence, small, with a line of other numbers under them.
+## Heart rate and cadence, small, with a line of other numbers under them and, last,
+## the temperature. The card has that line's room with or without one.
 
 const SIZE := Vector2(384, 140)
 ## The rows the gear and its limit add.
 const GEAR := 54.0
 const LIMIT := 22.0
+## The baselines of the numbers' line and of the temperature under it.
+const STATS := 111.0
+const TEMPERATURE := 132.0
 
 var heart := ""
 ## 0 if it has no zone.
@@ -12,6 +16,8 @@ var heart_zone := 0
 var cadence := ""
 ## [value, unit] pairs, as many as fit; a third is a mark's colour before them.
 var stats: Array = []
+## "21.4 °C"; "" where none is measured.
+var temperature := ""
 ## The core's word on the gear, or {} in a ride without gears.
 var gears := {}
 ## Where in the world the rider is, in the core's one line.
@@ -47,10 +53,12 @@ func paint() -> void:
 		if x + wide > px(SIZE.x - 8):
 			break
 		if mark:
-			Draw.rounded(self, Rect2(Vector2(x, px(108)), Vector2(px(8), px(18))), pair[2], px(4))
+			Draw.rounded(self, Rect2(Vector2(x, px(STATS - 16)), Vector2(px(8), px(18))), pair[2], px(4))
 			x += mark
-		x += write(Vector2(x, px(124)), pair[0], 18, ink("ink"), "medium") + px(5)
-		x += write(Vector2(x, px(124)), pair[1], 18, ink("muted")) + px(18)
+		x += write(Vector2(x, px(STATS)), pair[0], 18, ink("ink"), "medium") + px(5)
+		x += write(Vector2(x, px(STATS)), pair[1], 18, ink("muted")) + px(18)
+	if temperature:
+		words(20, TEMPERATURE, temperature, 16, "muted")
 
 
 ## Under the cadence, as on a bicycle: chainring by sprocket, where it stands

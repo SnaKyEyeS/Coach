@@ -20,14 +20,16 @@ const RideKeys := preload("res://ui/screens/ride/parts/ride_keys.gd")
 const IDLE := 3.0
 ## The room between the intensity's two buttons in the row, for what is said there.
 const ROW_MIDDLE := 320.0
+## The corner of the rail over a world, where `layout.gd` places it.
+const RAIL := Vector2(16, 16)
 
 var caption := "Intensity 100 %"
 ## The keys of the gears, told in a line; "" in a ride without them. With gears the
 ## arrows are theirs, and the intensity has its buttons only.
 var shifting := ""
 var shown := false
-## The ride is dimmed, paused or at its end: nothing under the dimming can be
-## pressed, so no button is shown there.
+## Something is asked of the rider, or the ride waits for him under a prompt:
+## until that is answered no button of the ride is there to be pressed.
 var covered := false
 ## Whether there is a step, is in its last seconds, and has another after it.
 var has_step := false
@@ -180,18 +182,35 @@ func arrange() -> void:
 	_show_offered()
 	if row.has_area():
 		_arrange_row()
-		skip.fit_text()
-		return
+	else:
+		_arrange_corners()
+	_keep_words_whole()
+
+
+func _arrange_corners() -> void:
 	var screen := size / maxf(k, 1e-6)
 	_put(pause, Rect2(screen.x - 284, 24, 141, 40))
 	_put(end, Rect2(screen.x - 133, 24, 109, 40))
 	var foot := screen.y - 256
 	_put(easier, Rect2(32, foot - 48, 98, 36))
 	_put(harder, Rect2(138, foot - 48, 98, 36))
-	_put(back, Rect2(40, 208, 105, 40))
-	_put(minute, Rect2(153, 208, 95, 40))
-	_put(skip, Rect2(32, 262, 292, 36))
+	_put(back, Rect2(40, 208, 105, 40), RAIL)
+	_put(minute, Rect2(153, 208, 95, 40), RAIL)
+	_put(skip, Rect2(32, 262, 292, 36), RAIL)
+
+
+## In a narrow window the keys go first, from all buttons alike, so that every
+## word stands whole; then "Skip to …" is only "Skip".
+func _keep_words_whole() -> void:
+	if [pause, end, back, minute].any(func(button: OverlayButton) -> bool: return not button.holds()):
+		for button: OverlayButton in _buttons():
+			button.strip()
 	skip.fit_text()
+	if not skip.holds() and not skip.bare:
+		skip.strip()
+		skip.fit_text()
+	if not skip.holds():
+		skip.text = "Skip"
 
 
 ## As large as over a world, each in the middle of the band.
@@ -211,9 +230,11 @@ func _centred(button: OverlayButton, x: float, wide: float, design_high: float) 
 	_put(button, Rect2(x, row.get_center().y - high / 2.0, wide, high))
 
 
-func _put(button: OverlayButton, design: Rect2) -> void:
+## `from` is the corner of the panel the button stands on, rounded on its own as
+## the panel is.
+func _put(button: OverlayButton, design: Rect2, from := Vector2.ZERO) -> void:
 	button.set_scale_factor(k)
-	button.position = (design.position * k).round()
+	button.position = (from * k).round() + ((design.position - from) * k).round()
 	button.size = (design.size * k).round()
 
 

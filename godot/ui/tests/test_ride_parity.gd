@@ -124,12 +124,13 @@ func test_the_zone_bar_marks_the_target() -> void:
 func test_a_road_s_gradient_and_a_climb_are_told() -> void:
 	var stage := await _riding()
 	var live: Dictionary = stage.fixture.object_of("live_ride").ride.duplicate(true)
-	live.gradient_percent = 4.2
+	# The core's words, which are what is drawn.
+	live.road.gradient_text = "4.2 %"
 	stage.fixture.set_area("live_ride", {"ride": live})
 	await stage.frames(3)
 	var cells: Array = _plain(stage).stats.cells
 	var gradient := cells.filter(func(c: Array) -> bool: return c[0] == "GRADIENT")
-	equal(gradient, [["GRADIENT", "+4.2", "%"]], "the gradient")
+	equal(gradient.map(func(c: Array) -> Array: return c.slice(0, 3)), [["GRADIENT", "4.2", "%"]], "the gradient")
 	equal(cells[-1][0], "TEMPERATURE", "the temperature stays")
 
 
@@ -296,3 +297,74 @@ func test_the_gradient_is_told_once_and_not_without_a_road() -> void:
 			"in the bottom row, road %s" % road)
 	var workout := await _riding()
 	check(_plain(workout).header.detail.contains("W"), "a workout's target stays")
+
+
+const BUTTONS: Array[StringName] = [&"pause", &"end", &"easier", &"harder", &"back", &"minute", &"skip"]
+
+
+func _none_shown(stage: Stage, said: String) -> void:
+	var controls: Control = (stage.shell.screen as RideScreen).layout.get(&"controls")
+	await _move_the_mouse(stage)
+	for named in BUTTONS:
+		check(not (controls.get(named) as Button).visible, "%s: no %s" % [said, named])
+
+
+func test_no_button_of_the_ride_under_any_question() -> void:
+	for world: bool in [true, false]:
+		var said := "world %s" % world
+		var stage := await _riding(Vector2i(1920, 1080), world)
+		var screen := stage.shell.screen as RideScreen
+		var setup: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+		setup.ride.skip_ends_ride = true
+		stage.fixture.set_area("ride_setup", setup)
+		await stage.frames(3)
+		screen.carry_out(CoreTypes.Action.SKIP)
+		await stage.frames(3)
+		check(screen.overlay.is_asking(), "the last skip asks, " + said)
+		await _none_shown(stage, "skip, " + said)
+		screen.overlay.back()
+		await stage.frames(3)
+		await _move_the_mouse(stage)
+		check(screen.layout.get(&"controls").pause.visible, "back again, " + said)
+		# The window's own question, which the ride does not make.
+		stage.shell.request_close()
+		await stage.frames(3)
+		check(stage.shell.closing_box != null, "asked at the close, " + said)
+		await _none_shown(stage, "close, " + said)
+		stage.shell.call(&"_drop_close_question")
+		await stage.frames(3)
+		await _move_the_mouse(stage)
+		check(screen.layout.get(&"controls").pause.visible, "back after it, " + said)
+		# The workout is over: save, or discard and be asked once more.
+		stage.fixture.show_snapshot(0, {"progress": "finished",
+			"standstill": {"title": "Workout done", "explanation": "Save it or discard it."}})
+		await stage.frames(3)
+		await _none_shown(stage, "at the end, " + said)
+
+
+func test_the_planned_time_follows_the_time_ridden() -> void:
+	var stage := await _riding(Vector2i(1920, 1080), true)
+	var layout: Control = (stage.shell.screen as RideScreen).layout
+	var graph: Control = layout.get(&"graph")
+	equal(graph.get(&"left_word"), "of 1 h 10", "the core's words")
+	var setup: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+	setup.ride.planned = null
+	setup.ride.planned_of_text = null
+	stage.fixture.set_area("ride_setup", setup)
+	await stage.frames(3)
+	equal(graph.get(&"left_word"), "elapsed", "without a planned length")
+
+
+func test_the_temperature_is_the_card_s_last_line_and_moves_nothing() -> void:
+	var stage := await _riding(Vector2i(1920, 1080), true)
+	var layout: Control = (stage.shell.screen as RideScreen).layout
+	var vitals: Control = layout.get(&"vitals")
+	equal(vitals.get(&"temperature"), "20.4 °C", "told when measured")
+	var rect := vitals.get_global_rect()
+	var stats: Array = vitals.get(&"stats").duplicate(true)
+	for pair: Array in [[null, ""], [-0.04, "0.0 °C"], [21.0, "21.0 °C"]]:
+		stage.fixture.show_snapshot(0, {"temperature_c": pair[0]})
+		await stage.frames(3)
+		equal(vitals.get(&"temperature"), pair[1], "with %s" % [pair[0]])
+		equal(vitals.get_global_rect(), rect, "the card stays, with %s" % [pair[0]])
+	check(not str(stats).contains("°"), "not among the numbers")

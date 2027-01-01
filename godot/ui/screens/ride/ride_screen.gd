@@ -117,6 +117,7 @@ func compose() -> Control:
 		return waiting
 	overlay = Overlay.new()
 	overlay.core = core
+	overlay.covering_changed.connect(cover_controls)
 	overlay.go_on_asking(asked[0], asked[1])
 	_apply_offers()
 	if _has_world():
@@ -277,7 +278,14 @@ func _apply() -> void:
 	var connected: bool = core.status() == "ready"
 	layout.set_stale(not connected)
 	overlay.show_state(CoreTypes.LiveRide.new(last_live), core.status())
-	layout.controls.cover(overlay.is_dimmed())
+	cover_controls()
+
+
+## No button of the ride is there while something is asked over it, by the ride
+## or by the window that is being closed.
+func cover_controls() -> void:
+	if layout and overlay:
+		layout.controls.cover(overlay.covers() or shell.closing_box != null)
 
 
 ## Sends what the core offers for `action`, as it is. Nothing happens if it

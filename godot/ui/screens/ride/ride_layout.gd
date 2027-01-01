@@ -9,6 +9,8 @@ const SummaryLine := preload("res://ui/screens/ride/ride_summary_line.gd")
 const StatRow := preload("res://ui/screens/ride/stat_row.gd")
 ## How long the row of buttons takes to come and to go.
 const FADE_S := 0.15
+## The height of the summary line above the head, in design units.
+const LINE := 46.0
 
 var header := StepHeader.new()
 var heart := NumberTile.new("HEART RATE", "bpm")
@@ -128,19 +130,27 @@ func _cells() -> Array:
 		list.append(["GRADIENT", said[0], said[1], Tokens.ramp(_ramp(road.steepness))])
 		if road.lap != null:
 			list.append(["LAP", str(int(road.lap) + 1), ""])
-	elif _live.gradient_percent != null:
-		var said := _told_gradient()
-		var cell := ["GRADIENT", said[0], said[1]]
-		if _live.road != null:
-			cell.append(Tokens.ramp(_ramp(_live.road.steepness)))
-		list.append(cell)
+	elif _live.road != null:
+		var said := _road_gradient(_live.road)
+		list.append(["GRADIENT", said[0], said[1], Tokens.ramp(_ramp(_live.road.steepness))])
 	if _live.temperature_c != null:
 		list.append(["TEMPERATURE", Format.one_decimal(_live.temperature_c), "°C"])
 	# The profile of a free ride's road says its climbs; a workout's has no road.
 	var climb := _climb() if _set_up.workout != null else null
 	if climb != null:
-		list.append(["CLIMB", climb.to_top_text if climb.stage == CoreTypes.ClimbStage.CLIMBING else climb.text, ""])
+		var said := _told_climb(climb)
+		list.append(["CLIMB", said[0], said[1]])
 	return list
+
+
+## The core's words for the climb, set as every cell is where they begin with a
+## figure: that large, and what follows it small.
+static func _told_climb(climb: CoreTypes.LiveClimb) -> PackedStringArray:
+	var said: String = climb.to_top_text if climb.stage == CoreTypes.ClimbStage.CLIMBING else climb.text
+	var split := said.find(" ")
+	if split > 0 and said.left(split).is_valid_float():
+		return [said.left(split), said.substr(split + 1)]
+	return [said, ""]
 
 
 func _place(piece: Control, x: float, y: float, w: float, h: float) -> void:
@@ -160,13 +170,16 @@ func _arrange() -> void:
 	var overlay := get_node_or_null("Overlay")
 	if overlay:
 		_place(overlay, 0, 0, size.x, size.y)
+		# Under the head, which says how far through the step he is: an alert lies
+		# on the profile and moves nothing.
+		overlay.call(&"set_banner_top", (LINE + StepHeader.HEIGHT + 4.0) * k)
 	_arrange_plain(size.x, size.y, minf(size.x / 1920.0, size.y / 1080.0) * zoomed)
 
 
 ## `buttons_k` is the buttons' scale, the same as over a world, so that they are as
 ## large and as far from the window's edges.
 func _arrange_plain(w: float, h: float, buttons_k: float) -> void:
-	var line_height := 46.0 * k
+	var line_height := LINE * k
 	var head := StepHeader.HEIGHT * k
 	var tiles := 215.0 * k
 	var bar := (10.0 + zone_bar.design_height() + 16.0) * k

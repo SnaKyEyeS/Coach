@@ -1779,5 +1779,13 @@ Append here: date, author, decision, why.
   - Its profile is drawn by the same part as over a world, in the theme's colours: on a
     workout with short steps it now shows a window with the whole above it, and the
     position mark moves with each report of the core instead of gliding between two.
-  - What the plain screen alone shows (title, times, temperature) is not added to the other
-    screen without the owner.
+  - A ride button pressed with the mouse does not keep the keyboard: Enter and Space never
+    repeat a click. No ride button is there while anything is asked of the rider (the end, a
+    skip that ends the ride, a discard, the window's close) or while the ride waits under a
+    prompt. In a narrow window the buttons' key boxes go first, then "Skip to ..." reads
+    "Skip".
+  - Over a world, decided by the owner: the planned length follows the time ridden ("17:20
+    of 1 h 05"), and a measured temperature is the last line of the heart-rate card. The
+    workout's title is not shown there.
+  - A gradient is drawn from the core's words of the road on both screens, and no figure that
+    rounds to nothing is written with a minus.

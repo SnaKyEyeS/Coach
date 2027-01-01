@@ -10,6 +10,9 @@ const RideKeys := preload("res://ui/screens/ride/parts/ride_keys.gd")
 ## The offers that have a button here.
 const BUTTONS: Array[String] = [Action.START, Action.GO_ON, Action.SAVE, Action.DISCARD]
 
+## What `covers` says may have changed.
+signal covering_changed
+
 ## Carries out what is pressed.
 var core: CoreProxy
 
@@ -21,6 +24,7 @@ var _foot := MarginContainer.new()
 var _is_race := false
 var _shown := "-"
 var _banner_text := "-"
+var _banner_top := -1.0
 ## "" for the pause itself, "end" while asking how to end, "skip" while asking the same
 ## because a skip would end the ride.
 var _step := ""
@@ -51,9 +55,7 @@ func _init() -> void:
 	add_child(_centre)
 	_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Below the step header, whatever the window's size.
-	resized.connect(func() -> void:
-		_banner.add_theme_constant_override("margin_top", int(size.y * 0.19)))
+	resized.connect(_place_banner)
 	add_child(_banner)
 	_foot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -67,9 +69,22 @@ func set_foot(above: float) -> void:
 	_foot.add_theme_constant_override("margin_bottom", int(above))
 
 
-## Whether the ride under it is dimmed and takes no click.
-func is_dimmed() -> bool:
-	return _dim.visible
+## Where alerts begin, in pixels from the top, on a screen that has a place for
+## them; else below what a world's screen has there.
+func set_banner_top(top: float) -> void:
+	_banner_top = top
+	_place_banner()
+
+
+func _place_banner() -> void:
+	_banner.add_theme_constant_override("margin_top", int(size.y * 0.19 if _banner_top < 0.0 else _banner_top))
+
+
+## Whether something is asked of the rider, or the ride waits under a prompt:
+## the ride's own buttons are gone then. The dimming does not say it alone, as
+## the end is asked and the start prompted over a ride that is not dimmed.
+func covers() -> bool:
+	return not _step.is_empty() or _is_paused or _state in ["ready", "finished"]
 
 
 ## Asks how the ride is to end.
@@ -180,6 +195,7 @@ func _make() -> void:
 	UI.clear(_centre)
 	UI.clear(_foot)
 	_dim.visible = _is_paused or _state == "finished"
+	covering_changed.emit()
 	var end_ride := ["End ride", "", _ask.bind("end")]
 	if not _step.is_empty():
 		var title := "" if _end_question == null else _end_question.title

@@ -48,6 +48,8 @@ var no_zones := ""
 ## The bar shows the time spent in each zone.
 var by_time := false
 var compact := false
+## The card's bar: how far down in this control it stands, in the card's measures.
+var card_top := 0.0
 ## Height of the plain bar, its raised zone included, in design units.
 var bar_height := 40.0
 var label_gap := 10.0
@@ -182,6 +184,11 @@ func segments() -> Array:
 	return list
 
 
+## On the card it takes the click where it is drawn, not on the figures above.
+func _has_point(point: Vector2) -> bool:
+	return Rect2(Vector2.ZERO, size).has_point(point) and point.y >= px(card_top)
+
+
 func paint() -> void:
 	if compact:
 		_paint_card()
@@ -263,12 +270,12 @@ func _paint_card() -> void:
 		else:
 			_paint_card_zones()
 	elif no_zones:
-		draw_multiline_string(Fonts.face(), at(20, 10), no_zones, HORIZONTAL_ALIGNMENT_LEFT, px(412),
+		draw_multiline_string(Fonts.face(), at(20, card_top + 10), no_zones, HORIZONTAL_ALIGNMENT_LEFT, px(412),
 			fs(14), 3, colour("muted"))
 
 
 func _paint_card_zones() -> void:
-	var y := CARD_BAR.position.y
+	var y := card_top
 	var lower := ""
 	for entry in zones:
 		var a := CARD_BAR.position.x + CARD_BAR.size.x * entry.start
@@ -312,7 +319,7 @@ func _paint_card_zones() -> void:
 func raised_boxes(entry: Zone) -> Array[Rect2]:
 	var a := CARD_BAR.position.x + CARD_BAR.size.x * entry.start
 	var wide := maxf(CARD_BAR.size.x * (entry.end - entry.start) - 2.0, 1.0)
-	var y := CARD_BAR.position.y
+	var y := card_top
 	if wide >= RAISED_NAME:
 		return [Rect2(a, y, wide, 32)]
 	return [Rect2(a + (wide - RAISED_NAME) / 2.0, y, RAISED_NAME, 22), Rect2(a, y + 22, wide, 10)]
@@ -332,7 +339,7 @@ func _paint_card_times() -> void:
 		widths.append(wide)
 		total += wide
 	var x := CARD_BAR.position.x
-	var y := CARD_BAR.position.y
+	var y := card_top
 	for i in times.size():
 		var wide := widths[i] * CARD_BAR.size.x / maxf(total, 1.0)
 		var number := int(times[i][0])

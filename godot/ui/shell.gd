@@ -515,6 +515,12 @@ func request_close() -> void:
 		_drop_close_question()
 		close_wanted.emit())
 	_layers.add_child(closing_box)
+	_cover_ride()
+
+
+func _cover_ride() -> void:
+	if screen and screen.has_method(&"cover_controls"):
+		screen.call(&"cover_controls")
 
 
 func _is_finished() -> bool:
@@ -528,6 +534,7 @@ func _drop_close_question() -> void:
 		closing_box = null
 		_layers.remove_child(was)
 		was.queue_free()
+		_cover_ride()
 
 
 ## Hangs `content` as a menu whose top right corner is at `corner`, a point of

@@ -185,11 +185,6 @@ static func _road_gradient(road: CoreTypes.LiveRoad) -> PackedStringArray:
 	return [road.gradient_text.left(split), road.gradient_text.substr(split + 1)]
 
 
-## The gradient of a ride that tells one without a road's sentence, likewise.
-func _told_gradient() -> PackedStringArray:
-	return ["%+.1f" % float(_live.gradient_percent), "%"]
-
-
 ## What a race adds to the power display's key and to the display.
 func _race_key() -> Variant:
 	return null

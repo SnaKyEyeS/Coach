@@ -111,8 +111,11 @@ static func place(scene: Dictionary, screen: Vector2, k: float) -> void:
 	power_piece.position = Vector2(16 * k, screen.y - (PowerCard.SIZE.y + 16.0) * k)
 	power_piece.size = PowerCard.SIZE * k
 	var bar_piece: Control = scene.bar
-	bar_piece.position = power_piece.position + PowerCard.BAR_AT.position * k
-	bar_piece.size = PowerCard.BAR_AT.size * k
+	# It lies on the whole card and draws in the card's measures, so that it is
+	# rounded to pixels as the card is.
+	bar_piece.set("card_top", PowerCard.BAR_AT.position.y)
+	bar_piece.position = power_piece.position
+	bar_piece.size = power_piece.size
 	var vitals_piece: Control = scene.vitals
 	var tall: float = vitals_piece.design_height()
 	vitals_piece.position = Vector2(screen.x - (VitalsCard.SIZE.x + 16.0) * k, screen.y - (tall + 16.0) * k)
@@ -291,23 +294,25 @@ func _draw_figures() -> void:
 		stats.append([str(_live.distance_number_text), "km"])
 	if _live.climbed_m != null and climb == null:
 		stats.append([Format.whole(_live.climbed_m), "m ↑"])
-	if _live.gradient_percent != null and road == null:
-		var gradient := Array(_told_gradient())
-		if _live.road != null:
-			gradient.append(Tokens.ramp(_ramp(_live.road.steepness)))
+	if _live.road != null and road == null:
+		var gradient := Array(_road_gradient(_live.road))
+		gradient.append(Tokens.ramp(_ramp(_live.road.steepness)))
 		stats.append(gradient)
 	if climb != null:
 		stats.append([climb.to_top_text if climb.stage == CoreTypes.ClimbStage.CLIMBING else climb.text, ""])
 	var place_line := "" if _live.place_line == null or road != null or climb != null or _live.race != null \
 		else str(_live.place_line)
 	var gears: Variant = _live.raw.get("gears")
-	if not _is_new("vitals", [_live.heart_rate, _live.heart_rate_zone, _live.cadence_rpm, stats, place_line, gears]):
+	var temperature := "" if _live.temperature_c == null else Format.one_decimal(_live.temperature_c) + " °C"
+	if not _is_new("vitals", [_live.heart_rate, _live.heart_rate_zone, _live.cadence_rpm, stats, temperature,
+			place_line, gears]):
 		return
 	var was := vitals.design_height()
 	vitals.heart = Format.whole(_live.heart_rate)
 	vitals.heart_zone = Steps.zone_of(_live.heart_rate_zone)
 	vitals.cadence = Format.whole(_live.cadence_rpm)
 	vitals.stats = stats
+	vitals.temperature = temperature
 	vitals.place = place_line
 	vitals.gears = gears if gears is Dictionary else {}
 	vitals.changed()
@@ -317,7 +322,9 @@ func _draw_figures() -> void:
 
 func _graph_ends(elapsed: String, remaining: String) -> void:
 	graph.left_figure = elapsed
-	graph.left_word = "elapsed" if elapsed else ""
+	# What is planned follows the time ridden, in a ride that has a planned length.
+	var of_planned: Variant = _set_up.planned_of_text
+	graph.left_word = "" if not elapsed else "elapsed" if of_planned == null else str(of_planned)
 	graph.right_figure = remaining
 	graph.right_word = "left" if remaining else ""
 
