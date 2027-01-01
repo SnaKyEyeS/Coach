@@ -62,6 +62,10 @@ pub enum AfterTheEnd {
     Again,
 }
 
+/// The gradient that a rider feels is the mean over so much road. Without that the trainer would be
+/// jerked at every point of a recorded track.
+pub const RIDDEN_SMOOTHING: Metres = Metres(20.0);
+
 /// A course, straight between its points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Course {
@@ -312,6 +316,18 @@ impl Course {
         GradePercent(((rise / road).asin().tan() * 100.0) as f32)
     }
 
+    /// The gradient as it is ridden, alone or in a race, and beforehand to see how far a workout
+    /// gets: the mean over [`RIDDEN_SMOOTHING`], and level past the end of a course that does not
+    /// repeat.
+    #[must_use]
+    pub fn ridden_gradient(&self, at: Metres) -> GradePercent {
+        if self.is_over_at(at) {
+            GradePercent(0.0)
+        } else {
+            self.gradient_at(at, RIDDEN_SMOOTHING)
+        }
+    }
+
     /// Where on a lap this distance is. Before the start of a loop is the end of the lap before;
     /// before that of any other course there is nothing, and it is the distance itself.
     #[must_use]
@@ -345,6 +361,21 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn past_its_end_a_road_is_ridden_level_unless_it_goes_on() -> Result<(), CourseError> {
+        let climb = Course::from_gradients(&[
+            (Metres(100.0), GradePercent(0.0)),
+            (Metres(100.0), GradePercent(6.0)),
+        ])?;
+        let ridden = |course: &Course, at: f64| course.ridden_gradient(Metres(at)).0;
+        // Half of the twenty metres are on the climb.
+        assert!((ridden(&climb, 100.0) - 3.0).abs() < 0.01);
+        assert!((ridden(&climb, 199.9) - 6.0).abs() < 0.01);
+        assert_eq!(ridden(&climb, 200.0).to_bits(), 0.0_f32.to_bits());
+        assert!((ridden(&climb.repeating(), 350.0) - 6.0).abs() < 0.01);
+        Ok(())
+    }
 
     fn point(distance: f64, altitude: f64) -> CoursePoint {
         CoursePoint {

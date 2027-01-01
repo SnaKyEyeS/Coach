@@ -6,13 +6,11 @@ use std::time::Duration;
 
 use coach_core::course::{AfterTheEnd, Course};
 use coach_core::physics::{RidingParameters, VirtualBike};
-use coach_core::units::{GradePercent, Metres, Watts};
+use coach_core::units::{GradePercent, Watts};
 use serde::{Deserialize, Serialize};
 
 use crate::view::format::distance;
 
-/// Stretch of road over which the gradient is averaged, as in the ride.
-const SMOOTHING: Metres = Metres(20.0);
 /// What is assumed of a step that asks for nothing, as a share of the FTP.
 pub(super) const UNASKED: f64 = 0.6;
 
@@ -47,7 +45,7 @@ impl Pace {
                     is_whole = true;
                     break;
                 }
-                Some(course) => course.gradient_at(bike.distance(), SMOOTHING),
+                Some(course) => course.ridden_gradient(bike.distance()),
                 None => GradePercent(0.0),
             };
             bike.advance(Watts::rounded(watts), gradient, Duration::from_secs(1));

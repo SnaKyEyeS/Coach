@@ -27,9 +27,6 @@ use crate::mode::PositionSource;
 use crate::snapshot::{CourseProgress, RaceStage, RaceStatus};
 use racing::Racing;
 
-/// Stretch of road over which the gradient is averaged.
-const SMOOTHING: Metres = Metres(20.0);
-
 /// The road of a ride, and the rider on it.
 #[derive(Debug, Clone)]
 pub(super) struct Road {
@@ -150,8 +147,7 @@ impl Road {
         let course = self.course.as_ref()?;
         Some(match &self.rider {
             Rider::Racing(racing) => racing.human().gradient,
-            Rider::Alone(_) if self.is_over() => GradePercent(0.0),
-            Rider::Alone(_) => course.gradient_at(self.place(), SMOOTHING),
+            Rider::Alone(_) => course.ridden_gradient(self.place()),
         })
     }
 
