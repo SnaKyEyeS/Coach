@@ -1,6 +1,6 @@
-//! An independent reading of how the list of owed releases is written (issue 190): what waits
-//! for a slow disk, and what becomes of a list that cannot be kept or a folder that cannot be
-//! synced. What is ignored shows a fault, or only measures.
+//! An independent reading of how the list of owed releases is written (issue 190): what a disk
+//! that hangs holds up, and what becomes of a list that cannot be kept or a folder that cannot be
+//! synced. The waits on a slow disk are bounded in `src/hub/debts/tests/slow.rs`.
 
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
@@ -199,7 +199,6 @@ async fn is_known_after_two_runs(path: &Path) -> [bool; 2] {
 /// A list that can neither be read nor be given a second name (here its name would be too long;
 /// on a disk, one that belongs to another user, or a file system without second names).
 #[tokio::test(start_paused = true)]
-#[ignore = "a fault of this change: develop writes the new list, this never does"]
 async fn a_list_that_cannot_be_kept_does_not_keep_a_new_debt_from_the_next_start() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join(format!("{}.json", "d".repeat(245)));
@@ -211,7 +210,6 @@ async fn a_list_that_cannot_be_kept_does_not_keep_a_new_debt_from_the_next_start
 
 /// The folder can be written to and not be opened, so it cannot be synced.
 #[tokio::test(start_paused = true)]
-#[ignore = "a fault of this change: develop writes the new list, this never does"]
 async fn a_folder_that_cannot_be_synced_does_not_keep_a_new_debt_from_the_next_start() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("debts.json");
@@ -240,37 +238,4 @@ async fn a_folder_that_cannot_be_synced_holds_the_new_list_if_the_old_one_was_re
     rights(root.path(), 0o700);
     assert_eq!(known, [true, true]);
     assert!(Debts::kept_in(&path).has(OTHER));
-}
-
-/// How long taking the trainer waits, and whether it is in the list by then. For a disk made
-/// slow from outside.
-#[tokio::test]
-#[ignore = "a measurement"]
-async fn how_long_taking_the_trainer_waits() {
-    for case in ["no list", "a list", "a list not read"] {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("debts.json");
-        match case {
-            "a list" => owing(&path, OTHER),
-            "a list not read" => assert!(unreadable(&path)),
-            _ => {}
-        }
-        let (_sim, hub, source) = hub_at(&path).await;
-        let (lease, first) = taken(&hub, source).await;
-        let is_listed = Debts::kept_in(&path).has(TRAINER_ADDRESS);
-        let latest = orders(&lease, 20).await;
-        // All that was under way is written.
-        sleep(Duration::from_secs(4)).await;
-        let start = Instant::now();
-        lease.release().await.unwrap();
-        let released = start.elapsed();
-        let (lease, second) = taken(&hub, source).await;
-        let is_listed_again = Debts::kept_in(&path).has(TRAINER_ADDRESS);
-        println!(
-            "{case:16} taken {first:>7.1?} listed {is_listed:5} | latest order {latest:.1?} | \
-             released {released:.1?} | at once again {second:>7.1?} listed {is_listed_again}"
-        );
-        drop(lease);
-        sleep(Duration::from_secs(5)).await;
-    }
 }

@@ -225,10 +225,24 @@ much more of every order, until the power meter has found it out.
 - **A release that is owed is on the disk** from before control is taken until the release is
   confirmed, and the next start makes up for it. The list is replaced, or removed, in one step:
   a death at any moment of its writing leaves the old list or the new one, never part of one
-  (`hub/debts.rs`, tried at every step of the writer). A list that makes no sense is put aside;
-  one that could not be read is left, and kept under a second name when a new one takes its
-  place. Not covered: a disk that does not take the list in time or at all, which the ride does
-  not wait for (2 s), and a loss of power, which is not tried.
+  (`hub/debts.rs`, tried at every step of both writes). **The two writes are not alike, because
+  their losses are not.**
+  - *A debt that is added* and lost is a trainer that is not released: its write syncs the file
+    and then the folder, and taking control waits for it, 2 s at most. It is two syncs (three
+    where a list that was not read had to be copied), after those of another taking's write that
+    is under way. On a disk whose syncs take 0.7 s a taking waits 1.4 s; from 1 s a sync it
+    waits the 2 s and goes on, the list in its place but its folder perhaps not yet synced.
+  - *A debt that is struck out* and comes back is one release too many at the next start, which
+    only makes a load smaller: its write does not sync the folder, and no taking waits for a sync
+    of it. It still syncs its file, for the other debts in the list.
+  - A folder that cannot be synced, or a list that was not read and cannot be kept aside, does
+    not stop the new list: a debt that is certain is worth more. A list that was not read is kept
+    under a second name, else as a copy, else renamed, else written over.
+  - A list that makes no sense is put aside at the start.
+  - Not covered: a disk that does not take the list in time or at all, which the ride does not
+    wait for; a list that can be neither linked nor copied, at a death between its renaming and
+    the new list's (the next start then finds none); and a loss of power, which is not tried (the
+    order of the syncs is).
 
 ## How it is tested today
 
