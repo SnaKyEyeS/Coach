@@ -32,9 +32,8 @@ func test_the_card_follows_the_program_and_the_sign_in() -> void:
 		if model.get_item_text(i).begins_with("Haiku"):
 			haiku = i
 	model.item_selected.emit(haiku)
-	await until(func() -> bool:
-		var now := _list("coach.model")
-		return now != null and now.selected == haiku, "the model is kept")
+	await until(func() -> bool: return _list("coach.model") != null and _list("coach.model").selected == haiku,
+		"the model is kept")
 
 	FileAccess.open(marker, FileAccess.WRITE).close()
 	press("coach action")
@@ -51,10 +50,12 @@ func test_the_card_follows_the_program_and_the_sign_in() -> void:
 	stage.shell.go("settings")
 	await stage.frames(5)
 	stage.shell.go("coach_settings")
-	await until(func() -> bool: return says("Claude Code is not installed") and _action() != null
-		and _action().text == "Look again", "gone")
+	var is_gone := func() -> bool:
+		return says("Claude Code is not installed") and _action() != null and _action().text == "Look again"
+	await until(is_gone, "gone")
 	check(button_of("coach link") != null, "with where to get it")
 	DirAccess.rename_absolute(program + ".away", program)
 	press("coach action")
-	await until(func() -> bool: return says("Ready") and _action() != null and _action().tooltip_text == "Look again",
-		"found again")
+	var is_back := func() -> bool:
+		return says("Ready") and _action() != null and _action().tooltip_text == "Look again"
+	await until(is_back, "found again")

@@ -1796,3 +1796,13 @@ Append here: date, author, decision, why.
   rider's files.
 - 2027-01-01, the agent: a tool that is not the app's is named as another's wherever it is
   shown ("Using another tool: …"). The turn goes on, as decided for every agent.
+- 2027-01-01, the agent: Settings > Coach is the chosen provider's card beside what the coach
+  may do, as the owner chose it from drawings.
+  - The card's words, status and one action are the core's; the page composes none. For it the
+    core also tells whose sign-in is used, the page's headings, and offers a ready coach
+    "Look again"; a ready one says "Ready".
+  - The model and the effort are chosen on the card, and no longer have rows of their own. The
+    coach's drawer reads the same card where something keeps the coach away.
+  - The page has no button that opens the coach: the top bar's does.
+  - The button of "more" draws its three dots, everywhere, so that they stand on the row's
+    middle line.
