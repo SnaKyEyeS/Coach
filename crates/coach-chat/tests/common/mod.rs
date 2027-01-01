@@ -10,8 +10,9 @@ use std::time::Duration;
 use coach_app_core::look::CoachLook;
 use coach_app_core::ride::{RideAction, RideStage};
 use coach_app_core::{App, DataDir, DeviceSource, Options};
-use coach_chat::{Chat, ChatCommand, ChatEvent, ScriptedBackend, Sent, TurnEvent, Usage};
+use coach_chat::{Chat, ChatCommand, ChatEvent, Desk, ScriptedBackend, Sent, TurnEvent, Usage};
 use coach_core::model::{Id, Ride, Speaker};
+use coach_mcp::Endpoint;
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -116,6 +117,22 @@ impl Bench {
         backend: ScriptedBackend,
         strava: Option<coach_sync::strava::Setup>,
     ) -> Self {
+        let (app, ahead, root) = Self::demo(strava).await;
+        Self::on(app, backend, ahead, root)
+    }
+
+    /// With the coaches of a desk to choose from. What they are sent is theirs to tell.
+    pub async fn with_desk(desk: &Desk) -> Self {
+        let (app, ahead, root) = Self::demo(None).await;
+        let server = Endpoint {
+            url: "http://127.0.0.1:1/mcp".to_owned(),
+            secret: "0123456789abcdef0123456789abcdef".to_owned(),
+        };
+        let chat = coach_chat::start_with(app.clone(), desk, server);
+        Self::of(app, chat, Arc::default(), ahead, root)
+    }
+
+    async fn demo(strava: Option<coach_sync::strava::Setup>) -> (App, Ahead, TempDir) {
         let root = tempfile::tempdir().unwrap();
         let ahead = Ahead::default();
         let app = attach_with(&root, &ahead, strava);
@@ -127,12 +144,22 @@ impl Bench {
         for note in app.coach_log(since, today).await.unwrap() {
             app.delete_log_entry(note.id).await.unwrap();
         }
-        Self::on(app, backend, ahead, root)
+        (app, ahead, root)
     }
 
     fn on(app: App, backend: ScriptedBackend, ahead: Ahead, root: TempDir) -> Self {
         let sent = backend.sent();
-        let (chat, events) = coach_chat::start(app.clone(), Box::new(backend));
+        let chat = coach_chat::start(app.clone(), Box::new(backend));
+        Self::of(app, chat, sent, ahead, root)
+    }
+
+    fn of(
+        app: App,
+        (chat, events): (Chat, UnboundedReceiver<ChatEvent>),
+        sent: Arc<Mutex<Vec<Sent>>>,
+        ahead: Ahead,
+        root: TempDir,
+    ) -> Self {
         Self {
             app,
             chat: Some(chat),

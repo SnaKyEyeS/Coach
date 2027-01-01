@@ -1925,3 +1925,20 @@ Append here: date, author, decision, why.
     fail and sends himself. The same words said again with no answer between are told once.
   - The chat ends in four seconds at the most, of the host's five, whatever an agent does.
   - An example card of an installable agent says what that agent's entry says.
+- 2027-01-01, the agent: how a coach stands is asked of the one that is named, not of whichever
+  is chosen by the time it is asked. A gate test that hung by chance (`providers_read.rs`, a
+  coach chosen in the middle of an answer) was the program's fault. The rider chose another
+  coach, went back before that one's program was found, and chose it again: the find, taken
+  while the first was the chosen one, had the first asked and the other noted as being asked.
+  No answer ever ended that, so the other was never asked, its card stayed at "Looking for
+  ..." and it never took over until the app was started again. No released app offers a second
+  coach yet. `cards.rs` holds the look back to meet it each time. The test that failed now
+  says at which step nothing more came, and what came before.
+  The same day, the next case: which coach answers changed only as a step of the chat's loop
+  ended, so what ended and began again within one step stayed with the coach the rider had
+  left. That was a message that cuts a look at a ride, one that waits for the chat's start,
+  and, by way of a question asked of the former coach, a look that falls due. The hand-over is
+  now one function, and whatever begins with a coach passes through it. A turn that runs is
+  let end by the coach who began it; a sign-in of the coach left is over with the choice, not
+  when its program has ended. A look that is cut is made again later, as before, now by the
+  chosen coach. `choices.rs` forces each order.

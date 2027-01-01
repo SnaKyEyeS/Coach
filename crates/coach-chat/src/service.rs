@@ -985,7 +985,7 @@ impl Service {
                     offered.desk.forget_failure(&id);
                     self.look_for(&id, Then::CheckStatus);
                 } else {
-                    self.ask_status(Purpose::Rider);
+                    self.ask_status(Purpose::Rider, &id);
                 }
             }
             ChatCommand::ListProviders => self.list_providers().await,
@@ -1048,22 +1048,33 @@ impl Service {
         }
     }
 
-    /// Has the backend say how it stands; it may take its time, and the chat goes on
-    /// meanwhile.
-    fn ask_status(&mut self, purpose: Purpose) {
-        let (id, status) = if matches!(purpose, Purpose::Card | Purpose::Rider) {
-            (self.shown_id(), self.shown_backend().status())
-        } else {
-            (self.answering_id(), self.backend.status())
+    /// Has the backend of this provider say how it stands; it may take its time, and the chat
+    /// goes on meanwhile. False if it has none, and nothing will be said: the rider has chosen
+    /// another since.
+    fn ask_status(&mut self, purpose: Purpose, id: &str) -> bool {
+        let Some(backend) = self.backend_of(id) else {
+            return false;
         };
+        let (id, status) = (id.to_owned(), backend.status());
         self.tasks
             .spawn(async move { Done::Status(purpose, id, status.await) });
+        true
+    }
+
+    /// The same of the coach that answers, for something that is to begin with him.
+    fn ask_the_coach(&mut self, purpose: Purpose) {
+        self.hand_over();
+        self.ask_status(purpose, &self.answering_id());
     }
 
     async fn status_came(&mut self, purpose: Purpose, id: String, status: Status) {
         self.noted(&id, &status);
-        // Of one that does not answer yet, only its card is told.
-        if id != self.answering_id() && matches!(purpose, Purpose::Rider | Purpose::Card) {
+        // Of one that does not answer, or no longer, only its card is told.
+        if id != self.answering_id() {
+            // The one that has taken over since was ready, and makes the look.
+            if purpose == Purpose::Look {
+                self.look_may_begin().await;
+            }
             return;
         }
         self.ready = Some(matches!(status, Status::Ready { .. }));
@@ -1382,9 +1393,23 @@ impl Service {
         (model, effort.unwrap_or_default())
     }
 
-    /// Tells the backend which conversation follows.
-    async fn take_up(&mut self, conversation: Id<Conversation>) -> coach_app_core::Result<()> {
+    /// Tells the backend which conversation follows; none is a new one. Whatever begins passes
+    /// here, so here the chosen coach takes over: nothing begins with the one before.
+    async fn take_up(
+        &mut self,
+        conversation: Option<Id<Conversation>>,
+    ) -> coach_app_core::Result<()> {
+        self.hand_over();
         let (model, effort) = self.chosen();
+        let Some(conversation) = conversation else {
+            self.started = None;
+            self.backend.start(Start {
+                session: None,
+                model,
+                effort,
+            });
+            return Ok(());
+        };
         let started = (conversation, model.clone(), effort.clone());
         if self.started.as_ref() == Some(&started) {
             return Ok(());
@@ -1416,24 +1441,10 @@ impl Service {
         if self.app.ride().latest().is_active() {
             return;
         }
-        match self.current {
-            Some(conversation) => {
-                // What is wrong is said when he sends.
-                if self.take_up(conversation).await.is_err() {
-                    return;
-                }
-            }
-            None => {
-                let (model, effort) = self.chosen();
-                self.started = None;
-                self.backend.start(Start {
-                    session: None,
-                    model,
-                    effort,
-                });
-            }
+        // What is wrong is said when he sends.
+        if self.take_up(self.current).await.is_ok() {
+            self.backend.prepare();
         }
-        self.backend.prepare();
     }
 
     async fn looking(&mut self, at: Option<OpenPage>) {
@@ -1444,7 +1455,7 @@ impl Service {
             return;
         }
         if was_closed && self.ready != Some(true) && !self.is_starting() {
-            self.ask_status(Purpose::Pane);
+            self.ask_the_coach(Purpose::Pane);
         }
         self.suggest(true).await;
         self.prewarm().await;
@@ -1604,7 +1615,7 @@ impl Service {
         if self.calls.get(&conversation) >= Some(&CALLS_IN_A_CONVERSATION) {
             return self.tell_failure(too_much_in_the_conversation());
         }
-        if let Err(error) = self.take_up(conversation).await {
+        if let Err(error) = self.take_up(Some(conversation)).await {
             return self.fail(FailureKind::Storage, error);
         }
         // Before the message is kept: once it is out, the turn begins with little in between.
@@ -2182,7 +2193,7 @@ impl Service {
             return;
         }
         self.looks.checking = self.looks.waiting.take();
-        self.ask_status(Purpose::Look);
+        self.ask_the_coach(Purpose::Look);
     }
 
     async fn look_may_begin(&mut self) {
@@ -2243,7 +2254,7 @@ impl Service {
         let pending = (LookState::Pending, String::new(), Some(conversation));
         self.app.set_ride_look(ride, Some(pending)).await?;
         self.list().await;
-        self.take_up(conversation).await?;
+        self.take_up(Some(conversation)).await?;
         let digest = digest(&self.app).await?;
         let request = context::look_request(ride, &found.title, found.date, &found.ended_text);
         let history = self.history(conversation, None).await?;
