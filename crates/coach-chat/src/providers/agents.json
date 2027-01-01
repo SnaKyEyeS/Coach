@@ -1,0 +1,76 @@
+{
+  "agents": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "version": "0.120.1",
+      "distribution": {
+        "binary": {
+          "linux-x86_64": {
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-linux-x64.tar.gz",
+            "cmd": "./claude-agent-acp",
+            "sha256": "2822464cf5d98510b2e46c8dee2586e0947236dc78f5e28d3cd47ea698a2327f"
+          },
+          "linux-aarch64": {
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-linux-arm64.tar.gz",
+            "cmd": "./claude-agent-acp",
+            "sha256": "f6df703241e91656c9283fe3acfed5fcbd9137d419cf3e939e3f500356915972"
+          },
+          "darwin-aarch64": {
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-darwin-arm64.zip",
+            "cmd": "./claude-agent-acp",
+            "sha256": "5321eed994dba4b8cdf382fd7f81440de799751b8db9a5229a03e4850a299aa8"
+          },
+          "darwin-x86_64": {
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-darwin-x64.zip",
+            "cmd": "./claude-agent-acp",
+            "sha256": "f800e0484c9b55f1acd3dc3e1008c88289aca5eb11fe1e0bace77c0757edaebd"
+          }
+        }
+      },
+      "x-coach": {
+        "programs": ["claude-agent-acp"],
+        "sizes": {
+          "linux-x86_64": { "download": 244064373, "measured_unpacked": 491000000 },
+          "linux-aarch64": { "download": 243116620 },
+          "darwin-aarch64": { "download": 226018613 },
+          "darwin-x86_64": { "download": 230907040 }
+        },
+        "errors": "claude",
+        "model": "sonnet",
+        "effort": "medium",
+        "pass_env": ["CLAUDE_CONFIG_DIR"],
+        "env": {
+          "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+          "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
+          "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO": "1",
+          "CLAUDE_CODE_MAX_RETRIES": "3",
+          "DISABLE_AUTOUPDATER": "1",
+          "MCP_TIMEOUT": "60000",
+          "MCP_TOOL_TIMEOUT": "3600000",
+          "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "3600000"
+        },
+        "session_meta": {
+          "claudeCode": {
+            "options": {
+              "tools": [],
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "allowedTools": "${app_tools}",
+              "extraArgs": { "no-chrome": null, "disable-slash-commands": null }
+            },
+            "emitRawSDKMessages": [
+              { "type": "system", "subtype": "init" },
+              { "type": "system", "subtype": "api_retry" }
+            ]
+          }
+        },
+        "tool_name": "/claudeCode/toolName",
+        "start_check": "claude",
+        "sign_in": { "leading": ["--cli"] },
+        "data_note": "Your rides and plan go to Anthropic.",
+        "install_link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1"
+      }
+    }
+  ]
+}

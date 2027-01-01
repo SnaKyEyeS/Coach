@@ -990,4 +990,61 @@ mod tests {
             "the sessions here could not be read"
         );
     }
+
+    /// A rider's answer is stored with the mark of what he was shown and holds while the mark
+    /// is the same. If this fails, everything he has answered is asked again.
+    #[test]
+    fn what_was_answered_is_recognised_by_every_later_version() {
+        let session = "01a2a935-b900-728c-9f1f-dbd01509c7c7".parse();
+        let session = session.unwrap_or_else(|_| unreachable!());
+        let day = jiff::civil::date(2027, 2, 10);
+        let theirs = RemoteSession {
+            id: "77".to_owned(),
+            external_id: None,
+            date: day,
+            starts_at: jiff::civil::Time::midnight(),
+            title: "Sweet spot".to_owned(),
+            description: "- 10m 90%".to_owned(),
+            category: Some("WORKOUT".to_owned()),
+            has_steps: true,
+            duration_s: Some(600),
+            is_kind_kept: false,
+            is_replacement_refused: false,
+        };
+        let changed = Difference::ChangedBoth {
+            session,
+            theirs,
+            is_text_changed: true,
+        };
+        let ours = PlannedSession::new(day, "Threshold");
+        let both = DifferenceKind::SessionChangedBoth;
+        let zones = ProfileValue::PowerZones(coach_core::metrics::PowerZones::default());
+        let ride = RemoteActivity {
+            id: "i99".to_owned(),
+            started_at: day.at(18, 30, 0, 0),
+            content: ActivityContent::Open {
+                name: "Evening ride".to_owned(),
+                is_ride: true,
+                external_id: None,
+                elapsed_s: Some(3600),
+            },
+        };
+        let marks = [
+            session_mark(both, &changed, Some(&ours)),
+            content_mark(&json!([ALL_DELETED, ["a", "b"]])),
+            figure_mark(&ProfileValue::Ftp(210)),
+            figure_mark(&zones),
+            ride_mark(&ride),
+        ];
+        assert_eq!(
+            marks,
+            [
+                "5aa376d9481b6eb715aa48f4d253cf31",
+                "54a2697167d95f0792dd4afe3eb87327",
+                "35e130e8f2624388b5dd57b563c38d14",
+                "8be7aba64300feec90f03081b2301ec8",
+                "f7b62ce2780e0f02231c2323ed3ac5e6",
+            ]
+        );
+    }
 }

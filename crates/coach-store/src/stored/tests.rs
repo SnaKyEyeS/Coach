@@ -69,19 +69,25 @@ fn tables(connection: &Connection) -> Vec<String> {
     names.map(Result::unwrap).collect()
 }
 
-/// Every row of the entities' tables, as text.
+/// Every row of the entities' tables, as text. The names in its JSON are sorted: which crates
+/// are built decides whether a value keeps the order it was made in.
 fn rows(database: &Path) -> BTreeMap<String, String> {
     let connection = Connection::open(database).unwrap();
     let mut rows = BTreeMap::new();
     for table in tables(&connection) {
         let sql = format!(
-            "SELECT id, format('%s %s %d %d %d %s', key, source, revision, created_ms,
-             updated_ms, data) FROM {table}"
+            "SELECT id, format('%s %s %d %d %d', key, source, revision, created_ms,
+             updated_ms), data FROM {table}"
         );
         let mut statement = connection.prepare(&sql).unwrap();
-        let read = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
-        for (id, row) in read.unwrap().map(Result::<(String, String), _>::unwrap) {
-            rows.insert(format!("{table} {id}"), row);
+        let read = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
+        for (id, row, data) in read
+            .unwrap()
+            .map(Result::<(String, String, String), _>::unwrap)
+        {
+            let mut value = serde_json::from_str(&data).unwrap_or(Value::String(data));
+            value.sort_all_objects();
+            rows.insert(format!("{table} {id}"), format!("{row} {value}"));
         }
     }
     rows

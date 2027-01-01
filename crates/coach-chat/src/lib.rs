@@ -11,22 +11,36 @@
 //!   [`ChatEvent`]s, both plain serde data that a host process can carry to the
 //!   interface. It keeps the conversations in the app's store.
 //! - [`ChatBackend`] is what answers. [`ClaudeCodeBackend`] drives the installed,
-//!   logged-in Claude Code and stores no account of its own; [`ScriptedBackend`]
-//!   plays prepared events, for work on the interface and for tests.
+//!   logged-in Claude Code and stores no account of its own; [`AcpBackend`] drives any
+//!   agent that speaks the Agent Client Protocol (nothing in the app uses it yet);
+//!   [`ScriptedBackend`] plays prepared events, for work on the interface and for tests.
+//! - [`Installer`] finds an agent's program, and fetches the release that [`builtin_agents`]
+//!   names into the app's own folder (nothing in the app uses it yet).
 
+mod acp;
 mod backend;
 mod claude;
+mod claude_check;
 mod context;
 mod digest;
+mod install;
+mod program;
+mod providers;
 mod scripted;
 mod service;
 
+pub use acp::{
+    AcpBackend, AcpConfig, AgentError, CliSignIn, DecidePermission, Permission, PermissionAsked,
+    Profile, StartCheck,
+};
 pub use backend::{
     ChatBackend, Failure, FailureKind, Quota, Remedy, Said, SignIn, SignInStep, Start, Status,
     Turn, TurnEvent, Usage,
 };
 pub use claude::{ClaudeCodeBackend, ClaudeConfig};
 pub use digest::digest;
+pub use install::{Found, Install, InstallError, InstallErrorKind, InstallEvent, Installer};
+pub use providers::{AgentEntry, builtin_agents};
 pub use scripted::{ScriptStep, ScriptedBackend, Sent};
 pub use service::{
     CallState, Chat, ChatCommand, ChatEvent, Suggestion, TurnOutcome, Working, start,

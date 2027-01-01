@@ -681,14 +681,14 @@ fn only_what_is_said_of_a_ride_is_set_and_only_what_is_meant() {
     let requests = server.requests();
     let bodies: Vec<_> = requests
         .iter()
-        .map(|request| String::from_utf8(request.body.clone()).unwrap())
+        .map(|request| serde_json::from_slice::<serde_json::Value>(&request.body).unwrap())
         .collect();
     assert_eq!(
         bodies,
         [
-            r#"{"feel":2,"icu_rpe":7}"#,
-            r#"{"description":"Legs fine","feel":1}"#,
-            r#"{"icu_rpe":10}"#
+            serde_json::json!({"feel": 2, "icu_rpe": 7}),
+            serde_json::json!({"feel": 1, "description": "Legs fine"}),
+            serde_json::json!({"icu_rpe": 10}),
         ]
     );
     assert!(

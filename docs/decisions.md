@@ -1693,3 +1693,69 @@ Append here: date, author, decision, why.
   that the session is to do again, unless the session goes with the ride.
 - 2026-12-31, the agent: what is made ahead of a world is what a ride would read at the
   quality in force; a build for a quality that is no longer chosen is given up.
+- 2026-12-31, the agent: a client of the Agent Client Protocol in `coach-chat` (`acp/`), so that
+  the coach can be an agent of any vendor. Nothing in the app uses it yet and nothing a rider
+  meets changes.
+  - The protocol is the official crate, `agent-client-protocol` 5.10.0 (Apache-2.0), without
+    its features: started by `process`, an agent would run on a second executor (`async-io`).
+    The app starts the program itself with tokio and gives the crate its lines. None of the
+    crate's types leaves the module, for its major versions come often.
+  - JSON maps keep the order they were made in, everywhere: `preserve_order` of `serde_json`
+    is on in the workspace's own dependency. The crate asks for it, and cargo gives a feature
+    to all that is built together; left to that, a package would sort the names of a map when
+    built alone and not in the app, and a test could pass alone and fail in the gate. Nothing
+    may depend on names being sorted. What is hashed, or stored to be compared later, is made
+    of a text whose names are sorted on purpose (`coach-sync/src/hash.rs`): the marks of the
+    differences with intervals.icu, and what was agreed on for each session sent there. Tests
+    hold both to the values that were stored before. The examples and recordings that tests
+    write are sorted by the tests.
+  - One task owns the agent; nothing takes a lock. What hears the agent only puts it into a
+    queue; the end of a turn comes through that queue too, behind what was said before it; the
+    queue is kept short by not reading on; the task waits for all that can happen at once. A
+    turn that is cancelled is waited for, else the agent is killed, with every process it
+    started.
+  - Leave is given for the app's own tools, once for each call and never for always; for
+    anything else it is refused and the turn goes on. No files and no terminal are offered.
+    The server's secret goes over the pipe, never into an argument, a variable or a file.
+  - Whose tool a call is of is decided by one rule, for leave and for what is shown (2027-01-01,
+    after an independent read): it is the app's only while every name it has ever carried, in
+    every field that is read, is that of the same one tool of ours; else it is another's for
+    good. A title is no name. Leave is given in the session of the turn only. The rule is
+    written out at the top of `acp/mod.rs`.
+  - A conversation is given up only where the agent says that it is not there or cannot take it
+    up, or dies of it twice; what may pass is told and the conversation stays. An agent that is
+    told its instructions in a message is told them until such a message was answered, and its
+    session is kept only from then on. Its death is seen though a process of its own holds its
+    output open, and one that asks without reading the answers is ended.
+  - The tests' agent is a script in the tree that speaks the protocol. Its shapes are the
+    schema's; no real agent has been run with this client (unverified).
+- 2027-01-01, the agent: an installer for the coach's agents in `coach-chat` (`install/`),
+  used by nothing yet.
+  - The app installs only a release it knows the SHA-256 of; the list is part of the app
+    (`providers/agents.json`, the agent registry's own form), and no registry is asked at run
+    time. Without a hash there is only the link. Claude's can be installed on Linux and a Mac,
+    both on x86-64 and arm64. What an archive unpacks to was measured on Linux x86-64 only;
+    for the others the room is worked out from an estimate, 2.1 times the archive's size.
+  - What stands in an agent's version folder was unpacked whole and has said its version: it
+    is tried beside its place and renamed into it afterwards. What a stopped host left is
+    removed, never resumed. A second installation of the same agent is refused.
+  - Only https, redirects followed one at a time and each looked at; no header but the app's
+    name and version, no proxy from the environment. Plain http from this computer exists
+    for the tests, behind a cargo feature that only they turn on.
+  - A download that brings under 10 kB a second, taken over a minute, is given up as stopped.
+    Only a program that may be run is found on the search path.
+  - New crates: `tar` and `flate2` (MIT or Apache-2.0), `zip` (MIT). `flate2` is held at 1.1.
+- 2027-01-01, the agent: Claude over the Agent Client Protocol at parity with the direct
+  adapter, used by nothing until a real trial has passed.
+  - What is Claude's own is data in `providers/agents.json` and a few functions the profile
+    names; the start check and Claude's sentences are shared by both adapters, so that the
+    rider reads the same words whichever way it works.
+  - Nothing of a turn is taken before the start check has passed, and the session's name is
+    told only then. The check is made once for a child, as today.
+  - A model the rider chose that is not offered is an error that says to choose another; the
+    usual model or effort that is not offered is left as the agent has it. An effort that is
+    not offered is left out.
+  - A tool that is not the app's, asked for after a good start, is refused and shown, as for
+    every agent; the direct adapter stops there.
+  - A sign-in that is given up takes with it what the agent's program started for it.
+  - The real shapes are partly guesses (marked in `tests/golden/acp/`).
