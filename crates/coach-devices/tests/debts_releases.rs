@@ -468,8 +468,12 @@ async fn over_three_starts_the_same_is_owed_and_released_as_ever() {
                     // The next run finds what is on the disk now: what this one does after
                     // its death is not looked at.
                     let next = tempfile::tempdir().unwrap();
-                    if path.exists() {
-                        fs::copy(&path, next.path().join("debts.json")).unwrap();
+                    // No look first: a list that says nothing may be on its way aside.
+                    match fs::copy(&path, next.path().join("debts.json")) {
+                        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                            panic!("{case}: {error}")
+                        }
+                        _ => {}
                     }
                     drop(lent);
                     root = next;
