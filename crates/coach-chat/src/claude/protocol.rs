@@ -9,9 +9,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::backend::{Failure, FailureKind, Quota, TurnEvent, Usage};
-
-/// The longest wait before another try that is worth sitting out, in milliseconds.
-const LONGEST_RETRY_MS: u64 = 30_000;
+use crate::claude_check::{self, check_start, not_isolated, qualified};
 
 /// The line that says what the rider said.
 pub(super) fn user_line(text: &str) -> String {
@@ -27,11 +25,6 @@ pub(super) fn interrupt_line() -> String {
         "request": {"subtype": "interrupt"},
     });
     format!("{message}\n")
-}
-
-/// The name Claude Code gives a tool of the app.
-pub(super) fn qualified(tool: &str) -> String {
-    format!("mcp__{}__{tool}", coach_mcp::SERVER_NAME)
 }
 
 /// What is remembered from line to line in a turn.
@@ -59,47 +52,6 @@ fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
-/// Whether the child can do nothing but call the app's tools, and reach them.
-fn check_start(line: &Value) -> Result<(), Failure> {
-    let ours: Vec<String> = coach_mcp::tools()
-        .iter()
-        .map(|tool| qualified(tool.name))
-        .collect();
-    let tools: Vec<_> = list(&line["tools"]).collect();
-    let foreign_tool = tools
-        .iter()
-        .any(|tool| !ours.iter().any(|one| one == text(tool)));
-    let servers: Vec<_> = list(&line["mcp_servers"]).collect();
-    let foreign_server = servers
-        .iter()
-        .any(|server| text(&server["name"]) != coach_mcp::SERVER_NAME);
-    if foreign_tool || foreign_server {
-        return Err(not_isolated());
-    }
-    if servers.is_empty()
-        || servers
-            .iter()
-            .any(|server| text(&server["status"]) == "failed")
-    {
-        return Err(Failure::new(
-            FailureKind::NoTools,
-            "Claude Code cannot reach the app's tools.",
-        ));
-    }
-    // A list that is missing or empty proves nothing: it may have another name now.
-    if tools.is_empty() {
-        return Err(not_isolated());
-    }
-    Ok(())
-}
-
-fn not_isolated() -> Failure {
-    Failure::new(
-        FailureKind::NotIsolated,
-        "Claude Code failed a safety check, so it was stopped.",
-    )
-}
-
 /// Whether a line is something the child did: said, called or finished.
 fn is_deed(line: &Value) -> bool {
     match text(&line["type"]) {
@@ -108,59 +60,6 @@ fn is_deed(line: &Value) -> bool {
         "user" => true,
         "result" => !line["is_error"].as_bool().unwrap_or(false),
         _ => false,
-    }
-}
-
-/// A failed turn in words for the rider. What the child says itself names things
-/// he does not know, so it is only sorted, never shown.
-fn failure(category: &str, status: Option<u64>, message: &str) -> Failure {
-    let has = |words: &[&str]| {
-        let message = message.to_lowercase();
-        words.iter().any(|word| message.contains(word))
-    };
-    // A refusal of the plan also counts as failed authentication: it goes first.
-    if matches!(status, Some(402 | 403))
-        || matches!(category, "billing_error" | "oauth_org_not_allowed")
-        || has(&["credit balance", "upgrade your plan"])
-    {
-        Failure::new(
-            FailureKind::NoPlan,
-            "The coach needs a Claude plan that includes Claude Code.",
-        )
-    } else if category == "authentication_failed"
-        || status == Some(401)
-        || has(&["/login", "not logged in"])
-    {
-        Failure::not_logged_in()
-    } else if category == "model_not_found" || status == Some(404) {
-        Failure::new(
-            FailureKind::NoModel,
-            "The coach's model is not available with your account. Choose another in the \
-             settings.",
-        )
-    } else if category == "rate_limit"
-        || status == Some(429)
-        || has(&[
-            "usage limit",
-            "hit your limit",
-            "session limit",
-            "weekly limit",
-        ])
-    {
-        Failure::new(
-            FailureKind::UsageLimit,
-            "You have reached the limit of your Claude subscription for now. Try again later.",
-        )
-    } else if matches!(category, "overloaded" | "server_error") {
-        Failure::new(
-            FailureKind::Service,
-            "Claude is busy. Try again in a moment.",
-        )
-    } else {
-        Failure::new(
-            FailureKind::Service,
-            "Cannot reach the coach. Check your connection.",
-        )
     }
 }
 
@@ -179,11 +78,16 @@ fn usage(line: &Value, quota: Option<Quota>) -> Usage {
 
 impl Reading {
     fn failed(&self, status: Option<u64>, message: &str) -> Failure {
-        let mut failure = failure(&self.category, status, message);
+        let mut failure = claude_check::failure(&self.category, status, message);
+        self.resets_in(&mut failure);
+        failure
+    }
+
+    /// A limit that is reached starts afresh when the subscription's does.
+    fn resets_in(&self, failure: &mut Failure) {
         if failure.kind == FailureKind::UsageLimit {
             failure.retry_at_unix_ms = self.quota.as_ref().and_then(|q| q.resets_at_unix_ms);
         }
-        failure
     }
 
     /// The events one line stands for. The turn is over after one that
@@ -207,17 +111,11 @@ impl Reading {
             }
             ("system", "api_retry") => {
                 self.category = text(&line["error"]).to_owned();
-                let attempt = line["attempt"].as_u64().unwrap_or(1);
-                events.push(
-                    if line["retry_delay_ms"].as_u64().unwrap_or(0) > LONGEST_RETRY_MS {
-                        let status = line["error_status"].as_u64();
-                        TurnEvent::Failed(self.failed(status, ""))
-                    } else {
-                        TurnEvent::Retrying(format!(
-                            "The coach cannot be reached; trying again ({attempt})."
-                        ))
-                    },
-                );
+                let mut event = claude_check::retry(line);
+                if let TurnEvent::Failed(failure) = &mut event {
+                    self.resets_in(failure);
+                }
+                events.push(event);
             }
             ("rate_limit_event", _) => {
                 let info = &line["rate_limit_info"];

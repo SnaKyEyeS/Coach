@@ -9,7 +9,8 @@
 //! alone. This was built against a stand-in: the real program has not been run.
 
 use std::process::Stdio;
-use std::sync::Arc;
+
+use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::process::ChildStdin;
@@ -17,8 +18,7 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::sync::CancellationToken;
 
-use super::ClaudeConfig;
-use super::process::{PATIENCE, cannot_start, command, status};
+use super::cli::{Cli, Group, cannot_start};
 use crate::backend::{Failure, FailureKind, SignIn, SignInStep, Status};
 
 /// What a browser needs to be opened from here.
@@ -33,8 +33,10 @@ const FOR_A_BROWSER: [&str; 7] = [
 ];
 /// No address is longer, and no more of what is printed is kept.
 const KEPT: usize = 8 * 1024;
+/// How long writing a code to it may take.
+const PATIENCE: Duration = Duration::from_secs(2);
 
-pub(super) fn start(config: Arc<ClaudeConfig>) -> SignIn {
+pub(crate) fn start(cli: Cli) -> SignIn {
     let (steps, told) = mpsc::channel(4);
     let (code, codes) = mpsc::channel(1);
     let cancel = CancellationToken::new();
@@ -44,7 +46,7 @@ pub(super) fn start(config: Arc<ClaudeConfig>) -> SignIn {
             biased;
             // The child goes with the future that holds it.
             () = cancelled.cancelled() => SignInStep::Cancelled,
-            status = run(&config, codes, &steps) => SignInStep::Ended(status),
+            status = run(&cli, codes, &steps) => SignInStep::Ended(status),
         };
         let _ = steps.send(last).await;
     });
@@ -57,11 +59,11 @@ pub(super) fn start(config: Arc<ClaudeConfig>) -> SignIn {
 
 /// Runs it to its end and says how things stand then.
 async fn run(
-    config: &ClaudeConfig,
+    cli: &Cli,
     mut codes: mpsc::Receiver<String>,
     steps: &mpsc::Sender<SignInStep>,
 ) -> Status {
-    let mut login = match command(config) {
+    let mut login = match cli.command() {
         Ok(login) => login,
         Err(failure) => return Status::Unavailable(failure),
     };
@@ -77,13 +79,17 @@ async fn run(
         Ok(child) => child,
         Err(error) => return Status::Unavailable(cannot_start(&error)),
     };
+    // A program that only starts the one that signs in (an agent's `--cli`) would leave it
+    // behind if the sign-in is given up. Claude Code itself is left as it is: what it started
+    // may be the rider's browser.
+    let mut group = (!cli.leading.is_empty()).then(|| Group::of(&child));
     let (Some(input), Some(output), Some(errors)) =
         (child.stdin.take(), child.stdout.take(), child.stderr.take())
     else {
         return not_done("Claude Code cannot be spoken to.");
     };
     let (pages, mut found) = mpsc::channel(2);
-    let end = Instant::now() + config.sign_in_limit;
+    let end = Instant::now() + cli.sign_in_limit;
     let talk = async {
         let mut input: ChildStdin = input;
         let mut is_told = false;
@@ -114,7 +120,13 @@ async fn run(
         () = reading => None,
         () = sleep_until(end) => return not_done("Signing in took too long. Start it again."),
     };
-    match status(config).await {
+    // It has ended by itself: what it opened stays.
+    if exit.is_some()
+        && let Some(group) = &mut group
+    {
+        group.forget();
+    }
+    match cli.status().await {
         Status::Unavailable(failure)
             if failure.kind == FailureKind::NotLoggedIn
                 && !exit.is_some_and(|exit| exit.success()) =>

@@ -1252,7 +1252,9 @@ def review_offers(ride):
              ("Strava",): "\nThe activity on Strava stays there.",
              ("intervals.icu", "Strava"): "\nThe copies on intervals.icu and Strava stay there."}[tuple(there)]
     if ride.get("planned"):
-        stays = "\nIts session is to do again." + stays
+        # Today in these fixtures is 23 December.
+        past = ride.get("started_at", "")[:10] < "2026-12-23"
+        stays = ("\nIts session will show as missed." if past else "\nIts session is to do again.") + stays
     offers = [offer("rename", "Rename", None),
               offer("delete", "Delete", {"delete_ride": rid},
                     confirm_text=f'Delete "{ride["title"]}" for good?{stays}')]

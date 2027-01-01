@@ -1,0 +1,3 @@
+{"_mark":"guessed","_from":"the protocol's draft (unstable_quota); which pools and meters Claude's adapter names was not seen"}
+{"as":"ok","pools":[{"poolId":"plan","meters":[{"meterId":"five_hour","usedPercent":25.0,"status":"ok","resetsAt":"2027-01-15T08:00:00Z"}]}]}
+{"as":"reached","pools":[{"poolId":"plan","state":"exhausted","meters":[{"meterId":"five_hour","usedPercent":100.0,"status":"exceeded","resetsAt":"2027-01-15T08:00:00Z"}]}]}

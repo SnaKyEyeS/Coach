@@ -111,6 +111,8 @@ where
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden")
         .join(file);
+    // Sorted: which crates are built decides whether a value keeps the order it was made in.
+    examples.values_mut().for_each(Value::sort_all_objects);
     let written = serde_json::to_string_pretty(&examples).unwrap() + "\n";
     if std::env::var_os("COACH_WRITE_GOLDEN").is_some() {
         std::fs::write(&path, &written).unwrap();

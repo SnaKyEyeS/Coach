@@ -61,6 +61,7 @@ var _shots := {
 	"rider-taking": ["mockup", "ready", _take_profile.bind("working")],
 	"rider-taken": ["mockup", "ready", _take_profile.bind("proposal")],
 	"rider-take-same": ["mockup", "ready", _take_profile.bind("same")],
+	"rider-take-both": ["mockup", "ready", _take_profile.bind("both")],
 	"popover-long-title": ["mockup", "ready", _popover_ride.bind("long")],
 	"popover-delete-copy": ["mockup", "ready", _popover_ride.bind("copy")],
 	"popover-no-file": ["mockup", "ready", _popover_ride.bind("no file")],
@@ -1097,7 +1098,7 @@ func _popover_ride(stage: Stage, state: String) -> void:
 					row.offer = null
 			for offer: Dictionary in ride.offers:
 				if offer.action == "delete":
-					offer.confirm_text = ("Delete \"%s\" for good?\nIts session is to do again.\n"
+					offer.confirm_text = ("Delete \"%s\" for good?\nIts session will show as missed.\n"
 						+ "The copies on intervals.icu and Strava stay there.") % ride.title
 		"no file":
 			var said := {"intervals_icu": "Not sent: the ride has no FIT file",
@@ -1106,6 +1107,12 @@ func _popover_ride(stage: Stage, state: String) -> void:
 			for row: Dictionary in ride.services:
 				row.state_text = said.get(row.service, row.state_text)
 				row.tone = "trouble"
+			var make := {"action": "make_file", "label": "Make the FIT file",
+				"command": {"make_fit_file": {"id": ride.id}}, "refused_text": null, "confirm_text": null,
+				"about_text": null, "is_advised": false, "is_chosen": false}
+			ride.local_row = {"service": "local", "name": "Local", "status": "trouble",
+				"state_text": "No FIT file", "offer": make, "link_text": null, "link_url": null}
+			ride.offers.append(make)
 	stage.fixture.set_area("review", review)
 	if state == "copy":
 		await stage.frames(4)
@@ -1128,6 +1135,15 @@ func _take_profile(stage: Stage, state: String) -> void:
 	var proposals: Dictionary = stage.fixture.object_of("proposals").duplicate(true)
 	var mine: Array = proposals.pending.filter(func(one: Dictionary) -> bool: return "rider" in one.topics)
 	proposals.pending = proposals.pending.filter(func(one: Dictionary) -> bool: return not "rider" in one.topics)
+	if state == "both":
+		var measured: Dictionary = mine[0].duplicate(true)
+		measured.merge({"evidence": ["Measured in your ride of Mon 21 Dec: 189 bpm held for 12 s at 0:41:10, with a clean signal before and after."]}, true)
+		measured.lines[0].text = "Maximum heart rate 185 → 189 bpm"
+		var there: Dictionary = mine[0].duplicate(true)
+		there.merge({"id": "there", "source": "sync", "reason": "Your profile at intervals.icu has other figures.",
+			"evidence": []}, true)
+		there.lines[0].text = "Maximum heart rate 185 → 188 bpm"
+		proposals.pending.append_array([measured, there])
 	if state == "proposal":
 		var from_there: Dictionary = mine[0].duplicate(true)
 		from_there.merge({"source": "sync", "reason": "intervals.icu has other figures.", "evidence": []}, true)

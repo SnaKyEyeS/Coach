@@ -242,6 +242,9 @@ func _question_box() -> PanelContainer:
 	_copy.name = "Copy"
 	_change_them = UI.button("", "Primary", func() -> void: _keep(_view().question.change.command), 36)
 	_change_them.name = "ChangeThem"
+	# It comes up under "Save": no press meant for that answers it.
+	SafeAnswers.guard(_copy)
+	SafeAnswers.guard(_change_them)
 	var buttons := UI.hbox(8, [UI.spacer(), _copy, _change_them])
 	_question = PanelContainer.new()
 	_question.name = "Question"

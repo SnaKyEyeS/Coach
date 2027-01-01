@@ -31,6 +31,8 @@ static func _connect(shell: Shell, core: CoreProxy, layer: Popover) -> void:
 		SessionPopover.renew(layer, core.object("review"))
 		_connect(shell, core, layer))
 	body.command_wanted.connect(shell.carry_out)
+	body.name_wanted.connect(func(command: Variant, answered: Callable) -> void:
+		_name(core, command, answered))
 	body.again_wanted.connect(func(command: Variant) -> void:
 		shell.close_popover()
 		shell.prepare(command))
@@ -41,3 +43,14 @@ static func _connect(shell: Shell, core: CoreProxy, layer: Popover) -> void:
 		shell.close_popover()
 		shell.ask_coach(about))
 	body.coach_command.connect(shell.coach_command)
+
+
+## Static, so that an answer after the pop-up has gone is still said.
+static func _name(core: CoreProxy, command: Variant, answered: Callable) -> void:
+	var result: Dictionary = await core.send(command)
+	var failure: Dictionary = result.get("failure", {})
+	var why := "" if result.get("ok", false) else str(failure.get("message", CoreProxy.REFUSED))
+	if answered.is_valid():
+		answered.call(why)
+	elif why:
+		core.failed.emit(why)

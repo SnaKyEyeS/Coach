@@ -30,9 +30,10 @@
 //! The app never reads Claude Code's own files: whether it is logged in is asked
 //! of `claude auth status`, and only the answer yes or no is kept.
 
+pub(crate) mod cli;
 mod process;
 mod protocol;
-mod sign_in;
+pub(crate) mod sign_in;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -169,11 +170,11 @@ impl ChatBackend for ClaudeCodeBackend {
 
     fn status(&mut self) -> Pending<Status> {
         let config = Arc::clone(&self.config);
-        Box::pin(async move { process::status(&config).await })
+        Box::pin(async move { process::cli(&config).status().await })
     }
 
     fn sign_in(&mut self) -> Option<SignIn> {
-        Some(sign_in::start(Arc::clone(&self.config)))
+        Some(sign_in::start(process::cli(&self.config)))
     }
 
     fn shutdown(&mut self) -> Pending<()> {

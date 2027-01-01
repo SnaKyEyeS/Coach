@@ -196,7 +196,8 @@ func _ask(key: String, question: String) -> void:
 		shell.close_popover()
 		_give(key, true))
 	var no := UI.button("Not now", "", func() -> void: shell.close_popover())
-	var layer := Popover.new(UI.vbox(18, [UI.paragraph(question, "Lead", 1.4), UI.flow(10, [yes, no])]), 460.0)
+	var layer := Popover.new(UI.vbox(18, [UI.paragraph(question, "Lead", 1.4),
+		SafeAnswers.row(no, yes, 10)]), 460.0)
 	# Whatever was answered, the switch shows what holds.
 	layer.closed.connect(queue_refresh)
 	shell.open_popover(layer)

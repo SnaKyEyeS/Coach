@@ -97,7 +97,8 @@ func _fill() -> void:
 func _row(one: Dictionary) -> Control:
 	var title := UI.label(str(one.name), "Lead")
 	title.clip_text = true
-	title.tooltip_text = str(one.file_name)
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.tooltip_text = str(one.name)
 	title.mouse_filter = Control.MOUSE_FILTER_STOP
 	title.add_theme_font_size_override("font_size", Tokens.size("body"))
 	var words := UI.vbox(1, [title,

@@ -6,6 +6,8 @@ signal close_wanted
 ## An offer's command, to be sent as it is.
 signal command_wanted(command: Variant)
 signal coach_wanted
+## A new name to give, with who hears why it is refused ("" where it is taken).
+signal name_wanted(command: Variant, answered: Callable)
 ## A command of the chat's beside the coach's look at the ride.
 signal coach_command(command: Dictionary)
 ## A page to be opened in the browser.
@@ -38,6 +40,8 @@ const SHOWN := ["duration", "distance", "average_power", "normalized_power", "in
 	"work", "cadence", "average_heart_rate", "max_heart_rate"]
 ## The service rows' width, as at the foot of the summary.
 const SERVICES_WIDE := 470.0
+## How far the letters stand from the edge of the field for the name.
+const NAME_PAD := 8
 
 ## What the rider says of the ride; none if the core offers nothing.
 var _rating: RideRating
@@ -217,35 +221,79 @@ func _head(ride: Dictionary) -> Control:
 	return UI.hbox(16, [left, button, UI.hbox(2, [_more, close])])
 
 
-## A field in the name's place: Enter or leaving it keeps what is typed, Escape
-## leaves the name as it was. An empty name gives the ride its own again.
-func _rename(ride: Dictionary, row: Control, title: Control) -> void:
+## A field in the name's place, over it, so that nothing moves: Enter or leaving it
+## keeps what is typed, Escape leaves the name as it was. An empty name gives the
+## ride its own again. A name the core refuses stays in the field, with why.
+func _rename(ride: Dictionary, row: Control, title: Label) -> void:
 	if not _name:
 		_name = TextField.new("", str(ride.title), "ride name")
 		_name.name = "Name"
 		# The name's place says what it is.
 		(_name.get_child(0) as Control).visible = false
-		_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_name.add_theme_constant_override("separation", 0)
 		_name.committed.connect(func(said: String) -> void:
 			if said != str(ride.title):
 				var annotation := {"title": null if said.is_empty() else said}
-				command_wanted.emit({"annotate_ride": {"id": ride.id, "annotation": annotation}}))
-		var done := func() -> void:
-			if not _name.visible:
-				return
-			_name.visible = false
-			title.visible = true
-			_free_up.call_deferred()
-		_name.edit.text_submitted.connect(func(_text: String) -> void: done.call())
-		_name.edit.focus_exited.connect(done)
-		KeptFocus.when_given_up(_name.edit, done)
-		row.add_child(_name)
-		row.move_child(_name, title.get_index() + 1)
-	title.visible = false
-	_name.visible = true
+				name_wanted.emit({"annotate_ride": {"id": ride.id, "annotation": annotation}},
+					_named.bind(ride, row, title, _name.edit.text)))
+		# What is given is closed by the core's answer.
+		_name.edit.text_submitted.connect(func(text: String) -> void:
+			if text.strip_edges() == str(ride.title):
+				_end_rename(ride, row, title))
+		_name.edit.focus_exited.connect(_end_rename.bind(ride, row, title))
+		KeptFocus.when_given_up(_name.edit, _end_rename.bind(ride, row, title))
+		title.add_child(_name)
+		_fit_name(title)
+		title.resized.connect(_fit_name.bind(title))
+	_show_name(row, title, true)
 	_name.edit.grab_focus()
 	_name.edit.edit()
 	_name.edit.select_all()
+
+
+## The field takes the name's place: its height, its letters and so its baseline.
+func _fit_name(title: Label) -> void:
+	var edit := _name.edit
+	edit.add_theme_font_override("font", title.get_theme_font("font"))
+	edit.add_theme_font_size_override("font_size", title.get_theme_font_size("font_size"))
+	for state: String in ["normal", "focus", "read_only"]:
+		var box := ThemeBuilder.pad(edit.get_theme_stylebox(state).duplicate(), NAME_PAD, 0)
+		edit.add_theme_stylebox_override(state, box)
+	edit.custom_minimum_size.y = title.size.y
+	# As wide as the row has room, however short the name is.
+	var row := title.get_parent() as Control
+	_name.position = Vector2(-NAME_PAD, 0)
+	_name.size = Vector2(maxf(title.size.x, row.size.x - title.position.x) + NAME_PAD, title.size.y)
+
+
+## The name and what stands beside it, or the field over them.
+func _show_name(row: Control, title: Label, editing: bool) -> void:
+	_name.visible = editing
+	title.self_modulate.a = 0.0 if editing else 1.0
+	for beside in row.get_children():
+		if beside is UnlinkButton:
+			(beside as Control).modulate.a = 0.0 if editing else 1.0
+	if editing:
+		_fit_name(title)
+
+
+func _end_rename(ride: Dictionary, row: Control, title: Label) -> void:
+	if not _name.visible:
+		return
+	_show_name(row, title, false)
+	_name.take_back(str(ride.title))
+	_free_up.call_deferred()
+
+
+## The core's answer to a new name; `why` is "" where it was taken.
+func _named(why: String, ride: Dictionary, row: Control, title: Label, typed: String) -> void:
+	if why.is_empty():
+		_end_rename(ride, row, title)
+		return
+	_show_name(row, title, true)
+	_name.refuse(why, typed)
+	_name.edit.grab_focus()
+	_name.edit.edit()
 
 
 func _figures(ride: Dictionary) -> Control:
@@ -349,8 +397,9 @@ func _unplanned(efforts: Array) -> Control:
 func _below(ride: Dictionary) -> Control:
 	var parts: Array = []
 	var services: Array = ride.get("services", [])
-	if not services.is_empty():
-		var rows := ServiceRows.new(services)
+	var local: Variant = ride.get("local_row")
+	if not services.is_empty() or local is Dictionary and local.get("offer") is Dictionary:
+		var rows := ServiceRows.new(services, local)
 		# As wide as in the summary; a race's right column gives what it has.
 		if _columns == null:
 			rows.custom_minimum_size.x = SERVICES_WIDE
