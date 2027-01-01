@@ -3,10 +3,7 @@
 
 use coach_app_core::App;
 use rmcp::ErrorData;
-use rmcp::model::{
-    ContentBlock, GetPromptResult, Prompt, PromptArgument, PromptMessage, ReadResourceResult,
-    Resource, ResourceContents, Role,
-};
+use rmcp::model::{ContentBlock, GetPromptResult, Prompt, PromptArgument, PromptMessage, Role};
 use serde_json::{Map, Value};
 
 use crate::{formats, tools};
@@ -46,6 +43,26 @@ const FORMAT_PLAN: &str = "coach://format/plan";
 const RIDER: &str = "coach://rider";
 const ACTIVE_PLAN: &str = "coach://plan/active";
 
+/// Something to be read beside the tools.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Resource {
+    /// Its address.
+    pub uri: &'static str,
+    /// What it is.
+    pub name: &'static str,
+    /// The kind of its text.
+    pub mime: &'static str,
+}
+
+/// Why a resource is not to be had.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResourceError {
+    /// There is none at this address.
+    NotFound,
+    /// It could not be read, and why, in words for the coach.
+    Failed(String),
+}
+
 pub(crate) fn resources() -> Vec<Resource> {
     [
         (FORMAT_WORKOUT, "Workout format", "text/markdown"),
@@ -54,32 +71,28 @@ pub(crate) fn resources() -> Vec<Resource> {
         (ACTIVE_PLAN, "The plans followed", "application/json"),
     ]
     .into_iter()
-    .map(|(uri, name, mime)| Resource::new(uri, name).with_mime_type(mime))
+    .map(|(uri, name, mime)| Resource { uri, name, mime })
     .collect()
 }
 
-pub(crate) async fn read_resource(app: &App, uri: &str) -> Result<ReadResourceResult, ErrorData> {
-    let (text, mime) = match uri {
-        FORMAT_WORKOUT => (formats::WORKOUT.to_owned(), "text/markdown"),
-        FORMAT_PLAN => (formats::PLAN.to_owned(), "text/markdown"),
+pub(crate) async fn read_resource(
+    app: &App,
+    uri: &str,
+) -> Result<(String, &'static str), ResourceError> {
+    match uri {
+        FORMAT_WORKOUT => Ok((formats::WORKOUT.to_owned(), "text/markdown")),
+        FORMAT_PLAN => Ok((formats::PLAN.to_owned(), "text/markdown")),
         RIDER | ACTIVE_PLAN => {
             let value = if uri == RIDER {
                 tools::rider_today(app).await
             } else {
                 tools::active_plan(app).await
             };
-            let value = value.map_err(|error| ErrorData::internal_error(error.0, None))?;
-            (value.to_string(), "application/json")
+            let value = value.map_err(|error| ResourceError::Failed(error.0))?;
+            Ok((value.to_string(), "application/json"))
         }
-        _ => {
-            return Err(ErrorData::resource_not_found(
-                "there is no such resource",
-                None,
-            ));
-        }
-    };
-    let contents = ResourceContents::text(text, uri).with_mime_type(mime);
-    Ok(ReadResourceResult::new(vec![contents]))
+        _ => Err(ResourceError::NotFound),
+    }
 }
 
 const PLAN_FOR_EVENT: &str = "plan-for-event";

@@ -6,6 +6,9 @@
 //! the freedom for that kind of change; profile figures and settings always ask.
 //! Every call is recorded ([`coach_app_core::App::coach_calls`]).
 //!
+//! [`Toolbox`] is the one way to a tool: the server uses it, and so does a loop in the
+//! program that talks to a model itself.
+//!
 //! Two ways to serve the same definitions:
 //!
 //! - [`serve`]: Streamable HTTP on 127.0.0.1, a port chosen by the system and a
@@ -22,14 +25,16 @@ mod formats;
 mod http;
 mod redact;
 mod server;
+mod toolbox;
 mod tools;
 
 use std::time::Duration;
 
-pub use brief::brief;
+pub use brief::{Resource, ResourceError, brief};
 pub use http::{Endpoint, Handle, serve};
 pub use redact::without_addresses;
 pub use server::serve_stream;
+pub use toolbox::{ToolOutcome, ToolSpec, Toolbox};
 pub use tools::{Standing, ToolInfo, ToolState, tool_label, tool_seen, tools};
 
 /// The name the server goes by: Claude Code calls its tools
