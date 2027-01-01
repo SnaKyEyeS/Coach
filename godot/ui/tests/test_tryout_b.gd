@@ -1,6 +1,5 @@
 extends TestCase
-## What a try-out of the faults' interface half found: `open_…` is a finding that
-## is not cured (run them with COACH_OPEN=1); a cured one is renamed `test_…`.
+## What a try-out of the faults' interface half found, each cured.
 
 
 func _popup() -> Stage:
@@ -43,7 +42,7 @@ func _menu_item(stage: Stage, action: String) -> Button:
 ## A double click on "Delete" in the ride's menu, on its word, is one answer to a
 ## question the rider has not read: "Delete" of the question comes up under the
 ## pointer.
-func open_finding_1_a_double_click_on_delete_deletes_unasked() -> void:
+func test_a_double_click_on_delete_deletes_unasked() -> void:
 	var stage := await _popup()
 	await _plain_ride(stage)
 	(_in_popup(stage, "More") as Button).pressed.emit()
@@ -59,7 +58,7 @@ func open_finding_1_a_double_click_on_delete_deletes_unasked() -> void:
 
 ## A ride whose file is missing: the core offers to make it, and the pop-up has
 ## only "Try again", which cannot work.
-func open_finding_2_the_popup_cannot_make_a_missing_file() -> void:
+func test_the_popup_cannot_make_a_missing_file() -> void:
 	var stage := await _popup()
 	var offers: Array = stage.fixture._content.review.open.offers.duplicate(true)
 	var make := {"action": "make_file", "label": "Make the FIT file", "command": {"make_fit_file": {"id": "r"}},
@@ -72,7 +71,7 @@ func open_finding_2_the_popup_cannot_make_a_missing_file() -> void:
 
 ## "No figure differs" is the only answer to the press, and it waits behind the
 ## question about the calendar for as long as that is not answered.
-func open_finding_3_nothing_differs_is_hidden_behind_an_open_question() -> void:
+func test_nothing_differs_is_hidden_behind_an_open_question() -> void:
 	var stage := await open()
 	var golden: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/states.json"))
 	var sync: Dictionary = golden["sync, asked about the calendar"].state.sync.duplicate(true)
@@ -89,7 +88,7 @@ func open_finding_3_nothing_differs_is_hidden_behind_an_open_question() -> void:
 
 
 ## By the keyboard, the question in the menu's place has the keyboard nowhere.
-func open_finding_4_the_delete_question_loses_the_keyboard() -> void:
+func test_the_delete_question_loses_the_keyboard() -> void:
 	var stage := await _popup()
 	(_in_popup(stage, "More") as Control).grab_focus()
 	for key: Key in [KEY_ENTER, KEY_DOWN, KEY_ENTER]:
@@ -100,7 +99,7 @@ func open_finding_4_the_delete_question_loses_the_keyboard() -> void:
 
 
 ## A name the core refuses (over 200 characters) is gone with the field.
-func open_finding_5_a_refused_name_is_lost() -> void:
+func test_a_refused_name_is_lost() -> void:
 	var stage := await _popup()
 	(_in_popup(stage, "More") as Button).pressed.emit()
 	await stage.frames(4)
@@ -117,7 +116,7 @@ func open_finding_5_a_refused_name_is_lost() -> void:
 
 ## A long name in the watched folder's list is cut in the middle of a letter,
 ## and its tooltip is the file's name.
-func open_finding_6_a_found_route_s_long_name_ends_in_no_ellipsis() -> void:
+func test_a_found_route_s_long_name_ends_in_no_ellipsis() -> void:
 	var stage := await open(Vector2i(1440, 900))
 	stage.shell.go("start")
 	await stage.frames(4)
@@ -141,7 +140,7 @@ func open_finding_6_a_found_route_s_long_name_ends_in_no_ellipsis() -> void:
 
 
 ## The field for the name is taller than the name: all below it jumps.
-func open_finding_7_renaming_moves_the_pop_up_s_content() -> void:
+func test_renaming_moves_the_pop_up_s_content() -> void:
 	var stage := await _popup()
 	var facts := stage.find_text(str(stage.fixture._content.review.open.facts_text), stage.shell.popover)
 	var before := facts.get_global_rect().position.y
@@ -191,3 +190,94 @@ func test_a_long_name_covers_none_of_the_head_s_buttons() -> void:
 				check(panel.encloses(one), "%s %s inside" % [size, one])
 				for j in range(i + 1, parts.size()):
 					check(not one.intersects((parts[j] as Control).get_global_rect()), "%s apart %d %d" % [size, i, j])
+
+
+## A press as the computer marks the second of a double click.
+func _second_click(stage: Stage, button: Control, second := true) -> void:
+	var at := button.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.global_position = at
+		event.pressed = pressed
+		event.double_click = second and pressed
+		stage.push_input(event, true)
+
+
+func _deleting(stage: Stage) -> Array:
+	return stage.fixture.sent.filter(func(c: Dictionary) -> bool:
+		var said := str(c.keys()[0]) + str(c.values()[0])
+		return said.contains("delete") or said.contains("remove") or said.contains("discard"))
+
+
+## Wherever the answer stands, the second press of a double click is none.
+func test_a_double_click_answers_no_question_about_a_workout() -> void:
+	var stage := await open(Vector2i(1440, 900))
+	var library: Dictionary = stage.fixture._data.open_plans.library.duplicate(true)
+	for workout: Dictionary in library.workouts:
+		workout.offers.append({"action": "delete", "label": "Delete", "command": {"remove_workout": {"id": workout.id}},
+			"refused_text": null, "confirm_text": "Delete this workout?", "about_text": null,
+			"is_advised": false, "is_chosen": false})
+	stage.fixture.set_area("library", library)
+	stage.shell.go("workouts")
+	await stage.frames(6)
+	(stage.shell.screen.find_child("More", true, false) as Button).pressed.emit()
+	await stage.frames(5)
+	var delete := stage.shell.popover.find_child("delete", true, false) as Button
+	delete.pressed.emit()
+	await stage.frames(5)
+	var yes := stage.shell.popover.find_child("Yes", true, false) as Button
+	var no := stage.shell.popover.find_child("No", true, false) as Button
+	check(no.get_global_rect().position.x < yes.get_global_rect().position.x, "the safe answer first")
+	check(no.has_focus(), "and under the keyboard")
+	_second_click(stage, yes)
+	await stage.frames(5)
+	equal(_deleting(stage), [], "nothing deleted")
+	# A press of its own is the answer.
+	OS.delay_msec(SafeAnswers.RUN_MS)
+	_second_click(stage, yes, false)
+	await stage.frames(5)
+	equal(_deleting(stage).size(), 1, "deleted")
+
+
+func test_a_double_click_discards_no_ride() -> void:
+	var stage := await open()
+	stage.fixture.start_ride(false)
+	stage.fixture.hold()
+	await stage.frames(5)
+	stage.key(KEY_SPACE)
+	await stage.frames(3)
+	stage.press("End ride")
+	await stage.frames(3)
+	var word := stage.find_text("Discard ride").get_global_rect().get_center()
+	stage.fixture.sent.clear()
+	stage.click(word)
+	await stage.frames(3)
+	var no := stage.find_text("Cancel") as Button
+	check(no.has_focus(), "the safe answer has the keyboard")
+	var yes: Button = null
+	for button: Button in no.get_parent().get_children():
+		if button != no:
+			yes = button
+	check(no.get_global_rect().position.x < yes.get_global_rect().position.x, "and stands first")
+	_second_click(stage, yes)
+	await stage.frames(3)
+	equal(_deleting(stage), [], "nothing discarded")
+	stage.key(KEY_ENTER)
+	await stage.frames(3)
+	equal(_deleting(stage), [], "Enter cancels")
+	check(stage.find_text("Discard ride") != null, "back at the first question")
+
+
+## A notice that was there before the core's question waits behind it.
+func test_an_older_notice_waits_behind_the_core_s_question() -> void:
+	var stage := await open()
+	stage.fixture.set_area("notices", {"notices": [{"id": 3.0, "at_unix_ms": 0.0, "at_text": "now",
+		"is_urgent": false, "text": "An older word.", "offers": []}], "counted": 1.0})
+	var golden: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/states.json"))
+	stage.fixture.set_area("sync", golden["sync, asked about the calendar"].state.sync.duplicate(true))
+	await stage.frames(5)
+	stage.key(KEY_ESCAPE)
+	await stage.frames(5)
+	check(not stage.texts().contains("An older word."), "behind the question")

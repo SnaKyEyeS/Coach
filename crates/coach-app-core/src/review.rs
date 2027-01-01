@@ -497,23 +497,35 @@ fn figure_list(of: &RideFigures) -> Vec<FigureLine> {
 /// the ride is, where deleting it here does not reach.
 #[derive(Clone, Copy)]
 struct Deleting {
-    /// Its planned session stays, to be done again.
-    session_again: bool,
+    /// What becomes of its planned session, if that stays.
+    session: Option<Freed>,
     intervals: bool,
     strava: bool,
+}
+
+/// A session that loses its ride.
+#[derive(Clone, Copy)]
+enum Freed {
+    /// Its day is today or to come.
+    ToDo,
+    /// Its day is past.
+    Missed,
 }
 
 /// The question before a ride is deleted.
 fn delete_question(title: &str, of: Deleting) -> String {
     let question = format!("Delete \"{title}\" for good?");
-    let again = of.session_again.then_some("Its session is to do again.");
+    let session = of.session.map(|session| match session {
+        Freed::ToDo => "Its session is to do again.",
+        Freed::Missed => "Its session will show as missed.",
+    });
     let stays = match (of.intervals, of.strava) {
         (false, false) => None,
         (true, false) => Some("The copy on intervals.icu stays there."),
         (false, true) => Some("The activity on Strava stays there."),
         (true, true) => Some("The copies on intervals.icu and Strava stay there."),
     };
-    let lines = [Some(question.as_str()), again, stays];
+    let lines = [Some(question.as_str()), session, stays];
     lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
 }
 
@@ -1146,9 +1158,17 @@ pub(crate) fn review(
     });
     let protocol = test_of(core, data);
     let test = protocol.and_then(|protocol| ftp_test::evaluate(protocol, &by_step(ride)));
-    let session_again = match &session {
-        Some(session) => reader.stays_without_its_ride(&session.data)?,
-        None => false,
+    let freed = match &session {
+        Some(session) if reader.stays_without_its_ride(&session.data)? => {
+            let entry = &session.data;
+            let day = entry.day_before_ride.unwrap_or(entry.date);
+            Some(if day < core.today() {
+                Freed::Missed
+            } else {
+                Freed::ToDo
+            })
+        }
+        _ => None,
     };
     let planned = session.map(|session| {
         let planned = session_numbers(core, &session.data, &rider);
@@ -1226,7 +1246,7 @@ pub(crate) fn review(
             strava_offer,
             fit_file,
             Deleting {
-                session_again,
+                session: freed,
                 intervals: sync::is_there(reader, record.id)? || sync::came_from_there(core, data),
                 strava: matches!(publication, Publication::Wanted(Transfer::Sent { .. })),
             },
@@ -1512,20 +1532,24 @@ mod tests {
                 Some("The copies on intervals.icu and Strava stay there."),
             ),
         ];
+        let sessions = [
+            (None, None),
+            (Some(Freed::ToDo), Some("Its session is to do again.")),
+            (
+                Some(Freed::Missed),
+                Some("Its session will show as missed."),
+            ),
+        ];
         for (intervals, strava, said) in cases {
-            for session_again in [false, true] {
-                let question = delete_question(
-                    "Sweet spot",
-                    Deleting {
-                        session_again,
-                        intervals,
-                        strava,
-                    },
-                );
-                let again = session_again.then_some("Its session is to do again.");
-                let lines = [Some("Delete \"Sweet spot\" for good?"), again, said];
+            for (session, becomes) in sessions {
+                let deleting = Deleting {
+                    session,
+                    intervals,
+                    strava,
+                };
+                let lines = [Some("Delete \"Sweet spot\" for good?"), becomes, said];
                 let whole = lines.into_iter().flatten().collect::<Vec<_>>().join("\n");
-                assert_eq!(question, whole);
+                assert_eq!(delete_question("Sweet spot", deleting), whole);
             }
         }
     }

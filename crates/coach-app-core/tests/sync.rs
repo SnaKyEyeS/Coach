@@ -28,8 +28,8 @@ use coach_app_core::sync::{
 use coach_app_core::{App, AppError};
 use coach_core::model::settings::{SettingValue, UPLOAD_RIDES};
 use coach_core::model::{
-    Change, Draft, Id, PlannedSession, ProfileField, ProfileValue, ProposalStatus, Ride,
-    SessionStatus, SettingChange, Source, SyncState,
+    Change, Draft, Id, PlannedSession, ProfileEntry, ProfileField, ProfileValue, ProposalStatus,
+    Ride, SessionStatus, SettingChange, Source, SyncState,
 };
 use common::{Bench, SettleOne as _, TODAY, clock, options};
 use serde_json::{Value, json};
@@ -729,6 +729,46 @@ async fn the_profile_there_is_only_a_proposal_here() {
     assert_eq!(app.pull_profile().await.unwrap(), None);
     app.undo(again.id).await.unwrap();
     assert_eq!(ftp(), Some(ProfileValue::Ftp(190)));
+    app.close().await;
+}
+
+/// A figure that waits for the rider stays, whoever else says another one.
+#[tokio::test(start_paused = true)]
+async fn the_figures_there_close_no_figure_of_another_source_that_waits() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    connect(app).await;
+    let measured = app
+        .propose_as_coach(Draft {
+            changes: vec![Change::SetProfile(ProfileEntry {
+                from: TODAY,
+                value: ProfileValue::MaxHeartRate(193),
+                note: "coach".to_owned(),
+            })],
+            reason: "You held 193 bpm.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        })
+        .await
+        .unwrap();
+    let there = app.pull_profile().await.unwrap().unwrap();
+    let waiting = || {
+        let shown = app.proposals().latest();
+        let mut ids: Vec<_> = shown.pending.iter().map(|card| card.id).collect();
+        ids.sort();
+        ids
+    };
+    let mut both = vec![measured.id, there.id];
+    both.sort();
+    assert_eq!(waiting(), both);
+    // Each is answered on its own.
+    app.accept(there.id).await.unwrap();
+    assert_eq!(waiting(), [measured.id]);
+    app.decline(measured.id, "").await.unwrap();
+    assert_eq!(waiting(), []);
     app.close().await;
 }
 

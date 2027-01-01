@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -407,6 +408,46 @@ async fn a_ride_of_another_recorder_is_taken_in_and_can_fulfil_a_session() {
     assert!(review.is_imported && review.series.power_w.len() <= 50);
     assert_eq!(*app.review().latest(), ReviewState::Closed);
     app.close().await;
+}
+
+/// A ride of a session: the question says what the calendar will show once it is gone.
+#[tokio::test(start_paused = true)]
+async fn the_question_before_deleting_tells_a_past_day_s_session_from_one_to_come() {
+    let (bench, ride) = ridden().await;
+    let file = bench.app.fit_file(ride).await.unwrap();
+    let bytes = std::fs::read(file).unwrap();
+    bench.app.close().await;
+
+    for (day, says, becomes) in [
+        (
+            date(2026, 12, 21),
+            "Its session will show as missed.",
+            CardStatus::Missed,
+        ),
+        (TODAY, "Its session is to do again.", CardStatus::Planned),
+    ] {
+        let bench = planned().await;
+        let app = &bench.app;
+        let imported = app.import("bryton.fit", bytes.clone()).await.unwrap();
+        let FileImport::Ride { ride, .. } = imported else {
+            panic!("{imported:?}");
+        };
+        let session = app
+            .store()
+            .write(|writer| writer.insert(Source::User, PlannedSession::new(day, "Own")))
+            .unwrap()
+            .id;
+        app.fulfil_session(session, ride).await.unwrap();
+        let question = delete_question(app, ride).await;
+        assert!(question.ends_with(says), "{question}");
+        app.delete_ride(ride).await.unwrap();
+        let calendar = app.calendar().latest();
+        let cards = || calendar.weeks.iter().flat_map(|week| &week.days);
+        let mut cards = cards().flat_map(|day| &day.cards);
+        let card = cards.find(|card| card.session == Some(session)).unwrap();
+        assert_eq!(card.status, becomes, "{day}");
+        app.close().await;
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -2273,21 +2314,27 @@ async fn why_a_rides_files_cannot_be_used_is_said_and_logged() {
     bench.ride_for(Duration::from_secs(90)).await;
     bench.app.act(RideAction::Save);
     let ride = bench.end().await.ride.unwrap();
-    // Something stands where one of the ride's files is, and does not give way.
+    // The ride's folder lets nothing in it be removed: both systems this runs on
+    // report that alike. (Nothing stops a removal by root, who never runs this.)
     let rides = std::fs::read_dir(bench.app.data_directory().join("rides")).unwrap();
-    for dir in rides {
-        let noted = dir.unwrap().path().join("started-as.json");
-        let _ = std::fs::remove_file(&noted);
-        std::fs::create_dir(&noted).unwrap();
-    }
-    let error = bench.app.delete_ride(ride).await.unwrap_err();
+    let folders: Vec<_> = rides.map(|dir| dir.unwrap().path()).collect();
+    let may = |mode| {
+        for folder in &folders {
+            let permissions = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(folder, permissions).unwrap();
+        }
+    };
+    may(0o500);
+    let refused = bench.app.delete_ride(ride).await;
+    // Before anything can fail: the temporary folder has to be removable.
+    may(0o700);
     assert_eq!(
-        error.to_string(),
-        "The ride's files cannot be used: the disk did not do as asked."
+        refused.unwrap_err().to_string(),
+        "The ride's files cannot be used: it may not be opened."
     );
     let logged = log.lock().unwrap().join("\n");
     assert!(logged.contains("cannot be used: "), "{logged}");
-    assert!(logged.contains("os error"), "{logged}");
+    assert!(logged.contains("Permission denied"), "{logged}");
 }
 
 /// The indoor FTP, where there is one, is what targets use and so what Home shows.

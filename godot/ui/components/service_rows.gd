@@ -18,9 +18,10 @@ const STATE := 140.0
 const ACTION := Vector2(176, Tokens.TARGET)
 
 
-## `services` as the core lists them. With `done`, the page's way out, a last row
-## stands for the ride as it is kept here (`local`, {} while the core has none)
-## and `done` is its action.
+## `services` as the core lists them. A last row stands for the ride as it is kept
+## here (`local`, {} while the core has none): with `done`, the page's way out,
+## that is its action; without, the row is there where the core offers something
+## for it.
 func _init(services: Array, local: Variant = null, done: Button = null) -> void:
 	name = "ServiceRows"
 	add_theme_constant_override("separation", 8)
@@ -29,6 +30,8 @@ func _init(services: Array, local: Variant = null, done: Button = null) -> void:
 	if done != null:
 		done.custom_minimum_size = ACTION
 		add_child(_row(local if local is Dictionary else {}, done))
+	elif local is Dictionary and local.get("offer") is Dictionary:
+		add_child(_row(local, _action(local)))
 
 
 func _row(row: Dictionary, action: Control) -> Control:

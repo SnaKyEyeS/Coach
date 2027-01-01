@@ -64,7 +64,13 @@ func _compose() -> void:
 			first = button
 	if first:
 		# Held, so that the arrows work at once; the ring shows with the first of them.
-		first.ready.connect(first.grab_focus.bind(true))
+		var hold := func() -> void:
+			if first.is_inside_tree():
+				first.grab_focus(true)
+		if first.is_inside_tree():
+			hold.call_deferred()
+		else:
+			first.ready.connect(hold, CONNECT_DEFERRED)
 
 
 func _ask(offer: CoreTypes.Offer) -> void:
@@ -78,8 +84,7 @@ func _ask(offer: CoreTypes.Offer) -> void:
 		_compose(), 32)
 	no.name = "No"
 	add_child(UI.margin(UI.paragraph(str(offer.confirm_text), "", 1.4), 6, 4))
-	add_child(UI.flow(8, [yes, no]))
-	no.ready.connect(no.grab_focus)
+	add_child(SafeAnswers.row(no, yes))
 
 
 func _take(offer: CoreTypes.Offer) -> void:

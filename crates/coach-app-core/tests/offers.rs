@@ -523,7 +523,7 @@ async fn the_open_ride_words_its_figures_and_offers_what_can_be_done() {
     let question = asks(offer(ride, "delete"));
     // It was a planned session, and nothing of it is anywhere else.
     assert!(
-        question.ends_with("for good?\nIts session is to do again."),
+        question.ends_with("for good?\nIts session will show as missed."),
         "{question}"
     );
     press(&bench, offer(ride, "delete")).await;
