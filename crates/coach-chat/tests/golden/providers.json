@@ -181,7 +181,7 @@
             }
           ],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "checking",
           "status_text": "Checking the download."
         }
@@ -279,7 +279,7 @@
             }
           ],
           "id": "claude",
-          "link": "https://example.invalid/claude-code",
+          "link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1",
           "link_text": "How to install it",
           "models": [
             {
@@ -377,7 +377,7 @@
             }
           ],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "does_not_run",
           "status_text": "Claude Code does not run on this computer."
         }
@@ -573,7 +573,7 @@
             }
           ],
           "progress": 0.45901639344262296,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "downloading",
           "status_text": "Downloading 112 of 244 MB"
         }
@@ -769,7 +769,7 @@
             }
           ],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "failed",
           "status_text": "Claude Code does not answer."
         }
@@ -867,7 +867,7 @@
             }
           ],
           "id": "claude",
-          "link": "https://example.invalid/claude-code",
+          "link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1",
           "link_text": "How to install it",
           "models": [
             {
@@ -967,7 +967,7 @@
             }
           ],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "failed",
           "status_text": "The download did not finish; check your connection."
         }
@@ -1150,7 +1150,7 @@
           "offered_models": [],
           "offers": [],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "checking",
           "status_text": "Looking for Claude Code."
         }
@@ -1348,7 +1348,7 @@
             }
           ],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "not_installed",
           "status_text": "Claude Code is not installed; the download is 244 MB."
         }
@@ -1446,7 +1446,7 @@
             }
           ],
           "id": "claude",
-          "link": "https://example.invalid/claude-code",
+          "link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1",
           "link_text": "How to install it",
           "models": [
             {
@@ -1544,7 +1544,7 @@
             }
           ],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "not_installed",
           "status_text": "Claude Code is not installed."
         }
@@ -1742,7 +1742,7 @@
             }
           ],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "not_installed",
           "status_text": "Claude Code is not installed; the download is 244 MB."
         }
@@ -2342,7 +2342,7 @@
             }
           ],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "sign_in",
           "status_text": "Not signed in to Claude."
         }
@@ -2538,7 +2538,7 @@
             }
           ],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "sign_in",
           "status_text": "Signing in did not work."
         }
@@ -2734,7 +2734,7 @@
             }
           ],
           "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "signing_in",
           "status_text": "Waiting for the browser."
         }

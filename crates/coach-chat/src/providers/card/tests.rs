@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL};
 use serde_json::Value;
@@ -21,19 +22,27 @@ static NONE: Offers = Offers {
     notes: Vec::new(),
 };
 use crate::backend::Failure;
+use crate::providers::{AgentEntry, ClaudeCode, Provider as _, builtin_agents};
 use crate::service::ChatEvent;
+
+/// Claude's agent as the app's list has it: what a card tells of it is what the program
+/// tells.
+static AGENT: LazyLock<AgentEntry> =
+    LazyLock::new(|| builtin_agents().unwrap_or_default().remove(0));
+/// The rider's own Claude Code, which the app neither installs nor keeps a sign-in for.
+static OWN: LazyLock<ClaudeCode> = LazyLock::new(|| ClaudeCode::new(AGENT.clone(), "/coach"));
 
 fn claude<'a>() -> About<'a> {
     About {
-        id: "claude",
-        name: "Claude Code",
-        note: "Your rides and plan go to Anthropic.",
-        sign_in_note: "Your Claude Code sign-in; no account is stored here.",
-        link: "https://example.invalid/claude-code",
+        id: &AGENT.id,
+        name: &AGENT.name,
+        note: AGENT.data_note(),
+        sign_in_note: AGENT.sign_in_note(),
+        link: AGENT.install_link(),
         download: Some(244_064_373),
         is_present: Some(true),
         is_broken: false,
-        keeps_sign_in: false,
+        keeps_sign_in: true,
         version: Some("2.1.357"),
         account: None,
         unfit: None,
@@ -161,10 +170,15 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
                 ..claude()
             }),
         ),
+        // The rider's own Claude Code.
         (
             "ready",
             card(&About {
                 account: Some(&ready),
+                sign_in_note: OWN.sign_in_note(),
+                keeps_sign_in: false,
+                link: OWN.link(),
+                download: None,
                 ..claude()
             }),
         ),
@@ -172,8 +186,6 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
             "ready_signed_in",
             card(&About {
                 account: Some(&ready),
-                keeps_sign_in: true,
-                sign_in_note: "Signed in with your Claude account, kept by this app.",
                 ..claude()
             }),
         ),
@@ -340,7 +352,6 @@ fn the_examples_are_the_golden_ones() {
 #[test]
 fn an_app_s_own_sign_in_can_be_signed_out_of_while_it_holds() {
     let kept = || About {
-        keeps_sign_in: true,
         sign_in_note: "Kept here.",
         ..claude()
     };
@@ -376,6 +387,8 @@ fn an_app_s_own_sign_in_can_be_signed_out_of_while_it_holds() {
     }
     let riders = card(&About {
         account: Some(&signed_out),
+        sign_in_note: OWN.sign_in_note(),
+        keeps_sign_in: false,
         ..claude()
     });
     assert!(!has_sign_out(&riders));

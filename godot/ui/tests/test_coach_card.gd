@@ -72,7 +72,10 @@ func test_every_status_says_the_core_s_words_and_offers_its_one_thing() -> void:
 		var card: Dictionary = stage.fixture.chat().card(example)
 		var texts := stage.texts()
 		check(texts.contains(str(card.status_text)), "%s: %s" % [example, card.status_text])
-		check(texts.contains(str(card.note)) and texts.contains(str(card.sign_in_note)), example + ": the quiet lines")
+		# Of a sign-in that the app keeps nothing is said before there is one.
+		var signed := str(card.sign_in_note)
+		check(texts.contains(str(card.note)) and (signed.is_empty() or texts.contains(signed)),
+			example + ": the quiet lines")
 		var buttons := _buttons(stage, "coach action")
 		var label: String = ACTIONS[example][0]
 		equal(buttons.map(func(b: Button) -> String: return b.text), [] if label.is_empty() else [label],
@@ -133,7 +136,7 @@ func test_the_link_opens_in_the_system_s_browser() -> void:
 	var link: Button = _buttons(stage, "coach link")[0]
 	equal(link.text, "How to install it", "the core's words")
 	link.pressed.emit()
-	equal(opened, ["https://example.invalid/claude-code"], "the card's link")
+	equal(opened, [str(stage.fixture.chat().card("does_not_run").link)], "the card's link")
 
 
 func test_the_model_and_the_effort_are_on_the_card_and_nowhere_else() -> void:
@@ -268,7 +271,10 @@ func test_the_look_as_the_page_opens_moves_nothing() -> void:
 	var dots := _named(stage, "Said").find_children("*", "WorkingDots", true, false)
 	equal(dots.size(), 1, "it is seen to look, on the line of what it says")
 	var looking := [_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()]
-	equal(await _told_next(stage, "ready"), looking, "ready is the same shape")
+	# The app's own sign-in is told of once it is known, on a line below the choices.
+	var ready: Array = await _told_next(stage, "ready_signed_in")
+	equal(ready[0], looking[0], "the choices stay where they are")
+	equal([ready[1].position.x, ready[1].size], [looking[1].position.x, looking[1].size], "so does the note")
 	equal(await _told_next(stage, "looking"), looking, "and another look at a ready one")
 
 
