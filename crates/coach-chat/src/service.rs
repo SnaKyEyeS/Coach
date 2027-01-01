@@ -961,7 +961,7 @@ impl Service {
                     offered.desk.forget_failure(&id);
                     self.look_for(&id, Then::CheckStatus);
                 } else {
-                    self.ask_status(Purpose::Rider);
+                    self.ask_status(Purpose::Rider, &id);
                 }
             }
             ChatCommand::ListProviders => self.list_providers().await,
@@ -1023,16 +1023,17 @@ impl Service {
         }
     }
 
-    /// Has the backend say how it stands; it may take its time, and the chat goes on
-    /// meanwhile.
-    fn ask_status(&mut self, purpose: Purpose) {
-        let (id, status) = if matches!(purpose, Purpose::Card | Purpose::Rider) {
-            (self.shown_id(), self.shown_backend().status())
-        } else {
-            (self.answering_id(), self.backend.status())
+    /// Has the backend of this provider say how it stands; it may take its time, and the chat
+    /// goes on meanwhile. False if it has none, and nothing will be said: the rider has chosen
+    /// another since.
+    fn ask_status(&mut self, purpose: Purpose, id: &str) -> bool {
+        let Some(backend) = self.backend_of(id) else {
+            return false;
         };
+        let (id, status) = (id.to_owned(), backend.status());
         self.tasks
             .spawn(async move { Done::Status(purpose, id, status.await) });
+        true
     }
 
     async fn status_came(&mut self, purpose: Purpose, id: String, status: Status) {
@@ -1367,7 +1368,7 @@ impl Service {
             return;
         }
         if was_closed && self.ready != Some(true) && !self.is_starting() {
-            self.ask_status(Purpose::Pane);
+            self.ask_status(Purpose::Pane, &self.answering_id());
         }
         self.suggest(true).await;
         self.prewarm().await;
@@ -2001,7 +2002,7 @@ impl Service {
             return;
         }
         self.looks.checking = self.looks.waiting.take();
-        self.ask_status(Purpose::Look);
+        self.ask_status(Purpose::Look, &self.answering_id());
     }
 
     async fn look_may_begin(&mut self) {

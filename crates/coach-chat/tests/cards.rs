@@ -695,6 +695,98 @@ async fn the_chosen_coach_answers_once_it_is_ready_and_the_choice_is_kept() {
     second.stop();
 }
 
+/// The other coach, whose program is found when the test says so.
+struct Late {
+    other: Other,
+    may_be_found: Arc<AtomicBool>,
+    looks: Arc<AtomicUsize>,
+}
+
+impl Provider for Late {
+    fn id(&self) -> &str {
+        self.other.id()
+    }
+
+    fn name(&self) -> &str {
+        self.other.name()
+    }
+
+    fn note(&self) -> &str {
+        self.other.note()
+    }
+
+    fn link(&self) -> &str {
+        self.other.link()
+    }
+
+    fn look(&self) -> Presence {
+        self.looks.fetch_add(1, Ordering::SeqCst);
+        let until = Instant::now() + LONG;
+        while !self.may_be_found.load(Ordering::SeqCst) && Instant::now() < until {
+            thread::sleep(Duration::from_millis(5));
+        }
+        Presence::Present {
+            program: None,
+            version: Some("2.0".to_owned()),
+        }
+    }
+
+    fn backend(&self, server: Endpoint, program: Option<&Path>) -> Box<dyn ChatBackend> {
+        self.other.backend(server, program)
+    }
+}
+
+/// The rider chooses another coach, goes back to his own before the other is found, and
+/// chooses the other again: it is asked how it stands, and takes over. What was found while
+/// it was not the chosen one once had the chosen one asked in its place and itself noted as
+/// being asked, for good: its card said "Looking for Other." and it never answered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_coach_found_while_another_is_chosen_is_asked_once_it_is_chosen_again() {
+    let place = Place::new();
+    let (may_be_found, looks) = (Arc::new(AtomicBool::new(false)), Arc::default());
+    let desk = Desk::new(vec![
+        Arc::new(place.claude_code(fake("claude"))) as Arc<dyn Provider>,
+        Arc::new(Late {
+            other: Other {
+                is_ready: Arc::new(AtomicBool::new(true)),
+                sent: Arc::default(),
+            },
+            may_be_found: Arc::clone(&may_be_found),
+            looks: Arc::clone(&looks),
+        }),
+    ]);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    talk.card(CardStatus::Ready).await;
+    let select = |id: &str| ChatCommand::SelectProvider { id: id.to_owned() };
+    talk.say(select("other"));
+    talk.card_that(|card| card.id == "other").await;
+    talk.say(select("claude"));
+    talk.card_that(|card| card.id == "claude").await;
+
+    may_be_found.store(true, Ordering::SeqCst);
+    let is_found = |cards: &ProviderCards| {
+        let version = cards.cards[1].detail_text.as_deref();
+        version == Some("Version 2.0")
+    };
+    while !talk.cards.as_ref().is_some_and(is_found) {
+        talk.next().await;
+    }
+    // The chat takes its tasks as they end: once this one's answer is told, it has taken the
+    // look as well.
+    talk.say(ChatCommand::CheckStatus);
+    while !matches!(talk.next().await, ChatEvent::Status(_)) {}
+
+    talk.say(select("other"));
+    let card = talk.card_that(|card| card.id == "other" && card.status == CardStatus::Ready);
+    card.await;
+    assert_eq!(talk.answer().await, "From the other.");
+    // It was looked for anew: what was found before had been taken.
+    assert_eq!(looks.load(Ordering::SeqCst), 2);
+    talk.end().await;
+    desk.stop();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_without_providers_lists_none() {
     let place = Place::new();

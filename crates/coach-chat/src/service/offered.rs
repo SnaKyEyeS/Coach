@@ -171,7 +171,7 @@ impl Service {
                 Then::Start => self.start_backend().await,
                 Then::CheckStatus => {
                     self.settle().await;
-                    self.ask_status(Purpose::Rider);
+                    self.ask_status(Purpose::Rider, id);
                 }
                 Then::Card => {
                     self.settle().await;
@@ -203,7 +203,7 @@ impl Service {
             self.carry_out(command).await;
         }
         if self.at.is_some() && self.ready != Some(true) {
-            self.ask_status(Purpose::Pane);
+            self.ask_status(Purpose::Pane, &self.answering_id());
         }
     }
 
@@ -235,6 +235,15 @@ impl Service {
             Some(shown) => &mut shown.backend,
             None => &mut self.backend,
         }
+    }
+
+    /// The backend of a provider: of the one that answers or of the one whose card is shown,
+    /// for no other has one.
+    pub(super) fn backend_of(&mut self, id: &str) -> Option<&mut Box<dyn ChatBackend>> {
+        if id == self.answering_id() {
+            return Some(&mut self.backend);
+        }
+        (id == self.shown_id()).then(|| self.shown_backend())
     }
 
     /// Keeps a backend for the chosen provider if another one answers, and none else.
@@ -321,9 +330,11 @@ impl Service {
         self.settle().await;
     }
 
-    /// Asks the backend of the shown card how it stands, unless that is being asked.
+    /// Asks a provider how it stands, for its card, unless it is being asked. Only one that
+    /// is really asked is noted so: its answer is what ends that, and until then it is not
+    /// asked again.
     fn ask_card(&mut self, id: &str) {
-        let Some(offered) = &mut self.offered else {
+        let Some(offered) = &self.offered else {
             return;
         };
         // Without a backend of its own there is nothing yet to ask.
@@ -331,10 +342,14 @@ impl Service {
             return;
         }
         let is_there = matches!(offered.desk.presence(id), Some(Presence::Present { .. }));
-        if !is_there || !offered.asking.insert(id.to_owned()) {
+        if !is_there || offered.asking.contains(id) {
             return;
         }
-        self.ask_status(Purpose::Card);
+        if self.ask_status(Purpose::Card, id)
+            && let Some(offered) = &mut self.offered
+        {
+            offered.asking.insert(id.to_owned());
+        }
     }
 
     /// A status of `id` has come.
