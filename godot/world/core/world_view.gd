@@ -868,11 +868,8 @@ func _follow(distance: float) -> void:
 		_s = fposmod(_s + off * 0.1, route.length)
 
 
-## Azimuth as on a compass, north being -z.
 func _to_sun() -> Vector3:
-	var az := deg_to_rad(settings.sun.azimuth)
-	var el := deg_to_rad(settings.sun.elevation)
-	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+	return World.sun_direction(settings.sun.azimuth, settings.sun.elevation)
 
 
 ## Moves a world's light along its keyed states, a few times a minute.

@@ -1,24 +1,27 @@
-extends RefCounted
+extends "../../core/scatter.gd"
 ## What grows where. Each method is one job of World.plant_jobs: it reads the
 ## land and the cliffs and writes only its own Planting.
 
 const Land := preload("land.gd")
 const Cliffs := preload("cliffs.gd")
 
+const FIRS := {"stretch": 1.15, "tones": [0.25, 0.75], "cell": 64, "near": 130.0, "mid": 470.0,
+	"far": 6000.0, "far_cell": 256, "share": 1.0, "far_scale": Vector3.ONE}
+
 var land: Land
 var cliffs: Cliffs
-var route: Route
 
 
 func _init(p_land: Land, p_cliffs: Cliffs) -> void:
+	super(p_land)
 	land = p_land
 	cliffs = p_cliffs
-	route = land.route
+	_sink = 0.25
+	_fir_spec = FIRS
 
 
 func _plant(p: Planting, kind: String, at: Vector3, size: float, range_end: float, cell := 32) -> void:
-	p.put(kind, p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU), cell, 0.0, range_end,
-		Color(p.rng.randf_range(0.3, 0.7), 0, 0, 0))
+	_put(p, kind, at, size, cell, range_end)
 
 
 func _shrub(p: Planting, at: Vector3, size: float) -> void:
@@ -26,14 +29,6 @@ func _shrub(p: Planting, at: Vector3, size: float) -> void:
 	var tone := Color(p.rng.randf_range(0.3, 0.7), 0, 0, 0)
 	p.put("shrub0", t, 32, 0.0, 70.0, tone)
 	p.put("shrub1", t, 48, 70.0, 480.0, tone)
-
-
-func _fir(p: Planting, at: Vector3, height: float) -> void:
-	var t := p.xform(at, Vector3(height, height * p.rng.randf_range(0.9, 1.15), height), p.rng.randf() * TAU)
-	var tone := Color(p.rng.randf_range(0.25, 0.75), 0, 0, 0)
-	p.put("fir0", t, 64, 0.0, 130.0, tone)
-	p.put("fir1", t, 64, 130.0, 470.0, tone)
-	p.put("fir2", t, 256, 470.0, 6000.0, tone)
 
 
 ## The road's two edges: a thick ribbon of grass, flowers and low bushes.
@@ -143,16 +138,9 @@ func faces(p: Planting) -> void:
 				_fir(p, down.call(rng.randf_range(2.8, 3.8)) + Vector3(0, -0.5, 0), rng.randf_range(3.0, 6.0))
 
 
-## A spot `d` metres from the centre line, on the ground.
-func _beside(s: float, side: float, d: float) -> Vector3:
-	var at := route.point(s) + route.right(s) * side * d
-	at.y = land.height(at.x, at.z) - 0.25
-	return at
-
-
 ## Clear of the road's other stretches and of the river.
 func _clear(at: Vector3, margin: float) -> bool:
-	return not land.over_water(at) and route.nearest(at.x, at.z, margin + 2.0)[0] >= margin
+	return not land.over_water(at) and super(at, margin)
 
 
 ## What lines the road where it runs on the ground: each stretch has its own
