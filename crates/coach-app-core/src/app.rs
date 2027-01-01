@@ -415,7 +415,7 @@ impl Core {
             self.notice(error.to_string());
         }
         if is_any(&[Settings, Sync]) {
-            states.strava.publish(strava::view(self));
+            self.show(&states.strava, |reader| strava::load(self, reader));
         }
         if is_any(&[Rides, Calendar, Profile, Proposals, Settings, Sync]) {
             review::refresh(self);
