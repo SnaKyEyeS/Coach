@@ -416,8 +416,14 @@ async fn the_sign_in_is_given_nothing_of_the_app_s() {
     .into();
     let given = bench.file("cli-env.txt");
     assert!(bench.file("cli.txt").contains("auth status --json"));
+    // macOS itself gives this to every process; the app does not.
+    let of_the_system: &[&str] = if cfg!(target_os = "macos") {
+        &["__CF_USER_TEXT_ENCODING"]
+    } else {
+        &[]
+    };
     for key in given.lines() {
-        assert!(known.contains(key), "{key}");
+        assert!(known.contains(key) || of_the_system.contains(&key), "{key}");
     }
     // Cargo's variable stands for one of the rider's own.
     let riders = bench.file("login-env.txt");
@@ -867,18 +873,17 @@ async fn a_cancel_and_a_crash_while_a_proposal_waits() {
     assert_eq!(told[1], (true, TurnOutcome::Failed, kept, true, answered));
 }
 
-/// Ends every process that works in this directory.
+/// Ends the stand-in that works in this directory, and whatever it runs: it noted its number
+/// there, and it leads a process group of its own.
 fn kill_all_in(directory: &Path) {
-    let directory = directory.canonicalize().unwrap();
-    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<i32>() else {
-            continue;
-        };
-        if std::fs::read_link(entry.path().join("cwd")).is_ok_and(|cwd| cwd == directory) {
-            let pid = rustix::process::Pid::from_raw(pid).unwrap();
-            let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
-        }
+    let pids = std::fs::read_to_string(directory.join("pids.txt")).unwrap();
+    let mut ended = 0;
+    for pid in pids.lines() {
+        let pid = rustix::process::Pid::from_raw(pid.parse().unwrap()).unwrap();
+        let signal = rustix::process::Signal::KILL;
+        ended += usize::from(rustix::process::kill_process_group(pid, signal).is_ok());
     }
+    assert!(ended > 0, "nothing was ended: {pids}");
 }
 
 /// A look at a ride costs one message, none without a login, and gives way to the rider.
