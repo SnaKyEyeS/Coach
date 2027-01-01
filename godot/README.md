@@ -101,6 +101,16 @@ is done the shell says it with its undo in the bar at the foot, as every passing
 so that it lies over nothing and nothing moves for it. The day the session landed on is
 outlined.
 
+## The two ride screens
+
+The plain one (`screens/ride/ride_layout.gd`, a ride without a world) and the one over
+a world or a road (`screens/ride/b2/layout.gd`) share their parts: both are a
+`ride_view.gd`, which makes the power display, the zone bar, the workout's profile, the
+road's graph and the buttons and tells them from the typed layer. The steps' words and
+drawing are `screens/ride/parts/steps.gd`, the keys `parts/ride_keys.gd`. A part's look
+is its `page` flag (theme colours) or not (the ride's own, over a world), and where an
+arrangement puts it. Something a ride gains goes into the shared part, not into one screen.
+
 ## Keys of the ride
 
 Space pause, up/right and down/left intensity, N next step, B back (begin the

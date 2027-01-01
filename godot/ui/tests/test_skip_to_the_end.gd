@@ -24,7 +24,7 @@ func _on_the_last_step(world: bool, is_last := true) -> Stage:
 
 
 func _button(stage: Stage) -> Button:
-	return ((stage.shell.screen as RideScreen).layout as WorldLayout).rail.skip
+	return ((stage.shell.screen as RideScreen).layout as WorldLayout).controls.skip
 
 
 func _acts(stage: Stage) -> Array:

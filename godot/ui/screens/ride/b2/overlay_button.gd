@@ -1,8 +1,9 @@
 extends Button
-## A button over the world. Its word may have the key that does the same beside
+## A button of the ride. Its word may have the key that does the same beside
 ## it in a box, or the sign of going back before it; word and addition stand
 ## centred together.
 
+const Piece := preload("res://ui/screens/ride/b2/piece.gd")
 const GAP := 8.0
 const SIGN := Vector2(18, 16)
 
@@ -12,26 +13,26 @@ var design_font := 18
 var _styles: Array[StyleBoxFlat] = []
 
 
-func _init(label: String, key := "", kind := "plain") -> void:
+func _init(label: String, key := "", kind := "plain", on_page := false) -> void:
 	text = label
 	hint = key
 	clip_text = true
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	set_meta("focus_key", label)
-	_styles = dress(self, kind)
+	_styles = dress(self, kind, on_page)
 
 
-## Gives a button the look it has over the world, the same in both themes; returns
-## its boxes.
-static func dress(button: Button, kind := "plain") -> Array[StyleBoxFlat]:
+## Gives a button the look of the ride's: over a world the same in both themes,
+## on the plain screen the theme's; returns its boxes.
+static func dress(button: Button, kind := "plain", on_page := false) -> Array[StyleBoxFlat]:
 	var main := kind == "main"
-	var ink := Tokens.ride("on_main" if main else "end" if kind == "end" else "ink")
+	var ink := Piece.shade_of("on_main" if main else "end" if kind == "end" else "ink", on_page)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color",
 			"font_hover_pressed_color"]:
 		button.add_theme_color_override(state, ink)
-	var fill := Tokens.ride("main" if main else "button")
-	var lit := Tokens.ride("main_hover" if main else "button_hover")
-	var edge := Tokens.ride("main" if main else "button_edge")
+	var fill := Piece.shade_of("main" if main else "button", on_page)
+	var lit := Piece.shade_of("main_hover" if main else "button_hover", on_page)
+	var edge := Piece.shade_of("main" if main else "button_edge", on_page)
 	var boxes: Array[StyleBoxFlat] = []
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		var style := ThemeBuilder.box(fill if state == "normal" else lit, edge, 8)

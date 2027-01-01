@@ -1759,3 +1759,14 @@ Append here: date, author, decision, why.
     every agent; the direct adapter stops there.
   - A sign-in that is given up takes with it what the agent's program started for it.
   - The real shapes are partly guesses (marked in `tests/golden/acp/`).
+- 2027-01-01, the agent: the two ride screens share their parts, and the plain one has the
+  function of the one over a world, in its own look (the owner decided both stay).
+  - Shared: the power display, the zone bar, the workout's profile with the ridden power,
+    the buttons that come with the mouse (Pause, End, intensity, Back, +1 min, Skip), the
+    step's progress, the three steps to come, the next step's card and the keys.
+  - The plain screen's head is taller (136 design units, before 112) to hold the three steps.
+  - Its profile is drawn by the same part as over a world, in the theme's colours: on a
+    workout with short steps it now shows a window with the whole above it, and the
+    position mark moves with each report of the core instead of gliding between two.
+  - What the plain screen alone shows (title, times, temperature) is not added to the other
+    screen without the owner.

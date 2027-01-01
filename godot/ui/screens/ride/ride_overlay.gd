@@ -6,6 +6,7 @@ extends Control
 
 const Action := CoreTypes.Action
 const OverlayButton := preload("res://ui/screens/ride/b2/overlay_button.gd")
+const RideKeys := preload("res://ui/screens/ride/parts/ride_keys.gd")
 ## The offers that have a button here.
 const BUTTONS: Array[String] = [Action.START, Action.GO_ON, Action.SAVE, Action.DISCARD]
 
@@ -34,7 +35,6 @@ var _state := ""
 ## The core's words for why the ride stands still; {} while it does not.
 var _standstill := {}
 var _is_paused := false
-## How the gears are shifted, "" in a ride without them.
 ## The keys of the gears, as the core offers them; none in a ride without.
 var _shifting := PackedStringArray()
 
@@ -65,6 +65,11 @@ func _init() -> void:
 ## How far above the screen's foot the line of a race ends, in pixels.
 func set_foot(above: float) -> void:
 	_foot.add_theme_constant_override("margin_bottom", int(above))
+
+
+## Whether the ride under it is dimmed and takes no click.
+func is_dimmed() -> bool:
+	return _dim.visible
 
 
 ## Asks how the ride is to end.
@@ -127,20 +132,19 @@ func show_offers(offers: Array[CoreTypes.Offer], end_question: CoreTypes.EndQues
 			_make()
 
 
-func show_state(live: Dictionary, connection: String) -> void:
-	var progress := str(live.get("progress", ""))
+func show_state(live: CoreTypes.LiveRide, connection: String) -> void:
+	var progress := live.progress
 	if connection != "ready":
 		progress = "away"
-	var still: Variant = live.get("standstill")
-	_standstill = still if still is Dictionary else {}
-	_is_paused = bool(live.get("is_paused", false)) and connection == "ready"
-	var gears: Variant = live.get("gears")
-	var shifting := gear_keys(gears, "  ", "chainring", "shifting mode")
+	var still := live.standstill
+	_standstill = {} if still == null else still.raw
+	_is_paused = live.is_paused and connection == "ready"
+	var shifting := RideKeys.gear_keys(live.gears, "  ", "chainring", "shifting mode")
 	if shifting != _shifting:
 		_shifting = shifting
 		if progress == _state:
 			_make()
-	var in_race := live.get("race") is Dictionary
+	var in_race := live.race != null
 	if in_race != _is_race:
 		_is_race = in_race
 		if progress == _state:
@@ -158,8 +162,8 @@ func show_state(live: Dictionary, connection: String) -> void:
 		text = AwayWords.RIDE.get(connection, AwayWords.RIDE.lost)
 	else:
 		var alerts := PackedStringArray()
-		for alert in live.get("alerts", []):
-			alerts.append(str(alert.text))
+		for alert in live.alerts:
+			alerts.append(alert.text)
 		text = "\n".join(alerts)
 	if text != _banner_text:
 		_banner_text = text
@@ -170,20 +174,6 @@ func show_state(live: Dictionary, connection: String) -> void:
 			var panel := UI.panel("Banner", label)
 			panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			_banner.add_child(panel)
-
-
-## The keys that do something with these gears: what the core offers, now or at
-## another moment of the sequence. None for null.
-static func gear_keys(gears: Variant, gap: String, ring: String, mode: String) -> PackedStringArray:
-	var keys := PackedStringArray()
-	if gears is Dictionary:
-		var actions: Array = gears.offers.map(func(one: Dictionary) -> String: return str(one.action))
-		keys.append("↑ ↓" + gap + "shift")
-		if CoreTypes.Action.LARGER_CHAINRING in actions:
-			keys.append("← →" + gap + ring)
-		if CoreTypes.Action.CHOOSE_SHIFTING in actions:
-			keys.append("G" + gap + mode)
-	return keys
 
 
 func _make() -> void:
@@ -255,7 +245,7 @@ func _keys() -> PackedStringArray:
 	var keys := PackedStringArray()
 	for action: String in [Action.PAUSE, Action.GO_ON]:
 		if can.has(action):
-			keys.append("Space  " + str(can[action]).to_lower())
+			keys.append(RideKeys.PAUSE_HINT + "  " + str(can[action]).to_lower())
 	if not _shifting.is_empty():
 		keys.append_array(_shifting)
 	elif can.has(Action.EASIER) or can.has(Action.HARDER):
@@ -263,7 +253,7 @@ func _keys() -> PackedStringArray:
 	# On the last step there is no next one: it ends the ride, and the core says so.
 	if can.has(Action.SKIP):
 		var where: String = can[Action.SKIP]
-		keys.append("N  " + where.left(1).to_lower() + where.substr(1))
+		keys.append(RideKeys.SKIP_HINT + "  " + where.left(1).to_lower() + where.substr(1))
 	for key: Array in [[Action.BACK, "B  back"], [Action.EXTEND, "E  one minute more"],
 			[Action.SWITCH_POWER, "P  power meter"]]:
 		if can.has(key[0]):

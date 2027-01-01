@@ -1,25 +1,21 @@
 extends RideWidget
 ## The plain screen's top line: the workout, its clocks and the intensity.
 
+var title := ""
+## [caption, value] from the left.
+var groups: Array = []
 
-func key_of(d: Dictionary) -> String:
-	return str([Format.span(d.get("elapsed")), Format.span(d.get("remaining")), d.get("intensity_percent")])
+
+func tell(name_of: String, list: Array) -> void:
+	if name_of != title or list != groups:
+		title = name_of
+		groups = list
+		queue_redraw()
 
 
 func paint() -> void:
 	var base := px(29)
-	write(Vector2(px(30), base), Format.text(setup, "title"), 14, Tokens.c("text"), "semibold")
-	var groups := []
-	if not live.is_empty():
-		var time := Format.span(live.get("elapsed"))
-		if setup.get("planned"):
-			time += " / " + setup.planned.text
-		groups.append(["WORKOUT" if setup.get("planned") else "ELAPSED", time])
-		if live.get("remaining"):
-			groups.append(["REMAINING", Format.span(live.remaining)])
-		if setup.get("ftp_w"):
-			groups.append(["FTP", Format.whole(setup.ftp_w, "W")])
-		groups.append(["INTENSITY", "%s %%" % Format.whole(live.get("intensity_percent", 100))])
+	write(Vector2(px(30), base), title, 14, Tokens.c("text"), "semibold")
 	var x := size.x - px(30)
 	for i in range(groups.size() - 1, -1, -1):
 		var w := write(Vector2(x, base), groups[i][1], 15, Tokens.c("text"), "regular", HORIZONTAL_ALIGNMENT_RIGHT)

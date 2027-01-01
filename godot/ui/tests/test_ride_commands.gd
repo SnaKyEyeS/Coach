@@ -3,8 +3,7 @@ extends TestCase
 ## buttons that come with the mouse, the keys and the questions. A command more, less
 ## or with another argument is a change to what a trainer may be told.
 
-## The screens that have the buttons: over a world or not.
-const WITH_BUTTONS: Array[bool] = [true]
+## Over a world, and on the plain screen.
 const BOTH: Array[bool] = [true, false]
 
 
@@ -39,7 +38,7 @@ func _move_the_mouse(stage: Stage) -> void:
 
 
 func test_each_button_sends_its_command() -> void:
-	for world: bool in WITH_BUTTONS:
+	for world: bool in BOTH:
 		for pair: Array in [["Pause", _act("pause")], ["− ↓", _act({"harder": -1})], ["+ ↑", _act({"harder": 1})],
 				["Back", _act("back")], ["+1 min", _act({"extend_step": 60})],
 				["Skip to Easy · 95 W", _act("skip_step")]]:
@@ -58,7 +57,7 @@ func test_each_button_sends_its_command() -> void:
 
 
 func test_end_sends_nothing_until_answered() -> void:
-	for world: bool in WITH_BUTTONS:
+	for world: bool in BOTH:
 		for pair: Array in [["Save ride", _act("save")], ["Discard ride", _act("discard")]]:
 			var stage := await _riding(world)
 			await _move_the_mouse(stage)
