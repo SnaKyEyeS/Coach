@@ -11,7 +11,6 @@ const Batch := preload("../../kits/paintedsky/batch.gd")
 const Section := preload("section.gd")
 const Polder := preload("polder.gd")
 const Structures := preload("structures.gd")
-var SHADERS := World.root().path_join("kits/paintedsky/shaders") + "/"
 
 const PANEL_COLOUR := "#1b2733"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 6100.0  ## m along the route: the place of picture.webp
@@ -114,11 +113,12 @@ func _to_sun() -> Vector3:
 
 # --- materials -------------------------------------------------------------
 
-func _material(shader: String, params: Dictionary) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load(SHADERS + shader + ".gdshader")
-	for k in params:
-		m.set_shader_parameter(k, params[k])
+func _shader_dir() -> String:
+	return World.root().path_join("kits/paintedsky/shaders") + "/"
+
+
+func _material(shader: String, params := {}) -> ShaderMaterial:
+	var m := super(shader, params)
 	_painted.append(m)
 	return m
 

@@ -15,7 +15,6 @@ const Ground := preload("terrain.gd")
 const Landmarks := preload("landmarks.gd")
 const Props := preload("props.gd")
 const Scatter := preload("scatter.gd")
-var SHADERS := World.root().path_join("worlds/white_rim/shaders") + "/"
 
 const PANEL_COLOUR := "#241018"  ## the app's panels over this world (world.json)
 ## The foot of the first descent lies at the east end of the road, the junction with the
@@ -30,16 +29,20 @@ const PICTURE_AT := 7850.0
 var _land: Land
 var _painted: Array[ShaderMaterial] = []  ## what the hour repaints
 var _sky: ShaderMaterial
-var _solid: ShaderMaterial
+var _plant_paint: ShaderMaterial
 var _rock: ShaderMaterial
 
 
+func _shader_dir() -> String:
+	return World.root().path_join("worlds/white_rim/shaders") + "/"
+
+
+func _shader_defaults() -> Dictionary:
+	return {"light_dir": sun_direction(SUN_AZIMUTH, SUN_ELEVATION)}
+
+
 func _material(shader: String, params := {}) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load(SHADERS + shader + ".gdshader")
-	m.set_shader_parameter("light_dir", sun_direction(SUN_AZIMUTH, SUN_ELEVATION))
-	for k: String in params:
-		m.set_shader_parameter(k, params[k])
+	var m := super(shader, params)
 	_painted.append(m)
 	return m
 
@@ -127,7 +130,7 @@ static func _hour(minute: float, azimuth: float, elevation: float, sun: String, 
 
 func apply_clock(state: Dictionary) -> void:
 	var to_sun := sun_direction(state.sun.azimuth, state.sun.elevation)
-	for m: ShaderMaterial in _painted + ([_solid] if _solid else []):
+	for m: ShaderMaterial in _painted + ([_plant_paint] if _plant_paint else []):
 		# The far mountains keep their own light: snow is never a silhouette.
 		if not m.has_meta("far"):
 			m.set_shader_parameter("light_dir", to_sun)
@@ -146,11 +149,9 @@ func sky_material() -> Material:
 	var m := ShaderMaterial.new()
 	_sky = m
 	m.shader = load(World.root().path_join("kits/poster/shaders/sky.gdshader"))
-	var bars: Array[Vector4] = []
-	for c: Array in [[-42.0, 11.0, 5.0, 0.32], [-39.0, 11.9, 2.6, 0.3], [58.0, 9.0, 7.0, 0.35], [63.0, 9.9, 3.0, 0.3],
+	var bars := sky_marks([[-42.0, 11.0, 5.0, 0.32], [-39.0, 11.9, 2.6, 0.3], [58.0, 9.0, 7.0, 0.35], [63.0, 9.9, 3.0, 0.3],
 			[104.0, 13.0, 4.0, 0.3], [101.0, 13.8, 2.0, 0.26], [-120.0, 8.0, 7.0, 0.35], [-113.0, 8.9, 3.0, 0.3],
-			[170.0, 10.0, 5.0, 0.3], [22.0, 15.0, 3.5, 0.3], [25.0, 15.8, 1.8, 0.26], [-78.0, 14.0, 4.0, 0.3]]:
-		bars.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]), deg_to_rad(c[3])))
+			[170.0, 10.0, 5.0, 0.3], [22.0, 15.0, 3.5, 0.3], [25.0, 15.8, 1.8, 0.26], [-78.0, 14.0, 4.0, 0.3]])
 	for k: Array in [["top", Color("#2b5c96")], ["middle", Color("#6ea3c8")], ["horizon", Color("#e8dcc4")],
 			["below", Color("#a98f98")], ["sun", Color("#fff3d0")], ["cloud", Color("#e6e3d8")],
 			["to_sun", sun_direction(SUN_AZIMUTH, SUN_ELEVATION)], ["bars", bars], ["bar_count", bars.size()]]:
@@ -231,13 +232,13 @@ func solids(land: Landscape) -> Array:
 
 ## The plants' material: kits/poster's, in this world's light and air.
 func _plants() -> Material:
-	if not _solid:
-		_solid = ShaderMaterial.new()
-		_solid.shader = load(World.root().path_join("kits/poster/shaders/solid.gdshader"))
+	if not _plant_paint:
+		_plant_paint = ShaderMaterial.new()
+		_plant_paint.shader = load(World.root().path_join("kits/poster/shaders/solid.gdshader"))
 		for k: Array in [["light_dir", sun_direction(SUN_AZIMUTH, SUN_ELEVATION)], ["haze_colour", Color("#ada8bd")],
 				["haze_far", 6000.0], ["mist_amount", 0.0], ["shade_tint", Color(0.82, 0.72, 0.76)]]:
-			_solid.set_shader_parameter(k[0], k[1])
-	return _solid
+			_plant_paint.set_shader_parameter(k[0], k[1])
+	return _plant_paint
 
 
 func mesh(kind: String, variant: int) -> Mesh:

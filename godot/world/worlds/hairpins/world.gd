@@ -11,7 +11,6 @@ const Massif := preload("../../kits/mountains/massif.gd")
 const Land := preload("land.gd")
 const Scatter := preload("scatter.gd")
 const Landmarks := preload("landmarks.gd")
-var SHADERS := World.root().path_join("kits/patterned/shaders") + "/"
 
 const PANEL_COLOUR := "#0e2228"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 7950.0  ## m along the route: the place of picture.webp
@@ -35,30 +34,26 @@ const ADVANCING := false
 const CRAGS := {"crag": [Color("#21404a"), Color("#33555c")], "crag_warm": [Color("#54403c"), Color("#7a5b4a")],
 	"crag_pale": [Color("#4f7276"), Color("#7a9a96")]}
 
-var _solid: ShaderMaterial
 var _land: Land
 var _scatter: Scatter  ## held so that the jobs' callables stay alive
 var _painted: Array[ShaderMaterial] = []  ## what the hour repaints
 var _sky: ShaderMaterial
 
 
-func _material(shader: String, params := {}) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load(SHADERS + shader + ".gdshader")
-	var all := {"light_dir": LIGHT.normalized(), "haze_colour": Color("#4d727a"), "glow_colour": Color("#a9b58c"),
+func _shader_dir() -> String:
+	return World.root().path_join("kits/patterned/shaders") + "/"
+
+
+func _shader_defaults() -> Dictionary:
+	return {"light_dir": LIGHT.normalized(), "haze_colour": Color("#4d727a"), "glow_colour": Color("#a9b58c"),
 		"haze_near": 150.0, "haze_far": 3800.0, "haze_max": 0.7,
 		"away_air": Color(0.66, 0.47, 0.55, 0.6)}
-	all.merge(params, true)
-	for k in all:
-		m.set_shader_parameter(k, all[k])
+
+
+func _material(shader: String, params := {}) -> ShaderMaterial:
+	var m := super(shader, params)
 	_painted.append(m)
 	return m
-
-
-func solid() -> ShaderMaterial:
-	if not _solid:
-		_solid = _material("solid")
-	return _solid
 
 
 func land_rules() -> Dictionary:
@@ -125,11 +120,9 @@ func sky_material() -> Material:
 	var m := ShaderMaterial.new()
 	_sky = m
 	m.shader = load(SHADERS + "sky.gdshader")
-	var lines: Array[Vector4] = []
-	for c: Array in [[-38.0, 17.0, 11.0, 0.0], [-33.0, 15.0, 8.0, 2.0], [34.0, 13.0, 12.0, 1.0], [39.0, 11.0, 9.0, 4.0],
+	var lines := sky_marks([[-38.0, 17.0, 11.0, 0.0], [-33.0, 15.0, 8.0, 2.0], [34.0, 13.0, 12.0, 1.0], [39.0, 11.0, 9.0, 4.0],
 			[-95.0, 20.0, 10.0, 3.0], [88.0, 16.0, 11.0, 5.0], [150.0, 22.0, 12.0, 1.5], [-160.0, 12.0, 9.0, 0.5],
-			[5.0, 25.0, 7.0, 2.5], [-70.0, 9.0, 8.0, 4.5]]:
-		lines.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]), c[3]))
+			[5.0, 25.0, 7.0, 2.5], [-70.0, 9.0, 8.0, 4.5]], false)
 	for k: Array in [["top", Color("#102b3d")], ["middle", Color("#2f6068")], ["horizon", Color("#8ea891")],
 			["below", Color("#54797f")], ["glow", Color("#f0dc9e")], ["cloud", GOLD],
 			["to_sun", sun_direction(SUN_AZIMUTH, SUN_ELEVATION)], ["lines", lines],

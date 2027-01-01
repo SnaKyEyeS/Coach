@@ -9,7 +9,6 @@ extends World
 const Kit := preload("../../kits/patterned/kit.gd")
 const Scatter := preload("scatter.gd")
 const Landmarks := preload("landmarks.gd")
-var SHADERS := World.root().path_join("kits/patterned/shaders") + "/"
 
 const PANEL_COLOUR := "#0e2228"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 300.0  ## m along the route: the place of picture.webp
@@ -25,26 +24,17 @@ const BARK := Color("#10262d")
 const FIR := Color("#163a42")
 const FIR_SMALL := Color("#21504d")
 
-var _solid: ShaderMaterial
 var _land: Landscape
 var _scatter: Scatter  ## held so that the jobs' callables stay alive
 
 
-func _material(shader: String, params := {}) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load(SHADERS + shader + ".gdshader")
-	var all := {"light_dir": LIGHT.normalized(), "haze_colour": Color("#8aab86"), "glow_colour": Color("#f2dc8c"),
+func _shader_dir() -> String:
+	return World.root().path_join("kits/patterned/shaders") + "/"
+
+
+func _shader_defaults() -> Dictionary:
+	return {"light_dir": LIGHT.normalized(), "haze_colour": Color("#8aab86"), "glow_colour": Color("#f2dc8c"),
 		"haze_near": 24.0, "haze_far": 380.0, "haze_max": 0.92, "mist_amount": 0.0}
-	all.merge(params, true)
-	for k in all:
-		m.set_shader_parameter(k, all[k])
-	return m
-
-
-func solid() -> ShaderMaterial:
-	if not _solid:
-		_solid = _material("solid")
-	return _solid
 
 
 func land_rules() -> Dictionary:
@@ -76,9 +66,7 @@ func camera_rig() -> Dictionary:
 func sky_material() -> Material:
 	var m := ShaderMaterial.new()
 	m.shader = load(SHADERS + "sky.gdshader")
-	var lines: Array[Vector4] = []
-	for i in 10:
-		lines.append(Vector4(deg_to_rad(i * 67.0), deg_to_rad(10.0 + (i * 7) % 13), deg_to_rad(8.0), i * 1.3))
+	var lines := sky_marks(range(10).map(func(i: int) -> Array: return [i * 67.0, 10.0 + (i * 7) % 13, 8.0, i * 1.3]), false)
 	for k: Array in [["top", Color("#173f49")], ["middle", Color("#5f8c74")], ["horizon", Color("#d6d093")],
 			["below", Color("#7fa488")], ["glow", Color("#f4e29c")], ["cloud", Color("#d9d8a8")],
 			["to_sun", sun_direction(SUN_AZIMUTH, SUN_ELEVATION)], ["lines", lines]]:
