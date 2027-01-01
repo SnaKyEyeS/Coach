@@ -1841,3 +1841,16 @@ Append here: date, author, decision, why.
     taller by that line only while there is one. The workout's title is not shown there.
   - A gradient is drawn from the core's words of the road on both screens, and no figure that
     rounds to nothing is written with a minus.
+
+## 2027-01-01, the agent: a regeneration without a change of code changes nothing (issue 204)
+
+- What makes identifiers differ is a source the app is built with (`Options::ids`, beside the
+  clock). A rider's is random; the recordings count (`counted_ids`). The host names its run from
+  it; its secret stays the system's randomness.
+- A recording holds, for each tenth of a second of simulated time, what the host had said when it was over
+  (the last state of each area, revisions counted in the file), not its messages as they came:
+  their order and grouping are up to the threads. The build's name and all but three figures of
+  the data's size are written as fixed. `coach-host`'s tests record twice and compare the bytes.
+- Found on the way: after a ride had ended the release of the trainer was offered only when a
+  device next said something. The devices are now shown at the ride's end. No order to a
+  trainer changes.

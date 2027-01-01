@@ -179,7 +179,7 @@ pub mod workout_editor;
 pub mod worlds;
 
 pub use app::{App, Clock, DeviceSource, Log, Options, RunningApp};
-pub use coach_store::DataDir;
+pub use coach_store::{DataDir, IdSource, counted_ids};
 pub use context::CourseChoice;
 pub use error::{AppError, Result};
 pub use reply::{Reply, Watch};

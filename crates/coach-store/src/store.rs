@@ -4,12 +4,14 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use rusqlite::{Connection, ErrorCode, TransactionBehavior};
+use uuid::Uuid;
 
 use crate::backup::Backups;
 use crate::change::{self, Area, Counters};
@@ -22,6 +24,39 @@ const PATIENCE: Duration = Duration::from_secs(5);
 
 /// Says what time it is.
 pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;
+
+/// Gives the part of a new identifier that the time does not: see [`Id::from_parts`].
+/// What one source gives within a millisecond should ascend, so that what was made
+/// together sorts as it was made.
+///
+/// [`Id::from_parts`]: coach_core::model::Id::from_parts
+pub type IdSource = Arc<dyn Fn() -> [u8; 10] + Send + Sync>;
+
+/// The source of a rider's data: random.
+#[must_use]
+pub fn random_ids() -> IdSource {
+    Arc::new(|| {
+        // The last ten bytes of a fresh UUID of version 7 are random, and ascend
+        // within a millisecond.
+        let mut random = [0; 10];
+        random.copy_from_slice(&Uuid::now_v7().as_bytes()[6..]);
+        random
+    })
+}
+
+/// A source that gives the same in every run: it counts. For what is generated and kept
+/// in the repository, and for tests. Never for a rider's data: two runs of it make the
+/// same identifiers.
+#[must_use]
+pub fn counted_ids() -> IdSource {
+    let made = AtomicU64::new(0);
+    Arc::new(move || {
+        let mut counted = [0; 10];
+        let next = made.fetch_add(1, Ordering::Relaxed) + 1;
+        counted[2..].copy_from_slice(&next.to_be_bytes());
+        counted
+    })
+}
 
 /// Is told which areas a write has changed.
 type Listener = Arc<dyn Fn(&BTreeSet<Area>) + Send + Sync>;
@@ -40,6 +75,7 @@ pub struct Store {
 struct Shared {
     dir: DataDir,
     clock: Clock,
+    ids: IdSource,
     /// Where the rider is: which day a moment is.
     zone: TimeZone,
     database: Mutex<Database>,
@@ -110,6 +146,29 @@ impl Store {
         zone: TimeZone,
         migrations: &[Migration],
     ) -> Result<Self, Error> {
+        Self::open_all(dir, clock, zone, migrations, random_ids())
+    }
+
+    /// As [`open_in`](Self::open_in), with another source of identifiers.
+    ///
+    /// # Errors
+    /// As [`open`](Self::open).
+    pub fn open_with_ids(
+        dir: DataDir,
+        clock: Clock,
+        zone: TimeZone,
+        ids: IdSource,
+    ) -> Result<Self, Error> {
+        Self::open_all(dir, clock, zone, MIGRATIONS, ids)
+    }
+
+    fn open_all(
+        dir: DataDir,
+        clock: Clock,
+        zone: TimeZone,
+        migrations: &[Migration],
+        ids: IdSource,
+    ) -> Result<Self, Error> {
         fs::create_dir_all(dir.root()).map_err(Error::io(dir.root()))?;
         let mut connection = Connection::open(dir.database())?;
         connection.busy_timeout(PATIENCE)?;
@@ -142,6 +201,7 @@ impl Store {
             shared: Arc::new(Shared {
                 dir,
                 clock,
+                ids,
                 zone,
                 database: Mutex::new(database),
                 listeners: Mutex::default(),
@@ -246,7 +306,7 @@ impl Store {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let today = now.to_zoned(self.shared.zone.clone()).date();
-        let mut writer = Writer::new(&transaction, now, today);
+        let mut writer = Writer::new(&transaction, now, today, &self.shared.ids);
         let result = change(&mut writer);
         let set_aside = writer.take_set_aside();
         let result = match result {
@@ -289,7 +349,7 @@ impl Store {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let today = now.to_zoned(self.shared.zone.clone()).date();
-        let mut writer = Writer::new(&transaction, now, today);
+        let mut writer = Writer::new(&transaction, now, today, &self.shared.ids);
         let result = attempt(&mut writer);
         let set_aside = writer.take_set_aside();
         // Dropped, not committed.
