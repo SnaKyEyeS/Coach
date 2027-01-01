@@ -1,4 +1,4 @@
-extends RefCounted
+extends "../../core/scatter.gd"
 ## The trees and what grows under them. Each method but the two kits is one job
 ## of World.plant_jobs.
 
@@ -9,13 +9,18 @@ const BOUGH := Color("#1b454a")
 const CROWN := Color("#0c2129")
 const CREST := 36.0  ## road height above which the rise looks out
 
+const FIRS := {"stretch": 1.2, "tones": [0.3, 0.7], "cell": 48, "near": 70.0, "mid": 240.0,
+	"far": 1500.0, "far_cell": 192, "share": 0.6, "far_scale": Vector3(1.25, 1.12, 1.25)}
+
 var land: Landscape
-var route: Route
 
 
 func _init(p_land: Landscape) -> void:
+	super(p_land)
 	land = p_land
-	route = land.route
+	_sink = 0.15
+	_tuft_far = 130.0
+	_fir_spec = FIRS
 
 
 ## A dark clump of the far crown: a few broad flat leaves, seen from below.
@@ -70,33 +75,6 @@ static func beech(variant: int, detail: int) -> MeshKit:
 		_crown(kit, to + Vector3(0, 2.0, 0), 3.0, rng)
 	_crown(kit, Vector3(0, 21.0, 0), 4.0, rng)
 	return kit
-
-
-func _beside(s: float, side: float, d: float) -> Vector3:
-	var at := route.point(s) + route.right(s) * side * d
-	at.y = land.height(at.x, at.z) - 0.15
-	return at
-
-
-func _clear(at: Vector3, margin: float) -> bool:
-	return route.nearest(at.x, at.z, margin + 2.0)[0] >= margin
-
-
-func _tuft(p: Planting, colour: String, at: Vector3, size: float) -> void:
-	var t := p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU)
-	var tone := Color(p.rng.randf_range(0.25, 0.75), 0, 0, 0)
-	p.put("tuft_%s0" % colour, t, 24, 0.0, 34.0, tone)
-	if p.rng.randf() < 0.5:
-		p.put("tuft_%s1" % colour, t.scaled_local(Vector3.ONE * 1.35), 48, 34.0, 130.0, tone)
-
-
-func _fir(p: Planting, at: Vector3, height: float) -> void:
-	var t := p.xform(at, Vector3(height, height * p.rng.randf_range(0.9, 1.2), height), p.rng.randf() * TAU)
-	var tone := Color(p.rng.randf_range(0.3, 0.7), 0, 0, 0)
-	p.put("fir0", t, 48, 0.0, 70.0, tone)
-	p.put("fir1", t, 48, 70.0, 240.0, tone)
-	if p.rng.randf() < 0.6:
-		p.put("fir2", t.scaled_local(Vector3(1.25, 1.12, 1.25)), 192, 240.0, 1500.0, tone)
 
 
 func _giant(p: Planting, at: Vector3, size: float) -> void:
