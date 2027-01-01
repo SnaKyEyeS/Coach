@@ -43,7 +43,7 @@ its last client unless a ride is on.
 | `coach-sync` | File formats, route importers, platform traits, intervals.icu, Strava, the upload queue, map tiles | core, record, store |
 | `coach-app-core` | The application: commands in, states out | all of the above |
 | `coach-mcp` | The MCP server: the coach's tools | app-core, core, store |
-| `coach-chat` | The chat: drives the installed Claude Code | app-core, core, mcp |
+| `coach-chat` | The chat: drives the installed Claude Code; a client for agents of any vendor (Claude's included) and an installer of them, not used yet | app-core, core, mcp |
 | `coach-host` | The process: socket, lock, services | app-core, core, devices, record, mcp, chat |
 | `coach-cli` | Development harness (`coach`) | app-core, core, devices, record, session, host |
 
@@ -156,6 +156,35 @@ marked.
 - `coach-chat`: one long-lived `claude -p` subprocess with only the app's tools, on the
   login that Claude Code has. The app stores no account. Conversations and the coaching
   log are in the store.
+- Whatever answers is behind `ChatBackend` (`coach-chat/src/backend.rs`). Beside today's
+  adapter there is a second one, which nothing in the app uses yet: `AcpBackend`
+  (`coach-chat/src/acp/`), a client of the Agent Client Protocol for an agent of any vendor,
+  run as a child process. What is a vendor's own is a value, its `Profile`; the rest knows the
+  protocol only. One task has the agent and the conversation; all that the agent says goes
+  through one short queue in its own order; an open request, the rider's cancel, the clock
+  and the agent's death are waited for together. The rules are at the top of `acp/mod.rs`,
+  each with its test in `tests/acp.rs`, where the agent is a script (`tests/fake/acp-agent`).
+  The agent is given the app's MCP server and an empty directory, is offered no files and no
+  terminal, and gets leave for the app's tools only, one call at a time. What it can do with
+  tools of its own is not checked.
+- Claude over the protocol (`AcpConfig::claude`, used by nothing yet) is the direct
+  adapter's equal against stand-ins, row by row in `tests/both.rs`, whose head names where
+  the two differ. Its entry in `providers/agents.json` says what is Claude's own: the
+  session's `_meta` with Claude Code's options (no tools of its own, no settings files, only
+  the app's MCP server), the environment, the field that names a tool, the sign-in through
+  `--cli` and the start check. The check is the one the direct adapter makes
+  (`claude_check.rs`), on the start message the agent passes on at each turn: words or a call
+  before it, or an end without it, stop the turn. Model and effort are set in the session's
+  options, the allowance is asked after each turn. Both work in the same directory, so a
+  conversation goes on under either. The shapes its stand-in speaks are in
+  `tests/golden/acp/`, each marked seen or guessed; `tests/real_acp.rs` is the trial with the
+  real adapter, never run by the gate.
+- `Installer` (`coach-chat/src/install/`), also used by nothing yet, finds an agent's program
+  (where programs are, then the app's copy in `<data>/coach/agents/<id>/<version>/`) and
+  installs the release that `coach-chat/src/providers/agents.json` names: https only, held to
+  the release's SHA-256, unpacked beside its place with nothing let out of the folder, asked
+  its version, and only then renamed into place. One writer at a time, by a lock of the
+  system's. Its tests run against a server and archives of their own.
 - The coach's drawer (`ui/components/coach_panel.gd`, placed by `coach_side.gd`) is the
   shell's: one of it, over the right edge of whichever page is shown, between the two bars,
   opened by "Coach" in the top bar, C, or a page's "Ask" button, and not shown during a ride.

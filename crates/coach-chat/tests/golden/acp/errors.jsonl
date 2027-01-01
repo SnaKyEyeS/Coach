@@ -1,0 +1,9 @@
+{"_mark":"guessed","_from":"-32000 is the protocol's; -32003 is the draft's, which the plan reads in the adapter's source; data.errorKind with Claude Code's categories is the plan's reading; the messages are made up after Claude Code's"}
+{"as":"logged_out","code":-32000,"message":"Authentication required"}
+{"as":"limit","code":-32003,"message":"Quota exceeded"}
+{"as":"limit_kind","code":-32603,"message":"Internal error: API Error: 429","data":{"errorKind":"rate_limit"}}
+{"as":"no_plan","code":-32603,"message":"Internal error: API Error: 403 Please upgrade your plan.","data":{"errorKind":"authentication_failed"}}
+{"as":"no_model","code":-32603,"message":"Internal error: API Error: no such model","data":{"errorKind":"model_not_found"}}
+{"as":"busy","code":-32603,"message":"Internal error: API Error: Overloaded","data":{"errorKind":"overloaded"}}
+{"as":"broken","code":-32603,"message":"Internal error","data":{"details":"<html>"}}
+{"as":"gone","code":-32002,"message":"Resource not found"}

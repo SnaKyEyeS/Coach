@@ -1,0 +1,488 @@
+//! Finds an agent's program, and installs the release the app knows into its own folder.
+//!
+//! ```text
+//!   <folder>/agents/<id>/lock               held by whoever installs it
+//!                        <version>.part     the download
+//!                        <version>.unpacking/
+//!                        <version>/         installed: only ever by one rename
+//! ```
+//!
+//! # What holds
+//!
+//! - A release is installed only if the app knows its SHA-256, and only if what came has it.
+//! - What is in `<version>/` was unpacked whole and has run: the program is asked its version
+//!   before the rename.
+//! - One writer: the lock is the operating system's, so it holds between two programs as well,
+//!   and is let go when its holder dies.
+//! - What a host that stopped in the middle left is removed, never taken up again: by
+//!   [`Installer::tidy`] and by the next installation.
+//!
+//! Everything here blocks. [`Installer::install`] does its work on a thread of its own;
+//! [`Installer::find`] and [`Installer::tidy`] are for a thread that may wait.
+
+mod check;
+mod download;
+mod failure;
+mod unpack;
+
+use std::fs::{self, File, TryLockError};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
+
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+pub use failure::{InstallError, InstallErrorKind};
+
+use crate::program;
+use crate::providers::{AgentEntry, Release, Sizes};
+use download::{Rules, Wanted};
+use failure::Stop;
+use unpack::Form;
+
+const AGENTS: &str = "agents";
+const LOCK: &str = "lock";
+const PART: &str = ".part";
+const UNPACKING: &str = ".unpacking";
+
+/// An agent's program on this computer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Found {
+    /// The rider's own, where programs are. The version is what it says, if it says one.
+    OnPath {
+        /// The program.
+        program: PathBuf,
+        /// Its version.
+        version: Option<String>,
+    },
+    /// The app's copy: the version the app installs if that is there, else the newest other.
+    Installed {
+        /// The program.
+        program: PathBuf,
+        /// Its version.
+        version: String,
+    },
+    /// There is none.
+    Missing,
+}
+
+/// What an installation yields. [`Done`](Self::Done), [`Failed`](Self::Failed) or
+/// [`Cancelled`](Self::Cancelled) comes last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallEvent {
+    /// So much of the download is here.
+    Downloading {
+        /// Bytes that are here.
+        done: u64,
+        /// All there are, as far as is known.
+        total: u64,
+    },
+    /// The download is checked, unpacked and tried.
+    Checking,
+    /// It is installed.
+    Done {
+        /// The program.
+        program: PathBuf,
+        /// Its version.
+        version: String,
+    },
+    /// It is not.
+    Failed(InstallError),
+    /// The rider gave it up.
+    Cancelled,
+}
+
+/// An installation that runs. It goes on if this is dropped.
+#[derive(Debug)]
+pub struct Install {
+    /// What happens in it.
+    pub events: mpsc::UnboundedReceiver<InstallEvent>,
+    /// Gives it up.
+    pub cancel: CancellationToken,
+}
+
+/// Where agents are looked for and installed.
+#[derive(Debug, Clone)]
+pub struct Installer {
+    folder: PathBuf,
+    search: Vec<PathBuf>,
+    platform: String,
+    rules: Rules,
+    version_limit: Duration,
+    room: Option<u64>,
+}
+
+/// This computer, as the agent registry names platforms.
+fn this_platform() -> String {
+    let system = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
+    format!("{system}-{}", std::env::consts::ARCH)
+}
+
+/// Whether a text of an entry can be one name in a folder.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c))
+}
+
+/// A version's folder: a name that begins with a digit, and none of the passing ones.
+fn is_version(name: &str) -> bool {
+    plain_name(name)
+        && name.starts_with(|c: char| c.is_ascii_digit())
+        && !name.ends_with(PART)
+        && !name.ends_with(UNPACKING)
+}
+
+/// For versions in their order: the numbers in them.
+fn numbers(version: &str) -> Vec<u64> {
+    version
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|number| number.parse().ok())
+        .collect()
+}
+
+/// What an installation needs of an entry.
+struct Offer<'a> {
+    release: &'a Release,
+    hash: &'a str,
+    sizes: Sizes,
+    form: Form,
+    cmd: PathBuf,
+}
+
+/// Room left above what is known of a release.
+fn with_margin(bytes: u64) -> u64 {
+    bytes.saturating_add(bytes / 4)
+}
+
+impl Installer {
+    /// For agents under `folder`, the coach's folder in the app's data, looked for first where
+    /// this computer's programs are.
+    #[must_use]
+    pub fn new(folder: impl Into<PathBuf>) -> Self {
+        Self {
+            folder: folder.into(),
+            search: program::search_path(),
+            platform: this_platform(),
+            rules: Rules {
+                plain_loopback: false,
+                stall: Duration::from_secs(60),
+            },
+            version_limit: Duration::from_secs(30),
+            room: None,
+        }
+    }
+
+    /// Looks for programs in these directories and no others.
+    #[must_use]
+    pub fn searching(mut self, directories: Vec<PathBuf>) -> Self {
+        self.search = directories;
+        self
+    }
+
+    /// Takes this computer for another platform.
+    #[must_use]
+    pub fn on_platform(mut self, platform: impl Into<String>) -> Self {
+        self.platform = platform.into();
+        self
+    }
+
+    /// Takes so many bytes for what the disk has free.
+    #[must_use]
+    pub fn with_room(mut self, bytes: u64) -> Self {
+        self.room = Some(bytes);
+        self
+    }
+
+    /// Over how long a download is measured, which is given up if it brings next to nothing
+    /// in that time, and how long a program may take to say its version.
+    #[must_use]
+    pub fn with_limits(mut self, stall: Duration, version: Duration) -> Self {
+        self.rules.stall = stall;
+        self.version_limit = version;
+        self
+    }
+
+    /// Downloads over plain http from this computer's own address.
+    #[cfg(feature = "test-stand-ins")]
+    #[must_use]
+    pub fn trusting_this_computer(mut self) -> Self {
+        self.rules.plain_loopback = true;
+        self
+    }
+
+    fn home(&self, id: &str) -> PathBuf {
+        self.folder.join(AGENTS).join(id)
+    }
+
+    fn offer<'a>(&self, entry: &'a AgentEntry) -> Option<Offer<'a>> {
+        let release = entry.distribution.binary.get(&self.platform)?;
+        let hash = release.sha256.as_deref()?;
+        let whole = hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit());
+        let cmd = unpack::inside(Path::new(&release.cmd))?;
+        let named = plain_name(&entry.id) && is_version(&entry.version);
+        if !whole || !named || cmd.as_os_str().is_empty() {
+            return None;
+        }
+        Some(Offer {
+            release,
+            hash,
+            sizes: *entry.coach.sizes.get(&self.platform)?,
+            form: Form::of(&release.archive)?,
+            cmd,
+        })
+    }
+
+    /// Whether [`install`](Self::install) can be offered for it here. If not, there is its
+    /// [link](AgentEntry::install_link).
+    #[must_use]
+    pub fn offers(&self, entry: &AgentEntry) -> bool {
+        self.offer(entry).is_some()
+    }
+
+    /// Looks for it: where programs are, then in the app's folder. A program of the rider's is
+    /// asked its version.
+    #[must_use]
+    pub fn find(&self, entry: &AgentEntry) -> Found {
+        if let Some(found) = program::find_in(&self.search, &entry.coach.programs) {
+            let version = check::version(&found, self.version_limit, &CancellationToken::new())
+                .unwrap_or_default();
+            return Found::OnPath {
+                program: found,
+                version,
+            };
+        }
+        let Some(release) = entry.distribution.binary.get(&self.platform) else {
+            return Found::Missing;
+        };
+        let (Some(cmd), true) = (
+            unpack::inside(Path::new(&release.cmd)),
+            plain_name(&entry.id),
+        ) else {
+            return Found::Missing;
+        };
+        let home = self.home(&entry.id);
+        let mut versions: Vec<String> = names(&home)
+            .into_iter()
+            .filter(|name| is_version(name) && home.join(name).join(&cmd).is_file())
+            .collect();
+        versions.sort_by_key(|version| (*version == entry.version, numbers(version)));
+        match versions.pop() {
+            Some(version) => Found::Installed {
+                program: home.join(&version).join(cmd),
+                version,
+            },
+            None => Found::Missing,
+        }
+    }
+
+    /// Removes what installations that were stopped in the middle have left. Those that run
+    /// are left alone.
+    pub fn tidy(&self) {
+        let agents = self.folder.join(AGENTS);
+        for id in names(&agents) {
+            let home = agents.join(id);
+            if let Ok(_lock) = lock(&home) {
+                remove_leftovers(&home);
+            }
+        }
+    }
+
+    /// Installs the version the entry names.
+    pub fn install(&self, entry: &AgentEntry) -> Install {
+        let (sender, events) = mpsc::unbounded_channel();
+        let cancel = CancellationToken::new();
+        let (installer, entry, stop) = (self.clone(), entry.clone(), cancel.clone());
+        let failed = {
+            let (name, link) = (entry.name.clone(), entry.install_link().to_owned());
+            move |kind, room| {
+                InstallEvent::Failed(InstallError {
+                    kind,
+                    message: failure::sentence(kind, &name, room),
+                    link: link.clone(),
+                })
+            }
+        };
+        let without_a_thread = failed(InstallErrorKind::Disk, 0);
+        let thread_sender = sender.clone();
+        let started = thread::Builder::new()
+            .name("agent-install".to_owned())
+            .spawn(move || {
+                let sender = thread_sender;
+                let room = installer
+                    .offer(&entry)
+                    .map_or(0, |offer| needed(offer.sizes));
+                // Nobody may be listening any more, and it goes on all the same.
+                let tell = |event| drop(sender.send(event));
+                let last = match installer.run(&entry, &stop, &tell) {
+                    Ok(program) => InstallEvent::Done {
+                        program,
+                        version: entry.version.clone(),
+                    },
+                    Err(Stop::Cancelled) => InstallEvent::Cancelled,
+                    Err(Stop::Failed(kind, seen)) => {
+                        tracing::warn!(agent = %entry.id, ?kind, %seen, "not installed");
+                        failed(kind, room)
+                    }
+                };
+                tell(last);
+            });
+        if let Err(error) = started {
+            tracing::warn!(%error, "no thread to install on");
+            drop(sender.send(without_a_thread));
+        }
+        Install { events, cancel }
+    }
+
+    /// The work of an installation. The lock is let go when it returns.
+    fn run(
+        &self,
+        entry: &AgentEntry,
+        cancel: &CancellationToken,
+        tell: &dyn Fn(InstallEvent),
+    ) -> Result<PathBuf, Stop> {
+        let offer = self
+            .offer(entry)
+            .ok_or_else(|| Stop::new(InstallErrorKind::NotOffered, &self.platform))?;
+        let home = self.home(&entry.id);
+        fs::create_dir_all(&home).map_err(|error| Stop::disk(&error))?;
+        let _lock = lock(&home)?;
+        remove_leftovers(&home);
+        let installed = home.join(&entry.version);
+        let program = installed.join(&offer.cmd);
+        if program.is_file() {
+            match check::version(&program, self.version_limit, cancel) {
+                Ok(_) => return Ok(program),
+                Err(Stop::Cancelled) => return Err(Stop::Cancelled),
+                // It is installed anew.
+                Err(Stop::Failed(..)) => {}
+            }
+        }
+        // Whatever else stands where the version goes: gone before anything is fetched, so
+        // that what cannot be removed is said now and not after the download.
+        clear(&installed)?;
+        let free = match self.room {
+            Some(room) => room,
+            None => free_space(&home).map_err(|error| Stop::disk(&error))?,
+        };
+        if free < needed(offer.sizes) {
+            return Err(Stop::new(InstallErrorKind::NoSpace, free));
+        }
+
+        let part = Passing(home.join(format!("{}{PART}", entry.version)));
+        let wanted = Wanted {
+            url: &offer.release.archive,
+            most: with_margin(offer.sizes.download),
+            expected: offer.sizes.download,
+        };
+        let hash = download::fetch(&wanted, &part.0, self.rules, cancel, |done, total| {
+            tell(InstallEvent::Downloading { done, total });
+        })?;
+        tell(InstallEvent::Checking);
+        if !hash.eq_ignore_ascii_case(offer.hash) {
+            return Err(Stop::new(InstallErrorKind::Damaged, "another SHA-256"));
+        }
+
+        let folder = Passing(home.join(format!("{}{UNPACKING}", entry.version)));
+        fs::create_dir(&folder.0).map_err(|error| Stop::disk(&error))?;
+        let most = with_margin(offer.sizes.unpacked());
+        unpack::unpack(&part.0, offer.form, &folder.0, most, cancel)?;
+        drop(part);
+        check::version(&folder.0.join(&offer.cmd), self.version_limit, cancel)?;
+        if cancel.is_cancelled() {
+            return Err(Stop::Cancelled);
+        }
+        fs::rename(&folder.0, &installed).map_err(|error| Stop::disk(&error))?;
+
+        // Only now that the new one stands.
+        for other in names(&home) {
+            if is_version(&other) && other != entry.version {
+                remove(&home.join(other));
+            }
+        }
+        Ok(program)
+    }
+}
+
+/// What must be free: the download and what it unpacks to are there at once.
+fn needed(sizes: Sizes) -> u64 {
+    with_margin(sizes.download.saturating_add(sizes.unpacked()))
+}
+
+/// A file or folder that is removed when the installation is done with it, however it ends.
+struct Passing(PathBuf);
+
+impl Drop for Passing {
+    fn drop(&mut self) {
+        remove(&self.0);
+    }
+}
+
+/// Removes whatever stands at `path`: a file, a link (not what it leads to) or a folder.
+fn clear(path: &Path) -> Result<(), Stop> {
+    let removed = match fs::symlink_metadata(path) {
+        Ok(found) if found.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    };
+    removed.map_err(|error| Stop::disk(&error))
+}
+
+/// As [`clear`]; what cannot be removed is logged, and found again by the next one.
+fn remove(path: &Path) {
+    if let Err(stop) = clear(path) {
+        tracing::warn!(?stop, "something of an installation stays");
+    }
+}
+
+/// The names in a directory; none if it cannot be read.
+fn names(directory: &Path) -> Vec<String> {
+    fs::read_dir(directory)
+        .map(|entries| {
+            entries
+                .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn remove_leftovers(home: &Path) {
+    for name in names(home) {
+        if name.ends_with(PART) || name.ends_with(UNPACKING) {
+            remove(&home.join(name));
+        }
+    }
+}
+
+/// Takes the lock of an agent's folder, held as long as the file is.
+fn lock(home: &Path) -> Result<File, Stop> {
+    let file = File::options()
+        .create(true)
+        .append(true)
+        .open(home.join(LOCK))
+        .map_err(|error| Stop::disk(&error))?;
+    // A child that another thread is just beginning holds what is open for a moment, so a
+    // lock that has just been let go can seem held.
+    for _ in 0..10 {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(10)),
+            Err(TryLockError::Error(error)) => return Err(Stop::disk(&error)),
+        }
+    }
+    Err(Stop::new(InstallErrorKind::Busy, "the lock is held"))
+}
+
+/// The bytes that the disk of `path` has free for this user.
+fn free_space(path: &Path) -> io::Result<u64> {
+    let disk = rustix::fs::statvfs(path)?;
+    Ok(disk.f_bavail.saturating_mul(disk.f_frsize))
+}

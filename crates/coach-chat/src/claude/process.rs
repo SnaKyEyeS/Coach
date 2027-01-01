@@ -1,6 +1,5 @@
 //! The child itself: started, fed, watched and ended.
 
-use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -9,42 +8,24 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader, Lines};
-use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
+use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout};
 use tokio_util::sync::CancellationToken;
 
 use super::ClaudeConfig;
-use super::protocol::{Reading, interrupt_line, qualified, user_line};
-use crate::backend::{Failure, FailureKind, Said, Start, Status, TurnEvent};
+use super::cli::{Cli, cannot_start};
+use super::protocol::{Reading, interrupt_line, user_line};
+use crate::backend::{Failure, FailureKind, Said, Start, TurnEvent};
+use crate::claude_check::{self, qualified};
 use crate::context;
+use crate::program;
 
 /// How long a child has to end once its input is closed.
-pub(super) const PATIENCE: Duration = Duration::from_secs(2);
-/// How long `claude --version` and `claude auth status` may take.
-const QUESTION_LIMIT: Duration = Duration::from_secs(20);
-/// What of the environment the child gets: what a program needs, and where the
-/// login is.
-const PASSED_ON: [&str; 8] = [
-    "HOME",
-    "PATH",
-    "USER",
-    "LOGNAME",
-    "LANG",
-    "XDG_RUNTIME_DIR",
-    "XDG_CONFIG_HOME",
-    "CLAUDE_CONFIG_DIR",
-];
-
-/// What the chat coach is told beyond the brief.
-const PANEL: &str = "\n\nYou answer in a narrow chat panel: keep it short, without headings or \
-                     tables. A call that proposes something waits until the rider has answered, so \
-                     say what you propose before you call it. A context block whose first line \
-                     begins \"The app asks you\" is the app's own request, made when a ride \
-                     has ended and nobody reads yet: do what it says; a proposal then returns \
-                     at once as pending, for the rider to answer later. Your context may name the \
-                     account's e-mail address: never repeat it, and never write it anywhere.";
+const PATIENCE: Duration = Duration::from_secs(2);
+/// What of the environment the child gets beside what every program does: where the login is.
+const PASSED_ON: [&str; 1] = ["CLAUDE_CONFIG_DIR"];
 
 struct Running {
     child: Child,
@@ -108,84 +89,40 @@ fn write_secret(config: &ClaudeConfig) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-/// Where programs are looked for. The apps of macOS are given a path without the places
-/// that programs are installed in.
-fn search_path() -> Vec<PathBuf> {
-    const OF_MACOS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/bin"));
-    let others = OF_MACOS.iter().filter(|_| cfg!(target_os = "macos"));
-    std::env::split_paths(&path)
-        .chain(home)
-        .chain(others.map(PathBuf::from))
-        .collect()
+/// `claude` as a program that is asked things, and as the one that is started.
+pub(super) fn cli(config: &ClaudeConfig) -> Cli {
+    let environment = [
+        // No notes of earlier sessions, no instruction files, and nothing about
+        // this computer, whose paths hold the rider's name.
+        ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
+        ("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1"),
+        ("CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO", "1"),
+        // A rider does not wait through ten tries.
+        ("CLAUDE_CODE_MAX_RETRIES", "3"),
+        ("DISABLE_AUTOUPDATER", "1"),
+    ];
+    Cli {
+        program: program(config),
+        leading: Vec::new(),
+        workspace: config.directory.join("workspace"),
+        passed_on: PASSED_ON.map(str::to_owned).to_vec(),
+        environment: environment
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .to_vec(),
+        sign_in_limit: config.sign_in_limit,
+    }
 }
 
 fn program(config: &ClaudeConfig) -> Option<PathBuf> {
     if let Some(program) = &config.program {
         return program.is_file().then(|| program.clone());
     }
-    search_path()
-        .into_iter()
-        .map(|directory| directory.join("claude"))
-        .find(|candidate| candidate.is_file())
+    program::find(&["claude"])
 }
 
 /// Whether there is no `claude` to be run.
 pub(super) fn is_missing(config: &ClaudeConfig) -> bool {
     program(config).is_none()
-}
-
-/// A `claude` with a cleared environment, in an empty directory of the app's.
-pub(super) fn command(config: &ClaudeConfig) -> Result<Command, Failure> {
-    let program = program(config).ok_or_else(Failure::not_installed)?;
-    let workspace = config.directory.join("workspace");
-    fs::create_dir_all(&workspace).map_err(|error| cannot_start(&error))?;
-    let passed: Vec<(&str, OsString)> = PASSED_ON
-        .iter()
-        .filter_map(|&key| Some((key, std::env::var_os(key)?)))
-        .collect();
-    let mut command = Command::new(program);
-    command
-        .current_dir(workspace)
-        .env_clear()
-        .envs(passed)
-        // No notes of earlier sessions, no instruction files, and nothing about
-        // this computer, whose paths hold the rider's name.
-        .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
-        .env("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1")
-        .env("CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO", "1")
-        // A rider does not wait through ten tries.
-        .env("CLAUDE_CODE_MAX_RETRIES", "3")
-        .env("DISABLE_AUTOUPDATER", "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        // It may name files of the user's; nothing of it is used.
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        // A Ctrl-C in a terminal is for the app, which ends the child itself.
-        .process_group(0);
-    if cfg!(target_os = "macos")
-        && let Ok(path) = std::env::join_paths(search_path())
-    {
-        // It may be a script that needs another program from there.
-        command.env("PATH", path);
-    }
-    Ok(command)
-}
-
-pub(super) fn cannot_start(error: &io::Error) -> Failure {
-    match error.kind() {
-        io::ErrorKind::NotFound => Failure::not_installed(),
-        io::ErrorKind::PermissionDenied => Failure::new(
-            FailureKind::Stopped,
-            "Claude Code cannot be started: it may not be run.",
-        ),
-        _ => Failure::new(
-            FailureKind::Stopped,
-            "Claude Code cannot be started. Install it again.",
-        ),
-    }
 }
 
 /// Whether the child says on its way out that it does not know an option. What it says may
@@ -205,7 +142,7 @@ fn spawn(
     session: Option<&str>,
 ) -> Result<Running, Failure> {
     let or = |chosen: &str, usual: &str| if chosen.is_empty() { usual } else { chosen }.to_owned();
-    let mut command = command(config)?;
+    let mut command = cli(config).command()?;
     let servers = write_secret(config).map_err(|error| cannot_start(&error))?;
     let allowed: Vec<String> = coach_mcp::tools()
         .iter()
@@ -225,7 +162,7 @@ fn spawn(
         .args(["--allowedTools", &allowed.join(",")])
         .args(["--model", &or(model, &config.model)])
         .args(["--effort", &or(effort, &config.effort)])
-        .args(["--system-prompt", &format!("{}{PANEL}", coach_mcp::brief())])
+        .args(["--system-prompt", &program::instructions()])
         .stdin(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(session) = session {
@@ -442,10 +379,7 @@ impl State {
                 Attempt::Over(if is_interrupted {
                     TurnEvent::Cancelled
                 } else {
-                    TurnEvent::Failed(Failure::new(
-                        FailureKind::Stalled,
-                        "The coach did not finish in time. Try again.",
-                    ))
+                    TurnEvent::Failed(claude_check::failed(FailureKind::Stalled, false))
                 })
             }
             Ending::Closed => {
@@ -534,45 +468,9 @@ impl<'a> Turn<'a> {
 }
 
 fn outdated() -> Failure {
-    Failure::new(FailureKind::Outdated, "Update Claude Code, then try again.")
+    claude_check::failed(FailureKind::Outdated, false)
 }
 
 fn stopped() -> Failure {
-    Failure::new(
-        FailureKind::Stopped,
-        "Claude Code stopped without an answer. Try again.",
-    )
-}
-
-/// What `claude` prints to a question.
-async fn ask(config: &ClaudeConfig, arguments: &[&str]) -> Result<Vec<u8>, Failure> {
-    let mut command = command(config)?;
-    command.args(arguments);
-    let output = timeout(QUESTION_LIMIT, command.output())
-        .await
-        .map_err(|_| Failure::new(FailureKind::Stalled, "Claude Code does not answer."))?
-        .map_err(|error| cannot_start(&error))?;
-    Ok(output.stdout)
-}
-
-/// Whether it is there and logged in. Of what `claude auth status` prints, which
-/// includes the account, only `loggedIn` is read.
-pub(super) async fn status(config: &ClaudeConfig) -> Status {
-    #[derive(serde::Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Login {
-        logged_in: bool,
-    }
-    let version = match ask(config, &["--version"]).await {
-        Ok(output) => String::from_utf8_lossy(&output).trim().to_owned(),
-        Err(failure) => return Status::Unavailable(failure),
-    };
-    match ask(config, &["auth", "status", "--json"]).await {
-        Ok(output) => match serde_json::from_slice::<Login>(&output) {
-            Ok(Login { logged_in: false }) => Status::Unavailable(Failure::not_logged_in()),
-            // A version without this command is found out by the first message.
-            _ => Status::Ready { version },
-        },
-        Err(failure) => Status::Unavailable(failure),
-    }
+    claude_check::failed(FailureKind::Stopped, false)
 }

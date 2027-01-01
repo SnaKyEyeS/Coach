@@ -43,11 +43,13 @@ case " $* " in
 esac
 
 resumed=""
+servers=""
 allowed=""
 previous=""
 for argument in "$@"; do
     [ "$previous" = "--resume" ] && resumed=$argument
     [ "$previous" = "--allowedTools" ] && allowed=$argument
+    [ "$previous" = "--mcp-config" ] && servers=$argument
     previous=$argument
 done
 if [ "$resumed" = "gone" ]; then
@@ -108,6 +110,37 @@ while IFS= read -r line; do
         init
         echo '{"type":"something_new"}'
         say "still fine"
+        result
+        ;;
+    *fake:proposal*)
+        init
+        python3 "$(dirname "$0")/mcp_call.py" claude "$servers" "$line"
+        result
+        ;;
+    *fake:no-init*)
+        say "Unchecked"
+        result
+        ;;
+    *fake:foreign*)
+        init
+        echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"f1","name":"Bash","input":{}}]}}'
+        result
+        ;;
+    *fake:no-server*)
+        printf '{"type":"system","subtype":"init","session_id":"%s","tools":[%s],"mcp_servers":[{"name":"coach","status":"failed"}]}\n' \
+            "$session" "$tools"
+        result
+        ;;
+    *fake:retry*)
+        init
+        echo '{"type":"system","subtype":"api_retry","attempt":1,"error":"overloaded","error_status":529,"retry_delay_ms":1000}'
+        say "Hello."
+        result
+        ;;
+    *fake:quota*)
+        init
+        say "Hello."
+        echo '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","resetsAt":1800000000,"unifiedWindows":{"five_hour":{"utilization":0.25}}}}'
         result
         ;;
     *fake:tool*)
