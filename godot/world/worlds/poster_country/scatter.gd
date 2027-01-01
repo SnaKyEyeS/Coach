@@ -1,4 +1,4 @@
-extends RefCounted
+extends "../../core/scatter.gd"
 ## What grows where. Each method is one job of World.plant_jobs.
 
 const Kit := preload("../../kits/poster/kit.gd")
@@ -6,12 +6,12 @@ const Kit := preload("../../kits/poster/kit.gd")
 const AVENUE_STEP := 14.0  ## also the road's painted shadow bars
 
 var land: Landscape
-var route: Route
 
 
 func _init(p_land: Landscape) -> void:
+	super(p_land)
 	land = p_land
-	route = land.route
+	_sink = 0.2
 
 
 ## A great head of seeds on a stalk, turned to the west.
@@ -121,21 +121,6 @@ static func stook() -> MeshKit:
 		Kit.cone(kit, foot * 0.7, 0.24, 0.75, 6, Color("#d9a648"))
 		Kit.cone(kit, foot * 0.25 + Vector3(0, 0.6, 0), 0.16, 0.42, 5, Color("#f0c768"))
 	return kit
-
-
-func _beside(s: float, side: float, d: float) -> Vector3:
-	var at := route.point(s) + route.right(s) * side * d
-	at.y = land.height(at.x, at.z) - 0.2
-	return at
-
-
-func _clear(at: Vector3, margin: float) -> bool:
-	return route.nearest(at.x, at.z, margin + 2.0)[0] >= margin
-
-
-func _put(p: Planting, kind: String, at: Vector3, size: float, cell: int, far: float, yaw := NAN) -> void:
-	p.put(kind, p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU if is_nan(yaw) else yaw), cell, 0.0, far,
-		Color(p.rng.randf_range(0.3, 0.7), 0, 0, 0))
 
 
 func _shrub(p: Planting, at: Vector3, size: float, far := 700.0) -> void:

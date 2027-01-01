@@ -360,8 +360,9 @@ The harness keeps all of that apart for the price of `project.godot`, `main.tscn
 
     world_view.tscn  the one scene a host instances
     harness/         project.godot, main.tscn, main.gd and links: the stand-alone project
-    core/            shared by all worlds: the view, route, landscape, terrain, scatter helper,
-                     camera, rider, the riders of a race, cache
+    core/            shared by all worlds: the view, route, landscape, terrain (tiled_terrain.gd for
+                     a world with its own relief), planting, what scatter rules do alike
+                     (scatter.gd), camera, rider, the riders of a race, cache
     kits/<manner>/   generators and shaders shared by the worlds of one manner
     worlds/<name>/   everything that belongs to one world; no world reads another's files
 
@@ -408,6 +409,9 @@ stitches, tuft of arching blades, bedded rock and prism, house with lit windows)
 
 `kits/paintedsky/` (Flemish Sky, High Pasture): the painted-sky manner.
 
+- `world.gd`: base class of both worlds: the painted materials by the surface names of the meshes,
+  the sky, the weather over the ride (`hour.gd`), gantry and rider paint. A world gives its ramps,
+  solids and sky colours.
 - `cloudscape.gd`: clouds strewn and baked once into two panoramas that the sky and the water read.
 - `kit.gd`: painted dabs, grass, reeds, flowers, willows, poplars, crowns, firs, boulders.
 - `batch.gd` (with `shaders/prop.gdshader`): built things merged into one mesh per square of map, their
@@ -453,6 +457,11 @@ Create `worlds/<name>/` with:
   which adds `map`), name and description
   editable; `panel_colour` comes from the world's `PANEL_COLOUR`.
 - `world.gd`, `extends World` (see `core/world.gd`, which documents and defaults each method):
+
+What worlds do alike is in the base, `core/world.gd`: `_material(shader, params)` makes a material
+of a shader of the folder `_shader_dir()` names, with `_shader_defaults()`; `solid()` is the one the
+built things share; `sun_direction()` and `sky_marks()`. A `scatter.gd` may extend
+`core/scatter.gd`, a `terrain.gd` for a world with its own land `core/tiled_terrain.gd`.
 
 | method | gives |
 |---|---|

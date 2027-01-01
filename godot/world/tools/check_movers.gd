@@ -15,7 +15,7 @@ extends RefCounted
 
 const Built := preload("built.gd")
 
-const HALF := 1.62  ## m, the road ribbon's half width (core/terrain.gd)
+const HALF := Terrain.ROAD_HALF
 const MARGIN := 1.5  ## m beyond the road's edge: the verge
 const HIGH := 60.0  ## m over the road
 const STEP := 10.0  ## m between the rider's places for what moves along
