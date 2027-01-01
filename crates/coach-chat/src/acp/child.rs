@@ -109,7 +109,7 @@ async fn next_or_end<T>(
         tokio::select! {
             biased;
             heard = &mut next => {
-                
+                *ended = since.map(|_| Instant::now());
                 return heard;
             }
             () = &mut end, if since.is_none() => *ended = Some(Instant::now()),
