@@ -121,7 +121,7 @@ pub(super) async fn apply(
         && let Some((found, select)) = option(&options, &category, &["effort", "thought_level"])
         && let Some(value) = values(select)
             .into_iter()
-            .find(|option| &*option.value.0 == effort)
+            .find(|option| *option.value.0 == *effort)
         && value.value != select.current_value
     {
         let request = SetSessionConfigOptionRequest::new(

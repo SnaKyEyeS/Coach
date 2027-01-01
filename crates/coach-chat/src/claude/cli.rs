@@ -66,6 +66,11 @@ impl Group {
         )
     }
 
+    /// Leaves it be: its leader has been waited for, so the number may be another's.
+    pub(crate) fn forget(&mut self) {
+        self.0 = None;
+    }
+
     /// Ends it now.
     pub(crate) fn strike(&mut self) {
         if let Some(group) = self.0.take() {

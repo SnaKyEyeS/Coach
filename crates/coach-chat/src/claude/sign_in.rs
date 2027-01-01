@@ -79,8 +79,10 @@ async fn run(
         Ok(child) => child,
         Err(error) => return Status::Unavailable(cannot_start(&error)),
     };
-    // Whatever ends this, all that it started ends with it.
-    let _group = Group::of(&child);
+    // A program that only starts the one that signs in (an agent's `--cli`) would leave it
+    // behind if the sign-in is given up. Claude Code itself is left as it is: what it started
+    // may be the rider's browser.
+    let mut group = (!cli.leading.is_empty()).then(|| Group::of(&child));
     let (Some(input), Some(output), Some(errors)) =
         (child.stdin.take(), child.stdout.take(), child.stderr.take())
     else {
@@ -118,6 +120,12 @@ async fn run(
         () = reading => None,
         () = sleep_until(end) => return not_done("Signing in took too long. Start it again."),
     };
+    // It has ended by itself: what it opened stays.
+    if exit.is_some()
+        && let Some(group) = &mut group
+    {
+        group.forget();
+    }
     match cli.status().await {
         Status::Unavailable(failure)
             if failure.kind == FailureKind::NotLoggedIn
