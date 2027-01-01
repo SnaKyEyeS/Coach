@@ -7,6 +7,8 @@ const StepHeader := preload("res://ui/screens/ride/step_header.gd")
 const NumberTile := preload("res://ui/screens/ride/number_tile.gd")
 const SummaryLine := preload("res://ui/screens/ride/ride_summary_line.gd")
 const StatRow := preload("res://ui/screens/ride/stat_row.gd")
+## How long the row of buttons takes to come and to go.
+const FADE_S := 0.15
 
 var header := StepHeader.new()
 var heart := NumberTile.new("HEART RATE", "bpm")
@@ -16,6 +18,7 @@ var stats := StatRow.new()
 var pieces: Array[Control] = []
 var k := 1.0
 var _rules: Array[ColorRect] = []
+var _geared := false
 
 
 func _init(shell: Shell) -> void:
@@ -27,7 +30,8 @@ func _init(shell: Shell) -> void:
 	road_graph.boxed = true
 	road_graph.margin_left = 30.0
 	road_graph.margin_right = 30.0
-	# The buttons lie over all of it.
+	controls.fade_s = FADE_S
+	# The buttons are over the others, in a band of their own.
 	pieces.assign([summary, stats, header, power, heart, cadence, graph, zone_bar, road_graph, controls])
 	for piece in pieces:
 		add_child(piece)
@@ -66,7 +70,8 @@ func _draw_steps() -> void:
 	var left := Steps.closing_left(_live) if closing else 0.0
 	var name_said := str(_live.step_name) if _live.step_name != null else _set_up.title
 	var detail := str(_live.step_target) if _live.step_target != null \
-		else "" if _live.resistance == null else str(_live.resistance)
+		else "" if _live.resistance == null or _live.held_kind == CoreTypes.HeldWord.SLOPE \
+		else str(_live.resistance)
 	var countdown := _live.step_left.text if _live.step_left != null else ""
 	if not _is_new("steps", [_live.step, _live.step_text, name_said, detail, _live.target_zone, countdown, closing,
 			left, _live.step_progress, _live.step_done_text, null if workout == null else workout.raw.hash()]):
@@ -85,6 +90,10 @@ func _draw_steps() -> void:
 
 
 func _draw_figures() -> void:
+	# A ride with gears has a higher tile, which the band must clear.
+	if (_live.gears != null) != _geared:
+		_geared = _live.gears != null
+		_arrange()
 	heart.tell(Format.whole(_live.heart_rate), Steps.zone_of(_live.heart_rate_zone))
 	cadence.tell(Format.whole(_live.cadence_rpm), 0, _live.gears)
 	_draw_summary()
@@ -166,6 +175,16 @@ func _arrange_plain(w: float, h: float, buttons_k: float) -> void:
 	var left := h - line_height - head - tiles - bar - footer
 	var drawn := _set_up != null and _set_up.workout != null or road_graph.visible
 	var profile := clampf(left, 60.0 * k, 230.0 * k) if drawn else 0.0
+	# Where the profile ends, or the head without one; under it the band of the
+	# buttons, which nothing else stands in. The figures stand under the band.
+	var under := 0.0 if profile <= 0.0 else 8.0 * k if road_graph.visible else 16.0 * k
+	controls.set_scale_factor(buttons_k)
+	var band := controls.height() + 8.0 * buttons_k
+	# What the higher of the figures lacks under the band is taken from the profile.
+	var high := (262.0 if _geared else 215.0) * k
+	var lacking := high - (tiles + maxf(left - profile, 0.0) - band + under)
+	if profile > 0.0 and lacking > 0.0:
+		profile = maxf(profile - lacking, 60.0 * k)
 	tiles += maxf(left - profile, 0.0)
 	_place(summary, 0, 0, w, line_height)
 	_place(header, 0, line_height, w, head)
@@ -174,6 +193,10 @@ func _arrange_plain(w: float, h: float, buttons_k: float) -> void:
 	if road_graph.visible:
 		road_graph.set_scale_factor(maxf(profile - 8.0 * k, 0.0) / RoadGraph.HEIGHT)
 		_place(road_graph, 30.0 * k, line_height + head, w - 60.0 * k, profile - 8.0 * k)
+	var band_top := top - under
+	var foot := top + tiles
+	top = band_top + band
+	tiles = foot - top
 	var first := w * 0.46
 	var other := w * 0.27
 	_place(power, 0, top, first, tiles)
@@ -185,10 +208,7 @@ func _arrange_plain(w: float, h: float, buttons_k: float) -> void:
 	_place(_rules[1], 0, top + tiles, w, 1)
 	_place(_rules[2], first, top, 1, tiles)
 	_place(_rules[3], first + other, top, 1, tiles)
-	# The buttons: under the step at the left, and above the power.
-	var edge := 30.0 * k / buttons_k
-	controls.step_at = Vector2(edge, (line_height + head) / buttons_k + 8.0)
-	controls.skip_at = controls.step_at + Vector2(0, 48)
-	controls.intensity_at = Vector2(edge - 16.0, top / buttons_k - 8.0)
-	controls.set_scale_factor(buttons_k)
+	var edge := 30.0 * k
+	controls.row = Rect2(Vector2(edge, band_top) / buttons_k, Vector2(w - 2.0 * edge, band) / buttons_k)
+	controls.arrange()
 	_place(controls, 0, 0, w, h)

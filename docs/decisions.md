@@ -1772,6 +1772,9 @@ Append here: date, author, decision, why.
   - Shared: the power display, the zone bar, the workout's profile with the ridden power,
     the buttons that come with the mouse (Pause, End, intensity, Back, +1 min, Skip), the
     step's progress, the three steps to come, the next step's card and the keys.
+  - On the plain screen the buttons are one row that fades in and out in a band reserved
+    between the profile and the figures: they cover nothing and nothing moves. A slope the
+    trainer holds is told once there, in the bottom row, and not at all without a road.
   - The plain screen's head is taller (136 design units, before 112) to hold the three steps.
   - Its profile is drawn by the same part as over a world, in the theme's colours: on a
     workout with short steps it now shows a window with the whole above it, and the

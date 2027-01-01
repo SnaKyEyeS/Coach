@@ -41,8 +41,10 @@ func test_the_buttons_come_with_the_mouse_and_stand_where_they_stand_over_a_worl
 		check(stage.gui_get_focus_owner() == null, "none takes the keyboard")
 		places[world] = buttons.map(func(b: Button) -> Vector2: return b.size)
 		if not world:
-			equal(controls.get(&"pause").get_global_rect().position, Vector2(1636, 24), "pause at the top right")
+			equal(controls.get(&"end").get_global_rect().end.x, 1884.0, "End at the right of the row")
 		controls.call(&"rest")
+		# The plain screen's row fades out.
+		await get_tree().create_timer(0.3).timeout
 		check(buttons.all(func(b: Button) -> bool: return not b.visible), "gone again, world %s" % world)
 	equal(places[false], places[true], "as large on both")
 
@@ -65,8 +67,9 @@ func test_no_button_covers_another_or_leaves_the_window() -> void:
 				for other: Button in shown.slice(i + 1):
 					check(not rect.intersects(other.get_rect()),
 						"%s: %s clear of %s" % [said, shown[i].text, other.text])
-			check(layout.controls.easier.get_global_rect().end.y <= layout.power.get_global_rect().position.y,
-				said + ": the intensity above the power")
+			for button: Button in shown:
+				check(button.get_global_rect().end.y <= layout.power.get_global_rect().position.y,
+					"%s: %s above the power" % [said, button.text])
 
 
 func test_the_step_tells_how_far_through_it_is() -> void:
@@ -219,3 +222,77 @@ func test_the_buttons_stay_when_the_ride_s_set_up_changes() -> void:
 		await stage.frames(3)
 		check((stage.shell.screen as RideScreen).layout == layout, "the same screen, world %s" % world)
 		check((layout.get(&"controls").get(&"harder") as Button).is_visible_in_tree(), "world %s" % world)
+
+
+## A free ride in gears on the plain screen, as recorded; without `road` on none.
+func _free(window: Vector2i, road: bool) -> Stage:
+	var stage := await open(window)
+	var told := Stage.Fixture.read("free_ride.json")
+	# The recording is older than parts of the set-up: those are the mock-up's.
+	var setup := {"ride": Stage.Fixture.read("mockup.json").ride_setup.duplicate(true)}
+	setup.ride.merge(told.ride_setup.ride, true)
+	var live: Dictionary = told.live_ride.duplicate(true)
+	live.ride.gears.merge({"offers": []})
+	setup.ride.world = null
+	if not road:
+		live.ride.merge({"road": null, "gradient_percent": null, "graph": null, "resistance": "0.0 %"}, true)
+	stage.fixture.hold()
+	stage.fixture.set_area("ride_setup", setup)
+	stage.fixture.set_area("ride_road", told.ride_road if road else {"road": null})
+	stage.fixture.set_area("live_ride", live)
+	stage.fixture.set_area("ride", "riding")
+	await stage.frames(8)
+	return stage
+
+
+func _places(layout: RideLayout) -> Array:
+	return layout.find_children("*", "Control", true, false).map(
+		func(c: Control) -> Rect2: return c.get_global_rect())
+
+
+## The row stands in a band of its own: it covers nothing, and nothing moves
+## when it comes or goes.
+func test_the_row_of_buttons_covers_nothing_and_moves_nothing() -> void:
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1440, 900)]:
+		for ride: String in ["workout", "free on a road", "free without a road"]:
+			var stage: Stage
+			if ride == "workout":
+				stage = await _riding(window)
+			else:
+				stage = await _free(window, ride == "free on a road")
+			var layout := _plain(stage)
+			var said := "%s, %s" % [window, ride]
+			var at_rest := _places(layout)
+			await _move_the_mouse(stage)
+			await get_tree().create_timer(0.3).timeout
+			equal(layout.controls.modulate.a, 1.0, said + ": come")
+			var buttons := layout.controls.find_children("*", "Button", false, false).filter(
+				func(b: Button) -> bool: return b.visible)
+			check(buttons.size() >= 2, said + ": there are buttons")
+			equal(_places(layout), at_rest, said + ": nothing has moved")
+			var row: Rect2 = (buttons[0] as Button).get_global_rect()
+			for button: Button in buttons:
+				row = row.merge(button.get_global_rect())
+			var others: Array = layout.pieces.filter(func(p: Control) -> bool: return p != layout.controls)
+			others += layout._rules
+			others += layout.get_node("Overlay").find_children("*", "Label", true, false)
+			others += layout.get_node("Overlay").find_children("*", "Button", true, false)
+			for other: Control in others:
+				if other.is_visible_in_tree() and other.size.y > 0.0:
+					check(not row.intersects(other.get_global_rect()), "%s: the row %s clear of %s %s" % [
+						said, row, other.get_script().resource_path.get_file() if other.get_script() else other.name,
+						other.get_global_rect()])
+			for piece: Control in [layout.power, layout.heart, layout.cadence]:
+				var high := 262.0 if piece == layout.cadence and ride != "workout" else 215.0
+				check(piece.size.y >= floorf(high * layout.k), "%s: room for the figures: %s" % [said, piece.size])
+
+
+func test_the_gradient_is_told_once_and_not_without_a_road() -> void:
+	for road: bool in [true, false]:
+		var stage := await _free(Vector2i(1920, 1080), road)
+		var layout := _plain(stage)
+		equal(layout.header.detail, "", "no line under the title, road %s" % road)
+		equal(layout.stats.cells.filter(func(c: Array) -> bool: return c[0] == "GRADIENT").size(), 1 if road else 0,
+			"in the bottom row, road %s" % road)
+	var workout := await _riding()
+	check(_plain(workout).header.detail.contains("W"), "a workout's target stays")

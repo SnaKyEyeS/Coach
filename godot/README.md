@@ -111,6 +111,10 @@ drawing are `screens/ride/parts/steps.gd`, the keys `parts/ride_keys.gd`. A part
 is its `page` flag (theme colours) or not (the ride's own, over a world), and where an
 arrangement puts it. Something a ride gains goes into the shared part, not into one screen.
 
+Over a world the buttons stand in the corners and under the rail, over the picture. The
+plain screen has something everywhere, so they are one row (`controls.row`) in a band that
+is reserved between the profile and the figures: they cover nothing and move nothing.
+
 ## Keys of the ride
 
 Space pause, up/right and down/left intensity, N next step, B back (begin the

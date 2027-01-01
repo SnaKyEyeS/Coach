@@ -1,8 +1,9 @@
 extends "res://ui/screens/ride/b2/piece.gd"
 ## The ride's buttons, on both screens: what appears when the mouse moves and goes
-## again when it rests. Pause and end at the top right, the intensity above the
-## power, and under the step at the top left what is done with the step. It covers
-## the screen and lets the mouse through everywhere but on its buttons.
+## again when it rests. Over a world Pause and End are at the top right, the
+## intensity above the power, and under the step at the top left what is done with
+## the step. On the plain screen they are one row in a band of its own (`row`). It
+## covers the screen and lets the mouse through everywhere but on its buttons.
 
 signal pause_wanted
 signal end_wanted
@@ -17,6 +18,8 @@ signal shown_changed(shown: bool)
 const OverlayButton := preload("res://ui/screens/ride/b2/overlay_button.gd")
 const RideKeys := preload("res://ui/screens/ride/parts/ride_keys.gd")
 const IDLE := 3.0
+## The room between the intensity's two buttons in the row, for what is said there.
+const ROW_MIDDLE := 320.0
 
 var caption := "Intensity 100 %"
 ## The keys of the gears, told in a line; "" in a ride without them. With gears the
@@ -31,13 +34,12 @@ var has_step := false
 var closing := false
 var has_next := true
 var skip_text := ""
-## Where Back and +1 min, and under them Skip, stand: their top left corners, and
-## the bottom left corner of the intensity's panel, in design units; a foot below 0
-## is above the foot of the screen, where the power card is. The defaults are the
-## places over a world.
-var step_at := Vector2(40, 208)
-var skip_at := Vector2(32, 262)
-var intensity_at := Vector2(16, -256)
+## The band of the one row, in design units: Back, +1 min and Skip at its left, the
+## intensity in its middle, Pause and End at its right. Empty over a world, where
+## the buttons stand at the places below.
+var row := Rect2()
+## How long the buttons take to come and to go; 0 over a world.
+var fade_s := 0.0
 
 var pause: OverlayButton
 var end: OverlayButton
@@ -47,6 +49,9 @@ var back: OverlayButton
 var minute: OverlayButton
 var skip: OverlayButton
 var idle := Timer.new()
+var _fade: Tween
+## Gone for the rider, still to be seen while they fade.
+var _leaving := false
 
 
 func _init(on_page := false) -> void:
@@ -94,6 +99,8 @@ func cover(is_covered: bool) -> void:
 	if covered:
 		idle.stop()
 		_show(false)
+		# At once: they lie under the dimming.
+		_end_fade()
 
 
 func wake() -> void:
@@ -117,9 +124,27 @@ func _show(now_shown: bool) -> void:
 	if shown == now_shown:
 		return
 	shown = now_shown
+	_end_fade()
+	if fade_s > 0.0 and is_inside_tree():
+		_leaving = not shown
+		modulate.a = 1.0 if _leaving else 0.0
+		_fade = create_tween()
+		_fade.tween_property(self, "modulate:a", 0.0 if _leaving else 1.0, fade_s)
+		_fade.tween_callback(_end_fade)
 	_show_offered()
 	queue_redraw()
 	shown_changed.emit(shown)
+
+
+func _end_fade() -> void:
+	if _fade != null:
+		_fade.kill()
+		_fade = null
+	modulate.a = 1.0
+	if _leaving:
+		_leaving = false
+		_show_offered()
+		queue_redraw()
 
 
 ## Only what is offered, while the controls are shown; of the step's, only while
@@ -128,13 +153,21 @@ func _show_offered() -> void:
 	var with_step := has_step and not closing
 	for button: OverlayButton in _buttons():
 		var of_step: bool = button in [back, minute, skip]
-		button.visible = shown and button.get_meta("offered", true) and (with_step or not of_step) \
+		button.visible = (shown or _leaving) and button.get_meta("offered", true) and (with_step or not of_step) \
 			and (button != skip or has_next)
 
 
 func changed() -> void:
 	arrange()
 	super()
+
+
+## The height the buttons take, in pixels: their text has a smallest size.
+func height() -> float:
+	var high := 40.0 * k
+	for button: OverlayButton in _buttons():
+		high = maxf(high, button.get_combined_minimum_size().y)
+	return ceilf(high)
 
 
 func arrange() -> void:
@@ -145,21 +178,37 @@ func arrange() -> void:
 	skip.text = skip_text
 	skip.set_meta("focus_key", skip_text)
 	_show_offered()
+	if row.has_area():
+		_arrange_row()
+		skip.fit_text()
+		return
 	var screen := size / maxf(k, 1e-6)
 	_put(pause, Rect2(screen.x - 284, 24, 141, 40))
 	_put(end, Rect2(screen.x - 133, 24, 109, 40))
-	var at := _intensity_corner()
-	_put(easier, Rect2(at.x + 16, at.y - 48, 98, 36))
-	_put(harder, Rect2(at.x + 122, at.y - 48, 98, 36))
-	_put(back, Rect2(step_at.x, step_at.y, 105, 40))
-	_put(minute, Rect2(step_at.x + 113, step_at.y, 95, 40))
-	_put(skip, Rect2(skip_at.x, skip_at.y, 292, 36))
+	var foot := screen.y - 256
+	_put(easier, Rect2(32, foot - 48, 98, 36))
+	_put(harder, Rect2(138, foot - 48, 98, 36))
+	_put(back, Rect2(40, 208, 105, 40))
+	_put(minute, Rect2(153, 208, 95, 40))
+	_put(skip, Rect2(32, 262, 292, 36))
 	skip.fit_text()
 
 
-func _intensity_corner() -> Vector2:
-	var screen := size / maxf(k, 1e-6)
-	return Vector2(intensity_at.x, intensity_at.y if intensity_at.y >= 0.0 else screen.y + intensity_at.y)
+## As large as over a world, each in the middle of the band.
+func _arrange_row() -> void:
+	var middle := row.get_center().x
+	_centred(back, row.position.x, 105, 40)
+	_centred(minute, row.position.x + 113, 95, 40)
+	_centred(skip, row.position.x + 216, 292, 36)
+	_centred(easier, middle - ROW_MIDDLE / 2.0 - 98, 98, 36)
+	_centred(harder, middle + ROW_MIDDLE / 2.0, 98, 36)
+	_centred(pause, row.end.x - 258, 141, 40)
+	_centred(end, row.end.x - 109, 109, 40)
+
+
+func _centred(button: OverlayButton, x: float, wide: float, design_high: float) -> void:
+	var high := maxf(design_high, button.get_combined_minimum_size().y / maxf(k, 1e-6))
+	_put(button, Rect2(x, row.get_center().y - high / 2.0, wide, high))
 
 
 func _put(button: OverlayButton, design: Rect2) -> void:
@@ -169,20 +218,35 @@ func _put(button: OverlayButton, design: Rect2) -> void:
 
 
 func paint() -> void:
-	if not shown:
+	if not (shown or _leaving):
+		return
+	if row.has_area():
+		_paint_row()
 		return
 	var screen := size / maxf(k, 1e-6)
 	panel(box(screen.x - 292, 16, 276, 56))
-	# Over a world the rail is the ground of the step's buttons.
-	if page and back.visible or page and skip.visible:
-		panel(box(step_at.x - 8, step_at.y - 8, 308, skip_at.y + 44 - step_at.y + 8))
 	# A ride with gears may offer no intensity: then only the keys are told.
 	var intensity: bool = easier.get_meta("offered", true) or harder.get_meta("offered", true)
 	var tall := 82.0 if shifting.is_empty() else 104.0 if intensity else 36.0
-	var at := _intensity_corner()
+	var at := Vector2(16, screen.y - 256)
 	panel(box(at.x, at.y - tall, 236, tall))
 	if not shifting.is_empty():
 		words(at.x + 16, at.y - (80 if intensity else 12), shifting, 14, "soft")
 	if not intensity:
 		return
 	words(at.x + 16, at.y - 56, caption.to_upper(), 14, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
+
+
+## In the row there is no panel: the band holds nothing else. Between the two
+## buttons stands the intensity, with gears their keys under it.
+func _paint_row() -> void:
+	var x := row.get_center().x
+	var y := row.get_center().y
+	var lines: Array[Array] = []
+	if easier.get_meta("offered", true) or harder.get_meta("offered", true):
+		lines.append([caption.to_upper(), "muted", 1])
+	if not shifting.is_empty():
+		lines.append([shifting, "soft", 0])
+	for i in lines.size():
+		words(x, y + 5.0 + (i - (lines.size() - 1) / 2.0) * 19.0, lines[i][0], 14, lines[i][1], "regular",
+			HORIZONTAL_ALIGNMENT_CENTER, lines[i][2])
