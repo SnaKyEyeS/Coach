@@ -536,7 +536,11 @@ async fn a_conversation_is_not_lost_to_a_busy_service() {
             let events = finish(backend.send(said(word))).await;
             assert_eq!(failure(&events).kind, kind, "{way:?} {word}");
             let kept = TurnEvent::Session("earlier".to_owned());
-            assert_eq!(events[..events.len() - 1], [kept.clone()], "{way:?} {word}");
+            assert_eq!(
+                events[..events.len() - 1],
+                std::slice::from_ref(&kept),
+                "{way:?} {word}"
+            );
             let events = finish(backend.send(said("Hi"))).await;
             assert_eq!(events, [kept, text("Hello."), ended()], "{way:?} {word}");
             if way == Way::Acp {
