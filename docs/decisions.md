@@ -1686,4 +1686,17 @@ Append here: date, author, decision, why.
   - A download that brings under 10 kB a second, taken over a minute, is given up as stopped.
     Only a program that may be run is found on the search path.
   - New crates: `tar` and `flate2` (MIT or Apache-2.0), `zip` (MIT). `flate2` is held at 1.1.
-
+- 2027-01-01, the agent: Claude over the Agent Client Protocol at parity with the direct
+  adapter, used by nothing until a real trial has passed.
+  - What is Claude's own is data in `providers/agents.json` and a few functions the profile
+    names; the start check and Claude's sentences are shared by both adapters, so that the
+    rider reads the same words whichever way it works.
+  - Nothing of a turn is taken before the start check has passed, and the session's name is
+    told only then. The check is made once for a child, as today.
+  - A model the rider chose that is not offered is an error that says to choose another; the
+    usual model or effort that is not offered is left as the agent has it. An effort that is
+    not offered is left out.
+  - A tool that is not the app's, asked for after a good start, is refused and shown, as for
+    every agent; the direct adapter stops there.
+  - A sign-in that is given up takes with it what the agent's program started for it.
+  - The real shapes are partly guesses (marked in `tests/golden/acp/`).
