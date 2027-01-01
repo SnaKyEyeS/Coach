@@ -20,6 +20,17 @@ pub fn length(duration: Duration) -> String {
     }
 }
 
+/// A figure that can be below nothing, with so many decimals. What rounds to nothing is
+/// "0.0", never "-0.0".
+#[must_use]
+pub fn signed(value: f32, decimals: usize) -> String {
+    let text = format!("{value:.decimals$}");
+    match text.strip_prefix('-') {
+        Some(rest) if rest.bytes().all(|byte| matches!(byte, b'0' | b'.')) => rest.to_owned(),
+        _ => text,
+    }
+}
+
 /// A day as in the calendar: "Fri 25 Dec".
 #[must_use]
 pub fn day(date: Date) -> String {
@@ -148,6 +159,15 @@ pub const MISSING: &str = "–";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_is_never_below_nothing() {
+        assert_eq!(signed(-0.04, 1), "0.0");
+        assert_eq!(signed(-0.0, 0), "0");
+        assert_eq!(signed(-0.05001, 1), "-0.1");
+        assert_eq!(signed(-2.7, 1), "-2.7");
+        assert_eq!(signed(6.0, 1), "6.0");
+    }
 
     #[test]
     fn places_have_their_endings() {

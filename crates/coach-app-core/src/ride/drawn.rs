@@ -23,7 +23,7 @@ use crate::prepare::{Launch, PowerSource, RIDDEN_WITHOUT_FTP, TESTED_WITHOUT_FTP
 use crate::preview::zone_times;
 use crate::rider::zone_reference;
 use crate::view::adherence::{Adherence, adherence};
-use crate::view::format::{distance, length, place_line, road_length};
+use crate::view::format::{distance, length, place_line, road_length, signed};
 use crate::view::strip::{ZoneNumber, power_zone};
 use crate::view::zone_bar::{position, segments};
 use crate::wire::Span;
@@ -83,6 +83,7 @@ impl Stage {
             end_question: end_question(snapshot),
             skip_ends_ride: skip_ends_ride(snapshot),
             planned: (!planned.is_zero()).then(|| Span::length(planned)),
+            planned_of_text: (!planned.is_zero()).then(|| format!("of {}", length(planned))),
             // Only a workout has one, and with it an FTP.
             strip: drawn_by(snapshot)
                 .map(|ftp| strip(snapshot, ftp, zones, aim))
@@ -386,7 +387,7 @@ fn target_text(ride: &RideSnapshot, target: StepTarget, with_share: bool) -> Str
 fn load_text(load: Load) -> String {
     match load {
         Load::Power(watts) => format!("{} W", watts.0),
-        Load::Road(road) => format!("{:.1} %", road.grade.0),
+        Load::Road(road) => format!("{} %", signed(road.grade.0, 1)),
         Load::Level(level) => format!("level {:.0} %", level.as_percent()),
     }
 }

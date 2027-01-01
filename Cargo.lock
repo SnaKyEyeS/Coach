@@ -258,15 +258,16 @@ dependencies = [
 
 [[package]]
 name = "bluez-async"
-version = "0.9.1"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7eeff93a48f70f9245bab0cbf0fc66a281d7c97968f081d4146edf3aacddc44"
+checksum = "74f04413694115c928fec6aee36d027c814d038bf6581d615bda06723bbc3b5f"
 dependencies = [
  "bitflags",
  "bluez-generated",
  "dbus",
  "dbus-tokio",
  "futures",
+ "libc",
  "log",
  "serde",
  "serde-xml-rs",
@@ -544,7 +545,6 @@ dependencies = [
  "async-trait",
  "btleplug",
  "coach-core",
- "dbus",
  "futures",
  "jiff 0.2.46",
  "serde",

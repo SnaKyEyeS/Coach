@@ -1,8 +1,21 @@
 extends RideWidget
-## What the pieces of the ride over a world share. They are drawn in the units of
-## a 1920 by 1080 screen scaled by `k`, take plain values and know nothing of the
-## core. After changing values, call `changed`.
+## What the pieces of the ride screens share. They are drawn in design units
+## scaled by `k`, take plain values and know nothing of the core. After changing
+## values, call `changed`. A piece looks as over a world, in the ride's own
+## colours, or as on the plain screen, in the theme's (`page`).
 
+## The theme's colour for each of `Tokens.RIDE` on the plain screen.
+const ON_PAGE := {
+	"ink": "text", "soft": "text_soft", "muted": "muted", "edge": "line", "raised": "card",
+	"shade": "bg", "shadow": "bg", "track": "line", "drain": "card_head", "next": "card_hover",
+	"line": "text", "dot_edge": "bg", "on_zone": "on_zone", "button": "card",
+	"button_edge": "line_strong", "button_hover": "card_hover", "main": "accent",
+	"main_hover": "accent_hover", "on_main": "on_accent", "end": "bad_text", "good": "good",
+	"warning": "warning",
+}
+
+## On the plain screen.
+var page := false
 ## The world's panel colour; the pieces lay it at 0.90.
 var panel_colour := Color("15261f")
 ## The numbers are old: the text is drawn faded, the ground stays.
@@ -33,17 +46,32 @@ func box(x: float, y: float, w: float, h: float) -> Rect2:
 
 
 func panel(rect: Rect2) -> void:
-	Draw.rounded(self, rect, Color(panel_colour, 0.9), px(12), Tokens.ride("edge"))
+	var ground := Tokens.c("card") if page else Color(panel_colour, 0.9)
+	Draw.rounded(self, rect, ground, px(12), colour("edge"))
+
+
+## A colour of `Tokens.RIDE`, or what stands for it on the plain screen.
+static func shade_of(named: String, on_page: bool) -> Color:
+	return Tokens.c(ON_PAGE[named]) if on_page else Tokens.ride(named)
+
+
+func colour(named: String) -> Color:
+	return shade_of(named, page)
+
+
+## A zone's colour where it fills an area.
+func zone_colour(zone: int) -> Color:
+	return Tokens.zone(zone) if page else Tokens.ride_zone(zone)
 
 
 ## Text with its baseline at a place in design units; returns its width in pixels.
-func words(x: float, y: float, text: String, size_name: int, colour: String, weight := "regular",
+func words(x: float, y: float, text: String, size_name: int, named: String, weight := "regular",
 		align := HORIZONTAL_ALIGNMENT_LEFT, spacing := 0) -> float:
-	return write(at(x, y), text, size_name, ink(colour), weight, align, spacing)
+	return write(at(x, y), text, size_name, ink(named), weight, align, spacing)
 
 
-func ink(colour: String) -> Color:
-	var shade := Tokens.ride(colour)
+func ink(named: String) -> Color:
+	var shade := colour(named)
 	return Color(shade, shade.a * 0.4) if faded else shade
 
 
@@ -61,8 +89,8 @@ func tag(x: float, y: float, zone: int) -> void:
 		return
 	var text := "Z%d" % zone
 	var w := advance(text, 14, "semibold") + px(16)
-	Draw.rounded(self, Rect2(at(x, y), Vector2(w, px(22))), Tokens.ride_zone(zone), px(4))
-	write(Vector2(px(x) + w / 2.0, px(y + 16)), text, 14, Tokens.ride("on_zone"), "semibold",
+	Draw.rounded(self, Rect2(at(x, y), Vector2(w, px(22))), zone_colour(zone), px(4))
+	write(Vector2(px(x) + w / 2.0, px(y + 16)), text, 14, colour("on_zone"), "semibold",
 		HORIZONTAL_ALIGNMENT_CENTER)
 
 

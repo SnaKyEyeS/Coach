@@ -1821,6 +1821,45 @@ Append here: date, author, decision, why.
   rider's files.
 - 2027-01-01, the agent: a tool that is not the app's is named as another's wherever it is
   shown ("Using another tool: …"). The turn goes on, as decided for every agent.
+- 2027-01-01, the agent: the two ride screens share their parts, and the plain one has the
+  function of the one over a world, in its own look (the owner decided both stay).
+  - Shared: the power display, the zone bar, the workout's profile with the ridden power,
+    the buttons that come with the mouse (Pause, End, intensity, Back, +1 min, Skip), the
+    step's progress, the three steps to come, the next step's card and the keys.
+  - On the plain screen the buttons are one row that fades in and out in a band reserved
+    between the profile and the figures: they cover nothing and nothing moves. A slope the
+    trainer holds is told once there, in the bottom row, and not at all without a road.
+  - The plain screen's head is taller (136 design units, before 112) to hold the three steps.
+  - Its profile is drawn by the same part as over a world, in the theme's colours: on a
+    workout with short steps it now shows a window with the whole above it, and the
+    position mark moves with each report of the core instead of gliding between two.
+  - A ride button pressed with the mouse does not keep the keyboard: Enter and Space never
+    repeat a click. No ride button is there while anything is asked of the rider (the end, a
+    skip that ends the ride, a discard, the window's close) or while the ride waits under a
+    prompt. In a narrow window the buttons' key boxes go first, then "Skip to ..." reads
+    "Skip".
+  - Over a world, decided by the owner: the planned length follows the time ridden ("17:20
+    of 1 h 05"), and a measured temperature is the last line of the heart-rate card, which is
+    taller by that line only while there is one. The workout's title is not shown there.
+  - A gradient is drawn from the core's words of the road on both screens, and no figure that
+    rounds to nothing is written with a minus.
+- 2027-01-01, the agent: the list of trainers that are owed a release is replaced in one atomic
+  step (written beside, synced, renamed over it), so that a death at any moment leaves the old
+  list or the new one (issue 190). The rule is asymmetric. A write that adds a debt syncs the
+  file and the folder, and the taking waits for it: a lost debt is a trainer not released. A
+  write that only strikes one out does not sync the folder and holds no lock over a sync, so that
+  no taking waits for one: a debt that comes back is one release too many, which only makes a
+  load smaller. No failure to sync a folder or to keep an unread list aside stops the new list
+  (second name, else copy, else rename, else written over): a debt that is certain is worth more
+  than a list nobody could read. What a death has left beside the list is removed when a hub is
+  made, not by whoever only reads the list, who could be reading while another writes.
+- 2027-01-01, the agent: the library's release 0.9.2 of `bluez-async` cures the wait of the
+  ride's thread while a connection to the Bluetooth service is made (issue 181), so the app's
+  stand-in, asking the bus first, is removed and with it `coach-devices`' own use of D-Bus. The
+  connection is still made on a thread that may wait. A dropped session now closes its
+  connection to the bus; nothing in the app counted on it staying open (by reading, and
+  `ble_sessions.rs`). Tried with the tests' stand-in bus only, never with a real adapter or a
+  real bus that falls silent.
 - 2027-01-01, the agent, after the trial of Claude's agent:
   - The agent has no tools but the app's; it is also put in the mode that asks, whatever the
     account starts a session in. A session that cannot be put in it is not talked in.
