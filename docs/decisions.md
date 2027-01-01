@@ -1627,7 +1627,9 @@ Append here: date, author, decision, why.
   used by nothing yet.
   - The app installs only a release it knows the SHA-256 of; the list is part of the app
     (`providers/agents.json`, the agent registry's own form), and no registry is asked at run
-    time. Without a hash there is only the link: today every platform but Linux on x86-64.
+    time. Without a hash there is only the link. Claude's can be installed on Linux and a Mac,
+    both on x86-64 and arm64. What an archive unpacks to was measured on Linux x86-64 only;
+    for the others the room is worked out from an estimate, 2.1 times the archive's size.
   - What stands in an agent's version folder was unpacked whole and has said its version: it
     is tried beside its place and renamed into it afterwards. What a stopped host left is
     removed, never resumed. A second installation of the same agent is refused.

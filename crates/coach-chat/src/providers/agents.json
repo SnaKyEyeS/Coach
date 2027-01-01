@@ -13,22 +13,28 @@
           },
           "linux-aarch64": {
             "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-linux-arm64.tar.gz",
-            "cmd": "./claude-agent-acp"
+            "cmd": "./claude-agent-acp",
+            "sha256": "f6df703241e91656c9283fe3acfed5fcbd9137d419cf3e939e3f500356915972"
           },
           "darwin-aarch64": {
             "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-darwin-arm64.zip",
-            "cmd": "./claude-agent-acp"
+            "cmd": "./claude-agent-acp",
+            "sha256": "5321eed994dba4b8cdf382fd7f81440de799751b8db9a5229a03e4850a299aa8"
           },
           "darwin-x86_64": {
             "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.120.1/claude-agent-acp-darwin-x64.zip",
-            "cmd": "./claude-agent-acp"
+            "cmd": "./claude-agent-acp",
+            "sha256": "f800e0484c9b55f1acd3dc3e1008c88289aca5eb11fe1e0bace77c0757edaebd"
           }
         }
       },
       "x-coach": {
         "programs": ["claude-agent-acp"],
         "sizes": {
-          "linux-x86_64": { "download": 244000000, "unpacked": 491000000 }
+          "linux-x86_64": { "download": 244064373, "measured_unpacked": 491000000 },
+          "linux-aarch64": { "download": 243116620 },
+          "darwin-aarch64": { "download": 226018613 },
+          "darwin-x86_64": { "download": 230907040 }
         },
         "data_note": "Your rides and plan go to Anthropic.",
         "install_link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1"

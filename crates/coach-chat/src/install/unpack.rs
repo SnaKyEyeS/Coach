@@ -296,6 +296,11 @@ fn zip(file: File, folder: &mut Folder<'_>) -> Result<(), Stop> {
     }
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(broken)?;
+        // A tar cut short of what it says fails by itself; a zip is read to its end whatever
+        // its directory claims.
+        if entry.size() > folder.room {
+            return Err(refused("it declares more than it may hold"));
+        }
         let name = PathBuf::from(entry.name().map_err(broken)?.into_owned());
         let mode = entry.unix_mode().unwrap_or(0);
         match mode & 0o170_000 {

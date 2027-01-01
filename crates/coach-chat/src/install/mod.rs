@@ -388,7 +388,7 @@ impl Installer {
 
         let folder = Passing(home.join(format!("{}{UNPACKING}", entry.version)));
         fs::create_dir(&folder.0).map_err(|error| Stop::disk(&error))?;
-        let most = with_margin(offer.sizes.unpacked);
+        let most = with_margin(offer.sizes.unpacked());
         unpack::unpack(&part.0, offer.form, &folder.0, most, cancel)?;
         drop(part);
         check::version(&folder.0.join(&offer.cmd), self.version_limit, cancel)?;
@@ -412,7 +412,7 @@ impl Installer {
 
 /// What must be free: the download and what it unpacks to are there at once.
 fn needed(sizes: Sizes) -> u64 {
-    with_margin(sizes.download.saturating_add(sizes.unpacked))
+    with_margin(sizes.download.saturating_add(sizes.unpacked()))
 }
 
 /// A file or folder that is removed when the installation is done with it, however it ends.

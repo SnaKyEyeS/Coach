@@ -296,7 +296,7 @@ fn entry_with(address: &str, hash: Option<&str>, download: u64, unpacked: u64) -
                 {{"archive": "{address}", "cmd": "./agent"{hash}}}}}}},
             "x-coach": {{"programs": ["agent"], "data_note": "note",
                 "install_link": "https://example.invalid/agent",
-                "sizes": {{"{PLATFORM}": {{"download": {download}, "unpacked": {unpacked}}}}}}}}}"#
+                "sizes": {{"{PLATFORM}": {{"download": {download}, "measured_unpacked": {unpacked}}}}}}}}}"#
     ))
     .unwrap()
 }
@@ -930,17 +930,49 @@ fn without_a_hash_there_is_only_the_link() {
     assert!(!place.installer.clone().on_platform("other").offers(&whole));
 }
 
-#[test]
-fn the_built_in_claude_can_be_installed_on_linux_only() {
+/// Whether the built-in Claude is installed on this platform, rather than only linked to.
+#[track_caller]
+fn offered(platform: &str) -> bool {
     let agents = coach_chat::builtin_agents().unwrap();
-    let place = place();
-    for (platform, offered) in [
-        ("linux-x86_64", true),
-        ("linux-aarch64", false),
-        ("darwin-aarch64", false),
-        ("darwin-x86_64", false),
-    ] {
-        let installer = place.installer.clone().on_platform(platform);
-        assert_eq!(installer.offers(&agents[0]), offered, "{platform}");
+    place().installer.on_platform(platform).offers(&agents[0])
+}
+
+#[test]
+fn claude_is_installed_on_linux_x86_64() {
+    assert!(offered("linux-x86_64"));
+}
+
+#[test]
+fn claude_is_installed_on_linux_aarch64() {
+    assert!(offered("linux-aarch64"));
+}
+
+#[test]
+fn claude_is_installed_on_darwin_aarch64() {
+    assert!(offered("darwin-aarch64"));
+}
+
+#[test]
+fn claude_is_installed_on_darwin_x86_64() {
+    assert!(offered("darwin-x86_64"));
+}
+
+#[test]
+fn claude_is_only_linked_to_on_a_platform_it_has_no_release_for() {
+    assert!(!offered("windows-x86_64"));
+}
+
+/// The size a zip says an entry has, in its own header and in the directory at its end.
+#[test]
+fn a_zip_that_claims_a_huge_size_is_refused() {
+    let mut bytes = zip_of(&[Item::File("agent", PROGRAM), Item::File("large", "x")]);
+    let claim = 0xF000_0000_u32.to_le_bytes();
+    for (signature, offset) in [(b"PK\x03\x04", 22), (b"PK\x01\x02", 24)] {
+        let at = bytes
+            .windows(4)
+            .rposition(|window| window == signature)
+            .unwrap();
+        bytes[at + offset..at + offset + 4].copy_from_slice(&claim);
     }
+    refused(bytes, "agent.zip");
 }

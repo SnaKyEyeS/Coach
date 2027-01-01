@@ -4,9 +4,9 @@
 //! The app fetches no registry: the file is part of it, so a version is one that the app was
 //! released with.
 //!
-//! A platform can be installed only with its archive's SHA-256 and sizes. Where one is
-//! missing the app offers the link and nothing else. Today that is every platform but
-//! `linux-x86_64`, the one whose release has been looked at.
+//! A platform can be installed only with its archive's SHA-256 and size. Where one is missing
+//! the app offers the link and nothing else. What an archive unpacks to was measured for
+//! `linux-x86_64` only; for the others it is [estimated](Sizes::unpacked).
 
 use std::collections::BTreeMap;
 
@@ -66,8 +66,23 @@ pub(crate) struct Additions {
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub(crate) struct Sizes {
+    /// The archive's size.
     pub(crate) download: u64,
-    pub(crate) unpacked: u64,
+    /// What it unpacks to, only where that was measured.
+    #[serde(default)]
+    measured_unpacked: Option<u64>,
+}
+
+/// An archive that was not unpacked is taken to hold 2.1 times its size: the ratio measured
+/// for Claude's `linux-x86_64` archive (491 to 244 MB), rounded up.
+const ESTIMATED_TENTHS: u64 = 21;
+
+impl Sizes {
+    /// What the archive unpacks to: measured, or else an estimate.
+    pub(crate) fn unpacked(self) -> u64 {
+        self.measured_unpacked
+            .unwrap_or_else(|| self.download.saturating_mul(ESTIMATED_TENTHS) / 10)
+    }
 }
 
 impl AgentEntry {
@@ -118,13 +133,17 @@ mod tests {
         for (platform, release) in &claude.distribution.binary {
             assert!(release.archive.starts_with("https://"), "{platform}");
             assert!(release.archive.contains(&claude.version), "{platform}");
-            let can_install = platform == "linux-x86_64";
-            assert_eq!(release.sha256.is_some(), can_install, "{platform}");
-            assert_eq!(claude.coach.sizes.contains_key(platform), can_install);
-            if let Some(hash) = &release.sha256 {
-                assert!(hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
-            }
+            let hash = release.sha256.as_deref().unwrap_or_default();
+            assert!(hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
+            let sizes = claude.coach.sizes[platform];
+            assert_eq!(
+                sizes.measured_unpacked.is_some(),
+                platform == "linux-x86_64"
+            );
         }
+        assert_eq!(claude.distribution.binary.len(), 4);
+        let estimate = claude.coach.sizes["darwin-aarch64"].unpacked();
+        assert_eq!(estimate, 474_639_087);
         assert!(claude.install_link().starts_with("https://"));
     }
 }
