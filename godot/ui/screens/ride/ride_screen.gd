@@ -1,7 +1,7 @@
 extends Screen
 ## The ride. Plain, or over the world slot when the ride has a world. Every
-## snapshot of `live_ride` only updates the pieces; over a world a change of the
-## ride's set-up does too. It fills the window whatever its size: everything scales with it.
+## snapshot of `live_ride` only updates the pieces; so does a change of the
+## ride's set-up. It fills the window whatever its size: everything scales with it.
 
 const RideLayout := preload("res://ui/screens/ride/ride_layout.gd")
 const WorldLayout := preload("res://ui/screens/ride/b2/layout.gd")
@@ -62,7 +62,7 @@ func _on_changed(area: String) -> void:
 	elif area == "ride_road":
 		_apply_road()
 		_apply()
-	elif area == "ride_setup" and layout is WorldLayout and _same_world():
+	elif area == "ride_setup" and layout and _same_world():
 		last_setup = core.object("ride_setup").ride
 		layout.show_setup(last_setup)
 		_apply_offers()

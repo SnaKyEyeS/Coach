@@ -142,13 +142,19 @@ func test_a_workout_of_the_library_is_ridden_from_the_workouts() -> void:
 
 ## The buttons that come with the mouse, on the plain screen and over a world, to
 ## the summary: the same ones, and the core does what each of them says.
-func test_a_workout_by_the_buttons_on_both_screens() -> void:
-	for world: bool in [false, true]:
-		var stage := await open_real("buttons-%s" % world)
-		if world:
-			await stage.core.act("choose_place", {"place": {"world": "flemish_sky"}})
-		if not await _start_workout(stage):
-			return
+func test_a_workout_by_the_buttons_on_the_plain_screen() -> void:
+	await _by_the_buttons(false)
+
+
+func test_a_workout_by_the_buttons_over_a_world() -> void:
+	await _by_the_buttons(true)
+
+
+func _by_the_buttons(world: bool) -> void:
+	var stage := await open_real("buttons-%s" % world)
+	if world:
+		await stage.core.act("choose_place", {"place": {"world": "flemish_sky"}})
+	if await _start_workout(stage):
 		var screen := stage.shell.screen
 		equal(screen.get(&"layout").get_script().resource_path.get_file(),
 			"layout.gd" if world else "ride_layout.gd", "the screen, world %s" % world)

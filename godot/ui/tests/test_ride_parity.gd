@@ -206,3 +206,16 @@ func test_over_a_world_the_buttons_stand_where_they_did() -> void:
 			[&"skip", Rect2(32, 262, 292, 36)]]:
 		var button: Button = controls.get(pinned[0])
 		equal(button.get_global_rect(), pinned[1], str(pinned[0]))
+
+
+## "+1 min" and the like change the ride's set-up: the screen stays, with the
+## buttons the pointer has brought.
+func test_the_buttons_stay_when_the_ride_s_set_up_changes() -> void:
+	for world: bool in [false, true]:
+		var stage := await _riding(Vector2i(1920, 1080), world)
+		var layout: Control = (stage.shell.screen as RideScreen).layout
+		await _move_the_mouse(stage)
+		stage.fixture.set_area("ride_setup", stage.fixture.object_of("ride_setup").duplicate(true))
+		await stage.frames(3)
+		check((stage.shell.screen as RideScreen).layout == layout, "the same screen, world %s" % world)
+		check((layout.get(&"controls").get(&"harder") as Button).is_visible_in_tree(), "world %s" % world)
