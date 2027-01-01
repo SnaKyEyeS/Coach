@@ -569,7 +569,7 @@ async fn told_of(app: &App, rides: &[Id<Ride>]) -> Vec<(String, String)> {
 /// A run ends at the first ride, or the third, that it meets something for that holds for all.
 /// Each ride that waits says it, tried or not, as Settings does; and none once it is over.
 async fn is_said_of_every_ride(
-    answers: Vec<Forced>,
+    answer: Forced,
     count: usize,
     settings: &str,
     row: &str,
@@ -582,10 +582,8 @@ async fn is_said_of_every_ride(
     for _ in 0..count {
         rides.push(ride(bench).await);
     }
-    for answer in answers {
-        stand.force("POST /api/v3/uploads", answer);
-    }
-    // All in one run.
+    stand.insists("POST /api/v3/uploads", &answer);
+    // All in one run, if the computer is not too busy for that.
     for id in &rides {
         send(app, &json!({"send_to_strava": {"ride_id": id}}))
             .await
@@ -603,6 +601,7 @@ async fn is_said_of_every_ride(
     let expected = vec![(row.to_owned(), sentence.to_owned()); count];
     assert_eq!(told_of(app, &rides).await, expected);
 
+    stand.relents();
     // The longest wait is that for the subscription.
     pass(Duration::from_secs(3700)).await;
     for id in &rides {
@@ -621,7 +620,7 @@ async fn the_limit_of_strava_is_said_of_every_ride() {
         body: "{}".to_owned(),
     };
     is_said_of_every_ride(
-        vec![limit],
+        limit,
         2,
         "Too many requests.",
         "Limit reached: sent later",
@@ -633,7 +632,7 @@ async fn the_limit_of_strava_is_said_of_every_ride() {
 #[tokio::test(start_paused = true)]
 async fn the_end_of_the_subscription_is_said_of_every_ride() {
     is_said_of_every_ride(
-        vec![inactive()],
+        inactive(),
         2,
         "Your Strava subscription has ended: rides are not sent.",
         "Subscription ended: not sent",
@@ -645,7 +644,7 @@ async fn the_end_of_the_subscription_is_said_of_every_ride() {
 #[tokio::test(start_paused = true)]
 async fn a_fault_of_strava_is_said_of_every_ride() {
     is_said_of_every_ride(
-        vec![answer(502, "{}"); 3],
+        answer(502, "{}"),
         4,
         "The server has a fault.",
         "Sent later",

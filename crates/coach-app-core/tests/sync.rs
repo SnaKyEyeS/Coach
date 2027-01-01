@@ -752,7 +752,7 @@ async fn is_said_of_every_ride(
         rides.push(ride(&bench).await);
     }
     server.says(status);
-    // All in one run.
+    // All in one run, if the computer is not too busy for that.
     for id in &rides {
         app.answer_upload(*id, true).await.unwrap();
     }
