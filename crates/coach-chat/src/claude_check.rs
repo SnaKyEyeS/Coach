@@ -72,12 +72,8 @@ pub(crate) fn sentence(kind: FailureKind, is_busy: bool) -> Option<&'static str>
         FailureKind::NotLoggedIn => NOT_SIGNED_IN,
         FailureKind::Outdated => "Claude Code needs an update.",
         FailureKind::NoPlan => "The coach needs a Claude plan that includes Claude Code.",
-        FailureKind::NoModel => {
-            "The coach's model is not available with your account."
-        }
-        FailureKind::UsageLimit => {
-            "You have reached your Claude subscription's limit for now."
-        }
+        FailureKind::NoModel => "The coach's model is not available with your account.",
+        FailureKind::UsageLimit => "You have reached your Claude subscription's limit for now.",
         FailureKind::NotIsolated => "Claude Code failed a safety check, so it was stopped.",
         FailureKind::NoTools => "Claude Code cannot reach the app's tools.",
         FailureKind::Stalled => "The coach did not finish in time.",

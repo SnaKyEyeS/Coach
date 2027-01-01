@@ -523,10 +523,7 @@ async fn the_installed_claude_code_is_ready_signed_out_or_missing() {
     place.sign_out();
     talk.say(ChatCommand::CheckStatus);
     let card = talk.card(CardStatus::SignIn).await;
-    assert_eq!(
-        card.status_text,
-        "Not signed in to Claude."
-    );
+    assert_eq!(card.status_text, "Not signed in to Claude.");
     talk.press(&card);
     talk.card(CardStatus::SigningIn).await;
     talk.say(ChatCommand::SignInCode {

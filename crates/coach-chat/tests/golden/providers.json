@@ -969,7 +969,7 @@
           "progress": null,
           "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "failed",
-          "status_text": "The download did not finish. Check your connection, then try again."
+          "status_text": "The download did not finish; check your connection."
         }
       ],
       "chosen": "claude",
@@ -1350,7 +1350,7 @@
           "progress": null,
           "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "not_installed",
-          "status_text": "Claude Code is not installed. The download is 244 MB."
+          "status_text": "Claude Code is not installed; the download is 244 MB."
         }
       ],
       "chosen": "claude",
@@ -1744,7 +1744,7 @@
           "progress": null,
           "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "not_installed",
-          "status_text": "Claude Code is not installed. The download is 244 MB."
+          "status_text": "Claude Code is not installed; the download is 244 MB."
         }
       ],
       "chosen": "claude",
@@ -2136,7 +2136,7 @@
           "progress": null,
           "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "sign_in",
-          "status_text": "You are not signed in to Claude. Sign in to Claude with the button below."
+          "status_text": "Not signed in to Claude."
         }
       ],
       "chosen": "claude",
@@ -2332,7 +2332,7 @@
           "progress": null,
           "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "sign_in",
-          "status_text": "Signing in did not work. Start it again."
+          "status_text": "Signing in did not work."
         }
       ],
       "chosen": "claude",
@@ -2528,7 +2528,7 @@
           "progress": null,
           "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "signing_in",
-          "status_text": "Waiting for you to sign in in your browser."
+          "status_text": "Waiting for the browser."
         }
       ],
       "chosen": "claude",

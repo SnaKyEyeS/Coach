@@ -569,7 +569,7 @@ fn a_download_that_only_trickles_is_given_up() {
         .with_limits(Duration::from_secs(1), Duration::from_secs(20));
     let began = Instant::now();
     let error = fails(&place, &entry(&server, &bytes), InstallErrorKind::Stalled);
-    assert!(error.message.starts_with("The download stopped."));
+    assert!(error.message.starts_with("The download stopped;"));
     assert!(began.elapsed() < Duration::from_secs(10));
 }
 

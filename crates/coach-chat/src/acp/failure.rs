@@ -111,9 +111,7 @@ pub(super) fn of(profile: &Profile, kind: FailureKind) -> Failure {
         FailureKind::Outdated => format!("{name} needs an update."),
         FailureKind::NotLoggedIn => format!("{name} is not signed in."),
         FailureKind::NoPlan => format!("Your {name} account's plan does not allow this."),
-        FailureKind::NoModel => {
-            "The coach's model is not available with your account.".to_owned()
-        }
+        FailureKind::NoModel => "The coach's model is not available with your account.".to_owned(),
         FailureKind::UsageLimit => {
             format!("You have reached your {name} account's limit for now.")
         }

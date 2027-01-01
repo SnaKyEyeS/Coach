@@ -431,7 +431,7 @@ func _coach() -> void:
 	_close_panel()
 	await _stage.frames(5)
 	_press("How was last week?")
-	await _until("signed out is said", func() -> bool: return _says("not signed in"))
+	await _until("signed out is said", func() -> bool: return _says("Not signed in"))
 	await _shot("coach-signed-out")
 	# The stand-in's sign-in: given up once, then finished with its code.
 	_press("Sign in")
@@ -455,7 +455,7 @@ func _coach() -> void:
 	_close_panel()
 	await _stage.frames(5)
 	_press("How was last week?")
-	await _until("signed out again", func() -> bool: return _says("not signed in"))
+	await _until("signed out again", func() -> bool: return _says("Not signed in"))
 	DirAccess.remove_absolute(marker)
 	# The panel has looked by itself when it opened; wait for the button to be back.
 	# Signed out, it is looked at again when the drawer is opened anew.

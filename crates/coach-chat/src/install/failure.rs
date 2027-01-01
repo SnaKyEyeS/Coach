@@ -73,15 +73,10 @@ pub(super) fn sentence(kind: InstallErrorKind, name: &str, room: u64) -> String 
         InstallErrorKind::Download => {
             "The download did not finish; check your connection.".to_owned()
         }
-        InstallErrorKind::Stalled => {
-            "The download stopped; check your connection.".to_owned()
-        }
-        InstallErrorKind::Insecure => {
-            "The download was not safe, so it was stopped.".to_owned()
-        }
+        InstallErrorKind::Stalled => "The download stopped; check your connection.".to_owned(),
+        InstallErrorKind::Insecure => "The download was not safe, so it was stopped.".to_owned(),
         InstallErrorKind::Damaged => {
-            "The download is not the expected file, so it was not installed."
-                .to_owned()
+            "The download is not the file that was expected, so it was not installed.".to_owned()
         }
         InstallErrorKind::Unsafe => {
             "The download cannot be unpacked safely, so it was not installed.".to_owned()

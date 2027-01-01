@@ -307,10 +307,7 @@ fn where_it_stands(about: &About<'_>) -> Stands {
     if about.is_signing_in {
         return Stands {
             offer: Some(offer(Action::CallOff, "Cancel", ChatCommand::CancelSignIn)),
-            ..stands(
-                CardStatus::SigningIn,
-                "Waiting for the browser.",
-            )
+            ..stands(CardStatus::SigningIn, "Waiting for the browser.")
         };
     }
     let is_gone = about.is_present == Some(false)
