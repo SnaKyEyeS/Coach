@@ -1858,3 +1858,12 @@ Append here: date, author, decision, why.
   connection to the bus; nothing in the app counted on it staying open (by reading, and
   `ble_sessions.rs`). Tried with the tests' stand-in bus only, never with a real adapter or a
   real bus that falls silent.
+- 2027-01-01, the agent: how a coach stands is asked of the one that is named, not of whichever
+  is chosen by the time it is asked. A gate test that hung by chance (`providers_read.rs`, a
+  coach chosen in the middle of an answer) was the program's fault. The rider chose another
+  coach, went back before that one's program was found, and chose it again: the find, taken
+  while the first was the chosen one, had the first asked and the other noted as being asked.
+  No answer ever ended that, so the other was never asked, its card stayed at "Looking for
+  ..." and it never took over until the app was started again. No released app offers a second
+  coach yet. `cards.rs` holds the look back to meet it each time. The test that failed now
+  says at which step nothing more came, and what came before.
