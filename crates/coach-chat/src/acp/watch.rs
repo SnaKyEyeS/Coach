@@ -5,7 +5,7 @@
 
 use agent_client_protocol::v1::schema::{
     QuotaMeter, QuotaMeterStatus, QuotaPool, QuotaPoolState, QuotaStatusUpdateNotification,
-    SessionUpdate,
+    SessionConfigKind, SessionConfigOptionCategory, SessionUpdate,
 };
 use jiff::Timestamp;
 use serde_json::Value;
@@ -18,6 +18,8 @@ use crate::claude_check;
 #[derive(Debug, Default)]
 pub(super) struct Watch {
     check: Option<StartCheck>,
+    /// The mode every turn is to run in, if the profile names one.
+    mode: Option<String>,
     /// Whether it has passed its start check, or needs none. It stays so for as long as the
     /// child lives, and every further start message is checked again.
     pub(super) is_checked: bool,
@@ -44,9 +46,10 @@ pub(super) enum Seen {
 }
 
 impl Watch {
-    pub(super) fn new(check: Option<StartCheck>) -> Self {
+    pub(super) fn new(check: Option<StartCheck>, mode: Option<String>) -> Self {
         Self {
             check,
+            mode,
             is_checked: check.is_none(),
             quota: None,
             reached_resets: None,
@@ -73,7 +76,8 @@ impl Watch {
         }
         let message = &params["message"];
         match (message["type"].as_str(), message["subtype"].as_str()) {
-            (Some("system"), Some("init")) => match claude_check::check_start(message) {
+            (Some("system"), Some("init")) => match claude_check::check_start(message, self.mode())
+            {
                 Ok(()) => {
                     self.is_checked = true;
                     Seen::Checked
@@ -94,6 +98,31 @@ impl Watch {
                 Seen::Retry(event)
             }
             _ => Seen::Nothing,
+        }
+    }
+
+    fn mode(&self) -> Option<&str> {
+        self.mode.as_deref()
+    }
+
+    /// Whether an update says that the session has left the mode it is to run in.
+    pub(super) fn leaves_mode(&self, update: &SessionUpdate) -> bool {
+        let Some(mode) = self.mode() else {
+            return false;
+        };
+        match update {
+            SessionUpdate::CurrentModeUpdate(now) => &*now.current_mode_id.0 != mode,
+            SessionUpdate::ConfigOptionUpdate(now) => now.config_options.iter().any(|option| {
+                let is_mode = option.category == Some(SessionConfigOptionCategory::Mode)
+                    || &*option.id.0 == "mode";
+                match &option.kind {
+                    SessionConfigKind::Select(select) => {
+                        is_mode && &*select.current_value.0 != mode
+                    }
+                    _ => false,
+                }
+            }),
+            _ => false,
         }
     }
 
@@ -187,7 +216,7 @@ mod tests {
     #[test]
     fn the_limit_closest_to_being_reached_counts() {
         let meter = |id: &str, percent: f64, status: &str, at: &str| json!({"meterId": id, "usedPercent": percent, "status": status, "resetsAt": at});
-        let mut watch = Watch::new(None);
+        let mut watch = Watch::new(None, None);
         watch.account(&pools(json!({"pools": [{"poolId": "plan", "meters": [
             meter("five_hour", 20.0, "ok", "2027-01-15T08:00:00Z"),
             meter("seven_day", 55.0, "warning", "2027-01-20T08:00:00Z"),

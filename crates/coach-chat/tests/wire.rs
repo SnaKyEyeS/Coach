@@ -170,6 +170,7 @@ fn every_command_can_be_sent() {
                 proposal: id("proposal"),
             },
             ChatCommand::SignIn,
+            ChatCommand::SignOut,
             ChatCommand::SignInCode {
                 code: "the-code-the-page-shows".to_owned(),
             },

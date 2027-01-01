@@ -200,8 +200,8 @@ async fn ask_mode(
         agent.send_request(request).block_task().await.map(|_| ())
     };
     answered.map_err(|error| match Trouble::of(profile, &error) {
-        Trouble::Closed => Trouble::Closed,
         Trouble::Failed(_) => unsafe_to_go_on(),
+        gone => gone,
     })
 }
 

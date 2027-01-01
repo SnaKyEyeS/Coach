@@ -189,6 +189,18 @@ impl AgentEntry {
         &self.coach.data_note
     }
 
+    /// What leads from its program to a second one that it needs, Claude Code beside Claude's
+    /// adapter: none if there is no such program.
+    pub(crate) fn second_program(&self) -> Option<&[String]> {
+        let leading = &self.coach.sign_in.as_ref()?.leading;
+        (!leading.is_empty()).then_some(leading.as_slice())
+    }
+
+    /// Whether it has a command line to sign in and out with.
+    pub(crate) fn signs_in(&self) -> bool {
+        self.coach.sign_in.is_some()
+    }
+
     /// Whose sign-in it uses.
     #[must_use]
     pub fn sign_in_note(&self) -> &str {
@@ -229,6 +241,13 @@ fn category(error: &AgentError) -> &str {
 fn claude_kind(error: &AgentError) -> Option<FailureKind> {
     let details = error.data.as_ref().and_then(|d| d["details"].as_str());
     let words = format!("{} {}", error.message, details.unwrap_or_default());
+    // The adapter lives on when its Claude Code dies under an answer, and says so by these
+    // (read in its source).
+    if matches!(category(error), "no_result" | "worker_shutdown")
+        || words.contains("process exited unexpectedly")
+    {
+        return Some(FailureKind::Stopped);
+    }
     // The protocol tells no status of the service's answer: Claude Code's words hold it. Not
     // verified of the adapter.
     let status = claude_check::status_in(&words);
@@ -324,6 +343,8 @@ mod tests {
         assert_eq!(options["tools"], serde_json::json!([]));
         assert_eq!(options["settingSources"], serde_json::json!([]));
         assert_eq!(options["strictMcpConfig"], true);
+        // It would spend the rider's subscription with nobody asking.
+        assert_eq!(options["settings"]["idleCompaction"], false);
         let allowed = options["allowedTools"]
             .as_array()
             .cloned()

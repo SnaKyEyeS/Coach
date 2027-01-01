@@ -149,11 +149,20 @@ class Turn(threading.Thread):
         meta = {"claudeCode": {"toolName": "mcp__coach__propose"}}
         self.update("tool_call", toolCallId="p1", title="Propose", status="in_progress", _meta=meta)
         headers = {h["name"]: h["value"] for h in server["headers"]}
-        result = subprocess.run(
+        call = subprocess.Popen(
             [sys.executable, os.path.join(HERE, "mcp_call.py"), "call", server["url"],
              headers["Authorization"], "propose", arguments],
-            capture_output=True, text=True, check=True,
-        ).stdout.removesuffix("\n")
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True,
+        )
+        while call.poll() is None:
+            # A cancel is heard while the rider is waited for.
+            if self.cancelled.wait(0.02):
+                # Ended by SIGTERM, it tells the server that it no longer waits.
+                call.terminate()
+                call.communicate()
+                self.end("cancelled")
+                return
+        result = call.communicate()[0].removesuffix("\n")
         self.update("tool_call_update", toolCallId="p1", status="completed")
         self.say(result)
         self.end()
@@ -337,6 +346,8 @@ def receive(line, turns):
                 file.write(chosen[key])
         result = {"configOptions": options()} if method == "session/set_config_option" else {}
         send({"id": number, "result": result})
+    elif method == "session/delete":
+        send({"id": number, "result": {}})
     elif method == "quota/status":
         send({"id": number, "result": quota})
     elif method == "session/prompt":
@@ -371,6 +382,12 @@ def cli(arguments):
         if os.path.exists("signed-out"):
             os.remove("signed-out")
         print("Login successful.")
+    elif arguments[:2] == ["auth", "logout"]:
+        with open("logout-env.txt", "w", encoding="utf-8") as file:
+            file.write("".join(name + "\n" for name in sorted(os.environ)))
+        # A file of this name has it stay signed in.
+        if not os.path.exists("stays-signed-in"):
+            open("signed-out", "w", encoding="utf-8").close()
     elif arguments[:2] == ["auth", "status"]:
         if os.path.exists("signed-out"):
             print('{"loggedIn": false}')

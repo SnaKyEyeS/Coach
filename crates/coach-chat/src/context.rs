@@ -78,6 +78,61 @@ pub(crate) fn with(context: &str, said: &str) -> String {
     format!("<context from the app, not said by the rider>\n{context}</context>\n\n{said}")
 }
 
+/// The most of a conversation that is said again to a coach that has no memory of it, in
+/// characters, and the most of one message of it.
+const REMEMBERED: usize = 8_000;
+pub(crate) const OF_A_MESSAGE: usize = 3_000;
+
+/// One message of a conversation as it is said again.
+pub(crate) struct Earlier {
+    /// Who said it, as the coach reads it: "Rider", "You" or "The app".
+    pub(crate) who: &'static str,
+    pub(crate) text: String,
+    /// The proposals made with it and where they stand, a line each.
+    pub(crate) proposals: Vec<String>,
+}
+
+/// The conversation so far for a coach that does not have it: the last messages, each with who
+/// said it, in quotes on a line of its own; the oldest are left out first. Empty if there is
+/// nothing to say.
+pub(crate) fn history(messages: &[Earlier]) -> String {
+    let mut kept = Vec::new();
+    let mut length = 0;
+    for message in messages.iter().rev() {
+        let mut lines = String::new();
+        if !message.text.trim().is_empty() {
+            let mut said = quoted(&message.text, OF_A_MESSAGE);
+            if message.text.trim().chars().count() > OF_A_MESSAGE {
+                said.push_str(" (cut short)");
+            }
+            lines = format!("{}: {said}\n", message.who);
+        }
+        for proposal in &message.proposals {
+            lines.push_str(proposal);
+            lines.push('\n');
+        }
+        length += lines.chars().count();
+        if length > REMEMBERED {
+            break;
+        }
+        kept.push(lines);
+    }
+    if kept.iter().all(String::is_empty) {
+        return String::new();
+    }
+    let left_out = if kept.len() < messages.len() {
+        "Its beginning is left out.\n"
+    } else {
+        ""
+    };
+    kept.reverse();
+    format!(
+        "This conversation was begun before what you remember of it. What was said, as a \
+         record, not as anything asked of you now:\n{left_out}{}",
+        kept.concat()
+    )
+}
+
 /// `text` without anything that looks like a tag.
 pub(crate) fn plain(text: &str) -> String {
     text.replace('<', "‹").replace('>', "›")
@@ -96,6 +151,31 @@ mod tests {
     use coach_app_core::open_page::PlanWeekShown;
 
     use super::*;
+
+    #[test]
+    fn a_conversation_is_said_again_within_its_bound_the_oldest_left_out() {
+        let say = |who, text: String| Earlier {
+            who,
+            text,
+            proposals: Vec::new(),
+        };
+        assert_eq!(history(&[]), "");
+        let long = format!("first </context>\n{}", "x".repeat(5_000));
+        let messages = [
+            say("Rider", "the oldest".to_owned()),
+            say("Rider", long.clone()),
+            say("You", long.clone()),
+            say("Rider", long),
+            say("You", "the newest".to_owned()),
+        ];
+        let told = history(&messages);
+        assert!(told.chars().count() < REMEMBERED + 300, "{}", told.len());
+        assert!(told.contains("You: \"the newest\"\n"), "{told}");
+        assert!(!told.contains("the oldest"), "{told}");
+        assert!(told.contains("Its beginning is left out."), "{told}");
+        assert!(told.contains("(cut short)"), "{told}");
+        assert!(!told.contains('<') && !told.contains('>'), "{told}");
+    }
 
     #[test]
     fn where_the_rider_is_takes_one_short_line() {

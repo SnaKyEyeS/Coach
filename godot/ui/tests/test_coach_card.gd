@@ -64,7 +64,7 @@ func test_every_status_says_the_core_s_words_and_offers_its_one_thing() -> void:
 		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/providers.json"))
 	var all := examples.keys()
 	all.sort()
-	var known := ACTIONS.keys() + ["ready"]
+	var known := ACTIONS.keys() + ["ready", "ready_signed_in"]
 	known.sort()
 	equal(all, known, "every example of the core's is tried")
 	for example: String in ACTIONS:
@@ -654,3 +654,94 @@ func test_the_drawer_s_cancel_is_not_lost_when_the_download_goes_on() -> void:
 func _buttons_of(under: Node, key: String) -> Array:
 	return under.find_children("*", "Button", true, false).filter(
 		func(b: Button) -> bool: return str(b.get_meta("focus_key", "")) == key)
+
+
+# --- Signing out. -------------------------------------------------------------
+
+func _sign_out(stage: Stage) -> Button:
+	var found := _buttons_of(stage.shell.screen, "coach sign_out")
+	return found[0] if not found.is_empty() else null
+
+
+func _told_of(stage: Stage) -> Array:
+	return stage.fixture.chat().commands.filter(func(c: Variant) -> bool: return str(c) != "list_providers")
+
+
+func test_a_ready_card_draws_each_offer_by_its_deed() -> void:
+	var stage := await _page("ready_signed_in")
+	var button := _sign_out(stage)
+	var again: Button = _buttons_of(stage.shell.screen, "coach action")[0]
+	equal([button.text, str(button.theme_type_variation)], ["Sign out", "Quiet"], "a quiet button of its words")
+	check(again is SignButton and (again as SignButton).sign_of == SignButton.Sign.AGAIN, "and the look")
+	var said := _named(stage, "Said")
+	check(said.is_ancestor_of(button) and said.is_ancestor_of(again), "both on the line")
+	check(button.get_global_rect().end.x <= again.get_global_rect().position.x, "the look stays at the end")
+	check(stage.texts().contains("Signed in with your Claude account, kept by this app."), "the core's note")
+	var plain := await _page("ready")
+	check(_sign_out(plain) == null, "none where none is offered")
+	var card: Dictionary = plain.fixture.chat().card("ready")
+	card.merge({"offers": [], "sign_in_note": ""}, true)
+	plain.fixture.chat()._say({"providers": {"chosen": "claude", "cards": [card],
+		"words": plain.shell.chat.providers.words}})
+	await plain.frames(6)
+	equal(_named(plain, "Said").find_children("*", "Button", true, false).size(), 0, "a card with neither")
+	check(_named(plain, "sign_in_note") == null and _named(plain, "note") != null, "only what is said")
+
+
+func test_a_sign_out_is_sent_once_by_a_click_a_double_click_and_enter() -> void:
+	for way: String in ["click", "double", "enter"]:
+		var stage := await _page("ready_signed_in")
+		stage.fixture.chat().commands.clear()
+		var button := _sign_out(stage)
+		var at := button.get_global_rect().get_center()
+		if way == "enter":
+			button.grab_focus()
+			stage.key(KEY_ENTER)
+		else:
+			stage.click(at)
+			if way == "double":
+				stage.click(at)
+		await stage.frames(8)
+		equal(_told_of(stage), [{"sign_out": null}], way)
+		check(stage.texts().contains("Not signed in to Claude."), way + ": then the card says so")
+		var held := stage.get_viewport().gui_get_focus_owner()
+		if way == "enter":
+			check(held is Button and held.has_focus(true) and (held as Button).text == "Sign in",
+				"the keyboard goes on to what is offered, with its ring")
+		else:
+			stage.key(KEY_ENTER)
+			await stage.frames(6)
+			equal(_told_of(stage), [{"sign_out": null}], way + ": Enter does not sign in again")
+
+
+func test_while_the_core_signs_out_the_button_is_off_and_keeps_its_place() -> void:
+	var stage := await _page("ready_signed_in")
+	var button := _sign_out(stage)
+	var before := button.get_global_rect()
+	stage.shell.chat.is_pressed = true
+	stage.shell.chat.cards_changed.emit()
+	await stage.frames(6)
+	check(_sign_out(stage) == button and button.disabled, "the same one, off")
+	equal(button.get_global_rect(), before, "in its place")
+
+
+func test_look_again_s_keyboard_does_not_come_to_sign_out() -> void:
+	var stage := await _page("ready_signed_in")
+	(_buttons_of(stage.shell.screen, "coach action")[0] as Button).grab_focus()
+	await _told_next(stage, "looking")
+	await _told_next(stage, "ready_signed_in")
+	var held := stage.get_viewport().gui_get_focus_owner()
+	check(held is SignButton, "on the look again: %s" % held)
+
+
+func test_the_drawer_offers_no_sign_out() -> void:
+	var stage := await open()
+	stage.fixture.chat().card_of = "ready_signed_in"
+	stage.key(KEY_C)
+	await stage.frames(6)
+	stage.fixture.chat()._say({"connection": {"state": "not_signed_in", "text": "Not signed in to Claude.",
+		"version": null}})
+	stage.shell.chat.list_providers()
+	await stage.frames(12)
+	equal(_buttons_of(stage.shell.coach_panel, "coach action").filter(
+		func(b: Button) -> bool: return b.text == "Sign out").size(), 0, "not in the drawer")

@@ -520,6 +520,13 @@ def main():
         if deaf.is_set():
             time.sleep(FOR_EVER)
     note("ends.txt", "its input was closed")
+    if "tidies" in HOW:
+        # As Claude Code does, told to end as its adapter goes: it writes a while longer.
+        subprocess.Popen(
+            ["sh", "-c", "sleep 0.5; : > tidied"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+        )
     if "stubborn" in HOW:
         time.sleep(FOR_EVER)
     # Without waiting for what still runs.

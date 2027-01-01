@@ -56,6 +56,7 @@ pub(super) struct Offered {
 fn program_of(desk: &Desk, id: &str) -> Option<PathBuf> {
     match desk.presence(id)? {
         Presence::Present { program, .. } => program,
+        Presence::Broken { program } => Some(program),
         Presence::Missing => None,
     }
 }

@@ -29,8 +29,8 @@ fn list(value: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// Whether a start message shows that Claude Code can do nothing but call the app's tools,
-/// and reaches them.
-pub(crate) fn check_start(line: &Value) -> Result<(), Failure> {
+/// and reaches them; and, where a `mode` is given, that the turn runs in that one.
+pub(crate) fn check_start(line: &Value, mode: Option<&str>) -> Result<(), Failure> {
     let ours: Vec<String> = coach_mcp::tools()
         .iter()
         .map(|tool| qualified(tool.name))
@@ -43,7 +43,9 @@ pub(crate) fn check_start(line: &Value) -> Result<(), Failure> {
     let foreign_server = servers
         .iter()
         .any(|server| text(&server["name"]) != coach_mcp::SERVER_NAME);
-    if foreign_tool || foreign_server {
+    // A start message that does not say the mode proves nothing of it.
+    let other_mode = mode.is_some_and(|mode| text(&line["permissionMode"]) != mode);
+    if foreign_tool || foreign_server || other_mode {
         return Err(not_isolated());
     }
     if servers.is_empty()

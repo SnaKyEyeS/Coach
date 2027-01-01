@@ -32,6 +32,8 @@ fn claude<'a>() -> About<'a> {
         link: "https://example.invalid/claude-code",
         download: Some(244_064_373),
         is_present: Some(true),
+        is_broken: false,
+        keeps_sign_in: false,
         version: Some("2.1.357"),
         account: None,
         unfit: None,
@@ -167,6 +169,15 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
             }),
         ),
         (
+            "ready_signed_in",
+            card(&About {
+                account: Some(&ready),
+                keeps_sign_in: true,
+                sign_in_note: "Signed in with your Claude account, kept by this app.",
+                ..claude()
+            }),
+        ),
+        (
             "failed",
             card(&About {
                 account: Some(&silent),
@@ -183,7 +194,9 @@ fn every_status_has_its_words_and_its_one_action() {
     let told: Vec<(&str, CardStatus, &str, &str)> = examples
         .iter()
         .map(|(name, card)| {
-            assert!(card.offers.len() <= 1, "{name}");
+            // A ready card signed in with the app's own account offers a sign-out too.
+            let most = if *name == "ready_signed_in" { 2 } else { 1 };
+            assert!(card.offers.len() <= most, "{name}");
             let label = card.offers.first().map_or("", |offer| offer.label.as_str());
             (*name, card.status, card.status_text.as_str(), label)
         })
@@ -241,6 +254,7 @@ fn every_status_has_its_words_and_its_one_action() {
                 "Install"
             ),
             ("ready", Ready, "Ready", "Look again"),
+            ("ready_signed_in", Ready, "Ready", "Look again"),
             ("sign_in", SignIn, signed_out, "Sign in"),
             (
                 "sign_in_did_not_work",
@@ -319,4 +333,51 @@ fn the_examples_are_the_golden_ones() {
         kept, written,
         "providers.json: make it again and look at the difference"
     );
+}
+
+/// Where the app keeps the sign-in, "Sign out" is offered and the note of it shown while somebody
+/// is signed in, and neither otherwise. A sign-in of the rider's own program is only told of.
+#[test]
+fn an_app_s_own_sign_in_can_be_signed_out_of_while_it_holds() {
+    let kept = || About {
+        keeps_sign_in: true,
+        sign_in_note: "Kept here.",
+        ..claude()
+    };
+    let ready = Status::Ready {
+        version: "2.1.357".to_owned(),
+    };
+    let signed_out = Status::Unavailable(Failure::not_logged_in());
+    let has_sign_out = |card: &ProviderCard| {
+        card.offers
+            .iter()
+            .any(|offer| offer.action == Action::SignOut)
+    };
+    let signed_in = card(&About {
+        account: Some(&ready),
+        ..kept()
+    });
+    assert!(has_sign_out(&signed_in), "{:?}", signed_in.offers);
+    assert_eq!(signed_in.sign_in_note, "Kept here.");
+    for other in [
+        card(&kept()),
+        card(&About {
+            account: Some(&signed_out),
+            ..kept()
+        }),
+        card(&About {
+            account: Some(&ready),
+            is_signing_in: true,
+            ..kept()
+        }),
+    ] {
+        assert!(!has_sign_out(&other), "{:?}", other.offers);
+        assert_eq!(other.sign_in_note, "");
+    }
+    let riders = card(&About {
+        account: Some(&signed_out),
+        ..claude()
+    });
+    assert!(!has_sign_out(&riders));
+    assert!(!riders.sign_in_note.is_empty());
 }

@@ -4,6 +4,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -257,12 +258,19 @@ impl State {
         said: &Said,
         cancel: &CancellationToken,
         events: &mpsc::Sender<TurnEvent>,
+        handed_over: &AtomicBool,
     ) -> TurnEvent {
-        match self.attempt(config, said, cancel, events).await {
+        match self
+            .attempt(config, said, cancel, events, handed_over)
+            .await
+        {
             Attempt::Over(last) => last,
             Attempt::SessionLost => {
                 self.session = None;
-                match self.attempt(config, said, cancel, events).await {
+                match self
+                    .attempt(config, said, cancel, events, handed_over)
+                    .await
+                {
                     Attempt::Over(last) => last,
                     Attempt::SessionLost => TurnEvent::Failed(stopped()),
                 }
@@ -278,6 +286,7 @@ impl State {
         said: &Said,
         cancel: &CancellationToken,
         events: &mpsc::Sender<TurnEvent>,
+        handed_over: &AtomicBool,
     ) -> Attempt {
         if cancel.is_cancelled() {
             return Attempt::Over(TurnEvent::Cancelled);
@@ -286,6 +295,8 @@ impl State {
             Ok(is_resuming) => is_resuming,
             Err(failure) => return Attempt::Over(TurnEvent::Failed(failure)),
         };
+        // It is written at once, before anything can call it off.
+        handed_over.store(true, Ordering::Release);
         self.give(said).await;
         let mut turn = Turn::new(config, cancel);
         turn.reading.is_checked = self.child.as_ref().is_some_and(|child| child.is_checked);

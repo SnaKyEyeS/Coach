@@ -135,6 +135,15 @@ impl Cli {
         Ok(printed)
     }
 
+    /// Has the program forget the account it is signed in to, and says how it stands then.
+    pub(crate) async fn sign_out(&self) -> Status {
+        // Whatever it printed or ended with, what it says now is what counts.
+        match self.ask(&["auth", "logout"]).await {
+            Ok(_) => self.status().await,
+            Err(failure) => Status::Unavailable(failure),
+        }
+    }
+
     /// Whether it is there and logged in. Of what `auth status` prints, which includes the
     /// account, only `loggedIn` is read.
     pub(crate) async fn status(&self) -> Status {

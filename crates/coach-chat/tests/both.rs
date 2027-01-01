@@ -17,7 +17,7 @@
 //!
 //! | Difference | Held by |
 //! |---|---|
-//! | the protocol tells no tokens; the time of a turn is measured here | `same` |
+//! | no tokens are read over the protocol, which can tell them; the time of a turn is measured here | `same` |
 //! | an effort that is not offered is left out and the rider told, where Claude Code refuses the option | `an_effort_that_is_not_known` |
 //! | a model that is not offered leaves the agent's default and the rider told, where Claude Code has no list and answers that there is no such model | `a_model_that_is_not_offered_leaves_the_agent_s_default` |
 //! | a tool that is not the app's, after a good start, is refused and shown, not fatal (decided for every agent) | `a_foreign_tool_after_the_start` |

@@ -65,9 +65,12 @@ func _keep_keyboard(held: KeptFocus.Held) -> void:
 		return
 	if held == null:
 		held = _waiting
-	if held == null or KeptFocus.give_back(self, held):
+	# The button of a deed that is done goes: the keyboard goes on to what the
+	# card offers next.
+	if held == null or KeptFocus.give_back(self, held) or held.key == "coach sign_out" \
+			and KeptFocus.give_back(self, KeptFocus.on("coach action", held.is_ring_shown)):
 		_waiting = null
-	elif held.is_ring_shown and held.key == "coach action":
+	elif held.is_ring_shown and held.key in ["coach action", "coach sign_out"]:
 		_waiting = held
 
 
@@ -99,8 +102,16 @@ func _tell_said(line: Control, card: Dictionary, shows_dots: bool) -> void:
 			return label, _write.bind(said)])
 		wanted.append(["version", func() -> Control: return UI.expand(UI.label("", "Muted")),
 			_write.bind("· " + version if version else "")])
+		# Each by its deed: a look is a sign at the line's end, anything else a
+		# quiet button of its words before it.
+		var looks: Array = []
 		for offer: Dictionary in card.offers:
-			wanted.append(["again " + str(offer.action), _make_again, _tell_again.bind(offer)])
+			if str(offer.action) == "try_again":
+				looks.append(["again", _make_again, _tell_again.bind(offer)])
+			else:
+				wanted.append(["deed " + str(offer.action), _make_deed.bind(str(offer.action)),
+					_tell_deed.bind(offer)])
+		wanted.append_array(looks)
 	Slots.fill(line, wanted)
 
 
@@ -115,6 +126,20 @@ func _tell_again(again: Button, offer: Dictionary) -> void:
 	again.tooltip_text = str(offer.label)
 	again.accessibility_name = str(offer.label)
 	_arm(again, offer)
+
+
+func _make_deed(action: String) -> Control:
+	var button := UI.button("", "Quiet")
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_wire(button)
+	# Its own place: the keyboard of "Look again" never comes to it.
+	button.set_meta("focus_key", "coach " + action)
+	return button
+
+
+func _tell_deed(button: Button, offer: Dictionary) -> void:
+	button.text = str(offer.label)
+	_arm(button, offer)
 
 
 # --- The one thing to do. -----------------------------------------------------

@@ -121,11 +121,16 @@ pub(crate) struct About<'a> {
     pub(crate) name: &'a str,
     pub(crate) note: &'a str,
     pub(crate) sign_in_note: &'a str,
+    /// Whether the app keeps the sign-in: then the note holds only while somebody is signed
+    /// in, and he can be signed out.
+    pub(crate) keeps_sign_in: bool,
     pub(crate) link: &'a str,
     /// What the app would download; none if it cannot fetch it.
     pub(crate) download: Option<u64>,
     /// Whether its program is there; none if nobody has looked.
     pub(crate) is_present: Option<bool>,
+    /// Whether the app's copy of it is there and does not run.
+    pub(crate) is_broken: bool,
     /// The version its program said when it was looked for.
     pub(crate) version: Option<&'a str>,
     /// What it last said of itself.
@@ -314,6 +319,29 @@ fn not_installed(about: &About<'_>) -> Stands {
     }
 }
 
+/// The app's copy is there and does not run: installing it again is the cure.
+fn broken(about: &About<'_>) -> Stands {
+    // Why the last installation did not work says more.
+    if about.failed.is_some() {
+        return not_installed(about);
+    }
+    let name = about.name;
+    match about.download {
+        Some(_) => Stands {
+            offer: Some(install(about)),
+            ..stands(
+                CardStatus::DoesNotRun,
+                format!("{name} cannot be started. Install it again."),
+            )
+        },
+        None => Stands {
+            offer: look_again(),
+            has_link: true,
+            ..stands(CardStatus::DoesNotRun, format!("{name} cannot be started."))
+        },
+    }
+}
+
 fn where_it_stands(about: &About<'_>) -> Stands {
     let name = about.name;
     match about.installing {
@@ -348,6 +376,9 @@ fn where_it_stands(about: &About<'_>) -> Stands {
             if failure.kind == FailureKind::NotInstalled);
     if is_gone {
         return not_installed(about);
+    }
+    if about.is_broken {
+        return broken(about);
     }
     match about.account {
         None => stands(CardStatus::Checking, format!("Looking for {name}.")),
@@ -389,6 +420,13 @@ fn failed(failure: &Failure) -> Stands {
 /// The card of a provider.
 pub(crate) fn card(about: &About<'_>) -> ProviderCard {
     let stands = where_it_stands(about);
+    // With its program there to say so: not while it is installed, signed in to or broken.
+    let is_signed_in = matches!(about.account, Some(Status::Ready { .. }))
+        && matches!(stands.status, CardStatus::Ready | CardStatus::Failed);
+    // A card that says something is wrong offers the cure of that, and that alone.
+    let is_ready = stands.status == CardStatus::Ready;
+    let sign_out = (about.keeps_sign_in && is_signed_in && is_ready)
+        .then(|| offer(Action::SignOut, "Sign out", ChatCommand::SignOut));
     let version = match about.account {
         Some(Status::Ready { version }) => Some(version.as_str()),
         _ => about.version,
@@ -401,7 +439,11 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         id: about.id.to_owned(),
         name: about.name.to_owned(),
         note: about.note.to_owned(),
-        sign_in_note: about.sign_in_note.to_owned(),
+        sign_in_note: if about.keeps_sign_in && !is_signed_in {
+            String::new()
+        } else {
+            about.sign_in_note.to_owned()
+        },
         status: stands.status,
         status_text: stands.text,
         detail_text: (about.installing.is_none() && about.is_present != Some(false))
@@ -410,7 +452,7 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         progress: stands.progress,
         link: stands.has_link.then(|| about.link.to_owned()),
         link_text: stands.has_link.then(|| "How to install it".to_owned()),
-        offers: stands.offer.into_iter().collect(),
+        offers: stands.offer.into_iter().chain(sign_out).collect(),
         models,
         efforts,
         offered_models: about.offers.models.clone(),

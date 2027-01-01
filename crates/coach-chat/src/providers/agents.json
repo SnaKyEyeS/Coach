@@ -58,7 +58,8 @@
               "settingSources": [],
               "strictMcpConfig": true,
               "allowedTools": "${app_tools}",
-              "extraArgs": { "no-chrome": null, "disable-slash-commands": null }
+              "extraArgs": { "no-chrome": null, "disable-slash-commands": null },
+              "settings": { "idleCompaction": false }
             },
             "emitRawSDKMessages": [
               { "type": "system", "subtype": "init" },
@@ -70,7 +71,7 @@
         "start_check": "claude",
         "sign_in": { "leading": ["--cli"] },
         "data_note": "Your rides and plan go to Anthropic.",
-        "sign_in_note": "Coach keeps its own sign-in, apart from your Claude Code.",
+        "sign_in_note": "Signed in with your Claude account, kept by this app.",
         "install_link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1"
       }
     }

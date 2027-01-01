@@ -2,6 +2,7 @@
 //! kept in the app's store.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use coach_app_core::App;
@@ -169,6 +170,9 @@ pub enum ChatCommand {
     },
     /// Have the rider sign in to Claude, without a terminal.
     SignIn,
+    /// Sign out of the account the app keeps for the coach shown. An answer under way is
+    /// stopped first.
+    SignOut,
     /// The code that the sign-in page shows.
     SignInCode {
         /// As he pasted it.
@@ -525,10 +529,12 @@ fn spawn(app: App, begin: Begin) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
             started: None,
             turn: None,
             sign_in: None,
+            is_signing_out: false,
             signing_in: String::new(),
             calls: BTreeMap::new(),
             seen: BTreeSet::new(),
             told: BTreeMap::new(),
+            unsent: BTreeMap::new(),
             tasks: JoinSet::new(),
             looking: BTreeMap::new(),
             held: Vec::new(),
@@ -563,6 +569,8 @@ enum Purpose {
 enum Done {
     /// A backend said how it stands.
     Status(Purpose, String, Status),
+    /// A backend was to sign out, and says how it stands.
+    SignedOut(String, Status),
     /// A provider's program was looked for.
     Looked(String),
 }
@@ -631,6 +639,8 @@ struct Running {
     has_proposed: bool,
     /// Proposals whose answer in words it is given: noted once it has had them.
     telling: Vec<Id<Proposal>>,
+    /// The rider's words of it, as a later message tells them if this one never gets there.
+    written: Option<String>,
     /// Something has been heard of it.
     is_heard: bool,
     /// What was last told of what it does.
@@ -653,6 +663,8 @@ struct Service {
     started: Option<(Id<Conversation>, String, String)>,
     turn: Option<Running>,
     sign_in: Option<SignIn>,
+    /// Whether an account is being forgotten: until it is, nothing is asked of a coach.
+    is_signing_out: bool,
     /// The provider it is for.
     signing_in: String,
     /// The tool calls of each conversation.
@@ -661,6 +673,8 @@ struct Service {
     seen: BTreeSet<Id<Proposal>>,
     /// What the coach was last told of the proposals of each conversation.
     told: BTreeMap<Id<Conversation>, String>,
+    /// What the rider wrote in each conversation and stopped before it reached the coach.
+    unsent: BTreeMap<Id<Conversation>, Vec<String>>,
     /// What runs beside the loop: whatever may take its time, so that the loop never
     /// waits for a program.
     tasks: JoinSet<Done>,
@@ -811,6 +825,7 @@ impl Service {
                             self.status_came(purpose, id, status).await;
                         }
                         Ok(Done::Looked(id)) => self.looked(&id).await,
+                        Ok(Done::SignedOut(id, status)) => self.signed_out(id, status).await,
                         // Only by a defect.
                         Err(error) => tracing::warn!(%error, "a task of the chat's failed"),
                     }
@@ -927,7 +942,7 @@ impl Service {
     }
 
     async fn command(&mut self, command: ChatCommand) {
-        if self.is_starting() {
+        if self.is_starting() || self.is_signing_out {
             match command {
                 ChatCommand::Send { .. }
                 | ChatCommand::Answer { .. }
@@ -1007,6 +1022,7 @@ impl Service {
             ChatCommand::Looking { at } => self.looking(at).await,
             ChatCommand::LookAgain { ride } => self.look_again(ride).await,
             ChatCommand::SignIn => self.sign_in(),
+            ChatCommand::SignOut => self.sign_out().await,
             ChatCommand::SignInCode { code } => {
                 if let Some(running) = &self.sign_in {
                     // One code is waited for; a second while it is read is dropped
@@ -1076,6 +1092,45 @@ impl Service {
         } else if let Some(offered) = &self.offered {
             offered.desk.set_signing_in(Some(id.clone()));
             self.signing_in = id;
+        }
+    }
+
+    /// Stops what the coach shown is doing, ends it, and has its account forgotten. What is
+    /// sent meanwhile waits.
+    async fn sign_out(&mut self) {
+        if self.sign_in.is_some() || self.is_signing_out {
+            return;
+        }
+        let id = self.shown_id();
+        if id == self.answering_id() {
+            // A look is made again later, and then says that nobody is signed in.
+            self.stop_look(LookEnding::Waits).await;
+            self.stop_turn().await;
+            self.backend.shutdown().await;
+            self.started = None;
+        }
+        let backend = self.shown_backend();
+        backend.shutdown().await;
+        match backend.sign_out() {
+            Some(signed_out) => {
+                self.is_signing_out = true;
+                self.tasks
+                    .spawn(async move { Done::SignedOut(id, signed_out.await) });
+            }
+            None => self.fail(FailureKind::Service, "There is no account to sign out of."),
+        }
+    }
+
+    /// The account has been asked to be forgotten: how it stands now, and what waited.
+    async fn signed_out(&mut self, id: String, status: Status) {
+        self.is_signing_out = false;
+        let is_still_in = matches!(status, Status::Ready { .. });
+        self.status_came(Purpose::Rider, id, status).await;
+        if is_still_in {
+            self.fail(FailureKind::Service, "Signing out did not work. Try again.");
+        }
+        for command in std::mem::take(&mut self.held) {
+            self.carry_out(command).await;
         }
     }
 
@@ -1176,11 +1231,21 @@ impl Service {
         self.give_up_the_look_of(conversation).await;
         // It may have gone with the look.
         let there = self.app.conversations().await;
+        let session = there
+            .as_ref()
+            .ok()
+            .and_then(|all| all.iter().find(|line| line.id == conversation))
+            .and_then(|line| line.backend_session.clone());
         let is_there = there.map_or(true, |all| all.iter().any(|line| line.id == conversation));
         if is_there && let Err(error) = self.app.delete_conversation(conversation).await {
             self.fail(FailureKind::Storage, error);
             return;
         }
+        // Where the look has taken the conversation with it, it had no session yet.
+        if let Some(session) = session {
+            self.backend.delete_session(&session);
+        }
+        self.unsent.remove(&conversation);
         if self
             .started
             .as_ref()
@@ -1334,6 +1399,9 @@ impl Service {
     /// under way. Nothing is said to it.
     async fn prewarm(&mut self) {
         if self.at.is_none() || self.ready != Some(true) || self.turn.is_some() {
+            return;
+        }
+        if self.is_signing_out {
             return;
         }
         if self.app.ride().latest().is_active() {
@@ -1537,6 +1605,10 @@ impl Service {
             Ok(account) => account,
             Err(error) => return self.fail(FailureKind::Storage, error),
         };
+        let history = match self.history(conversation).await {
+            Ok(history) => history,
+            Err(error) => return self.fail(FailureKind::Storage, error),
+        };
         let message = Message {
             conversation,
             speaker: Speaker::Rider,
@@ -1565,6 +1637,8 @@ impl Service {
             told += &context::looking_at(&shown);
         }
         told.extend(self.news(conversation).await);
+        let mut answers = "";
+        let mut proposal = String::new();
         if let Some(card) = answered.and_then(|id| {
             let state = self.app.proposals().latest();
             state.find(id).cloned()
@@ -1574,16 +1648,70 @@ impl Service {
                 "The rider's message is their answer to your proposal {first}, which they \
                  have just declined.\n"
             );
+            proposal = first;
+            answers = ", as their answer to your proposal ";
         }
         told.extend(elsewhere);
+        // What he stopped before it got there goes with what he says next.
+        if let Some(before) = self.unsent.get(&conversation) {
+            told += &format!(
+                "Before this message the rider wrote what follows, and stopped you before it \
+                 reached you:\n{}",
+                before.concat()
+            );
+        }
+        let written = format!(
+            "- {}{answers}{proposal}\n",
+            quoted(&text, context::OF_A_MESSAGE)
+        );
+        // For a session that turns out to have none of the conversation.
+        let mut unremembered = if forgotten {
+            digest.clone()
+        } else {
+            String::new()
+        };
+        unremembered += &history;
         let said = Said {
             text: context::with(&told, &text),
-            if_forgotten: forgotten.then(|| digest.clone()),
+            if_forgotten: (!unremembered.is_empty()).then_some(unremembered),
         };
         self.begin_turn(conversation, said, digest, None);
         if let Some(running) = &mut self.turn {
             running.telling = telling;
+            running.written = Some(written);
         }
+    }
+
+    /// What has been said in a conversation so far, for a coach that does not have it; empty
+    /// where only the app has spoken.
+    async fn history(&self, conversation: Id<Conversation>) -> coach_app_core::Result<String> {
+        let messages = self.app.conversation_messages(conversation).await?;
+        if messages
+            .iter()
+            .all(|message| message.speaker == Speaker::App)
+        {
+            return Ok(String::new());
+        }
+        let proposals = self.app.proposals().latest();
+        let earlier: Vec<_> = messages
+            .into_iter()
+            // Of the app's own lines only its request to look at a ride was said to the coach.
+            .filter(|message| message.speaker != Speaker::App || message.text == LOOKED_AFTER)
+            .map(|message| context::Earlier {
+                who: match message.speaker {
+                    Speaker::Rider => "Rider",
+                    Speaker::Coach => "You",
+                    Speaker::App => "The app",
+                },
+                proposals: message
+                    .proposals
+                    .iter()
+                    .filter_map(|id| proposals.find(*id).map(standing))
+                    .collect(),
+                text: message.text,
+            })
+            .collect();
+        Ok(context::history(&earlier))
     }
 
     /// The account of the rider as it is, and whether the coach has had just that in this
@@ -1610,6 +1738,7 @@ impl Service {
             known: self.proposals_of_the_coach(),
             has_proposed: false,
             telling: Vec::new(),
+            written: None,
             turn: self.backend.send(said),
             text: String::new(),
             parts: vec![String::new()],
@@ -1861,7 +1990,15 @@ impl Service {
             };
             self.keep(conversation, message).await;
         }
-        if outcome != TurnOutcome::Failed {
+        // One that was stopped before the message got to the coach has told him nothing.
+        let is_handed_over = running.turn.handed_over.load(Ordering::Acquire);
+        if !is_handed_over {
+            self.told.remove(&conversation);
+            let before = self.unsent.entry(conversation).or_default();
+            before.extend(running.written.take());
+            before.drain(..before.len().saturating_sub(NEWS));
+        } else if outcome != TurnOutcome::Failed {
+            self.unsent.remove(&conversation);
             if let Err(error) = self
                 .app
                 .set_told(conversation, running.digest.clone())
@@ -1967,9 +2104,17 @@ impl Service {
     /// Deletes a conversation of a look in which the coach said nothing.
     async fn forget_unsaid(&mut self, conversation: Id<Conversation>) {
         let messages = self.app.conversation_messages(conversation).await;
+        let conversations = self.app.conversations().await;
+        let session = conversations.ok().and_then(|all| {
+            let line = all.into_iter().find(|line| line.id == conversation)?;
+            line.backend_session
+        });
         if messages.is_ok_and(|all| all.iter().all(|one| one.speaker == Speaker::App))
             && self.app.delete_conversation(conversation).await.is_ok()
         {
+            if let Some(session) = session {
+                self.backend.delete_session(&session);
+            }
             if self.current == Some(conversation) {
                 self.begin_anew();
             }
@@ -1996,6 +2141,7 @@ impl Service {
             || self.looks.waiting.is_none()
             || is_resting
             || self.is_starting()
+            || self.is_signing_out
             || self.app.ride().latest().is_active()
         {
             return;
@@ -2065,7 +2211,11 @@ impl Service {
         self.take_up(conversation).await?;
         let digest = digest(&self.app).await?;
         let request = context::look_request(ride, &found.title, found.date, &found.ended_text);
-        let said = Said::from(context::alone(&format!("{request}{digest}")));
+        let history = self.history(conversation).await?;
+        let said = Said {
+            text: context::alone(&format!("{request}{digest}")),
+            if_forgotten: (!history.is_empty()).then_some(history),
+        };
         self.app.set_coach_unattended(true);
         let look = Look {
             ride,

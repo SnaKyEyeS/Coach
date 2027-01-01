@@ -177,8 +177,10 @@ marked.
   session's `_meta` with Claude Code's options (no tools of its own, no settings files, only
   the app's MCP server), the environment, the field that names a tool, the sign-in through
   `--cli` and the start check. The check is the one the direct adapter makes
-  (`claude_check.rs`), on the start message the agent passes on at each turn: words or a call
-  before it, or an end without it, stop the turn. Only a message of the session that is talked
+  (`claude_check.rs`), on the start message the agent passes on, and over the protocol it also
+  asks for the mode the app chose. In a child's first turn words or a call before it, or an end
+  without it, stop the turn; after that each further start message is checked again. A session
+  that says it has left the mode is stopped too. Only a message of the session that is talked
   in counts. Model and effort are set in the session's options, the allowance is asked after
   each turn. With no model chosen, neither way asks for one.
   What holds the agent to the app's tools is that it has no others: `tools: []`, no settings
@@ -191,9 +193,15 @@ marked.
   over the direct link, which was not tried, and that a later version of Claude Code keeps it.
   The agent's sign-in opens the browser itself, with the rider's environment; its address is
   not passed on, as that one gives a code to paste. Unverified: what it prints where no
-  browser opens. The two keep apart: the app's agent has its settings
+  browser opens. No variable of the rider's that begins with `CLAUDE` or `ANTHROPIC` goes to
+  it, and "Sign out" on the card runs the agent's `auth logout` with the same. The two keep
+  apart: the app's agent has its settings
   and sign-in in `agents/<id>/settings` of the coach's folder and runs in `agents/<id>/work`
-  (`AgentFolders`), so neither takes up the other's conversations. The shapes its stand-in speaks are in
+  (`AgentFolders`), so neither takes up the other's conversations. A conversation whose session
+  the agent does not have, from before the switch or dropped by age, is told to the new session
+  from the store: the last messages up to a bound, as part of the context block. A message
+  stopped before it was handed over is not taken for told and goes with the next one. Deleting
+  a conversation asks the agent to delete its session. The agent's idle compaction is off. The shapes its stand-in speaks are in
   `tests/golden/acp/`, each marked seen or guessed; `tests/real_acp.rs` is the trial with the
   real adapter, never run by the gate.
 - The providers (`coach-chat/src/providers/`) are what the rider can choose from. A
@@ -209,7 +217,9 @@ marked.
   (where programs are, then the app's copy in `<data>/coach/agents/<id>/<version>/`) and
   installs the release that `coach-chat/src/providers/agents.json` names: https only, held to
   the release's SHA-256, unpacked beside its place with nothing let out of the folder, asked
-  its version, and only then renamed into place. One writer at a time, by a lock of the
+  both its programs their version, synced to the disk, and only then renamed into place. The
+  app's copy is asked again whenever it is looked for; one that does not run is offered to be
+  installed anew. One writer at a time, by a lock of the
   system's. Its tests run against a server and archives of their own.
 - The coach's drawer (`ui/components/coach_panel.gd`, placed by `coach_side.gd`) is the
   shell's: one of it, over the right edge of whichever page is shown, between the two bars,
