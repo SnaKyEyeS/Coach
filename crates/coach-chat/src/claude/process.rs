@@ -92,6 +92,8 @@ fn write_secret(config: &ClaudeConfig) -> io::Result<PathBuf> {
 /// `claude` as a program that is asked things, and as the one that is started.
 pub(super) fn cli(config: &ClaudeConfig) -> Cli {
     let environment = [
+        // A path with "@" in what is sent stays text: no file is put into the conversation.
+        ("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"),
         // No notes of earlier sessions, no instruction files, and nothing about
         // this computer, whose paths hold the rider's name.
         ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
@@ -110,6 +112,7 @@ pub(super) fn cli(config: &ClaudeConfig) -> Cli {
             .map(|(key, value)| (key.to_owned(), value.to_owned()))
             .to_vec(),
         sign_in_limit: config.sign_in_limit,
+        signs_in_by_browser: false,
     }
 }
 

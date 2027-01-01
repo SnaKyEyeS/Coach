@@ -176,6 +176,7 @@ async fn the_child_is_given_nothing_but_our_tools() {
         "XDG_RUNTIME_DIR",
         "XDG_CONFIG_HOME",
         "CLAUDE_CONFIG_DIR",
+        "CLAUDE_CODE_DISABLE_ATTACHMENTS",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
         "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
         "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO",
