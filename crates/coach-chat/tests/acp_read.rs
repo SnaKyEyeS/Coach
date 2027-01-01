@@ -629,7 +629,6 @@ const COLD: &str = "I have a cold.";
 /// went with it, and the account of the rider, are not said again. The direct adapter hands the
 /// message over first and stops it then, so Claude Code has it in its conversation.
 #[tokio::test]
-#[ignore = "finding 2: what was stopped before it was sent is taken for said"]
 async fn what_was_stopped_before_it_was_sent_is_not_lost() {
     // The second is how it is where nothing is stopped.
     for (way, is_stopped) in [(Way::Direct, true), (Way::Acp, false), (Way::Acp, true)] {

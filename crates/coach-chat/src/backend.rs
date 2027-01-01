@@ -2,6 +2,8 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use coach_app_core::coach::{NOT_INSTALLED, NOT_SIGNED_IN};
 use coach_app_core::offer::{Action, Offer};
@@ -349,6 +351,9 @@ pub struct Turn {
     pub events: mpsc::Receiver<TurnEvent>,
     /// Cancels it.
     pub cancel: CancellationToken,
+    /// Set once the message has been given to the coach, before anything that follows of it is
+    /// told. A turn that ends without it has told him nothing.
+    pub handed_over: Arc<AtomicBool>,
 }
 
 /// A future of a backend.

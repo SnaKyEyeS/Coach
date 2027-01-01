@@ -1,6 +1,7 @@
 //! The task that owns the agent. See the rules in [`acp`](super).
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -43,6 +44,8 @@ pub(super) struct Message {
     pub(super) said: Said,
     pub(super) cancel: CancellationToken,
     pub(super) events: mpsc::Sender<TurnEvent>,
+    /// Set once the agent has been given the message.
+    pub(super) handed_over: Arc<AtomicBool>,
 }
 
 /// The conversation and its agent.
@@ -387,6 +390,7 @@ impl Driver {
         let instructs = !talk.is_briefed && !self.is_instructed;
         let text = compose(&message.said, is_first && !talk.is_resumed, instructs);
         talk.prompt(text);
+        message.handed_over.store(true, Ordering::Release);
         let mut turn = Turn::new(&self.config);
         let session = TurnEvent::Session(talk.session.clone());
         if !instructs {

@@ -120,6 +120,7 @@ mod watch;
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -297,13 +298,19 @@ impl ChatBackend for AcpBackend {
         let (sender, events) = mpsc::channel(EVENTS);
         let cancel = self.turns.child_token();
         let start = self.next.take();
+        let handed_over = Arc::new(AtomicBool::new(false));
         self.order(Order::Turn(Message {
             start,
             said,
             cancel: cancel.clone(),
             events: sender,
+            handed_over: Arc::clone(&handed_over),
         }));
-        Turn { events, cancel }
+        Turn {
+            events,
+            cancel,
+            handed_over,
+        }
     }
 
     fn missing(&self) -> Option<Failure> {

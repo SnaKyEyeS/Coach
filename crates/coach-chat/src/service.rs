@@ -2,6 +2,7 @@
 //! kept in the app's store.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use coach_app_core::App;
@@ -529,6 +530,7 @@ fn spawn(app: App, begin: Begin) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
             calls: BTreeMap::new(),
             seen: BTreeSet::new(),
             told: BTreeMap::new(),
+            unsent: BTreeMap::new(),
             tasks: JoinSet::new(),
             looking: BTreeMap::new(),
             held: Vec::new(),
@@ -631,6 +633,8 @@ struct Running {
     has_proposed: bool,
     /// Proposals whose answer in words it is given: noted once it has had them.
     telling: Vec<Id<Proposal>>,
+    /// The rider's words of it, as a later message tells them if this one never gets there.
+    written: Option<String>,
     /// Something has been heard of it.
     is_heard: bool,
     /// What was last told of what it does.
@@ -661,6 +665,8 @@ struct Service {
     seen: BTreeSet<Id<Proposal>>,
     /// What the coach was last told of the proposals of each conversation.
     told: BTreeMap<Id<Conversation>, String>,
+    /// What the rider wrote in each conversation and stopped before it reached the coach.
+    unsent: BTreeMap<Id<Conversation>, Vec<String>>,
     /// What runs beside the loop: whatever may take its time, so that the loop never
     /// waits for a program.
     tasks: JoinSet<Done>,
@@ -1181,6 +1187,7 @@ impl Service {
             self.fail(FailureKind::Storage, error);
             return;
         }
+        self.unsent.remove(&conversation);
         if self
             .started
             .as_ref()
@@ -1569,6 +1576,8 @@ impl Service {
             told += &context::looking_at(&shown);
         }
         told.extend(self.news(conversation).await);
+        let mut answers = "";
+        let mut proposal = String::new();
         if let Some(card) = answered.and_then(|id| {
             let state = self.app.proposals().latest();
             state.find(id).cloned()
@@ -1578,8 +1587,22 @@ impl Service {
                 "The rider's message is their answer to your proposal {first}, which they \
                  have just declined.\n"
             );
+            proposal = first;
+            answers = ", as their answer to your proposal ";
         }
         told.extend(elsewhere);
+        // What he stopped before it got there goes with what he says next.
+        if let Some(before) = self.unsent.get(&conversation) {
+            told += &format!(
+                "Before this message the rider wrote what follows, and stopped you before it \
+                 reached you:\n{}",
+                before.concat()
+            );
+        }
+        let written = format!(
+            "- {}{answers}{proposal}\n",
+            quoted(&text, context::OF_A_MESSAGE)
+        );
         // For a session that turns out to have none of the conversation.
         let mut unremembered = if forgotten {
             digest.clone()
@@ -1594,6 +1617,7 @@ impl Service {
         self.begin_turn(conversation, said, digest, None);
         if let Some(running) = &mut self.turn {
             running.telling = telling;
+            running.written = Some(written);
         }
     }
 
@@ -1601,7 +1625,10 @@ impl Service {
     /// where only the app has spoken.
     async fn history(&self, conversation: Id<Conversation>) -> coach_app_core::Result<String> {
         let messages = self.app.conversation_messages(conversation).await?;
-        if messages.iter().all(|message| message.speaker == Speaker::App) {
+        if messages
+            .iter()
+            .all(|message| message.speaker == Speaker::App)
+        {
             return Ok(String::new());
         }
         let proposals = self.app.proposals().latest();
@@ -1650,6 +1677,7 @@ impl Service {
             known: self.proposals_of_the_coach(),
             has_proposed: false,
             telling: Vec::new(),
+            written: None,
             turn: self.backend.send(said),
             text: String::new(),
             parts: vec![String::new()],
@@ -1901,7 +1929,15 @@ impl Service {
             };
             self.keep(conversation, message).await;
         }
-        if outcome != TurnOutcome::Failed {
+        // One that was stopped before the message got to the coach has told him nothing.
+        let is_handed_over = running.turn.handed_over.load(Ordering::Acquire);
+        if !is_handed_over {
+            self.told.remove(&conversation);
+            let before = self.unsent.entry(conversation).or_default();
+            before.extend(running.written.take());
+            before.drain(..before.len().saturating_sub(NEWS));
+        } else if outcome != TurnOutcome::Failed {
+            self.unsent.remove(&conversation);
             if let Err(error) = self
                 .app
                 .set_told(conversation, running.digest.clone())

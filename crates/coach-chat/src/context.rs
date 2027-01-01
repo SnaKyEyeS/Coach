@@ -81,7 +81,7 @@ pub(crate) fn with(context: &str, said: &str) -> String {
 /// The most of a conversation that is said again to a coach that has no memory of it, in
 /// characters, and the most of one message of it.
 const REMEMBERED: usize = 8_000;
-const OF_A_MESSAGE: usize = 3_000;
+pub(crate) const OF_A_MESSAGE: usize = 3_000;
 
 /// One message of a conversation as it is said again.
 pub(crate) struct Earlier {
