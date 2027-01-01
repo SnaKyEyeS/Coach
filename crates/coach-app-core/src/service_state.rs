@@ -2,12 +2,11 @@
 //!
 //! The link or key refused, no connection, the service's limit, its server down, the
 //! subscription ended: each is a fact **of the service**. It is kept once for each service, in
-//! memory ([`after`]), and both what Settings says and what every ride that waits says are read
-//! from it. It is not noted with the rides: a run ends at the first one it holds for, and the
-//! others are not tried.
+//! memory, by its queue ([`coach_sync::queue::SyncQueue::hindrance`]), and both what Settings
+//! says and what every ride that waits says are read from it. It is not noted with the rides: a
+//! run ends at the first one it holds for, and the others are not tried.
 
 use coach_core::model::{ProblemKind, SyncProblem, SyncState};
-use coach_sync::queue::RunReport;
 use jiff::Timestamp;
 
 /// Whether a problem is the service's, and not one of what was to be sent.
@@ -30,15 +29,6 @@ fn is_of_the_service(problem: &SyncProblem) -> bool {
         | ProblemKind::Unreadable
         | ProblemKind::SessionsUnread
         | ProblemKind::Earlier => false,
-    }
-}
-
-/// How a service stands after a run, from how it stood before: what ended the run, or nothing
-/// if it has answered. A run that asked nothing has learned nothing.
-pub(crate) fn after(before: Option<SyncProblem>, report: &RunReport) -> Option<SyncProblem> {
-    match &report.halted_by {
-        Some(problem) => Some(problem.clone()),
-        None => before.filter(|_| !report.is_answered),
     }
 }
 

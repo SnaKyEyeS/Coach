@@ -218,11 +218,6 @@ pub struct RunReport {
     pub failed: usize,
     /// Why it ended early.
     pub halt: Option<Halt>,
-    /// What the platform said at that: it holds for all that waits, also for what was not
-    /// tried any more. In no state but that of the last thing tried.
-    pub halted_by: Option<SyncProblem>,
-    /// The platform has done something that was asked, or said no to it: it is well.
-    pub is_answered: bool,
     /// Rides that are there, of which this could not be noted in their own files: what
     /// lies under it, for a log. It matters only if the database is lost.
     pub unnoted: Vec<String>,
@@ -243,6 +238,8 @@ pub struct SyncQueue {
     /// Where the rider is: platforms give the time of a ride by the clock on the wall.
     zone: TimeZone,
     running: Arc<Mutex<()>>,
+    /// See [`SyncQueue::hindrance`].
+    hindrance: Arc<Mutex<Option<SyncProblem>>>,
     /// The sessions whose entry the last comparison saw on a day from its first one on.
     ahead: Arc<Mutex<HashSet<Id<PlannedSession>>>>,
     composer: Option<Arc<dyn Composer>>,
@@ -342,6 +339,7 @@ impl SyncQueue {
             key: key.into(),
             zone: TimeZone::system(),
             running: Arc::default(),
+            hindrance: Arc::default(),
             ahead: Arc::default(),
             composer: None,
         }
@@ -369,6 +367,31 @@ impl SyncQueue {
     #[must_use]
     pub fn key(&self) -> &str {
         &self.key
+    }
+
+    /// Why nothing goes to the platform for now: what ended a run, which holds for everything
+    /// that waits, also for what was not tried any more. None once the platform has answered
+    /// again. A fact of the platform, which no state of a thing has; it is not stored.
+    #[must_use]
+    pub fn hindrance(&self) -> Option<SyncProblem> {
+        let hindrance = self.hindrance.lock();
+        hindrance.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Notes that something asked of the platform met this, which holds for all that waits.
+    pub fn met(&self, error: &PlatformError) {
+        self.set_hindrance(Some(error.into()));
+    }
+
+    /// Notes that the platform has answered as it should, or has said no to something: it
+    /// is well.
+    pub fn answered(&self) {
+        self.set_hindrance(None);
+    }
+
+    fn set_hindrance(&self, now: Option<SyncProblem>) {
+        let hindrance = self.hindrance.lock();
+        *hindrance.unwrap_or_else(PoisonError::into_inner) = now;
     }
 
     /// Where something stands.
@@ -778,18 +801,15 @@ impl SyncQueue {
                 // Says nothing of the server.
                 Err(SendError::Local(_) | SendError::Unsendable(_)) => None,
             };
-            if halt.is_some()
-                && let Err(SendError::Platform(error)) = &result
-            {
-                report.halted_by = Some(error.into());
-            }
-            report.is_answered |= match &result {
-                Ok(_) => !matches!(job.task, Task::Nothing),
-                Err(SendError::Platform(error)) => {
-                    matches!(error, PlatformError::Refused(_) | PlatformError::NotFound)
+            // Before the attempt is noted with the thing: at no moment does one say it alone.
+            match &result {
+                Err(SendError::Platform(error)) if halt.is_some() => self.met(error),
+                Err(SendError::Platform(PlatformError::Refused(_) | PlatformError::NotFound)) => {
+                    self.answered();
                 }
-                Err(SendError::Local(_) | SendError::Unsendable(_)) => false,
-            };
+                Ok(_) if !matches!(job.task, Task::Nothing) => self.answered(),
+                _ => {}
+            }
             // What has only just been handed over is asked about at once.
             let is_handed_over = matches!(
                 (&job.task, &result),

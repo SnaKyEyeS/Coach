@@ -1693,8 +1693,11 @@ Append here: date, author, decision, why.
   that the session is to do again, unless the session goes with the ride.
 - 2026-12-31, the agent: what is made ahead of a world is what a ride would read at the
   quality in force; a build for a quality that is no longer chosen is given up.
-- 2027-01-01, the agent: whether a ride that waits for Strava waits for a sign-in, or for the
-  subscription, is read from the link itself and no longer from the ride's last attempt.
-  Before, only the first ride that waited said "Link again in Settings": a run ends there, so
-  any other said "Sending…" until the rider had signed in again. For a moment after Strava's
-  refusal the first did too, which two tests met by chance.
+- 2027-01-01, the agent: why nothing goes to intervals.icu or Strava for now (the key or link
+  refused, no connection, the limit, a server with a fault, the subscription ended) is a fact
+  of the service. Its queue keeps it once, in memory, until the service answers again, and
+  Settings and every ride that waits say it from there. It is not stored with the rides: a run
+  ends at the first ride it holds for, and the others, never tried, said "Sending…". A ride
+  refused for a reason of its own keeps its own words. Nothing of what is sent or stored
+  changes. New: Strava's card in Settings also says why rides wait without a connection, at the
+  limit and with a fault of the server, in the words that intervals.icu's card has.

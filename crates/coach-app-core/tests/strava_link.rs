@@ -592,6 +592,14 @@ async fn is_said_of_every_ride(
             .unwrap();
     }
     until(app, settings, || strava(app)["problem_text"] == settings).await;
+    // The run may still be at work on the first of them.
+    for id in &rides {
+        send(app, &json!({"open_ride": {"id": id}})).await.unwrap();
+        until(app, sentence, || {
+            review(app)["publication_text"] == sentence
+        })
+        .await;
+    }
     let expected = vec![(row.to_owned(), sentence.to_owned()); count];
     assert_eq!(told_of(app, &rides).await, expected);
 

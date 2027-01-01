@@ -110,8 +110,6 @@ struct Signing {
 #[derive(Default)]
 struct Inner {
     client: Option<Client>,
-    /// What the last run of the link met that holds for all rides: see [`service_state`].
-    hindrance: Option<SyncProblem>,
     signing: Option<Signing>,
     attempts: u64,
     /// Why the last sign-in gave no link.
@@ -143,13 +141,6 @@ impl Link {
 
     fn client(&self) -> Option<Client> {
         lock(&self.inner).client.clone()
-    }
-
-    /// Goes on with this link.
-    fn use_client(&self, client: Client) {
-        let mut inner = lock(&self.inner);
-        inner.client = Some(client);
-        inner.hindrance = None;
     }
 
     pub(crate) fn is_linked(&self) -> bool {
@@ -267,7 +258,8 @@ pub(crate) fn open(core: &Arc<Core>) {
         .map_err(failed)
         .and_then(|loaded| {
             if let Some((generation, kept)) = loaded {
-                core.strava.use_client(client(core, &kept, generation)?);
+                let client = client(core, &kept, generation)?;
+                lock(&core.strava.inner).client = Some(client);
             }
             Ok(())
         });
@@ -334,13 +326,6 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
         core.notice(notice);
     }
     log_unnoted(core, &report);
-    {
-        let mut inner = lock(&core.strava.inner);
-        // The link may be another since a moment ago.
-        if inner.client.as_ref().map(|now| now.generation) == Some(client.generation) {
-            inner.hindrance = service_state::after(inner.hindrance.take(), &report);
-        }
-    }
     // What is in the way may have changed.
     core.touch(&[Area::Sync]);
     App::of(core).submit(|_| Ok(())).forget();
@@ -422,17 +407,16 @@ fn is_said_there(core: &Core, id: Id<Ride>) -> Result<bool> {
 }
 
 /// Why nothing goes to Strava for now; none if nothing is in the way. All that is said of it
-/// is read from here. What the link itself tells is known as soon as Strava has answered, the
-/// rest once the run has ended.
-fn hindrance(inner: &Inner) -> Option<SyncProblem> {
-    let of_the_link = match inner.client.as_ref()?.strava.trouble() {
+/// is read from here. The link knows by itself whether it is taken, also after a start of the app.
+fn hindrance(client: &Client) -> Option<SyncProblem> {
+    let of_the_link = match client.strava.trouble() {
         Some(Trouble::Refused) => Some(ProblemKind::Unauthorised),
         Some(Trouble::Suspended) => Some(ProblemKind::Suspended),
         None => None,
     };
     of_the_link
         .map(SyncProblem::of)
-        .or_else(|| inner.hindrance.clone())
+        .or_else(|| client.queue.hindrance())
 }
 
 /// How a ride stands with Strava: with the account that is linked, or else what the rider
@@ -447,7 +431,7 @@ pub(crate) fn state_of(
     if let Some(client) = &client
         && let Some(state) = reader.sync_state(client.queue.key(), link)?
     {
-        let hindrance = hindrance(&lock(&core.strava.inner));
+        let hindrance = hindrance(client);
         let now = core.now().timestamp();
         return Ok(Some(service_state::as_shown(
             state.data,
@@ -603,7 +587,7 @@ fn signed_in(
         .and_then(|generation| client(core, &kept, generation));
     match linked {
         Ok(client) => {
-            core.strava.use_client(client);
+            lock(&core.strava.inner).client = Some(client);
             // Only now that the new link stands is the old one given up: had it not, it
             // would go on as it was.
             if let Some(old) = old {
@@ -665,13 +649,17 @@ const HELP_STEPS: [&str; 3] = [
 ];
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<StravaState> {
-    let client = core.strava.client();
-    let waiting = match &client {
-        Some(client) => reader.sync_waiting(client.queue.key())?,
-        None => Vec::new(),
-    };
+    let mut waiting = Vec::new();
+    if let Some(client) = core.strava.client() {
+        for state in reader.sync_waiting(client.queue.key())? {
+            // Nothing waits of a ride that was deleted here, until a run has seen that.
+            if reader.exists(&state.data.entity)? {
+                waiting.push(state.data);
+            }
+        }
+    }
     let inner = lock(&core.strava.inner);
-    let hindrance = hindrance(&inner);
+    let hindrance = inner.client.as_ref().and_then(hindrance);
     let kind = hindrance.as_ref().map(|problem| problem.kind);
     let link = match (&inner.signing, &inner.client, kind) {
         (Some(_), ..) => LinkState::SigningIn,
@@ -685,11 +673,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<StravaState> {
         LinkState::Linked => "Linked",
         LinkState::Refused => "Not accepted",
     };
-    let why_it_waits = service_state::why_all_wait(
-        waiting.iter().map(|state| &state.data),
-        hindrance.as_ref(),
-        core.now().timestamp(),
-    );
+    let why_it_waits =
+        service_state::why_all_wait(waiting.iter(), hindrance.as_ref(), core.now().timestamp());
     // The link and the subscription are said also with nothing waiting. The rest is looked at
     // again only for a ride that waits, and may be over without one.
     let problem = match (link, hindrance.or(why_it_waits.clone())) {

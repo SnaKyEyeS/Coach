@@ -56,26 +56,6 @@ fn what_does_not_wait_speaks_for_itself() {
 }
 
 #[test]
-fn a_service_stands_as_it_last_answered() {
-    let offline = || Some(SyncProblem::of(ProblemKind::Offline));
-    let limited = SyncProblem::of(ProblemKind::RateLimited);
-    let nothing_asked = RunReport::default();
-    let answered = RunReport {
-        is_answered: true,
-        ..RunReport::default()
-    };
-    let ended = RunReport {
-        is_answered: true,
-        halted_by: Some(limited.clone()),
-        ..RunReport::default()
-    };
-    assert_eq!(after(offline(), &nothing_asked), offline());
-    assert_eq!(after(offline(), &answered), None);
-    assert_eq!(after(offline(), &ended), Some(limited));
-    assert_eq!(after(None, &nothing_asked), None);
-}
-
-#[test]
 fn an_account_says_what_keeps_all_before_what_keeps_one() {
     let (untried, unread) = (
         waiting(None, None),

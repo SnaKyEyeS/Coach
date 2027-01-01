@@ -178,20 +178,13 @@ struct Client {
     epoch: u64,
 }
 
-/// How the exchange stands.
-#[derive(Debug, Clone, Default)]
-struct Progress {
-    is_busy: bool,
-    /// Why nothing goes there for now: see [`service_state`].
-    hindrance: Option<SyncProblem>,
-}
-
 /// The app's side of the connection.
 pub(crate) struct Sync {
     client: Mutex<Option<Client>>,
     /// Counts the connections there have been.
     epoch: AtomicU64,
-    progress: Mutex<Progress>,
+    /// Something is being sent or compared now.
+    is_busy: AtomicBool,
     /// What was found there when it was looked at.
     seen: Mutex<Seen>,
     /// What the rider has chosen to do about the differences.
@@ -215,7 +208,7 @@ impl Default for Sync {
         Self {
             client: Mutex::default(),
             epoch: AtomicU64::default(),
-            progress: Mutex::default(),
+            is_busy: AtomicBool::default(),
             seen: Mutex::default(),
             choices: Mutex::default(),
             calendar_changed: AtomicBool::new(true),
@@ -277,7 +270,7 @@ impl Sync {
         *lock(&self.wishes) = wishes;
         let epoch = self.epoch.fetch_add(1, Ordering::Relaxed) + 1;
         *lock(&self.client) = client.map(|client| Client { epoch, ..client });
-        *lock(&self.progress) = Progress::default();
+        self.is_busy.store(false, Ordering::Relaxed);
         *lock(&self.seen) = Seen::default();
         lock(&self.choices).forget();
         self.calendar_has_changed();
@@ -313,7 +306,7 @@ impl Sync {
     /// Why nothing goes to the account for now; none if nothing is in the way. All that is
     /// said of it is read from here.
     fn hindrance(&self) -> Option<SyncProblem> {
-        lock(&self.progress).hindrance.clone()
+        lock(&self.client).as_ref()?.queue.hindrance()
     }
 
     /// Whether the rider has said that rides never go to the account.
@@ -370,7 +363,7 @@ async fn work(core: Weak<Core>, wake: Arc<Notify>) {
 /// Looks what is different there, if it is time to, and sends what waits. Returns when
 /// to do it again, if not before something new comes.
 async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
-    lock(&core.sync.progress).is_busy = true;
+    core.sync.is_busy.store(true, Ordering::Relaxed);
     show(core);
     let working = Arc::clone(core);
     let is_due = lock(&core.sync.seen).is_due(Instant::now(), LOOK_EVERY);
@@ -396,11 +389,7 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
         Some(Halt::RateLimited) => Some(report.next.map_or(OFFLINE_RETRY, wait_for)),
         None => Some(report.next.map_or(LOOK_EVERY, wait_for).min(LOOK_EVERY)),
     };
-    {
-        let mut progress = lock(&core.sync.progress);
-        progress.is_busy = false;
-        progress.hindrance = service_state::after(progress.hindrance.take(), &report);
-    }
+    core.sync.is_busy.store(false, Ordering::Relaxed);
     show(core);
     next.map(|wait| Instant::now() + wait)
 }
@@ -437,12 +426,11 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
     // Read before the flag: what changes from here on is not covered by this comparison.
     let changes = core.sync.changes.load(Ordering::Relaxed);
     let has_changed = core.sync.calendar_changed.swap(false, Ordering::Relaxed);
-    let mut is_answered = false;
     let mut problem = if is_due {
         let problem = differences::look(core, client).inspect_err(|_| {
             core.sync.calendar_changed.store(true, Ordering::Relaxed);
         })?;
-        is_answered = problem.is_none();
+        note_answer(client, problem.as_ref());
         problem
     } else {
         None
@@ -453,12 +441,13 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
         match differences::compare(core, client, first, last) {
             Ok(()) => {
                 is_compared = true;
-                is_answered = true;
+                note_answer(client, None);
                 core.sync.compared.store(changes, Ordering::Relaxed);
             }
             Err(error) => {
                 core.sync.calendar_changed.store(true, Ordering::Relaxed);
                 if let NotCompared::Platform(error) = error {
+                    note_answer(client, Some(&error));
                     problem = Some(error);
                 }
             }
@@ -484,14 +473,18 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
         // Changed there since, or refused: compared again, it is a difference.
         core.sync.calendar_has_changed();
     }
-    report.is_answered |= is_answered;
-    if report.halt.is_none()
-        && let Some(problem) = problem
-    {
-        report.halt = halt(&problem);
-        report.halted_by = report.halt.as_ref().map(|_| SyncProblem::from(&problem));
-    }
+    report.halt = report.halt.or_else(|| halt(&problem?));
     Ok(report)
+}
+
+/// Notes what was met there by something else than the queue: nothing, or what may be in the
+/// way of all the rest too.
+fn note_answer(client: &Client, problem: Option<&PlatformError>) {
+    match problem {
+        None => client.queue.answered(),
+        Some(problem) if halt(problem).is_some() => client.queue.met(problem),
+        Some(_) => {}
+    }
 }
 
 /// Whether there is no use in going on after this.
@@ -679,10 +672,11 @@ fn is_refused(state: &SyncState) -> bool {
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let wishes = core.sync.wishes();
     let mirrors = wishes.mirrors();
-    let progress = lock(&core.sync.progress).clone();
+    let is_busy = core.sync.is_busy.load(Ordering::Relaxed);
+    let hindrance = core.sync.hindrance();
     let seen = lock(&core.sync.seen).clone();
-    let hindrance = progress.hindrance.as_ref().map(|problem| problem.kind);
-    let account = match (core.sync.is_connected(), hindrance) {
+    let in_the_way = hindrance.as_ref().map(|problem| problem.kind);
+    let account = match (core.sync.is_connected(), in_the_way) {
         (false, _) => AccountState::NotConnected,
         (true, Some(ProblemKind::Unauthorised)) => AccountState::KeyRefused,
         (true, _) => AccountState::Connected,
@@ -747,11 +741,11 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         foot.line.clone_from(text);
     }
     let held_back_text = differences::held_back(core, reader, &seen)?;
-    let status = match (account, hindrance) {
+    let status = match (account, in_the_way) {
         (AccountState::NotConnected, _) => "not connected".to_owned(),
         (AccountState::KeyRefused, _) => "the key is no longer accepted".to_owned(),
         _ if !differences.is_empty() => format!("{} to settle", differences.len()),
-        _ if progress.is_busy && count > 0 => format!("sending {count}"),
+        _ if is_busy && count > 0 => format!("sending {count}"),
         (_, Some(ProblemKind::Offline)) if count == 0 => "no connection".to_owned(),
         _ if count == 0 && seen.session_problem.is_some() => "could not be compared".to_owned(),
         _ if count == 0 && refused > 0 => format!("{refused} refused"),
@@ -770,11 +764,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         }
     };
     let compare_problem = seen.session_problem.or(seen.problem);
-    let problem = service_state::why_all_wait(
-        waiting.iter().copied(),
-        progress.hindrance.as_ref(),
-        now.timestamp(),
-    );
+    let problem =
+        service_state::why_all_wait(waiting.iter().copied(), hindrance.as_ref(), now.timestamp());
     Ok(SyncOverview {
         problem_text: problem.as_ref().map(said),
         state_text: status.clone(),
@@ -806,7 +797,7 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         gone_text: settle::GONE_TEXT.to_owned(),
         compared_unix_ms: seen.compared_at.map(|at| at.as_millisecond()),
         compare_problem: compare_problem.as_ref().map(plain::attempt),
-        is_busy: progress.is_busy,
+        is_busy,
         waiting: count,
         refused,
         would_mirror: would_mirror(core, reader)?.map(|(sent, _)| sent),
