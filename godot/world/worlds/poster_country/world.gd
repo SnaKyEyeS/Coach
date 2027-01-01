@@ -12,7 +12,6 @@ const Kit := preload("../../kits/poster/kit.gd")
 const Land = preload("land.gd")
 const Scatter := preload("scatter.gd")
 const Landmarks := preload("landmarks.gd")
-var SHADERS := World.root().path_join("kits/poster/shaders") + "/"
 
 const PANEL_COLOUR := "#2a2236"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 986.0  ## m along the route: the place of picture.webp
@@ -32,27 +31,22 @@ const TRUNK := Color("#3a2a35")
 const BLADE := Color("#3f6b4f")
 const BLADE_LIGHT := Color("#8a9a55")
 
-var _solid: ShaderMaterial
 var _land: Landscape
 var _scatter: Scatter  ## held so that the jobs' callables stay alive
 
 
-func _material(shader: String, params := {}) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load(SHADERS + shader + ".gdshader")
-	var all := {"light_dir": LIGHT.normalized(), "haze_colour": Color("#a9707a"), "haze_near": 140.0,
+func _shader_dir() -> String:
+	return World.root().path_join("kits/poster/shaders") + "/"
+
+
+func _shader_defaults() -> Dictionary:
+	return {"light_dir": LIGHT.normalized(), "haze_colour": Color("#a9707a"), "haze_near": 140.0,
 		"haze_far": 3600.0, "haze_max": 0.82, "mist_colour": Color("#c98a78"), "mist_amount": 0.0, "mist_top": 20.0}
-	all.merge(params, true)
-	for k in all:
-		m.set_shader_parameter(k, all[k])
-	return m
 
 
-func solid() -> ShaderMaterial:
-	if not _solid:
-		_solid = _material("solid", {"light_tint": Color("#fff0d2"), "shade_tint": Color("#b7a0c0"),
-			"deep_tint": Color("#98809f"), "high": 1.14})
-	return _solid
+func _solid_params() -> Dictionary:
+	return {"light_tint": Color("#fff0d2"), "shade_tint": Color("#b7a0c0"),
+			"deep_tint": Color("#98809f"), "high": 1.14}
 
 
 func land_rules() -> Dictionary:
@@ -78,19 +72,15 @@ func settings(_time: String) -> Dictionary:
 
 
 func sky_material() -> Material:
-	var az := deg_to_rad(SUN_AZIMUTH)
-	var el := deg_to_rad(SUN_ELEVATION)
 	var m := ShaderMaterial.new()
 	m.shader = load(SHADERS + "sky.gdshader")
 	# Cloud bars: a long one with a shorter one riding it, around the sky.
-	var bars: Array[Vector4] = []
-	for c: Array in [[-112.0, 7.5, 11.0, 0.8], [-107.0, 8.8, 5.0, 0.7], [-70.0, 16.0, 13.0, 0.9], [-75.0, 17.6, 6.0, 0.8],
+	var bars := sky_marks([[-112.0, 7.5, 11.0, 0.8], [-107.0, 8.8, 5.0, 0.7], [-70.0, 16.0, 13.0, 0.9], [-75.0, 17.6, 6.0, 0.8],
 			[-128.0, 19.0, 10.0, 0.8], [30.0, 12.0, 14.0, 0.9], [38.0, 13.6, 6.0, 0.8], [110.0, 21.0, 12.0, 1.0],
-			[165.0, 9.0, 9.0, 0.7], [-10.0, 23.0, 8.0, 0.8], [-160.0, 14.0, 9.0, 0.8], [-88.0, 4.2, 6.0, 0.5]]:
-		bars.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]), deg_to_rad(c[3])))
+			[165.0, 9.0, 9.0, 0.7], [-10.0, 23.0, 8.0, 0.8], [-160.0, 14.0, 9.0, 0.8], [-88.0, 4.2, 6.0, 0.5]])
 	for k: Array in [["top", Color("#31506a")], ["middle", Color("#b0687a")], ["horizon", Color("#f6b263")],
 			["below", Color("#8c6470")], ["sun", Color("#fff0c4")], ["cloud", Color("#d98582")], ["sun_size", 0.098], ["third_ring", 0.09],
-			["to_sun", Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))], ["bars", bars], ["bar_count", bars.size()]]:
+			["to_sun", sun_direction(SUN_AZIMUTH, SUN_ELEVATION)], ["bars", bars], ["bar_count", bars.size()]]:
 		m.set_shader_parameter(k[0], k[1])
 	return m
 

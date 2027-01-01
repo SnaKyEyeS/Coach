@@ -1767,3 +1767,9 @@ Append here: date, author, decision, why.
     every agent; the direct adapter stops there.
   - A sign-in that is given up takes with it what the agent's program started for it.
   - The real shapes are partly guesses (marked in `tests/golden/acp/`).
+- 2027-01-01, the agent: what several worlds did alike exists once. In `godot/world/core/`: the
+  base world makes a material of a shader, the built things' solid material, the sun's direction
+  and the skies' cloud marks; `scatter.gd` holds what scatter rules share, `tiled_terrain.gd`
+  the tiled ground of a world with its own land. The two painted-sky worlds share a base world in
+  their kit. The checks share one grid of triangles (`tools/built.gd`) and take the road's half
+  width from core. Verges, shrubs and other code that only looks alike stays in its world.

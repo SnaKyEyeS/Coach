@@ -20,14 +20,8 @@ static func _key(minute: float, azimuth: float, elevation: float, sun: Color, fo
 		"light": light, "overcast": overcast, "cover": cover, "cloud": cloud}
 
 
-static func to_sun(sun: Dictionary) -> Vector3:
-	var az := deg_to_rad(float(sun.azimuth))
-	var el := deg_to_rad(float(sun.elevation))
-	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
-
-
 static func apply(materials: Array, state: Dictionary) -> void:
-	var sun := to_sun(state.sun)
+	var sun := World.sun_direction(state.sun.azimuth, state.sun.elevation)
 	for m: ShaderMaterial in materials:
 		m.set_shader_parameter("light_tint", state.light)
 		m.set_shader_parameter("overcast", state.overcast)
