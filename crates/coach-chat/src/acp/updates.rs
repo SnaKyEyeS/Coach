@@ -616,7 +616,8 @@ mod tests {
             |kind: &str| json!([{"toolCallId": "a", "title": "coach/get_rider", "kind": kind}]);
         let rider = Some("get_rider".to_owned());
         for kind in ["read", "search", "think"] {
-            assert_eq!(decided(&titled, &asked(kind)), [rider.clone()], "{kind}");
+            let only = std::slice::from_ref(&rider);
+            assert_eq!(decided(&titled, &asked(kind)), only, "{kind}");
             assert_eq!(decided(&plain, &asked(kind)), [None], "{kind}");
         }
         for kind in [
