@@ -1920,3 +1920,8 @@ Append here: date, author, decision, why.
     sent to it for typed (`verbatimPrompts`): no command, no `@` file, no keyword.
   - The adapter runs `/remote-control` and `/plugin` itself, whatever that setting: the first
     line is what holds them off. A new version of the adapter is read for this again.
+- 2027-01-01, the agent, after a second look at those cures:
+  - Only a message that the rider stopped is carried to the next one: one that failed he sees
+    fail and sends himself. The same words said again with no answer between are told once.
+  - The chat ends in four seconds at the most, of the host's five, whatever an agent does.
+  - An example card of an installable agent says what that agent's entry says.

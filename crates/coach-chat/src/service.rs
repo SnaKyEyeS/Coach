@@ -40,6 +40,8 @@ use offered::{Offered, Then};
 /// How long a look that the rider has broken off waits after his last word, so that it is
 /// not begun and broken off again while he talks.
 const QUIET: Duration = Duration::from_secs(60);
+/// How long the chat takes to end at the most: the host gives it five seconds.
+const CLOSING: Duration = Duration::from_secs(4);
 
 /// What the conversation of a look begins with: the app's words, not the rider's.
 const LOOKED_AFTER: &str = "Your coach was asked to look at this ride after you finished it.";
@@ -883,10 +885,17 @@ impl Service {
         }
         // With what they run: a program that hangs is ended with its group.
         self.tasks.shutdown().await;
-        self.stop_turn().await;
+        // An agent that will not end does not hold the host past its limit: what is still
+        // there goes with the program.
+        let ending = async {
+            self.stop_turn().await;
+            self.backend.shutdown().await;
+            self.end_shown().await;
+        };
+        if tokio::time::timeout(CLOSING, ending).await.is_err() {
+            tracing::warn!("the coach did not end in time");
+        }
         self.app.set_coach_unattended(false);
-        self.backend.shutdown().await;
-        self.end_shown().await;
     }
 
     fn tell(&self, event: ChatEvent) {
@@ -1605,7 +1614,7 @@ impl Service {
             Ok(account) => account,
             Err(error) => return self.fail(FailureKind::Storage, error),
         };
-        let history = match self.history(conversation).await {
+        let history = match self.history(conversation, Some(&text)).await {
             Ok(history) => history,
             Err(error) => return self.fail(FailureKind::Storage, error),
         };
@@ -1652,18 +1661,22 @@ impl Service {
             answers = ", as their answer to your proposal ";
         }
         told.extend(elsewhere);
-        // What he stopped before it got there goes with what he says next.
-        if let Some(before) = self.unsent.get(&conversation) {
-            told += &format!(
-                "Before this message the rider wrote what follows, and stopped you before it \
-                 reached you:\n{}",
-                before.concat()
-            );
-        }
         let written = format!(
             "- {}{answers}{proposal}\n",
             quoted(&text, context::OF_A_MESSAGE)
         );
+        // What he stopped before it got there goes with what he says next, unless that is
+        // the same words again.
+        if let Some(before) = self.unsent.get_mut(&conversation) {
+            before.retain(|stopped| *stopped != written);
+            if !before.is_empty() {
+                told += &format!(
+                    "Before this message the rider wrote what follows, and stopped you before \
+                     it reached you:\n{}",
+                    before.concat()
+                );
+            }
+        }
         // For a session that turns out to have none of the conversation.
         let mut unremembered = if forgotten {
             digest.clone()
@@ -1683,8 +1696,13 @@ impl Service {
     }
 
     /// What has been said in a conversation so far, for a coach that does not have it; empty
-    /// where only the app has spoken.
-    async fn history(&self, conversation: Id<Conversation>) -> coach_app_core::Result<String> {
+    /// where only the app has spoken. `again` is what the rider is about to say: where he said
+    /// the same and the coach has not answered since, it is not told twice.
+    async fn history(
+        &self,
+        conversation: Id<Conversation>,
+        again: Option<&str>,
+    ) -> coach_app_core::Result<String> {
         let messages = self.app.conversation_messages(conversation).await?;
         if messages
             .iter()
@@ -1693,8 +1711,19 @@ impl Service {
             return Ok(String::new());
         }
         let proposals = self.app.proposals().latest();
+        let answered = messages
+            .iter()
+            .rposition(|message| message.speaker == Speaker::Coach)
+            .map_or(0, |at| at + 1);
         let earlier: Vec<_> = messages
             .into_iter()
+            .enumerate()
+            .filter(|(at, message)| {
+                *at < answered
+                    || message.speaker != Speaker::Rider
+                    || again != Some(message.text.as_str())
+            })
+            .map(|(_, message)| message)
             // Of the app's own lines only its request to look at a ride was said to the coach.
             .filter(|message| message.speaker != Speaker::App || message.text == LOOKED_AFTER)
             .map(|message| context::Earlier {
@@ -1992,13 +2021,19 @@ impl Service {
         }
         // One that was stopped before the message got to the coach has told him nothing.
         let is_handed_over = running.turn.handed_over.load(Ordering::Acquire);
-        if !is_handed_over {
-            self.told.remove(&conversation);
-            let before = self.unsent.entry(conversation).or_default();
-            before.extend(running.written.take());
-            before.drain(..before.len().saturating_sub(NEWS));
-        } else if outcome != TurnOutcome::Failed {
+        if is_handed_over {
+            // What was carried with it is there now, whatever became of the answer.
             self.unsent.remove(&conversation);
+        } else {
+            self.told.remove(&conversation);
+            // One that failed he sees fail, and sends again himself.
+            if outcome == TurnOutcome::Cancelled {
+                let before = self.unsent.entry(conversation).or_default();
+                before.extend(running.written.take());
+                before.drain(..before.len().saturating_sub(NEWS));
+            }
+        }
+        if is_handed_over && outcome != TurnOutcome::Failed {
             if let Err(error) = self
                 .app
                 .set_told(conversation, running.digest.clone())
@@ -2211,7 +2246,7 @@ impl Service {
         self.take_up(conversation).await?;
         let digest = digest(&self.app).await?;
         let request = context::look_request(ride, &found.title, found.date, &found.ended_text);
-        let history = self.history(conversation).await?;
+        let history = self.history(conversation, None).await?;
         let said = Said {
             text: context::alone(&format!("{request}{digest}")),
             if_forgotten: (!history.is_empty()).then_some(history),

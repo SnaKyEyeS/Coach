@@ -192,7 +192,7 @@
             }
           ],
           "progress": 0.5,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+          "sign_in_note": "",
           "status": "downloading",
           "status_text": "Downloading 112 of 244 MB"
         }
