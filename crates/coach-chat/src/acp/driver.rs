@@ -267,9 +267,20 @@ impl Driver {
                 }
                 Ok(())
             }
-            Some(Heard::Update(_) | Heard::Garbled { .. } | Heard::Answer(..) | Heard::Other) => {
+            // One that leaves the mode between two turns is not talked to again.
+            Some(Heard::Update(said)) => {
+                let child = self.child.as_ref();
+                let is_left = child.is_some_and(|child| {
+                    let talk = child.talk.as_ref();
+                    talk.is_some_and(|talk| *said.session_id.0 == *talk.session)
+                        && child.watch.leaves_mode(&said.update)
+                });
+                if is_left {
+                    self.kill().await;
+                }
                 Ok(())
             }
+            Some(Heard::Garbled { .. } | Heard::Answer(..) | Heard::Other) => Ok(()),
         }
     }
 
@@ -637,6 +648,11 @@ impl<'a> Turn<'a> {
                             }
                         }
                         Some(Heard::Update(said)) if *said.session_id.0 == *talk.session => {
+                            // The mode the app asked for is what holds the turn.
+                            if child.watch.leaves_mode(&said.update) {
+                                let failure = claude_check::not_isolated();
+                                return Ending::Trouble(Trouble::Failed(failure));
+                            }
                             if watch::is_deed(&said.update) {
                                 if !child.watch.is_checked {
                                     return Ending::Trouble(Trouble::Failed(

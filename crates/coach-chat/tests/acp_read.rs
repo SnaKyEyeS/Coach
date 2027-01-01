@@ -400,7 +400,6 @@ async fn no_turn_runs_while_the_mode_is_not_answered() {
 /// The start message of each turn says which mode the turn runs in, and the agent's answer to
 /// `set` only what it meant to do. Nobody reads the former.
 #[tokio::test]
-#[ignore = "finding 4: the start check does not look at the mode"]
 async fn a_turn_in_another_mode_is_stopped() {
     for mode in ["auto", "bypassPermissions"] {
         let bench = Bench::agent();
@@ -414,6 +413,30 @@ async fn a_turn_in_another_mode_is_stopped() {
         backend.shutdown().await;
         let kind = failure(&events).map(|failure| failure.kind);
         assert_eq!(kind, Some(FailureKind::NotIsolated), "{mode}: {events:?}");
+    }
+}
+
+/// The session may also say in the middle of a turn that it is in another mode now, as a mode or
+/// as the option that holds it: that ends the turn.
+#[tokio::test]
+async fn a_session_that_leaves_the_mode_in_a_turn_is_stopped() {
+    for update in [
+        r#"self.update("current_mode_update", currentModeId="bypassPermissions")"#,
+        r#"chosen["mode"] = "auto"
+        self.update("config_option_update", configOptions=options())"#,
+    ] {
+        let bench = Bench::agent();
+        bench.teach(&format!(
+            "    def do_leave(self):\n        self.init()\n        self.say(\"One.\")\n        \
+             {update}\n        self.say(\"Two.\")\n        self.end()\n",
+        ));
+        let mut backend = bench.backend();
+        let events = finish(backend.send(said("fake:leave"))).await;
+        let kind = failure(&events).map(|failure| failure.kind);
+        assert_eq!(kind, Some(FailureKind::NotIsolated), "{update}: {events:?}");
+        assert_eq!(words(&events), "One.", "{update}");
+        backend.shutdown().await;
+        bench.nothing_is_left().await;
     }
 }
 

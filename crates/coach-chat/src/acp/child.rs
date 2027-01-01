@@ -184,7 +184,7 @@ impl Running {
             opens_by: Instant::now() + config.start_limit,
             is_resuming: false,
             is_used: false,
-            watch: Watch::new(profile.start_check),
+            watch: Watch::new(profile.start_check, profile.mode.clone()),
         })
     }
 
