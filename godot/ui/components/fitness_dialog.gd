@@ -96,7 +96,7 @@ func _heading(chart: CoreTypes.FitnessChart) -> Control:
 		_make.call_deferred())
 	for button: Button in periods.find_children("*", "Button", true, false):
 		button.set_meta("focus_key", "period " + str(button.get_meta("value")))
-	var close := UI.icon_button("×", "Close", func() -> void: close_requested.emit(), 22)
+	var close := SignButton.cross("Close", func() -> void: close_requested.emit())
 	close.set_meta("focus_key", "fitness close")
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	return UI.margin(UI.hbox(16, [UI.expand(words), periods, close]), 10, 4)

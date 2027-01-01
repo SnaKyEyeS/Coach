@@ -46,7 +46,7 @@ pub use install::{
     coach_folder,
 };
 pub use providers::{
-    Agent, AgentEntry, CardStatus, ClaudeCode, Desk, Presence, Provider, ProviderCard,
+    Agent, AgentEntry, CardStatus, ClaudeCode, Desk, PageWords, Presence, Provider, ProviderCard,
     ProviderCards, builtin_agents,
 };
 pub use scripted::{ScriptStep, ScriptedBackend, Sent};

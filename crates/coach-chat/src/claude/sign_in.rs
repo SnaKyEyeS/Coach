@@ -38,8 +38,8 @@ const NO_BROWSER: [&str; 2] = ["failed to open browser", "couldn't open your bro
 /// The sentences of a sign-in that did not work, after which it can be tried again.
 pub(crate) const FAILED: [&str; 3] = [
     "Your browser could not be opened.",
-    "Signing in took too long. Start it again.",
-    "Signing in did not work. Start it again.",
+    "Signing in took too long.",
+    "Signing in did not work.",
 ];
 /// No address is longer, and no more of what is printed is kept.
 const KEPT: usize = 8 * 1024;

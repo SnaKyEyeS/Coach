@@ -181,11 +181,18 @@
             }
           ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "checking",
           "status_text": "Checking the download."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "does_not_run": {
@@ -370,11 +377,18 @@
             }
           ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "does_not_run",
           "status_text": "Claude Code does not run on this computer."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "downloading": {
@@ -559,11 +573,18 @@
             }
           ],
           "progress": 0.45901639344262296,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "downloading",
           "status_text": "Downloading 112 of 244 MB"
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "failed": {
@@ -748,11 +769,18 @@
             }
           ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "failed",
           "status_text": "Claude Code does not answer."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "failed_download": {
@@ -939,11 +967,18 @@
             }
           ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "failed",
-          "status_text": "The download did not finish. Check your connection, then try again."
+          "status_text": "The download did not finish; check your connection."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "looking": {
@@ -1115,11 +1150,18 @@
           "offered_models": [],
           "offers": [],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "checking",
           "status_text": "Looking for Claude Code."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "not_installed": {
@@ -1306,11 +1348,18 @@
             }
           ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "not_installed",
-          "status_text": "Claude Code is not installed. The download is 244 MB."
+          "status_text": "Claude Code is not installed; the download is 244 MB."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "not_installed_by_hand": {
@@ -1495,11 +1544,18 @@
             }
           ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "not_installed",
           "status_text": "Claude Code is not installed."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "not_installed_other_installing": {
@@ -1686,11 +1742,18 @@
             }
           ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "not_installed",
-          "status_text": "Claude Code is not installed. The download is 244 MB."
+          "status_text": "Claude Code is not installed; the download is 244 MB."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "ready": {
@@ -1860,13 +1923,33 @@
           "note": "Your rides and plan go to Anthropic.",
           "offered_efforts": [],
           "offered_models": [],
-          "offers": [],
+          "offers": [
+            {
+              "about_text": null,
+              "action": "try_again",
+              "command": {
+                "check_status": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Look again",
+              "refused_text": null
+            }
+          ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "ready",
-          "status_text": "Claude Code is ready."
+          "status_text": "Ready"
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "sign_in": {
@@ -2051,11 +2134,18 @@
             }
           ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "sign_in",
-          "status_text": "You are not signed in to Claude. Sign in to Claude with the button below."
+          "status_text": "Not signed in to Claude."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "sign_in_did_not_work": {
@@ -2240,11 +2330,18 @@
             }
           ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "sign_in",
-          "status_text": "Signing in did not work. Start it again."
+          "status_text": "Signing in did not work."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "signing_in": {
@@ -2429,11 +2526,18 @@
             }
           ],
           "progress": null,
+          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
           "status": "signing_in",
-          "status_text": "Waiting for you to sign in in your browser."
+          "status_text": "Waiting for the browser."
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   }
 }

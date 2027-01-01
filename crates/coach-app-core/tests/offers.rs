@@ -404,7 +404,7 @@ async fn the_system_tells_each_fact_once() {
         system["coach_state_text"]
             .as_str()
             .unwrap()
-            .contains("not signed in")
+            .contains("Not signed in")
     );
     assert_eq!(list(&system, "services_down")[0]["name"], "The coach");
     bench.app.close().await;

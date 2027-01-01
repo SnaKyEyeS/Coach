@@ -352,7 +352,7 @@ async fn what_the_service_refuses() {
     assert_eq!(failure.kind, FailureKind::Service);
     assert_eq!(
         failure.message,
-        "Cannot reach the coach. Check your connection."
+        "Cannot reach the coach; check your connection."
     );
 }
 
@@ -991,7 +991,7 @@ async fn signing_in() {
     let SignInStep::Ended(Status::Unavailable(failure)) = &told[1][0] else {
         panic!("{:?}", told[1]);
     };
-    assert_eq!(failure.message, "Signing in did not work. Start it again.");
+    assert_eq!(failure.message, "Signing in did not work.");
     assert!(matches!(
         told[1][1],
         SignInStep::Ended(Status::Ready { .. })
@@ -1004,7 +1004,7 @@ async fn signing_in() {
 async fn a_sign_in_by_the_browser_never_hangs() {
     for (file, sentence) in [
         (Some("no-browser"), "Your browser could not be opened."),
-        (None, "Signing in took too long. Start it again."),
+        (None, "Signing in took too long."),
     ] {
         let limits = Limits {
             sign_in: Duration::from_millis(if file.is_some() { 60_000 } else { 1500 }),

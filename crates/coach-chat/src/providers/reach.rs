@@ -47,6 +47,10 @@ pub trait Provider: Send + Sync + 'static {
     fn name(&self) -> &str;
     /// Where the rider's data goes when it answers.
     fn note(&self) -> &str;
+    /// Whose sign-in it uses, for him to read.
+    fn sign_in_note(&self) -> &str {
+        ""
+    }
     /// Where he gets it himself.
     fn link(&self) -> &str;
 
@@ -139,6 +143,11 @@ impl Provider for ClaudeCode {
         self.entry.data_note()
     }
 
+    // The rider's own program, in his own settings: its sign-in is his.
+    fn sign_in_note(&self) -> &str {
+        "Your Claude Code sign-in; no account is stored here."
+    }
+
     fn link(&self) -> &str {
         CLAUDE_CODE_LINK
     }
@@ -214,6 +223,10 @@ impl Provider for Agent {
         self.entry.data_note()
     }
 
+    fn sign_in_note(&self) -> &str {
+        self.entry.sign_in_note()
+    }
+
     fn link(&self) -> &str {
         self.entry.install_link()
     }
@@ -270,8 +283,21 @@ mod tests {
             url: "http://127.0.0.1:1/mcp".to_owned(),
             secret: "secret".to_owned(),
         };
+        let direct = ClaudeCode::new(entry.clone(), "/coach");
         let installer = Installer::new("/coach");
-        let config = Agent::new(entry, installer, "/coach").config(server, None);
+        let agent = Agent::new(entry, installer, "/coach");
+        // Each says whose sign-in is true of it.
+        assert!(
+            direct
+                .sign_in_note()
+                .starts_with("Your Claude Code sign-in")
+        );
+        assert!(
+            agent
+                .sign_in_note()
+                .starts_with("Coach keeps its own sign-in")
+        );
+        let config = agent.config(server, None);
         let set: Vec<_> = config
             .profile
             .environment

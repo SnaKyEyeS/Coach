@@ -49,7 +49,7 @@ pub(crate) fn cannot_start(error: &io::Error) -> Failure {
         ),
         _ => Failure::new(
             FailureKind::Stopped,
-            "Claude Code cannot be started. Install it again.",
+            "Claude Code cannot be started and needs installing anew.",
         ),
     }
 }

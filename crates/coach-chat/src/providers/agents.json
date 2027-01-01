@@ -70,6 +70,7 @@
         "start_check": "claude",
         "sign_in": { "leading": ["--cli"] },
         "data_note": "Your rides and plan go to Anthropic.",
+        "sign_in_note": "Coach keeps its own sign-in, apart from your Claude Code.",
         "install_link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1"
       }
     }

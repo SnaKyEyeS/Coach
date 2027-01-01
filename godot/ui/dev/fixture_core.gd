@@ -794,6 +794,8 @@ func set_setting(key: String, value: Variant) -> void:
 	if not found:
 		settings.items.append({"key": key, "value": value})
 	set_area("settings", settings)
+	if _chat:
+		_chat.settings_changed()
 
 
 func _choose(ride: Variant) -> void:
@@ -1221,7 +1223,7 @@ class FixtureChat extends Node:
 	const NOTE := "Monday's 3 × 10 went as planned and your heart rate stayed steady across the efforts, so Friday goes to 3 × 12."
 	const FAILURES := {
 		"not_installed": "Claude Code is not installed. Install it, sign in and try again.",
-		"not_logged_in": "You are not signed in to Claude. Sign in to Claude with the button below.",
+		"not_logged_in": "Not signed in to Claude.",
 		"usage_limit": "You have reached the limit of your Claude subscription.",
 		"no_model": "The chosen model cannot be used with your account.",
 		"no_plan": "Your Claude account's plan does not allow this.",
@@ -1255,6 +1257,14 @@ class FixtureChat extends Node:
 	## and the end of a turn unsets it.
 	var is_answering := false
 	var _shown := ID
+	## The providers' cards: those of the core's examples, by their names there.
+	## `card_of` is shown in place of the one `readiness` gives; `others` stand
+	## beside it in the list.
+	var card_of := ""
+	var others: Array = []
+	var chosen := "claude"
+	var _is_listed := false
+	var _examples := {}
 
 	var _core: Node
 	var _run := 0
@@ -1266,21 +1276,40 @@ class FixtureChat extends Node:
 		commands.append(command)
 		var name_of: String = command if command is String else command.keys()[0]
 		match name_of:
+			"list_providers":
+				_is_listed = true
+				_say_cards.call_deferred()
+			"select_provider":
+				chosen = str(command.select_provider.id)
+				_say_cards.call_deferred()
+			"install":
+				card_of = "downloading"
+				_say_cards.call_deferred()
+			"cancel_install":
+				card_of = "not_installed"
+				_say_cards.call_deferred()
 			"sign_in":
+				card_of = "signing_in"
+				_say_cards.call_deferred()
 				_say.call_deferred({"sign_in_page": {"url": "https://claude.example/oauth?state=abc"}})
 			"sign_in_code":
+				card_of = ""
 				if str(command.sign_in_code.code) == "right-code":
 					readiness = "ready"
 				_say.call_deferred({"sign_in_ended": {"cancelled": false}})
 				told.call_deferred("check_status")
 			"cancel_sign_in":
+				card_of = ""
 				_say.call_deferred({"sign_in_ended": {"cancelled": true}})
+				_say_cards.call_deferred()
 			"check_status":
 				var state: String = {"ready": "ready", "not_installed": "not_installed",
 					"not_logged_in": "not_signed_in"}.get(readiness, "failed")
 				_say.call_deferred({"connection": {"state": state,
 					"text": "The coach is ready." if state == "ready" else str(FAILURES[readiness]),
 					"version": "2.1.357 (Claude Code)" if state == "ready" else null}})
+				if _is_listed:
+					_say_cards.call_deferred()
 			"list":
 				_say.call_deferred({"conversations": conversations.duplicate(true)})
 			"open":
@@ -1305,6 +1334,37 @@ class FixtureChat extends Node:
 			"cancel":
 				_run += 1
 				_say({"turn_ended": {"conversation": ID, "outcome": "cancelled", "usage": null}})
+
+	## The card of the example of that name, made to say what is set.
+	func card(example: String) -> Dictionary:
+		if _examples.is_empty():
+			_examples = JSON.parse_string(FileAccess.get_file_as_string(DIR + "golden/providers.json"))
+		var one: Dictionary = _examples[example].providers.cards[0].duplicate(true)
+		var items: Array = _core.call("object_of", "settings").get("items", [])
+		for offer: Dictionary in one.models + one.efforts:
+			for item: Dictionary in items:
+				if str(item.key) == str(offer.command.set_setting.key):
+					offer.is_chosen = str(item.value) == str(offer.command.set_setting.value)
+		return one
+
+	func _say_cards() -> void:
+		var example := card_of
+		var said := ""
+		if example.is_empty():
+			example = {"ready": "ready", "not_installed": "not_installed_by_hand",
+				"not_logged_in": "sign_in"}.get(readiness, "failed")
+			if readiness != "ready":
+				said = str(FAILURES[readiness])
+		var one := card(example)
+		if said:
+			one.status_text = said
+		var words: Dictionary = _examples[example].providers.words
+		_say({"providers": {"chosen": chosen, "cards": [one] + others, "words": words}})
+
+	## A setting was changed: the card says which is chosen now.
+	func settings_changed() -> void:
+		if _is_listed:
+			_say_cards()
 
 	## As the chat takes an answer in words: refused with `fail_with` of the core.
 	func _take_answer(answer: Dictionary) -> void:

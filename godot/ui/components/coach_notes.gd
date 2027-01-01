@@ -107,9 +107,10 @@ func _note(note: Dictionary) -> Control:
 		for state in ["normal", "hover", "pressed"]:
 			fold.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		words.add_child(fold)
-	var more := UI.button("…", "Quiet", Callable(), 24)
+	var more := SignButton.new(24)
 	more.set_meta("focus_key", "note " + id)
 	more.tooltip_text = "Edit or delete"
+	more.accessibility_name = "More"
 	more.custom_minimum_size.x = 30
 	more.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	more.pressed.connect(func() -> void: _menu(more, note))

@@ -28,6 +28,7 @@ fn claude<'a>() -> About<'a> {
         id: "claude",
         name: "Claude Code",
         note: "Your rides and plan go to Anthropic.",
+        sign_in_note: "Your Claude Code sign-in; no account is stored here.",
         link: "https://example.invalid/claude-code",
         download: Some(244_064_373),
         is_present: Some(true),
@@ -62,7 +63,7 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
     let signed_out = Status::Unavailable(Failure::not_logged_in());
     let sign_in_failed = Status::Unavailable(Failure::new(
         FailureKind::NotLoggedIn,
-        "Signing in did not work. Start it again.",
+        "Signing in did not work.",
     ));
     let silent = Status::Unavailable(Failure::new(
         FailureKind::Stalled,
@@ -70,7 +71,7 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
     ));
     let download = failed_install(
         InstallErrorKind::Download,
-        "The download did not finish. Check your connection, then try again.",
+        "The download did not finish; check your connection.",
     );
     let unfit = failed_install(
         InstallErrorKind::DoesNotRun,
@@ -191,8 +192,8 @@ fn every_status_has_its_words_and_its_one_action() {
     use CardStatus::{
         Checking, DoesNotRun, Downloading, Failed, NotInstalled, Ready, SignIn, SigningIn,
     };
-    let signed_out = "You are not signed in to Claude. Sign in to Claude with the button below.";
-    let absent = "Claude Code is not installed. The download is 244 MB.";
+    let signed_out = "Not signed in to Claude.";
+    let absent = "Claude Code is not installed; the download is 244 MB.";
     assert_eq!(
         told,
         [
@@ -223,7 +224,7 @@ fn every_status_has_its_words_and_its_one_action() {
             (
                 "failed_download",
                 Failed,
-                "The download did not finish. Check your connection, then try again.",
+                "The download did not finish; check your connection.",
                 "Try again"
             ),
             ("looking", Checking, "Looking for Claude Code.", ""),
@@ -240,18 +241,18 @@ fn every_status_has_its_words_and_its_one_action() {
                 absent,
                 "Install"
             ),
-            ("ready", Ready, "Claude Code is ready.", ""),
+            ("ready", Ready, "Ready", "Look again"),
             ("sign_in", SignIn, signed_out, "Sign in"),
             (
                 "sign_in_did_not_work",
                 SignIn,
-                "Signing in did not work. Start it again.",
+                "Signing in did not work.",
                 "Try again"
             ),
             (
                 "signing_in",
                 SigningIn,
-                "Waiting for you to sign in in your browser.",
+                "Waiting for the browser.",
                 "Cancel"
             ),
         ]
@@ -302,6 +303,7 @@ fn the_examples_are_the_golden_ones() {
             let event = ChatEvent::Providers(ProviderCards {
                 chosen: card.id.clone(),
                 cards: vec![card],
+                words: PageWords::default(),
             });
             let mut event = serde_json::to_value(event).unwrap();
             event.sort_all_objects();

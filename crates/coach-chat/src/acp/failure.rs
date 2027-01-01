@@ -99,7 +99,7 @@ pub(super) fn answered(profile: &Profile, error: &AgentError) -> Failure {
     let kind = (profile.failure)(error).unwrap_or_else(|| sort(error));
     let mut failure = of(profile, kind);
     if error.code == OVERLOADED {
-        failure.message = format!("{} is busy. Try again in a moment.", profile.name);
+        failure.message = format!("{} is busy for the moment.", profile.name);
     }
     if let Some(sentence) = (profile.sentence)(kind, Some(error)) {
         failure.message = sentence.to_owned();
@@ -122,24 +122,20 @@ pub(super) fn of(profile: &Profile, kind: FailureKind) -> Failure {
     let name = &profile.name;
     let message = match kind {
         FailureKind::NotInstalled => format!("{name} is not on this computer."),
-        FailureKind::Outdated => format!("Update {name}, then try again."),
+        FailureKind::Outdated => format!("{name} needs an update."),
         FailureKind::NotLoggedIn => format!("{name} is not signed in."),
-        FailureKind::NoPlan => format!("Your {name} account does not allow this. Check its plan."),
-        FailureKind::NoModel => {
-            "The coach's model is not available with your account. Choose another in the \
-             settings."
-                .to_owned()
-        }
+        FailureKind::NoPlan => format!("Your {name} account's plan does not allow this."),
+        FailureKind::NoModel => "The coach's model is not available with your account.".to_owned(),
         FailureKind::UsageLimit => {
-            format!("You have reached the limit of your {name} account for now. Try again later.")
+            format!("You have reached your {name} account's limit for now.")
         }
-        FailureKind::Stalled => "The coach did not finish in time. Try again.".to_owned(),
+        FailureKind::Stalled => "The coach did not finish in time.".to_owned(),
         FailureKind::NoTools => format!("{name} cannot use the app's tools."),
         FailureKind::TooMuch => {
             "The coach stopped: this took too many steps. Ask for less at once.".to_owned()
         }
-        FailureKind::Stopped => format!("{name} stopped without an answer. Try again."),
-        _ => "Cannot reach the coach. Check your connection.".to_owned(),
+        FailureKind::Stopped => format!("{name} stopped without an answer."),
+        _ => "Cannot reach the coach; check your connection.".to_owned(),
     };
     Failure::new(kind, message)
 }
@@ -155,7 +151,7 @@ pub(super) fn cannot_start(profile: &Profile, error: &io::Error) -> Failure {
         ),
         _ => Failure::new(
             FailureKind::Stopped,
-            format!("{name} cannot be started. Install it again."),
+            format!("{name} cannot be started and needs installing anew."),
         ),
     }
 }

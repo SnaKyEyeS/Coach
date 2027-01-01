@@ -161,8 +161,7 @@ func test_a_closed_pop_up_gives_the_keyboard_back() -> void:
 		if not stage.shell.popover:
 			continue
 		tried[kind] = true
-		var close := stage.shell.popover.find_children("*", "Button", true, false).filter(
-			func(node: Node) -> bool: return (node as Button).text == "×")
+		var close := stage.crosses(stage.shell.popover)
 		(close[0] as Button).grab_focus()
 		stage.key(KEY_ESCAPE)
 		await stage.frames(5)

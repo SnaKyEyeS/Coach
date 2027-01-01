@@ -178,7 +178,7 @@ func _make_foot(foot: Dictionary) -> void:
 
 func _head() -> Control:
 	var title := UI.paragraph("Differences with intervals.icu", "Title", 1.2)
-	var close := UI.icon_button("×", "Close", func() -> void: close_requested.emit(), 22)
+	var close := SignButton.cross("Close", func() -> void: close_requested.emit())
 	close.set_meta("focus_key", "differences close")
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	return UI.margin(UI.hbox(16, [UI.expand(title), close]), 10, 4)

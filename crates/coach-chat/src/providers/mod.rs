@@ -21,7 +21,7 @@ use crate::acp::{AgentError, CliSignIn, Profile, StartCheck};
 use crate::backend::FailureKind;
 use crate::claude_check;
 
-pub use card::{CardStatus, ProviderCard, ProviderCards};
+pub use card::{CardStatus, PageWords, ProviderCard, ProviderCards};
 pub use desk::Desk;
 pub use reach::{Agent, ClaudeCode, Presence, Provider};
 
@@ -73,6 +73,9 @@ pub(crate) struct Additions {
     pub(crate) sizes: BTreeMap<String, Sizes>,
     /// Where the rider's data goes, for him to read.
     pub(crate) data_note: String,
+    /// Whose sign-in it uses, for him to read.
+    #[serde(default)]
+    sign_in_note: String,
     /// Where he gets it himself.
     pub(crate) install_link: String,
     /// Variables of the app's environment that the agent gets beside what every program does.
@@ -191,6 +194,12 @@ impl AgentEntry {
     pub(crate) fn second_program(&self) -> Option<&[String]> {
         let leading = &self.coach.sign_in.as_ref()?.leading;
         (!leading.is_empty()).then_some(leading.as_slice())
+    }
+
+    /// Whose sign-in it uses.
+    #[must_use]
+    pub fn sign_in_note(&self) -> &str {
+        &self.coach.sign_in_note
     }
 
     /// Where the rider gets it himself.

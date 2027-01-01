@@ -6,7 +6,6 @@ extends World
 
 const Kit := preload("kit.gd")
 const Land := preload("land.gd")
-var SHADERS := World.root().path_join("kits/leafpaint/shaders") + "/"
 
 ## Level-of-detail bands: [from, to], metres. The core grows and shrinks each
 ## instance across the hand-over (plants.gdshaderinc). Band 0 is unused.
@@ -25,6 +24,10 @@ var _noise := FastNoiseLite.new()
 var _route: Route
 var _lit: Array[ShaderMaterial] = []  ## ground and road, which take tree shadows
 var _noise_map: ImageTexture
+
+
+func _shader_dir() -> String:
+	return World.root().path_join("kits/leafpaint/shaders") + "/"
 
 
 ## The lattice of tnoise.gdshaderinc: 256 x 256 random values.
@@ -50,17 +53,7 @@ func _underfoot(m: ShaderMaterial) -> ShaderMaterial:
 
 
 func to_sun() -> Vector3:
-	var az := deg_to_rad(look.sun[0])
-	var el := deg_to_rad(look.sun[1])
-	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
-
-
-func _material(shader: String, params: Dictionary) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load(SHADERS + shader + ".gdshader")
-	for k in params:
-		m.set_shader_parameter(k, params[k])
-	return m
+	return sun_direction(look.sun[0], look.sun[1])
 
 
 func _paint(colour: String, extra := {}) -> ShaderMaterial:

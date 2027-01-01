@@ -30,7 +30,7 @@ func _init(card: Dictionary, compact := false, difference := {}) -> void:
 		title.add_child(UI.label(plan, "TinyMuted"))
 	var head := UI.hbox(16, [UI.expand(title)])
 	if not compact:
-		var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
+		var close := SignButton.cross("Close", func() -> void: close_wanted.emit())
 		close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		head.add_child(close)
 	add_child(head)

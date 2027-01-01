@@ -69,7 +69,7 @@ func _build() -> void:
 	var rows: Array = _question.get("rows", [])
 	custom_minimum_size.x = ONE_WIDE if rows.is_empty() else SEVERAL_WIDE
 	var put_off: Dictionary = _question.put_off
-	var away := UI.icon_button("×", str(put_off.label),
+	var away := SignButton.cross(str(put_off.label),
 		func() -> void: command_wanted.emit(put_off.command))
 	away.custom_minimum_size = Vector2(24, 24)
 	away.size_flags_vertical = Control.SIZE_SHRINK_BEGIN

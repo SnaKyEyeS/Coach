@@ -8,6 +8,8 @@ extends RefCounted
 signal changed
 ## The last thing the coach said is another: the side column shows it.
 signal word_changed
+## The providers' cards, or what is pressed on them, are other than they were.
+signal cards_changed
 
 const SERVICE := "chat"
 ## Said in one conversation while the coach answers in another.
@@ -28,6 +30,15 @@ var is_busy := false
 ## sentence.
 var status := {}
 var is_checking := false
+## The providers as the chat tells them: {"chosen", "cards", "words"}, or {}
+## until it has.
+var providers := {}
+## Whether something pressed on a card is not yet answered: a second press
+## sends nothing.
+var is_pressed := false
+## Whether the cards were asked for: they are asked again of a chat that comes
+## up after the asking.
+var _wants_providers := false
 ## What the backend says while it tries again.
 var retrying := ""
 ## What the rider has typed and not sent; kept when the panel closes.
@@ -205,6 +216,42 @@ func _tell_looking() -> void:
 		return
 	_told_at = _at
 	_tell({"looking": {} if _at == null else {"at": _at}})
+
+
+## Asks for the providers' cards; from then on each change of them is told.
+func list_providers() -> void:
+	_wants_providers = true
+	if is_available():
+		_tell("list_providers")
+
+
+## The card of the chosen provider, or {}.
+func card() -> Dictionary:
+	for one: Dictionary in providers.get("cards", []):
+		if str(one.id) == str(providers.chosen):
+			return one
+	return {}
+
+
+## Carries out what a card offers, once until the chat has answered.
+func press(command: Variant) -> void:
+	if is_pressed or not is_available():
+		return
+	is_pressed = true
+	var named: String = command if command is String else command.keys()[0]
+	match named:
+		"sign_in":
+			sign_in()
+		"check_status":
+			check()
+		_:
+			_tell(command)
+	cards_changed.emit()
+
+
+func choose_provider(id: String) -> void:
+	if id != str(providers.get("chosen", "")):
+		press({"select_provider": {"id": id}})
 
 
 ## Sends a command of the chat's that the core offered.
@@ -466,6 +513,7 @@ func _on_area(area: String) -> void:
 		_was_broken = not broken().is_empty()
 		# Nothing more comes of an answer that was under way.
 		if _was_broken:
+			is_pressed = false
 			signing_in = {}
 			_working_in = {}
 			if is_busy:
@@ -496,11 +544,15 @@ func _on_connection(now: String) -> void:
 		# Nothing is known of what a core that is gone was doing or was told.
 		_working_in = {}
 		_told_at = null
+		is_pressed = false
+		cards_changed.emit()
 		_overtaken = false
 		declining = {}
 		_answer_sent = ""
 	if now == "ready":
 		_tell_looking()
+		if _wants_providers and is_available():
+			_tell("list_providers")
 		_on_area("proposals")
 		if not _conversation.is_empty() or answers_elsewhere():
 			_on_missed()
@@ -547,7 +599,12 @@ func _on_event(service: String, event: Variant) -> void:
 		return
 	var kind: String = event.keys()[0]
 	var body: Variant = event[kind]
+	if kind in ["providers", "connection", "trouble", "sign_in_page", "sign_in_ended"]:
+		is_pressed = false
+		cards_changed.emit.call_deferred()
 	match kind:
+		"providers":
+			providers = body
 		"connection":
 			is_checking = false
 			status = {"state": str(body.state), "text": str(body.text)}

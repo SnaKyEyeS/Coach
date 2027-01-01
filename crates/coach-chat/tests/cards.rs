@@ -308,7 +308,7 @@ async fn an_agent_is_installed_signed_in_to_and_ready() {
     assert_eq!(card.note, "Your rides and plan go to Anthropic.");
     assert_eq!(
         card.status_text,
-        "Claude Code is not installed. The download is 0 MB."
+        "Claude Code is not installed; the download is 0 MB."
     );
     assert_eq!(label(&card), "Install");
     assert_eq!(card.link, None);
@@ -340,8 +340,8 @@ async fn an_agent_is_installed_signed_in_to_and_ready() {
         code: "right-code".to_owned(),
     });
     let card = talk.card(CardStatus::Ready).await;
-    assert_eq!(card.status_text, "Claude Code is ready.");
-    assert!(card.offers.is_empty());
+    assert_eq!(card.status_text, "Ready");
+    assert_eq!(label(&card), "Look again");
     // "Default" among them, which is the choice of one who has made none.
     assert_eq!(card.models.len(), 5);
     assert!(card.models.iter().any(|offer| offer.is_chosen));
@@ -407,7 +407,7 @@ async fn a_download_that_fails_is_tried_again() {
     let card = talk.card(CardStatus::Failed).await;
     assert_eq!(
         card.status_text,
-        "The download did not finish. Check your connection, then try again."
+        "The download did not finish; check your connection."
     );
     assert_eq!(label(&card), "Try again");
     // Come back to, it is as it was.
@@ -523,17 +523,14 @@ async fn the_installed_claude_code_is_ready_signed_out_or_missing() {
     place.sign_out();
     talk.say(ChatCommand::CheckStatus);
     let card = talk.card(CardStatus::SignIn).await;
-    assert_eq!(
-        card.status_text,
-        "You are not signed in to Claude. Sign in to Claude with the button below."
-    );
+    assert_eq!(card.status_text, "Not signed in to Claude.");
     talk.press(&card);
     talk.card(CardStatus::SigningIn).await;
     talk.say(ChatCommand::SignInCode {
         code: "wrong-code".to_owned(),
     });
     let card = talk
-        .card_that(|card| card.status_text == "Signing in did not work. Start it again.")
+        .card_that(|card| card.status_text == "Signing in did not work.")
         .await;
     assert_eq!(
         (card.status, label(&card)),

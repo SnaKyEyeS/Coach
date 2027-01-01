@@ -321,7 +321,7 @@ async fn a_host_tells_the_providers_and_ends_their_programs() {
         }
     })
     .await;
-    assert_eq!(card["status_text"], "Noting is ready.");
+    assert_eq!(card["status_text"], "Ready");
     assert!(noted.tidied.load(Ordering::SeqCst));
     assert!(!noted.stopped.load(Ordering::SeqCst));
     running.end().await;

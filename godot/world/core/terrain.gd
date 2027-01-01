@@ -5,6 +5,7 @@ extends RefCounted
 
 const CHUNK := 192.0
 const BLOCK := 384.0
+const ROAD_HALF := 1.62  ## m, half the width of the road's ribbon
 
 var land: Landscape
 var route: Route
@@ -58,10 +59,15 @@ func arrays() -> Array:
 	return _built
 
 
-func finish(parent: Node3D) -> void:
+## Collects the jobs' group.
+func _wait() -> void:
 	if _group >= 0:
 		WorkerThreadPool.wait_for_group_task_completion(_group)
 		_group = -1  # spent: the pool forgets it, so nothing may ask after it
+
+
+func finish(parent: Node3D) -> void:
+	_wait()
 	_ground = world.ground_material(land)
 	# Off the main thread, the meshes are handed to the renderer a few at a
 	# frame (see Planting.spawn).
@@ -250,7 +256,7 @@ func _strip(side: float, start: int, total: int) -> Array:
 func _road(parent: Node3D) -> void:
 	var kinds := {"tarmac": 0, "earth": 1, "cobbles": 2}
 	var roads := [world.road_material(0), world.road_material(1), world.road_material(2)]
-	var across := [-1.62, -1.25, -0.7, 0.0, 0.7, 1.25, 1.62]
+	var across := [-ROAD_HALF, -1.25, -0.7, 0.0, 0.7, 1.25, ROAD_HALF]
 	var s := 0.0
 	var last := route.length if route.loop else route.length - 1.0
 	while s < last:
@@ -273,7 +279,7 @@ func _road(parent: Node3D) -> void:
 			var canopy := land.canopy(at)
 			for x: float in across:
 				var p := centre + right * x
-				p.y += 0.035 * (1.0 - pow(x / 1.62, 2.0)) - (0.05 if absf(x) > 1.5 else 0.0)
+				p.y += 0.035 * (1.0 - pow(x / ROAD_HALF, 2.0)) - (0.05 if absf(x) > 1.5 else 0.0)
 				v.append(p)
 				nor.append(up)
 				uv.append(Vector2(x, at))

@@ -21,8 +21,6 @@ const VIEWS := [["talk", "Coach"], ["earlier", "Earlier"], ["notes", "Notes"]]
 
 ## The height of a suggestion.
 const CHIP := 30
-## Where Anthropic says how to install and sign in (not checked from here).
-const HELP := "https://docs.claude.com/en/docs/claude-code/setup"
 ## Kinds of trouble for which the core offers nothing to press, only time.
 const PASSES := ["usage_limit", "busy"]
 ## Kinds that are faults of the app: nothing the rider can do.
@@ -63,7 +61,7 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 	_core = core
 	_chat = chat
 	theme_type_variation = "SidePanel"
-	var close := UI.icon_button("×", "Close the coach panel", func() -> void: closed.emit(), 20)
+	var close := SignButton.cross("Close the coach panel", func() -> void: closed.emit())
 	UI.expand(_names)
 	_names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_draw_names()
@@ -185,6 +183,7 @@ func _exit_tree() -> void:
 ## what is to be sent and takes the keyboard.
 func opened() -> void:
 	_field.put(_chat.draft)
+	_chat.list_providers()
 	_chat.check()
 	if view == "earlier":
 		_chat.list_conversations()
@@ -333,20 +332,12 @@ func _shape_now() -> String:
 		_chat.is_available(), _chat.previews, _chat.unfolded, _core.object("proposals"),
 		_chat.broken(), _chat.signing_in.get("url"), _chat.signing_in.get("sent"), _chat.sign_in_said,
 		_chat.answer_open, _chat.answered, _chat.answers_elsewhere(), _chat.shown_conversation(),
-		_coach_text(), _model(), _chat.working()])
+		_coach_text(), _chat.providers, _chat.is_pressed, _chat.working()])
 
 
 ## What the core says keeps the coach away, or "".
 func _coach_text() -> String:
 	return Format.text(_core.object("system"), "coach_text")
-
-
-## The setting that chooses the coach's model, or {}.
-func _model() -> Dictionary:
-	for item in _core.object("settings").get("items", []):
-		if str(item.key) == "coach.model":
-			return item
-	return {}
 
 
 func _rebuild() -> void:
@@ -451,26 +442,32 @@ func _aside(text: String) -> Control:
 	return words
 
 
+## What keeps the coach away, as the chosen provider's card says it, with the one
+## thing the card offers.
 func _blocker(failure: Dictionary) -> Control:
-	var state := str(failure.get("state", ""))
-	# The core words what keeps the coach away; before it has, the chat's sentence.
-	var words := _coach_text() if _coach_text() else str(failure.get("text", ""))
-	var parts: Array = []
-	match state:
-		"not_installed":
-			# The core's words say what is wrong: it is said once.
-			parts = [UI.paragraph(words, "", 1.45),
-				UI.paragraph("Installing it takes a terminal.", "SmallMuted", 1.45), _check_again(),
-				UI.button("How to install it", "", func() -> void: OS.shell_open(HELP))]
-		"not_signed_in":
-			# The core's words point to the button under them.
-			parts = [UI.paragraph("Claude Code is not signed in", "Subtitle", 1.3),
-				UI.paragraph(words, "Muted", 1.45)]
-			parts.append_array(_sign_in())
-			parts.append(_check_again())
-		_:
-			parts = [UI.paragraph("The coach cannot be reached", "Subtitle", 1.3),
-				UI.paragraph(words, "Muted", 1.45), _check_again()]
+	var card := _chat.card()
+	# Before the cards have come: the core's sentence, and another look.
+	if card.is_empty():
+		var words := _coach_text() if _coach_text() else str(failure.get("text", ""))
+		return UI.panel("Well", UI.vbox(10, [UI.paragraph(words, "", 1.45), _check_again()]))
+	var parts: Array = [UI.paragraph(str(card.status_text), "", 1.45)]
+	if str(card.status) == "signing_in" and str(_chat.signing_in.get("url", "")) != "":
+		parts.append_array(_sign_in_steps())
+	elif str(card.status) == "sign_in" and _chat.sign_in_said:
+		parts.append(UI.paragraph(_chat.sign_in_said, "", 1.45))
+	for offer: Dictionary in card.offers:
+		var button := UI.button(str(offer.label), "Primary" if offer.is_advised else "",
+			func() -> void: _chat.press(offer.command))
+		button.disabled = _chat.is_pressed or offer.refused_text != null
+		button.set_meta("focus_key", "coach action")
+		parts.append(button)
+		if offer.refused_text != null:
+			parts.append(UI.paragraph(str(offer.refused_text), "SmallMuted", 1.45))
+	var link := Format.text(card, "link")
+	if link:
+		var open := UI.button(str(card.link_text), "Link", func() -> void: OS.shell_open(link))
+		open.set_meta("focus_key", "coach link")
+		parts.append(open)
 	return UI.panel("Well", UI.vbox(10, parts))
 
 
@@ -482,44 +479,10 @@ func _check_again() -> Button:
 	return again
 
 
-## Signing in from here: the button, then the page and the code it shows.
-func _sign_in() -> Array:
-	var parts: Array = []
-	if _chat.signing_in.is_empty():
-		if _chat.sign_in_said:
-			parts.append(UI.paragraph(_chat.sign_in_said, "", 1.45))
-		var start := UI.button("Sign in", "Primary", func() -> void: _chat.sign_in())
-		start.set_meta("focus_key", "sign in")
-		parts.append(start)
-		return parts
-	var url := str(_chat.signing_in.url)
-	if url.is_empty():
-		parts.append(UI.paragraph("Asking for the sign-in page…", "Muted"))
-	else:
-		parts.append(UI.paragraph("Sign in there, then paste the code here.", "Muted", 1.45))
-		# Only a web address is handed to the desktop.
-		if url.begins_with("https://"):
-			var open := LinkButton.new()
-			open.text = "Open the sign-in page"
-			open.pressed.connect(func() -> void: OS.shell_open(url))
-			parts.append(open)
-		var address := LineEdit.new()
-		address.text = url
-		address.editable = false
-		address.set_meta("focus_key", "sign-in address")
-		parts.append(address)
-		var code := LineEdit.new()
-		code.placeholder_text = "Code"
-		code.text = _chat.code_draft
-		code.set_meta("focus_key", "sign-in code")
-		code.text_changed.connect(func(text: String) -> void: _chat.code_draft = text)
-		code.text_submitted.connect(func(_text: String) -> void: _chat.send_code())
-		var send := UI.button("Checking the code…" if _chat.signing_in.sent else "Send code", "Primary",
-			func() -> void: _chat.send_code())
-		send.disabled = _chat.signing_in.sent
-		parts.append_array([code, send])
-	parts.append(UI.button("Cancel", "", func() -> void: _chat.cancel_sign_in()))
-	return parts
+func _sign_in_steps() -> Array:
+	return [UI.paragraph(SignInSteps.HINT, "Muted", 1.45), SignInSteps.link(_chat),
+		SignInSteps.address(_chat), SignInSteps.code(_chat, "Code"), SignInSteps.send(_chat)] \
+		.filter(func(one: Variant) -> bool: return one != null)
 
 
 func _start_again() -> Button:
@@ -555,8 +518,7 @@ func _failure(turn: Dictionary, is_last: bool) -> Control:
 			"check_account":
 				box.add_child(UI.paragraph(ACCOUNT_BY_HAND, "SmallMuted", 1.45))
 			"choose_model":
-				if not _model().is_empty():
-					box.add_child(_models(_model()))
+				box.add_child(_models(_chat.card().get("models", [])))
 			"try_again":
 				_send_again(box, str(offer.label))
 	return box
@@ -571,13 +533,14 @@ func _send_again(box: Control, label: String) -> void:
 	box.add_child(again)
 
 
-func _models(setting: Dictionary) -> Control:
+## The models of the chosen provider's card.
+func _models(offers: Array) -> Control:
 	var pills: Array = []
-	for option in setting.form.choice:
-		var value := str(option.value)
-		var pill := UI.button(str(option.label), "Primary" if value == str(setting.value) else "Pill",
-			func() -> void: _core.act("set_setting", {"key": "coach.model", "value": value}))
-		pill.set_meta("focus_key", "model " + value)
+	for offer: Dictionary in offers:
+		var pill := UI.button(str(offer.label), "Primary" if offer.is_chosen else "Pill",
+			func() -> void: command_wanted.emit(offer.command))
+		pill.set_meta("focus_key", "model " + str(offer.command.set_setting.value))
+		pill.disabled = offer.refused_text != null
 		pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		pills.append(pill)
 	return UI.vbox(6, pills)

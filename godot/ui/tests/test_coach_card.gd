@@ -1,0 +1,412 @@
+extends TestCase
+## Settings > Coach: the chosen provider's card in every status the core has, its
+## one action, the lists, and that what passes moves nothing.
+
+## Of each of the core's examples: the button the card offers and what a press
+## tells the chat. "" for none.
+const ACTIONS := {
+	"looking": ["", null],
+	"not_installed": ["Install", {"install": {"id": "claude"}}],
+	"not_installed_other_installing": ["Install", null],
+	"not_installed_by_hand": ["Look again", "check_status"],
+	"downloading": ["Cancel", "cancel_install"],
+	"checking_download": ["Cancel", "cancel_install"],
+	"does_not_run": ["Look again", "check_status"],
+	"failed_download": ["Try again", {"install": {"id": "claude"}}],
+	"failed": ["Try again", "check_status"],
+	"sign_in": ["Sign in", "sign_in"],
+	"sign_in_did_not_work": ["Try again", "sign_in"],
+	"signing_in": ["Cancel", "cancel_sign_in"],
+}
+
+
+func _page(example: String, window := Vector2i(1440, 900), theme := "dark") -> Stage:
+	var stage := await open(window, "mockup", "ready", theme)
+	stage.fixture.chat().card_of = example
+	stage.shell.go("coach_settings")
+	await stage.frames(8)
+	return stage
+
+
+func _card(stage: Stage) -> Control:
+	return stage.shell.screen.find_child("CoachCard", true, false)
+
+
+func _buttons(stage: Stage, focus_key: String) -> Array:
+	return stage.shell.screen.find_children("*", "BaseButton", true, false).filter(
+		func(node: Node) -> bool: return str(node.get_meta("focus_key", "")) == focus_key)
+
+
+func _named(stage: Stage, named: String) -> Control:
+	return stage.shell.screen.find_child(named, true, false)
+
+
+## What was told, without the asking for the cards.
+func _told(stage: Stage) -> Array:
+	return stage.fixture.chat().commands.filter(
+		func(command: Variant) -> bool: return str(command) != "list_providers")
+
+
+func _command(command: Variant) -> String:
+	if command is Dictionary and (command as Dictionary).size() == 1 and command.values()[0] == null:
+		return str(command.keys()[0])
+	return str(command)
+
+
+func test_opening_the_page_asks_for_the_cards() -> void:
+	var stage := await _page("ready")
+	equal(stage.fixture.chat().commands.count("list_providers"), 1, "once")
+	check(_card(stage) != null, "the card is drawn")
+
+
+func test_every_status_says_the_core_s_words_and_offers_its_one_thing() -> void:
+	var examples: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/providers.json"))
+	var all := examples.keys()
+	all.sort()
+	var known := ACTIONS.keys() + ["ready"]
+	known.sort()
+	equal(all, known, "every example of the core's is tried")
+	for example: String in ACTIONS:
+		var stage := await _page(example)
+		var card: Dictionary = stage.fixture.chat().card(example)
+		var texts := stage.texts()
+		check(texts.contains(str(card.status_text)), "%s: %s" % [example, card.status_text])
+		check(texts.contains(str(card.note)) and texts.contains(str(card.sign_in_note)), example + ": the quiet lines")
+		var buttons := _buttons(stage, "coach action")
+		var label: String = ACTIONS[example][0]
+		equal(buttons.map(func(b: Button) -> String: return b.text), [] if label.is_empty() else [label],
+			example + ": one button")
+		equal(_named(stage, "Download") != null, example == "downloading", example + ": the bar")
+		equal(_buttons(stage, "coach link").size(), 1 if card.link != null else 0, example + ": the link")
+		if ACTIONS[example][1] == null:
+			check(label.is_empty() or (buttons[0] as Button).disabled
+				and texts.contains(str(card.offers[0].refused_text)), example + ": refused, with why")
+			continue
+		stage.fixture.chat().commands.clear()
+		var button: Button = buttons[0]
+		stage.click(button.get_global_rect().get_center())
+		# A second press before the chat has answered.
+		stage.click(button.get_global_rect().get_center())
+		await stage.frames(6)
+		equal(_told(stage).map(_command).filter(func(c: String) -> bool: return c != "check_status" \
+			or str(ACTIONS[example][1]) == "check_status"), [str(ACTIONS[example][1])], example + ": told once")
+
+
+func test_a_press_answers_at_once_and_a_second_one_sends_nothing() -> void:
+	var stage := await _page("not_installed")
+	stage.fixture.chat().commands.clear()
+	var button: Button = _buttons(stage, "coach action")[0]
+	button.pressed.emit()
+	check(button.disabled, "off at once")
+	stage.shell.chat.press({"install": {"id": "claude"}})
+	equal(_told(stage).size(), 1, "one command")
+	await stage.frames(6)
+	equal(_buttons(stage, "coach action")[0].text, "Cancel", "the next status")
+
+
+func test_a_ready_one_says_ready_and_its_version_and_looks_again() -> void:
+	var stage := await _page("ready")
+	var said := _named(stage, "Said")
+	var texts := stage.texts()
+	check(texts.contains("Ready") and texts.contains("· Version 2.1.357"), "ready, and the version")
+	check(_named(stage, "Action") == null, "nothing to do, no line for it")
+	near(_gap(said, _named(stage, "Choices")), 14.0, "the model right under where it stands")
+	var version := stage.find_text("· Version 2.1.357")
+	check(version != null and said.is_ancestor_of(version), "after Ready, on its line")
+	var again: Button = _buttons(stage, "coach action")[0]
+	check(again is SignButton and (again as SignButton).sign_of == SignButton.Sign.AGAIN, "a sign")
+	equal([again.text, again.tooltip_text, said.is_ancestor_of(again)], ["", "Look again", true],
+		"beside what it says, named by the core")
+	stage.fixture.chat().commands.clear()
+	stage.click(again.get_global_rect().get_center())
+	stage.click(again.get_global_rect().get_center())
+	await stage.frames(6)
+	equal(_told(stage), ["check_status"], "one look")
+	check(not _buttons(stage, "coach action")[0].disabled, "and on again once it has answered")
+
+
+func test_the_link_opens_in_the_system_s_browser() -> void:
+	var stage := await _page("does_not_run")
+	var opened: Array = []
+	stage.shell.open_outside = func(url: String) -> void: opened.append(url)
+	var link: Button = _buttons(stage, "coach link")[0]
+	equal(link.text, "How to install it", "the core's words")
+	link.pressed.emit()
+	equal(opened, ["https://example.invalid/claude-code"], "the card's link")
+
+
+func test_the_model_and_the_effort_are_on_the_card_and_nowhere_else() -> void:
+	var stage := await _page("ready")
+	var keys := stage.shell.screen.find_children("*", "Control", true, false).filter(
+		func(node: Node) -> bool: return node.has_meta("setting")) \
+		.map(func(node: Node) -> String: return str(node.get_meta("setting")))
+	equal(keys, ["coach.freedom", "coach.sees_live_ride", "coach.looks_at_rides"], "the rows that stay")
+	var card: Dictionary = stage.fixture.chat().card("ready")
+	for choice: Array in [["coach.model", "models", "Model"], ["coach.effort", "efforts", "Effort"]]:
+		var lists := _buttons(stage, choice[0])
+		equal(lists.size(), 1, choice[0] + ": one list")
+		var list: OptionButton = lists[0]
+		check(_card(stage).is_ancestor_of(list), choice[0] + ": on the card")
+		var offered: Array = card[choice[1]].map(func(o: Dictionary) -> String: return str(o.label))
+		equal(range(list.item_count).map(func(i: int) -> String: return list.get_item_text(i)), offered,
+			choice[0] + ": the card's")
+		check(stage.texts().contains(choice[2]), choice[0] + ": named by the core")
+	var model: OptionButton = _buttons(stage, "coach.model")[0]
+	equal(model.get_item_text(model.selected), "Default", "the chosen one, which is the setting's default")
+	stage.fixture.sent.clear()
+	model.item_selected.emit(2)
+	await stage.frames(8)
+	equal(stage.fixture.sent, [{"set_setting": {"key": "coach.model", "value": "sonnet"}}], "as offered")
+	model = _buttons(stage, "coach.model")[0]
+	equal(model.get_item_text(model.selected), "Sonnet", "and the card says so")
+
+
+func test_the_default_is_named_in_the_core_s_words() -> void:
+	var stage := await _page("ready")
+	var card: Dictionary = stage.fixture.chat().card("ready")
+	card.models[0].label = "Default (Sonnet)"
+	card.models[0].is_chosen = true
+	stage.shell.chat.providers = {"chosen": "claude", "cards": [card], "words": stage.shell.chat.providers.words}
+	stage.shell.chat.cards_changed.emit()
+	await stage.frames(6)
+	var model: OptionButton = _buttons(stage, "coach.model")[0]
+	equal(model.get_item_text(0), "Default (Sonnet)", "the first entry is the core's")
+
+
+func test_choices_that_are_all_refused_are_off_and_say_why() -> void:
+	var stage := await _page("ready")
+	var card: Dictionary = stage.fixture.chat().card("ready")
+	for offer: Dictionary in card.models:
+		offer.refused_text = "Open the coach once to see the models."
+	stage.shell.chat.providers = {"chosen": "claude", "cards": [card],
+		"words": stage.shell.chat.providers.words}
+	stage.shell.chat.cards_changed.emit()
+	await stage.frames(6)
+	check((_buttons(stage, "coach.model")[0] as OptionButton).disabled, "off")
+	check(not (_buttons(stage, "coach.effort")[0] as OptionButton).disabled, "the other is not")
+	check(stage.texts().contains("Open the coach once to see the models."), "with why")
+
+
+func test_another_coach_is_chosen_from_the_list() -> void:
+	var stage := await _page("ready")
+	var other: Dictionary = stage.fixture.chat().card("not_installed")
+	other.merge({"id": "other", "name": "Another coach"}, true)
+	stage.fixture.chat().others = [other]
+	stage.shell.chat.list_providers()
+	await stage.frames(6)
+	var list: OptionButton = _buttons(stage, "coach.provider")[0]
+	equal([list.item_count, list.get_item_text(0), list.get_item_text(1), list.selected],
+		[2, "Claude Code", "Another coach", 0], "the core's names")
+	stage.fixture.chat().commands.clear()
+	list.item_selected.emit(0)
+	equal(stage.fixture.chat().commands, [], "the chosen one again is no change")
+	list.item_selected.emit(1)
+	await stage.frames(6)
+	equal(_told(stage), [{"select_provider": {"id": "other"}}], "chosen")
+	check(stage.texts().contains("the download is 244 MB."), "its card")
+	equal(stage.shell.popover, null, "nothing is asked")
+
+
+func test_one_coach_is_its_name_and_two_are_a_list_in_the_same_place() -> void:
+	var stage := await _page("ready")
+	equal(_buttons(stage, "coach.provider"), [], "no list of one")
+	var only := _named(stage, "Only") as Label
+	equal(only.text, "Claude Code", "its name")
+	equal(only.horizontal_alignment, HORIZONTAL_ALIGNMENT_RIGHT, "at the row's right")
+	var room := only.get_global_rect()
+	var below := _named(stage, "Choices").get_global_rect()
+	var other: Dictionary = stage.fixture.chat().card("not_installed")
+	other.merge({"id": "other", "name": "Another coach"}, true)
+	stage.fixture.chat().others = [other]
+	stage.shell.chat.list_providers()
+	await stage.frames(8)
+	check(_named(stage, "Only") == null, "two: the name alone is gone")
+	var list: OptionButton = _buttons(stage, "coach.provider")[0]
+	equal([list.item_count, list.get_global_rect()], [2, room], "a list in its place")
+	equal(_named(stage, "Choices").get_global_rect(), below, "nothing below moves")
+
+
+## From the end of one to the start of the next.
+func _gap(above: Control, below: Control) -> float:
+	return below.get_global_rect().position.y - above.get_global_rect().end.y
+
+
+func near(got: float, wanted: float, what: String) -> void:
+	check(absf(got - wanted) <= 0.5, "%s: got %s, wanted %s" % [what, got, wanted])
+
+
+## The card as the core tells it next, and where the model and the notes stand.
+func _told_next(stage: Stage, example: String) -> Array:
+	stage.fixture.chat().card_of = example
+	stage.shell.chat.list_providers()
+	await stage.frames(8)
+	return [_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()]
+
+
+func test_a_status_has_a_line_for_its_button_only_if_it_has_one() -> void:
+	for example: String in ["ready", "not_installed", "sign_in", "failed", "downloading"]:
+		var stage := await _page(example)
+		var row := _named(stage, "Action")
+		check((row != null) == (example != "ready"), "%s: %s" % [example, row])
+		near(_gap(row if row else _named(stage, "Said"), _named(stage, "Choices")), 14.0,
+			example + ": the model right under it")
+
+
+func test_an_installation_keeps_one_line_from_its_start_to_its_end() -> void:
+	var stage := await _page("not_installed")
+	var first: Array = await _told_next(stage, "not_installed")
+	var line := _named(stage, "Action").get_global_rect()
+	for example: String in ["downloading", "checking_download", "looking", "sign_in"]:
+		equal(await _told_next(stage, example), first, example + ": nothing below moves")
+		equal(_named(stage, "Action").get_global_rect(), line, example + ": the line in its place")
+
+
+func test_the_look_as_the_page_opens_moves_nothing() -> void:
+	var stage := await _page("looking")
+	check(_named(stage, "Action") == null, "no button, no line")
+	var dots := _named(stage, "Said").find_children("*", "WorkingDots", true, false)
+	equal(dots.size(), 1, "it is seen to look, on the line of what it says")
+	var looking := [_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()]
+	equal(await _told_next(stage, "ready"), looking, "ready is the same shape")
+	equal(await _told_next(stage, "looking"), looking, "and another look at a ready one")
+
+
+func test_a_look_from_a_status_with_a_button_keeps_its_line() -> void:
+	var stage := await _page("not_installed_by_hand")
+	var first: Array = await _told_next(stage, "not_installed_by_hand")
+	equal(await _told_next(stage, "looking"), first, "while it looks")
+	equal(await _told_next(stage, "not_installed_by_hand"), first, "and when it has")
+
+
+func test_a_sign_in_without_an_address_asks_for_no_code() -> void:
+	var stage := await _page("sign_in")
+	var first: Array = await _told_next(stage, "sign_in")
+	stage.fixture.chat().card_of = "signing_in"
+	stage.shell.chat.signing_in = {"url": "", "sent": false}
+	stage.shell.chat.list_providers()
+	await stage.frames(8)
+	check(_named(stage, "SignIn") == null, "no field for a code")
+	check(not stage.texts().contains("sign-in page") and not stage.texts().contains("code"), "nor a word of one")
+	equal([_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()], first,
+		"nothing moves")
+
+
+func test_the_steps_of_a_sign_in_stand_where_the_model_does() -> void:
+	var stage := await _page("signing_in")
+	var below := _named(stage, "note").get_global_rect()
+	stage.shell.chat.signing_in = {"url": "https://claude.example/oauth", "sent": false}
+	stage.shell.chat.cards_changed.emit()
+	await stage.frames(6)
+	check(_named(stage, "SignIn") != null, "the code's field")
+	equal(_named(stage, "note").get_global_rect(), below, "in the same room")
+
+
+func test_the_download_s_bar_follows_the_core() -> void:
+	var stage := await _page("downloading")
+	var bar: ProgressBar = _named(stage, "Download")
+	check(absf(bar.value - 112.0 / 244.0) < 1e-9, "the core's fraction: %s" % bar.value)
+	var was := bar.get_global_rect()
+	var card: Dictionary = stage.fixture.chat().card("downloading")
+	card.merge({"progress": 0.9, "status_text": "Downloading 220 of 244 MB"}, true)
+	stage.shell.chat.providers = {"chosen": "claude", "cards": [card], "words": stage.shell.chat.providers.words}
+	stage.shell.chat.cards_changed.emit()
+	await stage.frames(6)
+	bar = _named(stage, "Download")
+	equal(bar.get_global_rect(), was, "in its place")
+	check(bar.value == 0.9 and stage.texts().contains("Downloading 220 of 244 MB"), "further")
+
+
+func test_signing_in_takes_the_code_on_the_card() -> void:
+	var stage := await _page("sign_in")
+	var opened: Array = []
+	stage.shell.open_outside = func(url: String) -> void: opened.append(url)
+	stage.fixture.chat().commands.clear()
+	_buttons(stage, "coach action")[0].pressed.emit()
+	await stage.frames(8)
+	equal(_told(stage), ["sign_in"], "asked")
+	_buttons(stage, "sign-in page")[0].pressed.emit()
+	equal(opened, ["https://claude.example/oauth?state=abc"], "the page")
+	var code: LineEdit = _named(stage, "SignIn").find_children("*", "LineEdit", true, false)[1]
+	equal(code.placeholder_text, SignInSteps.HINT, "what to do")
+	code.text = "right-code"
+	code.text_changed.emit(code.text)
+	code.text_submitted.emit(code.text)
+	await stage.frames(10)
+	check(_told(stage).has({"sign_in_code": {"code": "right-code"}}), "the code is handed in")
+
+
+func test_leaving_and_coming_back_shows_the_card_as_the_core_has_it() -> void:
+	var stage := await _page("not_installed")
+	_buttons(stage, "coach action")[0].pressed.emit()
+	await stage.frames(6)
+	stage.shell.go("settings")
+	await stage.frames(6)
+	stage.shell.go("coach_settings")
+	await stage.frames(6)
+	check(_named(stage, "Download") != null, "still downloading")
+
+
+func test_a_chat_that_stopped_can_be_started_again() -> void:
+	var stage := await _page("ready")
+	stage.fixture.coach_stops()
+	await stage.frames(6)
+	check(stage.texts().contains("stopped unexpectedly") and _card(stage) == null, "said in the card's place")
+	check(stage.press("Start it again"), "the way back")
+	await stage.frames(6)
+	equal(stage.fixture.restarted, ["chat"] as Array[String], "the host is asked")
+
+
+func test_every_status_fits_without_a_scroll() -> void:
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
+		for example: String in ACTIONS.keys() + ["ready"]:
+			var stage := await _page(example, window)
+			if example == "signing_in":
+				stage.shell.chat.signing_in = {"url": "https://claude.example/oauth", "sent": false}
+				stage.shell.chat.cards_changed.emit()
+				await stage.frames(6)
+			var scroll: ScrollContainer = stage.shell.screen.find_children("*", "ScrollContainer", true, false)[0]
+			var inside := (scroll.get_child(0) as Control).get_combined_minimum_size()
+			check(inside.y <= scroll.size.y and inside.x <= scroll.size.x,
+				"%s at %s: %s in %s" % [example, window, inside, scroll.size])
+
+
+func test_tab_goes_through_the_left_card_and_then_the_right() -> void:
+	var stage := await _page("ready")
+	var other: Dictionary = stage.fixture.chat().card("not_installed")
+	other.merge({"id": "other", "name": "Another coach"}, true)
+	stage.fixture.chat().others = [other]
+	stage.shell.chat.list_providers()
+	await stage.frames(8)
+	var start: Control = _buttons(stage, "coach.provider")[0]
+	start.grab_focus()
+	var order: Array = []
+	for i in 5:
+		stage.key(KEY_TAB)
+		await stage.frames(2)
+		order.append(str(stage.get_viewport().gui_get_focus_owner().get_meta("focus_key", "")))
+	equal(order, ["coach action", "coach.model", "coach.effort", "coach.freedom=nothing",
+		"coach.freedom=sessions"], "left, then right")
+
+
+func test_the_three_dots_stand_on_the_middle_line_of_the_cross() -> void:
+	var stage := await open()
+	stage.shell.go("calendar")
+	await stage.frames(6)
+	for card in stage.shell.find_children("*", "BaseButton", true, false):
+		var session := card as SessionCard
+		if session and session.card.get("ride") != null and session.get_parent().get_parent().get_meta("date") == "2026-12-21":
+			session.pressed.emit()
+			break
+	await stage.frames(10)
+	var more := stage.shell.popover.find_child("More", true, false) as SignButton
+	var close: SignButton = stage.crosses(stage.shell.popover)[0]
+	var dots := more.get_global_rect().position + more.sign_centre()
+	var cross := close.get_global_rect().position + close.sign_centre()
+	check(absf(dots.y - cross.y) <= 0.5, "dots %s, cross %s" % [dots, cross])
+	equal(more.get_global_rect().size, close.get_global_rect().size, "the same hit area")
+	equal([more.text, close.text], ["", ""], "drawn, not written")
+	var again: Button = stage.shell.popover.find_children("*", "Button", true, false).filter(
+		func(b: Button) -> bool: return str(b.get_meta("focus_key", "")) == "ride again")[0]
+	check(absf(dots.y - again.get_global_rect().get_center().y) <= 0.5,
+		"%s beside %s" % [dots, again.get_global_rect()])
