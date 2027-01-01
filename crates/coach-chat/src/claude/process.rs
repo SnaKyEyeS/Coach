@@ -160,16 +160,11 @@ fn spawn(
         // Anything not allowed here is refused, never asked about.
         .args(["--permission-mode", "dontAsk"])
         .args(["--allowedTools", &allowed.join(",")])
+        .args(["--model", &or(model, &config.model)])
+        .args(["--effort", &or(effort, &config.effort)])
+        .args(["--system-prompt", &program::instructions()])
         .stdin(Stdio::piped())
         .stderr(Stdio::piped());
-    // Nothing is asked for where nothing is chosen: its own default is used.
-    let model = or(model, &config.model);
-    if !model.is_empty() {
-        command.args(["--model", &model]);
-    }
-    command
-        .args(["--effort", &or(effort, &config.effort)])
-        .args(["--system-prompt", &program::instructions()]);
     if let Some(session) = session {
         command.args(["--resume", session]);
     }

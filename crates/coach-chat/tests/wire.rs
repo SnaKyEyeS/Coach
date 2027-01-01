@@ -331,6 +331,7 @@ fn every_event_can_be_sent() {
                     models: Vec::new(),
                     efforts: Vec::new(),
                     offered_models: Vec::new(),
+                    default_model_id: None,
                     offered_efforts: Vec::new(),
                 }],
             }),

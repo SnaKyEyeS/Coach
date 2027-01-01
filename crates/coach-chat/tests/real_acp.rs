@@ -549,6 +549,8 @@ async fn the_values_offered_for_model_and_effort() {
             json!({"current": current, "modes": line["result"]["modes"]})
         })
         .collect();
+    // `offered` has the exact identifiers, names and descriptions; `current` of a session is
+    // what the agent uses when none is asked, as it is before anything is set.
     trial.record("choices", &json!({"offered": seen, "sessions": opened}));
     app.close().await;
 }

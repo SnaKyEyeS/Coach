@@ -111,7 +111,10 @@ pub(crate) struct Additions {
     /// The variable that says where it keeps its settings and sign-in.
     #[serde(default)]
     settings_variable: Option<String>,
-    /// The effort of a rider who has chosen none. There is no such model: none is asked for.
+    /// The model of a rider who has chosen none; without one, none is asked for.
+    #[serde(default)]
+    default_model: Option<String>,
+    /// The effort of a rider who has chosen none.
     #[serde(default)]
     effort: String,
     /// The session mode in which what is not allowed is refused without a question.
@@ -172,6 +175,7 @@ impl AgentEntry {
         profile.tool_name.clone_from(&coach.tool_name);
         profile.start_check = coach.start_check;
         profile.cli.clone_from(&coach.sign_in);
+        profile.default_model.clone_from(&coach.default_model);
         profile.usual_effort.clone_from(&coach.effort);
         profile.mode.clone_from(&coach.mode);
         if let Some(Errors::Claude) = coach.errors {
@@ -299,6 +303,15 @@ mod tests {
             profile.cli.map(|cli| cli.leading),
             Some(vec!["--cli".to_owned()])
         );
+        // The same for both ways to Claude Code.
+        let direct = crate::claude::ClaudeConfig::new(
+            "",
+            coach_mcp::Endpoint {
+                url: String::new(),
+                secret: String::new(),
+            },
+        );
+        assert_eq!(profile.default_model, Some(direct.model));
         assert_eq!(profile.usual_effort, "medium");
         assert_eq!(profile.mode.as_deref(), Some("dontAsk"));
         let meta = Value::Object(profile.session_meta.unwrap_or_default());

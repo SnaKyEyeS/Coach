@@ -895,7 +895,8 @@ async fn a_coach_that_fails_its_check_is_ready_again_after_an_answer() {
         .iter()
         .map(|one| one.id.as_str())
         .collect();
-    assert_eq!(models, ["default", "opus", "haiku"]);
+    assert_eq!(models, ["default", "sonnet", "opus", "haiku"]);
+    assert_eq!(card.default_model_id.as_deref(), Some("sonnet"));
     talk.end().await;
     desk.stop();
 }
@@ -908,7 +909,7 @@ async fn a_choice_that_is_not_offered_is_told_once() {
     let app = place.app();
     app.set_setting(
         "coach.model",
-        coach_core::model::settings::SettingValue::Text("sonnet".to_owned()),
+        coach_core::model::settings::SettingValue::Text("fable".to_owned()),
     )
     .await
     .unwrap();
@@ -932,7 +933,7 @@ async fn a_choice_that_is_not_offered_is_told_once() {
     assert_eq!(
         quiet,
         [
-            Some("This coach does not offer Sonnet; its default is used.".to_owned()),
+            Some("This coach does not offer Fable; its default is used (Sonnet).".to_owned()),
             None
         ]
     );

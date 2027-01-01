@@ -37,6 +37,7 @@
           "darwin-x86_64": { "download": 230907040 }
         },
         "errors": "claude",
+        "default_model": "sonnet",
         "effort": "medium",
         "mode": "dontAsk",
         "pass_env": ["CLAUDE_CONFIG_DIR"],

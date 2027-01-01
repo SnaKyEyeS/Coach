@@ -486,7 +486,8 @@ async fn a_lost_session_told_in_the_details_goes_on_afresh() {
     assert!(is_answered(&last), "{last:?}");
 }
 
-/// A rider who never chose a model asks for none (`coach.model`), whatever is offered.
+/// A rider who never chose a model is answered whatever is offered, the profile's default
+/// among it or not.
 #[tokio::test]
 async fn a_rider_who_chose_no_model_is_answered_whatever_is_offered() {
     let bench = Bench::agent();

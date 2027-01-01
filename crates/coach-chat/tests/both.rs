@@ -9,7 +9,7 @@
 //! | resume | `a_conversation_of_the_direct_adapter_goes_on`, `a_lost_session_is_given_up_once` |
 //! | start check | `nothing_is_taken_before_the_start_check`, `our_server_turning_it_away` |
 //! | a proposal waiting 55 minutes | `a_proposal_waits_for_the_rider`, `the_limits_hold_a_proposal_for_an_hour` |
-//! | effort and model | `a_rider_who_chose_nothing_asks_for_no_model`, `the_rider_s_model_and_effort`, `a_model_that_is_not_offered_leaves_the_agent_s_default`, `an_effort_that_is_not_known` |
+//! | effort and model | `a_rider_who_chose_nothing_gets_the_profile_s_default`, `the_rider_s_model_and_effort`, `a_model_that_is_not_offered_leaves_the_agent_s_default`, `an_effort_that_is_not_known` |
 //! | working line, tools, cancel, crash, look | `the_chat_is_told_the_same…` and the rest |
 //!
 //! Where the two truly differ, the difference is named here, each with the test that holds
@@ -622,15 +622,6 @@ async fn the_rider_s_model_and_effort() {
         }
         backend.shutdown().await;
     }
-    // Without a choice it is the usual ones: the default of the agent is Sonnet already, so
-    // only the effort is set.
-    let bench = Bench::new(Way::Acp);
-    let mut backend = bench.backend();
-    finish(backend.send(said("Hi"))).await;
-    let set = bench.received("session/set_config_option");
-    assert_eq!(set.len(), 1, "{set:?}");
-    assert_eq!(set[0]["value"], "medium");
-    backend.shutdown().await;
 }
 
 #[tokio::test]
@@ -651,7 +642,7 @@ async fn another_effort_is_told_and_the_conversation_goes_on() {
 }
 
 #[tokio::test]
-async fn a_rider_who_chose_nothing_asks_for_no_model() {
+async fn a_rider_who_chose_nothing_gets_the_profile_s_default() {
     for way in WAYS {
         let bench = Bench::new(way);
         let mut backend = bench.backend();
@@ -659,14 +650,31 @@ async fn a_rider_who_chose_nothing_asks_for_no_model() {
         let events = finish(backend.send(said("Hi"))).await;
         assert_eq!(events.last(), Some(&ended()), "{way:?}");
         match way {
-            Way::Direct => assert!(!bench.file("args.txt").contains("--model")),
+            Way::Direct => {
+                let given = bench.file("args.txt");
+                assert!(
+                    given.contains("--model\nsonnet\n--effort\nmedium"),
+                    "{given}"
+                );
+            }
             Way::Acp => {
-                let set = bench.received("session/set_config_option");
-                assert!(set.iter().all(|set| set["configId"] != "model"), "{set:?}");
+                let set: Vec<_> = bench
+                    .received("session/set_config_option")
+                    .iter()
+                    .map(|set| (set["configId"].clone(), set["value"].clone()))
+                    .collect();
+                assert_eq!(
+                    set,
+                    [
+                        (json!("model"), json!("sonnet")),
+                        (json!("effort"), json!("medium"))
+                    ]
+                );
                 let offers = backend.offers().unwrap_or_default();
                 assert!(offers.notes.is_empty(), "{offers:?}");
                 let models: Vec<_> = offers.models.iter().map(|one| one.id.as_str()).collect();
-                assert_eq!(models, ["default", "opus", "haiku"]);
+                assert_eq!(models, ["default", "sonnet", "opus", "haiku"]);
+                assert_eq!(offers.default_model.as_deref(), Some("sonnet"));
                 assert!(!offers.efforts.is_empty());
             }
         }
@@ -675,22 +683,48 @@ async fn a_rider_who_chose_nothing_asks_for_no_model() {
 }
 
 #[tokio::test]
-async fn a_model_that_is_not_offered_leaves_the_agent_s_default() {
+async fn a_profile_without_a_default_asks_for_no_model() {
     let bench = Bench::new(Way::Acp);
-    let mut backend = bench.backend();
-    backend.start(Start {
-        model: "fable".to_owned(),
-        ..start(None)
-    });
+    let mut config = bench.acp_config();
+    std::sync::Arc::make_mut(&mut config.profile).default_model = None;
+    let mut backend = AcpBackend::new(config);
     let events = finish(backend.send(said("Hi"))).await;
-    assert_eq!(events, [session(), text("Hello."), ended()]);
+    assert_eq!(events.last(), Some(&ended()));
     let set = bench.received("session/set_config_option");
     assert!(set.iter().all(|set| set["configId"] != "model"), "{set:?}");
-    assert_eq!(
-        backend.offers().unwrap_or_default().notes,
-        ["This coach does not offer Fable; its default is used."]
-    );
+    let offers = backend.offers().unwrap_or_default();
+    assert!(offers.notes.is_empty(), "{offers:?}");
+    assert_eq!(offers.default_model.as_deref(), Some("default"));
     backend.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_model_that_is_not_offered_leaves_the_agent_s_default() {
+    // One he chose, and the profile's default where that is not offered.
+    for (model, usual, name) in [
+        ("fable", Some("sonnet"), "Fable"),
+        ("", Some("fable"), "Fable"),
+    ] {
+        let bench = Bench::new(Way::Acp);
+        let mut config = bench.acp_config();
+        std::sync::Arc::make_mut(&mut config.profile).default_model = usual.map(str::to_owned);
+        let mut backend = AcpBackend::new(config);
+        backend.start(Start {
+            model: model.to_owned(),
+            ..start(None)
+        });
+        let events = finish(backend.send(said("Hi"))).await;
+        assert_eq!(events, [session(), text("Hello."), ended()]);
+        let set = bench.received("session/set_config_option");
+        assert!(set.iter().all(|set| set["configId"] != "model"), "{set:?}");
+        assert_eq!(
+            backend.offers().unwrap_or_default().notes,
+            [format!(
+                "This coach does not offer {name}; its default is used (Sonnet)."
+            )]
+        );
+        backend.shutdown().await;
+    }
 }
 
 #[tokio::test]

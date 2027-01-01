@@ -41,6 +41,8 @@ pub struct Choosable {
 pub struct Offers {
     /// Its models.
     pub models: Vec<Choosable>,
+    /// The one of them that a rider who has chosen none gets.
+    pub default_model: Option<String>,
     /// Its efforts, with the model that is chosen.
     pub efforts: Vec<Choosable>,
     /// What the rider has chosen and it does not offer, each in a sentence for him.

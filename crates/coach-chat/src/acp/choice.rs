@@ -1,7 +1,7 @@
 //! The rider's model and effort, told to an agent by its session's config options, and the
-//! session's mode. A rider who has chosen no model gets none asked for: the agent's own is used.
-//! What he has chosen is matched by the agent's own names and never by likeness; where it is not
-//! offered the agent's default stays, and he is told.
+//! session's mode. A rider who has chosen no model gets the profile's default, and none where
+//! the profile names none. Either is matched by the agent's own names and never by likeness;
+//! where it is not offered the agent's default stays, and he is told.
 
 use agent_client_protocol::Agent;
 use agent_client_protocol::v1;
@@ -93,6 +93,33 @@ fn choosable(found: Option<(&SessionConfigOption, &SessionConfigSelect)>) -> Vec
         .collect()
 }
 
+/// What the agent says it uses, which is the current value of its model: its name, or, of one
+/// that is only called the default, the beginning of what is said of it.
+fn in_use(select: &SessionConfigSelect) -> Option<String> {
+    let current = values(select)
+        .into_iter()
+        .find(|option| option.value == select.current_value)?;
+    if !current.name.to_ascii_lowercase().starts_with("default") {
+        return Some(current.name.clone());
+    }
+    let about = current.description.as_deref()?;
+    let end = [" · ", ", ", ". ", "; ", " ("]
+        .iter()
+        .filter_map(|mark| about.find(mark))
+        .min();
+    let first = about[..end.unwrap_or(about.len())].trim();
+    (!first.is_empty() && first.chars().count() <= 40).then(|| first.to_owned())
+}
+
+/// The line for a model that is not offered.
+fn no_such_model(wanted: &str, options: &[SessionConfigOption]) -> String {
+    let name = named(&COACH_MODEL, wanted);
+    match model(options).and_then(|(_, select)| in_use(select)) {
+        Some(used) => format!("This coach does not offer {name}; its default is used ({used})."),
+        None => format!("This coach does not offer {name}; its default is used."),
+    }
+}
+
 /// What the rider reads a value of a setting as: its label, without what explains it.
 fn named<'a>(setting: &Setting<String>, value: &'a str) -> &'a str {
     let SettingKind::Choice { options, .. } = setting.spec.kind else {
@@ -171,8 +198,17 @@ pub(super) async fn apply(
     let mut options = offered.options;
     let mut notes = Vec::new();
     let no_model = || Trouble::Failed(failure::of(profile, FailureKind::NoModel));
-    let wanted = choice.riders.0.as_str();
-    if !wanted.is_empty() {
+    let riders = Some(choice.riders.0.as_str()).filter(|model| !model.is_empty());
+    let usual = profile.default_model.as_deref();
+    // What "Default" stands for: the profile's, or else what the agent uses as it is opened.
+    let default_model = model(&options).map(|(_, select)| {
+        let found = usual.and_then(|usual| pick(&values(select), usual));
+        found
+            .map_or(&select.current_value, |found| &found.value)
+            .0
+            .to_string()
+    });
+    if let Some(wanted) = riders.or(usual) {
         let found = model(&options).and_then(|(found, select)| {
             let value = pick(&values(select), wanted)?;
             Some((value.value != select.current_value).then(|| set_option(session, found, value)))
@@ -188,16 +224,17 @@ pub(super) async fn apply(
                             FailureKind::NotLoggedIn | FailureKind::UsageLimit
                         ) =>
                     {
-                        return Err(no_model());
+                        // One he has not chosen is nothing to refuse him an answer for.
+                        if riders.is_some() {
+                            return Err(no_model());
+                        }
+                        notes.push(no_such_model(wanted, &options));
                     }
                     trouble => return Err(trouble),
                 },
             },
             Some(None) => {}
-            None => notes.push(format!(
-                "This coach does not offer {}; its default is used.",
-                named(&COACH_MODEL, wanted)
-            )),
+            None => notes.push(no_such_model(wanted, &options)),
         }
     }
     let chosen = choice.riders.1.as_str();
@@ -230,6 +267,7 @@ pub(super) async fn apply(
     }
     Ok(Offers {
         models: choosable(model(&options)),
+        default_model,
         efforts: choosable(effort(&options)),
         notes,
     })
@@ -262,6 +300,27 @@ mod tests {
         for not_offered in ["sonnet", "haiku", "op", "claude"] {
             assert_eq!(picked(not_offered), None, "{not_offered}");
         }
+    }
+
+    #[test]
+    fn what_the_agent_uses_is_said_by_its_own_words() {
+        let said = |name: &str, about: Option<&str>| {
+            let current = option("now", name).description(about.map(str::to_owned));
+            in_use(&SessionConfigSelect::new("now", vec![current]))
+        };
+        assert_eq!(said("Opus", Some("Most capable")).as_deref(), Some("Opus"));
+        let about = "Opus 4.1 · Most capable";
+        assert_eq!(
+            said("Default (recommended)", Some(about)).as_deref(),
+            Some("Opus 4.1")
+        );
+        assert_eq!(
+            said("Default", Some("Sonnet, daily")).as_deref(),
+            Some("Sonnet")
+        );
+        assert_eq!(said("Default", None), None);
+        let long = "the model that fits the plan of the account that is signed in";
+        assert_eq!(said("Default", Some(long)), None);
     }
 
     #[test]

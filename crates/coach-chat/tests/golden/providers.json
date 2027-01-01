@@ -3,6 +3,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": null,
           "efforts": [
             {
@@ -191,6 +192,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": null,
           "efforts": [
             {
@@ -379,6 +381,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": null,
           "efforts": [
             {
@@ -567,6 +570,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": "Version 2.1.357",
           "efforts": [
             {
@@ -755,6 +759,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": null,
           "efforts": [
             {
@@ -945,6 +950,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": null,
           "efforts": [
             {
@@ -1120,6 +1126,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": null,
           "efforts": [
             {
@@ -1310,6 +1317,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": null,
           "efforts": [
             {
@@ -1498,6 +1506,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": null,
           "efforts": [
             {
@@ -1688,6 +1697,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": "Version 2.1.357",
           "efforts": [
             {
@@ -1863,6 +1873,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": "Version 2.1.357",
           "efforts": [
             {
@@ -2051,6 +2062,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": "Version 2.1.357",
           "efforts": [
             {
@@ -2239,6 +2251,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": "Version 2.1.357",
           "efforts": [
             {

@@ -166,6 +166,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": null,
           "efforts": [],
           "id": "claude",

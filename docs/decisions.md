@@ -1723,14 +1723,14 @@ Append here: date, author, decision, why.
     ends.
   - Where an agent keeps its settings and sign-in is not decided by the owner; until it is,
     it is where the rider's own Claude Code keeps them.
-- 2027-01-01, the agent, the coach's model: a rider who has chosen none asks for none, and the
-  coach's program uses its own, over both links. The setting's default is "no choice"
-  ("Default" on the screen); a stored choice stays one. This replaces "Sonnet" as the default
-  (24.12).
-  - A chosen model is matched by the agent's own identifier or name, never by likeness, so no
-    variant he did not name is picked.
-  - A chosen model or effort that the agent does not offer leaves its default, and he is told
-    once, in the quiet line over the answer.
+- 2027-01-01, the agent, the coach's model: "Default" (nothing chosen, the setting's default)
+  is the default of the coach's provider as its profile names it; for Claude it is Sonnet, as
+  it was (24.12), so that a rider who never chose spends no more than before.
+  - A model, chosen or the default, is matched by the agent's own identifier or name, never by
+    likeness, so no variant that was not named is picked.
+  - One that the agent does not offer leaves the agent's own default, and he is told once, in
+    the quiet line over the answer, with the model the agent says it uses. Never a refusal.
+  - A profile without a default model asks for none.
   - The effort stays "medium" unless he says otherwise; only one he chose himself is told of.
 - 2027-01-01, the agent: nothing waits inside the chat's loop. A program is looked for and
   asked how it stands beside it, so that a cancel and the host's end are heard at once; they

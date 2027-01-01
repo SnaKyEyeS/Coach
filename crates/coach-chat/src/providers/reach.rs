@@ -109,11 +109,15 @@ impl ClaudeCode {
     }
 
     fn config(&self, server: Endpoint) -> ClaudeConfig {
-        ClaudeConfig {
+        let mut config = ClaudeConfig {
             program: self.program.clone(),
             secret_directory: self.secret_directory.clone(),
             ..ClaudeConfig::new(self.folder.clone(), server)
+        };
+        if let Some(model) = &self.entry.coach.default_model {
+            config.model.clone_from(model);
         }
+        config
     }
 }
 

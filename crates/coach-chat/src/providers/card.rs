@@ -64,6 +64,8 @@ pub struct ProviderCard {
     /// The models its last session offered, by the agent's own names; empty if that is not
     /// known. A page of settings may offer these and "Default".
     pub offered_models: Vec<Choosable>,
+    /// The identifier, among `offered_models`, of what "Default" stands for.
+    pub default_model_id: Option<String>,
     /// The efforts, as the models.
     pub offered_efforts: Vec<Choosable>,
 }
@@ -330,6 +332,7 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         models,
         efforts,
         offered_models: about.offers.models.clone(),
+        default_model_id: about.offers.default_model.clone(),
         offered_efforts: about.offers.efforts.clone(),
     }
 }
