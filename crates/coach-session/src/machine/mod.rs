@@ -62,7 +62,9 @@ use coach_core::sample::{Capability, Reading, Sample, SourceId};
 use coach_core::units::{Bpm, Instant, MetresPerSecond, Rpm, Watts};
 use coach_core::workout::{Limits, ResolvedWorkout, WorkoutError};
 use coach_devices::button::Shift;
-use coach_devices::control::{Load, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WITHIN};
+use coach_devices::control::{
+    Asked, ControlError, Load, RELEASE_ANSWERED_WITHIN, SETTING_ANSWERED_WITHIN,
+};
 use coach_devices::device::{DeviceEvent, Notice};
 use coach_record::journal::{
     self, AnswerRecord, AnswerResult, Body, ControlState, DeviceRecord, Entry, FlywheelRecord,
@@ -211,6 +213,9 @@ pub enum Reply {
     Kept,
     /// The trainer refused it or did not answer. Why.
     Failed(String),
+    /// The same, from the control of the trainer: the journal keeps its words, the rider
+    /// gets ours.
+    Error(ControlError),
 }
 
 /// How a ride ended.
@@ -1120,7 +1125,10 @@ impl RideMachine {
             Notice::ControlLost => control(ControlState::Lost, None),
             Notice::ControlRestored => control(ControlState::Restored, None),
             Notice::Released(step) => control(ControlState::Released, Some(step.name())),
-            Notice::ControlNotRestored(reason) => control(ControlState::NotRestored, Some(reason)),
+            // The journal keeps the control's own words, the rider gets ours, below.
+            Notice::ControlNotRestored(failed) => {
+                control(ControlState::NotRestored, Some(&failed.error.to_string()))
+            }
             Notice::Silent
             | Notice::Locked(_)
             | Notice::ReconnectFailed { .. }
@@ -1154,10 +1162,10 @@ impl RideMachine {
                     self.refusal = None;
                     self.taken = None;
                 }
-                Notice::ControlNotRestored(reason) => {
+                Notice::ControlNotRestored(failed) => {
                     // Tried again by its control, and commanded again as well.
                     self.resistance.forget_command();
-                    self.refusal = Some(reason.as_str().into());
+                    self.refusal = Some(failed.error.in_plain_words_of(failed.asked).into());
                 }
                 _ => {}
             }
@@ -1487,7 +1495,18 @@ impl RideMachine {
             // It is slow, but it does what it is told.
             *since = self.now;
         }
-        let (result, how, error) = match answer.reply {
+        // What the rider is told of it, where that is not what the journal keeps.
+        let (reply, said) = match answer.reply {
+            Reply::Error(error) => (
+                Reply::Failed(error.to_string()),
+                Some(error.in_plain_words_of(match answer.order {
+                    Order::Hold(_) => Asked::Load,
+                    Order::Release => Asked::Release,
+                })),
+            ),
+            reply => (reply, None),
+        };
+        let (result, how, error) = match reply {
             Reply::Done(how) if is_overtaken => (AnswerResult::Done, how, None),
             Reply::Kept if is_overtaken => (AnswerResult::Kept, None, None),
             Reply::Failed(reason) if is_overtaken => (AnswerResult::Failed, None, Some(reason)),
@@ -1530,10 +1549,12 @@ impl RideMachine {
                 self.commands_held_until = Instant(self.now.0 + COMMAND_RETRY_MS);
                 // A lost link explains itself.
                 if !self.is_trainer_lost() {
-                    self.refusal = Some(reason.as_str().into());
+                    self.refusal = Some(said.unwrap_or_else(|| reason.clone()).into());
                 }
                 (AnswerResult::Failed, None, Some(reason))
             }
+            // Made a `Failed` above.
+            Reply::Error(_) => return,
         };
         self.record(Body::Answer(AnswerRecord {
             command: answer.order.into(),

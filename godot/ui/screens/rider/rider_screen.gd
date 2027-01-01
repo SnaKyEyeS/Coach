@@ -19,7 +19,7 @@ func compose() -> Control:
 	if rider.is_empty():
 		return page(UI.label("Waiting for the profile…", "Muted"))
 	var narrow := layout_key() == "narrow"
-	var left := UI.vbox(20, [_body(rider), _power(rider), _heart(rider)])
+	var left := UI.vbox(20, [_body(rider), _power(rider), _zones(rider), _heart(rider)])
 	var right := UI.vbox(16)
 	for proposal in core.object("proposals").get("pending", []):
 		if _about_profile(proposal):
@@ -52,7 +52,7 @@ func compose() -> Control:
 	if not narrow:
 		right.custom_minimum_size.x = 340
 		right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	return page(columns)
+	return page(columns, TakeProfileButton.new(core))
 
 
 ## The latest changes of the profile that can still be taken back, two at most.
@@ -188,21 +188,42 @@ func _power(rider: Dictionary) -> Control:
 	var parts: Array = [row]
 	if test is Dictionary and Format.text(test, "about_text"):
 		parts.append(UI.paragraph(Format.text(test, "about_text"), "Muted"))
-	var zones: Array = rider.get("power_zones", [])
-	if not zones.is_empty():
-		var bar := UI.hbox(3)
-		for i in zones.size():
-			var zone: Dictionary = zones[i]
-			var swatch := ColorRect.new()
-			swatch.color = Tokens.zone(zone.zone)
-			swatch.custom_minimum_size.y = 8
-			var name_label := UI.paragraph("Z%d %s" % [int(zone.zone), zone.name], "Small", 1.3)
-			name_label.add_theme_font_override("font", Fonts.face("medium"))
-			var column := UI.vbox(6, [swatch, name_label, UI.paragraph(str(zone.text), "TinyMuted", 1.3)])
-			column.custom_minimum_size.x = 20
-			bar.add_child(UI.expand(column))
-		parts.append(bar)
 	return UI.card("Power", parts, 14, "CardRoomy")
+
+
+## Both kinds of zones, as the core tells them: nothing is edited here.
+func _zones(rider: Dictionary) -> Control:
+	var parts: Array = []
+	var power: Array = rider.get("power_zones", [])
+	if not power.is_empty():
+		parts.append(_zone_row("Power zones", power))
+	var heart: Array = rider.get("heart_rate_zones", [])
+	if not heart.is_empty():
+		parts.append(_zone_row("Heart-rate zones", heart))
+	elif Format.text(rider, "heart_rate_zones_missing_text"):
+		var missing := str(rider.heart_rate_zones_missing_text)
+		parts.append(_zone_group("Heart-rate zones", UI.paragraph(missing, "Muted")))
+	return UI.card("Zones", parts, 18, "CardRoomy")
+
+
+func _zone_group(heading: String, under: Control) -> Control:
+	return UI.vbox(8, [UI.label(heading, "Small"), under])
+
+
+## A swatch, a name where the core gives one, and the range, side by side.
+func _zone_row(heading: String, zones: Array) -> Control:
+	var bar := UI.hbox(3)
+	for zone: Dictionary in zones:
+		var swatch := ColorRect.new()
+		swatch.color = Tokens.zone(zone.zone)
+		swatch.custom_minimum_size.y = 8
+		var title := "Z%d %s" % [int(zone.zone), zone.name]
+		var name_label := UI.paragraph(title.strip_edges(), "Small", 1.3)
+		name_label.add_theme_font_override("font", Fonts.face("medium"))
+		var column := UI.vbox(6, [swatch, name_label, UI.paragraph(str(zone.text), "TinyMuted", 1.3)])
+		column.custom_minimum_size.x = 20
+		bar.add_child(UI.expand(column))
+	return _zone_group(heading, bar)
 
 
 ## To the page of the tests, which is the page before riding one.

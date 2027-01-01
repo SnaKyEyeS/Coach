@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use coach_core::model::{EntityLink, PlannedSession, Source, SyncState};
+use coach_core::model::{EntityLink, PlannedSession, ProblemKind, Source, SyncState};
 use coach_store::{DataDir, Store};
 use coach_sync::platform::{
     PlatformError, Pushed, RemoteSession, RideUpload, SessionRef, SessionSource, SessionUpload,
@@ -139,10 +139,7 @@ fn one_that_cannot_be_read_does_not_hold_up_the_others() {
         panic!("{:?}", status(damaged));
     };
     let problem = problem.unwrap();
-    assert!(
-        problem.contains("cannot be read on this computer"),
-        "{problem}"
-    );
+    assert_eq!(problem.kind, ProblemKind::Unreadable, "{problem:?}");
     assert!(next_attempt.is_some() && report.next == next_attempt);
     assert_eq!(queue.run().unwrap().failed, 0);
 }

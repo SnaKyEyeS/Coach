@@ -6,15 +6,14 @@ use std::time::Duration;
 use coach_core::metrics::{PowerZones, best_averages, mean, power_summary};
 use coach_core::model::settings::STRAVA_PUBLISH;
 use coach_core::model::{
-    EntityLink, FEELS, Id, JournalStamp, PlannedSession, Proposal, Record, Ride, RideAnnotations,
-    RideOrigin, RiderOn, SyncState, feel_word,
+    EntityLink, FEELS, Id, JournalStamp, PlannedSession, ProblemKind, Proposal, Record, Ride,
+    RideAnnotations, RideOrigin, RiderOn, SyncProblem, SyncState, feel_word,
 };
 use coach_core::race::resolve::ResolvedRace;
 use coach_core::units::Watts;
 use coach_record::{LapSpan, Ride as Replayed, Second};
 use coach_store::{Reader, Reindex};
-use coach_sync::platform::PlatformError;
-use coach_sync::queue::{AnnotationStatus, SyncStatus, UNFINISHED};
+use coach_sync::queue::{AnnotationStatus, SyncStatus};
 use coach_sync::strava;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::Offset;
@@ -494,6 +493,42 @@ fn figure_list(of: &RideFigures) -> Vec<FigureLine> {
     .collect()
 }
 
+/// What the question before a ride is deleted has to tell: its session, and where else
+/// the ride is, where deleting it here does not reach.
+#[derive(Clone, Copy)]
+struct Deleting {
+    /// What becomes of its planned session, if that stays.
+    session: Option<Freed>,
+    intervals: bool,
+    strava: bool,
+}
+
+/// A session that loses its ride.
+#[derive(Clone, Copy)]
+enum Freed {
+    /// Its day is today or to come.
+    ToDo,
+    /// Its day is past.
+    Missed,
+}
+
+/// The question before a ride is deleted.
+fn delete_question(title: &str, of: Deleting) -> String {
+    let question = format!("Delete \"{title}\" for good?");
+    let session = of.session.map(|session| match session {
+        Freed::ToDo => "Its session is to do again.",
+        Freed::Missed => "Its session will show as missed.",
+    });
+    let stays = match (of.intervals, of.strava) {
+        (false, false) => None,
+        (true, false) => Some("The copy on intervals.icu stays there."),
+        (false, true) => Some("The activity on Strava stays there."),
+        (true, true) => Some("The copies on intervals.icu and Strava stay there."),
+    };
+    let lines = [Some(question.as_str()), session, stays];
+    lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
+}
+
 /// What can be done with a ride. What it is asked of him comes first.
 /// What he can say of how a ride felt.
 fn feel_offers(id: Id<Ride>, said: Option<u8>) -> Vec<Offer> {
@@ -527,6 +562,7 @@ fn offers(
     asks_to_upload: bool,
     strava_offer: Option<Offer>,
     fit_file: FitFile,
+    deleting: Deleting,
 ) -> Vec<Offer> {
     let mut offers = Vec::new();
     if asks_to_upload {
@@ -544,10 +580,7 @@ fn offers(
         offers.push(Offer::new(Action::MakeFile, "Make the FIT file", make));
     }
     offers.push(Offer::to_ask(Action::Rename, "Rename"));
-    let question = format!(
-        "Delete \"{title}\"? Its recording and its FIT file are deleted from this computer. This \
-         cannot be undone. A session it fulfilled is to do again."
-    );
+    let question = delete_question(title, deleting);
     offers.push(Offer::new(Action::Delete, "Delete", Command::DeleteRide { id }).asking(question));
     offers
 }
@@ -560,12 +593,14 @@ fn strava_offer(
     id: Id<Ride>,
     publication: &Publication,
     is_linked: bool,
+    is_sent: bool,
 ) -> Result<Option<Offer>> {
     if matches!(publication, Publication::NotAvailable(_)) {
         return Ok(None);
     }
     if !is_linked {
-        return Ok(Some(strava_post::prepare(id)));
+        // One the app sent is there, and is looked at there: nothing is made ready.
+        return Ok((!is_sent).then(|| strava_post::prepare(id)));
     }
     Ok(match publication {
         Publication::Open { .. } | Publication::Declined => {
@@ -759,10 +794,10 @@ pub enum Transfer {
         /// When it is tried again; none: as soon as possible.
         next_attempt_unix_ms: Option<i64>,
         /// Why it has not been sent yet, if it was tried.
-        problem: Option<String>,
+        problem: Option<SyncProblem>,
     },
     /// It was given up. Why.
-    Refused(String),
+    Refused(SyncProblem),
 }
 
 impl From<SyncStatus> for Transfer {
@@ -825,9 +860,12 @@ pub(crate) fn replay(core: &Core, ride: &Ride) -> Result<Arc<Replayed>> {
         return Ok(Arc::clone(replayed));
     }
     let dir = core.store.ride_dir(ride);
-    let fail = |error: &dyn std::fmt::Display| AppError::Ride(error.to_string());
-    let mut journal = dir.read_journal().map_err(|error| fail(&error))?;
-    let replayed = Arc::new(Replayed::read(&mut journal).map_err(|error| fail(&error))?);
+    let mut journal = dir
+        .read_journal()
+        .map_err(|error| core.ride_fault(Some(plain::journal(&error)), &error))?;
+    let replayed = Replayed::read(&mut journal)
+        .map_err(|error| core.ride_fault(Some(plain::replay(&error)), &error))?;
+    let replayed = Arc::new(replayed);
     lock(&core.replays).0 = Some((ride.directory.clone(), ride.journal, Arc::clone(&replayed)));
     Ok(replayed)
 }
@@ -988,8 +1026,11 @@ impl Publication {
                 problem: Some(problem),
                 ..
             }) => waiting_for_strava(problem),
-            Self::Wanted(Transfer::Refused(why)) if why == UNFINISHED => {
+            Self::Wanted(Transfer::Refused(why)) if why.kind == ProblemKind::Unfinished => {
                 "Strava has not finished it".to_owned()
+            }
+            Self::Wanted(Transfer::Refused(why)) if why.kind == ProblemKind::Unsendable => {
+                format!("Not sent to Strava: {}", plain::attempt(why))
             }
             Self::Wanted(Transfer::Refused(why)) => {
                 format!("Strava did not take it: {}", plain::attempt(why))
@@ -999,19 +1040,15 @@ impl Publication {
 }
 
 /// Why a ride has not gone to Strava yet, from what the last attempt met.
-fn waiting_for_strava(problem: &str) -> String {
-    let is = |error: PlatformError| problem == error.to_string();
-    let offline = PlatformError::Offline(String::new()).to_string();
-    if problem.starts_with(&offline) {
-        "Offline: sent to Strava later".to_owned()
-    } else if is(PlatformError::Unauthorised) {
-        "Waiting: sign in to Strava again in Settings".to_owned()
-    } else if is(PlatformError::Suspended) {
-        "Waiting: Strava takes nothing from the application now".to_owned()
-    } else if is(PlatformError::RateLimited { retry_after: None }) {
-        "Waiting: Strava's limit is reached".to_owned()
-    } else {
-        format!("Sent to Strava later: {}", plain::attempt(problem))
+fn waiting_for_strava(problem: &SyncProblem) -> String {
+    match problem.kind {
+        ProblemKind::Offline => "Offline: sent to Strava later".to_owned(),
+        ProblemKind::Unauthorised => "Waiting: sign in to Strava again in Settings".to_owned(),
+        ProblemKind::Suspended => {
+            "Waiting: Strava takes nothing from the application now".to_owned()
+        }
+        ProblemKind::RateLimited => "Waiting: Strava's limit is reached".to_owned(),
+        _ => format!("Sent to Strava later: {}", plain::attempt(problem)),
     }
 }
 
@@ -1084,11 +1121,18 @@ pub(crate) fn review(
         .is_some_and(|open| open.is_new && open.id == record.id);
     let is_open = matches!(publication, Publication::Open { .. });
     let is_linked = core.strava.is_linked();
-    let strava_offer = strava_offer(reader, record.id, &publication, is_linked)?;
     let publication_url = on_strava
         .as_ref()
         .filter(|state| state.last_sync.is_some())
         .and_then(|state| strava::activity_page(state.remote_id.as_deref()?));
+    // With a page: the app sent it. One the rider marked by hand has none.
+    let strava_offer = strava_offer(
+        reader,
+        record.id,
+        &publication,
+        is_linked,
+        publication_url.is_some(),
+    )?;
     let publication_question = if is_new && is_open && !is_linked {
         strava_post::question(reader, record.id)?
     } else {
@@ -1114,6 +1158,18 @@ pub(crate) fn review(
     });
     let protocol = test_of(core, data);
     let test = protocol.and_then(|protocol| ftp_test::evaluate(protocol, &by_step(ride)));
+    let freed = match &session {
+        Some(session) if reader.stays_without_its_ride(&session.data)? => {
+            let entry = &session.data;
+            let day = entry.day_before_ride.unwrap_or(entry.date);
+            Some(if day < core.today() {
+                Freed::Missed
+            } else {
+                Freed::ToDo
+            })
+        }
+        _ => None,
+    };
     let planned = session.map(|session| {
         let planned = session_numbers(core, &session.data, &rider);
         // A test that says something was ridden as it is meant to be: a ramp ends when the
@@ -1183,7 +1239,18 @@ pub(crate) fn review(
         publication_state: PublicationWord::from(&publication),
         saved_unix_ms: record.created_at.as_millisecond(),
         can_publish: is_linked && strava_offer.is_some(),
-        offers: offers(record.id, &title, asks_to_upload, strava_offer, fit_file),
+        offers: offers(
+            record.id,
+            &title,
+            asks_to_upload,
+            strava_offer,
+            fit_file,
+            Deleting {
+                session: freed,
+                intervals: sync::is_there(reader, record.id)? || sync::came_from_there(core, data),
+                strava: matches!(publication, Publication::Wanted(Transfer::Sent { .. })),
+            },
+        ),
         publication_url,
         id: record.id,
         title,
@@ -1412,7 +1479,7 @@ impl App {
         self.submit(move |core| {
             let ride = core.store.read(|reader| reader.get(id))?;
             RideContext::delete(&core.store.ride_dir(&ride.data))
-                .map_err(|error| AppError::Ride(error.to_string()))?;
+                .map_err(|error| core.ride_fault(Some(plain::io(&error)), &error))?;
             core.store.delete_ride(id)?;
             core.deleted.send_modify(|count| *count += 1);
             Ok(())
@@ -1450,5 +1517,40 @@ mod tests {
             Publication::Open { suggested: false }
         );
         assert_eq!(publication(Some(&declined), None), Publication::Declined);
+    }
+
+    /// What is deleted here is not deleted elsewhere, and the question says so.
+    #[test]
+    fn the_question_before_deleting_says_what_stays_elsewhere() {
+        let cases = [
+            (false, false, None),
+            (true, false, Some("The copy on intervals.icu stays there.")),
+            (false, true, Some("The activity on Strava stays there.")),
+            (
+                true,
+                true,
+                Some("The copies on intervals.icu and Strava stay there."),
+            ),
+        ];
+        let sessions = [
+            (None, None),
+            (Some(Freed::ToDo), Some("Its session is to do again.")),
+            (
+                Some(Freed::Missed),
+                Some("Its session will show as missed."),
+            ),
+        ];
+        for (intervals, strava, said) in cases {
+            for (session, becomes) in sessions {
+                let deleting = Deleting {
+                    session,
+                    intervals,
+                    strava,
+                };
+                let lines = [Some("Delete \"Sweet spot\" for good?"), becomes, said];
+                let whole = lines.into_iter().flatten().collect::<Vec<_>>().join("\n");
+                assert_eq!(delete_question("Sweet spot", deleting), whole);
+            }
+        }
     }
 }

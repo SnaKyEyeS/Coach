@@ -312,7 +312,11 @@ fn ride(
     seed: u64,
     has_sprint: bool,
 ) -> Result<Id<Ride>> {
-    let fail = |error: &dyn std::fmt::Display| AppError::Ride(error.to_string());
+    let fail = |error: &dyn std::fmt::Display| AppError::Ride {
+        cause: None,
+        reason: error.to_string(),
+        is_passing: false,
+    };
     let protocol = FtpProtocol::default();
     let workout: Option<Workout> = session.data.workout_by(protocol).map(Cow::into_owned);
     let mode = match &workout {

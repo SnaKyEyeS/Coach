@@ -2,21 +2,26 @@ class_name OfferMenu
 extends VBoxContainer
 ## What the core offers on a thing, as the lines of a menu under its "…". One
 ## that is to be confirmed asks first, in the menu's place. One that needs
-## something from the rider first is left out: the menu has no way to ask.
+## something from the rider first is left out, the menu having no way to ask,
+## unless whoever shows it says he asks for it himself (`needs`).
 ## An offer with a button of its own needs no menu, only its question.
 
 ## The command of the offer that was taken.
 signal picked(command: Variant)
 ## The question that stood alone was answered with no.
 signal declined
+## An offer was taken for which the rider has to give something first.
+signal needs(action: String)
 
 var _offers: Array[CoreTypes.Offer]
 var _asked: CoreTypes.Offer
+var _own: Array
 
 
-func _init(offers: Array[CoreTypes.Offer], asked: CoreTypes.Offer = null) -> void:
+func _init(offers: Array[CoreTypes.Offer], asked: CoreTypes.Offer = null, own: Array = []) -> void:
 	_offers = offers
 	_asked = asked
+	_own = own
 	add_theme_constant_override("separation", 2)
 	set_meta(Popover.WIDTH, 210.0)
 	_compose()
@@ -38,7 +43,7 @@ func _compose() -> void:
 		return
 	var first: Button = null
 	for offer in _offers:
-		if offer.command == null:
+		if offer.command == null and not offer.action in _own:
 			continue
 		var button := UI.button(offer.label, "Quiet", _take.bind(offer), 32)
 		button.name = offer.action
@@ -59,7 +64,13 @@ func _compose() -> void:
 			first = button
 	if first:
 		# Held, so that the arrows work at once; the ring shows with the first of them.
-		first.ready.connect(first.grab_focus.bind(true))
+		var hold := func() -> void:
+			if first.is_inside_tree():
+				first.grab_focus(true)
+		if first.is_inside_tree():
+			hold.call_deferred()
+		else:
+			first.ready.connect(hold, CONNECT_DEFERRED)
 
 
 func _ask(offer: CoreTypes.Offer) -> void:
@@ -73,13 +84,14 @@ func _ask(offer: CoreTypes.Offer) -> void:
 		_compose(), 32)
 	no.name = "No"
 	add_child(UI.margin(UI.paragraph(str(offer.confirm_text), "", 1.4), 6, 4))
-	add_child(UI.flow(8, [yes, no]))
-	no.ready.connect(no.grab_focus)
+	add_child(SafeAnswers.row(no, yes))
 
 
 func _take(offer: CoreTypes.Offer) -> void:
 	if offer.confirm_text != null:
 		_asked = offer
 		_compose()
+	elif offer.command == null:
+		needs.emit(offer.action)
 	else:
 		picked.emit(offer.command)

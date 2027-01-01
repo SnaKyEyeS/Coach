@@ -11,6 +11,10 @@ signal wanted(action: String)
 ## The command of `action` is about to be sent.
 signal sending(action: String)
 
+## What `asking` holds of an open question.
+const ASKED := 1
+const ASKED_NOW := 2
+
 var _offers: Array[CoreTypes.Offer]
 var _core: CoreProxy
 var _about := ""
@@ -149,6 +153,9 @@ func _button(offer: CoreTypes.Offer) -> Button:
 		height = 24.0
 	var button := UI.button(offer.label, variation, _press.bind(offer), height)
 	button.set_meta("focus_key", _key(offer))
+	# A dialog's buttons come up where something else was pressed.
+	if _tall > 0.0:
+		SafeAnswers.guard(button, true)
 	button.disabled = not _enabled or offer.refused_text != null
 	# The one that already holds has nothing to send.
 	if offer.is_chosen:
@@ -181,10 +188,18 @@ func _question(offer: CoreTypes.Offer) -> Control:
 		_remake(), 32.0 if _quiet else Tokens.TARGET)
 	no.set_meta("focus_key", "no " + key)
 	var words := UI.paragraph(str(offer.confirm_text), "", 1.4)
-	if _lined:
-		words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		return UI.hbox(8, [UI.expand(words), yes, no])
-	return UI.vbox(6, [words, UI.flow(8, [yes, no])])
+	# The keyboard goes to "Cancel" when the question first appears.
+	var is_new: bool = _asking[key] == ASKED_NOW
+	_asking[key] = ASKED
+	if not _lined:
+		if _tall > 0.0:
+			SafeAnswers.pair(no, yes, true)
+		return UI.vbox(6, [words, SafeAnswers.row(no, yes, 8, is_new)])
+	SafeAnswers.pair(no, yes, _tall > 0.0)
+	if is_new:
+		SafeAnswers.focus(no)
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return UI.hbox(8, [UI.expand(words), no, yes])
 
 
 func _remake() -> void:
@@ -196,7 +211,7 @@ func _press(offer: CoreTypes.Offer) -> void:
 	if offer.is_chosen:
 		return
 	if offer.confirm_text != null:
-		_asking[_key(offer)] = true
+		_asking[_key(offer)] = ASKED_NOW
 		_remake()
 	elif offer.command == null:
 		wanted.emit(offer.action)

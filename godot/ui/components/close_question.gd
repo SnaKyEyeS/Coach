@@ -68,7 +68,9 @@ func _answered(_action: String, result: Dictionary) -> void:
 
 
 func _button(entry: Array) -> Button:
-	return UI.button(entry[0], entry[1], entry[2], Tokens.TARGET_LARGE)
+	var button := UI.button(entry[0], entry[1], entry[2], Tokens.TARGET_LARGE)
+	SafeAnswers.guard(button, true)
+	return button
 
 
 func _show(title: String, words: String, parts: Array) -> void:

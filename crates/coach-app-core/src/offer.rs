@@ -145,6 +145,8 @@ pub enum Action {
     TakeTheirs,
     /// Have it at the other side as it is here.
     KeepMine,
+    /// Read the rider's figures at the other side once, to propose those that differ.
+    TakeProfile,
     /// Look for devices.
     Search,
     /// Stop that.

@@ -16,6 +16,10 @@
 //! | has a fault, gave no answer, or one that is not understood | waits, twice as long each time, from one minute to six hours; after twelve attempts it is given up |
 //! | refuses | is given up at once, with the reason; the others go on |
 //!
+//! If this computer cannot read what is to be sent, the store or a ride's file, that is no
+//! attempt, and it is tried again a minute later. Only a ride whose file does not exist is
+//! given up.
+//!
 //! What was given up is sent again when it is asked for again.
 //!
 //! # Never twice
@@ -42,14 +46,15 @@ mod rides;
 
 use std::collections::{HashSet, VecDeque};
 use std::fs;
+use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use coach_core::ftp_test::FtpProtocol;
 use coach_core::model::settings::FTP_TEST;
 use coach_core::model::{
-    EntityLink, Id, PendingOperation, PlannedSession, Record, Ride, RideOrigin, SessionStatus,
-    SyncOperation, SyncState, ToldAnnotations,
+    EntityLink, Id, PendingOperation, PlannedSession, ProblemKind, Record, Ride, SessionStatus,
+    SyncOperation, SyncProblem, SyncState, ToldAnnotations,
 };
 use coach_record::store::{RideDir, Upload};
 use coach_store::imports::{ImportNote, ORIGINAL_FILE, name_in_session};
@@ -90,8 +95,18 @@ pub struct Composed {
 /// nothing locked.
 pub trait Composer: Send + Sync {
     /// # Errors
-    /// Why it cannot be sent, for the rider.
-    fn compose(&self, ride: Id<Ride>) -> Result<Composed, String>;
+    /// Why it cannot be sent.
+    fn compose(&self, ride: Id<Ride>) -> Result<Composed, ComposeError>;
+}
+
+/// Why a ride cannot be put together to be sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComposeError {
+    /// It never will be: why, for the rider.
+    Cannot(String),
+    /// This computer's own data cannot be read for now: it is tried again. What lies under
+    /// it, for a developer.
+    Local(String),
 }
 
 /// The longest a ride that a platform is still working on is left before it is asked
@@ -100,8 +115,6 @@ const LONGEST_UNDERWAY_WAIT: Duration = Duration::from_secs(3600);
 /// A file that a platform has been at work on for this long is given up, with
 /// [`UNFINISHED`]. Asked for again, the same upload is asked about.
 const LONGEST_UNDERWAY: Duration = Duration::from_secs(24 * 3600);
-/// Why such a one was given up.
-pub const UNFINISHED: &str = "the platform has not finished it";
 /// After a platform that takes nothing for now.
 const SUSPENDED_WAIT: Duration = Duration::from_secs(3600);
 /// Attempts after which an operation is given up.
@@ -136,12 +149,12 @@ pub enum SyncStatus {
         /// When it is tried again; `None`: as soon as possible.
         next_attempt: Option<Timestamp>,
         /// Why it has not been done yet, if it was tried.
-        problem: Option<String>,
+        problem: Option<SyncProblem>,
     },
     /// It was given up.
     Refused {
         /// Why.
-        reason: String,
+        reason: SyncProblem,
     },
 }
 
@@ -205,6 +218,9 @@ pub struct RunReport {
     pub failed: usize,
     /// Why it ended early.
     pub halt: Option<Halt>,
+    /// Rides that are there, of which this could not be noted in their own files: what
+    /// lies under it, for a log. It matters only if the database is lost.
+    pub unnoted: Vec<String>,
     /// When the next run is worth its while; `None` if nothing waits for a time.
     /// After [`Halt::Offline`], when there is a connection again.
     pub next: Option<Timestamp>,
@@ -265,6 +281,30 @@ enum Task {
     },
     /// There is nothing to be sent.
     Nothing,
+}
+
+/// Why a thing was not sent.
+enum SendError {
+    /// What the platform said, or did not.
+    Platform(PlatformError),
+    /// This computer's own data could not be read or written: nothing was asked of the
+    /// platform that counts, and it is tried again.
+    Local(String),
+    /// There is nothing to hand over, and there never will be: why, for the rider. The
+    /// platform is not asked.
+    Unsendable(String),
+}
+
+impl From<PlatformError> for SendError {
+    fn from(error: PlatformError) -> Self {
+        Self::Platform(error)
+    }
+}
+
+impl From<coach_store::Error> for SendError {
+    fn from(error: coach_store::Error) -> Self {
+        Self::Local(error.to_string())
+    }
 }
 
 enum Sent {
@@ -715,26 +755,30 @@ impl SyncQueue {
                     failures = 0;
                     None
                 }
-                Err(PlatformError::Offline(_)) => Some(Halt::Offline),
-                Err(PlatformError::Unauthorised) => Some(Halt::Unauthorised),
-                Err(PlatformError::RateLimited { .. }) => Some(Halt::RateLimited),
-                Err(PlatformError::Suspended) => Some(Halt::Suspended),
-                Err(error) if is_passing(error) => {
-                    failures += 1;
-                    (failures >= MOST_FAILURES).then_some(Halt::ServerDown)
-                }
-                // A refusal is an answer: the server is well.
-                Err(_) => {
-                    failures = 0;
-                    None
-                }
+                Err(SendError::Platform(error)) => match error {
+                    PlatformError::Offline(_) => Some(Halt::Offline),
+                    PlatformError::Unauthorised => Some(Halt::Unauthorised),
+                    PlatformError::RateLimited { .. } => Some(Halt::RateLimited),
+                    PlatformError::Suspended => Some(Halt::Suspended),
+                    error if is_passing(error) => {
+                        failures += 1;
+                        (failures >= MOST_FAILURES).then_some(Halt::ServerDown)
+                    }
+                    // A refusal is an answer: the server is well.
+                    _ => {
+                        failures = 0;
+                        None
+                    }
+                },
+                // Says nothing of the server.
+                Err(SendError::Local(_) | SendError::Unsendable(_)) => None,
             };
             // What has only just been handed over is asked about at once.
             let is_handed_over = matches!(
                 (&job.task, &result),
                 (Task::Ride { .. }, Ok(Sent::Underway(_)))
             );
-            let outcome = self.finish(&job, result)?;
+            let outcome = self.finish(&job, result, &mut report)?;
             match outcome {
                 Outcome::Done => report.done += 1,
                 Outcome::Refused => report.refused += 1,
@@ -779,9 +823,7 @@ impl SyncQueue {
             if let Some(pending) = &mut state.pending {
                 pending.not_before = later;
             }
-            state.last_error = Some(format!(
-                "this {what} cannot be read on this computer, so it is held back"
-            ));
+            state.last_error = Some(SyncProblem::saying(ProblemKind::Unreadable, what));
             writer.set_sync_state(state)?;
             Ok(())
         })
@@ -890,13 +932,13 @@ impl SyncQueue {
                 Some(ride) => {
                     let session = reader.session_of_ride(id)?;
                     let dir = self.store.ride_dir(&ride.data);
-                    // A ride from a file that was a session goes by its name, here as
-                    // wherever it is read.
+                    // A ride that was a session goes by its name, here as wherever it is
+                    // read.
                     let name = match &session {
-                        Some(session) if ride.data.origin == RideOrigin::Import => {
+                        Some(session) => {
                             name_in_session(&dir, &ride.data, &session.data).to_owned()
                         }
-                        _ => ride.data.title().to_owned(),
+                        None => ride.data.title().to_owned(),
                     };
                     let session = match session {
                         Some(session) => {
@@ -943,7 +985,7 @@ impl SyncQueue {
 
     /// What makes it needless to send a ride: it is there already, or it is not wanted any
     /// more by the time that is known.
-    fn look_for_ride(&self, job: &Job, date: Date) -> Result<Option<Sent>, PlatformError> {
+    fn look_for_ride(&self, job: &Job, date: Date) -> Result<Option<Sent>, SendError> {
         let (EntityLink::Ride(id), Some(source)) =
             (job.state.entity, self.target.activity_source())
         else {
@@ -961,14 +1003,14 @@ impl SyncQueue {
             Ok(found.remove(&id).map(Sent::Found))
         });
         // What cannot be read here is no reason to send a ride a second time.
-        looked.map_err(|error| PlatformError::NotUnderstood(error.to_string()))
+        Ok(looked?)
     }
 
     fn carry_out(
         &self,
         job: &Job,
         entries: &mut Option<Vec<RemoteSession>>,
-    ) -> Result<Sent, PlatformError> {
+    ) -> Result<Sent, SendError> {
         let external_id = external_id::of(job.state.entity);
         match &job.task {
             Task::Ride {
@@ -980,21 +1022,22 @@ impl SyncQueue {
             } => {
                 // It may wait since before that was known of it.
                 if self.is_from_there(dir) {
-                    return Err(PlatformError::Refused(
-                        "the ride came from there".to_owned(),
-                    ));
+                    return Err(
+                        PlatformError::Refused("the ride came from there".to_owned()).into(),
+                    );
                 }
                 let composed = match (&self.composer, job.state.entity) {
                     (Some(composer), EntityLink::Ride(id)) => {
-                        composer.compose(id).map_err(PlatformError::Refused)?
+                        composer.compose(id).map_err(|error| match error {
+                            ComposeError::Cannot(why) => SendError::Unsendable(why),
+                            ComposeError::Local(cause) => SendError::Local(cause),
+                        })?
                     }
                     _ => Composed {
                         external_id,
                         name: name.clone(),
                         description: note.clone().unwrap_or_default(),
-                        file: ride_file(dir).ok_or_else(|| {
-                            PlatformError::Refused("the ride has no FIT file".to_owned())
-                        })?,
+                        file: ride_file(dir)?,
                         is_virtual: false,
                     },
                 };
@@ -1009,9 +1052,11 @@ impl SyncQueue {
                 if let Some(needless) = self.look_for_ride(job, *date)? {
                     return Ok(needless);
                 }
-                self.target.push_ride(&ride).map(Sent::from)
+                Ok(self.target.push_ride(&ride).map(Sent::from)?)
             }
-            Task::Underway { upload, .. } => self.target.ride_underway(upload).map(Sent::from),
+            Task::Underway { upload, .. } => {
+                Ok(self.target.ride_underway(upload).map(Sent::from)?)
+            }
             Task::Session { session } => {
                 let entry = self.entry(job, &external_id, entries)?;
                 let id = entry.as_ref().map(|entry| entry.id.clone());
@@ -1056,7 +1101,8 @@ impl SyncQueue {
                     external_id: &external_id,
                     id: id.as_deref().or(job.state.remote_id.as_deref()),
                 };
-                self.target.delete_session(&session).map(|()| Sent::Deleted)
+                self.target.delete_session(&session)?;
+                Ok(Sent::Deleted)
             }
             Task::Annotate { remote_id, said } => self
                 .annotate(&job.state, remote_id, said)
@@ -1070,7 +1116,8 @@ impl SyncQueue {
     fn finish(
         &self,
         job: &Job,
-        result: Result<Sent, PlatformError>,
+        result: Result<Sent, SendError>,
+        report: &mut RunReport,
     ) -> Result<Outcome, coach_store::Error> {
         if let (Ok(Sent::Ride(sent)), Task::Ride { dir, .. } | Task::Underway { dir, .. }) =
             (&result, &job.task)
@@ -1080,7 +1127,10 @@ impl SyncQueue {
                 at: self.store.write(|writer| Ok(writer.now()))?,
                 remote_id: sent.id.clone(),
             };
-            let _ = dir.mark_uploaded(self.key(), upload);
+            if let Err(error) = dir.mark_uploaded(self.key(), upload) {
+                let at = dir.path().display();
+                report.unnoted.push(format!("{at}: {error}"));
+            }
         }
         self.store.write(|writer| {
             let Some(record) = writer.sync_state(self.key(), job.state.entity)? else {
@@ -1141,7 +1191,7 @@ impl SyncQueue {
                             if Duration::try_from(worked).is_ok_and(|w| w >= LONGEST_UNDERWAY) {
                                 state.pending = None;
                                 state.upload = Some(upload);
-                                state.last_error = Some(UNFINISHED.to_owned());
+                                state.last_error = Some(SyncProblem::of(ProblemKind::Unfinished));
                                 writer.set_sync_state(state)?;
                                 return Ok(Outcome::Refused);
                             }
@@ -1190,12 +1240,29 @@ impl SyncQueue {
                     state.last_sync = Some(now);
                     Outcome::Done
                 }
-                Err(error) if matches!(job.task, Task::Annotate { .. }) => {
+                Err(SendError::Local(cause)) => {
+                    // The attempt was counted when it was noted, and is not one.
+                    if let Some(pending) = &mut state.pending {
+                        pending.attempts = pending.attempts.saturating_sub(1);
+                        pending.not_before = now.checked_add(FIRST_WAIT).ok();
+                    }
+                    state.last_error = Some(SyncProblem::saying(ProblemKind::Local, cause));
+                    writer.set_sync_state(state)?;
+                    return Ok(Outcome::Failed);
+                }
+                Err(SendError::Unsendable(why)) => {
+                    state.upload = None;
+                    state.pending = None;
+                    state.last_error = Some(SyncProblem::saying(ProblemKind::Unsendable, why));
+                    writer.set_sync_state(state)?;
+                    return Ok(Outcome::Refused);
+                }
+                Err(SendError::Platform(error)) if matches!(job.task, Task::Annotate { .. }) => {
                     let outcome = fail_annotating(&mut state, &error, now);
                     writer.set_sync_state(state)?;
                     return Ok(outcome);
                 }
-                Err(error) => {
+                Err(SendError::Platform(error)) => {
                     // The platform has given the file up: it may be sent anew.
                     if !is_passing(&error) {
                         state.upload = None;
@@ -1287,14 +1354,15 @@ fn is_passing(error: &PlatformError) -> bool {
         | PlatformError::ServerFault(_)
         | PlatformError::Suspended
         | PlatformError::NotUnderstood(_) => true,
-        PlatformError::NotFound | PlatformError::Refused(_) | PlatformError::NotSupported(_) => {
-            false
-        }
+        PlatformError::NotFound
+        | PlatformError::Refused(_)
+        | PlatformError::NotSupported(_)
+        | PlatformError::UnwritableWorkout(_) => false,
     }
 }
 
 fn fail(state: &mut SyncState, error: &PlatformError, now: Timestamp) -> Outcome {
-    state.last_error = Some(error.to_string());
+    state.last_error = Some(error.into());
     let Some(pending) = &mut state.pending else {
         return Outcome::Failed;
     };
@@ -1320,7 +1388,10 @@ fn fail(state: &mut SyncState, error: &PlatformError, now: Timestamp) -> Outcome
             SUSPENDED_WAIT
         }
         _ if pending.attempts >= MOST_ATTEMPTS => {
-            state.last_error = Some(format!("given up after {MOST_ATTEMPTS} attempts: {error}"));
+            state.last_error = Some(SyncProblem {
+                attempts: Some(MOST_ATTEMPTS),
+                ..error.into()
+            });
             state.pending = None;
             return Outcome::Refused;
         }
@@ -1340,7 +1411,7 @@ fn fail_annotating(state: &mut SyncState, error: &PlatformError, now: Timestamp)
         && *error == PlatformError::NotFound
         && pending.attempts < 2
     {
-        state.last_error = Some(error.to_string());
+        state.last_error = Some(error.into());
         pending.not_before = now.checked_add(FIRST_WAIT).ok();
         return Outcome::Failed;
     }
@@ -1416,9 +1487,15 @@ impl Arrival for SyncState {
     }
 }
 
-/// The file to send: of an imported ride what was imported.
-fn ride_file(dir: &RideDir) -> Option<Vec<u8>> {
-    fs::read(dir.path().join(ORIGINAL_FILE))
-        .or_else(|_| fs::read(dir.fit_path()))
-        .ok()
+/// The file to send: of an imported ride what was imported. One that is there and cannot be
+/// read may be read later; a ride that has none is given up.
+fn ride_file(dir: &RideDir) -> Result<Vec<u8>, SendError> {
+    for path in [dir.path().join(ORIGINAL_FILE), dir.fit_path()] {
+        match fs::read(&path) {
+            Ok(file) => return Ok(file),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(SendError::Local(format!("{}: {error}", path.display()))),
+        }
+    }
+    Err(SendError::Unsendable("the ride has no FIT file".to_owned()))
 }

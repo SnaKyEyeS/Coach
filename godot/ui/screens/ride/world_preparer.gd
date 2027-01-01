@@ -45,6 +45,9 @@ func _process(delta: float) -> void:
 		_wait = DELAY
 		return
 	if _working:
+		# The cache it would write is not the one a ride would read any more.
+		if _trying[1] != _detail():
+			_stop()
 		return
 	_wait -= delta
 	if _wait > 0.0:
@@ -68,7 +71,8 @@ func _missing() -> Array:
 
 ## As the ride has it.
 func _quality() -> String:
-	return Format.text(shell.core.object("worlds"), "quality", "medium")
+	var forced := WorldSlot.forced_quality
+	return forced if forced else Format.text(shell.core.object("worlds"), "quality", "medium")
 
 
 func _detail() -> float:

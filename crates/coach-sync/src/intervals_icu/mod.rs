@@ -293,9 +293,7 @@ fn description(session: &PlannedSession) -> Result<String, PlatformError> {
             // One less with every turn.
             Err(TextError::AmbiguousCue { cue, .. }) => remove_cue(&mut workout, &cue),
             Err(error) => {
-                return Err(PlatformError::Refused(format!(
-                    "the workout cannot be written for intervals.icu: {error}"
-                )));
+                return Err(PlatformError::UnwritableWorkout(error.to_string()));
             }
         }
     }

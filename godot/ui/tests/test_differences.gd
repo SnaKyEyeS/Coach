@@ -99,23 +99,23 @@ func test_a_value_is_chosen_by_pressing_it_and_taken_back_by_pressing_it_again()
 	await _list(stage)
 	equal(_line(stage), "Nothing is written until you press Settle.", "said before anything")
 	check(_settle_button(stage).disabled, "nothing to settle yet")
-	var offered: Dictionary = _difference(stage, "figure:ftp_w").there.offer
+	var offered: Dictionary = _difference(stage, "ride:i56").there.offer
 	var from := stage.fixture.sent.size()
-	await _press(stage, "differences figure:ftp_w there")
+	await _press(stage, "differences ride:i56 there")
 	equal(_sent(stage, from), [offered.command], "the offer's command")
-	check(_is_ticked(stage, "differences figure:ftp_w there"), "ticked")
-	equal(_button(stage, "differences figure:ftp_w there").theme_type_variation, &"ChoiceChosen", "outlined")
+	check(_is_ticked(stage, "differences ride:i56 there"), "ticked")
+	equal(_button(stage, "differences ride:i56 there").theme_type_variation, &"ChoiceChosen", "outlined")
 	equal(_line(stage), "Takes 1 over here.", "what it will do")
 	equal(_settle_button(stage).text, "Settle 1", "and how many")
 	# The other value takes its place.
-	await _press(stage, "differences figure:ftp_w here")
-	check(not _is_ticked(stage, "differences figure:ftp_w there"), "the other is not")
-	check(_is_ticked(stage, "differences figure:ftp_w here"), "this one is")
+	await _press(stage, "differences ride:i56 here")
+	check(not _is_ticked(stage, "differences ride:i56 there"), "the other is not")
+	check(_is_ticked(stage, "differences ride:i56 here"), "this one is")
 	from = stage.fixture.sent.size()
-	var take_back: Dictionary = _difference(stage, "figure:ftp_w").here.offer
-	await _press(stage, "differences figure:ftp_w here")
+	var take_back: Dictionary = _difference(stage, "ride:i56").here.offer
+	await _press(stage, "differences ride:i56 here")
 	equal(_sent(stage, from), [take_back.command], "taken back by the core's command")
-	check(not _is_ticked(stage, "differences figure:ftp_w here"), "no tick")
+	check(not _is_ticked(stage, "differences ride:i56 here"), "no tick")
 	check(_settle_button(stage).disabled, "nothing to settle")
 
 
@@ -132,7 +132,7 @@ func test_each_value_says_what_it_does_where_the_two_will_not_be_the_same() -> v
 func test_settle_sends_what_is_chosen_at_once_and_its_rows_leave() -> void:
 	var stage := await _differing()
 	await _list(stage)
-	for key: String in ["deleted_here here", "figure:ftp_w there", "ride:i55 there"]:
+	for key: String in ["deleted_here here", "ride:i56 there", "ride:i55 there"]:
 		await _press(stage, "differences " + key)
 	equal(_line(stage), "Deletes 4 on intervals.icu. Takes 2 over here.", "all of it")
 	equal(_settle_button(stage).text, "Settle 3", "three")
@@ -141,9 +141,9 @@ func test_settle_sends_what_is_chosen_at_once_and_its_rows_leave() -> void:
 	var from := stage.fixture.sent.size()
 	await _press(stage, "differences settle")
 	equal(_sent(stage, from), [offer.command], "one command, as offered")
-	for id: String in ["deleted_here", "figure:ftp_w", "ride:i55"]:
+	for id: String in ["deleted_here", "ride:i56", "ride:i55"]:
 		check(_row(stage, id) == null, id + " has left")
-	check(_row(stage, "figure:weight_kg") != null, "the rest stays")
+	check(_row(stage, "ride:i57") != null, "the rest stays")
 	equal(_line(stage), "3 settled. The rest waits for later.", "said quietly")
 	check(_settle_button(stage).disabled, "nothing chosen")
 	equal(_settle_button(stage).get_global_rect().position, was.position, "the button stays put")
@@ -151,56 +151,56 @@ func test_settle_sends_what_is_chosen_at_once_and_its_rows_leave() -> void:
 
 
 func test_once_all_is_settled_it_says_that_nothing_is_left() -> void:
-	var stage := await _differing(["figure"])
+	var stage := await _differing(["ride:i56", "ride:i57"])
 	await _list(stage)
-	await _press(stage, "differences figure:ftp_w there")
-	await _press(stage, "differences figure:weight_kg here")
+	await _press(stage, "differences ride:i56 there")
+	await _press(stage, "differences ride:i57 here")
 	await _press(stage, "differences settle")
 	check(_says(stage.shell.popover, "Nothing left to settle."), stage.texts())
 	check(_settle_button(stage) == null, "no button")
 
 
 func test_a_row_that_is_refused_stays_with_why_and_is_not_chosen() -> void:
-	var stage := await _differing(["figure"])
+	var stage := await _differing(["ride:i56", "ride:i57"])
 	await _list(stage)
-	await _press(stage, "differences figure:ftp_w there")
-	await _press(stage, "differences figure:weight_kg there")
-	stage.fixture.refused_answers = {"figure:ftp_w": "Finish or discard the current ride first."}
+	await _press(stage, "differences ride:i56 there")
+	await _press(stage, "differences ride:i57 there")
+	stage.fixture.refused_answers = {"ride:i56": "Finish or discard the current ride first."}
 	await _press(stage, "differences settle")
-	var row := _row(stage, "figure:ftp_w")
+	var row := _row(stage, "ride:i56")
 	check(row != null and _says(row, "Finish or discard the current ride first."), "the core's sentence")
-	check(not _is_ticked(stage, "differences figure:ftp_w there"), "not chosen any more")
-	check(_row(stage, "figure:weight_kg") == null, "the other is done")
+	check(not _is_ticked(stage, "differences ride:i56 there"), "not chosen any more")
+	check(_row(stage, "ride:i57") == null, "the other is done")
 
 
 func test_a_row_that_is_asked_no_more_keeps_its_place_and_says_so() -> void:
 	var stage := await _differing()
 	await _list(stage)
 	var rows: Array = stage.fixture.object_of("sync").differences.filter(
-		func(one: Dictionary) -> bool: return str(one.id) != "figure:ftp_w")
-	var at := _row(stage, "figure:weight_kg").position.y
+		func(one: Dictionary) -> bool: return str(one.id) != "ride:i56")
+	var at := _row(stage, "ride:i57").position.y
 	stage.fixture._set_differences(rows.duplicate(true))
 	await stage.frames(5)
-	check(_says(_row(stage, "figure:ftp_w"), "Not asked any more."), "said in it")
-	check(_button(stage, "differences figure:ftp_w there").disabled, "nothing to choose")
-	equal(_row(stage, "figure:weight_kg").position.y, at, "nothing below moved")
+	check(_says(_row(stage, "ride:i56"), "Not asked any more."), "said in it")
+	check(_button(stage, "differences ride:i56 there").disabled, "nothing to choose")
+	equal(_row(stage, "ride:i57").position.y, at, "nothing below moved")
 
 
 func test_closing_forgets_what_was_chosen() -> void:
 	var stage := await _differing()
 	await _list(stage)
-	await _press(stage, "differences figure:ftp_w there")
+	await _press(stage, "differences ride:i56 there")
 	var from := stage.fixture.sent.size()
 	stage.key(KEY_ESCAPE)
 	await stage.frames(5)
 	check(stage.shell.popover == null, "Escape closes")
 	equal(_sent(stage, from), [{"forget_difference_choices": null}], "and only forgets")
 	await _list(stage)
-	check(not _is_ticked(stage, "differences figure:ftp_w there"), "nothing chosen")
+	check(not _is_ticked(stage, "differences ride:i56 there"), "nothing chosen")
 
 
 func test_rides_held_back_are_told_and_not_counted() -> void:
-	var stage := await _differing(["ride"], true)
+	var stage := await _differing(["ride:i55"], true)
 	equal(_bar(stage).text, "intervals.icu · 1 to settle", "one")
 	await _list(stage)
 	check(_says(stage.shell.popover,
@@ -261,7 +261,7 @@ func test_the_rest_of_a_card_opens_what_it_did_which_says_that_it_differs() -> v
 	await _click(stage, middle_of(card))
 	check(not stage.shell.popover is DifferencesDialog and stage.shell.popover != null, "the pop-up")
 	check(_says(stage.shell.popover, "Differs from intervals.icu: moved there."), "one line")
-	check(_button(stage, "differences figure:ftp_w here") == null, "nothing is chosen here")
+	check(_button(stage, "differences ride:i56 here") == null, "nothing is chosen here")
 	await _press(stage, "differs " + str(card.card.session))
 	check(stage.shell.popover is DifferencesDialog, "the way into the list")
 
@@ -332,7 +332,7 @@ func test_the_title_and_the_button_are_whole_at_every_zoom() -> void:
 		stage.shell.open_differences()
 		await stage.frames(8)
 		await _press(stage, "differences deleted_here here")
-		await _press(stage, "differences figure:ftp_w there")
+		await _press(stage, "differences ride:i56 there")
 		var dialog: Popover = stage.shell.popover
 		dialog._scroll.scroll_vertical = 100000
 		await stage.frames(4)

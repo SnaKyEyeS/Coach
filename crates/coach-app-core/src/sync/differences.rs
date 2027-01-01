@@ -4,14 +4,18 @@
 //! held against the data of the moment whenever it is shown, so that whatever is done
 //! about a difference, here or by hand, makes it disappear.
 //!
+//! The rider's figures there are not looked at: the app is the source of truth for the
+//! profile, and they are read only when he asks ([`App::pull_profile`]).
+//!
 //! What the rider chooses to do about a difference, and the doing of it, is in `settle`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use coach_core::model::{
-    EntityLink, Id, PlannedSession, ProfileField, ProfileValue, Record, Ride, RiderOn,
-    SessionStatus,
+    EntityLink, Id, PlannedSession, ProblemKind, ProfileValue, Record, Ride, RiderOn,
+    SessionStatus, SyncProblem,
 };
 use coach_core::problem::Validate as _;
 use coach_store::{Area, Reader};
@@ -31,11 +35,10 @@ use tokio::time::Instant;
 use super::{Client, NO_ACCOUNT, ask, settle};
 use crate::app::{App, Core, lock};
 use crate::command::Command;
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::proposals::Proposed;
 use crate::reply::Reply;
-use crate::rider::{field_name, value_text};
 use crate::view::format::{day, length};
 
 /// How far back rides are looked for.
@@ -84,8 +87,6 @@ pub enum DifferenceKind {
     SessionChangedBoth,
     /// A ride is there and not here.
     Ride,
-    /// A figure of the rider is another one there.
-    Figure,
 }
 
 /// One side of a difference: a value to choose.
@@ -112,8 +113,8 @@ pub enum DifferenceAction {
     TakeTheirs,
     /// Has it there as it is here: a session is sent again, or deleted there, too.
     KeepMine,
-    /// Leaves a figure or a ride as it is on both sides, and does not ask about it again
-    /// until it changes there.
+    /// Leaves a ride as it is on both sides, and does not ask about it again until it
+    /// changes there.
     Leave,
 }
 
@@ -148,15 +149,14 @@ pub enum DifferenceEffect {
 /// What was found there.
 #[derive(Clone, Default)]
 pub(super) struct Seen {
-    pub(super) rider: Option<RemoteRider>,
     pub(super) rides: Vec<RemoteActivity>,
     pub(super) sessions: Vec<Difference>,
     looked: Option<Instant>,
     pub(super) compared_at: Option<Timestamp>,
-    /// Why the figures and rides could not be looked at.
-    pub(super) problem: Option<String>,
+    /// Why the rides could not be looked at.
+    pub(super) problem: Option<SyncProblem>,
     /// Why the sessions could not be compared. None of ours is sent then.
-    pub(super) session_problem: Option<String>,
+    pub(super) session_problem: Option<SyncProblem>,
 }
 
 impl Seen {
@@ -177,7 +177,7 @@ impl Seen {
 
 // ---- Looking ----------------------------------------------------------------------
 
-/// Looks at the figures and the rides of the last weeks, and notes which rides here are
+/// Looks at the rides of the last weeks, and notes which rides here are
 /// there already: he is not asked about those, and they are not sent. The first time it looks
 /// as far back as there is a ride he would be asked about.
 pub(super) fn look(core: &Core, client: &Client) -> Result<Option<PlatformError>> {
@@ -190,11 +190,8 @@ pub(super) fn look(core: &Core, client: &Client) -> Result<Option<PlatformError>
         None
     };
     let first = open.map_or(recent, |day| recent.min(day.saturating_sub(1.day())));
-    let found = client
-        .platform
-        .rider()
-        .and_then(|rider| Ok((rider, client.platform.activities(first, today)?)));
-    if let Ok((_, rides)) = &found
+    let found = client.platform.activities(first, today);
+    if let Ok(rides) = &found
         && core.sync.is_current(client)
     {
         client.queue.note_rides(rides, first, today)?;
@@ -207,19 +204,18 @@ pub(super) fn look(core: &Core, client: &Client) -> Result<Option<PlatformError>
     if found.as_ref().err().and_then(super::halt).is_none() {
         seen.looked = Some(Instant::now());
     }
-    seen.problem = found.as_ref().err().map(ToString::to_string);
-    let (rider, rides) = match found {
+    seen.problem = found.as_ref().err().map(SyncProblem::from);
+    let rides = match found {
         Ok(found) => found,
         Err(error) => return Ok(Some(error)),
     };
     let is_recent = |ride: &&RemoteActivity| ride.started_at.date() >= recent;
     seen.rides = rides.iter().filter(is_recent).cloned().collect();
-    seen.rider = Some(rider.clone());
     seen.compared_at = Some(core.now().timestamp());
     // The store is not gone into while `seen` is held: whoever reads it for a page locks
     // `seen` from within.
     drop(seen);
-    ask_again(core, client.queue.key(), &rider, &rides)?;
+    ask_again(core, client.queue.key(), &rides)?;
     Ok(None)
 }
 
@@ -252,7 +248,7 @@ pub(super) fn compare(
         // `seen` first, then ask: another account's fresh one must not be given this.
         let mut seen = lock(&core.sync.seen);
         if core.sync.is_current(client) {
-            seen.session_problem = Some(error.to_string());
+            seen.session_problem = Some(error.into());
         }
     }
     noted
@@ -267,6 +263,17 @@ pub(super) enum NotCompared {
     /// The sessions here could not be read.
     #[error("the sessions here could not be read: {0}")]
     Store(coach_store::Error),
+}
+
+impl From<&NotCompared> for SyncProblem {
+    fn from(error: &NotCompared) -> Self {
+        match error {
+            NotCompared::Platform(error) => error.into(),
+            NotCompared::Store(error) => {
+                Self::saying(ProblemKind::SessionsUnread, error.to_string())
+            }
+        }
+    }
 }
 
 impl From<ReconcileError> for NotCompared {
@@ -328,14 +335,6 @@ pub(super) fn list(core: &Core, reader: &Reader<'_>, seen: &Seen) -> Result<Vec<
         None => BTreeMap::new(),
     };
     let is_open = |difference: &SyncDifference| left.get(&difference.id) != Some(&difference.mark);
-    if let Some(rider) = &seen.rider {
-        let (profile, today) = (reader.profile()?, core.today());
-        for value in figures(rider, &profile.on(today)) {
-            let ours = profile.value_on(value.field(), today);
-            let figure = figure(&value, ours);
-            differences.extend(Some(figure).filter(is_open));
-        }
-    }
     let (rides, _) = rides(core, reader, &seen.rides)?;
     differences.extend(rides.into_iter().filter(is_open));
     Ok(differences)
@@ -787,56 +786,6 @@ pub(super) fn figures(rider: &RemoteRider, own: &RiderOn) -> Vec<ProfileValue> {
     values
 }
 
-pub(super) fn figure_key(field: ProfileField) -> String {
-    let name = serde_json::to_value(field).unwrap_or_default();
-    format!("figure:{}", name.as_str().unwrap_or_default())
-}
-
-fn figure_mark(value: &ProfileValue) -> String {
-    content_mark(&json!([DifferenceKind::Figure, value]))
-}
-
-fn figure(value: &ProfileValue, ours: Option<&ProfileValue>) -> SyncDifference {
-    let field = value.field();
-    let in_words = |value: &ProfileValue| {
-        let (number, unit) = value_text(value);
-        format!("{number} {unit}").trim_end().to_owned()
-    };
-    let ours = ours.map_or_else(|| "not set".to_owned(), in_words);
-    let (id, mark) = (figure_key(field), figure_mark(value));
-    let question = Question {
-        id: &id,
-        mark: &mark,
-    };
-    let here = question.side(
-        ours,
-        DifferenceAction::Leave,
-        DifferenceEffect::Leaves,
-        "both stay as they are",
-        "Leave it",
-    );
-    let there = question.side(
-        in_words(value),
-        DifferenceAction::TakeTheirs,
-        DifferenceEffect::TakesOver,
-        "",
-        "Take it over",
-    );
-    SyncDifference {
-        id,
-        mark,
-        kind: DifferenceKind::Figure,
-        name: field_name(field).to_owned(),
-        day_text: None,
-        what_text: "Your profile".to_owned(),
-        here,
-        there,
-        session: None,
-        session_text: None,
-        note_text: None,
-    }
-}
-
 fn ride_name(name: &str) -> &str {
     let name = name.trim();
     if name.is_empty() { "A ride" } else { name }
@@ -947,15 +896,9 @@ pub(super) fn ride_key(id: &str) -> String {
     format!("ride:{id}")
 }
 
-/// Forgets what the rider left of this account that is something else there by now: a
-/// figure that has another value there or none, a ride that is listed otherwise. A ride
-/// that is not listed any more says nothing.
-fn ask_again(
-    core: &Core,
-    account: &str,
-    rider: &RemoteRider,
-    rides: &[RemoteActivity],
-) -> Result<()> {
+/// Forgets what the rider left of this account that is something else there by now: a ride
+/// that is listed otherwise. A ride that is not listed any more says nothing.
+fn ask_again(core: &Core, account: &str, rides: &[RemoteActivity]) -> Result<()> {
     if core
         .store
         .read(|reader| reader.left_alone(account))?
@@ -963,22 +906,12 @@ fn ask_again(
     {
         return Ok(());
     }
-    // All that is set there, whatever ours are.
-    let figures: BTreeMap<String, String> = figures(rider, &RiderOn::default())
-        .iter()
-        .map(|value| (figure_key(value.field()), figure_mark(value)))
-        .collect();
     let rides: BTreeMap<String, String> = rides
         .iter()
         .map(|ride| (ride_key(&ride.id), ride_mark(ride)))
         .collect();
-    let has_changed = |(id, mark): &(&String, &String)| {
-        if id.starts_with("figure:") {
-            figures.get(*id) != Some(*mark)
-        } else {
-            rides.get(*id).is_some_and(|now| now != *mark)
-        }
-    };
+    let has_changed =
+        |(id, mark): &(&String, &String)| rides.get(*id).is_some_and(|now| now != *mark);
     // Read and forgotten in one write: what he leaves meanwhile, of what is there now,
     // is not forgotten for what he left of it before.
     core.store.write(|writer| {
@@ -993,29 +926,45 @@ fn ask_again(
 
 // ---- Figures on their own --------------------------------------------------------
 
+/// Said when the figures there are those here.
+const SAME_PROFILE: &str = "No figure differs at intervals.icu.";
+
 impl App {
     /// Reads the rider's figures from intervals.icu and proposes those that are
-    /// different here. None if there is no difference. Nothing changes until the
-    /// rider accepts.
+    /// different here. None if there is no difference, which is said among the notices.
+    /// Nothing changes until the rider accepts, and nothing remembers that a figure came
+    /// from there: this is the only way the figures there are read.
     pub fn pull_profile(&self) -> Reply<Option<Proposed>> {
         let app = self.clone();
         self.spawn(async move {
             let client = app.core().sync.client().ok_or(NO_ACCOUNT)?;
+            app.submit(|core| {
+                if core.sync.pulling_profile.swap(true, Ordering::Relaxed) {
+                    return Err(AppError::NotNow("Already reading it."));
+                }
+                core.forget_notice(SAME_PROFILE);
+                core.touch(&[Area::Sync]);
+                Ok(())
+            })
+            .await?;
             let platform = client.platform.clone();
-            let remote = ask(move || platform.rider()).await?;
+            let remote = ask(move || platform.rider()).await;
             app.submit(move |core| {
+                core.sync.pulling_profile.store(false, Ordering::Relaxed);
+                core.touch(&[Area::Sync]);
+                let remote = remote?;
                 if !core.sync.is_current(&client) {
                     return Err(NO_ACCOUNT);
                 }
                 let today = core.today();
                 let own = core.store.read(|reader| reader.profile())?.on(today);
                 let values = figures(&remote, &own);
-                ask_again(core, client.queue.key(), &remote, &[])?;
-                lock(&core.sync.seen).rider = Some(remote);
-                core.touch(&[Area::Sync]);
                 let made = core
                     .store
                     .write(|writer| settle::propose_figures(writer, values, today))?;
+                if made.is_none() {
+                    core.notice(SAME_PROFILE);
+                }
                 Ok(made.as_ref().map(settle::proposed))
             })
             .await
@@ -1026,17 +975,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plain;
 
     #[test]
     fn sessions_that_cannot_be_read_are_not_compared() {
         let broken = coach_store::Error::CannotUndo("a trouble of the store".to_owned());
         let error = NotCompared::from(ReconcileError::Store(broken));
-        // It is an error like that of the platform, and says what it is.
+        // It is kept as a problem of its own kind, which says what it is.
         assert!(matches!(error, NotCompared::Store(_)));
-        assert!(
-            error
-                .to_string()
-                .starts_with("the sessions here could not be read")
+        let problem = SyncProblem::from(&error);
+        assert_eq!(problem.kind, ProblemKind::SessionsUnread);
+        assert_eq!(
+            plain::attempt(&problem),
+            "the sessions here could not be read"
         );
     }
 
@@ -1067,7 +1018,6 @@ mod tests {
         };
         let ours = PlannedSession::new(day, "Threshold");
         let both = DifferenceKind::SessionChangedBoth;
-        let zones = ProfileValue::PowerZones(coach_core::metrics::PowerZones::default());
         let ride = RemoteActivity {
             id: "i99".to_owned(),
             started_at: day.at(18, 30, 0, 0),
@@ -1081,8 +1031,6 @@ mod tests {
         let marks = [
             session_mark(both, &changed, Some(&ours)),
             content_mark(&json!([ALL_DELETED, ["a", "b"]])),
-            figure_mark(&ProfileValue::Ftp(210)),
-            figure_mark(&zones),
             ride_mark(&ride),
         ];
         assert_eq!(
@@ -1090,8 +1038,6 @@ mod tests {
             [
                 "5aa376d9481b6eb715aa48f4d253cf31",
                 "54a2697167d95f0792dd4afe3eb87327",
-                "35e130e8f2624388b5dd57b563c38d14",
-                "8be7aba64300feec90f03081b2301ec8",
                 "f7b62ce2780e0f02231c2323ed3ac5e6",
             ]
         );

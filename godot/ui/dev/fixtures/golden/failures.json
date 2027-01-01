@@ -10,7 +10,7 @@
   "closed": {
     "details": [],
     "kind": "closed",
-    "message": "the app is closing"
+    "message": "The app is closing."
   },
   "conflict": {
     "details": [],
@@ -20,7 +20,7 @@
   "device": {
     "details": [],
     "kind": "device",
-    "message": "the trainer is in use"
+    "message": "The trainer is in use."
   },
   "invalid": {
     "details": [
