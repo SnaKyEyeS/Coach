@@ -400,7 +400,7 @@ fn no_new_field_breaks_a_rule() {
 
 /// Fields that are left out when there is nothing in them: all of documents of the store,
 /// which some states still hold as they are.
-const LEFT_OUT: [&str; 9] = [
+const LEFT_OUT: [&str; 11] = [
     "Bike.gearing",
     "CourseInfo.note",
     "ProfileEntry.note",
@@ -410,6 +410,8 @@ const LEFT_OUT: [&str; 9] = [
     "RideAnnotations.rpe",
     "RideAnnotations.title",
     "RideAnnotations.world",
+    "SyncProblem.attempts",
+    "SyncProblem.said",
 ];
 
 /// What `skip_serializing_if` leaves out no shape shows; an example does.

@@ -11106,15 +11106,14 @@ class SyncProblem:
 			return raw["kind"]
 
 	## The service's own words, or for a developer what lies under the kind.
-	var said: String:
+	var said: Variant:
 		get:
-			return raw["said"]
+			return raw.get("said")
 
 	## It was given up after this many attempts. An int, or null.
 	var attempts: Variant:
 		get:
-			var value: Variant = raw["attempts"]
-			return null if value == null else int(value)
+			return raw.get("attempts")
 
 
 ## The app on this computer.
