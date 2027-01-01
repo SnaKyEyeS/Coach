@@ -93,6 +93,7 @@ impl Stage {
                 .ftp
                 .map(|ftp| segments(ftp, zones).to_vec())
                 .unwrap_or_default(),
+            zone_bar_by_time: launch.zone_bar_by_time,
             course: self.course.as_ref().map(|course| Arc::clone(&course.view)),
             world: launch.context.world.clone(),
         }

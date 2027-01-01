@@ -74,8 +74,8 @@ func _confirm(offer: CoreTypes.Offer) -> void:
 		shell.close_popover()
 		shell.carry_out(offer.command), Tokens.TARGET_LARGE)
 	yes.set_meta("focus_key", "yes")
-	# "No" is chosen already.
-	cancel.ready.connect(func() -> void: cancel.grab_focus())
+	SafeAnswers.pair(cancel, yes)
+	SafeAnswers.focus(cancel)
 	_dialog([UI.paragraph(str(offer.confirm_text), "Lead", 1.4)], [cancel, yes])
 
 

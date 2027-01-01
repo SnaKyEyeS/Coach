@@ -59,3 +59,28 @@ func test_another_quality_is_made_too() -> void:
 	worlds.quality = "low"
 	_stage.fixture.set_area("worlds", worlds)
 	check(not made[0]._is_done("flemish_sky"), "not made at low")
+
+
+## The shares of the plants by quality, which name a world's file.
+func test_the_file_of_each_quality_is_named_by_the_share_of_its_plants() -> void:
+	var world := World.load_world("holloway")
+	var shares := {"low": 0.5, "medium": 1.0, "high": 1.0}
+	for quality: String in shares:
+		var made := await _at(quality)
+		equal(made[0]._file(world), WorldCache.path(world, shares[quality]), "looked for at " + quality)
+	equal(float(WorldView.LOW.density), shares.low, "low")
+	check(not WorldView.HIGH.has("density"), "high")
+
+
+func test_a_build_for_a_quality_no_longer_chosen_is_given_up() -> void:
+	var made := await _at("medium")
+	var preparer: WorldPreparer = made[0]
+	preparer._start({"id": "holloway", "name": "Holloway"}, 1)
+	for quality: String in ["high", "low"]:
+		var worlds: Dictionary = _stage.core.object("worlds").duplicate(true)
+		worlds.quality = quality
+		_stage.fixture.set_area("worlds", worlds)
+		preparer._process(0.0)
+		equal(preparer._working, "holloway" if quality == "high" else "", "at " + quality)
+	check(not preparer._is_done("holloway"), "still to do")
+

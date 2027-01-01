@@ -42,6 +42,7 @@ use crate::course::{Ahead, CourseView};
 use crate::error::{AppError, Result};
 use crate::ftp_test::FtpProtocol;
 use crate::offer::Offer;
+use crate::plain;
 use crate::prepare::{self, KindWord, Launch, Origin, PowerSource, RideKind};
 use crate::preview::ZoneTime;
 use crate::reply::{Reply, Watch};
@@ -239,6 +240,9 @@ pub struct RideSetup {
     pub steps: Vec<String>,
     /// The zone bar: the rider's zones on a scale of power. Empty without an FTP.
     pub zone_bar: Vec<Segment>,
+    /// Whether the bar starts as the time in each zone instead: the setting "Zone bar" as
+    /// it was when the ride started. A click on the bar switches it for this ride.
+    pub zone_bar_by_time: bool,
     /// The course, if it goes along one.
     pub course: Option<Arc<CourseView>>,
     /// The virtual world, by its name.
@@ -1006,7 +1010,7 @@ impl App {
                         let origin = if as_prepared {
                             Origin::Prepared
                         } else {
-                            started_as(&dir)?
+                            started_as(core, &dir)?
                         };
                         let beginning = Beginning::CarryOn { ride: dir, how };
                         Ok((prepare::launch(core, origin)?, beginning))
@@ -1039,7 +1043,7 @@ impl App {
         let (this, context) = (Arc::clone(core), launch.context.clone());
         let beside = move |dir: &RideDir| {
             if let Err(error) = context.write(dir) {
-                let error = AppError::Ride(error.to_string());
+                let error = this.ride_fault(Some(plain::io(&error)), &error);
                 this.notice(format!(
                     "The ride could not be carried on after a crash. {error}"
                 ));
@@ -1116,13 +1120,13 @@ const ROAD_DIFFERS: &str =
 const RACE_DIFFERS: &str = "This race cannot be resumed. You can still save it.";
 
 /// What an interrupted ride was, from what was noted when it started.
-fn started_as(dir: &RideDir) -> Result<Origin> {
+fn started_as(core: &Core, dir: &RideDir) -> Result<Origin> {
     let context = RideContext::of(dir).ok_or(AppError::NotNow(
         "This ride cannot be resumed. You can still save it.",
     ))?;
     let journal = dir
         .read_journal()
-        .map_err(|error| AppError::Ride(error.to_string()))?;
+        .map_err(|error| core.ride_fault(Some(plain::journal(&error)), &error))?;
     let ftp = Watts(journal.header().athlete.ftp_w);
     let race = journal.header().race.as_ref().map(ResolvedRace::from);
     let ftp = Some(ftp).filter(|ftp| ftp.0 > 0);

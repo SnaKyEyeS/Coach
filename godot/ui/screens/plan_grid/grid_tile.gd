@@ -6,6 +6,8 @@ const HIGH := 48
 
 ## The session as the core has it in the grid.
 var session: Dictionary
+## The name as it was last drawn, before it was cut to fit.
+var drawn_title := ""
 
 
 func _init(of: Dictionary) -> void:
@@ -58,14 +60,9 @@ func _draw() -> void:
 		Draw.blocks(self, shape, session.blocks, 1.0, 1.0)
 	if length:
 		Draw.text(self, Vector2(size.x - 6, 20), length, small, ink, "medium", HORIZONTAL_ALIGNMENT_RIGHT)
-	var left := 5.0
-	var title := str(session.title)
-	if session.is_test:
-		Draw.rounded(self, Rect2(left, 29, 28, 14), Tokens.c("accent"), 4)
-		Draw.text(self, Vector2(left + 14, 40), "FTP", 10, Tokens.c("on_accent"), "medium",
-			HORIZONTAL_ALIGNMENT_CENTER)
-		left += 33.0
-		title = title.trim_prefix("FTP ").capitalize()
-	Draw.text(self, Vector2(left, 40), Draw.fit(title, 11, size.x - left - 3.0), 11, muted)
+	# A test is marked by the colour of its name, which is drawn whole as it is told.
+	drawn_title = str(session.title)
+	Draw.text(self, Vector2(5, 40), Draw.fit(drawn_title, 11, size.x - 8.0), 11,
+		Tokens.c("accent") if session.is_test else muted)
 	if has_focus(true):
 		draw_style_box(ThemeBuilder.focus_ring(6), rect)

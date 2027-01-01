@@ -137,12 +137,12 @@ func test_what_changed_goes_out_only_once_chosen_anew() -> void:
 	for id: String in [GROUP, MOVED, STEPS]:
 		var stage := await _listed()
 		await _press(stage, id + " here")
-		await _press(stage, "figure:ftp_w there")
+		await _press(stage, "ride:i56 there")
 		var row := _difference(stage, id)
 		await _is_now(stage, id, "second", str(row.name), str(row.there.text))
 		var from := stage.fixture.sent.size()
 		await _press(stage, "settle")
-		equal(_marks_settled(stage, from), ["figure:ftp_w=mark of figure:ftp_w"], id)
+		equal(_marks_settled(stage, from), ["ride:i56=mark of ride:i56"], id)
 		from = stage.fixture.sent.size()
 		await _press(stage, id + " here")
 		await _press(stage, "settle")
@@ -169,7 +169,7 @@ func test_a_double_click_on_a_value_leaves_it_chosen() -> void:
 
 func test_a_double_click_on_settle_settles_once() -> void:
 	var stage := await _listed()
-	await _press(stage, "figure:ftp_w there")
+	await _press(stage, "ride:i56 there")
 	var at := _button(stage, "settle").get_global_rect().get_center()
 	var from := stage.fixture.sent.size()
 	stage.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)

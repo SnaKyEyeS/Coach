@@ -6,7 +6,7 @@ use tokio::sync::mpsc;
 
 use crate::button::ButtonChange;
 use crate::clock::SessionClock;
-use crate::control::ReleaseStep;
+use crate::control::{NotRestored, ReleaseStep};
 use crate::transport::{CharacteristicId, TransportError};
 
 /// Changes in a device's state.
@@ -55,9 +55,9 @@ pub enum Notice {
     ControlRestored,
     /// A release that could not be told before was made up for.
     Released(ReleaseStep),
-    /// Putting them back failed; it will be tried again unless the trainer
-    /// rejects the setting itself.
-    ControlNotRestored(String),
+    /// Putting them back failed, or making up for the release; it will be tried again
+    /// unless the trainer rejects the setting itself.
+    ControlNotRestored(NotRestored),
     /// A notification could not be decoded.
     Malformed {
         /// Where it came from.

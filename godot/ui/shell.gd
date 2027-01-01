@@ -94,6 +94,8 @@ var _body: MarginContainer
 var _preparing := ""
 var _layers := Control.new()
 var _failure := ""
+## The last notice there was when the core's question came up; -1 without one.
+var _said_before := -1
 ## What an import brought, where the page does not list it itself.
 var _imported := ""
 ## The core's process ended while a ride was on, and whether that is still to say.
@@ -729,8 +731,9 @@ func _connection_words() -> String:
 
 ## Every message there is. What must be read whole, the urgent notices, lies over
 ## the page; the rest passes through the bar at the foot, the first of it shown:
-## what has just failed, then how the core is away, the question, the core's
-## notices and what is being got ready. What a move did comes after a failure,
+## what has just failed, then how the core is away, what the core has said since
+## its question came up (the answer to what the rider just pressed is among that),
+## the question, its older notices and what is being got ready. What a move did comes after a failure,
 ## with its undo. Without the bar all of it lies over the page.
 func _refresh_notices() -> void:
 	var urgent: Array = []
@@ -748,17 +751,28 @@ func _refresh_notices() -> void:
 		passing.append({"key": null, "urgent": false, "text": away})
 	if _died_note:
 		urgent.append({"key": "died", "urgent": true, "text": DIED})
-	var question := _question()
-	if not question.is_empty():
-		passing.append({"key": null, "urgent": true, "text": "%s %s" % [question.text, question.rides],
-			"actions": _answers(question).map(func(offer: Dictionary) -> Array:
-				return [str(offer.label), "Primary" if offer.is_advised else "",
-					_answer_question.bind(offer.command)])})
 	var listed: Array = core.object("notices").get("notices", []).duplicate()
 	listed.reverse()
+	var question := _question()
+	if question.is_empty():
+		_said_before = -1
+	elif _said_before < 0:
+		_said_before = listed.reduce(func(most: int, one: Dictionary) -> int: return maxi(most, int(one.id)), 0)
+	var asked: Array = [] if question.is_empty() else [{"key": null, "urgent": true,
+		"text": "%s %s" % [question.text, question.rides],
+		"actions": _answers(question).map(func(offer: Dictionary) -> Array:
+			return [str(offer.label), "Primary" if offer.is_advised else "",
+				_answer_question.bind(offer.command)])}]
+	var older: Array = []
 	for notice in listed:
 		var entry := {"key": int(notice.id), "urgent": bool(notice.is_urgent), "text": str(notice.text)}
-		(urgent if entry.urgent else passing).append(entry)
+		if entry.urgent:
+			urgent.append(entry)
+		elif not asked.is_empty() and entry.key <= _said_before:
+			older.append(entry)
+		else:
+			passing.append(entry)
+	passing.append_array(asked + older)
 	if _preparing and not _is_full():
 		passing.append({"key": null, "urgent": false, "text": _preparing})
 	if status.visible:

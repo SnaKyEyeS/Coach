@@ -161,8 +161,13 @@ impl Validate for ProfileValue {
             Self::HeartRateZones(zones) => {
                 return report.field(self.field().name(), |report| zones.check(report));
             }
+            // Ascending as constructed; far past anybody's power is a mistake.
+            Self::PowerZones(zones) => {
+                let [.., highest] = zones.upper_percent();
+                (highest, 1.0, 1000.0)
+            }
             // Valid as constructed.
-            Self::Sex(_) | Self::PowerZones(_) | Self::IndoorFtp(None) => return,
+            Self::Sex(_) | Self::IndoorFtp(None) => return,
         };
         report.within(self.field().name(), value, low, high);
     }
@@ -337,6 +342,14 @@ mod tests {
             .map(|entry| entry.from)
             .collect();
         assert_eq!(days, [day(1), day(20)]);
+    }
+
+    #[test]
+    fn a_power_zone_bound_has_a_ceiling() {
+        let zones = |last| PowerZones::new([55.0, 75.0, 90.0, 105.0, 120.0, last]);
+        let value = |last| zones(last).map(ProfileValue::PowerZones);
+        assert!(value(1000.0).is_ok_and(|v| v.validate().is_ok()));
+        assert!(value(30_000.0).is_ok_and(|v| v.validate().is_err()));
     }
 
     #[test]

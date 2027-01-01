@@ -3,8 +3,7 @@
 
 use coach_core::model::Id;
 use coach_core::model::Ride;
-use coach_sync::platform::PlatformError;
-use coach_sync::queue::UNFINISHED;
+use coach_core::model::{ProblemKind, SyncProblem};
 use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
@@ -90,22 +89,16 @@ impl ServiceRow {
 
 /// How a ride that waits stands, from what the last attempt met. `refused_link` is what to
 /// say when the service no longer takes the rider's key or link.
-fn waiting(service: ServiceId, problem: Option<&str>, refused_link: &str) -> ServiceRow {
+fn waiting(service: ServiceId, problem: Option<&SyncProblem>, refused_link: &str) -> ServiceRow {
     let Some(problem) = problem else {
         return row(service, RowStatus::Working, "Sending…");
     };
-    let is = |error: PlatformError| problem == error.to_string();
-    let offline = PlatformError::Offline(String::new()).to_string();
-    let (status, text) = if problem.starts_with(&offline) {
-        (RowStatus::None, "Offline: sent later")
-    } else if is(PlatformError::Unauthorised) {
-        (RowStatus::Trouble, refused_link)
-    } else if is(PlatformError::Suspended) {
-        (RowStatus::Trouble, "Subscription ended: not sent")
-    } else if is(PlatformError::RateLimited { retry_after: None }) {
-        (RowStatus::None, "Limit reached: sent later")
-    } else {
-        (RowStatus::None, "Sent later")
+    let (status, text) = match problem.kind {
+        ProblemKind::Offline => (RowStatus::None, "Offline: sent later"),
+        ProblemKind::Unauthorised => (RowStatus::Trouble, refused_link),
+        ProblemKind::Suspended => (RowStatus::Trouble, "Subscription ended: not sent"),
+        ProblemKind::RateLimited => (RowStatus::None, "Limit reached: sent later"),
+        _ => (RowStatus::None, "Sent later"),
     };
     row(service, status, text)
 }
@@ -149,12 +142,12 @@ pub(crate) fn intervals(ride: OnIntervals<'_>) -> Option<ServiceRow> {
         Transfer::NotSent => row(service, RowStatus::None, "Not sent"),
         Transfer::Sent { .. } => row(service, RowStatus::Good, "Sent").linking(OPEN, ride.page),
         Transfer::Waiting { problem, .. } => {
-            waiting(service, problem.as_deref(), "Key no longer accepted")
+            waiting(service, problem.as_ref(), "Key no longer accepted")
         }
         Transfer::Refused(why) => row(
             service,
             RowStatus::Trouble,
-            format!("Refused: {}", plain::attempt(why)),
+            format!("{}: {}", plain::given_up(why), plain::attempt(why)),
         )
         .with(send("Try again")),
     })
@@ -200,16 +193,14 @@ pub(crate) fn strava(
         Publication::Open { .. }
         | Publication::Declined
         | Publication::Wanted(Transfer::NotSent) => (!is_never).then(not_sent),
-        Publication::Wanted(Transfer::Waiting { problem, .. }) => Some(waiting(
-            service,
-            problem.as_deref(),
-            "Link again in Settings",
-        )),
+        Publication::Wanted(Transfer::Waiting { problem, .. }) => {
+            Some(waiting(service, problem.as_ref(), "Link again in Settings"))
+        }
         Publication::Wanted(Transfer::Refused(why)) => {
-            let text = if why == UNFINISHED {
+            let text = if why.kind == ProblemKind::Unfinished {
                 "Strava has not finished it".to_owned()
             } else {
-                format!("Refused: {}", plain::attempt(why))
+                format!("{}: {}", plain::given_up(why), plain::attempt(why))
             };
             let row = row(service, RowStatus::Trouble, text);
             Some(row.with(strava_post::send(id, "Try again")))

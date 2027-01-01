@@ -37,6 +37,11 @@ pub struct FoundRoutesState {
     pub folder_path: Option<String>,
     /// Why it cannot be looked at now.
     pub problem_text: Option<String>,
+    /// How many wait, new or there already, as the list holds them; none if nothing does.
+    pub waiting: Option<u32>,
+    /// That in a line: "2 new routes in your folder", or "3 routes in your folder" if not
+    /// all of them are new.
+    pub waiting_text: Option<String>,
     /// What has come since he chose the folder, in the order it came.
     pub arrived: Vec<FoundRoute>,
     /// What was there when he chose it, by name: to pick from, once.
@@ -176,6 +181,20 @@ fn found(file: &RouteFile, is_new: bool) -> FoundRoute {
     }
 }
 
+/// How many the line counts: all the list holds.
+fn waiting(arrived: usize, before: usize) -> Option<u32> {
+    let count = arrived + before;
+    (count > 0).then(|| u32::try_from(count).unwrap_or(u32::MAX))
+}
+
+/// What waits, in a line.
+fn summary(arrived: usize, before: usize) -> Option<String> {
+    let count = arrived + before;
+    let routes = if count == 1 { "route" } else { "routes" };
+    let new = if before == 0 { " new" } else { "" };
+    (count > 0).then(|| format!("{count}{new} {routes} in your folder"))
+}
+
 /// The folder that is chosen; none if it is empty.
 fn chosen(core: &Core) -> Option<String> {
     let folder = core.states.settings.latest().get(&ROUTES_FOLDER)?;
@@ -199,6 +218,8 @@ fn show(core: &Core, found: &mut Found) {
     core.states.found_routes.publish(FoundRoutesState {
         folder_path: Some(folder),
         problem_text: found.problem.clone(),
+        waiting: waiting(arrived.len(), before.len()),
+        waiting_text: summary(arrived.len(), before.len()),
         arrived: arrived.iter().map(|file| self::found(file, true)).collect(),
         there_already: before.iter().map(|file| self::found(file, false)).collect(),
         put_away: (!ids.is_empty()).then(|| Offer {

@@ -130,6 +130,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("schema/0014_rides_and_sessions.sql"),
         step: None,
     },
+    Migration {
+        name: "why a platform was not reached, by its kind",
+        sql: include_str!("schema/0015_sync_problems.sql"),
+        step: None,
+    },
 ];
 
 /// How many migrations the database has had.

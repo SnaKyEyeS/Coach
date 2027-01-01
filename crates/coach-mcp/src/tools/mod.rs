@@ -108,9 +108,10 @@ impl From<AppError> for ToolError {
                 | Store::GoalNotAfterStart { .. }
                 | Store::Setting(_)),
             ) => Self(inner.to_string()),
-            AppError::NotNow(_) | AppError::Closed => Self(error.to_string()),
             AppError::File { problems, .. } => Self(problems.to_string()),
-            _ => Self::new("the app cannot do that: its data or its files cannot be used"),
+            // Every other refusal says what it is: its words are made for a reader, and
+            // hold neither a path nor a library's own text.
+            _ => Self(error.to_string()),
         }
     }
 }

@@ -420,7 +420,8 @@ pub(crate) fn compose(core: &Core, id: Id<Ride>) -> Result<Composition> {
         || review.planned.is_some();
     let title = title(&place, has_name.then_some(&review.title));
     let description = description(&workout.unwrap_or_default(), &review);
-    let file = fit::encode(&ride).map_err(|error| AppError::Ride(error.to_string()))?;
+    let file = fit::encode(&ride)
+        .map_err(|error| core.ride_fault(Some("the FIT file could not be encoded"), &error))?;
     Ok(Composition {
         record,
         title,

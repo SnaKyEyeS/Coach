@@ -58,6 +58,27 @@ fn copy_of(name: &str) -> String {
 }
 
 impl Reader<'_> {
+    /// Whether this entry would stay, to be done again, if its ride went: one that a
+    /// plan held which has been stopped or deleted since goes with the ride.
+    ///
+    /// # Errors
+    /// Another [`crate::Error`] if the plan cannot be read.
+    pub fn stays_without_its_ride(&self, entry: &PlannedSession) -> Result<bool, Error> {
+        let mut released = entry.clone();
+        released.release_ride();
+        Ok(!entry.held_by_plan || self.is_held(&released)?)
+    }
+
+    /// Whether a followed plan holds this entry: it is one of its present following.
+    pub(crate) fn is_held(&self, entry: &PlannedSession) -> Result<bool, Error> {
+        let Some(slot) = entry.slot else {
+            return Ok(false);
+        };
+        let slot = self.get(slot)?.data;
+        let standing = self.get(slot.plan)?.data.standing;
+        Ok(is_of_following(standing, &slot, entry))
+    }
+
     /// Whether a session of a plan was ridden in the following it is in: the plan is
     /// followed, and the session's entry of this following is done. False if there is no
     /// such session.
@@ -372,16 +393,6 @@ impl Writer<'_> {
             self.remove(id)?;
         }
         Ok(goes)
-    }
-
-    /// Whether a followed plan holds this entry: it is one of its present following.
-    pub(crate) fn is_held(&self, entry: &PlannedSession) -> Result<bool, Error> {
-        let Some(slot) = entry.slot else {
-            return Ok(false);
-        };
-        let slot = self.get(slot)?.data;
-        let standing = self.get(slot.plan)?.data.standing;
-        Ok(is_of_following(standing, &slot, entry))
     }
 
     /// Says that a ride was not the session it was said to be, if it was: the session is

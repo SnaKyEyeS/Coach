@@ -21,6 +21,7 @@ use crate::app::{App, Core, lock};
 use crate::command::Command;
 use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
+use crate::plain;
 use crate::prepare;
 use crate::reply::{Reply, Watch};
 use crate::ride::{ReleaseOffer, release_offer};
@@ -593,7 +594,7 @@ fn card(core: &Core, state: &DeviceState) -> DeviceCard {
         .collect();
     let problem = silence(state)
         .or_else(|| lock_text(state))
-        .or_else(|| state.error.as_ref().map(ToString::to_string));
+        .or_else(|| state.error.as_ref().map(plain::transport));
     DeviceCard {
         address: known.address.clone(),
         name: display_name(state),
@@ -842,25 +843,47 @@ pub(crate) fn start(app: &App) -> Result<()> {
     let core = Arc::downgrade(core);
     tokio::spawn(async move {
         let mut readings_due = tokio::time::Instant::now();
+        // Devices of which what they told could not be written: tried at the next change.
+        let unwritten = Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
+        // What went wrong with a device, in the words of what lies under it: for the log.
+        let mut failures = std::collections::HashMap::new();
         loop {
             {
                 let Some(core) = core.upgrade() else { break };
                 let states = Arc::clone(&changes.borrow_and_update());
                 for state in states.iter() {
+                    let failure = state.error.as_ref().map(ToString::to_string);
+                    if failures.get(&state.known.address) != Some(&failure) {
+                        if let Some(failure) = &failure {
+                            (core.options.log)(&format!("{}: {failure}", state.known.address));
+                        }
+                        failures.insert(state.known.address.clone(), failure);
+                    }
                     let old = kept.get(&state.known.address);
                     let is_first_time = !state.known.capabilities.is_empty()
                         && old.is_none_or(|(device, _)| device.capabilities.is_empty());
                     if is_first_time {
                         take_natural_role(&core, &states, state);
                     }
-                    let is_news = old.is_none_or(|(device, link)| {
-                        has_changed(device, &state.known) || *link != state.link
-                    });
+                    let is_owed = lock(&unwritten).remove(&state.known.address);
+                    let is_news = is_owed
+                        || old.is_none_or(|(device, link)| {
+                            has_changed(device, &state.known) || *link != state.link
+                        });
                     if is_news {
                         let address = state.known.address.clone();
                         kept.insert(address.clone(), (state.known.clone(), state.link));
+                        let unwritten = Arc::clone(&unwritten);
                         App::of(&core)
-                            .submit(move |core| keep(core, &address))
+                            .submit(move |core| {
+                                keep(core, &address).inspect_err(|error| {
+                                    (core.options.log)(&format!(
+                                        "what {address} told could not be written: {}",
+                                        error.detail()
+                                    ));
+                                    lock(&unwritten).insert(address.clone());
+                                })
+                            })
                             .forget();
                     }
                 }

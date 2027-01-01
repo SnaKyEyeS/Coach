@@ -18,11 +18,18 @@ var _remove: MarginContainer
 ## The routes there were, so that an imported one is selected when it comes.
 var _known: Array = []
 var file_dialog: FileDialog
+## What has turned up in the watched folder.
+var found: FoundRoutes
 var _imports := ImportRun.new()
 
 
 func _init(in_shell: Shell) -> void:
 	super(in_shell, "Choose a route", "Use this route")
+	found = FoundRoutes.new(core)
+	# Its room is kept, so that nothing moves when it comes or goes.
+	head.custom_minimum_size.y = 30
+	head.add_child(found)
+	head.move_child(found, 1)
 
 
 func _enter_tree() -> void:
@@ -59,6 +66,8 @@ func compose(_place: Variant) -> void:
 	var here := world()
 	var none := here.id == null
 	_title.text = "Choose a route"
+	# What is taken in from the folder is a route without a world.
+	found.wanted = none
 	_about.text = "%s · %s" % [here.name if not none else "Without a world", _about.text] if _about.text \
 		else (here.name if not none else "Without a world")
 	var rows := UI.vbox(6)
@@ -208,3 +217,9 @@ func ask_for_file() -> void:
 func import_files(paths: PackedStringArray) -> void:
 	_imports.says_every_refusal = true
 	_imports.start(core, paths)
+
+
+## While the list of what was found is up, no key is the dialog's.
+func _input(event: InputEvent) -> void:
+	if not (found.is_open() and event is InputEventKey):
+		super(event)
