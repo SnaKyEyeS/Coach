@@ -3,6 +3,7 @@
 use core::time::Duration;
 
 use super::calibration::Uncertainty;
+use crate::rise::{LIGHT_POWER, LOW_CADENCE};
 use crate::units::{Rpm, Watts};
 
 /// Longest time accepted for any duration, so that no arithmetic on session
@@ -143,9 +144,9 @@ impl Default for PowerMatchConfig {
             max_settle_time: Duration::from_secs(12),
             settle_threshold: 5.0,
             sample_timeout: Duration::from_secs(4),
-            low_cadence: Rpm(50.0),
+            low_cadence: LOW_CADENCE,
             low_cadence_share: 0.8,
-            start_power: 50.0,
+            start_power: LIGHT_POWER,
             start_ramp: Duration::from_secs(5),
             pedalling_power: Watts(20),
             min_command: Watts(0),

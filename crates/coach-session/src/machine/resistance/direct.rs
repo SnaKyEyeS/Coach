@@ -31,7 +31,7 @@
 use coach_core::codec::ftms::SimulationParameters;
 use coach_core::engine::{Engine, Phase};
 use coach_core::physics::{RidingParameters, air_left};
-use coach_core::rise::{Air, EASIEST_GEAR, Legs, Rise, SLOW, USUAL_SPEED, Wheel};
+use coach_core::rise::{Air, EASIEST_GEAR, LONGEST_STEP_MS, Legs, Rise, SLOW, USUAL_SPEED, Wheel};
 use coach_core::road_load::RoadLoad;
 use coach_core::trainer::{self, road_force};
 use coach_core::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
@@ -53,10 +53,6 @@ pub(super) enum Scale {
     /// Percent of what the brake can do.
     Level,
 }
-
-/// Longest time that one decision may account for: after a stall the load goes
-/// on from where it was.
-const LONGEST_STEP_MS: u64 = 2000;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Told {

@@ -35,6 +35,16 @@ pub const AT_ONCE: f64 = 60.0;
 /// How fast it rises after that, in watts per second.
 pub const A_SECOND: f64 = 60.0;
 
+/// The load for legs of which nobody knows that they turn, in watts: light enough for legs at rest,
+/// heavy enough for a meter to notice that they move. In a workout and in virtual gears.
+pub const LIGHT_POWER: f64 = 50.0;
+/// Below this cadence a load gives way to the legs, in a workout and in virtual gears. How it does
+/// is not the same in both.
+pub const LOW_CADENCE: Rpm = Rpm(50.0);
+/// After a stall in the calls, time that counts towards a rise at most, in milliseconds: the load
+/// goes on from where it was.
+pub const LONGEST_STEP_MS: u64 = 2000;
+
 /// The speed of the trainer's wheel below which a power says nothing about a force, in
 /// m/s: 48 rpm on a KICKR CORE 2 with a Zwift Cog.
 pub const SLOW: f64 = 6.0;
