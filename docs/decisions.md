@@ -1668,5 +1668,15 @@ Append here: date, author, decision, why.
   - Leave is given for the app's own tools, once for each call and never for always; for
     anything else it is refused and the turn goes on. No files and no terminal are offered.
     The server's secret goes over the pipe, never into an argument, a variable or a file.
+  - Whose tool a call is of is decided by one rule, for leave and for what is shown (2027-01-01,
+    after an independent read): it is the app's only while every name it has ever carried, in
+    every field that is read, is that of the same one tool of ours; else it is another's for
+    good. A title is no name. Leave is given in the session of the turn only. The rule is
+    written out at the top of `acp/mod.rs`.
+  - A conversation is given up only where the agent says that it is not there or cannot take it
+    up, or dies of it twice; what may pass is told and the conversation stays. An agent that is
+    told its instructions in a message is told them until such a message was answered, and its
+    session is kept only from then on. Its death is seen though a process of its own holds its
+    output open, and one that asks without reading the answers is ended.
   - The tests' agent is a script in the tree that speaks the protocol. Its shapes are the
     schema's; no real agent has been run with this client (unverified).

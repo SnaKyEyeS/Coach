@@ -195,7 +195,7 @@ class Turn(threading.Thread):
         raw(line.encode() + b"\n")
 
     def play_call(self, kind, fields):
-        self.update(kind, **fields)
+        of_session(self.session, {"sessionUpdate": kind, **fields})
 
     def play_ask(self, call, options=None, session=None):
         """Asks leave, waits and says what was decided."""
@@ -441,10 +441,18 @@ def session(number, method, params):
         return
     if "dies-opening" in HOW:
         os._exit(4)
-    for how, code in ("busy", -32004), ("limited", -32003):
+    for how, code, words in (
+        ("busy", -32004, "Not now"),
+        ("limited", -32003, "Not now"),
+        ("broken", -32603, "Internal error"),
+        ("says-gone", -32603, "No conversation found with session ID: earlier"),
+        ("cannot", -32601, "Method not found"),
+    ):
         if how in HOW and method != "session/new":
-            send({"id": number, "error": {"code": code, "message": "Not now"}})
+            send({"id": number, "error": {"code": code, "message": words}})
             return
+    if "dies-once" in HOW and len(open("starts.txt", encoding="utf-8").readlines()) == 1:
+        os._exit(4)
     if "signed-out" in HOW:
         send({"id": number, "error": {"code": -32000, "message": "Authentication required"}})
         return

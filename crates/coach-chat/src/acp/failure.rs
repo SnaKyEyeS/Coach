@@ -45,6 +45,19 @@ fn sort(error: &AgentError) -> FailureKind {
     }
 }
 
+/// Whether an agent that was to take a session up says that there is no such session, or that it
+/// cannot do that at all. Everything else may pass.
+pub(super) fn is_lost(error: &AgentError) -> bool {
+    let known = [ErrorCode::RESOURCE_NOT_FOUND, ErrorCode::METHOD_NOT_FOUND];
+    let message = error.message.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| message.contains(word));
+    known.iter().any(|code| code.value() == error.code)
+        // Of an agent that has no code for it.
+        || (has(&["session", "conversation", "thread"])
+            && has(&["not found", "no such", "does not exist"]))
+        || has(&["no session found", "no conversation found"])
+}
+
 /// An error an agent answered with.
 pub(super) fn answered(profile: &Profile, error: &AgentError) -> Failure {
     let kind = (profile.failure)(error).unwrap_or_else(|| sort(error));
@@ -139,6 +152,28 @@ mod tests {
             let failure = answered(&profile, &error(code, message));
             assert_eq!(failure.kind, kind, "{message}");
             assert!(!failure.message.contains(message), "{}", failure.message);
+        }
+    }
+
+    #[test]
+    fn a_session_is_lost_only_if_it_is_not_there() {
+        for (code, message) in [
+            (-32002, "Resource not found"),
+            (-32601, "Method not found"),
+            (-32603, "No conversation found with session ID: x"),
+            (-32603, "Session x does not exist"),
+        ] {
+            assert!(is_lost(&error(code, message)), "{message}");
+        }
+        for (code, message) in [
+            (-32000, "Authentication required"),
+            (-32003, "Your session limit is reached"),
+            (-32004, "Overloaded"),
+            (-32603, "Internal error"),
+            (-32603, "The model was not found"),
+            (-32800, "Request cancelled"),
+        ] {
+            assert!(!is_lost(&error(code, message)), "{message}");
         }
     }
 

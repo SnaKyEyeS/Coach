@@ -163,7 +163,6 @@ async fn no_file_and_no_terminal_is_ever_given() {
 /// The identifier of a call is the agent's: it can be used again, and what is said of it later
 /// can be something else. What was said first does not stand for that.
 #[tokio::test]
-#[ignore = "finding 1: the name a call began with stands for what it is said to be later"]
 async fn a_call_that_turns_out_to_be_another_s_is_refused() {
     let began =
         |name: &str| json!(["call", "tool_call", {"toolCallId": "a", "title": "x", "name": name}]);
@@ -185,7 +184,6 @@ async fn a_call_that_turns_out_to_be_another_s_is_refused() {
 /// Where the profile says that the tool's name stands in `_meta`, that name decides when a call
 /// begins as well.
 #[tokio::test]
-#[ignore = "finding 1: what the profile's name decided is forgotten when the call is kept"]
 async fn a_call_whose_own_name_is_another_s_is_not_taken_for_ours() {
     let mut bench = Bench::new(&[]);
     bench.profile().tool_name = Some("/vendor/toolName".to_owned());
@@ -203,7 +201,6 @@ async fn a_call_whose_own_name_is_another_s_is_not_taken_for_ours() {
 /// A title is the agent's words, often a command or a path. It says of a request that it is for
 /// another kind of thing than ours are.
 #[tokio::test]
-#[ignore = "finding 2: a title is enough to be allowed, whatever the kind of the call"]
 async fn a_title_alone_does_not_open_the_door() {
     let mut heard = Vec::new();
     for call in [
@@ -218,7 +215,6 @@ async fn a_title_alone_does_not_open_the_door() {
 }
 
 #[tokio::test]
-#[ignore = "finding 3: a request is not looked at for its session"]
 async fn leave_is_not_given_in_a_session_that_the_app_did_not_open() {
     let bench = Bench::new(&[]);
     let call = json!({"toolCallId": "a", "name": "coach_propose"});
@@ -428,7 +424,6 @@ async fn one_that_does_not_read_holds_nothing_up() {
 /// Each request that nobody knows is answered. An agent that does not read the answers must
 /// not be able to fill the app's memory with them.
 #[tokio::test]
-#[ignore = "finding 6: answers that an agent does not read are kept without end"]
 async fn one_that_asks_and_does_not_read_has_to_wait() {
     const MOST: u64 = 200_000;
     let bench = Bench::new(&[]);
@@ -450,7 +445,6 @@ async fn one_that_asks_and_does_not_read_has_to_wait() {
 /// The program is gone, and that is known at once: the rider does not wait for the limit of a
 /// silence.
 #[tokio::test]
-#[ignore = "finding 7: only the end of its output tells that an agent is gone"]
 async fn one_that_dies_is_noticed_though_its_own_child_lives() {
     let bench = Bench::new(&[]);
     let mut backend = bench.backend();
@@ -465,7 +459,6 @@ async fn one_that_dies_is_noticed_though_its_own_child_lives() {
 /// An agent that takes no instructions with a session is told them in a message. If that message
 /// failed, it has not had them.
 #[tokio::test]
-#[ignore = "finding 4: a session whose first message failed has never had the instructions"]
 async fn instructions_that_were_lost_with_a_message_are_told_again() {
     let bench = Bench::new(&["plain"]);
     let mut backend = bench.backend();
@@ -483,7 +476,6 @@ async fn instructions_that_were_lost_with_a_message_are_told_again() {
 
 /// That the service is busy, or a limit reached, is no reason to begin a conversation anew.
 #[tokio::test]
-#[ignore = "finding 5: any error but a missing sign-in gives an earlier conversation up"]
 async fn a_conversation_is_not_given_up_for_what_passes() {
     let mut heard = Vec::new();
     for how in ["busy", "limited"] {
@@ -500,7 +492,6 @@ async fn a_conversation_is_not_given_up_for_what_passes() {
 /// The trait says one turn at a time. If there are two all the same, an end of the backend is
 /// the end of both.
 #[tokio::test]
-#[ignore = "finding 8: only the turn sent last is cancelled by the end of the backend"]
 async fn the_end_is_the_end_of_every_turn_that_was_sent() {
     let mut bench = Bench::new(&[]);
     bench.config.silence_limit = Duration::from_secs(15);

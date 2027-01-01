@@ -24,14 +24,18 @@
 //!    what it is answered with. So an open request holds nothing up.
 //! 3. **One queue, in the agent's order.** The end of a turn and the end of the child come
 //!    through it as well, behind all that was said before them. So nothing is lost at an end.
-//! 4. **The queue is short.** While [too much](connection) waits, no more of the child's
-//!    output is read, and the child has to wait. So one that floods fills no memory.
+//! 4. **What waits is short.** While [too much](connection) waits, heard and not taken or said
+//!    and not written, no more of the child's output is read, and the child has to wait. So one
+//!    that floods fills no memory. One that asks and does not read the answers can wait for
+//!    ever like that: after ten seconds of it, it is ended as one that did not finish.
 //! 5. **The driver waits for everything at once.** In a turn there is one `select!`: the
-//!    queue, the rider's cancel, the clock, the open requests, and room for the next event.
+//!    queue, the child's own end (a process of its own can hold its output open), the
+//!    rider's cancel, the clock, the open requests, and room for the next event.
 //!    So whatever does not come, one of the others does. Outside of it there is one wait, for
 //!    a child to end, of two seconds at most.
 //! 6. **A request is answered once, and in its turn.** If the turn is cancelled or over it is
-//!    answered so; one that comes between two turns too.
+//!    answered so; one that comes between two turns too. Leave is given in the session of the
+//!    turn only, and not any more once the call it is for has turned out to be another.
 //! 7. **A cancelled turn is waited for.** Its answer is awaited, for
 //!    [`AcpConfig::interrupt_limit`], and else the child is killed. So no turn ends by the end
 //!    of the one before. A turn that is cancelled before the child
@@ -41,12 +45,42 @@
 //!
 //! `tests/acp.rs` says which test holds each.
 //!
+//! # Whose tool a call is of
+//!
+//! Leave is given for the app's own tools and for nothing else, and a call is shown under the
+//! label of one of them only if it is one. [`updates`] decides both, by one rule:
+//!
+//! - **A call is ours only if every name it has ever carried is the name of the same one tool
+//!   of ours.** Every name: in each field that the [`Profile`] has read and in the protocol's
+//!   `name`, as the call began, in each update and in each request for leave. To the letter, but
+//!   for the ways to write the server before it ([`updates`] has the list).
+//! - Two fields that do not agree, a name that is not ours or is another of ours, an empty one,
+//!   a field that holds no text: **the call is another's, for good**, whatever it says later.
+//!   Leave that is asked for it is refused, also if it was asked before and is not decided.
+//! - A call that carries no name is nobody's: it is refused, and can still be named.
+//! - **A title is no name.** It counts as one only if the profile says that the agent gives no
+//!   others, and then only for a call that is said to read, search or think, and never to do
+//!   anything else. All other kinds change or run something, carry something out (fetch), or show
+//!   nothing ("other", which also stands for a kind that is not said or not known).
+//! - A `tool_call` with an identifier that was used is a new call, and what was asked for the
+//!   one before falls. An identifier that was ever another's is not trusted again in the turn:
+//!   a request names a call by nothing else.
+//!
 //! # Life cycle
 //!
 //! As the other backend's: a child is started when the pane opens or with the first message,
 //! stays between turns, and is ended by another conversation, a failure or
-//! [`shutdown`](ChatBackend::shutdown). An earlier session is taken up, or given up once.
-//! Getting ready asks nothing of a model.
+//! [`shutdown`](ChatBackend::shutdown). Getting ready asks nothing of a model. Turns that are
+//! sent while one runs have their turn after it; a shutdown cancels all of them.
+//!
+//! An earlier session is taken up. It is given up for a new one only if the agent says that it
+//! is not there or that it cannot take sessions up, or dies of it twice in a row. A limit, a
+//! busy service or a login that is missing is told as what it is, and the session stays.
+//!
+//! An agent that takes no instructions with a session is told them in a message, with each one
+//! until one of them was answered, and then never again. Its session is made known
+//! ([`TurnEvent::Session`](crate::TurnEvent::Session)) only then: so one that is known from an
+//! earlier run of the app has had them.
 //!
 //! # Isolation
 //!
@@ -142,8 +176,8 @@ pub struct AcpBackend {
     orders: Option<mpsc::UnboundedSender<Order>>,
     /// A conversation that is to begin with the next order.
     next: Option<Start>,
-    /// Cancels the turn that runs.
-    running: CancellationToken,
+    /// Cancels every turn that was sent: each has a token under this one.
+    turns: CancellationToken,
 }
 
 impl AcpBackend {
@@ -154,7 +188,7 @@ impl AcpBackend {
             config: Arc::new(config),
             orders: None,
             next: None,
-            running: CancellationToken::new(),
+            turns: CancellationToken::new(),
         }
     }
 
@@ -183,8 +217,7 @@ impl ChatBackend for AcpBackend {
 
     fn send(&mut self, said: Said) -> Turn {
         let (sender, events) = mpsc::channel(EVENTS);
-        let cancel = CancellationToken::new();
-        self.running = cancel.clone();
+        let cancel = self.turns.child_token();
         let start = self.next.take();
         self.order(Order::Turn(Message {
             start,
@@ -206,7 +239,8 @@ impl ChatBackend for AcpBackend {
     }
 
     fn shutdown(&mut self) -> Pending<()> {
-        self.running.cancel();
+        // It may be used again: later turns are under another.
+        std::mem::take(&mut self.turns).cancel();
         let ended = self.orders.as_ref().and_then(|orders| {
             let (done, ended) = oneshot::channel();
             orders.send(Order::Shutdown(done)).ok()?;
@@ -223,7 +257,7 @@ impl ChatBackend for AcpBackend {
 impl Drop for AcpBackend {
     fn drop(&mut self) {
         // The driver ends its child when nobody can ask anything of it any more.
-        self.running.cancel();
+        self.turns.cancel();
     }
 }
 
@@ -236,7 +270,7 @@ async fn look(config: &AcpConfig) -> Status {
     };
     let ready = timeout(config.start_limit, async {
         loop {
-            match child.hearing.next().await {
+            match child.next().await {
                 None => return Err(Trouble::Closed),
                 Some(Heard::Ready(ready)) => return ready,
                 Some(_) => {}

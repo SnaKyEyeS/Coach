@@ -17,7 +17,7 @@ use super::child::Running;
 use super::connection::{Heard, Purpose, Talk, Trouble};
 use super::failure;
 use super::permission::{self, Permission, PermissionAsked, Responder};
-use super::updates::Reading;
+use super::updates::{Leave, Reading};
 use crate::backend::{Failure, FailureKind, Said, Start, TurnEvent, Usage};
 use crate::{context, program};
 
@@ -45,16 +45,25 @@ pub(super) struct Driver {
     config: Arc<AcpConfig>,
     child: Option<Running>,
     session: Option<String>,
+    /// Whether the session has taken the instructions, of an agent that is told them in a
+    /// message: one that carried them was answered. A session is made known only then, so one
+    /// that is known from before has.
+    is_instructed: bool,
+    /// How often in a row an agent has died as it was to take this session up.
+    deaths: u32,
     /// The rider's model and effort. Not told to an agent yet; another choice is another
     /// child, as it will have to be.
     chosen: (String, String),
 }
 
+/// So often in a row an agent may die as it is to take a session up, before that is given up.
+const MOST_DEATHS: u32 = 2;
+
 /// How one attempt at a turn went.
 enum Attempt {
     Over(TurnEvent),
-    /// The agent ended as it was to take the session up.
-    SessionLost,
+    /// The agent died as it was to take the session up.
+    DiedResuming,
 }
 
 /// How the listening in a turn ended.
@@ -70,7 +79,7 @@ enum Ending {
 /// The next thing the child says; for ever nothing without one.
 async fn heard(child: &mut Option<Running>) -> Option<Heard> {
     match child {
-        Some(child) => child.hearing.next().await,
+        Some(child) => child.next().await,
         None => std::future::pending().await,
     }
 }
@@ -81,6 +90,8 @@ impl Driver {
             config,
             child: None,
             session: None,
+            is_instructed: false,
+            deaths: 0,
             chosen: Default::default(),
         }
     }
@@ -141,6 +152,10 @@ impl Driver {
         if !(is_unused && is_same) {
             self.stop().await;
         }
+        if self.session != start.session {
+            self.is_instructed = start.session.is_some();
+            self.deaths = 0;
+        }
         self.session = start.session;
         self.chosen = chosen;
     }
@@ -158,6 +173,9 @@ impl Driver {
     async fn take(&mut self, heard: Option<Heard>) -> Result<(), Trouble> {
         match heard {
             None | Some(Heard::Ready(Err(Trouble::Closed))) => {
+                if self.is_resuming() {
+                    self.deaths += 1;
+                }
                 self.kill().await;
                 Err(Trouble::Closed)
             }
@@ -166,10 +184,23 @@ impl Driver {
                 Err(trouble)
             }
             Some(Heard::Ready(Ok(opened))) => {
+                self.deaths = 0;
+                self.is_instructed &= opened.talk.as_ref().is_some_and(|talk| talk.is_resumed);
                 if let Some(child) = &mut self.child {
                     child.talk = opened.talk;
                 }
                 Ok(())
+            }
+            Some(Heard::Resuming) => {
+                if let Some(child) = &mut self.child {
+                    child.is_resuming = true;
+                }
+                Ok(())
+            }
+            Some(Heard::Deaf) => {
+                self.kill().await;
+                let failure = failure::of(&self.config.profile, FailureKind::Stalled);
+                Err(Trouble::Failed(failure))
             }
             // There is no turn that it could be for.
             Some(Heard::Permission(request, responder)) => {
@@ -180,21 +211,30 @@ impl Driver {
         }
     }
 
+    /// Whether the child is at taking a session up.
+    fn is_resuming(&self) -> bool {
+        let child = self.child.as_ref();
+        child.is_some_and(|child| child.is_resuming && child.talk.is_none())
+    }
+
     /// Passes a message on. Its last event is sent by a task of its own: nobody may be
     /// reading, and the driver goes on.
     async fn turn(&mut self, message: Message) {
         self.begin(message.start.clone()).await;
         let mut unread = VecDeque::new();
-        let last = match self.attempt(&message, &mut unread).await {
-            Attempt::Over(last) => last,
-            Attempt::SessionLost => {
-                self.session = None;
-                match self.attempt(&message, &mut unread).await {
-                    Attempt::Over(last) => last,
-                    Attempt::SessionLost => self.failed(FailureKind::Stopped),
-                }
+        let asked_for = self.session.clone();
+        let last = loop {
+            match self.attempt(&message, &mut unread).await {
+                Attempt::Over(last) => break last,
+                // Once can be an accident. Twice, it cannot take this one up.
+                Attempt::DiedResuming if self.deaths >= MOST_DEATHS => self.session = None,
+                Attempt::DiedResuming => {}
             }
         };
+        if self.session.is_none() {
+            // Given up only for another that has begun.
+            self.session = asked_for;
+        }
         unread.push_back(last);
         let events = message.events;
         tokio::spawn(async move {
@@ -218,11 +258,7 @@ impl Driver {
         }
         // What was said since the last turn is not of this one; and one that has gone
         // meanwhile makes room for another.
-        while let Some(heard) = self
-            .child
-            .as_mut()
-            .and_then(|child| child.hearing.waiting())
-        {
+        while let Some(heard) = self.child.as_mut().and_then(Running::waiting) {
             let _ = self.take(heard).await;
         }
         if let Err(failure) = self.ensure() {
@@ -237,12 +273,21 @@ impl Driver {
         };
         // It remembers nothing before its first message in a session that is new.
         let is_first = !std::mem::replace(&mut child.is_used, true);
-        let text = compose(&message.said, &talk, is_first && !talk.is_resumed);
+        let instructs = !talk.is_briefed && !self.is_instructed;
+        let text = compose(&message.said, is_first && !talk.is_resumed, instructs);
         talk.prompt(text);
         let mut turn = Turn::new(&self.config);
-        turn.unread
-            .push_back(TurnEvent::Session(talk.session.clone()));
+        let session = TurnEvent::Session(talk.session.clone());
+        if !instructs {
+            turn.unread.push_back(session.clone());
+        }
         let ending = turn.listen(child, &talk, message).await;
+        // What it refuses to answer, it does not keep.
+        if instructs && matches!(ending, Ending::Answered(reason) if reason != StopReason::Refusal)
+        {
+            self.is_instructed = true;
+            turn.unread.push_back(session);
+        }
         turn.settle().await;
         let is_interrupted = turn.interrupted.is_some();
         let took = turn.began.elapsed();
@@ -261,11 +306,11 @@ impl Driver {
                 self.session = Some(talk.session.clone());
                 return Ok(talk.clone());
             }
-            let resumes = child.resumes;
+            let (is_resuming, opens_by) = (child.is_resuming, child.opens_by);
             let heard = tokio::select! {
-                heard = child.hearing.next() => heard,
+                heard = child.next() => heard,
                 () = cancel.cancelled() => return Err(Attempt::Over(TurnEvent::Cancelled)),
-                () = sleep_until(child.opens_by) => {
+                () = sleep_until(opens_by) => {
                     self.kill().await;
                     return Err(Attempt::Over(self.failed(FailureKind::Stalled)));
                 }
@@ -275,7 +320,7 @@ impl Driver {
                 Err(Trouble::Failed(failure)) => {
                     return Err(Attempt::Over(TurnEvent::Failed(failure)));
                 }
-                Err(Trouble::Closed) if resumes => return Err(Attempt::SessionLost),
+                Err(Trouble::Closed) if is_resuming => return Err(Attempt::DiedResuming),
                 Err(Trouble::Closed) => {
                     return Err(Attempt::Over(self.failed(FailureKind::Stopped)));
                 }
@@ -324,13 +369,14 @@ impl Driver {
     }
 }
 
-/// What the agent is told: before the rider's words what it does not know.
-fn compose(said: &Said, talk: &Talk, is_new: bool) -> String {
+/// What the agent is told: before the rider's words what it does not know of him, in a session
+/// that is new, and who it is, if it has to be told that in a message.
+fn compose(said: &Said, is_new: bool, instructs: bool) -> String {
     let mut text = match &said.if_forgotten {
         Some(forgotten) if is_new => context::with(forgotten, &said.text),
         _ => said.text.clone(),
     };
-    if is_new && !talk.is_briefed {
+    if instructs {
         text = format!("{}\n\n{text}", program::instructions());
     }
     // Agents take a slash at the beginning for a command of their own.
@@ -402,7 +448,7 @@ impl<'a> Turn<'a> {
                     }
                     Err(_) => self.unread.clear(),
                 },
-                heard = child.hearing.next(), if self.unread.is_empty() => {
+                heard = child.next(), if self.unread.is_empty() => {
                     self.heard = Instant::now();
                     match heard {
                         None => return Ending::Trouble(Trouble::Closed),
@@ -417,8 +463,14 @@ impl<'a> Turn<'a> {
                                 .extend(self.reading.update(&self.config.profile, &said.update));
                         }
                         Some(Heard::Permission(request, responder)) => {
-                            self.ask(&request, responder);
+                            if *request.session_id.0 == *talk.session {
+                                self.ask(&request, responder);
+                            } else {
+                                let no = Some(Permission::Reject);
+                                permission::answer(responder, &request.options, no);
+                            }
                         }
+                        Some(Heard::Deaf) => return Ending::TimedOut,
                         // Of a session that it began itself, or not known here.
                         Some(_) => {}
                     }
@@ -438,11 +490,12 @@ impl<'a> Turn<'a> {
 
     /// Has a request for leave decided, beside everything else.
     fn ask(&mut self, request: &RequestPermissionRequest, responder: Responder) {
-        let tool = self
+        let (leave, events) = self
             .reading
             .asked_for(&self.config.profile, &request.tool_call);
+        self.unread.extend(events);
         let options = request.options.clone();
-        let Some(tool) = tool else {
+        let Some(Leave { tool, fell }) = leave else {
             permission::answer(responder, &options, Some(Permission::Reject));
             return;
         };
@@ -454,6 +507,7 @@ impl<'a> Turn<'a> {
                 biased;
                 () = is_over.cancelled() => None,
                 () = withdrawn.cancelled() => None,
+                () = fell.cancelled() => Some(Permission::Reject),
                 permission = decision => Some(permission),
             };
             permission::answer(responder, &options, permission);
