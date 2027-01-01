@@ -2,13 +2,13 @@ extends "res://ui/screens/ride/b2/piece.gd"
 ## Heart rate and cadence, small, with a line of other numbers under them and, last,
 ## the temperature. The card has that line's room with or without one.
 
-const SIZE := Vector2(384, 140)
+const SIZE := Vector2(384, 150)
 ## The rows the gear and its limit add.
 const GEAR := 54.0
 const LIMIT := 22.0
 ## The baselines of the numbers' line and of the temperature under it.
-const STATS := 111.0
-const TEMPERATURE := 132.0
+const STATS := 113.0
+const TEMPERATURE := 138.0
 
 var heart := ""
 ## 0 if it has no zone.
