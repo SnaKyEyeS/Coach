@@ -937,10 +937,7 @@ impl Service {
                 // What he has sent is taken and stopped: it cannot be stopped unseen.
                 ChatCommand::Cancel => {
                     for held in std::mem::take(&mut self.held) {
-                        if matches!(
-                            held,
-                            ChatCommand::Send { .. } | ChatCommand::Answer { .. }
-                        ) {
+                        if matches!(held, ChatCommand::Send { .. } | ChatCommand::Answer { .. }) {
                             self.carry_out(held).await;
                             self.cancel();
                         } else {

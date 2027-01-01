@@ -1250,19 +1250,29 @@ async fn a_ride_is_looked_at() {
 
 #[tokio::test]
 async fn the_agent_is_asked_to_refuse_what_is_not_allowed() {
-    let limits = Limits {
-        how: vec!["modes".to_owned()],
-        ..Limits::default()
-    };
-    let bench = Bench::with(Way::Acp, limits);
-    let events = finish(bench.backend().send(said("Hi"))).await;
-    assert_eq!(events, [session(), text("Hello."), ended()]);
-    let begun = &bench.received("session/new")[0];
-    assert_eq!(
-        begun["_meta"]["claudeCode"]["options"]["permissionMode"],
-        "dontAsk"
-    );
-    let set = bench.received("session/set_mode");
-    assert_eq!(set.len(), 1, "{set:?}");
-    assert_eq!(set[0]["modeId"], "dontAsk");
+    // By whichever of the protocol's two ways it offers the mode.
+    for (how, method, field) in [
+        ("modes", "session/set_mode", "modeId"),
+        ("mode-option", "session/set_config_option", "value"),
+    ] {
+        let limits = Limits {
+            how: vec![how.to_owned()],
+            ..Limits::default()
+        };
+        let bench = Bench::with(Way::Acp, limits);
+        let mut backend = bench.backend();
+        let events = finish(backend.send(said("Hi"))).await;
+        assert_eq!(events, [session(), text("Hello."), ended()], "{how}");
+        let begun = &bench.received("session/new")[0];
+        assert_eq!(
+            begun["_meta"]["claudeCode"]["options"]["permissionMode"],
+            "dontAsk"
+        );
+        let set = bench.received(method);
+        assert!(
+            set.iter().any(|set| set[field] == "dontAsk"),
+            "{how} {set:?}"
+        );
+        backend.shutdown().await;
+    }
 }

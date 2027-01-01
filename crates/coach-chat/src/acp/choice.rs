@@ -73,15 +73,11 @@ fn option<'a>(
     }
 }
 
-fn model(
-    options: &[SessionConfigOption],
-) -> Option<(&SessionConfigOption, &SessionConfigSelect)> {
+fn model(options: &[SessionConfigOption]) -> Option<(&SessionConfigOption, &SessionConfigSelect)> {
     option(options, &SessionConfigOptionCategory::Model, &["model"])
 }
 
-fn effort(
-    options: &[SessionConfigOption],
-) -> Option<(&SessionConfigOption, &SessionConfigSelect)> {
+fn effort(options: &[SessionConfigOption]) -> Option<(&SessionConfigOption, &SessionConfigSelect)> {
     let category = SessionConfigOptionCategory::ThoughtLevel;
     option(options, &category, &["effort", "thought_level"])
 }

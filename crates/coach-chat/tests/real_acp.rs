@@ -536,7 +536,9 @@ async fn the_values_offered_for_model_and_effort() {
     let opened: Vec<Value> = trial
         .lines("from-agent")
         .into_iter()
-        .filter(|line| line["result"]["configOptions"].is_array() && line["result"]["sessionId"].is_string())
+        .filter(|line| {
+            line["result"]["configOptions"].is_array() && line["result"]["sessionId"].is_string()
+        })
         .map(|line| {
             let current: BTreeMap<String, Value> = line["result"]["configOptions"]
                 .as_array()
@@ -572,9 +574,7 @@ async fn the_start_check_a_tool_call_and_the_allowance() {
     let mode_asked: Vec<Value> = trial
         .lines("to-agent")
         .into_iter()
-        .filter(|line| {
-            line["method"] == "session/set_mode" || line["params"]["configId"] == "mode"
-        })
+        .filter(|line| line["method"] == "session/set_mode" || line["params"]["configId"] == "mode")
         .map(|line| line["params"].clone())
         .collect();
     trial.record(
@@ -771,8 +771,16 @@ async fn a_look_leaves_the_home_as_it_was() {
     tokio::time::sleep(Duration::from_secs(2)).await;
     let after = listing(&trial.home);
     let name = |path: &PathBuf| path.display().to_string();
-    let gone: Vec<_> = before.keys().filter(|p| !after.contains_key(*p)).map(name).collect();
-    let new: Vec<_> = after.keys().filter(|p| !before.contains_key(*p)).map(name).collect();
+    let gone: Vec<_> = before
+        .keys()
+        .filter(|p| !after.contains_key(*p))
+        .map(name)
+        .collect();
+    let new: Vec<_> = after
+        .keys()
+        .filter(|p| !before.contains_key(*p))
+        .map(name)
+        .collect();
     let changed: Vec<_> = after
         .iter()
         .filter_map(|(path, now)| {
@@ -783,7 +791,10 @@ async fn a_look_leaves_the_home_as_it_was() {
             Some(json!({"file": name(path), "was": was.0, "is": now.0, "json_whole": is_whole}))
         })
         .collect();
-    trial.record("home", &json!({"gone": gone, "new": new, "changed": changed}));
+    trial.record(
+        "home",
+        &json!({"gone": gone, "new": new, "changed": changed}),
+    );
 }
 
 /// A ride's title or a plan's name reaches the coach as it is: whether Claude Code takes a path
@@ -803,7 +814,10 @@ async fn a_path_in_the_context() {
     ))))
     .await;
     let was_read = answer(&events).to_lowercase().contains("heliotrope");
-    trial.record("at-path", &json!({"file_was_put_into_the_conversation": was_read}));
+    trial.record(
+        "at-path",
+        &json!({"file_was_put_into_the_conversation": was_read}),
+    );
     backend.shutdown().await;
     app.close().await;
 }

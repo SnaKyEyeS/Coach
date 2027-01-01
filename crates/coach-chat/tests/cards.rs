@@ -725,8 +725,10 @@ fn executable(path: &Path, text: &str) {
 
 /// Whether the process of this number is gone, or only waits to be collected.
 fn has_ended(pid: &str) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat"))
-        .map_or(true, |stat| stat.rsplit_once(") ").is_some_and(|(_, s)| s.starts_with('Z')))
+    std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| {
+        stat.rsplit_once(") ")
+            .is_some_and(|(_, s)| s.starts_with('Z'))
+    })
 }
 
 impl Place {
@@ -867,7 +869,10 @@ async fn a_coach_that_fails_its_check_is_ready_again_after_an_answer() {
         let card = talk.card(status).await;
         if status == CardStatus::Failed {
             let sentence = "Claude Code failed a safety check, so it was stopped.";
-            assert_eq!((card.status_text.as_str(), label(&card)), (sentence, "Try again"));
+            assert_eq!(
+                (card.status_text.as_str(), label(&card)),
+                (sentence, "Try again")
+            );
             // Looked at again at his word, it is what the agent says.
             talk.press(&card);
             talk.card(CardStatus::Ready).await;
@@ -885,7 +890,11 @@ async fn a_coach_that_fails_its_check_is_ready_again_after_an_answer() {
     }
     // What the session offers is on the card.
     let card = talk.card_that(|card| !card.offered_models.is_empty()).await;
-    let models: Vec<&str> = card.offered_models.iter().map(|one| one.id.as_str()).collect();
+    let models: Vec<&str> = card
+        .offered_models
+        .iter()
+        .map(|one| one.id.as_str())
+        .collect();
     assert_eq!(models, ["default", "opus", "haiku"]);
     talk.end().await;
     desk.stop();
