@@ -74,6 +74,10 @@ mod cures;
 #[path = "acp/read.rs"]
 mod read;
 
+/// What he tried on the cures.
+#[path = "acp/second_look.rs"]
+mod second_look;
+
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
 /// Longer than anything here takes on a busy computer.
 const LONG: Duration = Duration::from_secs(60);
