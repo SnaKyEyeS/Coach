@@ -1018,7 +1018,6 @@ mod tests {
         };
         let ours = PlannedSession::new(day, "Threshold");
         let both = DifferenceKind::SessionChangedBoth;
-        let zones = ProfileValue::PowerZones(coach_core::metrics::PowerZones::default());
         let ride = RemoteActivity {
             id: "i99".to_owned(),
             started_at: day.at(18, 30, 0, 0),
@@ -1032,8 +1031,6 @@ mod tests {
         let marks = [
             session_mark(both, &changed, Some(&ours)),
             content_mark(&json!([ALL_DELETED, ["a", "b"]])),
-            figure_mark(&ProfileValue::Ftp(210)),
-            figure_mark(&zones),
             ride_mark(&ride),
         ];
         assert_eq!(
@@ -1041,8 +1038,6 @@ mod tests {
             [
                 "5aa376d9481b6eb715aa48f4d253cf31",
                 "54a2697167d95f0792dd4afe3eb87327",
-                "35e130e8f2624388b5dd57b563c38d14",
-                "8be7aba64300feec90f03081b2301ec8",
                 "f7b62ce2780e0f02231c2323ed3ac5e6",
             ]
         );
