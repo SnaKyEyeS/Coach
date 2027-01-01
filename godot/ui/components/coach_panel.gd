@@ -61,7 +61,7 @@ func _init(core: CoreProxy, chat: CoachChat) -> void:
 	_core = core
 	_chat = chat
 	theme_type_variation = "SidePanel"
-	var close := UI.icon_button("×", "Close the coach panel", func() -> void: closed.emit(), 20)
+	var close := SignButton.cross("Close the coach panel", func() -> void: closed.emit())
 	UI.expand(_names)
 	_names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_draw_names()

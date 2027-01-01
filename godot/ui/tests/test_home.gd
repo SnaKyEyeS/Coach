@@ -391,7 +391,7 @@ func test_the_coach_is_checked_when_the_panel_opens() -> void:
 		check("check_status" in coach.commands, "check_status is told")
 		await stage.frames(4)
 		var texts := stage.texts()
-		var told := "Install it" if kind == "not_installed" else "button below"
+		var told := "Install it" if kind == "not_installed" else "Not signed in"
 		var offered := "Look again" if kind == "not_installed" else "Sign in"
 		check(stage.find_text(offered) != null and texts.count(told) == 1, "%s: the card's words, once" % kind)
 		check(stage.find_text("How to install it") != null or kind != "not_installed", "%s: the card's link" % kind)
@@ -464,7 +464,7 @@ func test_a_coach_that_stops_is_said_once() -> void:
 	check(not stage.texts().contains("stopped unexpectedly"), "and it is over when the core says so")
 	stage.fixture.coach_stops()
 	await stage.frames(5)
-	stage.press("×")
+	stage.press_cross("Close the coach panel")
 	await stage.frames()
 	check(stage.texts().contains("chat stopped unexpectedly"), "and on the home card, the panel closed")
 

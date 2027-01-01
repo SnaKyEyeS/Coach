@@ -994,9 +994,9 @@ async fn an_address_the_coach_says_is_not_kept() {
 }
 
 #[test]
-fn a_rider_who_is_signed_out_is_sent_to_the_button_not_to_a_terminal() {
+fn a_rider_who_is_signed_out_is_not_sent_to_a_terminal() {
     let said = coach_app_core::coach::NOT_SIGNED_IN.to_lowercase();
-    assert!(said.contains("button"), "{said}");
+    assert!(said.contains("signed in"), "{said}");
     assert!(
         !said.contains("terminal") && !said.contains("claude auth"),
         "{said}"

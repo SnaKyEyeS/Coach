@@ -64,27 +64,23 @@ impl Stop {
 /// The sentence for a failure of this kind. `room` is what the installation needs, in bytes.
 pub(super) fn sentence(kind: InstallErrorKind, name: &str, room: u64) -> String {
     match kind {
-        InstallErrorKind::NotOffered => format!(
-            "The app cannot install {name} on this computer. Install it yourself, then look \
-             again."
-        ),
+        InstallErrorKind::NotOffered => format!("The app cannot install {name} on this computer."),
         InstallErrorKind::Busy => format!("{name} is being installed already."),
         InstallErrorKind::NoSpace => {
             let megabytes = room.div_ceil(1_000_000);
             format!("There is not enough free disk space: {name} needs {megabytes} MB.")
         }
         InstallErrorKind::Download => {
-            "The download did not finish. Check your connection, then try again.".to_owned()
+            "The download did not finish; check your connection.".to_owned()
         }
         InstallErrorKind::Stalled => {
-            "The download stopped. Check your connection, then try again.".to_owned()
+            "The download stopped; check your connection.".to_owned()
         }
         InstallErrorKind::Insecure => {
-            "The download was not safe, so it was stopped. Try again later.".to_owned()
+            "The download was not safe, so it was stopped.".to_owned()
         }
         InstallErrorKind::Damaged => {
-            "The download is not the file that was expected, so it was not installed. Try \
-             again later."
+            "The download is not the expected file, so it was not installed."
                 .to_owned()
         }
         InstallErrorKind::Unsafe => {

@@ -207,16 +207,13 @@ func _head(ride: Dictionary) -> Control:
 		command_wanted.emit(command))
 	_more.rename_wanted.connect(_rename.bind(ride, named, title))
 	_more.closed.connect(func() -> void: _free_up.call_deferred())
-	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
+	var close := SignButton.cross("Close", func() -> void: close_wanted.emit())
 	close.set_meta("focus_key", "close")
-	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	close.custom_minimum_size.y = Tokens.BAR_BUTTON
-	_more.custom_minimum_size.y = Tokens.BAR_BUTTON
-	# The three dots stand on the cross's line: their button is the cross's.
-	var more := _more
-	close.resized.connect(func() -> void:
-		if more.text.is_empty():
-			more.custom_minimum_size = close.size)
+	# The button, the dots and the cross are one height, and share a middle line.
+	close.custom_minimum_size = Vector2(Tokens.TARGET, Tokens.BAR_BUTTON)
+	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_more.custom_minimum_size = Vector2(Tokens.TARGET if _more.text.is_empty() else 0, Tokens.BAR_BUTTON)
+	_more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var again: Variant = ride.get("again")
 	var button: Button = null
 	if again is Dictionary:

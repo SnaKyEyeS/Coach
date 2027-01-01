@@ -352,7 +352,7 @@ async fn what_the_service_refuses() {
     assert_eq!(failure.kind, FailureKind::Service);
     assert_eq!(
         failure.message,
-        "Cannot reach the coach. Check your connection."
+        "Cannot reach the coach; check your connection."
     );
 }
 
@@ -936,7 +936,7 @@ async fn signing_in() {
     let SignInStep::Ended(Status::Unavailable(failure)) = &told[1][1] else {
         panic!("{:?}", told[1]);
     };
-    assert_eq!(failure.message, "Signing in did not work. Start it again.");
+    assert_eq!(failure.message, "Signing in did not work.");
     assert!(matches!(
         told[1][3],
         SignInStep::Ended(Status::Ready { .. })

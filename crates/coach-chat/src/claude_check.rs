@@ -70,21 +70,20 @@ pub(crate) fn sentence(kind: FailureKind, is_busy: bool) -> Option<&'static str>
     Some(match kind {
         FailureKind::NotInstalled => NOT_INSTALLED,
         FailureKind::NotLoggedIn => NOT_SIGNED_IN,
-        FailureKind::Outdated => "Update Claude Code, then try again.",
+        FailureKind::Outdated => "Claude Code needs an update.",
         FailureKind::NoPlan => "The coach needs a Claude plan that includes Claude Code.",
         FailureKind::NoModel => {
-            "The coach's model is not available with your account. Choose another in the \
-             settings."
+            "The coach's model is not available with your account."
         }
         FailureKind::UsageLimit => {
-            "You have reached the limit of your Claude subscription for now. Try again later."
+            "You have reached your Claude subscription's limit for now."
         }
         FailureKind::NotIsolated => "Claude Code failed a safety check, so it was stopped.",
         FailureKind::NoTools => "Claude Code cannot reach the app's tools.",
-        FailureKind::Stalled => "The coach did not finish in time. Try again.",
-        FailureKind::Stopped => "Claude Code stopped without an answer. Try again.",
-        FailureKind::Service if is_busy => "Claude is busy. Try again in a moment.",
-        FailureKind::Service => "Cannot reach the coach. Check your connection.",
+        FailureKind::Stalled => "The coach did not finish in time.",
+        FailureKind::Stopped => "Claude Code stopped without an answer.",
+        FailureKind::Service if is_busy => "Claude is busy for the moment.",
+        FailureKind::Service => "Cannot reach the coach; check your connection.",
         _ => return None,
     })
 }
@@ -93,7 +92,7 @@ pub(crate) fn sentence(kind: FailureKind, is_busy: bool) -> Option<&'static str>
 pub(crate) fn failed(kind: FailureKind, is_busy: bool) -> Failure {
     Failure::new(
         kind,
-        sentence(kind, is_busy).unwrap_or("Cannot reach the coach. Check your connection."),
+        sentence(kind, is_busy).unwrap_or("Cannot reach the coach; check your connection."),
     )
 }
 

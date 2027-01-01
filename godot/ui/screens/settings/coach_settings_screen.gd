@@ -1,6 +1,6 @@
 extends "res://ui/screens/settings/setting_rows.gd"
-## The coach's page of the settings: at the left who coaches, chosen from a list,
-## and his card; at the right what the rider lets him do. Reads `settings` and
+## The coach's page of the settings: at the left who coaches, chosen from a list
+## where there are several, and his card; at the right what the rider lets him do. Reads `settings` and
 ## `system`, and the providers as the chat tells them.
 
 const CoachCard := preload("res://ui/screens/settings/coach_card.gd")
@@ -52,19 +52,28 @@ func _who(words: Dictionary) -> Control:
 		var said := Format.text(core.object("system"), "coach_text",
 			Format.text(core.object("system"), "coach_state_text"))
 		return UI.card(heading, [UI.paragraph(said, "Muted", 1.45)], 14)
-	var row := UI.hbox(10, [UI.expand(UI.label(heading)), _providers()])
+	var row := UI.hbox(10, [UI.expand(UI.label(heading)), _coach()])
 	row.name = "Who"
 	return UI.card(heading, [row, UI.rule(), CoachCard.new(shell, card, words)], 14)
 
 
-func _providers() -> OptionButton:
+## The list to choose from; of one alone its name, which takes the list's room.
+func _coach() -> Control:
+	var cards: Array = shell.chat.providers.get("cards", [])
+	var room := Vector2(320, Tokens.TARGET)
+	if cards.size() == 1:
+		var only := UI.label(str(cards[0].name))
+		only.name = "Only"
+		only.custom_minimum_size = room
+		only.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		only.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		return only
 	var list := OptionButton.new()
 	list.theme_type_variation = "Dropdown"
 	list.fit_to_longest_item = false
 	list.clip_text = true
-	list.custom_minimum_size = Vector2(320, Tokens.TARGET)
+	list.custom_minimum_size = room
 	list.set_meta("focus_key", "coach.provider")
-	var cards: Array = shell.chat.providers.get("cards", [])
 	for i in cards.size():
 		list.add_item(str(cards[i].name))
 		if str(cards[i].id) == str(shell.chat.providers.chosen):

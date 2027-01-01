@@ -201,7 +201,7 @@ func _confirm(offer: Dictionary) -> void:
 ## How to set it up: the core's steps and note, and the page where the codes are
 ## found.
 func _show_help(account: Dictionary) -> void:
-	var close := UI.icon_button("×", "Close", func() -> void: shell.close_popover(), 22)
+	var close := SignButton.cross("Close", func() -> void: shell.close_popover())
 	var steps := UI.vbox(10)
 	var said: Array = account.help_steps
 	for i in said.size():

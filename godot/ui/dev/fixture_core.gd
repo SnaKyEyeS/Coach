@@ -1223,7 +1223,7 @@ class FixtureChat extends Node:
 	const NOTE := "Monday's 3 × 10 went as planned and your heart rate stayed steady across the efforts, so Friday goes to 3 × 12."
 	const FAILURES := {
 		"not_installed": "Claude Code is not installed. Install it, sign in and try again.",
-		"not_logged_in": "You are not signed in to Claude. Sign in to Claude with the button below.",
+		"not_logged_in": "Not signed in to Claude.",
 		"usage_limit": "You have reached the limit of your Claude subscription.",
 		"no_model": "The chosen model cannot be used with your account.",
 		"no_plan": "Your Claude account's plan does not allow this.",

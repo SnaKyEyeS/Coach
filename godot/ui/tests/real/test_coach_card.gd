@@ -24,7 +24,7 @@ func test_the_card_follows_the_program_and_the_sign_in() -> void:
 	if not await until(func() -> bool: return _card() != null and says("Ready"), "ready"):
 		return
 	check(says("Your rides and plan go to Anthropic.") and says("no account is stored here"), "the quiet lines")
-	equal(_list("coach.provider").item_count, 1, "one coach")
+	check(_list("coach.provider") == null and says("Claude Code"), "one coach: its name, no list")
 
 	var model := _list("coach.model")
 	var haiku := -1

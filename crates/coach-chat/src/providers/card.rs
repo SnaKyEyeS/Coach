@@ -265,7 +265,7 @@ fn not_installed(about: &About<'_>) -> Stands {
             ..stands(
                 CardStatus::NotInstalled,
                 format!(
-                    "{name} is not installed. The download is {} MB.",
+                    "{name} is not installed; the download is {} MB.",
                     megabytes(bytes)
                 ),
             )
@@ -309,7 +309,7 @@ fn where_it_stands(about: &About<'_>) -> Stands {
             offer: Some(offer(Action::CallOff, "Cancel", ChatCommand::CancelSignIn)),
             ..stands(
                 CardStatus::SigningIn,
-                "Waiting for you to sign in in your browser.",
+                "Waiting for the browser.",
             )
         };
     }

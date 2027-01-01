@@ -50,7 +50,7 @@ func _row(entry: Dictionary) -> Control:
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(button)
 	if entry.key != null:
-		var away := UI.icon_button("×", "Dismiss", func() -> void: dismissed.emit(entry.key))
+		var away := SignButton.cross("Dismiss", func() -> void: dismissed.emit(entry.key))
 		away.set_meta("focus_key", "dismiss %s" % entry.key)
 		away.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(away)

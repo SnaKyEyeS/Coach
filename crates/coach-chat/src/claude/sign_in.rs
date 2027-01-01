@@ -118,7 +118,7 @@ async fn run(
     let exit = tokio::select! {
         exit = talk => exit,
         () = reading => None,
-        () = sleep_until(end) => return not_done("Signing in took too long. Start it again."),
+        () = sleep_until(end) => return not_done("Signing in took too long."),
     };
     // It has ended by itself: what it opened stays.
     if exit.is_some()
@@ -131,7 +131,7 @@ async fn run(
             if failure.kind == FailureKind::NotLoggedIn
                 && !exit.is_some_and(|exit| exit.success()) =>
         {
-            not_done("Signing in did not work. Start it again.")
+            not_done("Signing in did not work.")
         }
         status => status,
     }

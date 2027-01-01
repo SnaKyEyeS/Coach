@@ -24,7 +24,7 @@ func _init(in_shell: Shell, card: Dictionary, words: Dictionary) -> void:
 	add_theme_constant_override("separation", 14)
 	var status := str(card.status)
 	add_child(_said(card))
-	add_child(_account(card) if status == "ready" else _action(card))
+	add_child(_room() if status == "ready" else _action(card))
 	var signs_in := status == "signing_in" and not chat.signing_in.is_empty()
 	var choices := _sign_in() if signs_in else _choices(card, words)
 	if choices:
@@ -39,7 +39,7 @@ func _init(in_shell: Shell, card: Dictionary, words: Dictionary) -> void:
 	add_child(quiet)
 
 
-## The dot and the sentence; of a ready one another look.
+## The dot and the sentence; of a ready one its version after it, and another look.
 func _said(card: Dictionary) -> Control:
 	var is_ready := str(card.status) == "ready"
 	var dot := DeviceStatus.Dot.new(Tokens.c("good" if is_ready else "muted"), not is_ready)
@@ -51,7 +51,9 @@ func _said(card: Dictionary) -> Control:
 		return line
 	var said := UI.label(str(card.status_text))
 	said.add_theme_font_override("font", Fonts.face("semibold"))
-	line.add_child(UI.expand(said))
+	line.add_child(said)
+	var version := Format.text(card, "detail_text")
+	line.add_child(UI.expand(UI.label("· " + version if version else "", "Muted")))
 	for offer: Dictionary in card.offers:
 		var again := SignButton.new(Tokens.TARGET, SignButton.Sign.AGAIN)
 		again.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -61,15 +63,12 @@ func _said(card: Dictionary) -> Control:
 	return line
 
 
-## The line under a ready one, where the others have their button: its version.
-func _account(card: Dictionary) -> Control:
-	var under_the_dot := Control.new()
-	under_the_dot.custom_minimum_size.x = DeviceStatus.Dot.new(Color.TRANSPARENT, false).custom_minimum_size.x
-	var version := UI.label(Format.text(card, "detail_text"), "Muted")
-	var row := UI.hbox(10, [under_the_dot, version])
-	row.name = "Account"
-	row.custom_minimum_size.y = Tokens.TARGET
-	return row
+## The line where the others have their button, kept empty for a ready one.
+func _room() -> Control:
+	var room := Control.new()
+	room.name = "Reserved"
+	room.custom_minimum_size.y = Tokens.TARGET
+	return room
 
 
 ## The one thing the card offers, with what goes with it. Its height is the same

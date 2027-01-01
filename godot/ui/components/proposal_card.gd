@@ -154,7 +154,7 @@ func _answer_row(id: String, draft: String) -> Control:
 	send.size_flags_vertical = Control.SIZE_SHRINK_END
 	send.set_meta("focus_key", "answer send " + id)
 	send.set_meta("answer_of", id)
-	var back := UI.icon_button("×", "Back", func() -> void: answer_left.emit(id), 18)
+	var back := SignButton.cross("Back", func() -> void: answer_left.emit(id))
 	back.custom_minimum_size = Vector2(28, SLIM)
 	back.size_flags_vertical = Control.SIZE_SHRINK_END
 	back.set_meta("focus_key", "answer back " + id)

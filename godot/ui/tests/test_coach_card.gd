@@ -109,8 +109,12 @@ func test_a_ready_one_says_ready_and_its_version_and_looks_again() -> void:
 	var stage := await _page("ready")
 	var said := _named(stage, "Said")
 	var texts := stage.texts()
-	check(texts.contains("Ready") and texts.contains("Version 2.1.357"), "ready, and the version")
-	check(_named(stage, "Action") == null, "its version where the others have a button")
+	check(texts.contains("Ready") and texts.contains("· Version 2.1.357"), "ready, and the version")
+	var room := _named(stage, "Reserved")
+	check(_named(stage, "Action") == null and room.get_child_count() == 0 and room.size.y >= Tokens.TARGET,
+		"the button's line kept, empty")
+	var version := stage.find_text("· Version 2.1.357")
+	check(version != null and said.is_ancestor_of(version), "after Ready, on its line")
 	var again: Button = _buttons(stage, "coach action")[0]
 	check(again is SignButton and (again as SignButton).sign_of == SignButton.Sign.AGAIN, "a sign")
 	equal([again.text, again.tooltip_text, said.is_ancestor_of(again)], ["", "Look again", true],
@@ -201,8 +205,27 @@ func test_another_coach_is_chosen_from_the_list() -> void:
 	list.item_selected.emit(1)
 	await stage.frames(6)
 	equal(_told(stage), [{"select_provider": {"id": "other"}}], "chosen")
-	check(stage.texts().contains("The download is 244 MB."), "its card")
+	check(stage.texts().contains("the download is 244 MB."), "its card")
 	equal(stage.shell.popover, null, "nothing is asked")
+
+
+func test_one_coach_is_its_name_and_two_are_a_list_in_the_same_place() -> void:
+	var stage := await _page("ready")
+	equal(_buttons(stage, "coach.provider"), [], "no list of one")
+	var only := _named(stage, "Only") as Label
+	equal(only.text, "Claude Code", "its name")
+	equal(only.horizontal_alignment, HORIZONTAL_ALIGNMENT_RIGHT, "at the row's right")
+	var room := only.get_global_rect()
+	var below := _named(stage, "Choices").get_global_rect()
+	var other: Dictionary = stage.fixture.chat().card("not_installed")
+	other.merge({"id": "other", "name": "Another coach"}, true)
+	stage.fixture.chat().others = [other]
+	stage.shell.chat.list_providers()
+	await stage.frames(8)
+	check(_named(stage, "Only") == null, "two: the name alone is gone")
+	var list: OptionButton = _buttons(stage, "coach.provider")[0]
+	equal([list.item_count, list.get_global_rect()], [2, room], "a list in its place")
+	equal(_named(stage, "Choices").get_global_rect(), below, "nothing below moves")
 
 
 func test_what_passes_moves_nothing_below() -> void:
@@ -295,6 +318,11 @@ func test_every_status_fits_without_a_scroll() -> void:
 
 func test_tab_goes_through_the_left_card_and_then_the_right() -> void:
 	var stage := await _page("ready")
+	var other: Dictionary = stage.fixture.chat().card("not_installed")
+	other.merge({"id": "other", "name": "Another coach"}, true)
+	stage.fixture.chat().others = [other]
+	stage.shell.chat.list_providers()
+	await stage.frames(8)
 	var start: Control = _buttons(stage, "coach.provider")[0]
 	start.grab_focus()
 	var order: Array = []
@@ -317,14 +345,13 @@ func test_the_three_dots_stand_on_the_middle_line_of_the_cross() -> void:
 			break
 	await stage.frames(10)
 	var more := stage.shell.popover.find_child("More", true, false) as SignButton
-	var close: Button = stage.shell.popover.find_children("*", "Button", true, false).filter(
-		func(b: Button) -> bool: return b.text == "×")[0]
+	var close: SignButton = stage.crosses(stage.shell.popover)[0]
 	var dots := more.get_global_rect().position + more.sign_centre()
-	check(absf(dots.y - close.get_global_rect().get_center().y) <= 1.0,
-		"%s beside %s" % [dots, close.get_global_rect()])
+	var cross := close.get_global_rect().position + close.sign_centre()
+	check(absf(dots.y - cross.y) <= 0.5, "dots %s, cross %s" % [dots, cross])
 	equal(more.get_global_rect().size, close.get_global_rect().size, "the same hit area")
-	equal(more.text, "", "drawn, not written")
+	equal([more.text, close.text], ["", ""], "drawn, not written")
 	var again: Button = stage.shell.popover.find_children("*", "Button", true, false).filter(
 		func(b: Button) -> bool: return str(b.get_meta("focus_key", "")) == "ride again")[0]
-	check(absf(dots.y - again.get_global_rect().get_center().y) <= 1.0,
+	check(absf(dots.y - again.get_global_rect().get_center().y) <= 0.5,
 		"%s beside %s" % [dots, again.get_global_rect()])

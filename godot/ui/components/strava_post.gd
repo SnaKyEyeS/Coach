@@ -38,7 +38,7 @@ func _head(when: String) -> Control:
 	var words := UI.vbox(2, [UI.label("Ready for Strava", "Title")])
 	if when:
 		words.add_child(UI.label(when, "Muted"))
-	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
+	var close := SignButton.cross("Close", func() -> void: close_wanted.emit())
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	close.set_meta("focus_key", "post close")
 	return UI.hbox(12, [UI.expand(words), close])
