@@ -1,0 +1,5 @@
+{"_mark":"seen","_from":"trial T1: sent right after initialize by an agent with nobody signed in"}
+{"as":"signed_out","method":"auth/status_update","params":{"state":"unauthenticated"}}
+{"as":"signed_out_kind","method":"_auth/status_update","params":{"authStatus":{"kind":"none","label":"Not logged in"}}}
+{"_mark":"guessed","_from":"what is sent when somebody is signed in was not seen"}
+{"as":"signed_in","method":"auth/status_update","params":{"state":"authenticated"}}

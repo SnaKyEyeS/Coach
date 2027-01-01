@@ -1,0 +1,3 @@
+{"_mark":"guessed","_from":"the plan's reading of the adapter's source: _meta.claudeCode.emitRawSDKMessages, received as _claude/sdkMessage; the messages themselves are Claude Code's as the direct adapter has seen them"}
+{"as":"init","method":"_claude/sdkMessage","params":{"sessionId":"session-1","message":{"type":"system","subtype":"init","session_id":"session-1","tools":[],"mcp_servers":[{"name":"coach","status":"connected"}]}}}
+{"as":"api_retry","method":"_claude/sdkMessage","params":{"sessionId":"session-1","message":{"type":"system","subtype":"api_retry","attempt":1,"error":"rate_limit","error_status":429,"retry_delay_ms":1000}}}

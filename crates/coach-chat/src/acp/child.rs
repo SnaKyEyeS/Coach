@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 use super::AcpConfig;
 use super::connection::{Hearing, Opening, Purpose, Talk, connect};
 use super::failure;
+use super::watch::Watch;
 use crate::backend::{Failure, FailureKind};
 use crate::program;
 
@@ -66,6 +67,8 @@ pub(super) struct Running {
     pub(super) resumes: bool,
     /// A message has been given to it.
     pub(super) is_used: bool,
+    /// What it has shown of itself.
+    pub(super) watch: Watch,
 }
 
 /// Where the program is.
@@ -105,7 +108,7 @@ impl Running {
             .and_then(|id| Pid::from_raw(i32::try_from(id).ok()?));
         let group = Group { child, group };
         let pipes = pipes.ok_or_else(|| failure::of(profile, FailureKind::Stopped))?;
-        let resumes = matches!(purpose, Purpose::Talk(Some(_)));
+        let resumes = matches!(purpose, Purpose::Talk(Some(_), _));
         let opening = Opening {
             profile: Arc::clone(profile),
             purpose,
@@ -125,6 +128,7 @@ impl Running {
             opens_by: Instant::now() + config.start_limit,
             resumes,
             is_used: false,
+            watch: Watch::new(profile.start_check),
         })
     }
 

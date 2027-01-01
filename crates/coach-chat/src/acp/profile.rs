@@ -28,6 +28,32 @@ pub struct Profile {
     /// What it means by an error, where the protocol's own codes do not say it. None leaves
     /// it to them.
     pub failure: fn(&AgentError) -> Option<FailureKind>,
+    /// A sentence of its own for a failure, and the error it answers if there is one. None
+    /// leaves the usual one.
+    pub sentence: fn(FailureKind, Option<&AgentError>) -> Option<&'static str>,
+    /// What it has to show of itself before anything it says is taken.
+    pub start_check: Option<StartCheck>,
+    /// How the rider signs in to it through its own program. None if it cannot be done here.
+    pub cli: Option<CliSignIn>,
+    /// The model and the effort for a rider who has chosen none; empty leaves its own.
+    pub usual: (String, String),
+}
+
+/// A check of what an agent says of itself as it starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartCheck {
+    /// Claude Code's start message, which the agent passes on as `_claude/sdkMessage`: it can
+    /// call the app's tools and nothing else.
+    Claude,
+}
+
+/// Signing in by commands of the agent's own program.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct CliSignIn {
+    /// What comes before every command, which leads to a program that speaks Claude Code's
+    /// command line.
+    pub leading: Vec<String>,
 }
 
 /// An error that an agent answered with. Its words are for sorting it, never for the rider:
@@ -55,6 +81,10 @@ impl Profile {
             session_meta: None,
             tool_name: None,
             failure: |_| None,
+            sentence: |_, _| None,
+            start_check: None,
+            cli: None,
+            usual: Default::default(),
         }
     }
 

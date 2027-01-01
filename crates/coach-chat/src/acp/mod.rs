@@ -56,18 +56,23 @@
 //! tools of its own is its own affair. The server's secret goes to it over the pipe, and is
 //! in no argument, no variable and no file.
 //!
-//! # What waits
+//! # What is an agent's own
 //!
-//! The rider's model and effort ([`Start`]) are not told to an agent yet, and an agent is not
-//! signed in to here: [`sign_in`](ChatBackend::sign_in) is none.
+//! The rider's model and effort ([`Start`]) are set by the session's config options
+//! ([`choice`]), and the allowance is asked for after a turn where the agent tells it. A
+//! [`Profile`] may ask for a [start check](StartCheck): until it is passed nothing the agent
+//! says or calls is taken. [`sign_in`](ChatBackend::sign_in) is by commands of the agent's
+//! program where the profile has them ([`CliSignIn`]), and else not here.
 
 mod child;
+mod choice;
 mod connection;
 mod driver;
 mod failure;
 mod permission;
 mod profile;
 mod updates;
+mod watch;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -79,14 +84,19 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
 pub use permission::{DecidePermission, Permission, PermissionAsked};
-pub use profile::{AgentError, Profile};
+pub use profile::{AgentError, CliSignIn, Profile, StartCheck};
 
 use crate::backend::{
-    ChatBackend, EVENTS, Failure, FailureKind, Pending, Said, Start, Status, Turn,
+    ChatBackend, EVENTS, Failure, FailureKind, Pending, Said, SignIn, Start, Status, Turn,
 };
+use crate::claude::cli::Cli;
+use crate::claude::sign_in;
 use child::Running;
 use connection::{Heard, Purpose, Trouble};
 use driver::{Driver, Message, Order};
+
+/// How long an agent that says who is signed in is listened to for it, once it is ready.
+const ACCOUNT_LIMIT: Duration = Duration::from_millis(500);
 
 /// How an agent is run.
 #[derive(Clone)]
@@ -112,6 +122,8 @@ pub struct AcpConfig {
     pub interrupt_limit: Duration,
     /// Longest turn, whatever is heard: nothing waits without end.
     pub turn_limit: Duration,
+    /// How long the rider has to sign in.
+    pub sign_in_limit: Duration,
 }
 
 impl AcpConfig {
@@ -131,7 +143,43 @@ impl AcpConfig {
             interrupt_limit: Duration::from_secs(2),
             // A proposal may wait up to 55 minutes for the rider, if he set it so.
             turn_limit: Duration::from_secs(3600),
+            sign_in_limit: Duration::from_secs(600),
         }
+    }
+
+    /// The usual way to run Claude's agent, as the app knows it ([`builtin_agents`]). It works
+    /// where the direct adapter's [`ClaudeConfig::new`] of the same directory does, so that
+    /// one's conversations can be taken up.
+    ///
+    /// [`builtin_agents`]: crate::builtin_agents
+    /// [`ClaudeConfig::new`]: crate::ClaudeConfig::new
+    ///
+    /// # Errors
+    ///
+    /// Only if the entry that is built in is broken, which a test rules out.
+    pub fn claude(
+        directory: impl Into<PathBuf>,
+        server: Endpoint,
+    ) -> Result<Self, serde_json::Error> {
+        let profile = crate::providers::claude_profile()?;
+        Ok(Self::new(
+            profile,
+            directory.into().join("workspace"),
+            server,
+        ))
+    }
+
+    /// The agent's program as one that is asked things, where its profile has a way.
+    fn cli(&self) -> Option<Cli> {
+        let sign_in = self.profile.cli.as_ref()?;
+        Some(Cli {
+            program: child::find(self),
+            leading: sign_in.leading.clone(),
+            workspace: self.workspace.clone(),
+            passed_on: self.profile.passed_on.clone(),
+            environment: self.profile.environment.clone(),
+            sign_in_limit: self.sign_in_limit,
+        })
     }
 }
 
@@ -202,7 +250,25 @@ impl ChatBackend for AcpBackend {
 
     fn status(&mut self) -> Pending<Status> {
         let config = Arc::clone(&self.config);
-        Box::pin(async move { look(&config).await })
+        Box::pin(async move {
+            let looked = look(&config).await;
+            match config.cli() {
+                // The program is asked as well: an agent that says nothing of the account
+                // has not said that somebody is signed in.
+                Some(cli) if !looked.is_signed_out => match looked.status {
+                    Status::Ready { .. } => cli.status().await,
+                    unavailable => unavailable,
+                },
+                Some(_) => {
+                    Status::Unavailable(failure::of(&config.profile, FailureKind::NotLoggedIn))
+                }
+                None => looked.status,
+            }
+        })
+    }
+
+    fn sign_in(&mut self) -> Option<SignIn> {
+        self.config.cli().map(sign_in::start)
     }
 
     fn shutdown(&mut self) -> Pending<()> {
@@ -227,31 +293,65 @@ impl Drop for AcpBackend {
     }
 }
 
+/// What a child of its own, ended again, showed of the agent.
+struct Looked {
+    status: Status,
+    /// It said that nobody is signed in.
+    is_signed_out: bool,
+}
+
 /// Whether the agent runs and speaks the protocol: asked of a child of its own, which has no
-/// session and is ended again.
-async fn look(config: &AcpConfig) -> Status {
+/// session. One that has its own way of signing in is listened to a moment longer for what it
+/// says of the account.
+async fn look(config: &AcpConfig) -> Looked {
     let mut child = match Running::start(config, Purpose::Look) {
         Ok(child) => child,
-        Err(failure) => return Status::Unavailable(failure),
+        Err(failure) => {
+            return Looked {
+                status: Status::Unavailable(failure),
+                is_signed_out: false,
+            };
+        }
     };
+    let mut is_signed_out = false;
     let ready = timeout(config.start_limit, async {
         loop {
             match child.hearing.next().await {
                 None => return Err(Trouble::Closed),
                 Some(Heard::Ready(ready)) => return ready,
+                Some(Heard::Notice(method, params)) => {
+                    is_signed_out |= watch::says_signed_out(&method, &params);
+                }
                 Some(_) => {}
             }
         }
     })
     .await;
+    if config.profile.cli.is_some() && matches!(ready, Ok(Ok(_))) && !is_signed_out {
+        let listening = async {
+            while let Some(heard) = child.hearing.next().await {
+                if let Heard::Notice(method, params) = heard
+                    && watch::says_signed_out(&method, &params)
+                {
+                    is_signed_out = true;
+                    return;
+                }
+            }
+        };
+        let _ = timeout(ACCOUNT_LIMIT, listening).await;
+    }
     child.kill().await;
     let of = |kind| Status::Unavailable(failure::of(&config.profile, kind));
-    match ready {
+    let status = match ready {
         Ok(Ok(opened)) => Status::Ready {
             version: opened.version,
         },
         Ok(Err(Trouble::Failed(failure))) => Status::Unavailable(failure),
         Ok(Err(Trouble::Closed)) => of(FailureKind::Stopped),
         Err(_) => of(FailureKind::Stalled),
+    };
+    Looked {
+        status,
+        is_signed_out,
     }
 }

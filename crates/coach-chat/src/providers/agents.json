@@ -36,6 +36,38 @@
           "darwin-aarch64": { "download": 226018613 },
           "darwin-x86_64": { "download": 230907040 }
         },
+        "errors": "claude",
+        "model": "sonnet",
+        "effort": "medium",
+        "pass_env": ["CLAUDE_CONFIG_DIR"],
+        "env": {
+          "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+          "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
+          "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO": "1",
+          "CLAUDE_CODE_MAX_RETRIES": "3",
+          "DISABLE_AUTOUPDATER": "1",
+          "MCP_TIMEOUT": "60000",
+          "MCP_TOOL_TIMEOUT": "3600000",
+          "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "3600000"
+        },
+        "session_meta": {
+          "claudeCode": {
+            "options": {
+              "tools": [],
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "allowedTools": "${app_tools}",
+              "extraArgs": { "no-chrome": null, "disable-slash-commands": null }
+            },
+            "emitRawSDKMessages": [
+              { "type": "system", "subtype": "init" },
+              { "type": "system", "subtype": "api_retry" }
+            ]
+          }
+        },
+        "tool_name": "/claudeCode/toolName",
+        "start_check": "claude",
+        "sign_in": { "leading": ["--cli"] },
         "data_note": "Your rides and plan go to Anthropic.",
         "install_link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1"
       }

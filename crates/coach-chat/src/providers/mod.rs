@@ -11,6 +11,11 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use crate::acp::{AgentError, CliSignIn, Profile, StartCheck};
+use crate::backend::FailureKind;
+use crate::claude_check;
 
 /// The entries that are part of the app.
 const AGENTS: &str = include_str!("agents.json");
@@ -62,6 +67,38 @@ pub(crate) struct Additions {
     pub(crate) data_note: String,
     /// Where he gets it himself.
     pub(crate) install_link: String,
+    /// Variables of the app's environment that the agent gets beside what every program does.
+    #[serde(default)]
+    pass_env: Vec<String>,
+    /// Variables that are set for it.
+    #[serde(default)]
+    env: BTreeMap<String, String>,
+    /// What goes into a session's `_meta`. `"${app_tools}"` stands for the names of the app's
+    /// tools as Claude Code writes them.
+    #[serde(default)]
+    session_meta: Option<Map<String, Value>>,
+    /// Where in a call's `_meta` the tool's name stands.
+    #[serde(default)]
+    tool_name: Option<String>,
+    #[serde(default)]
+    start_check: Option<StartCheck>,
+    #[serde(default)]
+    sign_in: Option<CliSignIn>,
+    /// Whose errors its errors are; none for the protocol's alone.
+    #[serde(default)]
+    errors: Option<Errors>,
+    /// The model and effort of a rider who has chosen none.
+    #[serde(default)]
+    model: String,
+    #[serde(default)]
+    effort: String,
+}
+
+/// A vendor whose errors the app knows.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Errors {
+    Claude,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -95,6 +132,29 @@ impl AgentEntry {
         serde_json::from_str(json)
     }
 
+    /// How the app runs it: what it needs to be told and how what it says is read.
+    #[must_use]
+    pub fn profile(&self) -> Profile {
+        let coach = &self.coach;
+        let names: Vec<&str> = coach.programs.iter().map(String::as_str).collect();
+        let mut profile = Profile::new(self.name.clone(), &names);
+        profile.passed_on.clone_from(&coach.pass_env);
+        profile.environment = coach.env.clone().into_iter().collect();
+        profile.session_meta = coach.session_meta.clone().map(|mut meta| {
+            meta.values_mut().for_each(with_tools);
+            meta
+        });
+        profile.tool_name.clone_from(&coach.tool_name);
+        profile.start_check = coach.start_check;
+        profile.cli.clone_from(&coach.sign_in);
+        profile.usual = (coach.model.clone(), coach.effort.clone());
+        if let Some(Errors::Claude) = coach.errors {
+            profile.failure = claude_kind;
+            profile.sentence = claude_sentence;
+        }
+        profile
+    }
+
     /// Where the rider's data goes when this agent answers.
     #[must_use]
     pub fn data_note(&self) -> &str {
@@ -106,6 +166,57 @@ impl AgentEntry {
     pub fn install_link(&self) -> &str {
         &self.coach.install_link
     }
+}
+
+/// Puts the app's tools where the entry says so.
+fn with_tools(value: &mut Value) {
+    match value {
+        Value::String(text) if text == "${app_tools}" => {
+            *value = coach_mcp::tools()
+                .iter()
+                .map(|tool| claude_check::qualified(tool.name))
+                .collect();
+        }
+        Value::Array(items) => items.iter_mut().for_each(with_tools),
+        Value::Object(fields) => fields.values_mut().for_each(with_tools),
+        _ => {}
+    }
+}
+
+/// The category Claude's agent gives an error, as `data.errorKind`: not verified.
+fn category(error: &AgentError) -> &str {
+    error
+        .data
+        .as_ref()
+        .and_then(|data| data["errorKind"].as_str())
+        .unwrap_or_default()
+}
+
+fn claude_kind(error: &AgentError) -> Option<FailureKind> {
+    let details = error.data.as_ref().and_then(|d| d["details"].as_str());
+    let words = format!("{} {}", error.message, details.unwrap_or_default());
+    claude_check::sort(category(error), None, &words).map(|(kind, _)| kind)
+}
+
+fn claude_sentence(kind: FailureKind, error: Option<&AgentError>) -> Option<&'static str> {
+    // The code of the protocol's draft for a service at capacity.
+    let is_busy = error.is_some_and(|error| {
+        error.code == -32004 || matches!(category(error), "overloaded" | "server_error")
+    });
+    claude_check::sentence(kind, is_busy)
+}
+
+/// Claude's agent as the app knows it.
+///
+/// # Errors
+///
+/// Only if the built-in file is broken, or has no such entry, which a test rules out.
+pub(crate) fn claude_profile() -> Result<Profile, serde_json::Error> {
+    builtin_agents()?
+        .iter()
+        .find(|agent| agent.id == "claude")
+        .map(AgentEntry::profile)
+        .ok_or_else(|| serde::de::Error::custom("no entry for Claude"))
 }
 
 /// The agents that are part of the app.
@@ -142,6 +253,42 @@ mod tests {
             );
         }
         assert_eq!(claude.distribution.binary.len(), 4);
+        let profile = claude_profile().unwrap_or_else(|error| unreachable!("{error}"));
+        assert_eq!(profile.programs, ["claude-agent-acp"]);
+        assert_eq!(profile.start_check, Some(StartCheck::Claude));
+        assert_eq!(
+            profile.cli.map(|cli| cli.leading),
+            Some(vec!["--cli".to_owned()])
+        );
+        assert_eq!(profile.usual, ("sonnet".to_owned(), "medium".to_owned()));
+        let meta = Value::Object(profile.session_meta.unwrap_or_default());
+        let options = &meta["claudeCode"]["options"];
+        assert_eq!(options["tools"], serde_json::json!([]));
+        assert_eq!(options["settingSources"], serde_json::json!([]));
+        assert_eq!(options["strictMcpConfig"], true);
+        let allowed = options["allowedTools"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert_eq!(allowed.len(), coach_mcp::tools().len());
+        assert!(
+            allowed
+                .iter()
+                .all(|tool| tool.as_str().is_some_and(|t| t.starts_with("mcp__coach__")))
+        );
+        assert_eq!(
+            meta["claudeCode"]["emitRawSDKMessages"][0]["subtype"],
+            "init"
+        );
+        // A proposal waits up to an hour for the rider.
+        for key in ["MCP_TOOL_TIMEOUT", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"] {
+            let set = profile.environment.iter().find(|(name, _)| name == key);
+            assert_eq!(
+                set.map(|(_, value)| value.as_str()),
+                Some("3600000"),
+                "{key}"
+            );
+        }
         let estimate = claude.coach.sizes["darwin-aarch64"].unpacked();
         assert_eq!(estimate, 474_639_087);
         assert!(claude.install_link().starts_with("https://"));

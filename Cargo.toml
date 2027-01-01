@@ -10,8 +10,8 @@ publish = false
 
 [workspace.dependencies]
 # The Agent Client Protocol, for the coach's agents. Without its feature `process`, which brings an
-# executor of its own.
-agent-client-protocol = "=5.10.0"
+# executor of its own. `unstable_quota` is the account's allowance, which Claude's agent tells.
+agent-client-protocol = { version = "=5.10.0", features = ["unstable_quota"] }
 coach-app-core = { path = "crates/coach-app-core" }
 coach-chat = { path = "crates/coach-chat" }
 coach-mcp = { path = "crates/coach-mcp" }

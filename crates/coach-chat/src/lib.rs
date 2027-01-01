@@ -20,6 +20,7 @@
 mod acp;
 mod backend;
 mod claude;
+mod claude_check;
 mod context;
 mod digest;
 mod install;
@@ -29,7 +30,8 @@ mod scripted;
 mod service;
 
 pub use acp::{
-    AcpBackend, AcpConfig, AgentError, DecidePermission, Permission, PermissionAsked, Profile,
+    AcpBackend, AcpConfig, AgentError, CliSignIn, DecidePermission, Permission, PermissionAsked,
+    Profile, StartCheck,
 };
 pub use backend::{
     ChatBackend, Failure, FailureKind, Quota, Remedy, Said, SignIn, SignInStep, Start, Status,
