@@ -204,8 +204,8 @@ impl Bench {
         match self.way {
             Way::Direct => self.directory.path().join("workspace"),
             Way::Acp => self.directory.path().join("agents/claude/work"),
-            // The key's way runs no program and keeps no file of its own.
-            Way::Api => unreachable!(),
+            // The key's way runs no program; its bench keeps what it notes where the direct one does.
+            Way::Api => self.directory.path().join("workspace"),
         }
     }
 
