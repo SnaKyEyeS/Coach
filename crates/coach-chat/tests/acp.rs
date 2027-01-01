@@ -64,6 +64,10 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
 
+/// What an independent reader tried.
+#[path = "acp/read.rs"]
+mod read;
+
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
 /// Longer than anything here takes on a busy computer.
 const LONG: Duration = Duration::from_secs(60);
