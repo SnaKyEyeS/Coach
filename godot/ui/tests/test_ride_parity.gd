@@ -182,14 +182,16 @@ func test_nothing_is_drawn_again_while_nothing_changes() -> void:
 func test_no_button_lies_under_the_dimming_of_a_pause() -> void:
 	for world: bool in [false, true]:
 		var stage := await _riding(Vector2i(1920, 1080), world)
-		var controls: Control = (stage.shell.screen as RideScreen).layout.get(&"controls")
+		# The screen is made anew with a pause, so the buttons are looked up each time.
+		var button := func(named: StringName) -> Button:
+			return (stage.shell.screen as RideScreen).layout.get(&"controls").get(named)
 		await _move_the_mouse(stage)
 		stage.fixture.show_snapshot(0, {"progress": "paused", "is_paused": true})
 		await stage.frames(3)
 		await _move_the_mouse(stage)
 		for named: StringName in [&"pause", &"end", &"harder", &"back", &"skip"]:
-			check(not (controls.get(named) as Button).visible, "%s, world %s" % [named, world])
+			check(not (button.call(named) as Button).visible, "%s, world %s" % [named, world])
 		stage.fixture.show_snapshot(0)
 		await stage.frames(3)
 		await _move_the_mouse(stage)
-		check((controls.get(&"pause") as Button).visible, "back with the ride, world %s" % world)
+		check((button.call(&"pause") as Button).visible, "back with the ride, world %s" % world)
