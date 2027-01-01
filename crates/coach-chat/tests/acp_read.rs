@@ -899,7 +899,6 @@ async fn a_start_that_fails_once_does_not_cost_the_conversation() {
 /// has not any more, goes on with a coach that has read none of it: neither is the coach told
 /// what was said, nor the rider that the coach has forgotten.
 #[tokio::test]
-#[ignore = "finding 1: an earlier conversation is forgotten and nobody says so"]
 async fn a_conversation_from_before_the_switch_is_not_forgotten_unsaid() {
     let mut talk = Talk::new(Bench::new(Way::Direct)).await;
     talk.send("My goal is the climb of Mont Ventoux in June.");

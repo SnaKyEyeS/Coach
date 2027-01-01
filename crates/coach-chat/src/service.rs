@@ -1537,6 +1537,10 @@ impl Service {
             Ok(account) => account,
             Err(error) => return self.fail(FailureKind::Storage, error),
         };
+        let history = match self.history(conversation).await {
+            Ok(history) => history,
+            Err(error) => return self.fail(FailureKind::Storage, error),
+        };
         let message = Message {
             conversation,
             speaker: Speaker::Rider,
@@ -1576,14 +1580,50 @@ impl Service {
             );
         }
         told.extend(elsewhere);
+        // For a session that turns out to have none of the conversation.
+        let mut unremembered = if forgotten {
+            digest.clone()
+        } else {
+            String::new()
+        };
+        unremembered += &history;
         let said = Said {
             text: context::with(&told, &text),
-            if_forgotten: forgotten.then(|| digest.clone()),
+            if_forgotten: (!unremembered.is_empty()).then_some(unremembered),
         };
         self.begin_turn(conversation, said, digest, None);
         if let Some(running) = &mut self.turn {
             running.telling = telling;
         }
+    }
+
+    /// What has been said in a conversation so far, for a coach that does not have it; empty
+    /// where only the app has spoken.
+    async fn history(&self, conversation: Id<Conversation>) -> coach_app_core::Result<String> {
+        let messages = self.app.conversation_messages(conversation).await?;
+        if messages.iter().all(|message| message.speaker == Speaker::App) {
+            return Ok(String::new());
+        }
+        let proposals = self.app.proposals().latest();
+        let earlier: Vec<_> = messages
+            .into_iter()
+            // Of the app's own lines only its request to look at a ride was said to the coach.
+            .filter(|message| message.speaker != Speaker::App || message.text == LOOKED_AFTER)
+            .map(|message| context::Earlier {
+                who: match message.speaker {
+                    Speaker::Rider => "Rider",
+                    Speaker::Coach => "You",
+                    Speaker::App => "The app",
+                },
+                proposals: message
+                    .proposals
+                    .iter()
+                    .filter_map(|id| proposals.find(*id).map(standing))
+                    .collect(),
+                text: message.text,
+            })
+            .collect();
+        Ok(context::history(&earlier))
     }
 
     /// The account of the rider as it is, and whether the coach has had just that in this
@@ -2065,7 +2105,11 @@ impl Service {
         self.take_up(conversation).await?;
         let digest = digest(&self.app).await?;
         let request = context::look_request(ride, &found.title, found.date, &found.ended_text);
-        let said = Said::from(context::alone(&format!("{request}{digest}")));
+        let history = self.history(conversation).await?;
+        let said = Said {
+            text: context::alone(&format!("{request}{digest}")),
+            if_forgotten: (!history.is_empty()).then_some(history),
+        };
         self.app.set_coach_unattended(true);
         let look = Look {
             ride,

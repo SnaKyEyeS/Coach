@@ -57,8 +57,8 @@ pub struct Said {
     /// What it is told: the app's context, if there is some, and the rider's words.
     pub text: String,
     /// What it must also be told, ahead of that, if it turns out to have no memory of the
-    /// conversation: the account of the rider that `text` leaves out because it was told
-    /// before. None if `text` has it.
+    /// conversation: the account of the rider where `text` leaves it out because it was told
+    /// before, and what has been said in the conversation. None if there is nothing of either.
     pub if_forgotten: Option<String>,
 }
 
