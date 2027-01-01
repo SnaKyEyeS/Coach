@@ -33,6 +33,8 @@ const DARK := {
 	"surface_float": "212121f0", "done_swatch": "2c3038", "drawer_shadow": "00000038",
 	"world_top": "3d5560", "world_mid": "56705f", "world_low": "2b3529",
 	"on_zone": "1b1e24", "world_edge": "ffffff14",
+	"form_transition": "ebcb8b", "form_fresh": "81a1c1", "form_grey": "a7adb8",
+	"form_optimal": "a3be8c", "form_high_risk": "d9848d",
 }
 
 const LIGHT := {
@@ -46,6 +48,8 @@ const LIGHT := {
 	"surface_float": "eceff4f0", "done_swatch": "dfe4ec", "drawer_shadow": "2e344018",
 	"world_top": "b7ccd6", "world_mid": "a9c0a4", "world_low": "8fa282",
 	"on_zone": "2e3440", "world_edge": "ccd3de",
+	"form_transition": "7a5712", "form_fresh": "34608c", "form_grey": "5a6579",
+	"form_optimal": "4d6638", "form_high_risk": "9f3b45",
 }
 
 ## Zone colours where they fill an area, zones 1 to 7.
@@ -98,6 +102,8 @@ const PAGE_TALL := 1000
 ## The most a workout's picture grows on the home page, for one of its shape to be
 ## read and no more.
 const PROFILE_MAX := 240
+## How strong a zone of form is as a band behind its line.
+const FORM_BAND_ALPHA := 0.13
 ## The margin at each side of a page, outside its named width.
 const PAGE_SIDE := 24
 ## The width of the coach's drawer, which lies over the screen's right edge.

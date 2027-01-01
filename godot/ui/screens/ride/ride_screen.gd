@@ -84,6 +84,7 @@ func compose() -> Control:
 	var live: Variant = core.object("live_ride").get("ride")
 	if live:
 		last_live = live
+	var asked := overlay.question() if overlay else ["", {}]
 	layout = null
 	overlay = null
 	summary = null
@@ -110,6 +111,7 @@ func compose() -> Control:
 		return waiting
 	overlay = Overlay.new()
 	overlay.core = core
+	overlay.go_on_asking(asked[0], asked[1])
 	_apply_offers()
 	if _has_world():
 		var id := Format.text(last_setup, "world")
@@ -249,7 +251,7 @@ func _is_race() -> bool:
 
 func _apply_offers() -> void:
 	var setup := CoreTypes.RideSetup.new(last_setup)
-	overlay.show_offers(setup.offers, setup.end_question)
+	overlay.show_offers(setup.offers, setup.end_question, setup.skip_ends_ride)
 
 
 func _apply() -> void:
@@ -266,10 +268,14 @@ func _apply() -> void:
 
 
 ## Sends what the core offers for `action`, as it is. Nothing happens if it
-## offers none, or refuses it: a key does what its button would.
+## offers none, or refuses it: a key does what its button would. A skip that ends the
+## ride is asked about first, as every end is.
 func carry_out(action: String) -> void:
 	for offer: Dictionary in last_setup.get("offers", []):
 		if offer.action == action and offer.refused_text == null and offer.command != null:
+			if action == CoreTypes.Action.SKIP and last_setup.get("skip_ends_ride", false):
+				overlay.ask_to_skip()
+				return
 			var result: Dictionary = await core.send(offer.command)
 			if not result.get("ok", false):
 				var failure: Dictionary = result.get("failure", {})

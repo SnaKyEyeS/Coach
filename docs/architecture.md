@@ -288,7 +288,7 @@ nothing else: a call that blocks elsewhere in the app cannot hold it.
   and only once the service has answered, for libdbus has a lock that this thread needs too
   (`transport/ble.rs`). Asking first stands in for the cure, which belongs to the library that
   makes the connection: a bus that is slow, or falls silent just after it has answered, can
-  still hold this thread while a connection is made (`load-safety.md`, "Open").
+  still hold this thread while a connection is made (`load-safety.md`, "Open"; issue 181).
 - Should something hold `coach-ride` for good, the program still ends: it waits for that thread
   for some seconds and says so in the log. The trainer keeps its load then, is written down as
   owed, and is released at the next start. What an order can be after a stall of that thread is in

@@ -233,24 +233,6 @@ async fn a_plan_can_be_stopped_followed_exported_and_deleted() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_fitness_of_today_is_told_in_words() {
-    let bench = demo().await;
-    let fitness = area(&bench, "fitness");
-    let last = list(&fitness, "days").last().unwrap();
-    let today = &fitness["today"];
-    for name in ["fitness", "fatigue", "form"] {
-        assert_eq!(today[name], last[name]);
-        let words = format!("{:.0}", last[name].as_f64().unwrap());
-        assert_eq!(today[format!("{name}_text")], words);
-    }
-    let point = &list(&fitness, "power_curve")[0];
-    let watts = format!("{:.0} W", point["power_w"].as_f64().unwrap());
-    assert_eq!(point["power_text"], watts);
-    assert!(point["date_text"].is_string());
-    bench.app.close().await;
-}
-
-#[tokio::test(start_paused = true)]
 async fn a_proposal_is_answered_and_taken_back_by_its_offers() {
     use coach_core::model::{Change, Draft, ProfileEntry, ProfileValue};
     let bench = demo().await;

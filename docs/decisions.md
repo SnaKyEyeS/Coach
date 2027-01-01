@@ -1563,6 +1563,33 @@ Append here: date, author, decision, why.
   `spawn_blocking`, never by a task alone. Otherwise the runtime sees nothing at work, and the
   paused clock of a test runs on for as long as the disk takes: rides were saved minutes after
   they had ended.
+- 2026-12-31, the agent: the long run of the whole app (`godot/soak.sh`, `docs/soak-run.md`)
+  is a tool beside the gate, not part of it. It drives the interface with the means of the
+  real tests and kills and measures the programs from outside; the program has no hook for
+  it. The one thing added: `coach-host` takes the address of a stand-in for intervals.icu
+  from `COACH_INTERVALS_SERVER`, with simulated devices and on this machine only.
+- 2026-12-31, the agent: what the first long run showed (`docs/soak-run.md`).
+  - Skipping the last step of a workout completes it, and the ride is saved at once, as when
+    the last step runs out. The line of keys said "N next step" there too; it now says what
+    the core offers: "N skip to the end".
+  - The file made ready for an upload to Strava by hand is the rider's from then on. It goes
+    to his folder for downloads, or to `for-strava` in the data directory with simulated
+    devices and where the system names none. The app never clears either: it cannot know when
+    he has uploaded it.
+  - Worlds are made ahead at the quality that is chosen. They were always made at "Medium",
+    and the cache keeps one file for a world: each opening of the app replaced the file that a
+    ride at "Low" had made, and the next ride at "Low" built its world again.
+  - A leak in the interface is looked for over data that does not change (the action `rounds`).
+    What grows at rest over hours is judged without the open conversation with the coach.
+- 2026-12-31, owner: a skip past the last step asks first, as "End ride" does. The agent:
+  - It is the same question in the same place, for the key and for the button, on both ride
+    screens. "Save ride" sends the skip as before, so the workout counts as completed.
+  - The core says that this skip ends the ride (`ride_setup.ride.skip_ends_ride`); the
+    interface does not work it out. Nothing of what a trainer is told has changed.
+  - The ride goes on while it is asked. If the last step runs out meanwhile, the question goes
+    and the ride ends as it would have.
+  - A skip in the first second of a step is refused by the core as before; on the last step
+    the question may open in it, and what is refused is then the answer.
 - 2026-12-31, the agent: a ride hears its rider from its first moment (issue 172). What it was
   started as is written beside the journal when that is made, before the ride's loop runs,
   and no longer by the queue of commands afterwards. So no ride is on without it, and nothing
@@ -1595,6 +1622,26 @@ Append here: date, author, decision, why.
   files of the worlds and of the interface. The command line lost `coach rides`,
   `coach export` and `coach recover`: the app lists rides, makes their files by itself and
   offers to save an interrupted one. Nothing a rider meets and no order to a trainer changes.
+- 2026-12-31, the agent: the fitness is shown in three places, all told by the core: a card
+  on the home page in the place of the last ride's (which is gone; its "Ride it again" is now
+  offered in the pop-up of any ride that can be ridden again),
+  a line at the left of the calendar's heading, and a chart over either of them. The zones of
+  form are one table (`FORM_ZONES` in `coach-core`), and whatever words form reads it: the
+  card, the line, the chart and the coach's tools. A form on a limit is in the zone nearer to
+  zero, and the figure as it is shown decides.
+- 2026-12-31, the agent: a week's load is one function, for the home page's week, the
+  calendar's week column and the coach: what was ridden and what is still planned, apart, of
+  all followed plans together.
+- 2026-12-31, the agent: what lies ahead is the same averages run over the load that each
+  planned session's card estimates, with no second rule. It is drawn only with a followed
+  plan and says what it takes for granted: the plan ridden as written, today's FTP, no ride
+  outside it, several plans added up, and sessions without an estimate counted as none and
+  told. It ends the evening before the furthest goal, whose load nobody knows, or with the
+  last session.
+- 2026-12-31, the agent: a period of the chart shows at most its own length ahead of today,
+  so that what was ridden is not squeezed by what is planned. The length is the period's by
+  its name, not that of the history there is: who began a few days ago still sees where a
+  plan takes him. A goal is marked only where it lies inside what is shown.
 - 2026-12-31, the agent: the interface reads the host's address file once, and takes whatever
   is not a whole address as no host yet, with no engine error: a host removes it at any moment.
 - 2026-12-31, the agent: a client of the Agent Client Protocol in `coach-chat` (`acp/`), so that

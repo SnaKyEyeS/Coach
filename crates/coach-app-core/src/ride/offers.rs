@@ -92,6 +92,11 @@ pub(super) fn end_question(ride: &RideSnapshot) -> EndQuestion {
     }
 }
 
+/// On the last step of a workout: past it the ride is over and is saved.
+pub(super) fn skip_ends_ride(ride: &RideSnapshot) -> bool {
+    ride.current_step().is_some() && ride.next_step().is_none()
+}
+
 /// Without a workout there are none.
 fn of_steps(ride: &RideSnapshot) -> Vec<Offer> {
     if ride.steps.is_empty() {

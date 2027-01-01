@@ -7,6 +7,7 @@ extends Node
 
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const LinkStates := preload("res://ui/dev/link_states.gd")
+const DayPopup := preload("res://ui/components/day_popup.gd")
 const SIZES := [Vector2i(1440, 900), Vector2i(1920, 1080)]
 const THEMES := ["dark", "light"]
 const ZOOMS := [100, 150]
@@ -20,10 +21,21 @@ var _shots := {
 	"home-none": ["mockup", "ready", _home.bind("none")],
 	"home-first": ["mockup", "ready", _home.bind("first")],
 	"home-two-popup": ["mockup", "ready", _home_day.bind("popup")],
+	"ride-again-day": ["mockup", "ready", _ridden_day],
 	"home-skipped": ["mockup", "ready", _home_day.bind("skipped")],
 	"home-dragging": ["mockup", "ready", _home_day.bind("held")],
 	"home-moved": ["mockup", "ready", _home_day.bind("moved")],
-	"home-no-trace": ["mockup", "ready", _home_day.bind("no-trace")],
+	"home-fitness-no-rides": ["mockup", "ready", _fitness.bind("home", "no_rides", -1)],
+	"home-fitness-no-ftp": ["mockup", "ready", _fitness.bind("home", "no_ftp", -1)],
+	"home-rest-fitness-no-rides": ["mockup", "ready", _fitness.bind("home-rest", "no_rides", -1)],
+	"calendar-fitness-no-rides": ["mockup", "ready", _fitness.bind("calendar", "no_rides", -1)],
+	"fitness-6-weeks": ["mockup", "ready", _fitness.bind("home", "plan", 0)],
+	"fitness-3-months": ["mockup", "ready", _fitness.bind("home", "plan", 1)],
+	"fitness-1-year": ["mockup", "ready", _fitness.bind("home", "plan", 2)],
+	"fitness-6-weeks-no-plan": ["mockup", "ready", _fitness.bind("home", "no_plan", 0)],
+	"fitness-3-months-no-plan": ["mockup", "ready", _fitness.bind("home", "no_plan", 1)],
+	"fitness-1-year-no-plan": ["mockup", "ready", _fitness.bind("home", "no_plan", 2)],
+	"fitness-recent": ["mockup", "ready", _fitness.bind("calendar", "recent", 1)],
 	"home-interrupted": ["mockup", "ready", _recover.bind(false)],
 	"calendar": ["mockup", "ready", _page.bind("calendar")],
 	"differences-bar": ["mockup", "ready", _differ.bind("bar")],
@@ -42,6 +54,7 @@ var _shots := {
 	"differences-popup": ["mockup", "ready", _differ.bind("popup")],
 	"differences-settings": ["mockup", "ready", _differ.bind("settings")],
 	"calendar-popover": ["mockup", "ready", _popover],
+	"ride-again-popover": ["mockup", "ready", _popover],
 	"calendar-planned": ["mockup", "ready", _planned],
 	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
 	"calendar-strava-post": ["mockup", "ready", _strava_post],
@@ -213,12 +226,14 @@ var _shots := {
 	"ride-ready": ["mockup", "ready", _ride.bind(false, "ready")],
 	"ride-paused": ["mockup", "ready", _ride.bind(false, "paused")],
 	"ride-end": ["mockup", "ready", _ride.bind(false, "end")],
+	"ride-skip-asked": ["mockup", "ready", _ride.bind(false, "skip")],
 	"ride-lost": ["mockup", "ready", _ride.bind(false, "lost")],
 	"ride-saved": ["mockup", "ready", _ride.bind(false, "saved")],
 	"ride-world": ["mockup", "ready", _ride.bind(true, "")],
 	"ride-world-time": ["mockup", "ready", _ride.bind(true, "time")],
 	"ride-world-paused": ["mockup", "ready", _ride.bind(true, "paused")],
 	"ride-no-ftp": ["mockup", "ready", _no_ftp.bind(false)],
+	"ride-world-skip-asked": ["mockup", "ready", _ride.bind(true, "skip")],
 	"ride-world-no-ftp": ["mockup", "ready", _no_ftp.bind(true)],
 }
 
@@ -778,9 +793,9 @@ func _home(stage: Stage, layout: String) -> void:
 
 ## The home page with something done in its week: "popup" the pop-up of a day of
 ## two sessions, "skipped" one of them skipped, "held" a session carried over a
-## day, "moved" dropped there, "no-trace" the last ride without a chart.
+## day, "moved" dropped there.
 func _home_day(stage: Stage, then: String) -> void:
-	await _home(stage, "plan" if then in ["held", "moved", "no-trace"] else "two")
+	await _home(stage, "plan" if then in ["held", "moved"] else "two")
 	await stage.frames(5)
 	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
 	if then == "popup":
@@ -791,10 +806,6 @@ func _home_day(stage: Stage, then: String) -> void:
 		day.status_text = "1 skipped"
 		day.entries[1].facts_text = "1 h 00 · estimated load 60 · Skipped"
 		day.facts_text = "1 h 10 · est. 72"
-		stage.fixture.set_area("home", home)
-	elif then == "no-trace":
-		home.last_ride.trace = null
-		home.last_ride.again = null
 		stage.fixture.set_area("home", home)
 	else:
 		var row: Node = stage.shell.screen.find_child("WeekHead", true, false).get_parent().get_child(1)
@@ -981,6 +992,34 @@ func _small_saved(stage: Stage, bots: int, world: String, popover: bool) -> void
 func _small_long(stage: Stage, length: int, spaced: bool, open: String) -> void:
 	RaceStates.long_names(stage.core.backend as ReplayCore, length, spaced)
 	await _race(stage, "loop", open)
+
+
+## A page ("home", "home-rest" or "calendar") with the fitness of `made`, and
+## over it the full chart at its period of this index, if one is given.
+func _fitness(stage: Stage, page: String, made: String, period: int) -> void:
+	stage.fixture.show_fitness(made)
+	if page == "calendar":
+		await _page(stage, "calendar")
+	else:
+		await _home(stage, "rest" if page == "home-rest" else "plan")
+	await stage.frames(3)
+	if period < 0:
+		return
+	stage.shell.open_fitness()
+	await stage.frames(3)
+	var button := stage.shell.popover.find_child("Periods", true, false)\
+		.find_children("*", "Button", true, false)[period] as Button
+	button.pressed.emit()
+	await stage.frames(4)
+
+
+## The pop-up of a day with a ride and a session still to come.
+func _ridden_day(stage: Stage) -> void:
+	await _home(stage, "plan")
+	await stage.frames(5)
+	var days: Array = stage.fixture.object_of("home").week.days
+	DayPopup.open(stage.shell, stage.core, str(days[0].heading_text),
+		days[0].calendar_day.cards + days[4].calendar_day.cards, days[0].entries + days[4].entries)
 
 
 func _page(stage: Stage, page: String) -> void:
@@ -1329,6 +1368,16 @@ func _ride(stage: Stage, world: bool, state: String, world_id := "larch_climb") 
 			stage.fixture.show_snapshot(0, {"progress": "paused"})
 			await stage.frames()
 			stage.press("End ride")
+		"skip":
+			# Past the last step the ride ends, so it asks.
+			var setup: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
+			setup.ride.skip_ends_ride = true
+			for offer: Dictionary in setup.ride.offers:
+				if offer.action == "skip":
+					offer.label = "Skip to the end"
+			stage.fixture.set_area("ride_setup", setup)
+			await stage.frames(4)
+			stage.key(KEY_N)
 		"lost":
 			stage.fixture.set_status("lost")
 		"saved":

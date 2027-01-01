@@ -10,7 +10,7 @@ use coach_devices::control::Load;
 use coach_session::{Missing, PauseCause, RaceStage, RideSnapshot, RideState, Step, StepTarget};
 
 use super::graph::Graph;
-use super::offers::{end_question, of_gears, offers};
+use super::offers::{end_question, of_gears, offers, skip_ends_ride};
 use super::race::hold_power;
 use super::workout::{drawn_by, strip, workout};
 use super::{
@@ -81,6 +81,7 @@ impl Stage {
             workout: workout(snapshot, zones, aim),
             offers: offers(snapshot, launch.context.kind()),
             end_question: end_question(snapshot),
+            skip_ends_ride: skip_ends_ride(snapshot),
             planned: (!planned.is_zero()).then(|| Span::length(planned)),
             // Only a workout has one, and with it an FTP.
             strip: drawn_by(snapshot)
