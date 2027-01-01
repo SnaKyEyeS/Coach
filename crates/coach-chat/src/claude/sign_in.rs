@@ -8,6 +8,7 @@
 //! of `claude auth status` afterwards. What it prints is used for the address
 //! alone. This was built against a stand-in: the real program has not been run.
 
+use std::ffi::OsStr;
 use std::process::Stdio;
 
 use std::time::Duration;
@@ -66,6 +67,12 @@ pub(crate) fn start(cli: Cli) -> SignIn {
     }
 }
 
+/// Whether a variable of the rider's is one by which Claude Code or its service is set up.
+fn speaks_to_claude(key: &OsStr) -> bool {
+    let key = key.to_string_lossy().to_ascii_uppercase();
+    key.starts_with("CLAUDE") || key.starts_with("ANTHROPIC")
+}
+
 /// Runs it to its end and says how things stand then.
 async fn run(
     cli: &Cli,
@@ -80,11 +87,12 @@ async fn run(
         .iter()
         .filter_map(|&key| Some((key, std::env::var_os(key)?)));
     if cli.signs_in_by_browser {
-        // The program opens the browser itself, for which it has all that the rider's own
-        // terminal would give it. What is set for it stays as it is set.
+        // The program opens the browser itself, for which it has what the rider's own
+        // terminal would give it, but for what speaks to Claude Code: his settings of it could
+        // have another program or another service signed in to. What is set for it here stays.
         let riders = std::env::vars_os().filter(|(key, _)| {
             let mut set = cli.environment.iter();
-            !set.any(|(name, _)| name.as_str() == key)
+            !speaks_to_claude(key) && !set.any(|(name, _)| name.as_str() == key)
         });
         login.envs(riders);
     } else {

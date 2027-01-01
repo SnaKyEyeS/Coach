@@ -472,7 +472,6 @@ fn as_a_program(test: &str, folder: &Path, more: &[(&str, &str)]) -> std::proces
 /// before the one it came with. The agent that answers is not given the variable; the one that
 /// signs in has all of the rider's environment.
 #[tokio::test]
-#[ignore = "finding 5: the sign-in is given the rider's own settings of Claude Code"]
 async fn the_sign_in_is_not_told_of_the_rider_s_own_claude_code() {
     const TEST: &str = "the_sign_in_is_not_told_of_the_rider_s_own_claude_code";
     let riders = [
