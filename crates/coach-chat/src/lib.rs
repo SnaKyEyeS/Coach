@@ -40,15 +40,18 @@ pub use acp::{
 };
 pub use api::{ApiBackend, ApiConfig, ApiDialect, ApiKey, Limits};
 pub use backend::{
-    ChatBackend, Failure, FailureKind, Quota, Remedy, Said, SignIn, SignInStep, Start, Status,
-    Turn, TurnEvent, Usage,
+    ChatBackend, Choosable, Failure, FailureKind, Offers, Quota, Remedy, Said, SignIn, SignInStep,
+    Start, Status, Turn, TurnEvent, Usage,
 };
 pub use claude::{ClaudeCodeBackend, ClaudeConfig};
 pub use digest::digest;
-pub use install::{Found, Install, InstallError, InstallErrorKind, InstallEvent, Installer};
+pub use install::{
+    AgentFolders, Found, Install, InstallError, InstallErrorKind, InstallEvent, Installer,
+    coach_folder,
+};
 pub use providers::{
-    AGENT_SETTINGS, Agent, AgentEntry, AgentSettings, CardStatus, ClaudeCode, Desk, Presence,
-    Provider, ProviderCard, ProviderCards, builtin_agents,
+    Agent, AgentEntry, CardStatus, ClaudeCode, Desk, Presence, Provider, ProviderCard,
+    ProviderCards, builtin_agents,
 };
 pub use scripted::{ScriptStep, ScriptedBackend, Sent};
 pub use service::{

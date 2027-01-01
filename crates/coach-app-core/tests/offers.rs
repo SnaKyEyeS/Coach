@@ -521,7 +521,11 @@ async fn the_open_ride_words_its_figures_and_offers_what_can_be_done() {
     );
     assert_eq!(actions(ride), ["publish", "rename", "delete"]);
     let question = asks(offer(ride, "delete"));
-    assert!(question.contains("cannot be undone"), "{question}");
+    // It was a planned session, and nothing of it is anywhere else.
+    assert!(
+        question.ends_with("for good?\nIts session will show as missed."),
+        "{question}"
+    );
     press(&bench, offer(ride, "delete")).await;
     assert_eq!(area(&bench, "ride_review")["stage"], "closed");
     bench.app.close().await;

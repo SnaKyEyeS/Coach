@@ -16,10 +16,10 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use coach_core::model::settings::{STRAVA_PUBLISH, SettingValue};
-use coach_core::model::{EntityLink, Id, Ride, Source, SyncState};
+use coach_core::model::{EntityLink, Id, ProblemKind, Ride, Source, SyncProblem, SyncState};
 use coach_store::{Area, Reader};
 use coach_sync::platform::PlatformError;
-use coach_sync::queue::{Composed, Composer, Halt, RunReport, SyncQueue};
+use coach_sync::queue::{ComposeError, Composed, Composer, Halt, SyncQueue};
 use coach_sync::secret::Secret;
 use coach_sync::strava::sign_in::{SignIn, SignInError, SignedIn};
 use coach_sync::strava::{APPLICATION_PAGE, Application, NAME, Setup, Strava, Trouble};
@@ -35,7 +35,8 @@ use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::plain;
 use crate::reply::{Reply, Watch};
-use crate::{review, strava_post};
+use crate::sync::{log_unnoted, report_of};
+use crate::{review, service_state, strava_post};
 
 /// Changes that come one after the other are sent together.
 const SETTLE: Duration = Duration::from_secs(1);
@@ -142,14 +143,6 @@ impl Link {
         lock(&self.inner).client.clone()
     }
 
-    /// The name under which the linked account's states are stored.
-    fn key(&self) -> Option<String> {
-        lock(&self.inner)
-            .client
-            .as_ref()
-            .map(|client| client.queue.key().to_owned())
-    }
-
     pub(crate) fn is_linked(&self) -> bool {
         lock(&self.inner).client.is_some()
     }
@@ -188,16 +181,37 @@ fn setup(core: &Core) -> Setup {
     core.options.strava.clone()
 }
 
+/// What keeps a ride from being put together: what this computer cannot read for now is
+/// tried again, anything else is said to the rider and the ride is given up.
+fn compose_error(error: AppError) -> ComposeError {
+    match error {
+        AppError::Store(_)
+        | AppError::Closed
+        | AppError::Ride {
+            is_passing: true, ..
+        } => ComposeError::Local(error.detail()),
+        AppError::Ride { cause, .. } => ComposeError::Cannot(match cause {
+            // A file that is gone is told shortly: the row has two lines for it.
+            Some(cause) if cause == plain::io(&std::io::ErrorKind::NotFound.into()) => {
+                "the ride has no recording".to_owned()
+            }
+            Some(cause) => format!("the ride's recording cannot be used ({cause})"),
+            None => "the ride's recording cannot be used".to_owned(),
+        }),
+        _ => ComposeError::Cannot(error.to_string()),
+    }
+}
+
 /// What is sent of a ride: the words and the file of the upload by hand.
 struct Posts(Weak<Core>);
 
 impl Composer for Posts {
-    fn compose(&self, ride: Id<Ride>) -> std::result::Result<Composed, String> {
+    fn compose(&self, ride: Id<Ride>) -> std::result::Result<Composed, ComposeError> {
         let core = self
             .0
             .upgrade()
-            .ok_or_else(|| AppError::Closed.to_string())?;
-        let composed = strava_post::compose(&core, ride).map_err(|error| error.to_string())?;
+            .ok_or_else(|| compose_error(AppError::Closed))?;
+        let composed = strava_post::compose(&core, ride).map_err(compose_error)?;
         Ok(Composed {
             // Stable, so that the same ride is never there twice; without the app's name.
             external_id: format!("ride-{ride}"),
@@ -307,15 +321,11 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
         // The next one has been told to begin.
         return None;
     }
-    let report = match result {
-        Ok(Ok(report)) => report,
-        Ok(Err(error)) => {
-            let why = plain::store(&error);
-            core.notice(format!("Nothing could be sent to Strava. {why}"));
-            RunReport::default()
-        }
-        Err(_) => RunReport::default(),
-    };
+    let (report, notice) = report_of("Strava", result, plain::store);
+    if let Some(notice) = notice {
+        core.notice(notice);
+    }
+    log_unnoted(core, &report);
     // What is in the way may have changed.
     core.touch(&[Area::Sync]);
     App::of(core).submit(|_| Ok(())).forget();
@@ -396,6 +406,19 @@ fn is_said_there(core: &Core, id: Id<Ride>) -> Result<bool> {
     Ok(state.is_some_and(|state| state.data.last_sync.is_some()))
 }
 
+/// Why nothing goes to Strava for now; none if nothing is in the way. All that is said of it
+/// is read from here. The link knows by itself whether it is taken, also after a start of the app.
+fn hindrance(client: &Client) -> Option<SyncProblem> {
+    let of_the_link = match client.strava.trouble() {
+        Some(Trouble::Refused) => Some(ProblemKind::Unauthorised),
+        Some(Trouble::Suspended) => Some(ProblemKind::Suspended),
+        None => None,
+    };
+    of_the_link
+        .map(SyncProblem::of)
+        .or_else(|| client.queue.hindrance())
+}
+
 /// How a ride stands with Strava: with the account that is linked, or else what the rider
 /// has said of it himself. Without a link, a ride that any account of his has is there.
 pub(crate) fn state_of(
@@ -404,13 +427,19 @@ pub(crate) fn state_of(
     id: Id<Ride>,
 ) -> std::result::Result<Option<SyncState>, coach_store::Error> {
     let link = EntityLink::Ride(id);
-    let account = core.strava.key();
-    if let Some(key) = &account
-        && let Some(state) = reader.sync_state(key, link)?
+    let client = core.strava.client();
+    if let Some(client) = &client
+        && let Some(state) = reader.sync_state(client.queue.key(), link)?
     {
-        return Ok(Some(state.data));
+        let hindrance = hindrance(client);
+        let now = core.now().timestamp();
+        return Ok(Some(service_state::as_shown(
+            state.data,
+            hindrance.as_ref(),
+            now,
+        )));
     }
-    if account.is_none() {
+    if client.is_none() {
         let of_an_account = |state: &SyncState| {
             let target = state.target.strip_prefix(NAME);
             target.is_some_and(|rest| rest.starts_with('/')) && state.last_sync.is_some()
@@ -537,16 +566,6 @@ fn signed_in(
         before.zip(now).is_some_and(|(before, now)| before != now)
     });
     let old = core.strava.client();
-    if let Some(old) = &old {
-        old.strava.close();
-        // What waits was for the other account.
-        if is_another {
-            old.queue.take_back_all()?;
-        }
-    }
-    if is_another {
-        ask_again(core)?;
-    }
     let kept = Kept {
         client_id: application.client_id().to_owned(),
         client_secret: application.client_secret().clone(),
@@ -569,8 +588,18 @@ fn signed_in(
     match linked {
         Ok(client) => {
             lock(&core.strava.inner).client = Some(client);
-            if let Some(old) = old.filter(|_| is_another) {
-                take_back(core, old.strava);
+            // Only now that the new link stands is the old one given up: had it not, it
+            // would go on as it was.
+            if let Some(old) = old {
+                old.strava.close();
+                // What waits was for the other account.
+                if is_another {
+                    old.queue.take_back_all()?;
+                    take_back(core, old.strava);
+                }
+            }
+            if is_another {
+                ask_again(core)?;
             }
             core.strava.wake.notify_one();
             Ok(())
@@ -619,16 +648,23 @@ const HELP_STEPS: [&str; 3] = [
     "Press “Link” and sign in in the browser.",
 ];
 
-pub(crate) fn view(core: &Core) -> StravaState {
+pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<StravaState> {
+    let mut waiting = Vec::new();
+    if let Some(client) = core.strava.client() {
+        for state in reader.sync_waiting(client.queue.key())? {
+            // Nothing waits of a ride that was deleted here, until a run has seen that.
+            if reader.exists(&state.data.entity)? {
+                waiting.push(state.data);
+            }
+        }
+    }
     let inner = lock(&core.strava.inner);
-    let trouble = inner
-        .client
-        .as_ref()
-        .and_then(|client| client.strava.trouble());
-    let link = match (&inner.signing, &inner.client, trouble) {
+    let hindrance = inner.client.as_ref().and_then(hindrance);
+    let kind = hindrance.as_ref().map(|problem| problem.kind);
+    let link = match (&inner.signing, &inner.client, kind) {
         (Some(_), ..) => LinkState::SigningIn,
         (None, None, _) => LinkState::NotLinked,
-        (None, Some(_), Some(Trouble::Refused)) => LinkState::Refused,
+        (None, Some(_), Some(ProblemKind::Unauthorised)) => LinkState::Refused,
         (None, Some(_), _) => LinkState::Linked,
     };
     let link_text = match link {
@@ -637,13 +673,20 @@ pub(crate) fn view(core: &Core) -> StravaState {
         LinkState::Linked => "Linked",
         LinkState::Refused => "Not accepted",
     };
-    let problem = match (link, trouble) {
+    let why_it_waits =
+        service_state::why_all_wait(waiting.iter(), hindrance.as_ref(), core.now().timestamp());
+    // The link and the subscription are said also with nothing waiting. The rest is looked at
+    // again only for a ride that waits, and may be over without one.
+    let problem = match (link, hindrance.or(why_it_waits.clone())) {
         (LinkState::Refused, _) => {
             Some("Strava no longer accepts this link. Link again.".to_owned())
         }
-        (LinkState::Linked, Some(Trouble::Suspended)) => {
+        (LinkState::Linked, Some(problem)) if problem.kind == ProblemKind::Suspended => {
             Some("Your Strava subscription has ended: rides are not sent.".to_owned())
         }
+        (LinkState::Linked, _) => why_it_waits
+            .as_ref()
+            .map(|problem| plain::sentence(&plain::attempt(problem))),
         _ => None,
     };
     let offers = match link {
@@ -660,7 +703,7 @@ pub(crate) fn view(core: &Core) -> StravaState {
         ],
     };
     let is_new = link == LinkState::NotLinked;
-    StravaState {
+    Ok(StravaState {
         link,
         link_text: link_text.to_owned(),
         problem_text: inner.problem.clone().or(problem),
@@ -684,7 +727,7 @@ pub(crate) fn view(core: &Core) -> StravaState {
         visibility_note: (link == LinkState::Linked)
             .then(|| "Who sees a ride is set on Strava.".to_owned()),
         offers,
-    }
+    })
 }
 
 const NOT_LINKED: AppError = AppError::NotNow("Strava is not linked.");

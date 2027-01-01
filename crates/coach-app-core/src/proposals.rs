@@ -842,10 +842,21 @@ fn subject(change: &Change) -> Subject<'_> {
     }
 }
 
+/// What a newer proposal of `source` decides of an earlier one of `before`. A figure of
+/// the profile that waits for the rider is not decided by another source: both stand, and
+/// he answers each (a measured one and the one at a service, say).
+fn decided_by(newer: &Draft, source: Source, before: Source) -> Vec<Subject<'_>> {
+    let mut subjects: Vec<_> = newer.changes.iter().map(subject).collect();
+    if source != before {
+        subjects.retain(|subject| !matches!(subject, Subject::Figure(_)));
+    }
+    subjects
+}
+
 /// Whether two proposals cannot both hold.
-fn is_at_odds(one: &Draft, other: &Draft) -> bool {
-    let subjects: Vec<_> = one.changes.iter().map(subject).collect();
-    let mut others = other.changes.iter().map(subject);
+fn is_at_odds(newer: &Record<Proposal>, earlier: &Record<Proposal>) -> bool {
+    let subjects = decided_by(&newer.data.draft, newer.source, earlier.source);
+    let mut others = earlier.data.draft.changes.iter().map(subject);
     others.any(|other| subjects.contains(&other))
 }
 
@@ -859,7 +870,7 @@ fn replaced_by<'a>(
         let decision = earlier.data.decision.as_ref()?;
         let replaced = decision.closed_because == REPLACED;
         let mut later = all[at + 1..].iter();
-        let by = later.find(|later| is_at_odds(&later.data.draft, &earlier.data.draft))?;
+        let by = later.find(|later| is_at_odds(later, earlier))?;
         (replaced && by.id == record.id).then_some(earlier)
     })
 }
@@ -934,10 +945,10 @@ fn hangs_together(fallen: &[&Change], rest: &[&Change]) -> bool {
 /// left, if the rest hangs on what falls, or if the rest cannot be carried out any more.
 fn give_way(
     writer: &mut Writer<'_>,
-    newer: &Draft,
+    newer: &Record<Proposal>,
     earlier: &Record<Proposal>,
 ) -> std::result::Result<(), coach_store::Error> {
-    let subjects: Vec<_> = newer.changes.iter().map(subject).collect();
+    let subjects = decided_by(&newer.data.draft, newer.source, earlier.source);
     let changes = &earlier.data.draft.changes;
     let (fallen, rest): (Vec<_>, Vec<_>) = changes
         .iter()
@@ -963,8 +974,8 @@ pub(crate) fn put(
 ) -> std::result::Result<Record<Proposal>, coach_store::Error> {
     let made = writer.propose(source, draft)?;
     for earlier in writer.proposals(ProposalStatus::Pending)? {
-        if earlier.id != made.id && is_at_odds(&made.data.draft, &earlier.data.draft) {
-            give_way(writer, &made.data.draft, &earlier)?;
+        if earlier.id != made.id && is_at_odds(&made, &earlier) {
+            give_way(writer, &made, &earlier)?;
         }
     }
     Ok(made)
@@ -1105,5 +1116,56 @@ impl App {
                 status: proposal.data.status,
             })
         })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use coach_core::model::{ProfileEntry, ProfileValue};
+    use coach_store::{DataDir, Store};
+    use jiff::civil::date;
+
+    use super::*;
+
+    fn maximum(bpm: u16, reason: &str) -> Draft {
+        Draft {
+            changes: vec![Change::SetProfile(ProfileEntry {
+                from: date(2026, 12, 25),
+                value: ProfileValue::MaxHeartRate(bpm),
+                note: reason.to_owned(),
+            })],
+            reason: reason.to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        }
+    }
+
+    /// The reasons of what waits, in the order it was made.
+    fn waiting(store: &Store) -> Vec<String> {
+        let all = store
+            .read(|reader| reader.proposals(ProposalStatus::Pending))
+            .unwrap();
+        all.into_iter().map(|p| p.data.draft.reason).collect()
+    }
+
+    #[test]
+    fn a_figure_that_waits_is_closed_by_its_own_source_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(DataDir::at(folder.path())).unwrap();
+        let make = |source, draft| {
+            store.write(|writer| put(writer, source, draft)).unwrap();
+        };
+        make(Source::App, maximum(189, "measured"));
+        make(Source::Sync, maximum(188, "there"));
+        assert_eq!(waiting(&store), ["measured", "there"]);
+        make(Source::Coach, maximum(190, "coach"));
+        assert_eq!(waiting(&store), ["measured", "there", "coach"]);
+        // Each takes the place of what its own source said before.
+        make(Source::Sync, maximum(187, "there again"));
+        assert_eq!(waiting(&store), ["measured", "coach", "there again"]);
+        make(Source::App, maximum(191, "measured again"));
+        assert_eq!(waiting(&store), ["coach", "there again", "measured again"]);
     }
 }

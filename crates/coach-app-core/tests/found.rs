@@ -93,6 +93,7 @@ async fn a_new_route_is_offered_and_taken_in_only_when_he_says_so() {
     folder.put("deeper.gpx/inside.gpx", &gpx("Inside", 5));
     later().await;
     let there = found(&bench);
+    assert_eq!(there["waiting_text"], "1 new route in your folder");
     assert_eq!(names(&there, "arrived"), ["Koppenberg"]);
     let route = &there["arrived"][0];
     assert_eq!(route["text"], "New route found: Koppenberg · 2.2 km · 60 m");
@@ -155,6 +156,7 @@ async fn what_he_ignores_is_not_offered_again() {
     folder.put("a.gpx", &gpx("Better", 35));
     later().await;
     assert_eq!(names(&found(&bench), "arrived"), ["Another", "Better"]);
+    assert_eq!(found(&bench)["waiting_text"], "2 new routes in your folder");
     bench.app.close().await;
 }
 
@@ -170,6 +172,7 @@ async fn what_was_there_when_he_chose_the_folder_is_one_list() {
     let there = found(&bench);
     assert_eq!(names(&there, "arrived"), [""; 0]);
     assert_eq!(names(&there, "there_already"), ["One", "Three", "Two"]);
+    assert_eq!(there["waiting_text"], "3 routes in your folder");
     // One is taken, one comes, and the rest is put away at once.
     let two = &there["there_already"][2];
     bench.app.dispatch(offer(two, "import")).await.unwrap();
@@ -178,6 +181,8 @@ async fn what_was_there_when_he_chose_the_folder_is_one_list() {
     let there = found(&bench);
     assert_eq!(names(&there, "there_already"), ["One", "Three"]);
     assert_eq!(names(&there, "arrived"), ["Four"]);
+    // What has come is what is told of, while there is any.
+    assert_eq!(there["waiting_text"], "3 routes in your folder");
     // Another file under the name of one that was there has come since.
     folder.put("One.gpx", &gpx("One, longer", 15));
     later().await;

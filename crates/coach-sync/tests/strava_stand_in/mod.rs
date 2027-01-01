@@ -222,6 +222,18 @@ impl Stand {
             .push_back(forced);
     }
 
+    /// Gives this answer from now on, until [`Stand::relents`].
+    pub fn insists(&self, line: &str, forced: &Forced) {
+        for _ in 0..1000 {
+            self.force(line, forced.clone());
+        }
+    }
+
+    /// Answers as usual again.
+    pub fn relents(&self) {
+        self.lock().forced.clear();
+    }
+
     /// Lets an answer that is held go.
     pub fn release(&self) {
         self.lock().released = true;

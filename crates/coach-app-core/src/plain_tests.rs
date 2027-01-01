@@ -1,7 +1,7 @@
 use std::io;
 
 use coach_core::model::settings::SettingError;
-use coach_core::model::{PlanFile, ProposalStatus};
+use coach_core::model::{PlanFile, ProblemKind, ProposalStatus, SyncProblem};
 use coach_core::problem::Problems;
 use coach_core::workout::Workout;
 
@@ -337,7 +337,11 @@ fn every_other_kind_of_failure_is_a_plain_sentence() {
     )));
     said(StartError::Journal(WriteError::Io(io::Error::other(RAW))));
     said(StartError::Reopen(ReopenError::Io(io::Error::other(RAW))));
-    said(AppError::Ride(RAW.to_owned()));
+    said(AppError::Ride {
+        cause: None,
+        reason: RAW.to_owned(),
+        is_passing: false,
+    });
     said(AppError::Io {
         name: "A.gpx".to_owned(),
         source: io::Error::other(RAW),
@@ -346,32 +350,114 @@ fn every_other_kind_of_failure_is_a_plain_sentence() {
 
 #[test]
 fn what_an_attempt_met_is_told_in_a_few_words() {
-    for (kept, said) in [
-        ("no connection: the server was not found", "no connection"),
-        ("no answer: timed out", "no answer"),
+    use ProblemKind as K;
+    let met = |error: PlatformError| SyncProblem::from(&error);
+    for (problem, said) in [
         (
-            "the credentials were refused",
+            met(PlatformError::Offline(
+                "the server was not found".to_owned(),
+            )),
+            "no connection",
+        ),
+        (
+            met(PlatformError::NoAnswer("timed out".to_owned())),
+            "no answer",
+        ),
+        (
+            met(PlatformError::Unauthorised),
             "the key is no longer accepted",
         ),
-        ("too many requests", "too many requests"),
         (
-            "the server has a fault (status 502)",
+            met(PlatformError::RateLimited { retry_after: None }),
+            "too many requests",
+        ),
+        (
+            met(PlatformError::ServerFault(502)),
             "the server has a fault",
         ),
         (
-            "the answer was not understood: \"a.b\" is not as expected",
+            met(PlatformError::NotUnderstood(RAW.to_owned())),
             "the answer was not understood",
         ),
-        ("status 422", "no reason given"),
-        ("start_date_local: Required", "no reason given"),
-        ("name: must not be blank", "no reason given"),
-        ("{\"error\": 1}", "no reason given"),
-        ("duplicate of activity 12", "duplicate of activity 12"),
         (
-            "given up after 5 attempts: no answer: it took too long",
+            met(PlatformError::UnwritableWorkout(RAW.to_owned())),
+            "the workout cannot be written for it",
+        ),
+        (
+            SyncProblem::saying(K::Refused, "status 422"),
+            "no reason given",
+        ),
+        (
+            SyncProblem::saying(K::Refused, "start_date_local: Required"),
+            "no reason given",
+        ),
+        (
+            SyncProblem::saying(K::Refused, "name: must not be blank"),
+            "no reason given",
+        ),
+        (
+            SyncProblem::saying(K::Refused, "{\"error\": 1}"),
+            "no reason given",
+        ),
+        (
+            SyncProblem::saying(K::Refused, "duplicate of activity 12."),
+            "duplicate of activity 12",
+        ),
+        (
+            SyncProblem::saying(K::Local, RAW),
+            "could not read the app's data",
+        ),
+        (
+            SyncProblem::saying(K::Unreadable, "planned_session"),
+            "this computer cannot read it, so it is held back",
+        ),
+        (SyncProblem::of(K::Earlier), "no reason given"),
+        (
+            SyncProblem {
+                attempts: Some(5),
+                ..SyncProblem::saying(K::NoAnswer, "it took too long")
+            },
             "given up after 5 attempts, no answer",
         ),
     ] {
-        assert_eq!(attempt(kept), said);
+        assert_eq!(attempt(&problem), said, "{problem:?}");
     }
+}
+
+#[test]
+fn what_is_amiss_with_a_device_is_a_sentence() {
+    use coach_devices::control::ControlError as C;
+    use coach_devices::hub::HubError as H;
+    for error in [
+        H::Unknown,
+        H::InUse,
+        H::NotConnected,
+        H::NotATrainer,
+        H::Incapable,
+    ] {
+        let text = said(error);
+        assert!(text.ends_with('.'), "{text}");
+    }
+    for error in [
+        C::NotConnected,
+        C::Taken,
+        C::NotSupported,
+        C::InvalidParameter,
+        C::OperationFailed,
+        C::ControlNotPermitted,
+        C::UnknownResult(5),
+        C::Timeout,
+        C::Overtaken,
+        C::Transport(TransportError::Backend(RAW.to_owned())),
+    ] {
+        let text = said(AppError::NotReleased(error));
+        assert!(
+            text.starts_with("The trainer could not be released: ")
+                && text.ends_with(". Unplug it for a moment.")
+                && !text.contains("0x"),
+            "{text}"
+        );
+    }
+    assert_eq!(said(AppError::UnknownDevice), "The device is not known.");
+    assert_eq!(said(AppError::Closed), "The app is closing.");
 }

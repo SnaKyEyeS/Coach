@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -21,10 +22,12 @@ use coach_app_core::review::{Annotation, PlanVerdict, Publication, ReviewState, 
 use coach_app_core::ride::{RideAction, RideStage, TrainerEnd};
 use coach_app_core::settings::Zoom;
 use coach_app_core::{App, AppError, CourseChoice, DataDir, DeviceSource, Options};
+use coach_core::metrics::PowerZones;
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue, ZOOM};
 use coach_core::model::{
-    Bike, Change, DeviceRole, Draft, EntityLink, Id, LogEntry, Plan, PlannedSession, ProfileEntry,
-    ProfileField, ProfileValue, ProposalStatus, Ride, Source,
+    Bike, Change, Device, DeviceRole, Draft, EntityLink, HeartRateZones, Id, LogEntry, Plan,
+    PlannedSession, ProfileEntry, ProfileField, ProfileValue, ProposalStatus, Ride, Source,
+    ZoneBasis,
 };
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::{HEART_RATE, PEDALS, TRAINER};
@@ -338,6 +341,19 @@ async fn files_of_every_kind_are_taken_in() {
     app.close().await;
 }
 
+/// What is asked before this ride is deleted.
+async fn delete_question(app: &App, ride: Id<Ride>) -> String {
+    app.open_ride(ride).await.unwrap();
+    let review = app.review().latest().ride().cloned().unwrap();
+    let delete = review
+        .offers
+        .iter()
+        .find(|one| one.action == Action::Delete);
+    let question = delete.unwrap().confirm_text.clone().unwrap();
+    app.close_ride().await.unwrap();
+    question
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_ride_of_another_recorder_is_taken_in_and_can_fulfil_a_session() {
     // A FIT file as any recorder makes one: our own.
@@ -382,10 +398,56 @@ async fn a_ride_of_another_recorder_is_taken_in_and_can_fulfil_a_session() {
         (CardStatus::Done, Some(tomorrow))
     );
     assert!(app.move_session(session, date(2026, 12, 30)).await.is_err());
+    // Deleting it would give the session back, and the question says so.
+    let question = delete_question(app, ride).await;
+    assert!(
+        question.ends_with("for good?\nIts session is to do again."),
+        "{question}"
+    );
     let review = app.ride_review(ride, 50).await.unwrap();
     assert!(review.is_imported && review.series.power_w.len() <= 50);
     assert_eq!(*app.review().latest(), ReviewState::Closed);
     app.close().await;
+}
+
+/// A ride of a session: the question says what the calendar will show once it is gone.
+#[tokio::test(start_paused = true)]
+async fn the_question_before_deleting_tells_a_past_day_s_session_from_one_to_come() {
+    let (bench, ride) = ridden().await;
+    let file = bench.app.fit_file(ride).await.unwrap();
+    let bytes = std::fs::read(file).unwrap();
+    bench.app.close().await;
+
+    for (day, says, becomes) in [
+        (
+            date(2026, 12, 21),
+            "Its session will show as missed.",
+            CardStatus::Missed,
+        ),
+        (TODAY, "Its session is to do again.", CardStatus::Planned),
+    ] {
+        let bench = planned().await;
+        let app = &bench.app;
+        let imported = app.import("bryton.fit", bytes.clone()).await.unwrap();
+        let FileImport::Ride { ride, .. } = imported else {
+            panic!("{imported:?}");
+        };
+        let session = app
+            .store()
+            .write(|writer| writer.insert(Source::User, PlannedSession::new(day, "Own")))
+            .unwrap()
+            .id;
+        app.fulfil_session(session, ride).await.unwrap();
+        let question = delete_question(app, ride).await;
+        assert!(question.ends_with(says), "{question}");
+        app.delete_ride(ride).await.unwrap();
+        let calendar = app.calendar().latest();
+        let cards = || calendar.weeks.iter().flat_map(|week| &week.days);
+        let mut cards = cards().flat_map(|day| &day.cards);
+        let card = cards.find(|card| card.session == Some(session)).unwrap();
+        assert_eq!(card.status, becomes, "{day}");
+        app.close().await;
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -2209,6 +2271,192 @@ async fn a_battery_that_is_getting_low_is_told_and_no_other() {
     }
 }
 
+/// What the Devices page says of a failure is ours; what lies under it goes to the log.
+#[tokio::test(start_paused = true)]
+async fn a_device_that_cannot_be_connected_is_told_in_a_sentence() {
+    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let lines = Arc::clone(&log);
+    let bench = Bench::with(|_, options| {
+        options.log = Arc::new(move |line| lines.lock().unwrap().push(line.to_owned()));
+    });
+    bench.sim.fail_connects(HEART_RATE, 100);
+    bench.app.search_devices().await.unwrap();
+    let mut devices = bench.app.devices();
+    let found = devices.until(|state| state.nearby.len() == 3).await;
+    for device in found.unwrap().nearby.iter() {
+        bench.app.remember_device(&*device.address).await.unwrap();
+    }
+    let strap = |state: &DevicesState| {
+        let mut cards = state.remembered.iter();
+        cards.find_map(|card| card.problem_text.clone())
+    };
+    let state = devices.until(|state| strap(state).is_some()).await.unwrap();
+    assert_eq!(
+        strap(&state).unwrap(),
+        "The device cannot be connected: another app may hold it."
+    );
+    let logged = log.lock().unwrap().join("\n");
+    assert!(logged.contains("connection failed: "), "{logged}");
+}
+
+/// Why a ride's files cannot be used is said in our words and written to the log whole.
+#[tokio::test(start_paused = true)]
+async fn why_a_rides_files_cannot_be_used_is_said_and_logged() {
+    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let lines = Arc::clone(&log);
+    let bench = Bench::with(|_, options| {
+        options.log = Arc::new(move |line| lines.lock().unwrap().push(line.to_owned()));
+    });
+    bench.set_rider(190).await;
+    bench.connect().await;
+    bench.app.choose(RideChoice::Free).await.unwrap();
+    bench.app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(90)).await;
+    bench.app.act(RideAction::Save);
+    let ride = bench.end().await.ride.unwrap();
+    // The ride's folder lets nothing in it be removed: both systems this runs on
+    // report that alike. (Nothing stops a removal by root, who never runs this.)
+    let rides = std::fs::read_dir(bench.app.data_directory().join("rides")).unwrap();
+    let folders: Vec<_> = rides.map(|dir| dir.unwrap().path()).collect();
+    let may = |mode| {
+        for folder in &folders {
+            let permissions = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(folder, permissions).unwrap();
+        }
+    };
+    may(0o500);
+    let refused = bench.app.delete_ride(ride).await;
+    // Before anything can fail: the temporary folder has to be removable.
+    may(0o700);
+    assert_eq!(
+        refused.unwrap_err().to_string(),
+        "The ride's files cannot be used: it may not be opened."
+    );
+    let logged = log.lock().unwrap().join("\n");
+    assert!(logged.contains("cannot be used: "), "{logged}");
+    assert!(logged.contains("Permission denied"), "{logged}");
+}
+
+/// The indoor FTP, where there is one, is what targets use and so what Home shows.
+#[tokio::test(start_paused = true)]
+async fn home_shows_the_ftp_that_targets_use() {
+    let bench = Bench::ready().await;
+    bench
+        .app
+        .set_figure(ProfileValue::IndoorFtp(Some(180)), None)
+        .await
+        .unwrap();
+    let state = common::home(&bench.app).await;
+    let text = &state.ftp.as_ref().unwrap().text;
+    assert_eq!(text, "FTP 180 W, set 22 Dec");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_calendar_is_not_called_empty_while_a_session_is_to_come() {
+    let bench = Bench::ready().await;
+    let mut calendar = bench.app.calendar();
+    let state = calendar.until(|state| state.empty_text.is_some()).await;
+    assert!(state.is_some());
+    let far = date(2027, 6, 7);
+    bench
+        .app
+        .store()
+        .write(|writer| writer.insert(Source::User, PlannedSession::new(far, "Far off")))
+        .unwrap();
+    let filled = calendar.until(|state| state.empty_text.is_none());
+    let filled = tokio::time::timeout(Duration::from_secs(60), filled).await;
+    assert!(filled.is_ok(), "{:?}", calendar.latest().empty_text);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_year_renames_the_days_of_the_coachs_notes() {
+    let root = tempfile::tempdir().unwrap();
+    let sim = coach_devices::transport::sim::SimTransport::new(3);
+    let app = open(&root, &sim, clock(date(2026, 12, 31)));
+    let note = LogEntry {
+        date: date(2026, 12, 31),
+        text: "Rode well.".to_owned(),
+        links: Vec::new(),
+    };
+    app.add_log_entry(Source::Coach, note).await.unwrap();
+    let mut notes = app.coach_notes();
+    let shows = |heading: &'static str| {
+        move |state: &coach_app_core::coach::CoachNotes| {
+            state.notes.iter().any(|note| note.heading_text == heading)
+        }
+    };
+    assert!(notes.until(shows("Thu 31 Dec")).await.is_some());
+    let later = tokio::time::timeout(
+        Duration::from_secs(12 * 3600),
+        notes.until(shows("Thu 31 Dec 2026")),
+    );
+    assert!(later.await.is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_too_large_to_be_a_ride_or_a_route_is_not_read() {
+    let bench = Bench::new();
+    let path = bench.root.path().join("film.gpx");
+    let file = std::fs::File::create(&path).unwrap();
+    // No bytes of it are on the disk.
+    file.set_len(65 * 1024 * 1024).unwrap();
+    let error = bench.app.import_file(&path).await.unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "film.gpx is too large: at most 64 MB can be taken in."
+    );
+}
+
+/// A write of what a device told that fails is logged, and made at the next change.
+#[tokio::test(start_paused = true)]
+async fn what_a_device_told_is_written_again_after_a_failed_write() {
+    let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let lines = Arc::clone(&log);
+    let bench = Bench::with(|_, options| {
+        options.log = Arc::new(move |line| lines.lock().unwrap().push(line.to_owned()));
+    });
+    let database = rusqlite::Connection::open(bench.app.data_directory().join("coach.db")).unwrap();
+    database
+        .execute_batch(
+            "CREATE TRIGGER refused BEFORE UPDATE ON device
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    bench.connect().await;
+    let knows_all = || {
+        let devices = bench
+            .app
+            .store()
+            .read(|reader| reader.all::<Device>())
+            .unwrap();
+        devices.len() == 3 && devices.iter().all(|d| !d.data.capabilities.is_empty())
+    };
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(!knows_all());
+    let logged = log.lock().unwrap().join("\n");
+    assert!(logged.contains("could not be written"), "{logged}");
+    database.execute_batch("DROP TRIGGER refused;").unwrap();
+    bench.sim.drop_link(HEART_RATE);
+    bench.sim.drop_link(PEDALS);
+    bench.sim.drop_link(TRAINER);
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    assert!(knows_all());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_absurd_power_zone_is_refused_in_a_sentence() {
+    let bench = Bench::ready().await;
+    let zones = PowerZones::new([55.0, 75.0, 90.0, 105.0, 120.0, 30_000.0]).unwrap();
+    let refused = bench
+        .app
+        .set_figure(ProfileValue::PowerZones(zones), None)
+        .await;
+    assert_eq!(
+        refused.unwrap_err().to_string(),
+        "A power zone's upper bound must be from 1 to 1000."
+    );
+}
+
 /// What is handed out is complete: the devices an app remembers are shown as soon as it
 /// is there, and those of the demo data as soon as they are said to be in.
 #[tokio::test(start_paused = true)]
@@ -2224,4 +2472,49 @@ async fn the_devices_are_shown_as_soon_as_there_is_something_to_read() {
         assert_eq!(attached, 3, "attached, round {round}");
         again.close().await;
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_rider_is_told_his_heart_rate_zones_or_what_they_need() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    let rider = app.rider().latest();
+    assert!(rider.heart_rate_zones.is_empty());
+    assert_eq!(rider.heart_rate_zones_missing, Some(ZoneBasis::Threshold));
+    assert_eq!(
+        rider.heart_rate_zones_missing_text.as_deref(),
+        Some("Set your threshold heart rate to see your heart-rate zones.")
+    );
+    let threshold = ProfileValue::ThresholdHeartRate(170);
+    app.set_figure(threshold, None).await.unwrap();
+    let rider = app.rider().latest();
+    assert_eq!(rider.heart_rate_zones.len(), 5);
+    assert_eq!(rider.heart_rate_zones_missing, None);
+    assert_eq!(rider.heart_rate_zones_missing_text, None);
+    // Zones of his own, of the highest heart rate and of another count.
+    let zones = HeartRateZones {
+        basis: ZoneBasis::Max,
+        upper_percent: vec![60.0, 80.0],
+    };
+    let zones = ProfileValue::HeartRateZones(zones);
+    app.set_figure(zones, None).await.unwrap();
+    let rider = app.rider().latest();
+    assert_eq!(rider.heart_rate_zones_missing, Some(ZoneBasis::Max));
+    assert_eq!(
+        rider.heart_rate_zones_missing_text.as_deref(),
+        Some("Set your maximum heart rate to see your heart-rate zones.")
+    );
+    app.set_figure(ProfileValue::MaxHeartRate(190), None)
+        .await
+        .unwrap();
+    let rider = app.rider().latest();
+    assert_eq!(rider.heart_rate_zones.len(), 3);
+    assert!(
+        rider
+            .heart_rate_zones
+            .iter()
+            .all(|zone| zone.name.is_empty())
+    );
+    app.close().await;
 }

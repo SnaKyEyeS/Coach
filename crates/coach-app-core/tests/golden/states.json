@@ -9601,7 +9601,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -9613,7 +9615,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -9625,7 +9629,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -9637,7 +9643,9 @@
         "folder_path": null,
         "problem_text": null,
         "put_away": null,
-        "there_already": []
+        "there_already": [],
+        "waiting": null,
+        "waiting_text": null
       }
     }
   },
@@ -9750,7 +9758,9 @@
             ],
             "text": "Paterberg · 2.2 km · 40 m"
           }
-        ]
+        ],
+        "waiting": 2,
+        "waiting_text": "2 routes in your folder"
       }
     }
   },
@@ -18508,16 +18518,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -18794,16 +18794,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -18942,7 +18932,7 @@
               }
             ],
             "heading_text": "Week 3 · 21 Dec to 27 Dec",
-            "totals_text": "20 min 25 s of 7 h 20 · load 18",
+            "totals_text": "20 min 26 s of 7 h 20 · load 18",
             "week": 3
           },
           "weeks": [
@@ -22170,7 +22160,7 @@
             "decided_text": null,
             "decided_unix_ms": null,
             "evidence": [
-              "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
+              "Measured in your ride of Sun 20 Dec: 189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -22238,6 +22228,132 @@
             "warnings": []
           },
           {
+            "about": null,
+            "about_id": null,
+            "about_kind": null,
+            "answer": "",
+            "applied_without_asking": false,
+            "can_undo": false,
+            "cannot_undo": null,
+            "changes": [
+              "FTP 210 → 215 W"
+            ],
+            "closed_because": null,
+            "closed_text": null,
+            "decided_at_unix_ms": null,
+            "decided_text": null,
+            "decided_unix_ms": null,
+            "evidence": [],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_text": "137 W",
+                "now_w": 137,
+                "then_text": "140 W",
+                "then_w": 140
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_text": "189 W",
+                "now_w": 189,
+                "then_text": "194 W",
+                "then_w": 194
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_text": "210 W",
+                "now_w": 210,
+                "then_text": "215 W",
+                "then_w": 215
+              }
+            ],
+            "expires_at_unix_ms": null,
+            "expires_text": null,
+            "expires_unix_ms": null,
+            "fallen": [],
+            "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
+            "lines": [
+              {
+                "date": null,
+                "date_text": null,
+                "day": null,
+                "fields": [],
+                "text": "FTP 210 → 215 W",
+                "workout": null
+              }
+            ],
+            "made_at_unix_ms": 1797957000000,
+            "made_text": "Tue 22 Dec, 17:30",
+            "made_unix_ms": 1797957000000,
+            "offers": [
+              {
+                "about_text": null,
+                "action": "accept",
+                "command": {
+                  "accept": {
+                    "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Apply",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "decline",
+                "command": {
+                  "decline": {
+                    "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
+                    "note": ""
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Decline",
+                "refused_text": null
+              }
+            ],
+            "plans": [],
+            "power_zones_after": [
+              {
+                "high": 119,
+                "low": 0,
+                "name": "Recovery",
+                "text": "under 120 W",
+                "zone": 1
+              },
+              {
+                "high": 162,
+                "low": 120,
+                "name": "Endurance",
+                "text": "120–162 W",
+                "zone": 2
+              },
+              {
+                "high": 194,
+                "low": 163,
+                "name": "Tempo",
+                "text": "163–194 W",
+                "zone": 3
+              }
+            ],
+            "power_zones_after_text": "Zones if you apply it",
+            "reason": "You ride above your targets.",
+            "source": "coach",
+            "status": "pending",
+            "status_text": "Waits for your answer.",
+            "topics": [
+              "rider"
+            ],
+            "undone_at_unix_ms": null,
+            "undone_text": null,
+            "undone_unix_ms": null,
+            "warnings": []
+          },
+          {
             "about": {
               "ride": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
             },
@@ -22256,7 +22372,7 @@
             "decided_text": null,
             "decided_unix_ms": null,
             "evidence": [
-              "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W. That is 1.57 W/kg at 68 kg."
+              "Measured in your ride of Tue 22 Dec. Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W. That is 1.57 W/kg at 68 kg."
             ],
             "examples": [
               {
@@ -22296,9 +22412,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958244000,
+            "made_at_unix_ms": 1797958237020,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958244000,
+            "made_unix_ms": 1797958237020,
             "offers": [
               {
                 "about_text": null,
@@ -22368,104 +22484,7 @@
             "warnings": []
           }
         ],
-        "recent": [
-          {
-            "about": null,
-            "about_id": null,
-            "about_kind": null,
-            "answer": "",
-            "applied_without_asking": false,
-            "can_undo": false,
-            "cannot_undo": null,
-            "changes": [
-              "FTP 210 → 215 W"
-            ],
-            "closed_because": "replaced by a newer proposal",
-            "closed_text": null,
-            "decided_at_unix_ms": 1797958244000,
-            "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958244000,
-            "evidence": [],
-            "examples": [
-              {
-                "name": "Endurance, 65 %",
-                "now_text": "137 W",
-                "now_w": 137,
-                "then_text": "140 W",
-                "then_w": 140
-              },
-              {
-                "name": "Sweet spot, 90 %",
-                "now_text": "189 W",
-                "now_w": 189,
-                "then_text": "194 W",
-                "then_w": 194
-              },
-              {
-                "name": "Threshold, 100 %",
-                "now_text": "210 W",
-                "now_w": 210,
-                "then_text": "215 W",
-                "then_w": 215
-              }
-            ],
-            "expires_at_unix_ms": null,
-            "expires_text": null,
-            "expires_unix_ms": null,
-            "fallen": [],
-            "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
-            "lines": [
-              {
-                "date": null,
-                "date_text": null,
-                "day": null,
-                "fields": [],
-                "text": "FTP 210 → 215 W",
-                "workout": null
-              }
-            ],
-            "made_at_unix_ms": 1797957000000,
-            "made_text": "Tue 22 Dec, 17:30",
-            "made_unix_ms": 1797957000000,
-            "offers": [],
-            "plans": [],
-            "power_zones_after": [
-              {
-                "high": 119,
-                "low": 0,
-                "name": "Recovery",
-                "text": "under 120 W",
-                "zone": 1
-              },
-              {
-                "high": 162,
-                "low": 120,
-                "name": "Endurance",
-                "text": "120–162 W",
-                "zone": 2
-              },
-              {
-                "high": 194,
-                "low": 163,
-                "name": "Tempo",
-                "text": "163–194 W",
-                "zone": 3
-              }
-            ],
-            "power_zones_after_text": "Zones it would have given",
-            "reason": "You ride above your targets.",
-            "source": "coach",
-            "status": "expired",
-            "status_text": "Closed: replaced by a newer proposal. Nothing changed.",
-            "topics": [
-              "rider"
-            ],
-            "undone_at_unix_ms": null,
-            "undone_text": null,
-            "undone_unix_ms": null,
-            "warnings": []
-          }
-        ]
+        "recent": []
       }
     }
   },
@@ -22493,7 +22512,7 @@
             "decided_text": null,
             "decided_unix_ms": null,
             "evidence": [
-              "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
+              "Measured in your ride of Sun 20 Dec: 189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -22715,7 +22734,7 @@
             "decided_text": null,
             "decided_unix_ms": null,
             "evidence": [
-              "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
+              "Measured in your ride of Sun 20 Dec: 189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -22937,7 +22956,7 @@
             "decided_text": null,
             "decided_unix_ms": null,
             "evidence": [
-              "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
+              "Measured in your ride of Sun 20 Dec: 189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -23013,7 +23032,7 @@
             "can_undo": false,
             "cannot_undo": null,
             "changes": [
-              "Wed 30 Dec: Easy hour is added"
+              "FTP 210 → 215 W"
             ],
             "closed_because": null,
             "closed_text": null,
@@ -23021,65 +23040,54 @@
             "decided_text": null,
             "decided_unix_ms": null,
             "evidence": [],
-            "examples": [],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_text": "137 W",
+                "now_w": 137,
+                "then_text": "140 W",
+                "then_w": 140
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_text": "189 W",
+                "now_w": 189,
+                "then_text": "194 W",
+                "then_w": 194
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_text": "210 W",
+                "now_w": 210,
+                "then_text": "215 W",
+                "then_w": 215
+              }
+            ],
             "expires_at_unix_ms": null,
             "expires_text": null,
             "expires_unix_ms": null,
-            "fallen": [
-              {
-                "because_text": "Replaced by a newer proposal",
-                "line": {
-                  "date": "2026-12-23",
-                  "date_text": "Wed 23 Dec",
-                  "day": "Wed 23 Dec",
-                  "fields": [
-                    {
-                      "after": "Tue 29 Dec",
-                      "before": "Wed 23 Dec",
-                      "name": "Day",
-                      "text": "Day: Wed 23 Dec → Tue 29 Dec"
-                    }
-                  ],
-                  "text": "Sweet spot 3 × 10 moves to Tue 29 Dec",
-                  "workout": null
-                },
-                "place": 0
-              }
-            ],
-            "id": "01a29e96-9b40-7000-8000-000000000001",
+            "fallen": [],
+            "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
             "lines": [
               {
-                "date": "2026-12-30",
-                "date_text": "Wed 30 Dec",
-                "day": "Wed 30 Dec",
-                "fields": [
-                  {
-                    "after": "Easy hour",
-                    "before": null,
-                    "name": "Name",
-                    "text": "Name: nothing → Easy hour"
-                  },
-                  {
-                    "after": "Wed 30 Dec",
-                    "before": null,
-                    "name": "Day",
-                    "text": "Day: nothing → Wed 30 Dec"
-                  }
-                ],
-                "text": "Easy hour is added",
+                "date": null,
+                "date_text": null,
+                "day": null,
+                "fields": [],
+                "text": "FTP 210 → 215 W",
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958245000,
-            "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958245000,
+            "made_at_unix_ms": 1797957000000,
+            "made_text": "Tue 22 Dec, 17:30",
+            "made_unix_ms": 1797957000000,
             "offers": [
               {
                 "about_text": null,
                 "action": "accept",
                 "command": {
                   "accept": {
-                    "id": "01a29e96-9b40-7000-8000-000000000001"
+                    "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d"
                   }
                 },
                 "confirm_text": null,
@@ -23093,7 +23101,7 @@
                 "action": "decline",
                 "command": {
                   "decline": {
-                    "id": "01a29e96-9b40-7000-8000-000000000001",
+                    "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
                     "note": ""
                   }
                 },
@@ -23105,14 +23113,166 @@
               }
             ],
             "plans": [],
-            "power_zones_after": [],
-            "power_zones_after_text": null,
-            "reason": "A rest day helps.",
+            "power_zones_after": [
+              {
+                "high": 119,
+                "low": 0,
+                "name": "Recovery",
+                "text": "under 120 W",
+                "zone": 1
+              },
+              {
+                "high": 162,
+                "low": 120,
+                "name": "Endurance",
+                "text": "120–162 W",
+                "zone": 2
+              },
+              {
+                "high": 194,
+                "low": 163,
+                "name": "Tempo",
+                "text": "163–194 W",
+                "zone": 3
+              }
+            ],
+            "power_zones_after_text": "Zones if you apply it",
+            "reason": "You ride above your targets.",
             "source": "coach",
             "status": "pending",
             "status_text": "Waits for your answer.",
             "topics": [
-              "calendar"
+              "rider"
+            ],
+            "undone_at_unix_ms": null,
+            "undone_text": null,
+            "undone_unix_ms": null,
+            "warnings": []
+          },
+          {
+            "about": {
+              "ride": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+            },
+            "about_id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef",
+            "about_kind": "ride",
+            "answer": "",
+            "applied_without_asking": false,
+            "can_undo": false,
+            "cannot_undo": null,
+            "changes": [
+              "FTP 210 → 107 W"
+            ],
+            "closed_because": null,
+            "closed_text": null,
+            "decided_at_unix_ms": null,
+            "decided_text": null,
+            "decided_unix_ms": null,
+            "evidence": [
+              "Measured in your ride of Tue 22 Dec. Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W. That is 1.57 W/kg at 68 kg."
+            ],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_text": "137 W",
+                "now_w": 137,
+                "then_text": "70 W",
+                "then_w": 70
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_text": "189 W",
+                "now_w": 189,
+                "then_text": "96 W",
+                "then_w": 96
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_text": "210 W",
+                "now_w": 210,
+                "then_text": "107 W",
+                "then_w": 107
+              }
+            ],
+            "expires_at_unix_ms": null,
+            "expires_text": null,
+            "expires_unix_ms": null,
+            "fallen": [],
+            "id": "01a29ea8-d738-75c0-a417-d228e0034398",
+            "lines": [
+              {
+                "date": null,
+                "date_text": null,
+                "day": null,
+                "fields": [],
+                "text": "FTP 210 → 107 W",
+                "workout": null
+              }
+            ],
+            "made_at_unix_ms": 1797958237020,
+            "made_text": "Tue 22 Dec, 17:50",
+            "made_unix_ms": 1797958237020,
+            "offers": [
+              {
+                "about_text": null,
+                "action": "accept",
+                "command": {
+                  "accept": {
+                    "id": "01a29ea8-d738-75c0-a417-d228e0034398"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Apply",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "decline",
+                "command": {
+                  "decline": {
+                    "id": "01a29ea8-d738-75c0-a417-d228e0034398",
+                    "note": ""
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Decline",
+                "refused_text": null
+              }
+            ],
+            "plans": [],
+            "power_zones_after": [
+              {
+                "high": 59,
+                "low": 0,
+                "name": "Recovery",
+                "text": "under 60 W",
+                "zone": 1
+              },
+              {
+                "high": 80,
+                "low": 60,
+                "name": "Endurance",
+                "text": "60–80 W",
+                "zone": 2
+              },
+              {
+                "high": 96,
+                "low": 81,
+                "name": "Tempo",
+                "text": "81–96 W",
+                "zone": 3
+              }
+            ],
+            "power_zones_after_text": "Zones if you apply it",
+            "reason": "Result of your ramp test.",
+            "source": "app",
+            "status": "pending",
+            "status_text": "Waits for your answer.",
+            "topics": [
+              "rider"
             ],
             "undone_at_unix_ms": null,
             "undone_text": null,
@@ -23134,9 +23294,9 @@
             ],
             "closed_because": null,
             "closed_text": null,
-            "decided_at_unix_ms": 1797958245000,
+            "decided_at_unix_ms": 1797958238020,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958245000,
+            "decided_unix_ms": 1797958238020,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -23356,9 +23516,9 @@
                 }
               }
             ],
-            "made_at_unix_ms": 1797958245000,
+            "made_at_unix_ms": 1797958238020,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958245000,
+            "made_unix_ms": 1797958238020,
             "offers": [
               {
                 "about_text": null,
@@ -23405,9 +23565,9 @@
             ],
             "closed_because": null,
             "closed_text": null,
-            "decided_at_unix_ms": 1797958245000,
+            "decided_at_unix_ms": 1797958238020,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958245000,
+            "decided_unix_ms": 1797958238020,
             "evidence": [],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -23432,9 +23592,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958245000,
+            "made_at_unix_ms": 1797958238020,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958245000,
+            "made_unix_ms": 1797958238020,
             "offers": [
               {
                 "about_text": null,
@@ -23481,9 +23641,9 @@
             ],
             "closed_because": null,
             "closed_text": null,
-            "decided_at_unix_ms": 1797958244000,
+            "decided_at_unix_ms": 1797958237020,
             "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958244000,
+            "decided_unix_ms": 1797958237020,
             "evidence": [],
             "examples": [
               {
@@ -23523,9 +23683,9 @@
                 "workout": null
               }
             ],
-            "made_at_unix_ms": 1797958244000,
+            "made_at_unix_ms": 1797958237020,
             "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958244000,
+            "made_unix_ms": 1797958237020,
             "offers": [],
             "plans": [],
             "power_zones_after": [
@@ -23559,9 +23719,9 @@
             "topics": [
               "rider"
             ],
-            "undone_at_unix_ms": 1797958244000,
+            "undone_at_unix_ms": 1797958237020,
             "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958244000,
+            "undone_unix_ms": 1797958237020,
             "warnings": []
           }
         ]
@@ -23592,7 +23752,7 @@
             "decided_text": null,
             "decided_unix_ms": null,
             "evidence": [
-              "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
+              "Measured in your ride of Sun 20 Dec: 189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -23658,204 +23818,6 @@
             "undone_text": null,
             "undone_unix_ms": null,
             "warnings": []
-          }
-        ],
-        "recent": [
-          {
-            "about": null,
-            "about_id": null,
-            "about_kind": null,
-            "answer": "",
-            "applied_without_asking": false,
-            "can_undo": false,
-            "cannot_undo": null,
-            "changes": [
-              "FTP 210 → 220 W"
-            ],
-            "closed_because": null,
-            "closed_text": null,
-            "decided_at_unix_ms": 1797958244000,
-            "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958244000,
-            "evidence": [],
-            "examples": [
-              {
-                "name": "Endurance, 65 %",
-                "now_text": "137 W",
-                "now_w": 137,
-                "then_text": "143 W",
-                "then_w": 143
-              },
-              {
-                "name": "Sweet spot, 90 %",
-                "now_text": "189 W",
-                "now_w": 189,
-                "then_text": "198 W",
-                "then_w": 198
-              },
-              {
-                "name": "Threshold, 100 %",
-                "now_text": "210 W",
-                "now_w": 210,
-                "then_text": "220 W",
-                "then_w": 220
-              }
-            ],
-            "expires_at_unix_ms": null,
-            "expires_text": null,
-            "expires_unix_ms": null,
-            "fallen": [],
-            "id": "01a29ea8-d738-761a-9e0c-0ce4e43411db",
-            "lines": [
-              {
-                "date": null,
-                "date_text": null,
-                "day": null,
-                "fields": [],
-                "text": "FTP 210 → 220 W",
-                "workout": null
-              }
-            ],
-            "made_at_unix_ms": 1797958244000,
-            "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958244000,
-            "offers": [],
-            "plans": [],
-            "power_zones_after": [
-              {
-                "high": 122,
-                "low": 0,
-                "name": "Recovery",
-                "text": "under 123 W",
-                "zone": 1
-              },
-              {
-                "high": 166,
-                "low": 123,
-                "name": "Endurance",
-                "text": "123–166 W",
-                "zone": 2
-              },
-              {
-                "high": 199,
-                "low": 167,
-                "name": "Tempo",
-                "text": "167–199 W",
-                "zone": 3
-              }
-            ],
-            "power_zones_after_text": "Zones it would have given",
-            "reason": "Your profile at intervals.icu has other figures.",
-            "source": "sync",
-            "status": "accepted",
-            "status_text": "Undone.",
-            "topics": [
-              "rider"
-            ],
-            "undone_at_unix_ms": 1797958244000,
-            "undone_text": "Tue 22 Dec, 17:50",
-            "undone_unix_ms": 1797958244000,
-            "warnings": []
-          },
-          {
-            "about": {
-              "ride": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
-            },
-            "about_id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef",
-            "about_kind": "ride",
-            "answer": "",
-            "applied_without_asking": false,
-            "can_undo": false,
-            "cannot_undo": null,
-            "changes": [
-              "FTP 210 → 107 W"
-            ],
-            "closed_because": "replaced by a newer proposal",
-            "closed_text": null,
-            "decided_at_unix_ms": 1797958244000,
-            "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958244000,
-            "evidence": [
-              "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W. That is 1.57 W/kg at 68 kg."
-            ],
-            "examples": [
-              {
-                "name": "Endurance, 65 %",
-                "now_text": "137 W",
-                "now_w": 137,
-                "then_text": "70 W",
-                "then_w": 70
-              },
-              {
-                "name": "Sweet spot, 90 %",
-                "now_text": "189 W",
-                "now_w": 189,
-                "then_text": "96 W",
-                "then_w": 96
-              },
-              {
-                "name": "Threshold, 100 %",
-                "now_text": "210 W",
-                "now_w": 210,
-                "then_text": "107 W",
-                "then_w": 107
-              }
-            ],
-            "expires_at_unix_ms": null,
-            "expires_text": null,
-            "expires_unix_ms": null,
-            "fallen": [],
-            "id": "01a29ea8-d738-75c0-a417-d228e0034398",
-            "lines": [
-              {
-                "date": null,
-                "date_text": null,
-                "day": null,
-                "fields": [],
-                "text": "FTP 210 → 107 W",
-                "workout": null
-              }
-            ],
-            "made_at_unix_ms": 1797958244000,
-            "made_text": "Tue 22 Dec, 17:50",
-            "made_unix_ms": 1797958244000,
-            "offers": [],
-            "plans": [],
-            "power_zones_after": [
-              {
-                "high": 59,
-                "low": 0,
-                "name": "Recovery",
-                "text": "under 60 W",
-                "zone": 1
-              },
-              {
-                "high": 80,
-                "low": 60,
-                "name": "Endurance",
-                "text": "60–80 W",
-                "zone": 2
-              },
-              {
-                "high": 96,
-                "low": 81,
-                "name": "Tempo",
-                "text": "81–96 W",
-                "zone": 3
-              }
-            ],
-            "power_zones_after_text": "Zones it would have given",
-            "reason": "Result of your ramp test.",
-            "source": "app",
-            "status": "expired",
-            "status_text": "Closed: replaced by a newer proposal. Nothing changed.",
-            "topics": [
-              "rider"
-            ],
-            "undone_at_unix_ms": null,
-            "undone_text": null,
-            "undone_unix_ms": null,
-            "warnings": []
           },
           {
             "about": null,
@@ -23868,11 +23830,11 @@
             "changes": [
               "FTP 210 → 215 W"
             ],
-            "closed_because": "replaced by a newer proposal",
+            "closed_because": null,
             "closed_text": null,
-            "decided_at_unix_ms": 1797958244000,
-            "decided_text": "Tue 22 Dec, 17:50",
-            "decided_unix_ms": 1797958244000,
+            "decided_at_unix_ms": null,
+            "decided_text": null,
+            "decided_unix_ms": null,
             "evidence": [],
             "examples": [
               {
@@ -23915,7 +23877,37 @@
             "made_at_unix_ms": 1797957000000,
             "made_text": "Tue 22 Dec, 17:30",
             "made_unix_ms": 1797957000000,
-            "offers": [],
+            "offers": [
+              {
+                "about_text": null,
+                "action": "accept",
+                "command": {
+                  "accept": {
+                    "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Apply",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "decline",
+                "command": {
+                  "decline": {
+                    "id": "01a29e96-9b40-73f2-8132-7c20dbecff4d",
+                    "note": ""
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Decline",
+                "refused_text": null
+              }
+            ],
             "plans": [],
             "power_zones_after": [
               {
@@ -23940,17 +23932,245 @@
                 "zone": 3
               }
             ],
-            "power_zones_after_text": "Zones it would have given",
+            "power_zones_after_text": "Zones if you apply it",
             "reason": "You ride above your targets.",
             "source": "coach",
-            "status": "expired",
-            "status_text": "Closed: replaced by a newer proposal. Nothing changed.",
+            "status": "pending",
+            "status_text": "Waits for your answer.",
             "topics": [
               "rider"
             ],
             "undone_at_unix_ms": null,
             "undone_text": null,
             "undone_unix_ms": null,
+            "warnings": []
+          },
+          {
+            "about": {
+              "ride": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
+            },
+            "about_id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef",
+            "about_kind": "ride",
+            "answer": "",
+            "applied_without_asking": false,
+            "can_undo": false,
+            "cannot_undo": null,
+            "changes": [
+              "FTP 210 → 107 W"
+            ],
+            "closed_because": null,
+            "closed_text": null,
+            "decided_at_unix_ms": null,
+            "decided_text": null,
+            "decided_unix_ms": null,
+            "evidence": [
+              "Measured in your ride of Tue 22 Dec. Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W. That is 1.57 W/kg at 68 kg."
+            ],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_text": "137 W",
+                "now_w": 137,
+                "then_text": "70 W",
+                "then_w": 70
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_text": "189 W",
+                "now_w": 189,
+                "then_text": "96 W",
+                "then_w": 96
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_text": "210 W",
+                "now_w": 210,
+                "then_text": "107 W",
+                "then_w": 107
+              }
+            ],
+            "expires_at_unix_ms": null,
+            "expires_text": null,
+            "expires_unix_ms": null,
+            "fallen": [],
+            "id": "01a29ea8-d738-75c0-a417-d228e0034398",
+            "lines": [
+              {
+                "date": null,
+                "date_text": null,
+                "day": null,
+                "fields": [],
+                "text": "FTP 210 → 107 W",
+                "workout": null
+              }
+            ],
+            "made_at_unix_ms": 1797958237020,
+            "made_text": "Tue 22 Dec, 17:50",
+            "made_unix_ms": 1797958237020,
+            "offers": [
+              {
+                "about_text": null,
+                "action": "accept",
+                "command": {
+                  "accept": {
+                    "id": "01a29ea8-d738-75c0-a417-d228e0034398"
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Apply",
+                "refused_text": null
+              },
+              {
+                "about_text": null,
+                "action": "decline",
+                "command": {
+                  "decline": {
+                    "id": "01a29ea8-d738-75c0-a417-d228e0034398",
+                    "note": ""
+                  }
+                },
+                "confirm_text": null,
+                "is_advised": false,
+                "is_chosen": false,
+                "label": "Decline",
+                "refused_text": null
+              }
+            ],
+            "plans": [],
+            "power_zones_after": [
+              {
+                "high": 59,
+                "low": 0,
+                "name": "Recovery",
+                "text": "under 60 W",
+                "zone": 1
+              },
+              {
+                "high": 80,
+                "low": 60,
+                "name": "Endurance",
+                "text": "60–80 W",
+                "zone": 2
+              },
+              {
+                "high": 96,
+                "low": 81,
+                "name": "Tempo",
+                "text": "81–96 W",
+                "zone": 3
+              }
+            ],
+            "power_zones_after_text": "Zones if you apply it",
+            "reason": "Result of your ramp test.",
+            "source": "app",
+            "status": "pending",
+            "status_text": "Waits for your answer.",
+            "topics": [
+              "rider"
+            ],
+            "undone_at_unix_ms": null,
+            "undone_text": null,
+            "undone_unix_ms": null,
+            "warnings": []
+          }
+        ],
+        "recent": [
+          {
+            "about": null,
+            "about_id": null,
+            "about_kind": null,
+            "answer": "",
+            "applied_without_asking": false,
+            "can_undo": false,
+            "cannot_undo": null,
+            "changes": [
+              "FTP 210 → 220 W"
+            ],
+            "closed_because": null,
+            "closed_text": null,
+            "decided_at_unix_ms": 1797958237020,
+            "decided_text": "Tue 22 Dec, 17:50",
+            "decided_unix_ms": 1797958237020,
+            "evidence": [],
+            "examples": [
+              {
+                "name": "Endurance, 65 %",
+                "now_text": "137 W",
+                "now_w": 137,
+                "then_text": "143 W",
+                "then_w": 143
+              },
+              {
+                "name": "Sweet spot, 90 %",
+                "now_text": "189 W",
+                "now_w": 189,
+                "then_text": "198 W",
+                "then_w": 198
+              },
+              {
+                "name": "Threshold, 100 %",
+                "now_text": "210 W",
+                "now_w": 210,
+                "then_text": "220 W",
+                "then_w": 220
+              }
+            ],
+            "expires_at_unix_ms": null,
+            "expires_text": null,
+            "expires_unix_ms": null,
+            "fallen": [],
+            "id": "01a29ea8-d738-761a-9e0c-0ce4e43411db",
+            "lines": [
+              {
+                "date": null,
+                "date_text": null,
+                "day": null,
+                "fields": [],
+                "text": "FTP 210 → 220 W",
+                "workout": null
+              }
+            ],
+            "made_at_unix_ms": 1797958237020,
+            "made_text": "Tue 22 Dec, 17:50",
+            "made_unix_ms": 1797958237020,
+            "offers": [],
+            "plans": [],
+            "power_zones_after": [
+              {
+                "high": 122,
+                "low": 0,
+                "name": "Recovery",
+                "text": "under 123 W",
+                "zone": 1
+              },
+              {
+                "high": 166,
+                "low": 123,
+                "name": "Endurance",
+                "text": "123–166 W",
+                "zone": 2
+              },
+              {
+                "high": 199,
+                "low": 167,
+                "name": "Tempo",
+                "text": "167–199 W",
+                "zone": 3
+              }
+            ],
+            "power_zones_after_text": "Zones it would have given",
+            "reason": "Your profile at intervals.icu has other figures.",
+            "source": "sync",
+            "status": "accepted",
+            "status_text": "Undone.",
+            "topics": [
+              "rider"
+            ],
+            "undone_at_unix_ms": 1797958237020,
+            "undone_text": "Tue 22 Dec, 17:50",
+            "undone_unix_ms": 1797958237020,
             "warnings": []
           }
         ]
@@ -23990,7 +24210,7 @@
             "decided_text": null,
             "decided_unix_ms": null,
             "evidence": [
-              "189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
+              "Measured in your ride of Sun 20 Dec: 189 bpm held for 10 s at 1:12:04, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -26064,7 +26284,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:41.25",
+          "ended_at": "2026-12-22T17:41:42.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -26124,8 +26344,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:40",
-              "value": 700.0
+              "text": "11:41",
+              "value": 701.0
             },
             {
               "key": "distance",
@@ -26149,12 +26369,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "elapsed": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -26165,7 +26385,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.41348413766692,
+            "speed_kmh": 28.37295135002403,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -26252,7 +26472,7 @@
                   "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
                 }
               },
-              "confirm_text": "Delete \"Core and balance\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Core and balance\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -26352,9 +26572,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957701270,
+          "saved_at_unix_ms": 1797957701770,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957701270,
+          "saved_unix_ms": 1797957701770,
           "series": {
             "altitude_m": [
               25.0,
@@ -26780,7 +27000,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session will show as missed.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -27769,7 +27989,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session will show as missed.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -28479,7 +28699,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000002"
                 }
               },
-              "confirm_text": "Delete \"Race\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Race\" for good?",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -28707,8 +28927,8 @@
               "name": "intervals.icu",
               "offer": null,
               "service": "intervals_icu",
-              "state_text": "Sending…",
-              "status": "working"
+              "state_text": "Key no longer accepted",
+              "status": "trouble"
             },
             {
               "link_text": null,
@@ -28743,14 +28963,16 @@
           "upload": {
             "waiting": {
               "next_attempt_unix_ms": null,
-              "problem": null,
+              "problem": {
+                "kind": "unauthorised"
+              },
               "since_unix_ms": 1798043551810
             }
           },
           "upload_page": null,
           "upload_page_url": null,
           "upload_state": "waiting",
-          "upload_text": "Waiting to be sent to intervals.icu",
+          "upload_text": "Waiting to be sent to intervals.icu: the key is no longer accepted",
           "when": "Wed 23 Dec 2026, 17:30 to 17:32",
           "when_text": "Wed 23 Dec 2026, 17:30 to 17:32"
         },
@@ -29079,7 +29301,7 @@
                   "id": "01a29ea1-65f2-7909-a66c-54b8df7e34ef"
                 }
               },
-              "confirm_text": "Delete \"Ramp test\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Ramp test\" for good?",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -29390,7 +29612,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:41.25",
+          "ended_at": "2026-12-22T17:41:42.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -29450,8 +29672,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:40",
-              "value": 700.0
+              "text": "11:41",
+              "value": 701.0
             },
             {
               "key": "distance",
@@ -29475,12 +29697,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "elapsed": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -29491,7 +29713,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.41348413766692,
+            "speed_kmh": 28.37295135002403,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -29578,7 +29800,7 @@
                   "id": "01a29e96-a022-7c36-8dda-ffb0f1e0168c"
                 }
               },
-              "confirm_text": "Delete \"Core and balance\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Core and balance\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -29678,9 +29900,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957701270,
+          "saved_at_unix_ms": 1797957701770,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957701270,
+          "saved_unix_ms": 1797957701770,
           "series": {
             "altitude_m": [
               25.0,
@@ -30108,7 +30330,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session will show as missed.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -30615,7 +30837,7 @@
                   "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 2 × 10\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Sweet spot 2 × 10\" for good?\nIts session will show as missed.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -31161,7 +31383,8 @@
               "upper_w": 189,
               "zone": 3
             }
-          ]
+          ],
+          "zone_bar_by_time": false
         }
       }
     }
@@ -31290,7 +31513,8 @@
               "upper_w": 189,
               "zone": 3
             }
-          ]
+          ],
+          "zone_bar_by_time": false
         }
       }
     }
@@ -31419,7 +31643,8 @@
               "upper_w": 189,
               "zone": 3
             }
-          ]
+          ],
+          "zone_bar_by_time": false
         }
       }
     }
@@ -31560,6 +31785,8 @@
             "zone": 3
           }
         ],
+        "heart_rate_zones_missing": null,
+        "heart_rate_zones_missing_text": null,
         "history": [
           {
             "entry": {
@@ -31706,7 +31933,7 @@
                 "s": 460.0,
                 "text": "7:40"
               },
-              "best_w": 143.06666666666666,
+              "best_w": 143.15,
               "ftp_w": 107,
               "protocol": "ramp",
               "reasoning": "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W."
@@ -31903,6 +32130,8 @@
             "zone": 3
           }
         ],
+        "heart_rate_zones_missing": null,
+        "heart_rate_zones_missing_text": null,
         "history": [
           {
             "entry": {
@@ -32204,6 +32433,8 @@
             "zone": 3
           }
         ],
+        "heart_rate_zones_missing": null,
+        "heart_rate_zones_missing_text": null,
         "history": [
           {
             "entry": {
@@ -32468,6 +32699,8 @@
         ],
         "ftp_text": null,
         "heart_rate_zones": [],
+        "heart_rate_zones_missing": "threshold",
+        "heart_rate_zones_missing_text": "Set your threshold heart rate to see your heart-rate zones.",
         "history": [],
         "next_test": null,
         "past_tests": [],
@@ -32636,6 +32869,8 @@
             "zone": 3
           }
         ],
+        "heart_rate_zones_missing": null,
+        "heart_rate_zones_missing_text": null,
         "history": [
           {
             "entry": {
@@ -34594,6 +34829,7 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }
@@ -34666,6 +34902,18 @@
         "refused_text": null,
         "state_text": "in sync",
         "status": "in sync",
+        "take_profile": {
+          "about_text": null,
+          "action": "take_profile",
+          "command": {
+            "pull_profile": null
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Take from intervals.icu",
+          "refused_text": null
+        },
         "waiting": 0,
         "would_mirror": 78
       }
@@ -34701,13 +34949,14 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }
     }
   },
   "sync, connected": {
-    "revision": 52,
+    "revision": 38,
     "state": {
       "sync": {
         "account": "connected",
@@ -34715,63 +34964,8 @@
         "compare_problem": null,
         "compare_problem_text": null,
         "compared_text": "today 17:50",
-        "compared_unix_ms": 1797958243000,
+        "compared_unix_ms": 1797958238020,
         "differences": [
-          {
-            "day_text": null,
-            "here": {
-              "caption": "both stay as they are",
-              "chosen": false,
-              "effect": "leaves",
-              "offer": {
-                "about_text": null,
-                "action": "ignore",
-                "command": {
-                  "choose_difference": {
-                    "action": "leave",
-                    "id": "figure:ftp_w",
-                    "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Leave it",
-                "refused_text": null
-              },
-              "text": "210 W"
-            },
-            "id": "figure:ftp_w",
-            "kind": "figure",
-            "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d",
-            "name": "FTP",
-            "note_text": null,
-            "session": null,
-            "session_text": null,
-            "there": {
-              "caption": "",
-              "chosen": false,
-              "effect": "takes_over",
-              "offer": {
-                "about_text": null,
-                "action": "take_theirs",
-                "command": {
-                  "choose_difference": {
-                    "action": "take_theirs",
-                    "id": "figure:ftp_w",
-                    "mark": "7b9b9838e0ae15df8ec1afdac0cd4b9d"
-                  }
-                },
-                "confirm_text": null,
-                "is_advised": false,
-                "is_chosen": false,
-                "label": "Take it over",
-                "refused_text": null
-              },
-              "text": "220 W"
-            },
-            "what_text": "Your profile"
-          },
           {
             "day_text": "Sun 13 Dec, 09:00",
             "here": {
@@ -34828,7 +35022,7 @@
             "what_text": "only there"
           }
         ],
-        "differences_text": "2 differences with intervals.icu",
+        "differences_text": "1 difference with intervals.icu",
         "foot": {
           "line": "Nothing is written until you press Settle.",
           "settle": {
@@ -34854,8 +35048,20 @@
         "question": null,
         "refused": 78,
         "refused_text": "78 refused by intervals.icu.",
-        "state_text": "2 to settle",
-        "status": "2 to settle",
+        "state_text": "1 to settle",
+        "status": "1 to settle",
+        "take_profile": {
+          "about_text": null,
+          "action": "take_profile",
+          "command": {
+            "pull_profile": null
+          },
+          "confirm_text": null,
+          "is_advised": false,
+          "is_chosen": false,
+          "label": "Take from intervals.icu",
+          "refused_text": null
+        },
         "waiting": 0,
         "would_mirror": null
       }
@@ -34891,6 +35097,7 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }
@@ -34926,6 +35133,7 @@
         "refused_text": null,
         "state_text": "not connected",
         "status": "not connected",
+        "take_profile": null,
         "waiting": 0,
         "would_mirror": null
       }

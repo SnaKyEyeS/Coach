@@ -19,13 +19,13 @@
 //! exertion alone.
 
 use coach_core::model::{
-    EntityLink, Id, PendingOperation, Ride, RideAnnotations, SyncOperation, SyncState, Told,
-    ToldAnnotations,
+    EntityLink, Id, PendingOperation, Ride, RideAnnotations, SyncOperation, SyncProblem, SyncState,
+    Told, ToldAnnotations,
 };
 use coach_store::{Reader, Writer};
 
-use super::{SyncQueue, enqueue};
-use crate::platform::{Annotations, PlatformError};
+use super::{SendError, SyncQueue, enqueue};
+use crate::platform::Annotations;
 
 /// Where what the rider says of a ride stands on a platform, for the screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +35,7 @@ pub enum AnnotationStatus {
     /// It is still to be sent.
     Waiting {
         /// Why it has not been done yet, if it was tried.
-        problem: Option<String>,
+        problem: Option<SyncProblem>,
     },
     /// It is there as it is here.
     Told(Annotations),
@@ -44,7 +44,7 @@ pub enum AnnotationStatus {
     /// It was given up.
     Refused {
         /// Why.
-        reason: String,
+        reason: SyncProblem,
     },
 }
 
@@ -262,7 +262,7 @@ impl SyncQueue {
         state: &SyncState,
         remote_id: &str,
         said: &Annotations,
-    ) -> Result<ToldAnnotations, PlatformError> {
+    ) -> Result<ToldAnnotations, SendError> {
         let mut told = state.told.clone().unwrap_or_default();
         let Some(target) = self.target.annotation_target() else {
             return Ok(told);
@@ -282,7 +282,7 @@ impl SyncQueue {
         };
         if send != Annotations::default() {
             // Before it is sent, see `Told::sending`.
-            let noted = self.store.write(|writer| {
+            let noted: Result<(), coach_store::Error> = self.store.write(|writer| {
                 if let Some(record) = writer.sync_state(self.key(), state.entity)? {
                     let mut state = record.data;
                     state.told = Some(told.clone());
@@ -290,9 +290,7 @@ impl SyncQueue {
                 }
                 Ok(())
             });
-            noted.map_err(|error: coach_store::Error| {
-                PlatformError::NotUnderstood(error.to_string())
-            })?;
+            noted?;
             target.annotate(remote_id, &send)?;
             arrived(&mut told.feel);
             arrived(&mut told.exertion);

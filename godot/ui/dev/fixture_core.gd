@@ -379,6 +379,11 @@ func _apply(name_of: String, arguments: Dictionary) -> void:
 			_rename_plan(str(arguments.id), str(arguments.name))
 		"delete_plan":
 			_delete_plan(str(arguments.id))
+		"delete_ride":
+			_data.reviews.erase(str(arguments.id))
+			var open: Variant = _content.review.get("open")
+			if open and str(open.id) == str(arguments.id):
+				_set_review({"open": null})
 		"annotate_ride":
 			_annotate(str(arguments.id), arguments.annotation)
 		"close_ride":
@@ -648,7 +653,9 @@ func _annotate(id: String, annotation: Dictionary) -> void:
 		return
 	var said: String = annotation.keys()[0]
 	var value: Variant = annotation[said]
-	if said == "note":
+	if said == "title":
+		review.open.title = str(value) if value != null else str(_data.reviews[id].title)
+	elif said == "note":
 		review.open.note_text = str(value)
 	elif said in ["feel", "effort"]:
 		review.open[said + "_text"] = null

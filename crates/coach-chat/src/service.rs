@@ -20,7 +20,7 @@ use coach_core::model::{
 use coach_mcp::{Standing, ToolState, tool_label, tool_seen};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::Instant;
 
 mod offered;
@@ -35,7 +35,7 @@ use crate::context::{self, quoted};
 use crate::digest::digest;
 use crate::providers::{Desk, ProviderCards};
 use coach_mcp::Endpoint;
-use offered::Offered;
+use offered::{Offered, Then};
 
 /// How long a look that the rider has broken off waits after his last word, so that it is
 /// not begun and broken off again while he talks.
@@ -511,14 +511,12 @@ fn spawn(app: App, begin: Begin) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
     let task = tokio::spawn(async move {
         let (backend, offered) = match begin {
             Begin::With(backend) => (backend, None),
-            // Commands that come meanwhile wait in their queue.
             Begin::Offered(desk, server) => {
                 let chosen = app.coach_provider().await.unwrap_or_default();
-                let (offered, backend) = Offered::begin(desk, server, &chosen).await;
+                let (offered, backend) = Offered::begin(desk, server, &chosen);
                 (backend, Some(offered))
             }
         };
-        let (statuses, looked) = mpsc::unbounded_channel();
         let service = Service {
             app,
             backend,
@@ -532,7 +530,10 @@ fn spawn(app: App, begin: Begin) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
             calls: BTreeMap::new(),
             seen: BTreeSet::new(),
             told: BTreeMap::new(),
-            statuses,
+            tasks: JoinSet::new(),
+            looking: BTreeMap::new(),
+            held: Vec::new(),
+            noted: BTreeSet::new(),
             ready: None,
             at: None,
             suggested: Vec::new(),
@@ -541,7 +542,7 @@ fn spawn(app: App, begin: Begin) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
             pinned: None,
             is_closing: false,
         };
-        service.run(taken, looked).await;
+        service.run(taken).await;
     });
     (Chat { commands, task }, told)
 }
@@ -557,6 +558,14 @@ enum Purpose {
     Look,
     /// The card of a provider is drawn.
     Card,
+}
+
+/// What a task that ran beside the chat's loop has come to.
+enum Done {
+    /// A backend said how it stands.
+    Status(Purpose, String, Status),
+    /// A provider's program was looked for.
+    Looked(String),
 }
 
 /// A ride that is to be looked at.
@@ -653,8 +662,15 @@ struct Service {
     seen: BTreeSet<Id<Proposal>>,
     /// What the coach was last told of the proposals of each conversation.
     told: BTreeMap<Id<Conversation>, String>,
-    /// Where the answers to what was asked of the backend's status come.
-    statuses: mpsc::UnboundedSender<(Purpose, String, Status)>,
+    /// What runs beside the loop: whatever may take its time, so that the loop never
+    /// waits for a program.
+    tasks: JoinSet<Done>,
+    /// The providers whose program is being looked for, with what follows from each look.
+    looking: BTreeMap<String, Vec<Then>>,
+    /// What was asked before there was a backend to ask it of.
+    held: Vec<ChatCommand>,
+    /// What the rider has been told of what the coach does not offer him.
+    noted: BTreeSet<String>,
     /// Whether the coach could be talked to when last looked.
     ready: Option<bool>,
     /// The page beside the pane; none while it is closed.
@@ -734,11 +750,7 @@ fn looked_at(seen: &[&str]) -> Option<String> {
 }
 
 impl Service {
-    async fn run(
-        mut self,
-        mut commands: mpsc::UnboundedReceiver<ChatCommand>,
-        mut statuses: mpsc::UnboundedReceiver<(Purpose, String, Status)>,
-    ) {
+    async fn run(mut self, mut commands: mpsc::UnboundedReceiver<ChatCommand>) {
         let mut proposals = self.app.proposals();
         let now = proposals.latest();
         self.seen = now
@@ -749,6 +761,7 @@ impl Service {
             .collect();
         let mut plans = self.app.plan();
         let mut ride = self.app.ride();
+        self.first_look();
         // Before the question, so that a ride saved meanwhile is not missed.
         // Seen without asking anything: that the coach is not there at all.
         if let Some(failure) = self.backend.missing() {
@@ -803,8 +816,15 @@ impl Service {
                     self.sign_in_step(step).await;
                     self.settle().await;
                 }
-                Some((purpose, id, status)) = statuses.recv() => {
-                    self.status_came(purpose, id, status).await;
+                Some(done) = self.tasks.join_next(), if !self.tasks.is_empty() => {
+                    match done {
+                        Ok(Done::Status(purpose, id, status)) => {
+                            self.status_came(purpose, id, status).await;
+                        }
+                        Ok(Done::Looked(id)) => self.looked(&id).await,
+                        // Only by a defect.
+                        Err(error) => tracing::warn!(%error, "a task of the chat's failed"),
+                    }
                     self.settle().await;
                 }
                 changed = next_change(&mut cards) => match changed {
@@ -857,6 +877,8 @@ impl Service {
                 desk.set_signing_in(None);
             }
         }
+        // With what they run: a program that hangs is ended with its group.
+        self.tasks.shutdown().await;
         self.stop_turn().await;
         self.app.set_coach_unattended(false);
         self.backend.shutdown().await;
@@ -916,18 +938,42 @@ impl Service {
     }
 
     async fn command(&mut self, command: ChatCommand) {
+        if self.is_starting() {
+            match command {
+                ChatCommand::Send { .. }
+                | ChatCommand::Answer { .. }
+                | ChatCommand::SignIn
+                | ChatCommand::SignInCode { .. }
+                | ChatCommand::CheckStatus => return self.held.push(command),
+                // What he has sent is taken and stopped: it cannot be stopped unseen.
+                ChatCommand::Cancel => {
+                    for held in std::mem::take(&mut self.held) {
+                        if matches!(held, ChatCommand::Send { .. } | ChatCommand::Answer { .. }) {
+                            self.carry_out(held).await;
+                            self.cancel();
+                        } else {
+                            self.held.push(held);
+                        }
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
+        self.carry_out(command).await;
+    }
+
+    async fn carry_out(&mut self, command: ChatCommand) {
         match command {
-            // Waited for: what is sent next is answered after what this says.
             ChatCommand::CheckStatus => {
                 let id = self.shown_id();
                 // One that was installed meanwhile is asked with its own backend.
                 if let Some(offered) = &self.offered {
                     offered.desk.forget_failure(&id);
-                    offered.desk.look_now(&id).await;
-                    self.settle().await;
+                    self.look_for(&id, Then::CheckStatus);
+                } else {
+                    self.ask_status(Purpose::Rider);
                 }
-                let status = self.shown_backend().status().await;
-                self.status_came(Purpose::Rider, id, status).await;
             }
             ChatCommand::ListProviders => self.list_providers().await,
             ChatCommand::SelectProvider { id } => self.select(id).await,
@@ -991,15 +1037,13 @@ impl Service {
     /// Has the backend say how it stands; it may take its time, and the chat goes on
     /// meanwhile.
     fn ask_status(&mut self, purpose: Purpose) {
-        let (id, status) = if purpose == Purpose::Card {
+        let (id, status) = if matches!(purpose, Purpose::Card | Purpose::Rider) {
             (self.shown_id(), self.shown_backend().status())
         } else {
             (self.answering_id(), self.backend.status())
         };
-        let statuses = self.statuses.clone();
-        tokio::spawn(async move {
-            let _ = statuses.send((purpose, id, status.await));
-        });
+        self.tasks
+            .spawn(async move { Done::Status(purpose, id, status.await) });
     }
 
     async fn status_came(&mut self, purpose: Purpose, id: String, status: Status) {
@@ -1266,8 +1310,13 @@ impl Service {
     fn chosen(&self) -> (String, String) {
         let settings = self.app.settings().latest();
         let model = settings.get(&COACH_MODEL).unwrap_or_default();
-        let effort = settings.get(&COACH_EFFORT).unwrap_or_default();
-        (model, effort)
+        // Only what he has chosen himself: the usual effort is the backend's own.
+        let has_said = settings
+            .items
+            .iter()
+            .any(|item| item.key == COACH_EFFORT.spec.key && item.is_set);
+        let effort = settings.get(&COACH_EFFORT).filter(|_| has_said);
+        (model, effort.unwrap_or_default())
     }
 
     /// Tells the backend which conversation follows.
@@ -1328,7 +1377,7 @@ impl Service {
             self.pinned = None;
             return;
         }
-        if was_closed && self.ready != Some(true) {
+        if was_closed && self.ready != Some(true) && !self.is_starting() {
             self.ask_status(Purpose::Pane);
         }
         self.suggest(true).await;
@@ -1815,9 +1864,17 @@ impl Service {
         if running.look.is_some() && !running.may_have_proposed() {
             proposals.clear();
         }
+        self.note_fitness(outcome, failure.as_ref());
         // Of a look that did not come to its end only what waits for him is kept.
         let is_kept = running.look.is_none() || outcome == TurnOutcome::Answered;
         if (is_kept && !running.text.trim().is_empty()) || !proposals.is_empty() {
+            // Said once, in the quiet line over an answer of the rider's own.
+            let mut notes = match self.backend.offers() {
+                Some(offers) if running.look.is_none() => offers.notes,
+                _ => Vec::new(),
+            };
+            notes.retain(|note| self.noted.insert(note.clone()));
+            notes.extend(looked_at(&running.looked));
             let message = Message {
                 conversation,
                 speaker: Speaker::Coach,
@@ -1828,7 +1885,7 @@ impl Service {
                     String::new()
                 },
                 proposals: proposals.clone(),
-                looked: looked_at(&running.looked),
+                looked: (!notes.is_empty()).then(|| notes.join(" ")),
             };
             self.keep(conversation, message).await;
         }
@@ -1966,6 +2023,7 @@ impl Service {
             || self.looks.checking.is_some()
             || self.looks.waiting.is_none()
             || is_resting
+            || self.is_starting()
             || self.app.ride().latest().is_active()
         {
             return;

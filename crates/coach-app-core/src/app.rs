@@ -418,7 +418,7 @@ impl Core {
             self.notice(error.to_string());
         }
         if is_any(&[Settings, Sync]) {
-            states.strava.publish(strava::view(self));
+            self.show(&states.strava, |reader| strava::load(self, reader));
         }
         if is_any(&[Rides, Calendar, Profile, Proposals, Settings, Sync]) {
             review::refresh(self);
@@ -547,7 +547,12 @@ async fn heartbeat(core: Weak<Core>, mut today: Date) {
         let is_new_day = std::mem::replace(&mut today, now) != now;
         core.enqueue(Box::new(move |core| {
             if is_new_day {
-                core.touch(&[Area::Calendar, Area::Profile, Area::Rides]);
+                core.touch(&[
+                    Area::Calendar,
+                    Area::CoachingLog,
+                    Area::Profile,
+                    Area::Rides,
+                ]);
             }
             let noted = core.store.poll().and_then(|_| {
                 let is_due = core
@@ -654,7 +659,10 @@ impl App {
         };
         let hub_options = HubOptions {
             control: options.control.clone(),
-            debts: Arc::new(Debts::kept_in(options.data.root().join(HELD_TRAINERS))),
+            debts: Arc::new(Debts::told_in(options.data.root().join(HELD_TRAINERS), {
+                let log = Arc::clone(&options.log);
+                move |line: &str| log(line)
+            })),
         };
         let hub = {
             // The devices stay in the runtime they are made in, and a ride goes where they are.

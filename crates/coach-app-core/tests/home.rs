@@ -686,6 +686,12 @@ async fn a_one_off_session_done_today_still_leads_and_a_finished_plan_does_not()
         state.today.as_ref().unwrap().sessions[0].status_text,
         "Done"
     );
+    // One name everywhere: the session's.
+    let week = state.week.as_ref().unwrap();
+    let today = week.days.iter().find(|day| day.is_today).unwrap();
+    assert_eq!(today.title_text.as_deref(), Some("Long ride outdoors"));
+    let lines = bench.app.rides_between(TODAY, TODAY).await.unwrap();
+    assert_eq!(lines[0].title, "Long ride outdoors");
 
     // Long after the plan's last week.
     let bench = Bench::with(with_worlds(date(2027, 6, 1)));

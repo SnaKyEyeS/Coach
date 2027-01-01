@@ -54,6 +54,19 @@ var _shots := {
 	"differences-popup": ["mockup", "ready", _differ.bind("popup")],
 	"differences-settings": ["mockup", "ready", _differ.bind("settings")],
 	"calendar-popover": ["mockup", "ready", _popover],
+	"popover-menu": ["mockup", "ready", _popover_more.bind("menu")],
+	"popover-rename": ["mockup", "ready", _popover_more.bind("rename")],
+	"popover-delete": ["mockup", "ready", _popover_more.bind("delete")],
+	"rider-take": ["mockup", "ready", _take_profile.bind("offered")],
+	"rider-taking": ["mockup", "ready", _take_profile.bind("working")],
+	"rider-taken": ["mockup", "ready", _take_profile.bind("proposal")],
+	"rider-take-same": ["mockup", "ready", _take_profile.bind("same")],
+	"rider-take-both": ["mockup", "ready", _take_profile.bind("both")],
+	"popover-long-title": ["mockup", "ready", _popover_ride.bind("long")],
+	"popover-delete-copy": ["mockup", "ready", _popover_ride.bind("copy")],
+	"popover-no-file": ["mockup", "ready", _popover_ride.bind("no file")],
+	"picker-found": ["mockup", "ready", _found.bind(false)],
+	"picker-found-list": ["mockup", "ready", _found.bind(true)],
 	"ride-again-popover": ["mockup", "ready", _popover],
 	"calendar-planned": ["mockup", "ready", _planned],
 	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
@@ -199,6 +212,9 @@ var _shots := {
 	"picker-route-remove": ["mockup", "ready", _road.bind("remove")],
 	"rider": ["mockup", "ready", _page.bind("rider")],
 	"rider-golden": ["golden:after the ride", "ready", _page.bind("rider")],
+	"rider-heart-missing": ["mockup", "ready", _rider_heart.bind([], true)],
+	"rider-zones-three": ["mockup", "ready",
+		_rider_heart.bind(["under 114 bpm", "115–152 bpm", "over 152 bpm"], false)],
 	"workouts": ["mockup", "ready", _workouts],
 	"workouts-menu": ["mockup", "ready", _workouts.bind(true)],
 	"workout-editor": ["mockup", "ready", _editor.bind("sweet spot")],
@@ -222,6 +238,7 @@ var _shots := {
 	"b3-on-climb": ["replay:ride", "ready", _over.bind("holloway", "on-climb")],
 	"b3-plain": ["replay:world", "ready", _over.bind("", "announced")],
 	"ride": ["mockup", "ready", _ride.bind(false, "")],
+	"ride-bar-by-time": ["mockup", "ready", _by_time],
 	"ride-time": ["mockup", "ready", _ride.bind(false, "time")],
 	"ride-ready": ["mockup", "ready", _ride.bind(false, "ready")],
 	"ride-paused": ["mockup", "ready", _ride.bind(false, "paused")],
@@ -278,7 +295,7 @@ func _imported(stage: Stage) -> void:
 ## The differences with intervals.icu: in the bar, in their list and its
 ## states, and on the calendar's cards.
 func _differ(stage: Stage, state: String) -> void:
-	stage.fixture.differ(["figure:ftp_w"] if state == "one" else [], state == "seven" or state == "chosen")
+	stage.fixture.differ(["ride:i56"] if state == "one" else [], state == "seven" or state == "chosen")
 	await stage.frames(3)
 	if state == "bar":
 		return
@@ -317,7 +334,7 @@ func _differ(stage: Stage, state: String) -> void:
 				await stage.frames(2)
 			_press_in(stage, "differences settle")
 		"one":
-			_press_in(stage, "differences figure:ftp_w there")
+			_press_in(stage, "differences ride:i56 there")
 		"changed":
 			_press_in(stage, "differences %s there" % rows[1].id)
 			await stage.frames(3)
@@ -1026,6 +1043,21 @@ func _page(stage: Stage, page: String) -> void:
 	stage.shell.go(page)
 
 
+## The rider's page with heart-rate zones of another count than five, which have no
+## names, or with none and what is missing for them.
+func _rider_heart(stage: Stage, texts: Array, missing: bool) -> void:
+	var rider: Dictionary = stage.fixture.object_of("rider").duplicate(true)
+	rider.heart_rate_zones = []
+	for i in texts.size():
+		rider.heart_rate_zones.append({"zone": i + 1, "name": "", "low": 0, "high": null, "text": texts[i]})
+	if missing:
+		rider.heart_rate_zones_missing = "threshold"
+		rider.heart_rate_zones_missing_text = \
+			"Set your threshold heart rate to see your heart-rate zones."
+	stage.fixture.set_area("rider", rider)
+	stage.shell.go("rider")
+
+
 func _popover(stage: Stage) -> void:
 	stage.shell.go("calendar")
 	await stage.frames(4)
@@ -1035,6 +1067,111 @@ func _popover(stage: Stage) -> void:
 		if session and session.card.get("ride") != null and session.get_parent().get_parent().get_meta("date") == "2026-12-21":
 			session.pressed.emit()
 			return
+
+
+func _popover_more(stage: Stage, state: String) -> void:
+	await _popover(stage)
+	await stage.frames(8)
+	(stage.shell.popover.find_child("More", true, false) as Button).pressed.emit()
+	await stage.frames(4)
+	if state == "menu":
+		return
+	var menu := stage.shell.popover.find_child("RideMenu", true, false)
+	(menu.find_child(state, true, false) as Button).pressed.emit()
+
+
+## The past ride's pop-up with another ride in it than the mock-up's: a long title, a
+## copy at both services, or no file.
+func _popover_ride(stage: Stage, state: String) -> void:
+	await _popover(stage)
+	await stage.frames(8)
+	var review: Dictionary = stage.fixture.object_of("review").duplicate(true)
+	var ride: Dictionary = review.open
+	match state:
+		"long":
+			ride.title = "Sweet spot with the club around the lakes and home over the long hill"
+		"copy":
+			for row: Dictionary in ride.services:
+				if row.service != "local":
+					row.state_text = "Sent"
+					row.tone = "good"
+					row.offer = null
+			for offer: Dictionary in ride.offers:
+				if offer.action == "delete":
+					offer.confirm_text = ("Delete \"%s\" for good?\nIts session will show as missed.\n"
+						+ "The copies on intervals.icu and Strava stay there.") % ride.title
+		"no file":
+			var said := {"intervals_icu": "Not sent: the ride has no FIT file",
+				"strava": "Not sent: the ride has no recording",
+				"local": "No FIT file"}
+			for row: Dictionary in ride.services:
+				row.state_text = said.get(row.service, row.state_text)
+				row.tone = "trouble"
+			var make := {"action": "make_file", "label": "Make the FIT file",
+				"command": {"make_fit_file": {"id": ride.id}}, "refused_text": null, "confirm_text": null,
+				"about_text": null, "is_advised": false, "is_chosen": false}
+			ride.local_row = {"service": "local", "name": "Local", "status": "trouble",
+				"state_text": "No FIT file", "offer": make, "link_text": null, "link_url": null}
+			ride.offers.append(make)
+	stage.fixture.set_area("review", review)
+	if state == "copy":
+		await stage.frames(4)
+		(stage.shell.popover.find_child("More", true, false) as Button).pressed.emit()
+		await stage.frames(4)
+		var menu := stage.shell.popover.find_child("RideMenu", true, false)
+		(menu.find_child("delete", true, false) as Button).pressed.emit()
+
+
+## Settings > Rider with the button that takes the figures from intervals.icu.
+func _take_profile(stage: Stage, state: String) -> void:
+	var offer := {"action": "take_profile", "label": "Take from intervals.icu",
+		"command": {"pull_profile": null}, "refused_text": null, "confirm_text": null,
+		"about_text": null, "is_advised": false, "is_chosen": false}
+	if state == "working":
+		offer.merge({"label": "Reading intervals.icu…", "refused_text": "Being read now."}, true)
+	var sync: Dictionary = stage.fixture.object_of("sync").duplicate(true)
+	sync.take_profile = offer
+	stage.fixture.set_area("sync", sync)
+	var proposals: Dictionary = stage.fixture.object_of("proposals").duplicate(true)
+	var mine: Array = proposals.pending.filter(func(one: Dictionary) -> bool: return "rider" in one.topics)
+	proposals.pending = proposals.pending.filter(func(one: Dictionary) -> bool: return not "rider" in one.topics)
+	if state == "both":
+		var measured: Dictionary = mine[0].duplicate(true)
+		measured.merge({"evidence": ["Measured in your ride of Mon 21 Dec: 189 bpm held for 12 s at 0:41:10, with a clean signal before and after."]}, true)
+		measured.lines[0].text = "Maximum heart rate 185 → 189 bpm"
+		var there: Dictionary = mine[0].duplicate(true)
+		there.merge({"id": "there", "source": "sync", "reason": "Your profile at intervals.icu has other figures.",
+			"evidence": []}, true)
+		there.lines[0].text = "Maximum heart rate 185 → 188 bpm"
+		proposals.pending.append_array([measured, there])
+	if state == "proposal":
+		var from_there: Dictionary = mine[0].duplicate(true)
+		from_there.merge({"source": "sync", "reason": "intervals.icu has other figures.", "evidence": []}, true)
+		proposals.pending.append(from_there)
+	stage.fixture.set_area("proposals", proposals)
+	if state == "same":
+		stage.fixture.set_area("notices", {"notices": [{"id": 1, "at_unix_ms": 0, "at_text": "17:30",
+			"is_urgent": false, "text": "No figure differs at intervals.icu."}]})
+	stage.shell.go("rider")
+
+
+## The route picker with routes that turned up in the watched folder.
+func _found(stage: Stage, is_open: bool) -> void:
+	var offer := func(action: String, label: String, command: Dictionary, about: Variant = null) -> Dictionary:
+		return {"action": action, "label": label, "command": command, "refused_text": null,
+			"confirm_text": null, "about_text": about, "is_advised": false, "is_chosen": false}
+	var route := func(id: String, name_of: String) -> Dictionary:
+		return {"id": id, "name": name_of, "file_name": name_of + ".gpx", "length_text": "12.4 km",
+			"ascent_text": "240 m", "offers": [offer.call("import", "Import", {"import_found": {"id": id}}),
+				offer.call("ignore", "Ignore", {"ignore_found": {"ids": [id]}})]}
+	stage.fixture.set_area("found_routes", {"waiting": 3, "waiting_text": "3 routes in your folder",
+		"arrived": [route.call("a", "Koppenberg and Paterberg"), route.call("b", "Sunday loop")],
+		"there_already": [route.call("c", "Muur")],
+		"put_away": offer.call("ignore", "Leave the rest", {"ignore_found": {"ids": ["c"]}},
+			"They are not offered again.")})
+	await _road(stage, "route")
+	if is_open:
+		(stage.shell.popover.find_child("Found", true, false) as Button).pressed.emit()
 
 
 func _planned(stage: Stage) -> void:
@@ -1346,6 +1483,12 @@ func _gears(stage: Stage, world: bool, state: String) -> void:
 	await stage.frames(3)
 
 
+## A ride begun with the zone bar by time, as the setting says.
+func _by_time(stage: Stage) -> void:
+	stage.fixture._data.ride_setup.zone_bar_by_time = true
+	await _ride(stage, false, "by-time")
+
+
 func _ride(stage: Stage, world: bool, state: String, world_id := "larch_climb") -> void:
 	stage.fixture.start_ride(world, world_id)
 	stage.fixture.hold()
@@ -1358,6 +1501,8 @@ func _ride(stage: Stage, world: bool, state: String, world_id := "larch_climb") 
 			await stage.frames(1)
 			RenderingServer.force_draw(false)
 	match state:
+		"by-time":
+			pass
 		"time":
 			(stage.shell.screen as RideScreen).layout.toggle_zones()
 		"ready":

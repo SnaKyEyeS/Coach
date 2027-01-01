@@ -676,7 +676,11 @@ async fn the_rider_talks_with_the_coach() {
     // The state that says so comes before the event.
     let mut is_shown = false;
     let mut kinds = Vec::new();
-    while kinds.last().is_none_or(|kind| kind != "text") {
+    // The check is answered beside the message, so either may be told first.
+    while !["status", "text"]
+        .iter()
+        .all(|wanted| kinds.iter().any(|kind| kind == wanted))
+    {
         match raw.hear().await.unwrap() {
             FromHost::States(states) => {
                 is_shown |= states.iter().any(|one| {
@@ -692,17 +696,12 @@ async fn the_rider_talks_with_the_coach() {
         }
     }
     assert!(is_shown);
-    assert_eq!(
-        kinds,
-        [
-            "connection",
-            "status",
-            "opened",
-            "message",
-            "working",
-            "text"
-        ]
-    );
+    let (check, message): (Vec<&str>, Vec<&str>) = kinds
+        .iter()
+        .map(String::as_str)
+        .partition(|kind| ["connection", "status"].contains(kind));
+    assert_eq!(check, ["connection", "status"]);
+    assert_eq!(message[..4], ["opened", "message", "working", "text"]);
 
     // The answer is finished and kept though nobody waits for it any more.
     drop(raw);

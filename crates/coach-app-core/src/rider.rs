@@ -49,6 +49,10 @@ pub struct RiderState {
     pub power_zones: Arc<[ZoneRange]>,
     /// The heart-rate zones in bpm; none without the heart rate they rest on.
     pub heart_rate_zones: Arc<[ZoneRange]>,
+    /// The heart rate they rest on, while it is not known and there are none.
+    pub heart_rate_zones_missing: Option<ZoneBasis>,
+    /// That in words, with what to do.
+    pub heart_rate_zones_missing_text: Option<String>,
     /// Every change of every figure, the latest first.
     pub history: Arc<[HistoryLine]>,
     /// The bicycle that gives speed and distance. Until the rider has set one it is the
@@ -263,6 +267,20 @@ pub(crate) fn zone_reference(rider: &RiderOn) -> Option<Bpm> {
     }
 }
 
+/// The heart rate the rider's zones rest on, if he has not set it.
+fn missing_heart_rate(rider: &RiderOn) -> Option<ZoneBasis> {
+    let basis = rider.heart_rate_zones.basis;
+    zone_reference(rider).is_none().then_some(basis)
+}
+
+fn set_the_heart_rate(basis: ZoneBasis) -> String {
+    let which = match basis {
+        ZoneBasis::Threshold => "threshold",
+        ZoneBasis::Max => "maximum",
+    };
+    format!("Set your {which} heart rate to see your heart-rate zones.")
+}
+
 pub(crate) fn heart_rate_zone_ranges(rider: &RiderOn) -> Vec<ZoneRange> {
     let Some(reference) = zone_reference(rider) else {
         return Vec::new();
@@ -297,7 +315,7 @@ fn ranges(
         .map(|index| {
             let high = upper_percent.get(index).map(|percent| {
                 // Within a value or two of the exact bound.
-                let mut high = (percent / 100.0 * reference).round() as u16 + 2;
+                let mut high = ((percent / 100.0 * reference).round() as u16).saturating_add(2);
                 while high > low && !is_in(index, high) {
                     high -= 1;
                 }
@@ -309,12 +327,12 @@ fn ranges(
                 low,
                 high,
                 text: match high {
-                    Some(high) if low == 0 => format!("under {} {unit}", high + 1),
+                    Some(high) if low == 0 => format!("under {} {unit}", high.saturating_add(1)),
                     Some(high) => format!("{low}–{high} {unit}"),
                     None => format!("over {} {unit}", low.saturating_sub(1)),
                 },
             };
-            low = high.map_or(low, |high| high + 1);
+            low = high.map_or(low, |high| high.saturating_add(1));
             range
         })
         .collect()
@@ -386,6 +404,8 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
             .unwrap_or_default()
             .into(),
         heart_rate_zones: heart_rate_zone_ranges(&on).into(),
+        heart_rate_zones_missing: missing_heart_rate(&on),
+        heart_rate_zones_missing_text: missing_heart_rate(&on).map(set_the_heart_rate),
         history: history
             .into_iter()
             .map(|record| HistoryLine {
@@ -550,5 +570,14 @@ mod tests {
         assert_eq!(zones.len(), 5);
         assert_eq!(zones[0].high, Some(123));
         assert!(heart_rate_zone_ranges(&RiderOn::default()).is_empty());
+    }
+
+    /// A bound that was stored before there was a ceiling is shown, not fallen over.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_huge_stored_power_zone_does_not_overflow() {
+        let zones = PowerZones::new([55.0, 75.0, 90.0, 105.0, 120.0, 100_000.0]).unwrap();
+        let ranges = power_zone_ranges(&zones, Watts(250));
+        assert_eq!(ranges[6].low, u16::MAX);
     }
 }

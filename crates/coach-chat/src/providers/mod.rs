@@ -13,7 +13,6 @@ mod desk;
 mod reach;
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -25,18 +24,6 @@ use crate::claude_check;
 pub use card::{CardStatus, ProviderCard, ProviderCards};
 pub use desk::Desk;
 pub use reach::{Agent, ClaudeCode, Presence, Provider};
-
-/// Where an agent keeps its own settings and its sign-in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AgentSettings {
-    /// Where the rider's own Claude Code keeps them, as the direct adapter does.
-    Riders,
-    /// In a folder of the app's own, beside the agent.
-    Apps,
-}
-
-/// Which it is. The owner has not decided: this line is the decision.
-pub const AGENT_SETTINGS: AgentSettings = AgentSettings::Riders;
 
 /// The entries that are part of the app.
 const AGENTS: &str = include_str!("agents.json");
@@ -111,11 +98,15 @@ pub(crate) struct Additions {
     /// The variable that says where it keeps its settings and sign-in.
     #[serde(default)]
     settings_variable: Option<String>,
-    /// The model and effort of a rider who has chosen none.
+    /// The model of a rider who has chosen none; without one, none is asked for.
     #[serde(default)]
-    model: String,
+    default_model: Option<String>,
+    /// The effort of a rider who has chosen none.
     #[serde(default)]
     effort: String,
+    /// The session mode in which what is not allowed is refused without a question.
+    #[serde(default)]
+    mode: Option<String>,
 }
 
 /// A vendor whose errors the app knows.
@@ -171,7 +162,12 @@ impl AgentEntry {
         profile.tool_name.clone_from(&coach.tool_name);
         profile.start_check = coach.start_check;
         profile.cli.clone_from(&coach.sign_in);
-        profile.usual = (coach.model.clone(), coach.effort.clone());
+        profile
+            .settings_variable
+            .clone_from(&coach.settings_variable);
+        profile.default_model.clone_from(&coach.default_model);
+        profile.usual_effort.clone_from(&coach.effort);
+        profile.mode.clone_from(&coach.mode);
         if let Some(Errors::Claude) = coach.errors {
             profile.failure = claude_kind;
             profile.sentence = claude_sentence;
@@ -179,14 +175,9 @@ impl AgentEntry {
         profile
     }
 
-    /// Has the agent and its commands keep their settings and sign-in in `folder`, and not
-    /// where the rider's environment says.
-    pub(crate) fn keep_settings_in(&self, profile: &mut Profile, folder: &Path) {
-        if let Some(variable) = &self.coach.settings_variable {
-            profile.passed_on.retain(|passed| passed != variable);
-            let set = (variable.clone(), folder.display().to_string());
-            profile.environment.push(set);
-        }
+    /// The variable that says where it keeps its settings and sign-in.
+    pub(crate) fn settings_variable(&self) -> Option<&str> {
+        self.coach.settings_variable.as_deref()
     }
 
     /// Where the rider's data goes when this agent answers.
@@ -229,7 +220,10 @@ fn category(error: &AgentError) -> &str {
 fn claude_kind(error: &AgentError) -> Option<FailureKind> {
     let details = error.data.as_ref().and_then(|d| d["details"].as_str());
     let words = format!("{} {}", error.message, details.unwrap_or_default());
-    claude_check::sort(category(error), None, &words).map(|(kind, _)| kind)
+    // The protocol tells no status of the service's answer: Claude Code's words hold it. Not
+    // verified of the adapter.
+    let status = claude_check::status_in(&words);
+    claude_check::sort(category(error), status, &words).map(|(kind, _)| kind)
 }
 
 fn claude_sentence(kind: FailureKind, error: Option<&AgentError>) -> Option<&'static str> {
@@ -294,10 +288,25 @@ mod tests {
             profile.cli.map(|cli| cli.leading),
             Some(vec!["--cli".to_owned()])
         );
-        assert_eq!(profile.usual, ("sonnet".to_owned(), "medium".to_owned()));
+        // The same for both ways to Claude Code.
+        let direct = crate::claude::ClaudeConfig::new(
+            "",
+            coach_mcp::Endpoint {
+                url: String::new(),
+                secret: String::new(),
+            },
+        );
+        assert_eq!((profile.default_model, direct.model), (None, String::new()));
+        assert_eq!(
+            profile.settings_variable.as_deref(),
+            Some("CLAUDE_CONFIG_DIR")
+        );
+        assert_eq!(profile.usual_effort, "medium");
+        assert_eq!(profile.mode.as_deref(), Some("dontAsk"));
         let meta = Value::Object(profile.session_meta.unwrap_or_default());
         let options = &meta["claudeCode"]["options"];
         assert_eq!(options["tools"], serde_json::json!([]));
+        assert_eq!(options["permissionMode"], "dontAsk");
         assert_eq!(options["settingSources"], serde_json::json!([]));
         assert_eq!(options["strictMcpConfig"], true);
         let allowed = options["allowedTools"]

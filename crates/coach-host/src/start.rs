@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -52,11 +52,15 @@ impl Starter {
     }
 }
 
-/// No host could be started.
+/// What a host that cannot start puts before the line of its log that is for the rider: a
+/// plain sentence, after the line that says the cause.
+pub const FOR_THE_RIDER: &str = "for the rider: ";
+
+/// No host could be started. Its text is for the rider; what lies under it is in the log.
 #[derive(Debug, thiserror::Error)]
 pub enum StartHostError {
     /// The program cannot be run.
-    #[error("{} cannot be started: {source}", .program.display())]
+    #[error("Coach's background program cannot be started.")]
     Program {
         /// Which.
         program: PathBuf,
@@ -64,7 +68,7 @@ pub enum StartHostError {
         source: io::Error,
     },
     /// The data directory cannot be made or written in.
-    #[error("{}: {source}", .data.display())]
+    #[error("Coach cannot write in its data folder, {}.", .data.display())]
     Data {
         /// Which.
         data: PathBuf,
@@ -72,11 +76,23 @@ pub enum StartHostError {
         source: io::Error,
     },
     /// It ended at once.
-    #[error("Coach's background program did not start: {0}")]
-    Ended(String),
+    #[error("Coach's background program did not start. {}", ended(.said.as_deref(), .log))]
+    Ended {
+        /// What it says to the rider, if it did.
+        said: Option<String>,
+        /// Where the rest is.
+        log: PathBuf,
+    },
     /// It does not answer.
     #[error("Coach's background program does not answer; what it says is in {}", .0.display())]
     TimeOut(PathBuf),
+}
+
+fn ended(said: Option<&str>, log: &Path) -> String {
+    match said {
+        Some(said) => said.to_owned(),
+        None => format!("What it says is in {}.", log.display()),
+    }
 }
 
 /// The address of the host of a data directory if one listens there.
@@ -156,12 +172,14 @@ pub async fn ensure(
                 sleep(AGAIN).await;
                 child = None;
             }
-            Some(status) => {
-                let said = fs::read_to_string(&log).unwrap_or_default();
-                let last = said.lines().last().map(str::to_owned);
-                return Err(StartHostError::Ended(
-                    last.unwrap_or_else(|| status.to_string()),
-                ));
+            Some(_) => {
+                let written = fs::read_to_string(&log).unwrap_or_default();
+                let said = written
+                    .lines()
+                    .rev()
+                    .find_map(|line| line.strip_prefix(FOR_THE_RIDER))
+                    .map(str::to_owned);
+                return Err(StartHostError::Ended { said, log });
             }
         }
     }
@@ -199,10 +217,21 @@ fn spawn(
         .stdout(output)
         .stderr(errors)
         .spawn()
-        .map_err(|source| StartHostError::Program {
-            program: starter.program.clone(),
-            source,
+        .map_err(|source| {
+            let program = starter.program.clone();
+            note(
+                log,
+                &format!("{} cannot be started: {source}", program.display()),
+            );
+            StartHostError::Program { program, source }
         })
+}
+
+/// Adds a line to the log, if it can be written.
+fn note(log: &Path, line: &str) {
+    if let Ok(mut file) = File::options().append(true).open(log) {
+        let _ = writeln!(file, "error: {line}");
+    }
 }
 
 /// Opens the log of the next host, twice. The one before stays: it may tell why that

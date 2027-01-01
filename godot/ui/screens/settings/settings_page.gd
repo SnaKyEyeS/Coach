@@ -30,11 +30,13 @@ func page_width() -> String:
 	return "wide"
 
 
-## `content` under the names.
-func page(content: Control) -> Control:
+## `content` under the names; `at_end` stands at the end of their line.
+func page(content: Control, at_end: Control = null) -> Control:
 	var titles := TitleSwitch.new(PAGES, shell.screen_name)
 	titles.chosen.connect(_switch)
 	var head := UI.hbox(12, [UI.expand(titles)])
+	if at_end:
+		head.add_child(at_end)
 	var scroll := UI.scroll(UI.margin(UI.vbox(16, [head, content]), 24, 24))
 	# The column is as wide on a page that scrolls as on one that does not.
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE

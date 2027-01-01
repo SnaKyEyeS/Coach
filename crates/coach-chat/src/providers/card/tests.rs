@@ -11,6 +11,15 @@ use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL};
 use serde_json::Value;
 
 use super::*;
+use crate::backend::Offers;
+
+static NONE: Offers = Offers {
+    models: Vec::new(),
+    default_model: None,
+    default_name: None,
+    efforts: Vec::new(),
+    notes: Vec::new(),
+};
 use crate::backend::Failure;
 use crate::service::ChatEvent;
 
@@ -24,6 +33,8 @@ fn claude<'a>() -> About<'a> {
         is_present: Some(true),
         version: Some("2.1.357"),
         account: None,
+        unfit: None,
+        offers: &NONE,
         installing: None,
         is_other_installing: false,
         failed: None,

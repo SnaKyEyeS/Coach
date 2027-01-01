@@ -132,13 +132,17 @@ and carries one command with the answers as shown. Each answer counts for its ma
 done or refused on its own. What is taken over is applied at once, as a proposal already
 accepted, so that it can be undone. The interface lists the rows in one dialog
 (`components/differences_dialog.gd`), opened from the bottom bar, the settings and a card of the
-Calendar, and forgets the choices when it is closed. A figure or a ride that was left as it is is
+Calendar, and forgets the choices when it is closed. A ride that was left as it is is
 kept in the store with its mark and asked about again once the mark is another.
 
 Of a planned session the queue (`coach-sync/src/queue/`) keeps what both sides had when they
 last agreed, and compares each side with its own. What can be taken over is the day, the name,
 the kind of entry and, of an entry without steps, the length; the text is only ever replaced or
 left.
+
+The rider's figures there are not among them: the app is the source of truth for the profile.
+`App::pull_profile` reads them once, at his press on Settings > Rider, and makes a proposal of
+those that differ. No comparison, start or timer reads them.
 
 ## Starter workouts
 
@@ -195,19 +199,23 @@ marked.
   the app's MCP server), the environment, the field that names a tool, the sign-in through
   `--cli` and the start check. The check is the one the direct adapter makes
   (`claude_check.rs`), on the start message the agent passes on at each turn: words or a call
-  before it, or an end without it, stop the turn. Model and effort are set in the session's
-  options, the allowance is asked after each turn. Both work in the same directory, so a
-  conversation goes on under either. The shapes its stand-in speaks are in
+  before it, or an end without it, stop the turn. Only a message of the session that is talked
+  in counts. The mode in which Claude Code refuses what is not allowed is asked for. Model and
+  effort are set in the session's options, the allowance is asked after each turn. With no
+  model chosen, neither way asks for one. The two keep apart: the app's agent has its settings
+  and sign-in in `agents/<id>/settings` of the coach's folder and runs in `agents/<id>/work`
+  (`AgentFolders`), so neither takes up the other's conversations. The shapes its stand-in speaks are in
   `tests/golden/acp/`, each marked seen or guessed; `tests/real_acp.rs` is the trial with the
   real adapter, never run by the gate.
 - The providers (`coach-chat/src/providers/`) are what the rider can choose from. A
   `Provider` says where its program is, whether the app can install it and what answers
   (`reach.rs`); the `Desk` holds what is known of each and owns the installation, and outlives
   the chat (`desk.rs`); a card is made from that by a function of it alone (`card.rs`).
+  The chat's loop waits for no program: looking for one and asking how it stands run in tasks
+  of their own, which end with the chat.
   `start_with` takes a desk where `start` takes one backend, and switches between turns once
   the chosen provider is ready (`service/offered.rs`). The host gives it the installed Claude
-  Code only. Where an agent that the app drives keeps its settings and sign-in is one value,
-  `AGENT_SETTINGS`.
+  Code only.
 - `Installer` (`coach-chat/src/install/`), used by no provider of the product yet, finds an agent's program
   (where programs are, then the app's copy in `<data>/coach/agents/<id>/<version>/`) and
   installs the release that `coach-chat/src/providers/agents.json` names: https only, held to

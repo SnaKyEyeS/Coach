@@ -1622,6 +1622,41 @@ Append here: date, author, decision, why.
   files of the worlds and of the interface. The command line lost `coach rides`,
   `coach export` and `coach recover`: the app lists rides, makes their files by itself and
   offers to save an interrupted one. Nothing a rider meets and no order to a trainer changes.
+- 2026-12-31, the agent: a send to a platform that the app's own data stops (the store, a
+  ride's file or recording that is there and cannot be read) does not count as an attempt: it
+  is tried again a minute later and is never given up, and it does not stop what else waits
+  for longer than the fault does. A ride whose file does not exist is given up, and the
+  reason says so.
+- 2026-12-31, the agent: what an attempt to send met is kept by its kind (migration 15), not
+  as a sentence; the words are chosen where it is shown. What was kept as free text before is
+  "earlier".
+- 2026-12-31, the agent: a ride that was a session, recorded by the app or taken in from a
+  file, goes by one name everywhere, what is sent to a platform included: the rider's own
+  name for it, or else the session's. Rides already sent are not sent again.
+- Owner, 31.12: the rider's figures on intervals.icu are taken once, at a press ("Take from
+  intervals.icu" on Settings > Rider); from then on the app is the source of truth.
+- 2026-12-31, the agent: so a comparison with the service no longer reads the figures: they
+  are no longer a difference to settle, and a later change there is not proposed by itself.
+  The press makes the same proposal as before; that nothing differs is said in a notice.
+- 2026-12-31, the agent: the routes that turned up in the watched folder are offered in the
+  route picker without a world, as a line in the dialog's title row and a list over it.
+- 2026-12-31, the agent: the ride's zone bar starts from the setting; a click switches it for
+  that ride alone.
+- Owner, 31.12: a saved ride can be renamed and deleted in the app.
+- 2026-12-31, the agent: both are under "…" in the ride's pop-up; where the core offers only
+  one, it is a button. Delete asks first, and the question says which copies stay (on
+  intervals.icu, on Strava): deleting here deletes nothing there. An empty name gives the
+  ride its session's name again.
+- 2026-12-31, the agent: the past ride's pop-up shows the figures it shows by the core's
+  names, in the core's order; what was not measured is left out, no longer a dash.
+- 2026-12-31, the agent: the list of trainers that are owed a release is put aside at the start
+  only if it was read and makes no sense. One that cannot be read stays for the next start, and
+  gives way only to a new list that is written already.
+- 2026-12-31, the agent: a line for the log that cannot be written is given up, wherever a ride
+  may depend on it: the log is on the disk that the ride is recorded on. That the ride is not
+  recorded is told before the log is tried.
+- 2026-12-31, the agent: a ride that was deleted here counts neither as waiting for a service
+  nor as refused by it. What is known of it stays, so that no comparison offers it back.
 - 2026-12-31, the agent: the fitness is shown in three places, all told by the core: a card
   on the home page in the place of the last ride's (which is gone; its "Ride it again" is now
   offered in the pop-up of any ride that can be ridden again),
@@ -1644,6 +1679,28 @@ Append here: date, author, decision, why.
   plan takes him. A goal is marked only where it lies inside what is shown.
 - 2026-12-31, the agent: the interface reads the host's address file once, and takes whatever
   is not a whole address as no host yet, with no engine error: a host removes it at any moment.
+- 2026-12-31, the agent: the question before deleting a ride is one short sentence, and under
+  it one line about a copy only where a copy is there.
+- 2026-12-31, the agent: a ride whose file is missing or cannot be used was never handed to a
+  service. It is told as "Not sent" with the reason, and is not counted as refused.
+- 2026-12-31, the agent: the line over the routes found in the folder counts what the list
+  under it shows, and says "new" only when all of them are.
+- Owner, 31.12: the rider can see his heart-rate zones.
+- 2026-12-31, the agent: Settings > Rider shows the power zones and the heart-rate zones one
+  under the other. They are shown only; where the heart rate they rest on is not set, one line
+  says which to set.
+- 2026-12-31, the agent: the question before deleting a ride that was a planned session says
+  that the session is to do again, unless the session goes with the ride.
+- 2026-12-31, the agent: what is made ahead of a world is what a ride would read at the
+  quality in force; a build for a quality that is no longer chosen is given up.
+- 2027-01-01, the agent: why nothing goes to intervals.icu or Strava for now (the key or link
+  refused, no connection, the limit, a server with a fault, the subscription ended) is a fact
+  of the service. Its queue keeps it once, in memory, until the service answers again, and
+  Settings and every ride that waits say it from there. It is not stored with the rides: a run
+  ends at the first ride it holds for, and the others, never tried, said "Sending…". A ride
+  refused for a reason of its own keeps its own words. Nothing of what is sent or stored
+  changes. New: Strava's card in Settings also says why rides wait without a connection, at the
+  limit and with a fault of the server, in the words that intervals.icu's card has.
 - 2026-12-31, the agent: a client of the Agent Client Protocol in `coach-chat` (`acp/`), so that
   the coach can be an agent of any vendor. Nothing in the app uses it yet and nothing a rider
   meets changes.
@@ -1723,6 +1780,40 @@ Append here: date, author, decision, why.
     ends.
   - Where an agent keeps its settings and sign-in is not decided by the owner; until it is,
     it is where the rider's own Claude Code keeps them.
+- 2027-01-01, the owner, the coach's model: "Default" (nothing chosen) is whatever the agent
+  itself picks. The app asks for no model, over the direct link too, which until now asked for
+  Sonnet. What that takes from the rider's allowance is then the agent's choice. A stored
+  choice stays a choice.
+  - The settings page says "Default", and "Default (…)" with the agent's own name for its model
+    once the agent has told it.
+  - A chosen model is matched by the agent's own identifier or name, never by likeness, so no
+    variant that was not named is picked. One that the agent does not offer leaves the agent's
+    own default, and he is told once, in the quiet line over the answer, with the model the
+    agent says it uses. Never a refusal.
+  - A coach's profile may still name a default of its own; none does. A conversation that is
+    taken up is asked for nothing either: whether it keeps a model chosen earlier is the
+    agent's affair, and is not checked for Claude.
+- 2027-01-01, the owner: an agent that the app drives keeps its settings and sign-in in the
+  app's data folder (`coach/agents/<id>/settings`), not with the rider's own Claude Code.
+  - The agent, its sign-in, its status look and its version question are all told so by the
+    variable its vendor documents (`CLAUDE_CONFIG_DIR`, a field of the profile), and run in an
+    empty folder beside it. The rider's own value of that variable does not go on to them.
+    `HOME` is left as it is: the system's keychain, certificates and proxies are found there.
+  - The folder is for the rider alone (0700), outside the installed versions: a new version
+    keeps the sign-in, and no installation or tidying touches it.
+  - So he signs the app's agent in once, and the conversations of one are not the other's.
+  - The direct link is unchanged, until it is removed.
+  - Unverified: on a Mac the vendor's program keeps its sign-in in the system's keychain, so
+    the app's copy may share the rider's own sign-in there. Whether anything is still written
+    to the home folder is not checked either.
+- 2027-01-01, the agent: nothing waits inside the chat's loop. A program is looked for and
+  asked how it stands beside it, so that a cancel and the host's end are heard at once; they
+  end those programs with what they started. A message sent before the first look has ended
+  waits for it. A program that is only looked at is let end by itself, as it may be writing the
+  rider's files.
+- 2027-01-01, the agent: a tool that is not the app's is named as another's wherever it is
+  shown ("Using another tool: …"). The turn goes on, as decided for every agent.
+
 - 2027-01-01, the agent: the core of the coach's second way, on a model's API with a key.
   Nothing a rider sees changes; no key is stored yet.
   - One way to a tool, `coach_mcp::Toolbox`, for the MCP server and for the app's own loop.

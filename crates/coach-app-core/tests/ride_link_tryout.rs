@@ -344,6 +344,14 @@ async fn a_session_of_a_stopped_or_deleted_plan_stays_with_its_ride() {
         flush(app).await;
         let kept = session(app, later.id).await;
         assert_eq!((kept.status, kept.ride), (SessionStatus::Done, Some(ride)));
+        // It goes with its ride, so nothing is said to be done again.
+        app.open_ride(ride).await.unwrap();
+        let review = app.review().latest().ride().cloned().unwrap();
+        let asked = review
+            .offers
+            .iter()
+            .find_map(|one| one.confirm_text.clone());
+        assert!(asked.as_ref().unwrap().ends_with("for good?"), "{asked:?}");
         app.close().await;
     }
 }

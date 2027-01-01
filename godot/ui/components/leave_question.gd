@@ -13,6 +13,5 @@ static func ask(shell: Shell, question: String, leave: Callable, stay := Callabl
 		if stay.is_valid():
 			stay.call(), Tokens.TARGET)
 	no.name = "Stay"
-	no.ready.connect(no.grab_focus)
-	shell.open_popover(Popover.new(UI.vbox(18, [UI.paragraph(question, "Lead", 1.4), UI.flow(10, [no, yes])]),
-		420.0))
+	shell.open_popover(Popover.new(UI.vbox(18, [UI.paragraph(question, "Lead", 1.4),
+		SafeAnswers.row(no, yes, 10)]), 420.0))

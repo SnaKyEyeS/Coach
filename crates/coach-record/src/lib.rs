@@ -107,3 +107,16 @@ pub use replay::{
     SHORTEST_RIDE, SIGNS_OF_RIDING, Second, TimerChange,
 };
 pub use summary::{LapSummary, RideSummary, summarise};
+
+/// Why the disk did not do as asked, in words for the rider, as the end of a sentence.
+#[must_use]
+pub fn disk_in_plain_words(error: &std::io::Error) -> &'static str {
+    use std::io::ErrorKind;
+    match error.kind() {
+        ErrorKind::NotFound => "it is not there",
+        ErrorKind::PermissionDenied => "it may not be opened",
+        ErrorKind::StorageFull => "the disk is full",
+        ErrorKind::ReadOnlyFilesystem => "the disk cannot be written to",
+        _ => "the disk did not do as asked",
+    }
+}

@@ -233,7 +233,7 @@ That Claude Code is not installed or not signed in is no failure of the service:
 
 The coaches there are to choose from, each with its card. The core makes every word and offers the one action that fits; the interface draws it and sends the offer's `command` back. `"list_providers"` asks for the cards, and from then on `providers {chosen, cards}` is told whenever one reads otherwise, also by a chat that was started again. `cards` has every provider, in the order of the list; the one whose `id` is `chosen` is the one to show.
 
-A card is `{id, name, note, status, status_text, detail_text, progress, link, link_text, offers, models, efforts}`. `note` says where the rider's data goes, `status_text` what is so, `detail_text` a quiet version line. `offers` holds the one action, or none; `models` and `efforts` are the choices, as `set_setting` offers with `is_chosen`. One example of each status is in `crates/coach-chat/tests/golden/providers.json`.
+A card is `{id, name, note, status, status_text, detail_text, progress, link, link_text, offers, models, efforts, offered_models, default_model_id, offered_efforts}`. `note` says where the rider's data goes, `status_text` what is so, `detail_text` a quiet version line. `offers` holds the one action, or none; `models` and `efforts` are the choices, as `set_setting` offers with `is_chosen`; the model's include `""`, "Default", which asks the provider for no model and is the setting's default. `offered_models` and `offered_efforts` are what the provider's last session offered, each `{id, name}` by the agent's own names; empty until one was opened, and of a provider that does not tell. `default_model_id` is the id among `offered_models` that "Default" stands for, which is what the agent itself uses when none is asked; null until the agent has said so. The label of the model `""` then names it: "Default (Sonnet)". One example of each status is in `crates/coach-chat/tests/golden/providers.json`.
 
 | `status` | Means | Offer |
 |---|---|---|
@@ -244,7 +244,7 @@ A card is `{id, name, note, status, status_text, detail_text, progress, link, li
 | `sign_in` | installed, nobody signed in | `sign_in` |
 | `signing_in` | waiting for the browser | `cancel_sign_in` |
 | `ready` | it answers | none |
-| `failed` | the reason is in `status_text` | `install` or `check_status` ("Try again") |
+| `failed` | the reason is in `status_text`: also one that says it is ready and failed its checks in the last turn, until a turn is answered or he tries again | `install` or `check_status` ("Try again") |
 
 - `{"select_provider":{"id":"…"}}` chooses. The choice is kept. The provider answers from the moment it is ready, between two turns; until then the one before goes on, and `connection` and `status` speak of that one.
 - `{"install":{"id":"…"}}` installs its program. One installation runs at a time: a second `install` does nothing. `"cancel_install"` gives it up. It goes on while the chat is started again, and is given up when the host ends.

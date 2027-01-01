@@ -305,7 +305,9 @@ func _box(title: String, words: String, actions: Array[String], lead: String, bu
 	var list := UI.vbox(12, [heading, text,
 		OfferBar.new(offered, core, "", _asking).stacked(Tokens.TARGET_LARGE, lead)])
 	for entry in buttons:
-		list.add_child(UI.button(entry[0], entry[1], entry[2], Tokens.TARGET_LARGE))
+		var button := UI.button(entry[0], entry[1], entry[2], Tokens.TARGET_LARGE)
+		SafeAnswers.guard(button, true)
+		list.add_child(button)
 	if not keys.is_empty():
 		# A label each, so that a line never breaks between a key and its word.
 		var told := UI.flow(16)

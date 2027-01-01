@@ -58,6 +58,54 @@ pub enum ControlError {
     Transport(#[from] TransportError),
 }
 
+impl ControlError {
+    /// What the trainer did not do, in words for the rider, as the end of a sentence.
+    #[must_use]
+    pub fn in_plain_words(&self) -> &'static str {
+        match self {
+            Self::NotConnected => "it is not connected",
+            Self::Taken => "another app has it",
+            Self::NotSupported => "it does not support that",
+            Self::InvalidParameter => "it rejected the value",
+            Self::OperationFailed => "it could not do it",
+            Self::ControlNotPermitted => "it refused control",
+            Self::UnknownResult(_) => "its answer was not understood",
+            Self::Timeout => "it did not answer in time",
+            Self::Overtaken => "it was told something newer",
+            Self::Transport(_) => "Bluetooth did not work",
+        }
+    }
+
+    /// The same of what the trainer was asked for: of a release also what it means for the
+    /// legs. What the trainer holds is not known: in either case it may be the load of before.
+    #[must_use]
+    pub fn in_plain_words_of(&self, asked: Asked) -> String {
+        let why = self.in_plain_words();
+        match asked {
+            Asked::Load => why.to_owned(),
+            Asked::Release => format!("{why}; it may still hold its load"),
+        }
+    }
+}
+
+/// What a trainer was asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    /// To be controlled and hold what it is to hold.
+    Load,
+    /// To let go of what it held.
+    Release,
+}
+
+/// A trainer that is there again did not do what was to be made up for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotRestored {
+    /// What it was asked for.
+    pub asked: Asked,
+    /// Why not.
+    pub error: ControlError,
+}
+
 /// One way of taking the load off a trainer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReleaseStep {

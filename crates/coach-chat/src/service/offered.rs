@@ -11,9 +11,23 @@ use std::path::PathBuf;
 use coach_core::model::settings::Setting;
 use coach_mcp::Endpoint;
 
-use super::{ChatEvent, Purpose, Service};
-use crate::backend::{ChatBackend, Status};
+use super::{ChatEvent, Done, Purpose, Service, TurnOutcome};
+use crate::backend::{ChatBackend, Failure, FailureKind, Status};
 use crate::providers::{Desk, Presence, ProviderCards};
+use crate::scripted::ScriptedBackend;
+
+/// What follows when a provider's program has been looked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Then {
+    /// The chat's first: the backend that answers can be made.
+    Start,
+    /// The rider looks again: the card shown is asked how it stands.
+    CheckStatus,
+    /// The cards were asked for.
+    Card,
+    /// Nothing but what every look is followed by.
+    Nothing,
+}
 
 /// The chosen provider's backend, while another one answers.
 struct Shown {
@@ -31,6 +45,9 @@ pub(super) struct Offered {
     /// The program the answering backend was made with.
     program: Option<PathBuf>,
     shown: Option<Shown>,
+    /// Whether nothing is known yet of the program of the one that answers: until then the
+    /// backend stands for none.
+    is_starting: bool,
     /// The providers whose backend is being asked how it stands.
     asking: BTreeSet<String>,
     told: Option<ProviderCards>,
@@ -44,8 +61,9 @@ fn program_of(desk: &Desk, id: &str) -> Option<PathBuf> {
 }
 
 impl Offered {
-    /// With the backend that answers to begin with.
-    pub(super) async fn begin(
+    /// With the backend that answers to begin with, of what is known of it. Nothing is waited
+    /// for: its program is looked for beside the chat.
+    pub(super) fn begin(
         desk: Desk,
         server: Endpoint,
         chosen: &str,
@@ -56,10 +74,13 @@ impl Offered {
         let chosen = desk.or_first(chosen);
         let answering = desk.or_first(&desk.answering().unwrap_or_else(|| chosen.clone()));
         desk.set_answering(&answering);
-        // Waited for: a backend is made of what is found.
-        desk.look_now(&answering).await;
+        let is_starting = desk.presence(&answering).is_none();
         let program = program_of(&desk, &answering);
-        let backend = backend(&desk, &server, &answering, program.as_deref());
+        let backend = if is_starting {
+            Box::new(ScriptedBackend::new())
+        } else {
+            backend(&desk, &server, &answering, program.as_deref())
+        };
         let offered = Self {
             desk,
             server,
@@ -67,6 +88,7 @@ impl Offered {
             answering,
             program,
             shown: None,
+            is_starting,
             asking: BTreeSet::new(),
             told: None,
         };
@@ -83,7 +105,7 @@ fn backend(
     match desk.provider(id) {
         Some(provider) => provider.backend(server.clone(), program),
         // A desk without any provider: nothing answers.
-        None => Box::new(crate::scripted::ScriptedBackend::new()),
+        None => Box::new(ScriptedBackend::new()),
     }
 }
 
@@ -111,6 +133,110 @@ impl Service {
         self.offered
             .as_ref()
             .map_or_else(String::new, |offered| offered.answering.clone())
+    }
+
+    /// Whether there is no backend yet.
+    pub(super) fn is_starting(&self) -> bool {
+        self.offered
+            .as_ref()
+            .is_some_and(|offered| offered.is_starting)
+    }
+
+    /// Looks for the program of the one that answers, as every chat does that starts.
+    pub(super) fn first_look(&mut self) {
+        let Some(offered) = &self.offered else {
+            return;
+        };
+        let then = if offered.is_starting {
+            Then::Start
+        } else {
+            Then::Nothing
+        };
+        let id = offered.answering.clone();
+        self.look_for(&id, then);
+    }
+
+    /// Looks for a provider's program beside the loop; one look at a time for each.
+    pub(super) fn look_for(&mut self, id: &str, then: Then) {
+        let Some(offered) = &self.offered else {
+            return;
+        };
+        let desk = offered.desk.clone();
+        let waiting = self.looking.entry(id.to_owned()).or_default();
+        let is_looked_for = !waiting.is_empty();
+        waiting.push(then);
+        if is_looked_for {
+            return;
+        }
+        let id = id.to_owned();
+        self.tasks.spawn(async move {
+            desk.look_now(&id).await;
+            Done::Looked(id)
+        });
+    }
+
+    /// A program has been looked for: what waited for that follows.
+    pub(super) async fn looked(&mut self, id: &str) {
+        for then in self.looking.remove(id).unwrap_or_default() {
+            match then {
+                Then::Start => self.start_backend().await,
+                Then::CheckStatus => {
+                    self.settle().await;
+                    self.ask_status(Purpose::Rider);
+                }
+                Then::Card => {
+                    self.settle().await;
+                    self.ask_card(id);
+                }
+                Then::Nothing => {}
+            }
+        }
+    }
+
+    /// Makes the backend that answers, and does what waited for it.
+    async fn start_backend(&mut self) {
+        let Some(offered) = &mut self.offered else {
+            return;
+        };
+        offered.is_starting = false;
+        offered.program = program_of(&offered.desk, &offered.answering);
+        self.backend = backend(
+            &offered.desk,
+            &offered.server,
+            &offered.answering,
+            offered.program.as_deref(),
+        );
+        self.started = None;
+        if let Some(failure) = self.backend.missing() {
+            self.tell(ChatEvent::connection(&Status::Unavailable(failure)));
+        }
+        for command in std::mem::take(&mut self.held) {
+            self.carry_out(command).await;
+        }
+        if self.at.is_some() && self.ready != Some(true) {
+            self.ask_status(Purpose::Pane);
+        }
+    }
+
+    /// What the end of a turn says of whether the coach passes its checks: one that fails
+    /// them is not ready, until a turn is answered.
+    pub(super) fn note_fitness(&self, outcome: TurnOutcome, failure: Option<&Failure>) {
+        let Some(offered) = &self.offered else {
+            return;
+        };
+        let id = &offered.answering;
+        match failure {
+            Some(failure)
+                if matches!(
+                    failure.kind,
+                    FailureKind::NotIsolated | FailureKind::Outdated | FailureKind::NoTools
+                ) =>
+            {
+                offered.desk.set_unfit(id, Some(failure.clone()));
+            }
+            None if outcome == TurnOutcome::Answered => offered.desk.set_unfit(id, None),
+            _ => {}
+        }
     }
 
     /// The backend of the card shown, which may not be the one that answers.
@@ -212,9 +338,9 @@ impl Service {
         offered.desk.set_listed();
         offered.told = None;
         let id = offered.chosen.clone();
-        offered.desk.look_now(&id).await;
+        // Told at once as it is known, and again if the look finds it otherwise.
+        self.look_for(&id, Then::Card);
         self.settle().await;
-        self.ask_card(&id);
     }
 
     /// Asks the backend of the shown card how it stands, unless that is being asked.
@@ -222,6 +348,10 @@ impl Service {
         let Some(offered) = &mut self.offered else {
             return;
         };
+        // Without a backend of its own there is nothing yet to ask.
+        if offered.is_starting && id == offered.answering {
+            return;
+        }
         let is_there = matches!(offered.desk.presence(id), Some(Presence::Present { .. }));
         if !is_there || !offered.asking.insert(id.to_owned()) {
             return;
@@ -245,13 +375,17 @@ impl Service {
         }
         self.make_shown();
         // Between turns, and not under a sign-in.
-        if self.turn.is_none() && self.sign_in.is_none() {
+        if self.turn.is_none() && self.sign_in.is_none() && !self.is_starting() {
             self.take_over().await;
             self.renew();
         }
+        let offers = self.backend.offers();
         let Some(offered) = &self.offered else {
             return;
         };
+        if let Some(offers) = offers {
+            offered.desk.set_offers(&offered.answering, offers);
+        }
         if !offered.desk.is_listed() {
             return;
         }

@@ -123,6 +123,21 @@ pub enum HostError {
     },
 }
 
+impl HostError {
+    /// The sentence for the rider, where there is one to say: that another host runs is
+    /// no fault of the start.
+    #[must_use]
+    pub fn for_the_rider(&self) -> Option<String> {
+        match self {
+            Self::AlreadyRunning { .. } => None,
+            Self::App(error) => Some(error.to_string()),
+            Self::Place { .. } => {
+                Some("Coach cannot set up the way its own parts talk to each other.".to_owned())
+            }
+        }
+    }
+}
+
 fn describe(holder: Option<&Holder>) -> String {
     holder.map_or_else(String::new, |holder| {
         let Holder { pid, socket } = holder;

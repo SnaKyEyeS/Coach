@@ -16,7 +16,7 @@ use coach_app_core::command::{Answer, Command, Failure, FailureKind};
 use coach_app_core::library::FileImport;
 use coach_app_core::offer::Offer;
 use coach_app_core::prepare::RideChoice;
-use coach_app_core::review::{Annotation, AnnotationWord, Transfer};
+use coach_app_core::review::{Annotation, AnnotationWord, Transfer, TransferWord};
 use coach_app_core::ride::RideAction;
 use coach_app_core::ride_link::RideLink;
 use coach_app_core::settings::SettingItem;
@@ -31,7 +31,7 @@ use coach_core::model::{
     Change, Draft, Id, PlannedSession, ProfileEntry, ProfileField, ProfileValue, ProposalStatus,
     Ride, SessionStatus, SettingChange, Source, SyncState,
 };
-use common::{Bench, SettleOne as _, TODAY, clock, options};
+use common::{Bench, Door, SettleOne as _, TODAY, clock, options};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -670,6 +670,8 @@ async fn what_cannot_be_sent_waits_or_is_refused_and_says_why() {
         "Waiting to be sent to intervals.icu: the key is no longer",
     )
     .await;
+    // That is said of it before it has been tried.
+    tokio::time::sleep(Duration::from_secs(60)).await;
     let tried = server.requests("");
     tokio::time::sleep(Duration::from_secs(3600)).await;
     assert_eq!(server.requests(""), tried);
@@ -703,6 +705,174 @@ async fn what_cannot_be_sent_waits_or_is_refused_and_says_why() {
     app.close().await;
 }
 
+/// How each of these rides is told: the row's words and the sentence on the ride's page.
+async fn told_of(app: &App, rides: &[Id<Ride>]) -> Vec<(String, String)> {
+    let mut told = Vec::new();
+    for id in rides {
+        app.open_ride(*id).await.unwrap();
+        let ride = app.review().latest().ride().cloned().unwrap();
+        let sentence = ride.upload_text.clone().unwrap_or_default();
+        told.push((ride.services[0].state_text.clone(), sentence));
+    }
+    told
+}
+
+async fn until_all_are_there(app: &App, rides: &[Id<Ride>]) {
+    // A limit is waited for for a quarter of an hour.
+    tokio::time::sleep(Duration::from_secs(1000)).await;
+    until(app, |s| {
+        s.waiting == 0 && !s.is_busy && s.last_sync.is_some()
+    })
+    .await;
+    for (row, sentence) in told_of(app, rides).await {
+        assert_eq!(row, "Sent");
+        assert!(sentence.starts_with("Uploaded to"), "{sentence}");
+    }
+    assert_eq!(app.sync().latest().problem_text, None);
+}
+
+/// A run ends at the first ride, or the third, that it meets something for that holds for all.
+/// Each ride that waits says it, tried or not, as Settings does; and none once it is over.
+async fn is_said_of_every_ride(
+    status: u32,
+    count: usize,
+    settings: &str,
+    row: &str,
+    sentence: &str,
+) {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    let mut rides = Vec::new();
+    for _ in 0..count {
+        rides.push(ride(&bench).await);
+    }
+    server.says(status);
+    // All in one run, if the computer is not too busy for that.
+    for id in &rides {
+        app.answer_upload(*id, true).await.unwrap();
+    }
+    let state = until(app, |s| s.problem.is_some() && !s.is_busy).await;
+    assert_eq!(state.problem_text.as_deref(), Some(settings));
+    let expected = vec![(row.to_owned(), sentence.to_owned()); count];
+    assert_eq!(told_of(app, &rides).await, expected);
+
+    server.says(0);
+    if status == 401 {
+        // Another key: none says the old one is refused, though nothing has gone yet.
+        let (asked, let_go) = server.hold("GET /api/v1/athlete/i7/activities");
+        app.connect_intervals("i7", Secret::new("another-key"))
+            .await
+            .unwrap();
+        asked.await.unwrap();
+        let waits = (
+            "Sending…".to_owned(),
+            "Waiting to be sent to intervals.icu".to_owned(),
+        );
+        assert_eq!(told_of(app, &rides).await, [waits.clone(), waits]);
+        assert_eq!(app.sync().latest().account, AccountState::Connected);
+        assert_eq!(app.sync().latest().problem_text, None);
+        let_go.send(()).unwrap();
+    }
+    until_all_are_there(app, &rides).await;
+    app.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_key_that_is_refused_is_said_of_every_ride() {
+    is_said_of_every_ride(
+        401,
+        2,
+        "The key is no longer accepted.",
+        "Key no longer accepted",
+        "Waiting to be sent to intervals.icu: the key is no longer accepted",
+    )
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_limit_of_intervals_icu_is_said_of_every_ride() {
+    is_said_of_every_ride(
+        429,
+        2,
+        "Too many requests.",
+        "Limit reached: sent later",
+        "Waiting to be sent to intervals.icu, tried again later: too many requests",
+    )
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fault_of_intervals_icu_is_said_of_every_ride() {
+    is_said_of_every_ride(
+        503,
+        4,
+        "The server has a fault.",
+        "Sent later",
+        "Waiting to be sent to intervals.icu, tried again later: the server has a fault",
+    )
+    .await;
+}
+
+/// Without a connection, from the start of the app on; then there is one.
+#[tokio::test(start_paused = true)]
+async fn without_a_connection_to_intervals_icu_every_ride_that_waits_says_so() {
+    let server = Server::new();
+    let bench = bench(&server);
+    bench.set_rider(190).await;
+    bench.connect().await;
+    let connected = bench.app.connect_intervals("i7", Secret::new(KEY));
+    connected.await.unwrap();
+    let rides = [ride(&bench).await, ride(&bench).await];
+    bench.app.close().await;
+    let mut door = Door::shut();
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+    again.intervals_server = Some(door.address.clone());
+    let app = &App::attach(again).unwrap();
+    for id in &rides {
+        app.answer_upload(*id, true).await.unwrap();
+    }
+    let state = until(app, |s| s.problem.is_some() && !s.is_busy).await;
+    assert_eq!(state.status, "2 waiting for a connection");
+    let offline = (
+        "Offline: sent later".to_owned(),
+        "Offline: the ride is sent later".to_owned(),
+    );
+    assert_eq!(told_of(app, &rides).await, [offline.clone(), offline]);
+
+    door.open(&server.address);
+    until_all_are_there(app, &rides).await;
+    app.close().await;
+}
+
+/// What was refused of a ride itself stays said of it, whatever keeps the others.
+#[tokio::test(start_paused = true)]
+async fn a_ride_that_intervals_icu_refused_keeps_its_own_words() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    let rides = [ride(&bench).await, ride(&bench).await];
+    server.says(422);
+    app.answer_upload(rides[0], true).await.unwrap();
+    until(app, |s| s.refused == 1 && !s.is_busy).await;
+    let own = told_of(app, &rides[..1]).await;
+    assert!(own[0].0.starts_with("Refused: "), "{own:?}");
+    server.says(401);
+    app.answer_upload(rides[1], true).await.unwrap();
+    until(app, |s| s.account == AccountState::KeyRefused && !s.is_busy).await;
+    let told = told_of(app, &rides).await;
+    assert_eq!(told[0], own[0]);
+    assert_eq!(told[1].0, "Key no longer accepted");
+    app.close().await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_profile_there_is_only_a_proposal_here() {
     let server = Server::new();
@@ -729,6 +899,129 @@ async fn the_profile_there_is_only_a_proposal_here() {
     assert_eq!(app.pull_profile().await.unwrap(), None);
     app.undo(again.id).await.unwrap();
     assert_eq!(ftp(), Some(ProfileValue::Ftp(190)));
+    app.close().await;
+}
+
+/// A figure that waits for the rider stays, whoever else says another one.
+#[tokio::test(start_paused = true)]
+async fn the_figures_there_close_no_figure_of_another_source_that_waits() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    connect(app).await;
+    let measured = app
+        .propose_as_coach(Draft {
+            changes: vec![Change::SetProfile(ProfileEntry {
+                from: TODAY,
+                value: ProfileValue::MaxHeartRate(193),
+                note: "coach".to_owned(),
+            })],
+            reason: "You held 193 bpm.".to_owned(),
+            evidence: Vec::new(),
+            about: None,
+            expires_at: None,
+        })
+        .await
+        .unwrap();
+    let there = app.pull_profile().await.unwrap().unwrap();
+    let waiting = || {
+        let shown = app.proposals().latest();
+        let mut ids: Vec<_> = shown.pending.iter().map(|card| card.id).collect();
+        ids.sort();
+        ids
+    };
+    let mut both = vec![measured.id, there.id];
+    both.sort();
+    assert_eq!(waiting(), both);
+    // Each is answered on its own.
+    app.accept(there.id).await.unwrap();
+    assert_eq!(waiting(), [measured.id]);
+    app.decline(measured.id, "").await.unwrap();
+    assert_eq!(waiting(), []);
+    app.close().await;
+}
+
+/// The button on the rider's page: offered with an account only, says so while the figures are
+/// read, and says when nothing differs. What it brings is a proposal and nothing else.
+#[tokio::test(start_paused = true)]
+async fn the_figures_are_taken_at_a_press_and_nothing_differing_is_said() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(200).await;
+    let value = ProfileValue::MaxHeartRate(191);
+    app.set_figure(value, None).await.unwrap();
+    let weight = ProfileValue::Weight(60.0);
+    app.set_figure(weight, None).await.unwrap();
+    assert_eq!(app.sync().latest().take_profile, None, "no account");
+    connect(app).await;
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    let offer = app.sync().latest().take_profile.clone().unwrap();
+    assert_eq!(
+        (&*offer.label, offer.refused_text.as_deref()),
+        ("Take from intervals.icu", None)
+    );
+    let (asked, let_go) = server.hold("GET /api/v1/athlete/i7 ");
+    let pulling = app.pull_profile();
+    asked.await.unwrap();
+    app.close_plan().await.unwrap();
+    let busy = app.sync().latest().take_profile.clone().unwrap();
+    assert_eq!(
+        (&*busy.label, busy.refused_text.is_some()),
+        ("Reading intervals.icu…", true)
+    );
+    let_go.send(()).unwrap();
+    assert_eq!(pulling.await.unwrap(), None);
+    let said = |app: &App| {
+        let notices = app.notices().latest();
+        let texts: Vec<String> = notices.notices.iter().map(|n| n.text.clone()).collect();
+        texts
+    };
+    assert_eq!(said(app), ["No figure differs at intervals.icu."]);
+    assert_eq!(app.sync().latest().take_profile.clone().unwrap(), offer);
+    // Another press that finds something takes the sentence back.
+    bench.set_rider(190).await;
+    app.pull_profile().await.unwrap().unwrap();
+    assert_eq!(said(app), [""; 0]);
+    server.says(401);
+    let refused = Failure::from(&app.dispatch(Command::PullProfile).await.unwrap_err());
+    assert_eq!(refused.kind, FailureKind::Unauthorised, "{refused:?}");
+    app.close_plan().await.unwrap();
+    assert_eq!(
+        app.sync()
+            .latest()
+            .take_profile
+            .as_ref()
+            .unwrap()
+            .refused_text,
+        None,
+        "it can be pressed again"
+    );
+    app.close().await;
+}
+
+/// The owner's rule: the app is the source of truth for the profile, and it is read there
+/// only when the rider asks. A comparison lists none of the figures, proposes none, and does
+/// not read them.
+#[tokio::test(start_paused = true)]
+async fn a_comparison_neither_reads_nor_shows_the_figures_there() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    connect(app).await;
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    let read = || server.requests("GET /api/v1/athlete/i7 ");
+    let at_connecting = read();
+    app.sync_now().await.unwrap();
+    until(app, |s| !s.is_busy).await;
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(read(), at_connecting);
+    let state = app.sync().latest();
+    let ids: Vec<&str> = state.differences.iter().map(|d| &*d.id).collect();
+    assert_eq!(ids, Vec::<&str>::new());
+    assert_eq!(app.proposals().latest().pending.len(), 0);
     app.close().await;
 }
 
@@ -1049,7 +1342,7 @@ async fn nothing_of_one_account_reaches_another() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn figures_and_rides_there_are_told_without_changing_anything() {
+async fn rides_there_are_told_without_changing_anything() {
     // A ride that another recorder has sent there.
     let elsewhere = Bench::ready().await;
     let there = ride(&elsewhere).await;
@@ -1078,42 +1371,25 @@ async fn figures_and_rides_there_are_told_without_changing_anything() {
     let rows: Vec<[&str; 5]> = state.differences.iter().map(row).collect();
     assert_eq!(
         rows,
-        [
-            ["FTP", "", "Your profile", "190 W", "200 W"],
-            [
-                "Maximum heart rate",
-                "",
-                "Your profile",
-                "not set",
-                "191 bpm"
-            ],
-            [
-                "Evening ride",
-                "Tue 22 Dec, 17:30",
-                "only there",
-                "Not here",
-                "45 min"
-            ],
-        ]
+        [[
+            "Evening ride",
+            "Tue 22 Dec, 17:30",
+            "only there",
+            "Not here",
+            "45 min"
+        ]]
     );
     let offered: Vec<[&str; 2]> = state.differences.iter().map(labels_of_two).collect();
-    assert_eq!(
-        offered,
-        [
-            ["Leave it", "Take it over"],
-            ["Leave it", "Take it over"],
-            ["Leave it", "Take it in"]
-        ]
-    );
+    assert_eq!(offered, [["Leave it", "Take it in"]]);
     // What cannot be read is told, and is nothing to settle.
     assert_eq!(
         state.held_back_text.as_deref(),
         Some("1 recent ride cannot be read from there (e.g. from Strava). Import its file.")
     );
-    assert_eq!(state.state_text, "3 to settle");
+    assert_eq!(state.state_text, "1 to settle");
     assert_eq!(
         state.differences_text.as_deref(),
-        Some("3 differences with intervals.icu")
+        Some("1 difference with intervals.icu")
     );
     assert!(app.proposals().latest().pending.is_empty());
 
@@ -1121,23 +1397,6 @@ async fn figures_and_rides_there_are_told_without_changing_anything() {
         let mark = mark_of(app, id);
         app.settle_one(id, mark, DifferenceAction::TakeTheirs)
     };
-    let ftp = || bench.rider_value(ProfileField::Ftp);
-    assert_eq!(ftp(), Some(ProfileValue::Ftp(190)));
-    settle("figure:ftp_w").await.unwrap();
-    // At once: nothing waits for another answer. It can be undone like any change.
-    assert_eq!(ftp(), Some(ProfileValue::Ftp(200)));
-    assert!(app.proposals().latest().pending.is_empty());
-    let decided = app.proposals().latest().recent[0].clone();
-    assert_eq!(decided.changes, ["FTP 190 → 200 W"]);
-    assert!(
-        !app.sync()
-            .latest()
-            .differences
-            .iter()
-            .any(|d| d.id == "figure:ftp_w")
-    );
-    assert!(settle("figure:ftp_w").await.is_err());
-
     settle("ride:i55").await.unwrap();
     assert!(of_kind(&app.sync().latest(), DifferenceKind::Ride).is_none());
     let today = app.calendar().latest().day(TODAY).unwrap().clone();
@@ -1667,14 +1926,15 @@ answered_while_compared! {
 }
 
 #[tokio::test(start_paused = true)]
-async fn compared_take_over_a_figure_and_take_in_a_ride() {
+async fn compared_take_in_a_ride() {
     let elsewhere = Bench::ready().await;
     let there = ride(&elsewhere).await;
     let path = elsewhere.app.fit_file(there).await.unwrap();
     let file = std::fs::read(path).unwrap();
     elsewhere.app.close().await;
 
-    for id in ["figure:ftp_w", "ride:i55"] {
+    {
+        let id = "ride:i55";
         let server = Server::new();
         *server.behaviour.file.lock().unwrap() = file.clone();
         *server.behaviour.activities.lock().unwrap() = vec![json!({"id": "i55",
@@ -2005,9 +2265,9 @@ async fn an_answer_about_several_counts_only_for_the_several_that_were_shown() {
     }
 }
 
-/// A figure and a ride that are others there than the page showed.
+/// A ride that is another one there than the page showed.
 #[tokio::test(start_paused = true)]
-async fn an_answer_about_a_figure_or_a_ride_counts_only_for_what_was_shown() {
+async fn an_answer_about_a_ride_counts_only_for_what_was_shown() {
     let server = Server::new();
     let activity = |name: &str| {
         vec![
@@ -2021,14 +2281,13 @@ async fn an_answer_about_a_figure_or_a_ride_counts_only_for_what_was_shown() {
     bench.set_rider(190).await;
     common::follow_example(app).await;
     connect(app).await;
-    let both = ["figure:ftp_w", "ride:i55"];
+    let both = ["ride:i55"];
     let is_shown = |s: &SyncOverview| {
         let shown = |id: &&str| s.differences.iter().any(|d| d.id == *id);
         both.iter().all(shown)
     };
     until(app, |s| is_shown(s) && s.waiting == 0 && !s.is_busy).await;
     let marks = both.map(|id| mark_of(app, id));
-    *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "210"));
     *server.behaviour.activities.lock().unwrap() = activity("Another name");
     app.sync_now().await.unwrap();
     until(app, |s| {
@@ -2036,7 +2295,7 @@ async fn an_answer_about_a_figure_or_a_ride_counts_only_for_what_was_shown() {
             let mut all = s.differences.iter();
             all.any(|d| d.name.contains(part) || d.there.text.contains(part))
         };
-        text("210 W") && text("Another name") && !s.is_busy
+        text("Another name") && !s.is_busy
     })
     .await;
     for (id, mark) in both.into_iter().zip(marks) {
@@ -2601,7 +2860,7 @@ async fn an_answer_without_a_mirror_or_an_account_does_nothing() {
 /// He is told to look again, so there has to be something new to look at: also while the
 /// calendar is still being compared, which can take as long as the service does.
 #[tokio::test(start_paused = true)]
-async fn a_refused_answer_about_a_ride_or_a_figure_shows_what_is_there_now() {
+async fn a_refused_answer_about_a_ride_shows_what_is_there_now() {
     let server = Server::new();
     let activity = |name: &str| {
         vec![
@@ -2615,13 +2874,12 @@ async fn a_refused_answer_about_a_ride_or_a_figure_shows_what_is_there_now() {
     bench.set_rider(190).await;
     common::follow_example(app).await;
     connect(app).await;
-    let both = ["figure:ftp_w", "ride:i55"];
+    let both = ["ride:i55"];
     until(app, |s| {
         let is_there = |id: &&str| s.differences.iter().any(|d| d.id == *id);
         both.iter().all(is_there) && s.waiting == 0 && !s.is_busy
     })
     .await;
-    *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "210"));
     *server.behaviour.activities.lock().unwrap() = activity("Another name");
     let (looked, let_look) = server.hold("GET /api/v1/athlete/i7/activities?");
     let (asked, let_go) = server.hold_listing();
@@ -2631,7 +2889,7 @@ async fn a_refused_answer_about_a_ride_or_a_figure_shows_what_is_there_now() {
     app.close_plan().await.unwrap();
     let_look.send(()).unwrap();
     asked.await.unwrap();
-    // The figures and rides are known by now, and the calendar is still being compared.
+    // The rides are known by now, and the calendar is still being compared.
     let mut stuck = Vec::new();
     // As the page has them before any press: one refusal has all of it made again.
     let before = both.map(|id| mark_of(app, id));
@@ -2920,11 +3178,8 @@ async fn rides_that_were_uploaded_by_hand_are_known_there() {
     // Neither is a difference, and nothing was sent.
     assert!(of_kind(&state, DifferenceKind::Ride).is_none());
     assert_eq!(state.held_back_text, None);
-    // The rider's figures there are others than here, and nothing else waits.
-    assert_eq!(
-        (&*state.status, state.last_sent_unix_ms),
-        ("2 to settle", None)
-    );
+    // The rider's figures there are others than here, which is nothing to settle.
+    assert_eq!((&*state.status, state.last_sent_unix_ms), ("in sync", None));
     let says = async |id: Id<Ride>| {
         app.open_ride(id).await.unwrap();
         let ride = review();
@@ -3745,38 +4000,15 @@ async fn what_is_left_as_it_is_is_asked_again_only_when_it_changes_there() {
     *server.behaviour.activities.lock().unwrap() = activity("Sunday ride");
     let bench = bench(&server);
     let app = &bench.app;
-    bench.set_rider(190).await;
     app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
-    until(app, |s| s.differences.len() == 3).await;
-    let proposals = || app.proposals().latest().pending.len();
+    until(app, |s| s.differences.len() == 1).await;
 
-    // With a proposal that waits to take the figure over, which leaving it answers.
-    let made = app.store().write(|writer| {
-        let value = ProfileValue::Ftp(200);
-        let change = Change::SetProfile(ProfileEntry {
-            from: TODAY,
-            value,
-            note: String::new(),
-        });
-        let draft = Draft {
-            changes: vec![change],
-            reason: "From there.".to_owned(),
-            evidence: Vec::new(),
-            about: None,
-            expires_at: None,
-        };
-        writer.propose(Source::Sync, draft)
-    });
-    made.unwrap();
-    app.close_plan().await.unwrap();
-    assert_eq!(proposals(), 1);
-    for id in ["figure:ftp_w", "figure:max_heart_rate", "ride:i55"] {
+    for id in ["ride:i55"] {
         app.settle_one(id, mark_of(app, id), DifferenceAction::Leave)
             .await
             .unwrap();
         assert_eq!(mark_of(app, id), "", "{id}");
     }
-    assert_eq!(proposals(), 0);
     let state = app.sync().latest();
     assert_eq!(state.state_text, "in sync");
     assert_eq!(state.account_text, "Connected · in sync");
@@ -3797,28 +4029,22 @@ async fn what_is_left_as_it_is_is_asked_again_only_when_it_changes_there() {
     until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
     assert!(app.sync().latest().differences.is_empty());
 
-    // Changed there, each is asked about again; and so it is when it then changes back.
-    *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "210"));
+    // Changed there, it is asked about again; and so it is when it then changes back.
     *server.behaviour.activities.lock().unwrap() = activity("Another name");
     app.sync_now().await.unwrap();
     let ids =
         |s: &SyncOverview| -> Vec<String> { s.differences.iter().map(|d| d.id.clone()).collect() };
-    let state = until(app, |s| s.differences.len() == 2 && !s.is_busy).await;
-    assert_eq!(ids(&state), ["figure:ftp_w", "ride:i55"]);
-    *server.behaviour.rider.lock().unwrap() = None;
+    let state = until(app, |s| s.differences.len() == 1 && !s.is_busy).await;
+    assert_eq!(ids(&state), ["ride:i55"]);
     *server.behaviour.activities.lock().unwrap() = activity("Sunday ride");
     app.sync_now().await.unwrap();
-    let state = until(app, |s| {
-        let is_back = s.differences.iter().any(|d| d.there.text == "200 W");
-        s.differences.len() == 2 && is_back && !s.is_busy
-    })
-    .await;
-    assert_eq!(ids(&state), ["figure:ftp_w", "ride:i55"]);
+    let state = until(app, |s| s.differences.len() == 1 && !s.is_busy).await;
+    assert_eq!(ids(&state), ["ride:i55"]);
     app.close().await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn only_figures_and_rides_can_be_left() {
+async fn only_rides_can_be_left() {
     let server = Server::new();
     let (bench, id, mark) = differing(&server, Differ::ChangedThere).await;
     let app = &bench.app;
@@ -4180,4 +4406,419 @@ async fn a_linked_ride_from_a_file_is_sent_by_the_sessions_name() {
     let sent = decoded(sent);
     assert!(sent.contains(&format!("name={title}&")), "{sent}");
     app.close().await;
+}
+
+// ---- The read of `consolidation-faults`: a saved ride is deleted -----------------------
+
+/// The names of the files under a folder, and what is in them.
+fn files_under(folder: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(files_under(&path));
+        } else {
+            files.push((path.clone(), std::fs::read(&path).unwrap()));
+        }
+    }
+    files.sort();
+    files
+}
+
+/// Another run of the app on the same data.
+async fn started_again(bench: &Bench, server: &Server) -> App {
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+    again.intervals_server = Some(server.address.clone());
+    App::attach(again).unwrap()
+}
+
+/// What the page says of the service: its status, what waits and what is asked.
+fn overview(app: &App) -> (String, u32, u32, usize) {
+    let state = app.sync().latest();
+    let asked = state.differences.len();
+    (state.status.clone(), state.waiting, state.refused, asked)
+}
+
+/// Deletes the open ride by its own offer, and says what was asked first.
+async fn delete_by_the_offer(app: &App) -> String {
+    let review = app.review().latest().ride().cloned().unwrap();
+    let offers = serde_json::to_value(&review.offers).unwrap();
+    let offers = offers.as_array().unwrap();
+    let delete = offers.iter().find(|o| o["action"] == "delete").unwrap();
+    let command = serde_json::from_value(delete["command"].clone()).unwrap();
+    app.dispatch(command).await.unwrap();
+    delete["confirm_text"].as_str().unwrap().to_owned()
+}
+
+const WAYS: [&str; 3] = ["POST", "PUT", "DELETE"];
+
+/// A ride that is there, sent by the app or found there under another name, is deleted here.
+/// Nothing is written or deleted there, and no comparison ever offers it as "only there":
+/// not the next one, not a later one, not that of another run of the app. Its folder goes,
+/// and nothing of another ride.
+#[tokio::test(start_paused = true)]
+async fn a_deleted_ride_stays_there_and_is_not_offered_back() {
+    for how in ["sent", "sent, listed without our name", "found"] {
+        let server = Server::new();
+        let bench = bench(&server);
+        let app = &bench.app;
+        same_rider(&bench).await;
+        bench.connect().await;
+        // Another ride, an hour before.
+        ride(&bench).await;
+        let rides = app.store().data_dir().rides();
+        let others = files_under(&rides);
+        tokio::time::sleep(Duration::from_secs(3600)).await;
+        let started = |app: &App| {
+            let ride = app.review().latest().ride().cloned().unwrap();
+            ride.started_at.to_string()
+        };
+        let id = if how == "found" {
+            let id = ride(&bench).await;
+            *server.behaviour.activities.lock().unwrap() = vec![there("i55", &started(app))];
+            app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+            until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+            id
+        } else {
+            app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+            app.set_setting("sync.calendar", SettingValue::Bool(true))
+                .await
+                .unwrap();
+            let id = ride(&bench).await;
+            until_in_sync(app).await;
+            upload_says(app, "Uploaded").await;
+            let mut listed = there("i99", &started(app));
+            if how == "sent" {
+                listed["external_id"] = format!("coach-ride-{id}").into();
+            }
+            *server.behaviour.activities.lock().unwrap() = vec![listed];
+            id
+        };
+        app.open_ride(id).await.unwrap();
+        let wrote = WAYS.map(|way| server.requests(way));
+        let asked = delete_by_the_offer(app).await;
+        assert!(
+            asked.ends_with("The copy on intervals.icu stays there."),
+            "{how}: {asked}"
+        );
+        assert!(app.review().latest().ride().is_none(), "{how}");
+        assert_eq!(app.rides_between(TODAY, TODAY).await.unwrap().len(), 1);
+        assert_eq!(files_under(&rides), others, "{how}");
+        assert_eq!(std::fs::read_dir(&rides).unwrap().count(), 1, "{how}");
+        for _ in 0..3 {
+            app.sync_now().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(4000)).await;
+            assert_eq!(overview(app), ("in sync".to_owned(), 0, 0, 0), "{how}");
+        }
+        app.close().await;
+        let app = &started_again(&bench, &server).await;
+        until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+        tokio::time::sleep(Duration::from_secs(4000)).await;
+        assert_eq!(overview(app), ("in sync".to_owned(), 0, 0, 0), "{how}");
+        assert_eq!(app.rides_between(TODAY, TODAY).await.unwrap().len(), 1);
+        assert_eq!(WAYS.map(|way| server.requests(way)), wrote, "{how}");
+        app.close().await;
+    }
+}
+
+/// A head unit has recorded the same ride and sent it there. The app's own is deleted: the
+/// other one is a ride that is only there by then. It is asked about once, and left for good.
+#[tokio::test(start_paused = true)]
+async fn the_second_copy_of_a_deleted_ride_is_asked_about_once() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    bench.connect().await;
+    connect(app).await;
+    let id = ride(&bench).await;
+    upload_says(app, "Uploaded").await;
+    let started = app.review().latest().ride().unwrap().started_at.to_string();
+    let mut ours = there("i99", &started);
+    ours["external_id"] = format!("coach-ride-{id}").into();
+    *server.behaviour.activities.lock().unwrap() = vec![ours, there("i55", &started)];
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(overview(app).3, 0);
+    app.delete_ride(id).await.unwrap();
+    app.sync_now().await.unwrap();
+    let state = until(app, |s| !s.differences.is_empty() && !s.is_busy).await;
+    let ids: Vec<&str> = state.differences.iter().map(|d| &*d.id).collect();
+    assert_eq!(ids, ["ride:i55"]);
+    let mark = mark_of(app, "ride:i55");
+    app.settle_one("ride:i55", mark, DifferenceAction::Leave)
+        .await
+        .unwrap();
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(overview(app), ("in sync".to_owned(), 0, 0, 0));
+    app.close().await;
+    let app = &started_again(&bench, &server).await;
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    assert_eq!(overview(app), ("in sync".to_owned(), 0, 0, 0));
+    app.close().await;
+}
+
+/// A ride that could not be sent for now is deleted: it never goes, and nothing waits.
+#[tokio::test(start_paused = true)]
+async fn a_ride_that_waits_to_be_sent_and_is_deleted_never_goes() {
+    for status in [502, 401] {
+        let server = Server::new();
+        let bench = bench(&server);
+        let app = &bench.app;
+        same_rider(&bench).await;
+        bench.connect().await;
+        connect(app).await;
+        until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+        server.says(status);
+        let id = ride(&bench).await;
+        until(app, |s| s.waiting == 1 && s.problem.is_some() && !s.is_busy).await;
+        app.delete_ride(id).await.unwrap();
+        server.says(0);
+        app.sync_now().await.unwrap();
+        tokio::time::sleep(Duration::from_secs(30_000)).await;
+        assert_eq!(overview(app), ("in sync".to_owned(), 0, 0, 0), "{status}");
+        let files = "POST /api/v1/athlete/i7/activities";
+        assert_eq!(server.requests(files), 0, "{status}");
+        app.close().await;
+    }
+}
+
+/// A ride that the service refused is deleted here. Then there is nothing any more that was
+/// refused, and nothing he could do about it.
+#[tokio::test(start_paused = true)]
+async fn a_refused_ride_that_is_deleted_is_not_counted_as_refused_any_more() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    bench.connect().await;
+    connect(app).await;
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    server.says(422);
+    let id = ride(&bench).await;
+    until(app, |s| s.refused == 1 && !s.is_busy).await;
+    app.delete_ride(id).await.unwrap();
+    server.says(0);
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    let state = app.sync().latest();
+    assert_eq!(
+        (&*state.status, state.refused_text.as_deref()),
+        ("in sync", None)
+    );
+    app.close().await;
+}
+
+/// The ride of a planned session is deleted: the session is to do again, on its day, and the
+/// calendar there stays as it is. The session's other data is what it was before the ride.
+#[tokio::test(start_paused = true)]
+async fn deleting_the_ride_of_a_session_writes_nothing_there() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    bench.connect().await;
+    common::follow_example(app).await;
+    connect(app).await;
+    until_in_sync(app).await;
+    let session = app.calendar().latest().next.clone().unwrap().id;
+    let before = app.planned_session(session).await.unwrap().data;
+    app.choose(RideChoice::Session(session)).await.unwrap();
+    app.start_ride().await.unwrap();
+    bench.ride_for(Duration::from_secs(40)).await;
+    app.act(RideAction::Save);
+    let id = bench.end().await.ride.unwrap();
+    until_in_sync(app).await;
+    assert_eq!(
+        app.planned_session(session).await.unwrap().data.status,
+        SessionStatus::Done
+    );
+    let uploads = server.requests("POST /api/v1/athlete/i7/activities");
+    assert_eq!(uploads, 1);
+    let events = server.behaviour.events.lock().unwrap().clone();
+    let wrote = WAYS.map(|way| server.requests(way));
+    app.delete_ride(id).await.unwrap();
+    let after = app.planned_session(session).await.unwrap().data;
+    assert_eq!(after, before);
+    until_in_sync(app).await;
+    app.sync_now().await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4000)).await;
+    assert_eq!(overview(app), ("in sync".to_owned(), 0, 0, 0));
+    assert_eq!(WAYS.map(|way| server.requests(way)), wrote);
+    assert_eq!(*server.behaviour.events.lock().unwrap(), events);
+    app.close().await;
+}
+
+/// The account is not connected any more. The copy there stays all the same, and the
+/// question before the ride is deleted is the last moment to say so.
+#[tokio::test(start_paused = true)]
+async fn the_question_names_the_copy_there_also_without_the_account() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    same_rider(&bench).await;
+    bench.connect().await;
+    connect(app).await;
+    let id = ride(&bench).await;
+    upload_says(app, "Uploaded").await;
+    app.disconnect_intervals().await.unwrap();
+    app.open_ride(id).await.unwrap();
+    let asked = delete_by_the_offer(app).await;
+    app.close().await;
+    assert!(asked.contains("intervals.icu"), "{asked}");
+}
+
+// ---- The read of `consolidation-faults`: the rider's figures --------------------------
+
+/// What the way before left in a rider's data: figures he left alone, and a proposal that
+/// waits. None of it is asked, blocks a comparison or is applied; and no start of the app,
+/// timer or comparison reads the figures there or proposes any.
+#[tokio::test(start_paused = true)]
+async fn what_the_old_way_left_of_the_figures_neither_comes_back_nor_blocks() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    connect(app).await;
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    let waits = app.pull_profile().await.unwrap().unwrap();
+    app.store()
+        .write(|writer| {
+            for field in ["ftp_w", "indoor_ftp_w", "max_heart_rate", "weight_kg"] {
+                writer.leave_alone("intervals.icu/i7", &format!("figure:{field}"), "old")?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    app.close().await;
+    let app = &started_again(&bench, &server).await;
+    let read = || server.requests("GET /api/v1/athlete/i7 ");
+    let before = (read(), app.store().read(|r| r.profile()).unwrap());
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    // A figure changes there, a ride comes, and time passes.
+    *server.behaviour.rider.lock().unwrap() = Some(RIDER.replace("200", "222"));
+    *server.behaviour.activities.lock().unwrap() = vec![there("i55", "2026-12-20T09:00:00")];
+    app.sync_now().await.unwrap();
+    let state = until(app, |s| !s.differences.is_empty() && !s.is_busy).await;
+    let ids: Vec<&str> = state.differences.iter().map(|d| &*d.id).collect();
+    assert_eq!(ids, ["ride:i55"]);
+    let mark = mark_of(app, "ride:i55");
+    app.settle_one("ride:i55", mark, DifferenceAction::Leave)
+        .await
+        .unwrap();
+    // An answer to a question of before does nothing.
+    for action in [DifferenceAction::TakeTheirs, DifferenceAction::Leave] {
+        let answer = app.settle_one("figure:ftp_w", "old", action).await;
+        assert!(answer.is_err(), "{answer:?}");
+    }
+    tokio::time::sleep(Duration::from_secs(90_000)).await;
+    assert_eq!(overview(app), ("in sync".to_owned(), 0, 0, 0));
+    assert_eq!((read(), app.store().read(|r| r.profile()).unwrap()), before);
+    // The proposal of before is as it was: his to answer.
+    let pending: Vec<_> = app
+        .proposals()
+        .latest()
+        .pending
+        .iter()
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(pending, [waits.id]);
+    app.decline(waits.id, "").await.unwrap();
+    assert_eq!(app.store().read(|r| r.profile()).unwrap(), before.1);
+    app.close().await;
+}
+
+/// The press reads the figures and writes nothing: nothing there, whatever comes of it, and
+/// nothing here before he accepts. Declined, nothing comes back by itself.
+#[tokio::test(start_paused = true)]
+async fn the_press_for_the_figures_writes_nothing_there_and_applies_nothing_here() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    // Also where the coach may change things by himself.
+    app.set_setting("coach.freedom", SettingValue::Text("plan".to_owned()))
+        .await
+        .unwrap();
+    let profile = || app.store().read(|r| r.profile()).unwrap();
+    let before = profile();
+    for status in [0, 502, 0, 401, 0] {
+        server.says(status);
+        let made = app.pull_profile().await;
+        assert_eq!(made.is_ok(), status == 0, "{made:?}");
+        assert_eq!(profile(), before);
+        if let Ok(made) = made {
+            app.decline(made.unwrap().id, "").await.unwrap();
+        }
+        assert_eq!(profile(), before);
+    }
+    tokio::time::sleep(Duration::from_secs(90_000)).await;
+    assert_eq!(profile(), before);
+    assert!(app.proposals().latest().pending.is_empty());
+    assert_eq!(writes(&server), [0, 0, 0]);
+    app.close().await;
+}
+
+/// The account is changed or left while the figures are read: nothing of it is proposed,
+/// and the button can be pressed again.
+#[tokio::test(start_paused = true)]
+async fn figures_read_from_an_account_that_was_left_are_not_proposed() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+    let (asked, let_go) = server.hold("GET /api/v1/athlete/i7 ");
+    let pulling = app.pull_profile();
+    asked.await.unwrap();
+    // Pressed twice, it is read once.
+    let second = app.pull_profile().await;
+    assert!(matches!(second, Err(AppError::NotNow(_))), "{second:?}");
+    app.connect_intervals("i8", Secret::new(KEY)).await.unwrap();
+    let_go.send(()).unwrap();
+    assert!(pulling.await.is_err());
+    assert!(app.proposals().latest().pending.is_empty());
+    let offer = app.sync().latest().take_profile.clone().unwrap();
+    assert_eq!(offer.refused_text, None);
+    app.pull_profile().await.unwrap().unwrap();
+    app.close().await;
+}
+
+/// Nothing of it was ever handed to the service, so the service is not said to have
+/// refused it.
+#[tokio::test(start_paused = true)]
+async fn a_ride_without_a_file_is_told_as_not_sent() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    connect(app).await;
+    let ask = SettingValue::Text("ask".to_owned());
+    app.set_setting(UPLOAD_RIDES.spec.key, ask).await.unwrap();
+    let id = ride(&bench).await;
+    std::fs::remove_file(app.fit_file(id).await.unwrap()).unwrap();
+    app.answer_upload(id, true).await.unwrap();
+    let mut shown = app.review();
+    let given_up = shown.until(|state| {
+        state
+            .ride()
+            .is_some_and(|ride| ride.upload_state == TransferWord::Refused)
+    });
+    assert!(given_up.await.is_some());
+    let review = app.review().latest().ride().cloned().unwrap();
+    assert_eq!(
+        review.upload_text.as_deref(),
+        Some("Not sent to intervals.icu: the ride has no FIT file")
+    );
+    let row = &review.services[0];
+    assert_eq!(row.state_text, "Not sent: the ride has no FIT file");
+    let state = until(app, |state| state.waiting == 0 && !state.is_busy).await;
+    assert_eq!((state.refused, state.refused_text.as_deref()), (0, None));
+    assert_eq!(server.requests("POST /api/v1/athlete/i7/activities"), 0);
+    bench.app.close().await;
 }

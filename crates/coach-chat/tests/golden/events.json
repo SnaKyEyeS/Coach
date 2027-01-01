@@ -166,6 +166,7 @@
     "providers": {
       "cards": [
         {
+          "default_model_id": null,
           "detail_text": null,
           "efforts": [],
           "id": "claude",
@@ -174,6 +175,8 @@
           "models": [],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
