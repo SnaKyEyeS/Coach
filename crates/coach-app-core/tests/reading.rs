@@ -207,7 +207,9 @@ const PARTS: [&str; 3] = ["_legend_text", "_number_text", "_word_text"];
 
 /// Texts that only inform where they are, though their fact is a number elsewhere: a sentence
 /// about the FTP, the FTP a test gave (`result` has it), how long a test takes (`workout` has it).
-const INFORM_THERE: [&str; 25] = [
+const INFORM_THERE: [&str; 26] = [
+    // The planned length as it is said after the time ridden; the fact is `planned`.
+    "RideSetup.planned_of_text",
     // Which ride the question is about and which session, whose facts are their ids;
     // what a linked ride's file called it.
     "LinkQuestion.caption_text",
@@ -400,7 +402,7 @@ fn no_new_field_breaks_a_rule() {
 
 /// Fields that are left out when there is nothing in them: all of documents of the store,
 /// which some states still hold as they are.
-const LEFT_OUT: [&str; 9] = [
+const LEFT_OUT: [&str; 11] = [
     "Bike.gearing",
     "CourseInfo.note",
     "ProfileEntry.note",
@@ -410,6 +412,8 @@ const LEFT_OUT: [&str; 9] = [
     "RideAnnotations.rpe",
     "RideAnnotations.title",
     "RideAnnotations.world",
+    "SyncProblem.attempts",
+    "SyncProblem.said",
 ];
 
 /// What `skip_serializing_if` leaves out no shape shows; an example does.

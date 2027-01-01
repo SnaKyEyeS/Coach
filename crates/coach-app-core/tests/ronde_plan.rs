@@ -12,12 +12,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use coach_app_core::App;
 use coach_app_core::command::{Answer, Command};
 use coach_app_core::library::FileImport;
 use coach_app_core::prepare::RideChoice;
 use coach_app_core::ride::RideAction;
 use coach_app_core::sync::Secret;
-use coach_app_core::{App, Options};
 use coach_core::model::settings::SettingValue;
 use coach_core::model::{
     Id, Plan, PlannedSession, ProfileField, ProfileValue, ProposalStatus, Record, Ride,
@@ -43,12 +43,12 @@ const OWN: &str = r#"{"format": "coach-workout", "version": 1, "name": "Sweet sp
 
 /// The app on a data directory, with the starter workouts, at the evening of a day.
 fn start(root: &TempDir, sim: &SimTransport, day: Date, server: Option<&str>) -> App {
-    App::attach(Options {
-        starters: Some(PathBuf::from(STARTERS)),
-        intervals_server: server.map(str::to_owned),
-        ..options(root, sim, clock(day))
-    })
-    .unwrap()
+    let mut options = options(root, sim, clock(day));
+    options.starters = Some(PathBuf::from(STARTERS));
+    if let Some(server) = server {
+        options.intervals_server = Some(server.to_owned());
+    }
+    App::attach(options).unwrap()
 }
 
 fn new_bench(server: Option<&str>) -> Bench {

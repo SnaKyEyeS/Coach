@@ -1,44 +1,51 @@
-extends RideWidget
-## The step being ridden, the time left in it and what comes next.
+extends "res://ui/screens/ride/b2/piece.gd"
+## The plain screen's head: the step being ridden at the left, the time left in it
+## and how far through it in the middle, and what comes next at the right.
 
-const HEIGHT := 102.0
+const Steps := preload("res://ui/screens/ride/parts/steps.gd")
+const HEIGHT := 136.0
+
+## "Step 2 of 8"; "" without steps.
+var step_text := ""
+var step_name := ""
+## What is asked, or what the trainer holds.
+var detail := ""
+var zone := 0
+var countdown := ""
+## The step being ridden; null without one.
+var current: Steps.Current
+var rows: Array[Steps.Row] = []
+var more := ""
+var closing := false
+var closing_left := 0.0
 
 
-func key_of(d: Dictionary) -> String:
-	return str([d.get("step"), d.get("step_name"), d.get("step_target"),
-		Format.span(d.get("step_left")), d.get("next_name"), d.get("next_length"), d.get("next_aim")])
+func _init() -> void:
+	super()
+	page = true
 
 
 func paint() -> void:
-	if live.is_empty():
-		return
-	var left := px(30)
-	var right := size.x - left
-	var zone: Variant = live.get("target_zone")
-	var name_text := Format.text(live, "step_name", Format.text(setup, "title"))
-	var target := Format.text(live, "step_target", Format.text(live, "resistance"))
-	var countdown := Format.span(live.get("step_left"))
-	var next_name := Format.text(live, "next_name")
-	# The length stands beside the name, what it asks for below.
-	var next_length := Format.text(live, "next_length")
-	var next_line := "%s · %s" % [next_name, next_length] if next_length else next_name
-	var next_below := Format.text(live, "next_aim")
-	if live.get("step_text") != null:
-		write(Vector2(left, px(24)), str(live.step_text).to_upper(), 12,
-			Tokens.c("muted"), "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
-	if next_name:
-		write(Vector2(right, px(24)), "NEXT", 12, Tokens.c("muted"), "regular",
-			HORIZONTAL_ALIGNMENT_RIGHT, 1)
-	var top := px(10)
-	var first := top + px(45)
-	var second := top + px(82)
-	draw_rect(Rect2(left, first - px(18), px(8), px(22)), Tokens.zone(zone))
-	write(Vector2(left + px(18), first), name_text, 22, Tokens.c("text"), "medium")
-	write(Vector2(left, second), target, 22, Tokens.c("muted"))
+	var width := size.x / k
+	if step_text:
+		words(30, 24, step_text.to_upper(), 12, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
+	draw_rect(box(30, 37, 8, 22), zone_colour(zone))
+	words(48, 55, fit(step_name, 22, px(width / 2.0 - 200), "medium"), 22, "ink", "medium")
+	words(30, 92, detail, 22, "muted")
 	if countdown:
-		write(Vector2(size.x / 2.0, top + px(80)), countdown, 76, Tokens.c("text"),
-			"medium", HORIZONTAL_ALIGNMENT_CENTER)
-	if next_name:
-		write(Vector2(right, first), next_line, 22, Tokens.c("text"), "regular", HORIZONTAL_ALIGNMENT_RIGHT)
-		write(Vector2(right, second), next_below, 22,
-			Tokens.c("muted"), "regular", HORIZONTAL_ALIGNMENT_RIGHT)
+		words(width / 2.0, 84, countdown, 76, "ink", "medium", HORIZONTAL_ALIGNMENT_CENTER)
+	if current != null:
+		Steps.paint_progress(self, Rect2(width / 2.0 - 140, 98, 280, 8), current, Vector2(width / 2.0, 126),
+			HORIZONTAL_ALIGNMENT_CENTER)
+	if rows.is_empty():
+		return
+	var x1 := width - 30.0
+	var x0 := x1 - minf(420.0, width * 0.3)
+	if closing:
+		Steps.paint_card(self, Rect2(x0, 6, x1 - x0, 124), rows[0], closing_left, 54)
+		return
+	words(x1, 18, "NEXT", 12, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
+	for i in mini(rows.size(), Steps.ROWS):
+		Steps.paint_row(self, x0, x1, x1 - 120, 22 + i * 30, rows[i], 16)
+	if more:
+		words(x1, 128, more, 13, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT)

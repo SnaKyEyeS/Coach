@@ -24,7 +24,11 @@ static func whole(value: Variant, unit := "") -> String:
 
 
 static func one_decimal(value: Variant) -> String:
-	return DASH if value == null else "%.1f" % float(value)
+	if value == null:
+		return DASH
+	var text := "%.1f" % float(value)
+	# What rounds to nothing is not below it.
+	return "0.0" if text == "-0.0" else text
 
 
 ## The text of a span of the wire, or nothing.
