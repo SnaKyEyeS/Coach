@@ -1,32 +1,27 @@
 extends RideWidget
-## Speed, distance, climbed metres and temperature, quietly: what there is.
+## The other numbers of the plain screen, quietly: speed, distance, climbed
+## metres, temperature and what a road adds, what there is.
+
+## [caption, value, unit] and, for the gradient, the colour of its mark.
+var cells: Array = []
 
 
-func key_of(d: Dictionary) -> String:
-	return str(_values(d))
-
-
-func _values(d: Dictionary) -> Array:
-	var list := []
-	if d.get("speed_number_text") != null:
-		list.append(["SPEED", str(d.speed_number_text), "km/h"])
-	if d.get("distance_number_text") != null:
-		list.append(["DISTANCE", str(d.distance_number_text), "km"])
-	if d.get("climbed_m") != null:
-		list.append(["CLIMBED", Format.whole(d.climbed_m), "m"])
-	if d.get("temperature_c") != null:
-		list.append(["TEMPERATURE", Format.one_decimal(d.temperature_c), "°C"])
-	return list
+func tell(list: Array) -> void:
+	if list != cells:
+		cells = list
+		queue_redraw()
 
 
 func paint() -> void:
 	draw_rect(Rect2(0, 0, size.x, 1), Tokens.c("line"))
-	var list := _values(live)
-	if list.is_empty():
+	if cells.is_empty():
 		return
-	var cell := size.x / maxf(list.size(), 4.0)
-	for i in list.size():
+	var cell := size.x / maxf(cells.size(), 4.0)
+	for i in cells.size():
 		var x := cell * i + px(30)
-		write(Vector2(x, px(25)), list[i][0], 12, Tokens.c("muted"), "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
-		var w := write(Vector2(x, px(57)), list[i][1], 30, Tokens.c("text"))
-		write(Vector2(x + w + px(8), px(57)), list[i][2], 13, Tokens.c("muted"))
+		write(Vector2(x, px(25)), cells[i][0], 12, Tokens.c("muted"), "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
+		if cells[i].size() > 3:
+			Draw.rounded(self, Rect2(x, px(36), px(10), px(22)), cells[i][3], px(4))
+			x += px(18)
+		var w := write(Vector2(x, px(57)), cells[i][1], 30, Tokens.c("text"))
+		write(Vector2(x + w + px(8), px(57)), cells[i][2], 13, Tokens.c("muted"))
