@@ -1,0 +1,647 @@
+//! The real trial of Claude's agent (T2 of the providers' plan): a few short turns with the
+//! installed `claude-agent-acp` on a subscription, on the app's demo data. It uses the
+//! subscription and the network, so every test of it only runs when asked for.
+//!
+//! ```sh
+//! COACH_ACP_PROGRAM=/path/claude-agent-acp COACH_ACP_HOME=/path/scratch-home \
+//! COACH_ACP_RECORD=/path/records \
+//!   cargo test -p coach-chat --test real_acp -- --ignored --nocapture --test-threads=1 \
+//!   --skip fifty_five
+//! ```
+//!
+//! - `COACH_ACP_PROGRAM`: the adapter.
+//! - `COACH_ACP_HOME`: the `HOME` the agent is given. It must be signed in already:
+//!   `HOME=$COACH_ACP_HOME $COACH_ACP_PROGRAM --cli auth login --claudeai`.
+//! - `COACH_ACP_RECORD`: where the lines that passed are written, with everything that
+//!   could be personal taken out (see [`scrub`]). The folder is made.
+//! - `COACH_DIRECT_CLAUDE`: the program the direct adapter runs; without it, the Claude Code
+//!   inside the adapter (`--cli`).
+//! - `COACH_ACP_REHEARSAL=1`: run against the stand-ins of `tests/fake`, to see that the trial
+//!   itself works: `COACH_ACP_PROGRAM=$PWD/crates/coach-chat/tests/fake/claude-agent-acp`,
+//!   `COACH_DIRECT_CLAUDE=…/fake/claude`. Nothing is waited for and no answer is judged.
+//!
+//! | Test | Takes | Answers of the subscription |
+//! |---|---|---|
+//! | `the_agent_is_signed_in` | 10 s | 0 |
+//! | `the_values_offered_for_model_and_effort` | 1 min | 0 |
+//! | `the_start_check_a_tool_call_and_the_allowance` | 1 min | 1 |
+//! | `a_session_that_is_not_there_is_given_up` | 1 min | 1 |
+//! | `a_conversation_of_the_direct_adapter_goes_on` | 1 min | 2 |
+//! | `a_proposal_left_ten_minutes` | 11 min | 1 |
+//! | `a_proposal_left_fifty_five_minutes` (left out above; run by name) | 57 min | 1 |
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use coach_app_core::{App, DataDir, DeviceSource, Options};
+use coach_chat::{
+    AcpBackend, AcpConfig, ChatBackend, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig,
+    Said, Start, Status, Turn, TurnEvent, TurnOutcome,
+};
+use coach_mcp::{Endpoint, ServeOptions};
+use serde_json::{Map, Value, json};
+use tempfile::TempDir;
+
+fn rehearsing() -> bool {
+    std::env::var_os("COACH_ACP_REHEARSAL").is_some()
+}
+
+fn variable(name: &str) -> PathBuf {
+    std::env::var_os(name).map_or_else(|| panic!("set {name} (see the file's head)"), PathBuf::from)
+}
+
+/// The strings that are kept as they are, by the key they stand under: words of the protocol,
+/// names of tools and options, and what an error is. Everything else becomes its length.
+const KEPT: &[&str] = &[
+    "jsonrpc",
+    "method",
+    "type",
+    "subtype",
+    "sessionUpdate",
+    "kind",
+    "status",
+    "state",
+    "stopReason",
+    "category",
+    "configId",
+    "currentValue",
+    "value",
+    "name",
+    "description",
+    "poolId",
+    "meterId",
+    "window",
+    "unit",
+    "errorKind",
+    "error",
+    "toolName",
+    "id",
+    "version",
+    "resetsAt",
+    "rateLimitType",
+    "message",
+    "details",
+    "tools",
+    "mcp_servers",
+    "optionId",
+    "mode",
+    "apiKeySource",
+    "permissionMode",
+    "model",
+    "allowedTools",
+];
+/// Lists of an agent's start message that say what is installed on this computer.
+const COUNTED: &[&str] = &[
+    "plugins",
+    "skills",
+    "agents",
+    "slash_commands",
+    "memory_paths",
+];
+
+fn is_uuid(text: &str) -> bool {
+    text.split(|c: char| !c.is_ascii_hexdigit() && c != '-')
+        .any(|part| part.len() == 36 && part.bytes().filter(|&b| b == b'-').count() == 4)
+}
+
+/// Whether a string could say who or where.
+fn is_personal(text: &str, places: &[String]) -> bool {
+    text.contains('@')
+        || [
+            "/home/", "/Users/", "/root/", "/tmp/", "/run/", "/var/", "Bearer", "sk-",
+        ]
+        .iter()
+        .any(|what| text.contains(what))
+        || places.iter().any(|place| text.contains(place.as_str()))
+        || is_uuid(text)
+}
+
+/// A value with everything personal taken out. `names` numbers the identifiers of sessions and
+/// requests, so that a request and its answer can still be told to belong together.
+fn scrub(value: &Value, key: &str, places: &[String], names: &mut Vec<String>) -> Value {
+    match value {
+        Value::String(text) => {
+            // A request's identifier is a random one of the client's; an option's is a word.
+            if matches!(key, "sessionId" | "session_id" | "toolCallId")
+                || (key == "id" && is_uuid(text))
+            {
+                let known = names.iter().position(|name| name == text);
+                let number = known.unwrap_or_else(|| {
+                    names.push(text.clone());
+                    names.len() - 1
+                });
+                return json!(format!("{key}-{}", number + 1));
+            }
+            if KEPT.contains(&key) && text.len() < 200 && !is_personal(text, places) {
+                value.clone()
+            } else {
+                json!(format!("<{} characters>", text.chars().count()))
+            }
+        }
+        Value::Array(items) if COUNTED.contains(&key) => {
+            json!(format!("<{} items>", items.len()))
+        }
+        Value::Array(items) => items
+            .iter()
+            .map(|item| scrub(item, key, places, names))
+            .collect(),
+        Value::Object(fields) => {
+            let fields = fields.iter().map(|(field, value)| {
+                let field = if is_personal(field, places) {
+                    "<key>"
+                } else {
+                    field
+                };
+                (field.to_owned(), scrub(value, field, places, names))
+            });
+            Value::Object(fields.collect::<Map<_, _>>())
+        }
+        other => other.clone(),
+    }
+}
+
+/// Writes what may be kept of the raw lines when it is dropped, also after a failed test.
+struct Records {
+    raw: PathBuf,
+    name: &'static str,
+    places: Vec<String>,
+}
+
+impl Drop for Records {
+    fn drop(&mut self) {
+        let folder = variable("COACH_ACP_RECORD");
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut names = Vec::new();
+        let mut files: Vec<_> = std::fs::read_dir(&self.raw)
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        files.sort();
+        for (number, file) in files.iter().enumerate() {
+            let direction = file.file_name().unwrap().to_string_lossy().into_owned();
+            let direction = direction.split_once('-').map_or("", |(_, d)| d).to_owned();
+            let lines = std::fs::read_to_string(file).unwrap_or_default();
+            let kept: String = lines
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .map(|line| format!("{}\n", scrub(&line, "", &self.places, &mut names)))
+                .collect();
+            let to = folder.join(format!("{}-{number}-{direction}.jsonl", self.name));
+            std::fs::write(to, kept).unwrap();
+        }
+    }
+}
+
+struct Trial {
+    /// Before the folder that holds the raw lines: fields are dropped in this order.
+    _records: Records,
+    root: TempDir,
+    home: PathBuf,
+    program: PathBuf,
+    raw: PathBuf,
+}
+
+fn script(path: &Path, text: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+impl Trial {
+    fn new(name: &'static str) -> Self {
+        let program = variable("COACH_ACP_PROGRAM");
+        let home = variable("COACH_ACP_HOME");
+        let root = tempfile::tempdir().unwrap();
+        let raw = root.path().join("raw");
+        std::fs::create_dir_all(&raw).unwrap();
+        let places = [
+            Some(home.clone()),
+            std::env::var_os("HOME").map(PathBuf::from),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|place| place.to_string_lossy().into_owned())
+        .chain(std::env::var("USER").ok().filter(|user| user.len() > 2))
+        .collect();
+        let records = Records {
+            raw: raw.clone(),
+            name,
+            places,
+        };
+        Self {
+            root,
+            home,
+            program,
+            raw,
+            _records: records,
+        }
+    }
+
+    /// Claude's agent as the app runs it, in the trial's home, recorded.
+    fn agent(&self, server: Endpoint) -> AcpConfig {
+        let mut config = AcpConfig::claude(self.root.path().join("chat"), server).unwrap();
+        let recorder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake/record.py");
+        let wrapper = self.root.path().join("recorded-agent");
+        script(
+            &wrapper,
+            &format!(
+                "#!/bin/sh\nexec python3 '{}' '{}' '{}' \"$@\"\n",
+                recorder.display(),
+                self.program.display(),
+                self.raw.display()
+            ),
+        );
+        config.program = Some(wrapper);
+        let mut profile = (*config.profile).clone();
+        // Its login is the trial's home's, whatever this computer's variables say.
+        profile.passed_on.clear();
+        let home = self.home.to_string_lossy().into_owned();
+        profile.environment.push(("HOME".to_owned(), home.clone()));
+        profile
+            .environment
+            .push(("XDG_CONFIG_HOME".to_owned(), format!("{home}/.config")));
+        config.profile = Arc::new(profile);
+        config
+    }
+
+    /// The direct adapter, in the same home and directory.
+    fn direct(&self, server: Endpoint) -> ClaudeConfig {
+        let command = std::env::var_os("COACH_DIRECT_CLAUDE").map_or_else(
+            || format!("'{}' --cli", self.program.display()),
+            |claude| format!("'{}'", PathBuf::from(claude).display()),
+        );
+        let wrapper = self.root.path().join("direct-claude");
+        let home = self.home.display();
+        script(
+            &wrapper,
+            &format!(
+                "#!/bin/sh\nunset CLAUDE_CONFIG_DIR\nHOME='{home}' XDG_CONFIG_HOME='{home}/.config' \
+                 exec {command} \"$@\"\n"
+            ),
+        );
+        let mut config = ClaudeConfig::new(self.root.path().join("chat"), server);
+        config.program = Some(wrapper);
+        config.secret_directory = Some(self.root.path().to_owned());
+        config
+    }
+
+    /// The lines that the agent was sent and sent, as they were.
+    fn lines(&self, direction: &str) -> Vec<Value> {
+        std::fs::read_dir(&self.raw)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.to_string_lossy().ends_with(direction))
+            .flat_map(|path| {
+                let text = std::fs::read_to_string(path).unwrap();
+                text.lines()
+                    .filter_map(|line| serde_json::from_str(line).ok())
+                    .collect::<Vec<Value>>()
+            })
+            .collect()
+    }
+
+    async fn demo(&self, wait: Duration) -> (App, coach_mcp::Handle) {
+        let data = DataDir::at(self.root.path().join("data"));
+        let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
+        app.fill_with_demo().await.unwrap();
+        let options = ServeOptions {
+            answer_wait: Some(wait),
+        };
+        let server = coach_mcp::serve(app.clone(), options).await.unwrap();
+        (app, server)
+    }
+}
+
+fn nowhere() -> Endpoint {
+    Endpoint {
+        url: "http://127.0.0.1:1/mcp".to_owned(),
+        secret: "0123456789abcdef0123456789abcdef".to_owned(),
+    }
+}
+
+async fn finish(mut turn: Turn) -> Vec<TurnEvent> {
+    let mut events = Vec::new();
+    let all = async {
+        while let Some(event) = turn.events.recv().await {
+            println!("{event:?}");
+            events.push(event);
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(300), all)
+        .await
+        .expect("a turn never hangs");
+    events
+}
+
+fn answer(events: &[TurnEvent]) -> String {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn ask(text: &str) -> Said {
+    Said::from(text)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Claude's agent, signed in"]
+async fn the_agent_is_signed_in() {
+    let trial = Trial::new("signed-in");
+    let mut backend = AcpBackend::new(trial.agent(nowhere()));
+    let status = backend.status().await;
+    println!("status: {status:?}");
+    assert!(matches!(status, Status::Ready { .. }), "{status:?}");
+    // What the agent says of the account, right after `initialize`.
+    for line in trial.lines("from-agent") {
+        if line["method"].as_str().is_some_and(|m| m.contains("auth")) {
+            println!("{}", line["method"]);
+        }
+    }
+    backend.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Claude's agent, signed in"]
+async fn the_values_offered_for_model_and_effort() {
+    let trial = Trial::new("choices");
+    let (app, server) = trial.demo(Duration::from_secs(60)).await;
+    let mut told = 0;
+    for model in ["sonnet", "opus", "haiku", "fable"] {
+        let mut backend = AcpBackend::new(trial.agent(server.endpoint().clone()));
+        backend.start(Start {
+            session: None,
+            model: model.to_owned(),
+            effort: "xhigh".to_owned(),
+        });
+        // Nothing is asked of the model: the session is opened and set.
+        backend.prepare();
+        tokio::time::sleep(Duration::from_secs(if rehearsing() { 2 } else { 20 })).await;
+        backend.shutdown().await;
+        println!("asked for {model}:");
+        let sets: Vec<String> = trial
+            .lines("to-agent")
+            .iter()
+            .filter(|line| line["method"] == "session/set_config_option")
+            .map(|line| {
+                format!(
+                    "{} = {}",
+                    line["params"]["configId"], line["params"]["value"]
+                )
+            })
+            .collect();
+        for set in &sets[told..] {
+            println!("  set {set}");
+        }
+        told = sets.len();
+    }
+    let mut seen = BTreeMap::new();
+    for line in trial.lines("from-agent") {
+        for option in line["result"]["configOptions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            seen.insert(option["id"].to_string(), option["options"].clone());
+        }
+    }
+    println!("offered: {}", serde_json::to_string_pretty(&seen).unwrap());
+    app.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "uses the subscription"]
+async fn the_start_check_a_tool_call_and_the_allowance() {
+    let trial = Trial::new("tool");
+    let (app, server) = trial.demo(Duration::from_secs(60)).await;
+    let mut backend = AcpBackend::new(trial.agent(server.endpoint().clone()));
+    let message = if rehearsing() {
+        "fake:tool"
+    } else {
+        "Read my calendar for the next seven days with your tool, then answer in one sentence."
+    };
+    let events = finish(backend.send(ask(message))).await;
+    let init = trial
+        .lines("from-agent")
+        .into_iter()
+        .find(|line| line["params"]["message"]["subtype"] == "init");
+    println!("start message: {init:?}");
+    assert!(init.is_some(), "the start message came");
+    assert!(
+        matches!(events.first(), Some(TurnEvent::Session(_))),
+        "{events:?}"
+    );
+    assert!(
+        events.iter().any(
+            |event| matches!(event, TurnEvent::ToolStarted { tool, .. } if tool == "get_calendar")
+        ),
+        "{events:?}"
+    );
+    let Some(TurnEvent::Ended(usage)) = events.last() else {
+        panic!("{events:?}");
+    };
+    println!("allowance: {:?}", usage.quota);
+    for line in trial.lines("from-agent") {
+        if line["method"] == "quota/status_update" || line["result"]["pools"].is_array() {
+            println!("quota: {line}");
+        }
+    }
+    backend.shutdown().await;
+    app.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "uses the subscription"]
+async fn a_session_that_is_not_there_is_given_up() {
+    let trial = Trial::new("lost");
+    let (app, server) = trial.demo(Duration::from_secs(60)).await;
+    let mut backend = AcpBackend::new(trial.agent(server.endpoint().clone()));
+    let lost = if rehearsing() {
+        "gone"
+    } else {
+        "00000000-0000-0000-0000-000000000000"
+    };
+    backend.start(Start {
+        session: Some(lost.to_owned()),
+        model: String::new(),
+        effort: String::new(),
+    });
+    let events = finish(backend.send(ask("Say hello in three words."))).await;
+    for line in trial.lines("from-agent") {
+        if line["error"].is_object() {
+            println!("error: {}", line["error"]["code"]);
+        }
+    }
+    assert!(
+        matches!(events.last(), Some(TurnEvent::Ended(_))),
+        "{events:?}"
+    );
+    assert!(events.first() != Some(&TurnEvent::Session(lost.to_owned())));
+    backend.shutdown().await;
+    app.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "uses the subscription"]
+async fn a_conversation_of_the_direct_adapter_goes_on() {
+    let trial = Trial::new("resume");
+    let (app, server) = trial.demo(Duration::from_secs(60)).await;
+    let mut direct = ClaudeCodeBackend::new(trial.direct(server.endpoint().clone()));
+    let events = finish(direct.send(ask(
+        "Remember the word cobalt for this conversation. Answer with one word: ready.",
+    )))
+    .await;
+    let Some(TurnEvent::Session(session)) = events.first().cloned() else {
+        panic!("{events:?}");
+    };
+    direct.shutdown().await;
+
+    let mut agent = AcpBackend::new(trial.agent(server.endpoint().clone()));
+    agent.start(Start {
+        session: Some(session.clone()),
+        model: String::new(),
+        effort: String::new(),
+    });
+    let events = finish(agent.send(ask("Which word did I ask you to remember?"))).await;
+    assert!(
+        matches!(events.last(), Some(TurnEvent::Ended(_))),
+        "{events:?}"
+    );
+    assert_eq!(events.first(), Some(&TurnEvent::Session(session)));
+    if !rehearsing() {
+        assert!(
+            answer(&events).to_lowercase().contains("cobalt"),
+            "{events:?}"
+        );
+    }
+    agent.shutdown().await;
+    app.close().await;
+}
+
+/// The coach proposes, the rider leaves it for so long, then declines, and the coach goes on.
+async fn a_proposal_left(name: &'static str, minutes: u64) {
+    let trial = Trial::new(name);
+    let wait = if rehearsing() {
+        Duration::from_secs(2)
+    } else {
+        Duration::from_secs(minutes * 60)
+    };
+    let (app, server) = trial.demo(wait + Duration::from_secs(180)).await;
+    let config = trial.agent(server.endpoint().clone());
+    let (chat, mut events) = coach_chat::start(app.clone(), Box::new(AcpBackend::new(config)));
+    let before: Vec<_> = app
+        .proposals()
+        .latest()
+        .pending
+        .iter()
+        .map(|c| c.id)
+        .collect();
+    let text = if rehearsing() {
+        let change = json!({"reason": "It is on his mind.",
+            "changes": [{"set_profile": {"value": {"ftp_w": 222}}}]});
+        format!("fake:proposal {change}")
+    } else {
+        "Look at my calendar for the next seven days and propose one small change: move one \
+         planned session by a day. Then answer in two sentences."
+            .to_owned()
+    };
+    chat.command(ChatCommand::Send { text, at: None });
+    let mut proposals = app.proposals();
+    let state = tokio::time::timeout(
+        Duration::from_secs(240),
+        proposals.until(|state| state.pending.iter().any(|c| !before.contains(&c.id))),
+    )
+    .await
+    .expect("a proposal")
+    .unwrap();
+    let card = state
+        .pending
+        .iter()
+        .find(|c| !before.contains(&c.id))
+        .unwrap()
+        .id;
+    println!("proposed; waiting {wait:?}");
+    let waited = async {
+        tokio::time::sleep(wait).await;
+        app.decline(card, "This is only a test, leave it.").await
+    };
+    // The chat's events are read meanwhile, so that an end of the turn is seen at once.
+    let mut ended = None;
+    let reading = async {
+        while ended.is_none() {
+            match events.recv().await.expect("the chat runs") {
+                ChatEvent::TurnEnded { outcome, .. } => ended = Some(outcome),
+                ChatEvent::Failed(failure) => println!("failure: {failure:?}"),
+                ChatEvent::Message { message, .. } => println!("{message:?}"),
+                _ => {}
+            }
+        }
+    };
+    let (declined, ()) = tokio::join!(waited, async {
+        tokio::time::timeout(wait + Duration::from_secs(600), reading)
+            .await
+            .expect("the turn ends");
+    });
+    declined.expect("it still waits for the rider when he answers");
+    assert_eq!(ended, Some(TurnOutcome::Answered));
+    chat.shutdown().await;
+    app.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "uses the subscription and takes eleven minutes"]
+async fn a_proposal_left_ten_minutes() {
+    a_proposal_left("ten-minutes", 10).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "uses the subscription and takes an hour"]
+async fn a_proposal_left_fifty_five_minutes() {
+    a_proposal_left("fifty-five-minutes", 55).await;
+}
+
+/// What the records are cleared of, so that nothing personal is written by the trial.
+#[test]
+fn the_records_hold_nothing_personal() {
+    let places = vec!["/somewhere/home-of-me".to_owned(), "somebody".to_owned()];
+    let line = json!({"jsonrpc": "2.0", "method": "session/update", "params": {
+        "sessionId": "0b8e2a5c-1f3d-4e8a-9c11-77aa66bb55cc",
+        "update": {"sessionUpdate": "agent_message_chunk",
+            "content": {"type": "text", "text": "Dear somebody"}},
+        "account": {"email": "a@example.org", "organization": "A Club", "label": "Me"},
+        "cwd": "/somewhere/home-of-me/work", "name": "mcp__coach__get_rider",
+        "value": "Bearer abc", "version": "of a@example.org", "kind": "/home/x/file",
+        "skills": ["a-skill"], "/home/x": 1}});
+    let mut names = Vec::new();
+    let kept = scrub(&line, "", &places, &mut names);
+    let text = kept.to_string();
+    for personal in [
+        "0b8e2a5c",
+        "somebody",
+        "example.org",
+        "A Club",
+        "Me\"",
+        "home-of-me",
+        "abc",
+        "/home/",
+        "a-skill",
+    ] {
+        assert!(!text.contains(personal), "{personal}: {text}");
+    }
+    assert_eq!(kept["params"]["sessionId"], "sessionId-1");
+    assert_eq!(kept["params"]["name"], "mcp__coach__get_rider");
+    let option = json!({"id": "model"});
+    assert_eq!(scrub(&option, "", &places, &mut names), option);
+    assert_eq!(
+        kept["params"]["update"]["sessionUpdate"],
+        "agent_message_chunk"
+    );
+}
