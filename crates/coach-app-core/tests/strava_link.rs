@@ -568,67 +568,82 @@ async fn told_of(app: &App, rides: &[Id<Ride>]) -> Vec<(String, String)> {
 
 /// A run ends at the first ride, or the third, that it meets something for that holds for all.
 /// Each ride that waits says it, tried or not, as Settings does; and none once it is over.
+async fn is_said_of_every_ride(
+    answers: Vec<Forced>,
+    count: usize,
+    settings: &str,
+    row: &str,
+    sentence: &str,
+) {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    let mut rides = Vec::new();
+    for _ in 0..count {
+        rides.push(ride(bench).await);
+    }
+    for answer in answers {
+        stand.force("POST /api/v3/uploads", answer);
+    }
+    // All in one run.
+    for id in &rides {
+        send(app, &json!({"send_to_strava": {"ride_id": id}}))
+            .await
+            .unwrap();
+    }
+    until(app, settings, || strava(app)["problem_text"] == settings).await;
+    let expected = vec![(row.to_owned(), sentence.to_owned()); count];
+    assert_eq!(told_of(app, &rides).await, expected);
+
+    // The longest wait is that for the subscription.
+    pass(Duration::from_secs(3700)).await;
+    for id in &rides {
+        send(app, &json!({"open_ride": {"id": id}})).await.unwrap();
+        until_shows(app, "published").await;
+    }
+    assert_eq!(strava(app)["problem_text"], Value::Null);
+    assert_eq!(stand.activities(), count);
+}
+
 #[tokio::test(start_paused = true)]
-async fn what_keeps_strava_is_said_of_every_ride_that_waits() {
-    const LATER: &str = "Sent to Strava later: the server has a fault";
-    let limit = || Forced::Answer {
+async fn the_limit_of_strava_is_said_of_every_ride() {
+    let limit = Forced::Answer {
         status: 429,
         headers: "Retry-After: 1200\r\n".to_owned(),
         body: "{}".to_owned(),
     };
-    let fault = || answer(502, "{}");
-    for (answers, count, settings, row, sentence) in [
-        (
-            vec![limit()],
-            2,
-            "Too many requests.",
-            "Limit reached: sent later",
-            "Waiting: Strava's limit is reached",
-        ),
-        (
-            vec![inactive()],
-            2,
-            "Your Strava subscription has ended: rides are not sent.",
-            "Subscription ended: not sent",
-            "Waiting: Strava takes nothing from the application now",
-        ),
-        (
-            vec![fault(), fault(), fault()],
-            4,
-            "The server has a fault.",
-            "Sent later",
-            LATER,
-        ),
-    ] {
-        let linked = linked().await;
-        let (bench, stand) = (&linked.bench, &linked.stand);
-        let app = &bench.app;
-        let mut rides = Vec::new();
-        for _ in 0..count {
-            rides.push(ride(bench).await);
-        }
-        for answer in answers {
-            stand.force("POST /api/v3/uploads", answer);
-        }
-        // All in one run.
-        for id in &rides {
-            send(app, &json!({"send_to_strava": {"ride_id": id}}))
-                .await
-                .unwrap();
-        }
-        until(app, settings, || strava(app)["problem_text"] == settings).await;
-        let expected = vec![(row.to_owned(), sentence.to_owned()); count];
-        assert_eq!(told_of(app, &rides).await, expected);
+    is_said_of_every_ride(
+        vec![limit],
+        2,
+        "Too many requests.",
+        "Limit reached: sent later",
+        "Waiting: Strava's limit is reached",
+    )
+    .await;
+}
 
-        // The longest wait is that for the subscription.
-        pass(Duration::from_secs(3700)).await;
-        for id in &rides {
-            send(app, &json!({"open_ride": {"id": id}})).await.unwrap();
-            until_shows(app, "published").await;
-        }
-        assert_eq!(strava(app)["problem_text"], Value::Null, "{settings}");
-        assert_eq!(stand.activities(), count);
-    }
+#[tokio::test(start_paused = true)]
+async fn the_end_of_the_subscription_is_said_of_every_ride() {
+    is_said_of_every_ride(
+        vec![inactive()],
+        2,
+        "Your Strava subscription has ended: rides are not sent.",
+        "Subscription ended: not sent",
+        "Waiting: Strava takes nothing from the application now",
+    )
+    .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fault_of_strava_is_said_of_every_ride() {
+    is_said_of_every_ride(
+        vec![answer(502, "{}"); 3],
+        4,
+        "The server has a fault.",
+        "Sent later",
+        "Sent to Strava later: the server has a fault",
+    )
+    .await;
 }
 
 /// Without a connection, from the start of the app on; then there is one.
