@@ -1847,3 +1847,24 @@ Append here: date, author, decision, why.
   - No room is kept on the card for what is not there: a status with a button has its line,
     one without has none. A download keeps one line from its start to its end. (The owner's
     rule: what comes and goes repeatedly keeps its room; what appears once may move.)
+- 2027-01-01, the agent, after an independent read of Claude's agent over the protocol:
+  - A session that has none of a conversation is told what was said in it, from the store: the
+    last messages, at most 8,000 characters and 3,000 of one, the oldest left out first, each
+    marked with who said it, proposals and their answers as one line each. It is a record in the
+    context block, not a request.
+  - What the rider stops before it reaches the coach is not taken for told: the next message
+    carries it. It is kept while the app runs.
+  - A session is not given up at the first "not found", which the adapter also says of a Claude
+    Code that ended as it started: a second child is asked.
+  - The app's copy of an agent is asked both its programs' versions whenever it is looked for.
+    One that fails is offered to be installed anew, and an installation is synced to the disk
+    before it takes its place.
+  - The mode the app chose is part of the start check, and leaving it stops the turn.
+  - The agent and its sign-in get no `CLAUDE*` or `ANTHROPIC*` variable of the rider's.
+  - A card offers "Sign out" for an account the app keeps, and only then.
+  - Deleting a conversation asks the agent to delete its session, as best it can.
+  - The agent compacts nothing by its own accord. What it started has three seconds to end by
+    itself when it is ended, then the group is killed.
+  - Unverified against the real agent: that it honours the setting of the compaction, that
+    `session/delete` and `auth logout` do what they say, and that Claude Code writes its last
+    within that time.
