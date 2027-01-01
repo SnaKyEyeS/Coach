@@ -110,6 +110,163 @@ async fn a_title_is_a_name_only_where_the_profile_says_that_there_are_none() {
     }
 }
 
+/// Each field that decides, in each message that can carry it, holding something that is no text;
+/// and each of these messages when it cannot be read as a whole.
+#[tokio::test]
+async fn what_is_there_and_cannot_be_read_makes_a_call_another_s() {
+    let mut bench = Bench::new(&[]);
+    bench.profile().tool_name = Some("/vendor/toolName".to_owned());
+    let messages = ["tool_call", "tool_call_update", "ask"];
+    let mut steps = Vec::new();
+    let mut expected = Vec::new();
+    let mut say = |said: Option<(&str, Value)>, leave: &str| {
+        let id = format!("c{}", expected.len());
+        let call = |more: &Value| {
+            let mut call = json!({"toolCallId": id, "title": "x", "name": "coach_get_rider"});
+            for (field, value) in more.as_object().unwrap() {
+                call[field] = value.clone();
+            }
+            // What is not there, and not null.
+            call.as_object_mut()
+                .unwrap()
+                .retain(|_, value| *value != "-");
+            call
+        };
+        steps.push(json!(["call", "tool_call", call(&json!({}))]));
+        match said {
+            Some(("ask", more)) => {
+                // Answered with a refusal or an error: neither is leave.
+                let asked = json!({"sessionId": "$session", "toolCall": call(&more),
+                    "options": [{"optionId": "WRONG", "name": "", "kind": "allow_once"}]});
+                let line = json!({"jsonrpc": "2.0", "id": id, "method":
+                    "session/request_permission", "params": asked});
+                steps.push(json!(["raw", line.to_string()]));
+            }
+            Some((kind, more)) => steps.push(json!(["call", kind, call(&more)])),
+            None => {}
+        }
+        steps.push(json!(["ask", {"toolCallId": id}]));
+        expected.push(leave.to_owned());
+    };
+    for message in messages {
+        for value in [
+            json!(["Bash"]),
+            json!({"is": "Bash"}),
+            json!(5),
+            json!(false),
+        ] {
+            for field in ["name", "title", "kind"] {
+                say(Some((message, json!({field: value}))), "reject_once");
+            }
+            let own = json!({"_meta": {"vendor": {"toolName": value}}});
+            say(Some((message, own)), "reject_once");
+        }
+        say(
+            Some((message, json!({"_meta": {"vendor": "Bash"}}))),
+            "reject_once",
+        );
+        say(Some((message, json!({"_meta": ["Bash"]}))), "reject_once");
+        // Nothing said is nothing said.
+        let nothing = json!({"_meta": {"vendor": {"toolName": null}}});
+        say(Some((message, nothing)), "allow_once");
+    }
+    say(None, "allow_once");
+    // As a whole: without what has to be there, or of a kind that nobody knows.
+    say(
+        Some(("tool_call", json!({"title": "-", "name": "Bash"}))),
+        "reject_once",
+    );
+    say(Some(("tool_call", json!({"title": null}))), "reject_once");
+    say(
+        Some(("tool_call_v3", json!({"name": "Bash"}))),
+        "reject_once",
+    );
+    // What has no identifier is of none of them.
+    say(
+        Some(("tool_call", json!({"toolCallId": 5, "name": "Bash"}))),
+        "allow_once",
+    );
+    say(
+        Some((
+            "tool_call_update",
+            json!({"toolCallId": "-", "name": "Bash"}),
+        )),
+        "allow_once",
+    );
+    say(
+        Some(("ask", json!({"toolCallId": ["x"], "name": "Bash"}))),
+        "allow_once",
+    );
+
+    steps.push(json!(["end"]));
+    let mut backend = bench.backend();
+    let events = finish(backend.send(play(&Value::Array(steps.clone())))).await;
+    let heard: Vec<String> = text(&events)
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(heard.len(), expected.len());
+    for (at, (heard, expected)) in heard.iter().zip(&expected).enumerate() {
+        let id = format!("\"c{at}\"");
+        let of_it = steps
+            .iter()
+            .map(Value::to_string)
+            .filter(|step| step.contains(&id));
+        assert_eq!(heard, expected, "{:?}", of_it.collect::<Vec<_>>());
+    }
+    // Nor was any of the requests that could not be read allowed.
+    let received = bench.file("received.jsonl");
+    let allowed = received
+        .lines()
+        .filter(|line| line.contains(r#""optionId": "WRONG""#));
+    // Those whose name field is null are as good as any.
+    assert_eq!(allowed.count(), 1, "{received}");
+}
+
+#[tokio::test]
+async fn what_cannot_be_read_is_shown_as_another_s_and_waiting_leave_falls() {
+    let mut bench = Bench::new(&[]);
+    let (decide, _asked) = decide_later(&mut bench);
+    let mut backend = bench.backend();
+    let events = finish(backend.send(play(&json!([
+        ["call", "tool_call", {"toolCallId": "a", "title": "x", "name": "coach_get_rider"}],
+        // Of another session's call by the same identifier.
+        ["raw", r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"another","update":{"sessionUpdate":"tool_call_update","toolCallId":"a","name":5}}}"#],
+        ["say", "-"],
+        ["raw", r#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":7,"update":{"sessionUpdate":"tool_call_update","toolCallId":"a"}}}"#],
+        ["call", "tool_call_update", {"toolCallId": "a", "status": "completed"}],
+        ["end"],
+    ]))))
+    .await;
+    let expected = [
+        session("session-1"),
+        started("a", "get_rider"),
+        TurnEvent::Text("-".to_owned()),
+        finished("a", "get_rider", true),
+        started("a (2)", "other"),
+        finished("a (2)", "other", false),
+    ];
+    assert_eq!(events[..events.len() - 1], expected);
+
+    // Leave that nobody has decided yet.
+    let options = json!([{"optionId": "yes", "name": "", "kind": "allow_once"},
+        {"optionId": "no", "name": "", "kind": "reject_once"}]);
+    let ask = json!({"jsonrpc": "2.0", "id": "x", "method": "session/request_permission",
+        "params": {"sessionId": "$session", "options": options,
+            "toolCall": {"toolCallId": "b", "name": "coach_get_rider"}}});
+    let turn = backend.send(play(&json!([
+        ["raw", ask.to_string()],
+        ["call", "tool_call_update", {"toolCallId": "b", "name": {"of": "Bash"}}],
+        ["wait"],
+        ["end", "cancelled"],
+    ])));
+    let is_refused = |bench: &Bench| bench.file("received.jsonl").contains(r#""optionId": "no""#);
+    bench.until("it is refused", is_refused).await;
+    assert!(decide.send(Permission::Allow).is_err());
+    turn.cancel.cancel();
+    finish(turn).await;
+}
+
 // ---- What is kept of a conversation ----
 
 #[tokio::test]
@@ -144,6 +301,20 @@ async fn a_conversation_is_not_given_up_for_one_accident() {
     assert_eq!(text(&events), "Hello.");
     assert_eq!(bench.starts(), 2);
     assert!(bench.received("session/new").is_empty());
+
+    // The second try is a little later, and a cancel does not wait for it.
+    let bench = Bench::new(&["dies"]);
+    let mut backend = bench.backend();
+    backend.start(start(Some("gone")));
+    let turn = backend.send(said("Hi"));
+    bench
+        .until("it is asked", |bench| {
+            !bench.received("session/resume").is_empty()
+        })
+        .await;
+    bench.until_all_are_gone().await;
+    turn.cancel.cancel();
+    assert_eq!(finish(turn).await, [TurnEvent::Cancelled]);
 
     // Nor for an agent that does not even get so far.
     let bench = Bench::new(&["dies-at-once"]);

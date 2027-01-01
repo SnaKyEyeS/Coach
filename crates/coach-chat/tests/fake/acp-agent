@@ -28,6 +28,7 @@ writing = threading.Lock()
 answers = {}  # What the client answered, by the identifier of the request.
 answered = threading.Condition()
 deaf = threading.Event()  # It does not read any more.
+pauses = []  # How long it is to read nothing.
 server = {}  # The MCP server that the session was given.
 
 
@@ -244,6 +245,10 @@ class Turn(threading.Thread):
             ["sleep", str(FOR_EVER)], stdin=subprocess.DEVNULL, start_new_session=True
         )
         note("escaped.txt", str(child.pid))
+
+    def play_pause_reading(self, seconds):
+        """Reads nothing for so long, from the line after the next on."""
+        pauses.append(seconds)
 
     def play_stop_reading(self):
         deaf.set()
@@ -510,6 +515,8 @@ def main():
     turns = []
     for line in sys.stdin:
         receive(line, turns)
+        if pauses:
+            time.sleep(pauses.pop())
         if deaf.is_set():
             time.sleep(FOR_EVER)
     note("ends.txt", "its input was closed")

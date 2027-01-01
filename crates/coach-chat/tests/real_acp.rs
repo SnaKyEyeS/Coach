@@ -186,6 +186,7 @@ fn call(line: &Value, places: &[String]) -> Option<Value> {
         "name": kept(&call["name"]),
         "title": kept(&call["title"]),
         "toolName": kept(&call["_meta"]["claudeCode"]["toolName"]),
+        "hasTitle": call["title"].is_string(),
     }))
 }
 
@@ -219,6 +220,15 @@ impl Drop for Records {
                 .collect();
             if !calls.is_empty() {
                 println!("the calls, as they were named:\n{calls}");
+                // The protocol requires it of a call that begins; without it there is no leave.
+                let begun = calls.lines().filter(|c| c.contains(r#""at":"tool_call","#));
+                let (all, bare) = begun.fold((0, 0), |(all, bare), call| {
+                    (
+                        all + 1,
+                        bare + usize::from(call.contains(r#""hasTitle":false"#)),
+                    )
+                });
+                println!("tool_call without a title: {bare} of {all}");
                 let to = folder.join(format!("{}-{number}-calls.jsonl", self.name));
                 std::fs::write(to, calls).unwrap();
             }
@@ -681,7 +691,7 @@ fn the_records_hold_nothing_personal() {
         call(&told, &places),
         Some(
             json!({"at": "tool_call", "name": null, "title": "<personal>",
-            "toolName": "mcp__coach__get_rider"})
+            "toolName": "mcp__coach__get_rider", "hasTitle": true})
         )
     );
     let option = json!({"id": "model"});

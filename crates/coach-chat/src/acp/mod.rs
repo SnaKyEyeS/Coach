@@ -54,9 +54,16 @@
 //!   of ours.** Every name: in each field that the [`Profile`] has read and in the protocol's
 //!   `name`, as the call began, in each update and in each request for leave. To the letter, but
 //!   for the ways to write the server before it ([`updates`] has the list).
-//! - Two fields that do not agree, a name that is not ours or is another of ours, an empty one,
-//!   a field that holds no text: **the call is another's, for good**, whatever it says later.
-//!   Leave that is asked for it is refused, also if it was asked before and is not decided.
+//! - Two fields that do not agree, a name that is not ours or is another of ours, an empty one:
+//!   **the call is another's, for good**, whatever it says later. Leave that is asked for it is
+//!   refused, also if it was asked before and is not decided.
+//! - **What is there and cannot be read is not nothing.** A `name`, `title` or `kind` that is no
+//!   text, the same in the profile's field or in what stands on the way to it, and a message
+//!   about the call that cannot be read as a whole, each make it another's for good as well.
+//!   That is looked for in what the agent sent, before the protocol's types read it, for they
+//!   take it for nothing said. Only what is not there, or null, says nothing. What is said of a
+//!   call without an identifier that can be read is said of none: a request like that is
+//!   answered with an error and anything else is passed over.
 //! - A call that carries no name is nobody's: it is refused, and can still be named.
 //! - **A title is no name.** It counts as one only if the profile says that the agent gives no
 //!   others, and then only for a call that is said to read, search or think, and never to do
@@ -74,7 +81,8 @@
 //! sent while one runs have their turn after it; a shutdown cancels all of them.
 //!
 //! An earlier session is taken up. It is given up for a new one only if the agent says that it
-//! is not there or that it cannot take sessions up, or dies of it twice in a row. A limit, a
+//! is not there or that it cannot take sessions up, or dies of it twice in a row, two seconds
+//! or more apart. A limit, a
 //! busy service or a login that is missing is told as what it is, and the session stays.
 //!
 //! An agent that takes no instructions with a session is told them in a message, with each one
