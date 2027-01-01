@@ -338,6 +338,8 @@ class AccountState:
 
 ## What an `Offer` is about.
 class Action:
+	## Sign out of the account the app keeps for a coach.
+	const SIGN_OUT := "sign_out"
 	## Take this one of several.
 	const CHOOSE := "choose"
 	## Take it out of the app's data.
