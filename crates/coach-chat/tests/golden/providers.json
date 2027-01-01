@@ -2325,7 +2325,7 @@
               "confirm_text": null,
               "is_advised": true,
               "is_chosen": false,
-              "label": "Sign in",
+              "label": "Try again",
               "refused_text": null
             }
           ],

@@ -69,13 +69,21 @@ fn says_lost(text: &str) -> bool {
 /// cannot do that at all. Everything else may pass. It may say it in its message or anywhere in
 /// what it adds: the protocol's library puts the words of an error that it did not foresee into
 /// `data.details`.
+///
+/// The protocol's code comes first: Claude's adapter answers a session that is not there with
+/// `-32002` and `data.sessionId`. The same code stands for any resource, so one that names
+/// another (`data.uri`) is not a lost session.
 pub(super) fn is_lost(error: &AgentError) -> bool {
-    let known = [ErrorCode::RESOURCE_NOT_FOUND, ErrorCode::METHOD_NOT_FOUND];
     let mut said = vec![error.message.as_str()];
     if let Some(data) = &error.data {
         texts(data, &mut said);
     }
-    known.iter().any(|code| code.value() == error.code)
+    let data = error.data.as_ref();
+    let is_of_another =
+        data.is_some_and(|data| data.get("uri").is_some() && data.get("sessionId").is_none());
+    let code = error.code;
+    code == ErrorCode::METHOD_NOT_FOUND.value()
+        || (code == ErrorCode::RESOURCE_NOT_FOUND.value() && !is_of_another)
         // Of an agent that has no code for it.
         || said.into_iter().any(says_lost)
 }
@@ -221,6 +229,15 @@ mod tests {
             gone.data = Some(data);
             assert!(!is_lost(&gone), "{gone:?}");
         }
+    }
+
+    #[test]
+    fn another_resource_that_is_not_there_is_no_lost_session() {
+        let mut gone = error(-32002, "Resource not found");
+        gone.data = Some(json!({"sessionId": "x"}));
+        assert!(is_lost(&gone));
+        gone.data = Some(json!({"uri": "file:///x"}));
+        assert!(!is_lost(&gone));
     }
 
     #[test]

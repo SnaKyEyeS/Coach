@@ -101,9 +101,9 @@
 //! # What is an agent's own
 //!
 //! The rider's model and effort ([`Start`]) are set by the session's config options
-//! ([`choice`]), as is the profile's mode, in which the agent refuses what is not allowed, and
-//! the allowance is asked for after a turn where the agent tells it. A [`Profile`] may ask for
-//! a [start check](StartCheck): until it is passed nothing the agent says or calls is taken.
+//! ([`choice`]), as is the profile's mode, in which the agent asks leave for what is not
+//! allowed: a session that cannot be put in it is not talked in. The allowance is asked for
+//! after a turn where the agent tells it. A [`Profile`] may ask for a [start check](StartCheck): until it is passed nothing the agent says or calls is taken.
 //! [`sign_in`](ChatBackend::sign_in) is by commands of the agent's program where the profile
 //! has them ([`CliSignIn`]), and else not here.
 
@@ -236,6 +236,7 @@ impl AcpConfig {
             passed_on: self.profile.passed_on.clone(),
             environment: self.profile.environment.clone(),
             sign_in_limit: self.sign_in_limit,
+            signs_in_by_browser: true,
         })
     }
 }

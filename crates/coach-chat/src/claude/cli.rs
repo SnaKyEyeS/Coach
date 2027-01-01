@@ -35,6 +35,9 @@ pub(crate) struct Cli {
     pub(crate) environment: Vec<(String, String)>,
     /// How long the rider has to sign in.
     pub(crate) sign_in_limit: Duration,
+    /// Signing in is by the browser that the program opens itself: it gets the rider's
+    /// environment for it, and no address is passed on.
+    pub(crate) signs_in_by_browser: bool,
 }
 
 pub(crate) fn cannot_start(error: &io::Error) -> Failure {

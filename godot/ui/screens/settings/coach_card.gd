@@ -3,8 +3,8 @@ extends VBoxContainer
 ## about it, its model and effort, and what is said of the account and of the
 ## data. Every word and every command is the card's.
 ##
-## Where it stands and what is to do about it keep their two lines whatever the
-## status is, so that what stands below never moves.
+## A status with something to do has a line for it, one without has none. A look,
+## which passes, takes the shape of what was there before it.
 
 ## The least height of the line that says where it stands: two lines of text.
 const SAID := 40
@@ -15,17 +15,27 @@ const LIST := 260
 
 var shell: Shell
 var chat: CoachChat
+## Whether it has the line under where it stands.
+var has_row := false
 
 
-func _init(in_shell: Shell, card: Dictionary, words: Dictionary) -> void:
+## `had_row`: whether the card shown before this one had that line.
+func _init(in_shell: Shell, card: Dictionary, words: Dictionary, had_row := false) -> void:
 	shell = in_shell
 	chat = shell.chat
 	name = "CoachCard"
 	add_theme_constant_override("separation", 14)
 	var status := str(card.status)
-	add_child(_said(card))
-	add_child(_room() if status == "ready" else _action(card))
-	var signs_in := status == "signing_in" and not chat.signing_in.is_empty()
+	var is_looking: bool = status == "checking" and card.offers.is_empty()
+	has_row = status != "ready" and (not is_looking or had_row)
+	var said := _said(card)
+	add_child(said)
+	if has_row:
+		add_child(_action(card))
+	elif is_looking:
+		said.add_child(_dots())
+	# An agent that opens the browser itself tells no address: nothing to show then.
+	var signs_in := status == "signing_in" and str(chat.signing_in.get("url", "")) != ""
 	var choices := _sign_in() if signs_in else _choices(card, words)
 	if choices:
 		add_child(choices)
@@ -45,7 +55,8 @@ func _said(card: Dictionary) -> Control:
 	var dot := DeviceStatus.Dot.new(Tokens.c("good" if is_ready else "muted"), not is_ready)
 	var line := UI.hbox(10, [dot])
 	line.name = "Said"
-	line.custom_minimum_size.y = SAID
+	# As high with a button at its end as without.
+	line.custom_minimum_size.y = maxf(SAID, Tokens.TARGET)
 	if not is_ready:
 		line.add_child(UI.expand(UI.paragraph(str(card.status_text), "", 1.4)))
 		return line
@@ -63,16 +74,14 @@ func _said(card: Dictionary) -> Control:
 	return line
 
 
-## The line where the others have their button, kept empty for a ready one.
-func _room() -> Control:
-	var room := Control.new()
-	room.name = "Reserved"
-	room.custom_minimum_size.y = Tokens.TARGET
-	return room
+func _dots() -> Control:
+	var dots := WorkingDots.new()
+	dots.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return dots
 
 
-## The one thing the card offers, with what goes with it. Its height is the same
-## whatever it holds.
+## The one thing the card offers, with what goes with it. It is as high whatever
+## it holds, so that a download keeps one line from its start to its end.
 func _action(card: Dictionary) -> Control:
 	var row := UI.hbox(12)
 	row.name = "Action"
@@ -92,9 +101,7 @@ func _action(card: Dictionary) -> Control:
 	if status == "downloading":
 		row.add_child(_bar(card.get("progress")))
 	elif status in ["checking", "signing_in"]:
-		var dots := WorkingDots.new()
-		dots.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(dots)
+		row.add_child(_dots())
 	if status == "signing_in" and not chat.signing_in.is_empty():
 		var page := SignInSteps.link(chat, shell)
 		if page:
@@ -188,9 +195,6 @@ func _sign_in() -> Control:
 	var rows := UI.vbox(14)
 	rows.name = "SignIn"
 	rows.custom_minimum_size.y = CHOICES
-	if str(chat.signing_in.url).is_empty():
-		rows.add_child(UI.paragraph(SignInSteps.ASKING, "Muted"))
-		return rows
 	var address := SignInSteps.address(chat)
 	address.custom_minimum_size.y = Tokens.TARGET
 	var code := UI.expand(SignInSteps.code(chat, SignInSteps.HINT)) as LineEdit

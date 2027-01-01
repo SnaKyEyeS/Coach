@@ -3,7 +3,6 @@ class_name SignInSteps
 ## sign in on, and the field for the code that page shows. The coach's drawer and
 ## his page of the settings show the same ones.
 
-const ASKING := "Asking for the sign-in page…"
 const HINT := "Sign in there, then paste the code here."
 const OPEN := "Open the sign-in page"
 

@@ -1,5 +1,5 @@
-{"_mark":"seen","_from":"trial T1: sent right after initialize by an agent with nobody signed in"}
+{"_mark": "seen", "_from": "trial T1 for nobody signed in and trial T2 for an account, each sent right after initialize; the account's words are made up"}
 {"as":"signed_out","method":"auth/status_update","params":{"state":"unauthenticated"}}
 {"as":"signed_out_kind","method":"_auth/status_update","params":{"authStatus":{"kind":"none","label":"Not logged in"}}}
-{"_mark":"guessed","_from":"what is sent when somebody is signed in was not seen"}
-{"as":"signed_in","method":"auth/status_update","params":{"state":"authenticated"}}
+{"as":"signed_in","method":"auth/status_update","params":{"state":"authenticated","accounts":[{"label":"Account","active":true,"email":"somebody@example.org","organization":"Somebody","_meta":{"claudeCode":{"kind":"account","plan":"plan"}}}]}}
+{"as":"signed_in_kind","method":"_auth/status_update","params":{"authStatus":{"kind":"account","label":"Account","account":{"plan":"plan","email":"somebody@example.org","organization":"Somebody"}}}}

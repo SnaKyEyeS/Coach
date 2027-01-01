@@ -15,7 +15,7 @@ const ACTIONS := {
 	"failed_download": ["Try again", {"install": {"id": "claude"}}],
 	"failed": ["Try again", "check_status"],
 	"sign_in": ["Sign in", "sign_in"],
-	"sign_in_did_not_work": ["Sign in", "sign_in"],
+	"sign_in_did_not_work": ["Try again", "sign_in"],
 	"signing_in": ["Cancel", "cancel_sign_in"],
 }
 
@@ -110,9 +110,8 @@ func test_a_ready_one_says_ready_and_its_version_and_looks_again() -> void:
 	var said := _named(stage, "Said")
 	var texts := stage.texts()
 	check(texts.contains("Ready") and texts.contains("· Version 2.1.357"), "ready, and the version")
-	var room := _named(stage, "Reserved")
-	check(_named(stage, "Action") == null and room.get_child_count() == 0 and room.size.y >= Tokens.TARGET,
-		"the button's line kept, empty")
+	check(_named(stage, "Action") == null, "nothing to do, no line for it")
+	near(_gap(said, _named(stage, "Choices")), 14.0, "the model right under where it stands")
 	var version := stage.find_text("· Version 2.1.357")
 	check(version != null and said.is_ancestor_of(version), "after Ready, on its line")
 	var again: Button = _buttons(stage, "coach action")[0]
@@ -228,23 +227,79 @@ func test_one_coach_is_its_name_and_two_are_a_list_in_the_same_place() -> void:
 	equal(_named(stage, "Choices").get_global_rect(), below, "nothing below moves")
 
 
-func test_what_passes_moves_nothing_below() -> void:
+## From the end of one to the start of the next.
+func _gap(above: Control, below: Control) -> float:
+	return below.get_global_rect().position.y - above.get_global_rect().end.y
+
+
+func near(got: float, wanted: float, what: String) -> void:
+	check(absf(got - wanted) <= 0.5, "%s: got %s, wanted %s" % [what, got, wanted])
+
+
+## The card as the core tells it next, and where the model and the notes stand.
+func _told_next(stage: Stage, example: String) -> Array:
+	stage.fixture.chat().card_of = example
+	stage.shell.chat.list_providers()
+	await stage.frames(8)
+	return [_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()]
+
+
+func test_a_status_has_a_line_for_its_button_only_if_it_has_one() -> void:
+	for example: String in ["ready", "not_installed", "sign_in", "failed", "downloading"]:
+		var stage := await _page(example)
+		var row := _named(stage, "Action")
+		check((row != null) == (example != "ready"), "%s: %s" % [example, row])
+		near(_gap(row if row else _named(stage, "Said"), _named(stage, "Choices")), 14.0,
+			example + ": the model right under it")
+
+
+func test_an_installation_keeps_one_line_from_its_start_to_its_end() -> void:
 	var stage := await _page("not_installed")
-	var where := func() -> Array:
-		return [_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()]
-	var first: Array = where.call()
-	for example: String in ["downloading", "checking_download", "ready", "looking", "ready", "failed", "sign_in",
-			"signing_in"]:
-		stage.fixture.chat().card_of = example
-		stage.shell.chat.list_providers()
-		await stage.frames(8)
-		var now: Array = where.call() if _named(stage, "Choices") else []
-		if example == "signing_in":
-			stage.shell.chat.signing_in = {"url": "https://claude.example/oauth", "sent": false}
-			stage.shell.chat.cards_changed.emit()
-			await stage.frames(6)
-			now = [_named(stage, "SignIn").get_global_rect(), _named(stage, "note").get_global_rect()]
-		equal(now, first, example)
+	var first: Array = await _told_next(stage, "not_installed")
+	var line := _named(stage, "Action").get_global_rect()
+	for example: String in ["downloading", "checking_download", "looking", "sign_in"]:
+		equal(await _told_next(stage, example), first, example + ": nothing below moves")
+		equal(_named(stage, "Action").get_global_rect(), line, example + ": the line in its place")
+
+
+func test_the_look_as_the_page_opens_moves_nothing() -> void:
+	var stage := await _page("looking")
+	check(_named(stage, "Action") == null, "no button, no line")
+	var dots := _named(stage, "Said").find_children("*", "WorkingDots", true, false)
+	equal(dots.size(), 1, "it is seen to look, on the line of what it says")
+	var looking := [_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()]
+	equal(await _told_next(stage, "ready"), looking, "ready is the same shape")
+	equal(await _told_next(stage, "looking"), looking, "and another look at a ready one")
+
+
+func test_a_look_from_a_status_with_a_button_keeps_its_line() -> void:
+	var stage := await _page("not_installed_by_hand")
+	var first: Array = await _told_next(stage, "not_installed_by_hand")
+	equal(await _told_next(stage, "looking"), first, "while it looks")
+	equal(await _told_next(stage, "not_installed_by_hand"), first, "and when it has")
+
+
+func test_a_sign_in_without_an_address_asks_for_no_code() -> void:
+	var stage := await _page("sign_in")
+	var first: Array = await _told_next(stage, "sign_in")
+	stage.fixture.chat().card_of = "signing_in"
+	stage.shell.chat.signing_in = {"url": "", "sent": false}
+	stage.shell.chat.list_providers()
+	await stage.frames(8)
+	check(_named(stage, "SignIn") == null, "no field for a code")
+	check(not stage.texts().contains("sign-in page") and not stage.texts().contains("code"), "nor a word of one")
+	equal([_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()], first,
+		"nothing moves")
+
+
+func test_the_steps_of_a_sign_in_stand_where_the_model_does() -> void:
+	var stage := await _page("signing_in")
+	var below := _named(stage, "note").get_global_rect()
+	stage.shell.chat.signing_in = {"url": "https://claude.example/oauth", "sent": false}
+	stage.shell.chat.cards_changed.emit()
+	await stage.frames(6)
+	check(_named(stage, "SignIn") != null, "the code's field")
+	equal(_named(stage, "note").get_global_rect(), below, "in the same room")
 
 
 func test_the_download_s_bar_follows_the_core() -> void:

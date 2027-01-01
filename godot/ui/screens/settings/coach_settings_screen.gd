@@ -8,6 +8,10 @@ const CoachCard := preload("res://ui/screens/settings/coach_card.gd")
 const ON_THE_CARD := ["coach.model", "coach.effort"]
 
 
+## Whether the card last made had its line for what to do.
+var _had_row := false
+
+
 func _ready() -> void:
 	super()
 	shell.chat.cards_changed.connect(queue_refresh)
@@ -54,7 +58,9 @@ func _who(words: Dictionary) -> Control:
 		return UI.card(heading, [UI.paragraph(said, "Muted", 1.45)], 14)
 	var row := UI.hbox(10, [UI.expand(UI.label(heading)), _coach()])
 	row.name = "Who"
-	return UI.card(heading, [row, UI.rule(), CoachCard.new(shell, card, words)], 14)
+	var chosen := CoachCard.new(shell, card, words, _had_row)
+	_had_row = chosen.has_row
+	return UI.card(heading, [row, UI.rule(), chosen], 14)
 
 
 ## The list to choose from; of one alone its name, which takes the list's room.

@@ -451,7 +451,7 @@ func _blocker(failure: Dictionary) -> Control:
 		var words := _coach_text() if _coach_text() else str(failure.get("text", ""))
 		return UI.panel("Well", UI.vbox(10, [UI.paragraph(words, "", 1.45), _check_again()]))
 	var parts: Array = [UI.paragraph(str(card.status_text), "", 1.45)]
-	if str(card.status) == "signing_in" and not _chat.signing_in.is_empty():
+	if str(card.status) == "signing_in" and str(_chat.signing_in.get("url", "")) != "":
 		parts.append_array(_sign_in_steps())
 	elif str(card.status) == "sign_in" and _chat.sign_in_said:
 		parts.append(UI.paragraph(_chat.sign_in_said, "", 1.45))
@@ -480,8 +480,6 @@ func _check_again() -> Button:
 
 
 func _sign_in_steps() -> Array:
-	if str(_chat.signing_in.url).is_empty():
-		return [UI.paragraph(SignInSteps.ASKING, "Muted")]
 	return [UI.paragraph(SignInSteps.HINT, "Muted", 1.45), SignInSteps.link(_chat),
 		SignInSteps.address(_chat), SignInSteps.code(_chat, "Code"), SignInSteps.send(_chat)] \
 		.filter(func(one: Variant) -> bool: return one != null)

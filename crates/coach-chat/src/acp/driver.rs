@@ -61,6 +61,8 @@ pub(super) struct Driver {
     /// The rider's model and effort, told to a child as it opens. Another choice is another
     /// child.
     chosen: (String, String),
+    /// He has chosen a model at some time since this began.
+    has_chosen: bool,
     /// What the last session that was opened offers, for whoever asks.
     offers: Arc<Mutex<Option<Offers>>>,
 }
@@ -105,6 +107,7 @@ impl Driver {
             deaths: 0,
             died: None,
             chosen: Default::default(),
+            has_chosen: false,
             offers,
         }
     }
@@ -173,14 +176,23 @@ impl Driver {
             (self.deaths, self.died) = (0, None);
         }
         self.session = start.session;
+        self.has_chosen |= !chosen.0.is_empty();
         self.chosen = chosen;
     }
 
     /// Starts a child if none runs.
     fn ensure(&mut self) -> Result<(), Failure> {
         if self.child.is_none() {
+            let own = {
+                let offers = self.offers.lock().unwrap_or_else(PoisonError::into_inner);
+                offers
+                    .as_ref()
+                    .and_then(|offers| offers.default_model.clone())
+            };
             let choice = Choice {
                 riders: self.chosen.clone(),
+                is_back: self.has_chosen && self.chosen.0.is_empty(),
+                own,
             };
             let purpose = Purpose::Talk(self.session.clone(), choice);
             self.child = Some(Running::start(&self.config, purpose)?);
@@ -208,7 +220,13 @@ impl Driver {
                 self.is_instructed &= opened.talk.as_ref().is_some_and(|talk| talk.is_resumed);
                 if let Some(talk) = &opened.talk {
                     let mut offers = self.offers.lock().unwrap_or_else(PoisonError::into_inner);
-                    *offers = Some(Offers::clone(&talk.offers));
+                    let mut said = Offers::clone(&talk.offers);
+                    // A session that was taken up does not say what the agent picks itself.
+                    if let Some(before) = offers.as_ref().filter(|_| said.default_model.is_none()) {
+                        said.default_model.clone_from(&before.default_model);
+                        said.default_name.clone_from(&before.default_name);
+                    }
+                    *offers = Some(said);
                 }
                 if let Some(child) = &mut self.child {
                     child.talk = opened.talk;
