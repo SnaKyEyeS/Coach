@@ -182,3 +182,5 @@ async fn a_folder_in_the_place_of_the_list_makes_way() {
     assert_eq!(next_start(&file).await, [NEW]);
     assert!(file.with_extension("unreadable").is_dir());
 }
+
+mod read;
