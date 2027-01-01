@@ -164,6 +164,31 @@ fn scrub(value: &Value, key: &str, places: &[String], names: &mut Vec<String>) -
     }
 }
 
+/// What a call is called, wherever one is told of: `name`, `title` and the adapter's own field,
+/// each as it is or null, the first point the trial is to settle (see the P2 note). `title` is
+/// kept here only, as a session has one too, which is the rider's words.
+fn call(line: &Value, places: &[String]) -> Option<Value> {
+    let (told, call) = match line["method"].as_str()? {
+        "session/update" => {
+            let update = &line["params"]["update"];
+            (update["sessionUpdate"].as_str()?, update)
+        }
+        "session/request_permission" => ("request_permission", &line["params"]["toolCall"]),
+        _ => return None,
+    };
+    call.get("toolCallId")?;
+    let kept = |value: &Value| match value.as_str() {
+        Some(text) if is_personal(text, places) => json!("<personal>"),
+        _ => value.clone(),
+    };
+    Some(json!({
+        "at": told,
+        "name": kept(&call["name"]),
+        "title": kept(&call["title"]),
+        "toolName": kept(&call["_meta"]["claudeCode"]["toolName"]),
+    }))
+}
+
 /// Writes what may be kept of the raw lines when it is dropped, also after a failed test.
 struct Records {
     raw: PathBuf,
@@ -186,6 +211,17 @@ impl Drop for Records {
             let direction = file.file_name().unwrap().to_string_lossy().into_owned();
             let direction = direction.split_once('-').map_or("", |(_, d)| d).to_owned();
             let lines = std::fs::read_to_string(file).unwrap_or_default();
+            let calls: String = lines
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .filter_map(|line| call(&line, &self.places))
+                .map(|call| format!("{call}\n"))
+                .collect();
+            if !calls.is_empty() {
+                println!("the calls, as they were named:\n{calls}");
+                let to = folder.join(format!("{}-{number}-calls.jsonl", self.name));
+                std::fs::write(to, calls).unwrap();
+            }
             let kept: String = lines
                 .lines()
                 .filter_map(|line| serde_json::from_str::<Value>(line).ok())
@@ -638,6 +674,16 @@ fn the_records_hold_nothing_personal() {
     }
     assert_eq!(kept["params"]["sessionId"], "sessionId-1");
     assert_eq!(kept["params"]["name"], "mcp__coach__get_rider");
+    let told = json!({"method": "session/update", "params": {"update": {
+        "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Read /home/x/plan",
+        "_meta": {"claudeCode": {"toolName": "mcp__coach__get_rider"}}}}});
+    assert_eq!(
+        call(&told, &places),
+        Some(
+            json!({"at": "tool_call", "name": null, "title": "<personal>",
+            "toolName": "mcp__coach__get_rider"})
+        )
+    );
     let option = json!({"id": "model"});
     assert_eq!(scrub(&option, "", &places, &mut names), option);
     assert_eq!(

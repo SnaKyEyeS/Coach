@@ -1,10 +1,11 @@
 //! The connection to an agent: its lines, one queue for all it says, and the opening of a
 //! session. See the rules in [`acp`](super).
 
+use std::future::ready;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
@@ -22,7 +23,8 @@ use futures::channel::mpsc as lines;
 use futures::{SinkExt as _, Stream, StreamExt as _};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::{ChildStdin, ChildStdout};
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{mpsc, watch};
+use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
 use super::choice::{self, Choice};
@@ -32,13 +34,19 @@ use super::profile::{AgentError, Profile};
 use crate::backend::{Failure, FailureKind};
 use crate::program;
 
-/// How many messages of an agent may wait to be taken before no more is read.
+/// How many messages of an agent may wait to be taken, and how many for it to be written,
+/// before no more of it is read.
 const MOST_WAITING: usize = 64;
+/// How long as many may wait for it to be written. It asks and does not read the answers: it
+/// will not come to an end by itself.
+const UNREAD_LIMIT: Duration = Duration::from_secs(10);
 /// The longest line that is read. The app's tools answer with far less.
 const LONGEST_LINE: usize = 4 << 20;
 
 /// What an agent says, in the order in which it says it.
 pub(super) enum Heard {
+    /// It is asked to take a session up. If it dies of it, the session may be why.
+    Resuming,
     /// It is ready to be talked to, or will not be.
     Ready(Result<Opened, Trouble>),
     /// Something of a session.
@@ -53,6 +61,8 @@ pub(super) enum Heard {
     Notice(String, serde_json::Value),
     /// Something else of the protocol. It lives.
     Other,
+    /// It does not read what it is told, and goes on asking.
+    Deaf,
 }
 
 /// Why an agent did not do what it was asked.
@@ -170,29 +180,64 @@ impl Talk {
     }
 }
 
-/// Holds the reading of an agent's output while too much of it waits.
-#[derive(Default)]
-struct Gate {
-    waiting: AtomicUsize,
-    freed: Notify,
+/// What waits between an agent and the driver.
+#[derive(Debug, Default)]
+struct Waiting {
+    /// Heard and not taken.
+    heard: usize,
+    /// Said to it and not written.
+    unwritten: usize,
+    /// How much has been written in all.
+    written: u64,
 }
 
+/// Holds the reading of an agent's output while too much waits, either way.
+#[derive(Default)]
+struct Gate(watch::Sender<Waiting>);
+
 impl Gate {
+    async fn until(&self, holds: impl FnMut(&Waiting) -> bool) {
+        let _ = self.0.subscribe().wait_for(holds).await;
+    }
+
     async fn open(&self) {
-        while self.waiting.load(Ordering::SeqCst) >= MOST_WAITING {
-            // A permit is kept if it was freed just now.
-            self.freed.notified().await;
+        self.until(|now| now.heard < MOST_WAITING && now.unwritten < MOST_WAITING)
+            .await;
+    }
+
+    /// Until too much waits to be written and nothing of it has been for too long.
+    async fn unread(&self) {
+        loop {
+            let mut before = 0;
+            self.until(|now| {
+                before = now.written;
+                now.unwritten >= MOST_WAITING
+            })
+            .await;
+            let goes_on = self.until(|now| now.written != before);
+            if timeout(UNREAD_LIMIT, goes_on).await.is_err() {
+                return;
+            }
         }
     }
 
     fn put(&self) {
-        self.waiting.fetch_add(1, Ordering::SeqCst);
+        self.0.send_modify(|now| now.heard += 1);
     }
 
     fn take(&self) {
-        if self.waiting.fetch_sub(1, Ordering::SeqCst) == MOST_WAITING {
-            self.freed.notify_one();
-        }
+        self.0.send_modify(|now| now.heard -= 1);
+    }
+
+    fn say(&self) {
+        self.0.send_modify(|now| now.unwritten += 1);
+    }
+
+    fn written(&self) {
+        self.0.send_modify(|now| {
+            now.unwritten -= 1;
+            now.written += 1;
+        });
     }
 }
 
@@ -296,6 +341,7 @@ fn messages(output: ChildStdout, gate: Arc<Gate>) -> impl Stream<Item = io::Resu
 async fn write(
     mut input: ChildStdin,
     mut messages: lines::UnboundedReceiver<String>,
+    gate: &Gate,
     close: CancellationToken,
 ) {
     let writing = async {
@@ -303,6 +349,7 @@ async fn write(
             message.push('\n');
             input.write_all(message.as_bytes()).await?;
             input.flush().await?;
+            gate.written();
         }
         Ok::<_, io::Error>(())
     };
@@ -310,7 +357,9 @@ async fn write(
     drop(input);
     // If the agent does not read any more, the end of its output tells. Until then what it
     // still says is heard, so nothing fails on this side.
-    while messages.next().await.is_some() {}
+    while messages.next().await.is_some() {
+        gate.written();
+    }
 }
 
 /// Takes what the agent sends and puts it into the queue. It runs inside the connection's
@@ -374,12 +423,22 @@ pub(super) fn connect(
         gate: Arc::clone(&gate),
     };
     let (to_agent, to_write) = lines::unbounded();
+    let said = Arc::clone(&gate);
     let transport = Lines::new(
-        to_agent.sink_map_err(io::Error::other),
+        to_agent
+            .sink_map_err(io::Error::other)
+            .with(move |line: String| {
+                said.say();
+                ready(Ok::<_, io::Error>(line))
+            }),
         Box::pin(messages(output, Arc::clone(&gate))),
     );
-    let queue = Queue { sender, gate };
+    let queue = Queue {
+        sender,
+        gate: Arc::clone(&gate),
+    };
     let hearer = queue.clone();
+    let deaf = queue.clone();
     let talking = async move {
         let ended = Client
             .v1()
@@ -389,8 +448,8 @@ pub(super) fn connect(
                 on_receive_dispatch!(),
             )
             .connect_with(transport, async move |agent| {
-                let ready = open(&agent, opening, &queue).await;
-                queue.put(Heard::Ready(ready));
+                let opened = open(&agent, opening, &queue).await;
+                queue.put(Heard::Ready(opened));
                 drop(queue);
                 agent.incoming_closed().await;
                 Ok(())
@@ -404,7 +463,11 @@ pub(super) fn connect(
         }
     };
     let running = async move {
-        tokio::join!(talking, write(input, to_write, close));
+        let both = async { tokio::join!(talking, write(input, to_write, &gate, close)) };
+        tokio::select! {
+            _ = both => {}
+            () = gate.unread() => deaf.put(Heard::Deaf),
+        }
     };
     (hearing, running)
 }
@@ -443,10 +506,11 @@ async fn open(
     let setup = Setup::new(&opening, &can);
     let is_briefed = setup.system_prompt.is_some();
     let resumed = match session {
-        Some(session) => setup
-            .resume(agent, &can, &session)
-            .await?
-            .map(|options| (session, options)),
+        Some(session) => {
+            queue.put(Heard::Resuming);
+            let options = setup.resume(agent, &can, &session).await?;
+            options.map(|options| (session, options))
+        }
         None => None,
     };
     let is_resumed = resumed.is_some();
@@ -520,7 +584,8 @@ impl<'a> Setup<'a> {
     }
 
     /// Takes an earlier session up, and says what can be chosen in it. None if it could not:
-    /// one that is not there any more is given up, but not for a login that is missing.
+    /// one that is not there any more is given up, and nothing else gives it up. What may pass
+    /// is told as what it is.
     async fn resume(
         &self,
         agent: &v1::ConnectionTo<Agent>,
@@ -553,7 +618,7 @@ impl<'a> Setup<'a> {
             Err(error) => error,
         };
         match Trouble::of(profile, &error) {
-            Trouble::Failed(failure) if failure.kind != FailureKind::NotLoggedIn => Ok(None),
+            Trouble::Failed(_) if failure::is_lost(&agent_error(&error)) => Ok(None),
             trouble => Err(trouble),
         }
     }
@@ -599,5 +664,35 @@ mod tests {
         gate.put();
         gate.take();
         assert!(is_open().await);
+        // What is not written holds it as well.
+        for _ in 0..MOST_WAITING {
+            gate.say();
+        }
+        assert!(!is_open().await);
+        gate.written();
+        assert!(is_open().await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn answers_that_nobody_reads_are_not_waited_for_without_end() {
+        let gate = Gate::default();
+        let unread = async |limit| timeout(limit, gate.unread()).await.is_ok();
+        for _ in 1..MOST_WAITING {
+            gate.say();
+        }
+        assert!(!unread(UNREAD_LIMIT * 2).await);
+        gate.say();
+        // One that reads, however slowly, is not ended.
+        let slowly = async {
+            for _ in 0..10 {
+                tokio::time::sleep(UNREAD_LIMIT / 2).await;
+                gate.written();
+                gate.say();
+            }
+        };
+        let limit = UNREAD_LIMIT * 11 / 2;
+        let (is_unread, ()) = tokio::join!(unread(limit), slowly);
+        assert!(!is_unread);
+        assert!(unread(UNREAD_LIMIT + Duration::from_secs(1)).await);
     }
 }

@@ -12,6 +12,7 @@ answered to `initialize`; those of a turn have not been compared with a real one
 """
 
 import http.client
+import itertools
 import json
 import os
 import re
@@ -26,6 +27,7 @@ FOR_EVER = 600
 writing = threading.Lock()
 answers = {}  # What the client answered, by the identifier of the request.
 answered = threading.Condition()
+deaf = threading.Event()  # It does not read any more.
 server = {}  # The MCP server that the session was given.
 
 
@@ -48,15 +50,14 @@ def tell(method, params):
     send({"method": method, "params": params})
 
 
-asked = 0
+numbers = itertools.count(1)
 
 
 def ask(method, params):
-    """Asks the client something; its number."""
-    global asked
-    asked += 1
-    send({"id": f"ask-{asked}", "method": method, "params": params})
-    return f"ask-{asked}"
+    """Asks the client something; its number. Several threads ask: each takes its own, once."""
+    number = f"ask-{next(numbers)}"
+    send({"id": number, "method": method, "params": params})
+    return number
 
 
 def answer_to(number):
@@ -181,6 +182,80 @@ class Turn(threading.Thread):
         tell("$/cancel_request", {"requestId": number})
         self.say(outcome_of(number))
         self.end()
+
+    def do_play(self):
+        """Does what the message says after the word, step by step: a list of [what, ...]."""
+        for what, *how in json.loads(self.text.split("fake:play", 1)[1]):
+            getattr(self, "play_" + what)(*how)
+
+    def play_raw(self, line):
+        """A line as it is, with the numbers and names that only the agent knows put in."""
+        line = line.replace('"$prompt"', json.dumps(self.number))
+        line = line.replace("$prompt", str(self.number)).replace("$session", self.session)
+        raw(line.encode() + b"\n")
+
+    def play_call(self, kind, fields):
+        of_session(self.session, {"sessionUpdate": kind, **fields})
+
+    def play_ask(self, call, options=None, session=None):
+        """Asks leave, waits and says what was decided."""
+        params = {"sessionId": session or self.session, "toolCall": call}
+        params["options"] = OPTIONS if options is None else options
+        self.say(outcome_of(ask("session/request_permission", params)) + " ")
+
+    def play_ask_at_once(self, call, times):
+        """Asks leave many times and only then looks at the answers."""
+        params = {"sessionId": self.session, "toolCall": call, "options": OPTIONS}
+        for number in [ask("session/request_permission", params) for _ in range(times)]:
+            self.say(outcome_of(number) + " ")
+
+    def play_request(self, method, params):
+        """Another request; says the code of the error it is answered with."""
+        answer = answer_to(ask(method, params))
+        self.say(str(answer.get("error", {}).get("code", "granted")) + " ")
+
+    def play_say(self, text, times=1):
+        self.say(text * times)
+
+    def play_end(self, reason="end_turn"):
+        self.end(reason)
+
+    def play_wait(self):
+        self.cancelled.wait(FOR_EVER)
+
+    def play_close(self):
+        """Closes its output in the middle of a line, and lives on."""
+        raw(b'{"jsonrpc":"2.0","method":"session/upd')
+        os.close(1)
+        time.sleep(FOR_EVER)
+
+    def play_die(self):
+        os._exit(3)
+
+    def play_orphan(self):
+        """Dies while a process of its own holds its output open."""
+        child = subprocess.Popen(["sleep", str(FOR_EVER)], stdin=subprocess.DEVNULL)
+        note("pids.txt", str(child.pid))
+        os._exit(3)
+
+    def play_escape(self):
+        """Starts a process in a session of its own, which holds its output open."""
+        child = subprocess.Popen(
+            ["sleep", str(FOR_EVER)], stdin=subprocess.DEVNULL, start_new_session=True
+        )
+        note("escaped.txt", str(child.pid))
+
+    def play_stop_reading(self):
+        deaf.set()
+
+    def play_flood_requests(self, most):
+        """Asks for what nobody knows, up to so many times, and writes how often it did."""
+        for count in range(0, most, 100):
+            line = json.dumps({"jsonrpc": "2.0", "id": count, "method": "fs/read_text_file"})
+            raw((line + "\n").encode() * 100)
+            with open("flood.new", "w", encoding="utf-8") as file:
+                file.write(str(count + 100))
+            os.replace("flood.new", "flood.txt")
 
     def do_die(self):
         self.say("Half an")
@@ -340,6 +415,8 @@ def capabilities():
 
 
 def initialize(number):
+    if "dies-at-once" in HOW:
+        os._exit(4)
     if "deaf" in HOW:
         return
     if "old" in HOW:
@@ -360,6 +437,22 @@ def initialize(number):
 def session(number, method, params):
     servers = params["mcpServers"]
     server.update(servers[0])
+    if "mute" in HOW:
+        return
+    if "dies-opening" in HOW:
+        os._exit(4)
+    for how, code, words in (
+        ("busy", -32004, "Not now"),
+        ("limited", -32003, "Not now"),
+        ("broken", -32603, "Internal error"),
+        ("says-gone", -32603, "No conversation found with session ID: earlier"),
+        ("cannot", -32601, "Method not found"),
+    ):
+        if how in HOW and method != "session/new":
+            send({"id": number, "error": {"code": code, "message": words}})
+            return
+    if "dies-once" in HOW and len(open("starts.txt", encoding="utf-8").readlines()) == 1:
+        os._exit(4)
     if "signed-out" in HOW:
         send({"id": number, "error": {"code": -32000, "message": "Authentication required"}})
         return
@@ -417,6 +510,8 @@ def main():
     turns = []
     for line in sys.stdin:
         receive(line, turns)
+        if deaf.is_set():
+            time.sleep(FOR_EVER)
     note("ends.txt", "its input was closed")
     if "stubborn" in HOW:
         time.sleep(FOR_EVER)

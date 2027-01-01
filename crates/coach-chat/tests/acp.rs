@@ -40,11 +40,14 @@
 //! | 1 one owner | `a_child_made_ready…`, `many_orders_at_once_start_one_child` |
 //! | 2 what hears never waits | `an_open_request_holds_nothing_up` |
 //! | 3 one queue | `everything_said_before_the_end_is_heard` |
-//! | 4 the queue is short | `one_that_floods_has_to_wait`; `connection::tests` |
-//! | 5 everything at once | `a_turn_that_nobody_reads_is_cancelled_all_the_same`, the limits |
-//! | 6 a request is answered once, in its turn | `a_cancel_answers_an_open_request`, `a_request_after_the_turn_is_answered`, `one_that_is_withdrawn_is_answered` |
+//! | 4 what waits is short | `one_that_floods_has_to_wait`, `read::one_that_asks_and_does_not_read_has_to_wait`, `cures::one_that_asks_and_never_reads_is_ended`; `connection::tests` |
+//! | 5 everything at once | `a_turn_that_nobody_reads_is_cancelled_all_the_same`, `read::one_that_dies_is_noticed_though_its_own_child_lives`, the limits |
+//! | 6 a request is answered once, in its turn | `a_cancel_answers_an_open_request`, `a_request_after_the_turn_is_answered`, `one_that_is_withdrawn_is_answered`, `read::leave_is_not_given_in_a_session_that_the_app_did_not_open`, `cures::leave_that_waits_is_refused_when_its_call_turns_out_to_be_another` |
 //! | 7 a cancelled turn is waited for | `however_a_cancelled_turn_ends…`, `a_cancel_at_the_very_end…`, `a_turn_cancelled_before_the_child_is_ready…` |
 //! | 8 a child ends with all it started | `nothing_is_left_of_a_child` |
+//!
+//! Whose tool a call is of: `updates::tests` in the crate, each case by itself, and in `read` and
+//! `cures` with the script.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -63,6 +66,13 @@ use coach_mcp::{Endpoint, ServeOptions};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
+
+/// What goes beyond that in the cures of what he found.
+#[path = "acp/cures.rs"]
+mod cures;
+/// What an independent reader tried.
+#[path = "acp/read.rs"]
+mod read;
 
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
 /// Longer than anything here takes on a busy computer.
@@ -496,8 +506,8 @@ async fn no_login_and_no_agent_are_told_to_the_rider() {
 
 #[tokio::test]
 async fn a_conversation_that_cannot_be_resumed_goes_on_afresh() {
-    // It says so; it cannot do it at all; it dies of it, and another is started.
-    for (how, starts) in [(vec![], 1), (vec!["forgets"], 1), (vec!["dies"], 2)] {
+    // It says so; it cannot do it at all; it dies of it, twice, and another is started.
+    for (how, starts) in [(vec![], 1), (vec!["forgets"], 1), (vec!["dies"], 3)] {
         let bench = Bench::new(&how);
         let mut backend = bench.backend();
         backend.start(start(Some("gone")));

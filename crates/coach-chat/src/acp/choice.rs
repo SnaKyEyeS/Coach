@@ -104,7 +104,12 @@ pub(super) async fn apply(
                     // The efforts on offer can depend on the model.
                     Ok(answer) => options = answer.config_options,
                     Err(error) => match Trouble::of(profile, &error) {
-                        Trouble::Failed(failure) if failure.kind != FailureKind::NotLoggedIn => {
+                        Trouble::Failed(failure)
+                            if !matches!(
+                                failure.kind,
+                                FailureKind::NotLoggedIn | FailureKind::UsageLimit
+                            ) =>
+                        {
                             return Err(no_model());
                         }
                         trouble => return Err(trouble),

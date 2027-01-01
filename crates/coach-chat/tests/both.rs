@@ -21,6 +21,7 @@
 //! | an effort that is not offered is left out, where Claude Code refuses the option | `an_effort_that_is_not_known` |
 //! | a tool that is not the app's, after a good start, is refused and shown, not fatal (decided for every agent) | `a_foreign_tool_after_the_start` |
 //! | a message that begins with a slash is told as the rider's words, where Claude Code has its commands switched off | `a_message_that_begins_with_a_slash` |
+//! | the agent takes a session up before it is told anything, so a busy service or a limit can be said there, and the session stays. The direct adapter has no such step: it keeps a session too where Claude Code began before it failed (`a_conversation_is_not_lost_to_a_busy_service`), and by its code gives up one where it failed before beginning | `a_session_that_cannot_be_had_just_now_stays` |
 //! | the allowance is asked for after every turn, so it is told with each; Claude Code tells it when it changes | `the_allowance_is_asked_for_after_every_turn` |
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -467,7 +468,8 @@ async fn a_foreign_tool_after_the_start() {
     assert!(
         events.contains(&TurnEvent::ToolStarted {
             call: "f1".to_owned(),
-            tool: "other".to_owned()
+            // The service shows it as another tool's, not as one of ours.
+            tool: "Bash".to_owned()
         }),
         "{events:?}"
     );
@@ -519,6 +521,67 @@ async fn a_lost_session_is_given_up_once() {
         assert!(bench.prompts().last().unwrap().contains("FTP 210 W."));
         backend.shutdown().await;
     }
+}
+
+#[tokio::test]
+async fn a_conversation_is_not_lost_to_a_busy_service() {
+    for (word, kind) in [
+        ("fake:busy", FailureKind::Service),
+        ("fake:limit", FailureKind::UsageLimit),
+    ] {
+        for way in WAYS {
+            let bench = Bench::new(way);
+            let mut backend = bench.backend();
+            backend.start(start(Some("earlier")));
+            let events = finish(backend.send(said(word))).await;
+            assert_eq!(failure(&events).kind, kind, "{way:?} {word}");
+            let kept = TurnEvent::Session("earlier".to_owned());
+            assert_eq!(events[..events.len() - 1], [kept.clone()], "{way:?} {word}");
+            let events = finish(backend.send(said("Hi"))).await;
+            assert_eq!(events, [kept, text("Hello."), ended()], "{way:?} {word}");
+            if way == Way::Acp {
+                assert!(bench.received("session/new").is_empty());
+            }
+            backend.shutdown().await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_session_that_cannot_be_had_just_now_stays() {
+    for (session, kind) in [
+        ("busy", FailureKind::Service),
+        ("limited", FailureKind::UsageLimit),
+    ] {
+        let bench = Bench::new(Way::Acp);
+        let mut backend = bench.backend();
+        backend.start(start(Some(session)));
+        for _ in 0..2 {
+            let events = finish(backend.send(said("Hi"))).await;
+            assert_eq!(events.len(), 1, "{session}: {events:?}");
+            assert_eq!(failure(&events).kind, kind, "{session}");
+        }
+        let resumed = bench.received("session/resume");
+        assert!(resumed.iter().all(|resume| resume["sessionId"] == session));
+        assert!(bench.received("session/new").is_empty(), "{session}");
+        assert!(bench.received("session/prompt").is_empty(), "{session}");
+        backend.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_tool_that_the_agent_names_twice() {
+    let limits = Limits {
+        how: vec!["named".to_owned()],
+        ..Limits::default()
+    };
+    let bench = Bench::with(Way::Acp, limits);
+    let events = finish(bench.backend().send(said("fake:tool"))).await;
+    let direct = Bench::new(Way::Direct);
+    assert_eq!(
+        events,
+        finish(direct.backend().send(said("fake:tool"))).await
+    );
 }
 
 #[tokio::test]

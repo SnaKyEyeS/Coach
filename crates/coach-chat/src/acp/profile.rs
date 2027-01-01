@@ -25,6 +25,10 @@ pub struct Profile {
     pub session_meta: Option<Map<String, Value>>,
     /// Where in a tool call's `_meta` the tool's name stands, as a JSON pointer.
     pub tool_name: Option<String>,
+    /// Whether it gives its tools no name, so that only the title of a call says which it is.
+    /// The title then counts as a name does, and leave is given only for what is said to read,
+    /// search or think.
+    pub names_by_title: bool,
     /// What it means by an error, where the protocol's own codes do not say it. None leaves
     /// it to them.
     pub failure: fn(&AgentError) -> Option<FailureKind>,
@@ -80,6 +84,7 @@ impl Profile {
             environment: Vec::new(),
             session_meta: None,
             tool_name: None,
+            names_by_title: false,
             failure: |_| None,
             sentence: |_, _| None,
             start_check: None,

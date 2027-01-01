@@ -120,6 +120,9 @@ class Turn(threading.Thread):
         self.end()
 
     def update_raw(self, update):
+        tool = update.get("_meta", {}).get("claudeCode", {}).get("toolName")
+        if "named" in HOW and tool:
+            update = {**update, "name": tool}
         tell("session/update", {"sessionId": self.session, "update": update})
 
     def do_proposal(self):
@@ -264,8 +267,10 @@ def session(number, method, params):
         del result["configOptions"]
     if method == "session/new":
         result["sessionId"] = SESSION
-    elif params["sessionId"] == "gone":
-        send({"id": number, "error": golden("errors")["gone"]})
+    elif params["sessionId"] in ("gone", "busy", "limited"):
+        # Not there any more, or not to be had just now.
+        kind = {"gone": "gone", "busy": "busy", "limited": "limit"}[params["sessionId"]]
+        send({"id": number, "error": golden("errors")[kind]})
         return
     send({"id": number, "result": result})
 

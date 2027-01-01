@@ -1,3 +1,3 @@
-{"_mark":"guessed","_from":"the protocol's schema; that Claude's adapter gives a tool's name as _meta.claudeCode.toolName is the plan's reading of its source"}
+{"_mark":"guessed","_from":"the protocol's schema. That Claude's adapter gives a tool's name as _meta.claudeCode.toolName is the plan's reading of its source. Nothing is known of what it puts into name: guessed to be left out (the stand-in's 'named' gives the same text as toolName there). title: a made-up label"}
 {"as":"tool_call","update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Calendar","status":"pending","_meta":{"claudeCode":{"toolName":"mcp__coach__get_calendar"}}}}
 {"as":"tool_done","update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed"}}
