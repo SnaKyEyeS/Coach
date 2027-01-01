@@ -36,6 +36,8 @@ enum Reply {
     Status(u16),
     /// All of it, without saying how much that is.
     Unmeasured(Vec<u8>),
+    /// A byte every 20 ms, for ever as far as a test waits.
+    Trickling(Vec<u8>),
     /// Says it has all of it, sends half and closes.
     CutShort(Vec<u8>),
     /// In pieces, closing before the last one.
@@ -112,6 +114,14 @@ fn serve(mut stream: TcpStream, reply: &dyn Fn(&str) -> Reply, log: &Mutex<Vec<S
             Reply::Unmeasured(bytes) => {
                 stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")?;
                 stream.write_all(&bytes)?;
+            }
+            Reply::Trickling(bytes) => {
+                stream.write_all(ok(bytes.len()).as_bytes())?;
+                for byte in bytes.iter().take(1000) {
+                    stream.write_all(&[*byte])?;
+                    stream.flush()?;
+                    thread::sleep(Duration::from_millis(20));
+                }
             }
             Reply::CutShort(bytes) => {
                 stream.write_all(ok(bytes.len()).as_bytes())?;
@@ -544,7 +554,22 @@ fn a_server_that_falls_silent() {
     place.installer = place
         .installer
         .with_limits(Duration::from_millis(300), Duration::from_secs(20));
-    fails(&place, &entry(&server, &bytes), InstallErrorKind::Download);
+    fails(&place, &entry(&server, &bytes), InstallErrorKind::Stalled);
+}
+
+#[test]
+fn a_download_that_only_trickles_is_given_up() {
+    let bytes = release();
+    let served = bytes.clone();
+    let server = Server::new(move |_| Reply::Trickling(served.clone()));
+    let mut place = place();
+    place.installer = place
+        .installer
+        .with_limits(Duration::from_secs(1), Duration::from_secs(20));
+    let began = Instant::now();
+    let error = fails(&place, &entry(&server, &bytes), InstallErrorKind::Stalled);
+    assert!(error.message.starts_with("The download stopped."));
+    assert!(began.elapsed() < Duration::from_secs(10));
 }
 
 // Only https.
@@ -650,6 +675,85 @@ fn a_second_installation_of_the_same_agent_is_refused() {
     gate.store(true, Ordering::SeqCst);
     assert!(matches!(all(first).last(), Some(InstallEvent::Done { .. })));
     assert_eq!(server.asked().len(), 1);
+}
+
+// A host that is killed.
+
+const KILLED: &str = "COACH_TEST_KILLED_HOST";
+
+/// The host of the test below, in a process of its own: it installs until it is killed. In
+/// an ordinary run of the tests it does nothing.
+#[test]
+fn a_host_that_installs_until_it_is_killed() {
+    let Ok(given) = std::env::var(KILLED) else {
+        return;
+    };
+    let mut given = given.split('\n');
+    let mut next = || given.next().unwrap();
+    let (root, address, hash) = (PathBuf::from(next()), next(), next());
+    let installer = Installer::new(root.join("coach"))
+        .searching(Vec::new())
+        .on_platform(PLATFORM)
+        .with_room(1 << 30)
+        .trusting_this_computer();
+    let install = installer.install(&entry_with(address, Some(hash), 100 << 20, 100 << 20));
+    thread::sleep(Duration::from_secs(60));
+    drop(install);
+}
+
+#[test]
+fn a_host_killed_in_the_middle_leaves_nothing_that_is_taken_for_an_install() {
+    let large = "x".repeat(64 << 20);
+    // The program says which process it is and then says nothing.
+    let temporary = TempDir::new().unwrap();
+    let pid = temporary.path().join("pid");
+    let hanging = format!("#!/bin/sh\necho $$ > {}\nexec sleep 100\n", pid.display());
+    let small = tar_gz(&[Item::File("agent", &hanging)]);
+    let big = tar_gz(&[Item::File("large", &large), Item::File("agent", &hanging)]);
+    for stage in ["downloading", "unpacking", "trying the program"] {
+        let _ = fs::remove_file(&pid);
+        let bytes = if stage == "unpacking" { &big } else { &small };
+        let served = bytes.clone();
+        let server = Server::new(move |_| match stage {
+            "downloading" => Reply::Halting(served.clone(), Arc::new(AtomicBool::new(false))),
+            _ => Reply::Whole(served.clone()),
+        });
+        let place = place();
+        let address = format!("{}/agent.tar.gz", server.address);
+        let given = format!("{}\n{address}\n{}", place.root.display(), hex(bytes));
+        let mut host = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "a_host_that_installs_until_it_is_killed"])
+            .env(KILLED, given)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let home = place.home();
+        let reached = || match stage {
+            "downloading" => {
+                fs::metadata(home.join(format!("{VERSION}.part"))).is_ok_and(|part| part.len() > 0)
+            }
+            "unpacking" => home.join(format!("{VERSION}.unpacking/large")).is_file(),
+            _ => fs::read_to_string(&pid).is_ok_and(|pid| pid.ends_with('\n')),
+        };
+        let until = Instant::now() + Duration::from_secs(60);
+        while !reached() {
+            assert!(Instant::now() < until, "{stage} was not reached");
+            thread::sleep(Duration::from_millis(1));
+        }
+        host.kill().unwrap();
+        host.wait().unwrap();
+        // A program that was being tried outlives its host; a real one ends by itself.
+        if let Ok(pid) = fs::read_to_string(&pid) {
+            let _ = std::process::Command::new("kill").arg(pid.trim()).status();
+        }
+
+        let entry = entry_with(&address, Some(&hex(bytes)), 100 << 20, 100 << 20);
+        assert_eq!(place.installer.find(&entry), Found::Missing, "{stage}");
+        assert!(!place.left().is_empty(), "{stage} left nothing to tidy");
+        place.installer.tidy();
+        assert_eq!(place.left(), Vec::<String>::new(), "{stage}");
+        assert_eq!(place.installer.find(&entry), Found::Missing, "{stage}");
+    }
 }
 
 // Hostile archives.

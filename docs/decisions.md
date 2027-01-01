@@ -1636,5 +1636,7 @@ Append here: date, author, decision, why.
   - Only https, redirects followed one at a time and each looked at; no header but the app's
     name and version, no proxy from the environment. Plain http from this computer exists
     for the tests, behind a cargo feature that only they turn on.
+  - A download that brings under 10 kB a second, taken over a minute, is given up as stopped.
+    Only a program that may be run is found on the search path.
   - New crates: `tar` and `flate2` (MIT or Apache-2.0), `zip` (MIT). `flate2` is held at 1.1.
 

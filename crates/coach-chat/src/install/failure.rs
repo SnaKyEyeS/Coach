@@ -12,6 +12,8 @@ pub enum InstallErrorKind {
     NoSpace,
     /// The download did not come through.
     Download,
+    /// The download all but stopped.
+    Stalled,
     /// The server asked to go on without encryption, or with a name and password.
     Insecure,
     /// What came is not the release the app knows.
@@ -73,6 +75,9 @@ pub(super) fn sentence(kind: InstallErrorKind, name: &str, room: u64) -> String 
         }
         InstallErrorKind::Download => {
             "The download did not finish. Check your connection, then try again.".to_owned()
+        }
+        InstallErrorKind::Stalled => {
+            "The download stopped. Check your connection, then try again.".to_owned()
         }
         InstallErrorKind::Insecure => {
             "The download was not safe, so it was stopped. Try again later.".to_owned()

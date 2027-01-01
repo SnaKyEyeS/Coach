@@ -52,9 +52,10 @@ fn broken(error: impl std::fmt::Display) -> Stop {
 
 /// What could not be made: the archive's doing if it asks for two things in one place.
 fn not_made(error: &io::Error) -> Stop {
-    use io::ErrorKind::{AlreadyExists, InvalidFilename, NotADirectory};
+    use io::ErrorKind::{AlreadyExists, InvalidFilename, InvalidInput, NotADirectory};
     match error.kind() {
-        AlreadyExists | NotADirectory | InvalidFilename => broken(error),
+        // `InvalidInput`: a name with a NUL in it.
+        AlreadyExists | NotADirectory | InvalidFilename | InvalidInput => broken(error),
         _ => Stop::disk(error),
     }
 }
@@ -182,7 +183,7 @@ impl<'a> Folder<'a> {
 
     fn symbolic_link(&mut self, name: &Path, to: PathBuf) -> Result<(), Stop> {
         if let Some(path) = self.take(name, false)? {
-            if !stays_inside(&path, &to) {
+            if to.as_os_str().is_empty() || !stays_inside(&path, &to) {
                 return Err(refused("a link that may lead out of the folder"));
             }
             self.links.push((path, to));

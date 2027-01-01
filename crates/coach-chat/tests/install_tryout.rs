@@ -367,7 +367,6 @@ fn names_that_no_file_can_have_are_refused_or_fail_cleanly() {
 }
 
 #[test]
-#[ignore = "finding 5: a NUL in a name or an empty link is said to be the disk's fault"]
 fn an_archive_with_an_impossible_name_is_blamed_on_the_archive() {
     refused(
         "agent.tar.gz",
@@ -841,7 +840,6 @@ fn room_to_the_byte() {
 }
 
 #[test]
-#[ignore = "finding 2: a file where the version's folder goes makes every installation fail"]
 fn a_file_where_the_version_goes_is_replaced() {
     let bytes = tar_gz(&[Item::File("agent", PROGRAM)]);
     let server = Server::serving(bytes.clone());
@@ -998,7 +996,6 @@ fn a_program_that_never_ends_is_killed_with_its_children() {
 
 #[test]
 #[cfg(target_os = "linux")]
-#[ignore = "finding 4: a program that ends well leaves what it started running"]
 fn a_program_that_ends_leaves_nothing_running() {
     let temporary = TempDir::new().unwrap();
     let pid = temporary.path().join("pid");
@@ -1018,7 +1015,6 @@ fn a_program_that_ends_leaves_nothing_running() {
 }
 
 #[test]
-#[ignore = "finding 3: a program that says much is taken not to run"]
 fn a_program_that_says_much_and_ends_well_runs() {
     let script = "#!/bin/sh\necho 1.2.0\nhead -c 3000000 /dev/zero || exit 1\n";
     let (_place, end) = run_of(script, Duration::from_secs(10));
@@ -1061,7 +1057,6 @@ fn the_program_gets_the_cleared_environment() {
 // 5. Finding.
 
 #[test]
-#[ignore = "finding 1: a file on the path that cannot be run hides the app's installed copy"]
 fn a_file_that_cannot_run_does_not_hide_the_installed_copy() {
     let place = place();
     place.put(VERSION, PROGRAM);

@@ -2,8 +2,9 @@
 //! looked for, what it learns of this computer, and what it is told of where it answers.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use rustix::fs::Access;
 use tokio::process::Command;
 
 /// What of the environment every one of them gets: what a program needs, and where the
@@ -59,7 +60,12 @@ pub(crate) fn find_in(directories: &[PathBuf], names: &[impl AsRef<str>]) -> Opt
                 .iter()
                 .map(move |directory| directory.join(name.as_ref()))
         })
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| runs(candidate))
+}
+
+/// Whether it is a file that may be run.
+fn runs(path: &Path) -> bool {
+    path.is_file() && rustix::fs::access(path, Access::EXEC_OK).is_ok()
 }
 
 /// Leaves the program of this computer's environment what every one gets, and `more`.

@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rustix::process::{Pid, Signal, kill_process_group};
+use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 use tokio_util::sync::CancellationToken;
 
 use super::failure::{InstallErrorKind, Stop};
@@ -42,7 +42,7 @@ fn start(path: &Path) -> io::Result<Child> {
 }
 
 /// The version the program says, or nothing if what it says holds none. Fails if it does not
-/// run, or has not ended within `limit`; then it is killed with all it started.
+/// run, or has not ended within `limit`. Either way, whatever it started is ended with it.
 pub(super) fn version(
     path: &Path,
     limit: Duration,
@@ -55,29 +55,34 @@ pub(super) fn version(
         thread::spawn(move || {
             let mut text = Vec::new();
             // What came before an error counts.
-            let _ = output.take(4096).read_to_end(&mut text);
+            let mut output = output;
+            let _ = output.by_ref().take(4096).read_to_end(&mut text);
             let _ = sender.send(text);
+            // The rest is read too: a closed pipe would end a program that says much.
+            let _ = io::copy(&mut output, &mut io::sink());
         });
     }
+    let group = Pid::from_child(&child);
+    // Seen to have ended, and left unreaped: until it is waited for, nobody else can have its
+    // number, so the group that is killed is its own.
+    let seen = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
     let deadline = Instant::now() + limit;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
+    let ended = loop {
+        match waitid(WaitId::Pid(group), seen) {
+            Ok(Some(_)) => break Ok(()),
             Ok(None) if !cancel.is_cancelled() && Instant::now() < deadline => thread::sleep(LOOK),
-            waited => {
-                // Before it is waited for: until then nobody else can have its number.
-                if let Some(group) = Pid::from_raw(child.id().cast_signed()) {
-                    let _ = kill_process_group(group, Signal::KILL);
-                }
-                let _ = child.wait();
-                return Err(match waited {
-                    _ if cancel.is_cancelled() => Stop::Cancelled,
-                    Err(error) => does_not(&error),
-                    Ok(_) => does_not(&"it did not end"),
-                });
-            }
+            Ok(None) => break Err(does_not(&"it did not end")),
+            Err(error) => break Err(does_not(&error)),
         }
     };
+    // With it all that it started, however it ended.
+    let _ = kill_process_group(group, Signal::KILL);
+    let status = child.wait();
+    if cancel.is_cancelled() {
+        return Err(Stop::Cancelled);
+    }
+    ended?;
+    let status = status.map_err(|error| does_not(&error))?;
     if !status.success() {
         return Err(does_not(&status));
     }

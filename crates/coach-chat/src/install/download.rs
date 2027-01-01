@@ -22,8 +22,12 @@ use super::failure::{InstallErrorKind, Stop};
 /// Says nothing about who uses it.
 const USER_AGENT: &str = concat!("coach/", env!("CARGO_PKG_VERSION"));
 const CONNECT: Duration = Duration::from_secs(20);
-/// For a whole file; it only ends a thread that nobody waits for any more.
-const BODY: Duration = Duration::from_secs(3600);
+/// For a whole file; it only ends a thread that nobody waits for any more. Longer than the
+/// slowest download that is let run takes.
+const BODY: Duration = Duration::from_secs(12 * 3600);
+/// Bytes a second that a download must bring, taken over [`Rules::stall`]: fewer is one that
+/// has all but stopped.
+const SLOWEST: u64 = 10_000;
 const REDIRECTS: usize = 5;
 const CHUNK: usize = 64 * 1024;
 /// How often a cancel is looked for while nothing comes.
@@ -34,7 +38,7 @@ const LOOK: Duration = Duration::from_millis(50);
 pub(super) struct Rules {
     /// Plain http from this computer's own address, for the tests.
     pub(super) plain_loopback: bool,
-    /// The longest silence.
+    /// The time over which a download is measured.
     pub(super) stall: Duration,
 }
 
@@ -108,25 +112,29 @@ pub(super) fn fetch(
     let mut out = File::create_new(file).map_err(|error| Stop::disk(&error))?;
     let mut hash = Sha256::new();
     let (mut done, mut total, mut told) = (0u64, wanted.expected, 0u64);
-    let mut heard = Instant::now();
+    // When the stretch that is measured began, and what was here then.
+    let (mut since, mut then) = (Instant::now(), 0u64);
+    let least = u64::try_from(rules.stall.as_millis())
+        .unwrap_or(u64::MAX)
+        .saturating_mul(SLOWEST)
+        / 1000;
     loop {
         if cancel.is_cancelled() {
             return Err(Stop::Cancelled);
         }
+        if since.elapsed() >= rules.stall {
+            if done - then < least {
+                return Err(Stop::new(InstallErrorKind::Stalled, "too little came"));
+            }
+            (since, then) = (Instant::now(), done);
+        }
         let part = match parts.recv_timeout(LOOK) {
             Ok(part) => part?,
-            Err(RecvTimeoutError::Timeout) if heard.elapsed() < rules.stall => continue,
-            Err(RecvTimeoutError::Timeout) => {
-                return Err(Stop::new(
-                    InstallErrorKind::Download,
-                    "the server is silent",
-                ));
-            }
+            Err(RecvTimeoutError::Timeout) => continue,
             Err(RecvTimeoutError::Disconnected) => {
                 return Err(Stop::new(InstallErrorKind::Download, "the reading ended"));
             }
         };
-        heard = Instant::now();
         match part {
             Part::Length(length) => {
                 total = length.unwrap_or(total);

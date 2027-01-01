@@ -201,10 +201,11 @@ impl Installer {
         self
     }
 
-    /// How long a server may be silent, and a program take to say its version.
+    /// Over how long a download is measured, which is given up if it brings next to nothing
+    /// in that time, and how long a program may take to say its version.
     #[must_use]
-    pub fn with_limits(mut self, silence: Duration, version: Duration) -> Self {
-        self.rules.stall = silence;
+    pub fn with_limits(mut self, stall: Duration, version: Duration) -> Self {
+        self.rules.stall = stall;
         self.version_limit = version;
         self
     }
@@ -364,6 +365,9 @@ impl Installer {
                 Err(Stop::Failed(..)) => {}
             }
         }
+        // Whatever else stands where the version goes: gone before anything is fetched, so
+        // that what cannot be removed is said now and not after the download.
+        clear(&installed)?;
         let free = match self.room {
             Some(room) => room,
             None => free_space(&home).map_err(|error| Stop::disk(&error))?,
@@ -395,9 +399,6 @@ impl Installer {
         if cancel.is_cancelled() {
             return Err(Stop::Cancelled);
         }
-        if installed.exists() {
-            fs::remove_dir_all(&installed).map_err(|error| Stop::disk(&error))?;
-        }
         fs::rename(&folder.0, &installed).map_err(|error| Stop::disk(&error))?;
 
         // Only now that the new one stands.
@@ -424,16 +425,21 @@ impl Drop for Passing {
     }
 }
 
-/// Removes a file or folder if it is there. What cannot be removed is logged, and found again
-/// by the next one.
-fn remove(path: &Path) {
+/// Removes whatever stands at `path`: a file, a link (not what it leads to) or a folder.
+fn clear(path: &Path) -> Result<(), Stop> {
     let removed = match fs::symlink_metadata(path) {
         Ok(found) if found.is_dir() => fs::remove_dir_all(path),
         Ok(_) => fs::remove_file(path),
-        Err(_) => return,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
     };
-    if let Err(error) = removed {
-        tracing::warn!(%error, "something of an installation stays");
+    removed.map_err(|error| Stop::disk(&error))
+}
+
+/// As [`clear`]; what cannot be removed is logged, and found again by the next one.
+fn remove(path: &Path) {
+    if let Err(stop) = clear(path) {
+        tracing::warn!(?stop, "something of an installation stays");
     }
 }
 
