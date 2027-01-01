@@ -9,6 +9,9 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+# The Agent Client Protocol, for the coach's agents. Without its feature `process`, which brings an
+# executor of its own.
+agent-client-protocol = "=5.10.0"
 coach-app-core = { path = "crates/coach-app-core" }
 coach-chat = { path = "crates/coach-chat" }
 coach-mcp = { path = "crates/coach-mcp" }
@@ -41,13 +44,16 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 rustix = { version = "1", features = ["pty", "termios", "time"] }
 rustyfit = "0.11"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# A JSON map keeps the order it was made in. A crate that we use asks for it, and cargo gives
+# it to all that is built together: asked for here, it holds for each crate built alone as well.
+serde_json = { version = "1", features = ["preserve_order"] }
 serde_path_to_error = "0.1"
 sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = "0.7"
+tracing = { version = "0.1", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 uuid = "1"
 

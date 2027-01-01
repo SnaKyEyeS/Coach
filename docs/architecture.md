@@ -43,7 +43,7 @@ its last client unless a ride is on.
 | `coach-sync` | File formats, route importers, platform traits, intervals.icu, Strava, the upload queue, map tiles | core, record, store |
 | `coach-app-core` | The application: commands in, states out | all of the above |
 | `coach-mcp` | The MCP server: the coach's tools | app-core, core, store |
-| `coach-chat` | The chat: drives the installed Claude Code | app-core, core, mcp |
+| `coach-chat` | The chat: drives the installed Claude Code; a client for other agents, not used yet | app-core, core, mcp |
 | `coach-host` | The process: socket, lock, services | app-core, core, devices, record, mcp, chat |
 | `coach-cli` | Development harness (`coach`) | app-core, core, devices, record, session, host |
 
@@ -156,6 +156,17 @@ marked.
 - `coach-chat`: one long-lived `claude -p` subprocess with only the app's tools, on the
   login that Claude Code has. The app stores no account. Conversations and the coaching
   log are in the store.
+- Whatever answers is behind `ChatBackend` (`coach-chat/src/backend.rs`). Beside today's
+  adapter there is a second one, which nothing in the app uses yet: `AcpBackend`
+  (`coach-chat/src/acp/`), a client of the Agent Client Protocol for an agent of any vendor,
+  run as a child process. What is a vendor's own is a value, its `Profile`; the rest knows the
+  protocol only. One task has the agent and the conversation; all that the agent says goes
+  through one short queue in its own order; an open request, the rider's cancel, the clock
+  and the agent's death are waited for together. The rules are at the top of `acp/mod.rs`,
+  each with its test in `tests/acp.rs`, where the agent is a script (`tests/fake/acp-agent`).
+  The agent is given the app's MCP server and an empty directory, is offered no files and no
+  terminal, and gets leave for the app's tools only, one call at a time. What it can do with
+  tools of its own is not checked.
 - The coach's drawer (`ui/components/coach_panel.gd`, placed by `coach_side.gd`) is the
   shell's: one of it, over the right edge of whichever page is shown, between the two bars,
   opened by "Coach" in the top bar, C, or a page's "Ask" button, and not shown during a ride.

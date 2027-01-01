@@ -1644,3 +1644,39 @@ Append here: date, author, decision, why.
   plan takes him. A goal is marked only where it lies inside what is shown.
 - 2026-12-31, the agent: the interface reads the host's address file once, and takes whatever
   is not a whole address as no host yet, with no engine error: a host removes it at any moment.
+- 2026-12-31, the agent: a client of the Agent Client Protocol in `coach-chat` (`acp/`), so that
+  the coach can be an agent of any vendor. Nothing in the app uses it yet and nothing a rider
+  meets changes.
+  - The protocol is the official crate, `agent-client-protocol` 5.10.0 (Apache-2.0), without
+    its features: started by `process`, an agent would run on a second executor (`async-io`).
+    The app starts the program itself with tokio and gives the crate its lines. None of the
+    crate's types leaves the module, for its major versions come often.
+  - JSON maps keep the order they were made in, everywhere: `preserve_order` of `serde_json`
+    is on in the workspace's own dependency. The crate asks for it, and cargo gives a feature
+    to all that is built together; left to that, a package would sort the names of a map when
+    built alone and not in the app, and a test could pass alone and fail in the gate. Nothing
+    may depend on names being sorted. What is hashed, or stored to be compared later, is made
+    of a text whose names are sorted on purpose (`coach-sync/src/hash.rs`): the marks of the
+    differences with intervals.icu, and what was agreed on for each session sent there. Tests
+    hold both to the values that were stored before. The examples and recordings that tests
+    write are sorted by the tests.
+  - One task owns the agent; nothing takes a lock. What hears the agent only puts it into a
+    queue; the end of a turn comes through that queue too, behind what was said before it; the
+    queue is kept short by not reading on; the task waits for all that can happen at once. A
+    turn that is cancelled is waited for, else the agent is killed, with every process it
+    started.
+  - Leave is given for the app's own tools, once for each call and never for always; for
+    anything else it is refused and the turn goes on. No files and no terminal are offered.
+    The server's secret goes over the pipe, never into an argument, a variable or a file.
+  - Whose tool a call is of is decided by one rule, for leave and for what is shown (2027-01-01,
+    after an independent read): it is the app's only while every name it has ever carried, in
+    every field that is read, is that of the same one tool of ours; else it is another's for
+    good. A title is no name. Leave is given in the session of the turn only. The rule is
+    written out at the top of `acp/mod.rs`.
+  - A conversation is given up only where the agent says that it is not there or cannot take it
+    up, or dies of it twice; what may pass is told and the conversation stays. An agent that is
+    told its instructions in a message is told them until such a message was answered, and its
+    session is kept only from then on. Its death is seen though a process of its own holds its
+    output open, and one that asks without reading the answers is ended.
+  - The tests' agent is a script in the tree that speaks the protocol. Its shapes are the
+    schema's; no real agent has been run with this client (unverified).

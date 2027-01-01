@@ -642,7 +642,9 @@ async fn the_recordings_are_what_the_host_says() {
         let scenes = record().await;
         let _ = std::fs::remove_dir_all(directory());
         std::fs::create_dir_all(directory()).unwrap();
-        for scene in scenes {
+        for mut scene in scenes {
+            // Which crates are built decides whether a value keeps the order it was made in.
+            scene.lines.iter_mut().for_each(Value::sort_all_objects);
             let lines: Vec<String> = scene.lines.iter().map(Value::to_string).collect();
             let path = directory().join(format!("{}.jsonl", scene.name));
             std::fs::write(path, lines.join("\n") + "\n").unwrap();

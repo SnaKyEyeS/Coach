@@ -20,7 +20,7 @@ use coach_core::model::PlannedSession;
 use jiff::civil::Date;
 use serde_json::json;
 
-use crate::hash::hex_hash;
+use crate::hash::{content_mark, hex_hash};
 use crate::platform::{RemoteSession, is_as_long_as_its_course};
 
 /// What both sides had when they last agreed.
@@ -78,7 +78,7 @@ fn head_of(
     } else {
         json!([date, title, kind, length])
     };
-    let mut hash = short(head.to_string().as_bytes());
+    let mut hash = shortened(content_mark(&head));
     if is_as_long_as_course {
         hash.insert(0, AS_ITS_COURSE);
     }
@@ -351,18 +351,20 @@ impl std::fmt::Display for Agreed {
 /// A hash of what a platform is told of a session. What became of it, and which plan
 /// it belongs to, is not.
 pub(super) fn hash_of(session: &PlannedSession) -> String {
-    let content = json!([
+    shortened(content_mark(&json!([
         session.date,
         session.title,
         session.notes,
         session.duration_s,
         session.workout.as_ref().map(|planned| &planned.workout),
-    ]);
-    short(content.to_string().as_bytes())
+    ])))
 }
 
 fn short(bytes: &[u8]) -> String {
-    let mut hash = hex_hash(bytes);
+    shortened(hex_hash(bytes))
+}
+
+fn shortened(mut hash: String) -> String {
     hash.truncate(16);
     hash
 }
@@ -422,5 +424,31 @@ mod tests {
         let agreed = Agreed::new(&ours, &there(false, Some(600)));
         let longer = agreed.reading(&there(false, Some(900)));
         assert!(agreed.is_head_changed(&longer));
+    }
+
+    /// What is stored of an agreement is compared with what a later version of the app makes
+    /// of the same session. If this fails, every session that was sent before counts as
+    /// changed here, and is sent again or asked about.
+    #[test]
+    fn what_was_agreed_is_recognised_by_every_later_version() {
+        let workout = r#"{"name": "Sweet spot", "description": "Steady.", "tags": ["indoor"],
+            "steps": [
+                {"duration_s": 600, "cue": "Warm up",
+                 "target": {"type": "ramp", "from": 45, "to": 72.5, "unit": "percent_ftp"}},
+                {"repeat": 3, "steps": [
+                    {"duration_s": 300.5, "cadence_rpm": {"low": 85, "high": 95},
+                     "target": {"type": "steady", "value": 171, "unit": "watts"}},
+                    {"duration_s": 120, "target": {"type": "free_ride"}}]}]}"#;
+        let mut ours = PlannedSession::new(date(2027, 2, 10), "Sweet spot");
+        ours.notes = "Indoors.".to_owned();
+        let agreed = Agreed::new(&ours, &there(false, Some(600))).to_string();
+        assert_eq!(agreed, "ec6e128c3693e165.9d67b2e3693f923e.982d9e3eb996f559");
+        let workout = Workout::from_json(workout).unwrap_or_else(|e| unreachable!("{e}"));
+        ours.workout = Some(PlannedWorkout::from(workout));
+        let agreed = Agreed::new(&ours, &there(true, None)).to_string();
+        assert_eq!(
+            agreed,
+            "399b164b8888267b.=27b9e052c03c27b6.982d9e3eb996f559"
+        );
     }
 }

@@ -66,7 +66,9 @@ pub fn write_golden(files: &[(&str, &BTreeMap<String, Value>)], directories: &[&
         .map(|&(file, examples)| (file, (read(file), examples.clone())))
         .unzip();
     settle::settle(&mut examples, directories);
-    for (file, (_, examples)) in names.into_iter().zip(examples) {
+    for (file, (_, mut examples)) in names.into_iter().zip(examples) {
+        // Which crates are built decides whether a value keeps the order it was made in.
+        examples.values_mut().for_each(Value::sort_all_objects);
         let text = serde_json::to_string_pretty(&examples).unwrap();
         std::fs::write(golden(file), text + "\n").unwrap();
     }
