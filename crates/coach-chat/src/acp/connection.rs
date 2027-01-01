@@ -11,8 +11,8 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     AgentCapabilities, CancelNotification, HttpHeader, Implementation, InitializeRequest,
     LoadSessionRequest, McpServer, McpServerHttp, NewSessionRequest, PromptRequest, PromptResponse,
-    RequestPermissionRequest, ResumeSessionRequest, SessionNotification, SessionUpdate,
-    SystemPrompt, SystemPromptMode,
+    QuotaPool, QuotaStatusRequest, RequestPermissionRequest, ResumeSessionRequest,
+    SessionConfigOption, SessionNotification, SessionUpdate, SystemPrompt, SystemPromptMode,
 };
 use agent_client_protocol::{
     Agent, Client, Dispatch, ErrorCode, Lines, TransportFrame, is_incoming_transport_closed,
@@ -29,6 +29,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
+use super::choice::{self, Choice};
 use super::failure;
 use super::permission::Responder;
 use super::profile::{AgentError, Profile};
@@ -62,6 +63,10 @@ pub(super) enum Heard {
     Permission(Box<RequestPermissionRequest>, Responder),
     /// The end of the turn.
     Answer(Result<PromptResponse, Trouble>),
+    /// The allowance that was asked for; nothing if it could not be told.
+    Quota(Vec<QuotaPool>),
+    /// A notification that is not of a session: the vendor's own, or the account's.
+    Notice(String, serde_json::Value),
     /// Something else of the protocol. It lives.
     Other,
     /// It does not read what it is told, and goes on asking.
@@ -77,7 +82,7 @@ pub(super) enum Trouble {
 }
 
 impl Trouble {
-    fn of(profile: &Profile, error: &agent_client_protocol::Error) -> Self {
+    pub(super) fn of(profile: &Profile, error: &agent_client_protocol::Error) -> Self {
         if is_incoming_transport_closed(error) {
             Self::Closed
         } else {
@@ -99,8 +104,8 @@ fn agent_error(error: &agent_client_protocol::Error) -> AgentError {
 pub(super) enum Purpose {
     /// To see whether it runs.
     Look,
-    /// To talk, in this session if there is one.
-    Talk(Option<String>),
+    /// To talk, in this session if there is one, with the rider's model and effort.
+    Talk(Option<String>, Choice),
 }
 
 /// An agent that is ready.
@@ -125,6 +130,8 @@ pub(super) struct Talk {
     pub(super) is_resumed: bool,
     /// Whether the agent has been told who the coach is. If not, the first message says it.
     pub(super) is_briefed: bool,
+    /// Whether the agent tells the account's allowance.
+    pub(super) has_quota: bool,
 }
 
 impl Talk {
@@ -150,6 +157,26 @@ impl Talk {
                 Ok(())
             });
         // If the connection is gone, the end of the queue tells.
+        drop(sent);
+    }
+
+    /// Asks for the account's allowance. The answer comes through the queue.
+    pub(super) fn ask_quota(&self) {
+        let Some(sender) = self.queue.upgrade() else {
+            return;
+        };
+        let queue = Queue {
+            sender,
+            gate: Arc::clone(&self.gate),
+        };
+        let sent = self
+            .agent
+            .prepare_request(QuotaStatusRequest::new())
+            .on_receiving_result(async move |answer| {
+                let pools = answer.map_or_else(|_| Vec::new(), |answer| answer.pools);
+                queue.put(Heard::Quota(pools));
+                Ok(())
+            });
         drop(sent);
     }
 
@@ -366,8 +393,8 @@ fn hear(
         Dispatch::Notification(note) => {
             let (method, said) = note.into_parts();
             if method != "session/update" {
-                tracing::debug!(method, "a notification that is not known here");
-                queue.put(Heard::Other);
+                // The vendor's own, or the account's: the profile says what they mean.
+                queue.put(Heard::Notice(method, said));
                 return Ok(());
             }
             let update = SessionNotification::deserialize(&said).ok();
@@ -498,7 +525,7 @@ async fn open(
         || profile.name.clone(),
         |agent| format!("{} {}", agent.name, agent.version),
     );
-    let Purpose::Talk(session) = opening.purpose.clone() else {
+    let Purpose::Talk(session, choice) = opening.purpose.clone() else {
         return Ok(Opened {
             version,
             talk: None,
@@ -514,19 +541,20 @@ async fn open(
     let resumed = match session {
         Some(session) => {
             queue.put(Heard::Resuming);
-            let is_taken_up = setup.resume(agent, &can, &session).await?;
-            is_taken_up.then_some(session)
+            let options = setup.resume(agent, &can, &session).await?;
+            options.map(|options| (session, options))
         }
         None => None,
     };
     let is_resumed = resumed.is_some();
-    let session = match resumed {
-        Some(session) => session,
+    let (session, options) = match resumed {
+        Some(resumed) => resumed,
         None => setup
             .begin(agent)
             .await
             .map_err(|error| Trouble::of(profile, &error))?,
     };
+    choice::apply(agent, profile, &session, options, &choice).await?;
     let talk = Talk {
         agent: agent.clone(),
         queue: queue.sender.downgrade(),
@@ -535,6 +563,7 @@ async fn open(
         session,
         is_resumed,
         is_briefed,
+        has_quota: can.quota.is_some(),
     };
     Ok(Opened {
         version,
@@ -573,34 +602,38 @@ impl<'a> Setup<'a> {
         }
     }
 
+    /// A new session and what can be chosen in it.
     async fn begin(
         &self,
         agent: &v1::ConnectionTo<Agent>,
-    ) -> Result<String, agent_client_protocol::Error> {
+    ) -> Result<(String, Vec<SessionConfigOption>), agent_client_protocol::Error> {
         let request = NewSessionRequest::new(self.opening.workspace.clone())
             .mcp_servers(self.servers.clone())
             .system_prompt(self.system_prompt.clone())
             .meta(self.opening.profile.session_meta.clone());
         let session = agent.send_request(request).block_task().await?;
-        Ok(session.session_id.0.to_string())
+        let options = session.config_options.unwrap_or_default();
+        Ok((session.session_id.0.to_string(), options))
     }
 
-    /// Takes an earlier session up. Whether it could: one that is not there any more is given
-    /// up, and nothing else gives it up. What may pass is told as what it is.
+    /// Takes an earlier session up, and says what can be chosen in it. None if it could not:
+    /// one that is not there any more is given up, and nothing else gives it up. What may pass
+    /// is told as what it is.
     async fn resume(
         &self,
         agent: &v1::ConnectionTo<Agent>,
         can: &AgentCapabilities,
         session: &str,
-    ) -> Result<bool, Trouble> {
+    ) -> Result<Option<Vec<SessionConfigOption>>, Trouble> {
         let profile = &self.opening.profile;
         let workspace = self.opening.workspace.clone();
-        let error = if can.session_capabilities.resume.is_some() {
+        let answer = if can.session_capabilities.resume.is_some() {
             let request = ResumeSessionRequest::new(session.to_owned(), workspace)
                 .mcp_servers(self.servers.clone())
                 .system_prompt(self.system_prompt.clone())
                 .meta(profile.session_meta.clone());
-            agent.send_request(request).block_task().await.err()
+            let answer = agent.send_request(request).block_task().await;
+            answer.map(|answer| answer.config_options)
         } else if can.load_session {
             // It says all of the conversation again, before its answer: nobody is in a turn
             // then, so that is not heard.
@@ -608,15 +641,17 @@ impl<'a> Setup<'a> {
                 .mcp_servers(self.servers.clone())
                 .system_prompt(self.system_prompt.clone())
                 .meta(profile.session_meta.clone());
-            agent.send_request(request).block_task().await.err()
+            let answer = agent.send_request(request).block_task().await;
+            answer.map(|answer| answer.config_options)
         } else {
-            return Ok(false);
+            return Ok(None);
         };
-        let Some(error) = error else {
-            return Ok(true);
+        let error = match answer {
+            Ok(options) => return Ok(Some(options.unwrap_or_default())),
+            Err(error) => error,
         };
         match Trouble::of(profile, &error) {
-            Trouble::Failed(_) if failure::is_lost(&agent_error(&error)) => Ok(false),
+            Trouble::Failed(_) if failure::is_lost(&agent_error(&error)) => Ok(None),
             trouble => Err(trouble),
         }
     }

@@ -1,0 +1,1214 @@
+//! Claude over the Agent Client Protocol beside the direct adapter: every row of the parity
+//! list run against both, each with its own stand-in (`fake/claude`, `fake/claude-agent-acp`),
+//! with the same expectations. The two stand-ins speak the words `fake:…` of a message alike.
+//!
+//! | Row | Test |
+//! |---|---|
+//! | allowance and reset time | `the_allowance_and_when_it_starts_afresh`, `a_limit_through_the_chat` |
+//! | sign-in without a terminal | `signing_in`, `a_sign_in_is_given_up_with_all_it_started`, `whether_somebody_is_signed_in` |
+//! | resume | `a_conversation_of_the_direct_adapter_goes_on`, `a_lost_session_is_given_up_once` |
+//! | start check | `nothing_is_taken_before_the_start_check`, `our_server_turning_it_away` |
+//! | a proposal waiting 55 minutes | `a_proposal_waits_for_the_rider`, `the_limits_hold_a_proposal_for_an_hour` |
+//! | effort and model | `the_rider_s_model_and_effort`, `an_effort_that_is_not_known` |
+//! | working line, tools, cancel, crash, look | `the_chat_is_told_the_same…` and the rest |
+//!
+//! Where the two truly differ, the difference is named here, each with the test that holds
+//! it: nothing else is left out of a comparison.
+//!
+//! | Difference | Held by |
+//! |---|---|
+//! | the protocol tells no tokens; the time of a turn is measured here | `same` |
+//! | an effort that is not offered is left out, where Claude Code refuses the option | `an_effort_that_is_not_known` |
+//! | a tool that is not the app's, after a good start, is refused and shown, not fatal (decided for every agent) | `a_foreign_tool_after_the_start` |
+//! | a message that begins with a slash is told as the rider's words, where Claude Code has its commands switched off | `a_message_that_begins_with_a_slash` |
+//! | the agent takes a session up before it is told anything, so a busy service or a limit can be said there, and the session stays. The direct adapter has no such step: it keeps a session too where Claude Code began before it failed (`a_conversation_is_not_lost_to_a_busy_service`), and by its code gives up one where it failed before beginning | `a_session_that_cannot_be_had_just_now_stays` |
+//! | the allowance is asked for after every turn, so it is told with each; Claude Code tells it when it changes | `the_allowance_is_asked_for_after_every_turn` |
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use coach_app_core::{App, DataDir, DeviceSource, Options};
+use coach_chat::{
+    AcpBackend, AcpConfig, Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCodeBackend,
+    ClaudeConfig, Failure, FailureKind, Said, SignIn, SignInStep, Start, Status, Turn, TurnEvent,
+    Usage,
+};
+use coach_mcp::{Endpoint, Handle, ServeOptions};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio::sync::mpsc::UnboundedReceiver;
+
+const SECRET: &str = "0123456789abcdef0123456789abcdef";
+const LONG: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    Direct,
+    Acp,
+}
+
+const WAYS: [Way; 2] = [Way::Direct, Way::Acp];
+
+fn fake(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fake")
+        .join(name)
+}
+
+/// How both are run, where a test narrows a limit.
+#[derive(Clone)]
+struct Limits {
+    silence: Duration,
+    turn: Duration,
+    sign_in: Duration,
+    /// How the stand-in of the agent starts.
+    how: Vec<String>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            silence: Duration::from_secs(20),
+            turn: Duration::from_secs(3600),
+            sign_in: Duration::from_secs(600),
+            how: Vec::new(),
+        }
+    }
+}
+
+struct Bench {
+    way: Way,
+    directory: TempDir,
+    server: Endpoint,
+    limits: Limits,
+}
+
+impl Bench {
+    fn new(way: Way) -> Self {
+        Self::with(way, Limits::default())
+    }
+
+    fn with(way: Way, limits: Limits) -> Self {
+        Self {
+            way,
+            directory: tempfile::tempdir().unwrap(),
+            server: Endpoint {
+                url: "http://127.0.0.1:1/mcp".to_owned(),
+                secret: SECRET.to_owned(),
+            },
+            limits,
+        }
+    }
+
+    fn direct_config(&self) -> ClaudeConfig {
+        let mut config = ClaudeConfig::new(self.directory.path(), self.server.clone());
+        config.program = Some(fake("claude"));
+        config.secret_directory = Some(self.directory.path().to_owned());
+        config.silence_limit = self.limits.silence;
+        config.turn_limit = self.limits.turn;
+        config.sign_in_limit = self.limits.sign_in;
+        config.interrupt_limit = Duration::from_secs(5);
+        config
+    }
+
+    fn acp_config(&self) -> AcpConfig {
+        let mut config = AcpConfig::claude(self.directory.path(), self.server.clone()).unwrap();
+        config.program = Some(fake("claude-agent-acp"));
+        config.silence_limit = self.limits.silence;
+        config.turn_limit = self.limits.turn;
+        config.sign_in_limit = self.limits.sign_in;
+        config.interrupt_limit = Duration::from_secs(5);
+        let mut profile = (*config.profile).clone();
+        profile.arguments.clone_from(&self.limits.how);
+        config.profile = std::sync::Arc::new(profile);
+        config
+    }
+
+    fn backend(&self) -> Box<dyn ChatBackend> {
+        match self.way {
+            Way::Direct => Box::new(ClaudeCodeBackend::new(self.direct_config())),
+            Way::Acp => Box::new(AcpBackend::new(self.acp_config())),
+        }
+    }
+
+    /// Where both work: the same directory, so that one takes up the other's conversations.
+    fn workspace(&self) -> PathBuf {
+        self.directory.path().join("workspace")
+    }
+
+    fn file(&self, name: &str) -> String {
+        std::fs::read_to_string(self.workspace().join(name)).unwrap_or_default()
+    }
+
+    fn write(&self, name: &str) {
+        std::fs::create_dir_all(self.workspace()).unwrap();
+        std::fs::write(self.workspace().join(name), "").unwrap();
+    }
+
+    /// The messages that the coach was sent, as their words.
+    fn prompts(&self) -> Vec<String> {
+        let (name, pointer) = match self.way {
+            Way::Direct => ("input.txt", "/message/content"),
+            Way::Acp => ("received.jsonl", "/params/prompt/0/text"),
+        };
+        self.file(name)
+            .lines()
+            .filter_map(|line| {
+                let line: Value = serde_json::from_str(line).unwrap();
+                line.pointer(pointer)?.as_str().map(str::to_owned)
+            })
+            .collect()
+    }
+
+    /// The parameters of the agent's requests of this method.
+    fn received(&self, method: &str) -> Vec<Value> {
+        self.file("received.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|line| line["method"] == method)
+            .map(|line| line["params"].clone())
+            .collect()
+    }
+
+    fn starts(&self) -> usize {
+        self.file("starts.txt").lines().count()
+    }
+}
+
+/// A turn with what the protocol does not tell taken out of it: tokens, and the time, which
+/// Claude Code says of itself and the other way measures here.
+fn same(mut events: Vec<TurnEvent>) -> Vec<TurnEvent> {
+    for event in &mut events {
+        if let TurnEvent::Ended(usage) = event {
+            *usage = Usage {
+                quota: usage.quota.clone(),
+                ..Usage::default()
+            };
+        }
+    }
+    events
+}
+
+async fn finish(mut turn: Turn) -> Vec<TurnEvent> {
+    let mut events = Vec::new();
+    let all = async {
+        while let Some(event) = turn.events.recv().await {
+            events.push(event);
+        }
+    };
+    tokio::time::timeout(LONG, all)
+        .await
+        .expect("a turn never hangs");
+    assert!(events.last().is_some_and(TurnEvent::is_last), "{events:?}");
+    same(events)
+}
+
+fn said(text: &str) -> Said {
+    Said {
+        text: text.to_owned(),
+        if_forgotten: Some("FTP 210 W.".to_owned()),
+    }
+}
+
+fn start(session: Option<&str>) -> Start {
+    Start {
+        session: session.map(str::to_owned),
+        model: String::new(),
+        effort: String::new(),
+    }
+}
+
+/// The turn that a word makes, with each; they must be the same, and are returned.
+async fn both_say_with(limits: &Limits, word: &str) -> Vec<TurnEvent> {
+    let mut found = Vec::new();
+    for way in WAYS {
+        let bench = Bench::with(way, limits.clone());
+        let mut backend = bench.backend();
+        found.push(finish(backend.send(said(word))).await);
+        backend.shutdown().await;
+    }
+    let acp = found.pop().unwrap();
+    assert_eq!(found[0], acp, "{word}: direct, then the agent");
+    acp
+}
+
+async fn both_say(word: &str) -> Vec<TurnEvent> {
+    both_say_with(&Limits::default(), word).await
+}
+
+fn session() -> TurnEvent {
+    TurnEvent::Session("session-1".to_owned())
+}
+
+fn text(text: &str) -> TurnEvent {
+    TurnEvent::Text(text.to_owned())
+}
+
+fn ended() -> TurnEvent {
+    TurnEvent::Ended(Usage::default())
+}
+
+fn failure(events: &[TurnEvent]) -> &Failure {
+    match events.last() {
+        Some(TurnEvent::Failed(failure)) => failure,
+        _ => panic!("{events:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_answer_and_a_tool() {
+    assert_eq!(both_say("Hi").await, [session(), text("Hello."), ended()]);
+    let tool = "get_calendar".to_owned();
+    let call = "t1".to_owned();
+    let expected = [
+        session(),
+        text("Looking."),
+        TurnEvent::ToolStarted {
+            call: call.clone(),
+            tool: tool.clone(),
+        },
+        TurnEvent::ToolFinished {
+            call,
+            tool,
+            failed: false,
+        },
+        text("Done."),
+        ended(),
+    ];
+    assert_eq!(both_say("fake:tool").await, expected);
+    assert_eq!(
+        both_say("fake:garbage").await,
+        [session(), text("still fine"), ended()]
+    );
+}
+
+#[tokio::test]
+async fn the_allowance_and_when_it_starts_afresh() {
+    let events = both_say("fake:quota").await;
+    let Some(TurnEvent::Ended(usage)) = events.last() else {
+        panic!("{events:?}");
+    };
+    let quota = usage.quota.as_ref().expect("the allowance is told");
+    assert_eq!(
+        (
+            quota.window.as_str(),
+            quota.used_share,
+            quota.resets_at_unix_ms
+        ),
+        ("five_hour", Some(0.25), Some(1_800_000_000_000))
+    );
+
+    let events = both_say("fake:limit").await;
+    let failure = failure(&events);
+    assert_eq!(failure.kind, FailureKind::UsageLimit);
+    assert_eq!(failure.retry_at_unix_ms, Some(1_800_000_000_000));
+
+    // The agent may say it by the category of its error instead of the draft's code.
+    let bench = Bench::new(Way::Acp);
+    let events = finish(bench.backend().send(said("fake:limit-kind"))).await;
+    assert_eq!(events, both_say("fake:limit").await);
+}
+
+#[tokio::test]
+async fn the_allowance_is_asked_for_after_every_turn() {
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        finish(backend.send(said("fake:quota"))).await;
+        let events = finish(backend.send(said("Hi"))).await;
+        let Some(TurnEvent::Ended(usage)) = events.last() else {
+            panic!("{events:?}");
+        };
+        assert_eq!(usage.quota.is_some(), way == Way::Acp, "{way:?}");
+        backend.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn what_the_service_refuses() {
+    let cases = [
+        ("fake:no-plan", FailureKind::NoPlan),
+        ("fake:no-model", FailureKind::NoModel),
+        ("fake:busy", FailureKind::Service),
+        ("fake:logged-out", FailureKind::NotLoggedIn),
+    ];
+    for (word, kind) in cases {
+        let events = both_say(word).await;
+        assert_eq!(events[0], session(), "{word}");
+        assert_eq!(failure(&events).kind, kind, "{word}");
+        assert!(!failure(&events).message.contains("API Error"), "{word}");
+    }
+    // Words of its own that tell nothing are the usual sentence.
+    let bench = Bench::new(Way::Acp);
+    let events = finish(bench.backend().send(said("fake:broken"))).await;
+    let failure = failure(&events);
+    assert_eq!(failure.kind, FailureKind::Service);
+    assert_eq!(
+        failure.message,
+        "Cannot reach the coach. Check your connection."
+    );
+}
+
+#[tokio::test]
+async fn it_tries_again_or_gives_up_a_long_wait() {
+    let events = both_say("fake:retry").await;
+    assert!(matches!(events[1], TurnEvent::Retrying(_)), "{events:?}");
+    assert_eq!(events.last(), Some(&ended()));
+    let events = both_say("fake:long-wait").await;
+    assert_eq!(failure(&events).kind, FailureKind::UsageLimit);
+}
+
+#[tokio::test]
+async fn a_child_that_dies_or_says_nothing_or_goes_on_for_ever() {
+    let events = both_say("fake:die").await;
+    assert_eq!(events[..2], [session(), text("Half an")]);
+    assert_eq!(failure(&events).kind, FailureKind::Stopped);
+
+    let limits = Limits {
+        silence: Duration::from_secs(3),
+        ..Limits::default()
+    };
+    let events = both_say_with(&limits, "fake:silent").await;
+    assert_eq!(failure(&events).kind, FailureKind::Stalled);
+    let events = both_say_with(&limits, "fake:noise").await;
+    assert_eq!(failure(&events).kind, FailureKind::Stalled);
+
+    let limits = Limits {
+        turn: Duration::from_secs(1),
+        ..Limits::default()
+    };
+    for way in WAYS {
+        let bench = Bench::with(way, limits.clone());
+        let events = finish(bench.backend().send(said("fake:endless"))).await;
+        assert_eq!(failure(&events).kind, FailureKind::Stalled, "{way:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_turn_is_cancelled() {
+    for way in WAYS {
+        for word in ["fake:wait", "fake:deaf"] {
+            let bench = Bench::new(way);
+            let mut backend = bench.backend();
+            let mut turn = backend.send(said(word));
+            loop {
+                let event = tokio::time::timeout(LONG, turn.events.recv()).await;
+                if matches!(event.expect("an event"), Some(TurnEvent::Text(_))) {
+                    break;
+                }
+            }
+            turn.cancel.cancel();
+            assert_eq!(finish(turn).await, [TurnEvent::Cancelled], "{way:?} {word}");
+            let events = finish(backend.send(said("again"))).await;
+            assert_eq!(events, [session(), text("Hello."), ended()], "{way:?}");
+            backend.shutdown().await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn nothing_is_taken_before_the_start_check() {
+    for word in ["fake:shell", "fake:no-init"] {
+        let events = both_say(word).await;
+        assert_eq!(events.len(), 1, "{word}: {events:?}");
+        assert_eq!(failure(&events).kind, FailureKind::NotIsolated, "{word}");
+    }
+    // A call before the check, or an end with nothing, are no better.
+    for word in ["fake:no-init-call", "fake:no-init-end"] {
+        let bench = Bench::new(Way::Acp);
+        let events = finish(bench.backend().send(said(word))).await;
+        assert_eq!(events.len(), 1, "{word}: {events:?}");
+        assert_eq!(failure(&events).kind, FailureKind::NotIsolated, "{word}");
+    }
+    // Stopped before it ran to its end, a turn that has not checked is simply cancelled.
+    let bench = Bench::new(Way::Acp);
+    let mut backend = bench.backend();
+    let turn = backend.send(said("fake:no-init-wait"));
+    while bench.prompts().is_empty() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    turn.cancel.cancel();
+    assert_eq!(finish(turn).await, [TurnEvent::Cancelled]);
+}
+
+#[tokio::test]
+async fn the_check_is_passed_once_for_a_child() {
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        finish(backend.send(said("Hi"))).await;
+        let events = finish(backend.send(said("fake:no-init"))).await;
+        // Nothing is said of the start again: both take it at its word.
+        assert_eq!(events.last(), Some(&ended()), "{way:?}: {events:?}");
+        // One that has a shell after all is still stopped.
+        let events = finish(backend.send(said("fake:shell"))).await;
+        assert_eq!(failure(&events).kind, FailureKind::NotIsolated, "{way:?}");
+        assert_eq!(bench.starts(), 1);
+    }
+}
+
+#[tokio::test]
+async fn our_server_turning_it_away() {
+    let events = both_say("fake:no-server").await;
+    assert_eq!(events.len(), 1);
+    let failure = failure(&events);
+    assert_eq!(failure.kind, FailureKind::NoTools);
+    assert_eq!(failure.message, "Claude Code cannot reach the app's tools.");
+}
+
+#[tokio::test]
+async fn a_foreign_tool_after_the_start() {
+    let bench = Bench::new(Way::Direct);
+    let events = finish(bench.backend().send(said("fake:foreign"))).await;
+    assert_eq!(failure(&events).kind, FailureKind::NotIsolated);
+    let bench = Bench::new(Way::Acp);
+    let events = finish(bench.backend().send(said("fake:foreign"))).await;
+    assert!(
+        events.contains(&TurnEvent::ToolStarted {
+            call: "f1".to_owned(),
+            // The service shows it as another tool's, not as one of ours.
+            tool: "Bash".to_owned()
+        }),
+        "{events:?}"
+    );
+    assert_eq!(events.last(), Some(&ended()));
+}
+
+#[tokio::test]
+async fn a_conversation_of_the_direct_adapter_goes_on() {
+    // The same directory, as the app has it.
+    let direct = Bench::new(Way::Direct);
+    let mut backend = direct.backend();
+    let events = finish(backend.send(said("Hi"))).await;
+    let Some(TurnEvent::Session(session)) = events.first() else {
+        panic!("{events:?}")
+    };
+    backend.shutdown().await;
+
+    let mut agent = Bench::new(Way::Acp);
+    agent.directory = direct.directory;
+    let mut backend = agent.backend();
+    backend.start(start(Some(session)));
+    let events = finish(backend.send(said("Go on"))).await;
+    assert_eq!(events[0], TurnEvent::Session(session.clone()));
+    assert_eq!(agent.received("session/resume")[0]["sessionId"], *session);
+    // It remembers: nothing is told again.
+    assert_eq!(agent.prompts(), ["Go on"]);
+    let resumed = &agent.received("session/resume")[0];
+    assert_eq!(resumed["cwd"], json!(agent.workspace()));
+    assert!(resumed["_meta"]["claudeCode"]["options"]["strictMcpConfig"] == true);
+    backend.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_lost_session_is_given_up_once() {
+    for (way, how) in [
+        (Way::Direct, vec![]),
+        (Way::Acp, vec![]),
+        (Way::Acp, vec!["forgets"]),
+    ] {
+        let limits = Limits {
+            how: how.iter().map(|&how| how.to_owned()).collect(),
+            ..Limits::default()
+        };
+        let bench = Bench::with(way, limits);
+        let mut backend = bench.backend();
+        backend.start(start(Some("gone")));
+        let events = finish(backend.send(said("Hi"))).await;
+        assert_eq!(events, [session(), text("Hello."), ended()], "{way:?}");
+        assert!(bench.prompts().last().unwrap().contains("FTP 210 W."));
+        backend.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_conversation_is_not_lost_to_a_busy_service() {
+    for (word, kind) in [
+        ("fake:busy", FailureKind::Service),
+        ("fake:limit", FailureKind::UsageLimit),
+    ] {
+        for way in WAYS {
+            let bench = Bench::new(way);
+            let mut backend = bench.backend();
+            backend.start(start(Some("earlier")));
+            let events = finish(backend.send(said(word))).await;
+            assert_eq!(failure(&events).kind, kind, "{way:?} {word}");
+            let kept = TurnEvent::Session("earlier".to_owned());
+            let (_, before) = events.split_last().expect("an end");
+            assert!(
+                before == std::slice::from_ref(&kept),
+                "{way:?} {word}: {events:?}"
+            );
+            let events = finish(backend.send(said("Hi"))).await;
+            assert_eq!(events, [kept, text("Hello."), ended()], "{way:?} {word}");
+            if way == Way::Acp {
+                assert!(bench.received("session/new").is_empty());
+            }
+            backend.shutdown().await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_session_that_cannot_be_had_just_now_stays() {
+    for (session, kind) in [
+        ("busy", FailureKind::Service),
+        ("limited", FailureKind::UsageLimit),
+    ] {
+        let bench = Bench::new(Way::Acp);
+        let mut backend = bench.backend();
+        backend.start(start(Some(session)));
+        for _ in 0..2 {
+            let events = finish(backend.send(said("Hi"))).await;
+            assert_eq!(events.len(), 1, "{session}: {events:?}");
+            assert_eq!(failure(&events).kind, kind, "{session}");
+        }
+        let resumed = bench.received("session/resume");
+        assert!(resumed.iter().all(|resume| resume["sessionId"] == session));
+        assert!(bench.received("session/new").is_empty(), "{session}");
+        assert!(bench.received("session/prompt").is_empty(), "{session}");
+        backend.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_tool_that_the_agent_names_twice() {
+    let limits = Limits {
+        how: vec!["named".to_owned()],
+        ..Limits::default()
+    };
+    let bench = Bench::with(Way::Acp, limits);
+    let events = finish(bench.backend().send(said("fake:tool"))).await;
+    let direct = Bench::new(Way::Direct);
+    assert_eq!(
+        events,
+        finish(direct.backend().send(said("fake:tool"))).await
+    );
+}
+
+#[tokio::test]
+async fn the_rider_s_model_and_effort() {
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        backend.start(Start {
+            model: "opus".to_owned(),
+            effort: "max".to_owned(),
+            ..start(None)
+        });
+        finish(backend.send(said("Hi"))).await;
+        match way {
+            Way::Direct => {
+                let given = bench.file("args.txt");
+                assert!(given.contains("--model\nopus\n--effort\nmax"), "{given}");
+            }
+            Way::Acp => {
+                let set: Vec<_> = bench
+                    .received("session/set_config_option")
+                    .iter()
+                    .map(|set| (set["configId"].clone(), set["value"].clone()))
+                    .collect();
+                assert_eq!(
+                    set,
+                    [
+                        (json!("model"), json!("opus")),
+                        (json!("effort"), json!("max"))
+                    ]
+                );
+            }
+        }
+        backend.shutdown().await;
+    }
+    // Without a choice it is the usual ones: the default of the agent is Sonnet already, so
+    // only the effort is set.
+    let bench = Bench::new(Way::Acp);
+    let mut backend = bench.backend();
+    finish(backend.send(said("Hi"))).await;
+    let set = bench.received("session/set_config_option");
+    assert_eq!(set.len(), 1, "{set:?}");
+    assert_eq!(set[0]["value"], "medium");
+    backend.shutdown().await;
+}
+
+#[tokio::test]
+async fn another_effort_is_told_and_the_conversation_goes_on() {
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        finish(backend.send(said("Hi"))).await;
+        backend.start(Start {
+            effort: "max".to_owned(),
+            ..start(Some("session-1"))
+        });
+        let events = finish(backend.send(said("Think harder"))).await;
+        assert_eq!(events.last(), Some(&ended()), "{way:?}");
+        assert_eq!(bench.starts(), 2, "{way:?}");
+        backend.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_model_that_is_not_offered_is_said_so() {
+    let bench = Bench::new(Way::Acp);
+    let mut backend = bench.backend();
+    backend.start(Start {
+        model: "fable".to_owned(),
+        ..start(None)
+    });
+    let events = finish(backend.send(said("Hi"))).await;
+    assert_eq!(events.len(), 1, "{events:?}");
+    let failure = failure(&events);
+    assert_eq!(failure.kind, FailureKind::NoModel);
+    assert!(failure.message.contains("Choose another"), "{failure:?}");
+    assert!(bench.received("session/prompt").is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_that_offers_nothing_to_choose_is_left_as_it_is() {
+    let limits = Limits {
+        how: vec!["no-options".to_owned()],
+        ..Limits::default()
+    };
+    let bench = Bench::with(Way::Acp, limits);
+    let mut backend = bench.backend();
+    backend.start(Start {
+        model: "opus".to_owned(),
+        effort: "max".to_owned(),
+        ..start(None)
+    });
+    let events = finish(backend.send(said("Hi"))).await;
+    assert_eq!(events, [session(), text("Hello."), ended()]);
+    assert!(bench.received("session/set_config_option").is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_that_tells_no_allowance_is_not_asked() {
+    let limits = Limits {
+        how: vec!["no-quota".to_owned()],
+        ..Limits::default()
+    };
+    let bench = Bench::with(Way::Acp, limits);
+    finish(bench.backend().send(said("Hi"))).await;
+    assert!(bench.received("quota/status").is_empty());
+}
+
+#[tokio::test]
+async fn an_effort_that_is_not_known() {
+    let chosen = || Start {
+        effort: "fake:unknown".to_owned(),
+        ..start(None)
+    };
+    let bench = Bench::new(Way::Direct);
+    let mut backend = bench.backend();
+    backend.start(chosen());
+    let events = finish(backend.send(said("Hi"))).await;
+    assert_eq!(failure(&events).kind, FailureKind::Outdated);
+    let bench = Bench::new(Way::Acp);
+    let mut backend = bench.backend();
+    backend.start(chosen());
+    let events = finish(backend.send(said("Hi"))).await;
+    assert_eq!(events.last(), Some(&ended()));
+    let set = bench.received("session/set_config_option");
+    assert!(set.iter().all(|set| set["configId"] != "effort"), "{set:?}");
+}
+
+#[tokio::test]
+async fn a_message_that_begins_with_a_slash() {
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        backend.start(start(Some("earlier")));
+        finish(backend.send(said("/plugin install"))).await;
+        let prompt = bench.prompts().pop().unwrap();
+        match way {
+            Way::Direct => assert_eq!(prompt, "/plugin install"),
+            Way::Acp => assert_eq!(prompt, "The rider says: /plugin install"),
+        }
+        backend.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_child_made_ready_is_told_nothing() {
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        backend.start(start(None));
+        backend.prepare();
+        while bench.starts() == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(bench.prompts().is_empty(), "{way:?}");
+        finish(backend.send(said("Hi"))).await;
+        assert_eq!(bench.starts(), 1, "{way:?}");
+        backend.shutdown().await;
+    }
+}
+
+/// Every variable of Claude Code's own that the direct adapter sets is set over the protocol,
+/// which adds the time a proposal may wait; nothing else of Claude's is.
+#[tokio::test]
+async fn the_environment() {
+    let mut of = Vec::new();
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        finish(backend.send(said("Hi"))).await;
+        let mut claude: Vec<String> = bench
+            .file("env.txt")
+            .lines()
+            .filter(|line| line.starts_with("CLAUDE_CODE_") || line.contains("MCP_"))
+            .chain(
+                bench
+                    .file("env.txt")
+                    .lines()
+                    .filter(|line| line.starts_with("DISABLE_")),
+            )
+            .map(str::to_owned)
+            .collect();
+        claude.sort();
+        of.push(claude);
+        backend.shutdown().await;
+    }
+    let acp = of.pop().unwrap();
+    assert!(
+        of[0].iter().all(|set| acp.contains(set)),
+        "{:?} {acp:?}",
+        of[0]
+    );
+    for set in [
+        "MCP_TOOL_TIMEOUT=3600000",
+        "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=3600000",
+        "MCP_TIMEOUT=60000",
+    ] {
+        assert!(acp.iter().any(|one| one == set), "{acp:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_limits_hold_a_proposal_for_an_hour() {
+    let bench = Bench::new(Way::Acp);
+    let config = bench.acp_config();
+    let direct = bench.direct_config();
+    for limit in [config.tool_limit, config.turn_limit] {
+        assert_eq!(limit, Duration::from_secs(3600));
+    }
+    assert_eq!(config.tool_limit, direct.tool_limit);
+    assert_eq!(config.turn_limit, direct.turn_limit);
+}
+
+fn status_of(status: Status) -> Result<String, (FailureKind, String)> {
+    match status {
+        Status::Ready { version } => Ok(version),
+        Status::Unavailable(failure) => Err((failure.kind, failure.message)),
+    }
+}
+
+#[tokio::test]
+async fn whether_somebody_is_signed_in() {
+    let mut told = Vec::new();
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        let ready = status_of(backend.status().await);
+        bench.write("signed-out");
+        let signed_out = status_of(backend.status().await);
+        let mut missing_bench = bench;
+        missing_bench.directory = tempfile::tempdir().unwrap();
+        let mut missing: Box<dyn ChatBackend> = match way {
+            Way::Direct => {
+                let mut config = missing_bench.direct_config();
+                config.program = Some(missing_bench.directory.path().join("nothing"));
+                Box::new(ClaudeCodeBackend::new(config))
+            }
+            Way::Acp => {
+                let mut config = missing_bench.acp_config();
+                config.program = Some(missing_bench.directory.path().join("nothing"));
+                Box::new(AcpBackend::new(config))
+            }
+        };
+        let seen = missing
+            .missing()
+            .map(|failure| (failure.kind, failure.message));
+        let not_there = status_of(missing.status().await);
+        told.push((ready, signed_out, seen, not_there));
+    }
+    assert_eq!(told[0], told[1]);
+    let (ready, signed_out, seen, not_there) = &told[1];
+    assert_eq!(ready.as_deref(), Ok("9.9.9 (fake)"));
+    assert_eq!(signed_out.as_ref().unwrap_err().0, FailureKind::NotLoggedIn);
+    assert_eq!(seen.as_ref().unwrap().0, FailureKind::NotInstalled);
+    assert_eq!(not_there.as_ref().unwrap_err().0, FailureKind::NotInstalled);
+}
+
+/// The next step of a sign-in.
+async fn step(sign_in: &mut SignIn) -> SignInStep {
+    tokio::time::timeout(LONG, sign_in.steps.recv())
+        .await
+        .expect("a step")
+        .expect("the sign-in runs")
+}
+
+#[tokio::test]
+async fn signing_in() {
+    let mut told = Vec::new();
+    for way in WAYS {
+        let bench = Bench::new(way);
+        bench.write("signed-out");
+        let mut backend = bench.backend();
+        let mut steps = Vec::new();
+        for code in ["wrong-code", " right-code "] {
+            let mut sign_in = backend.sign_in().expect("there is an account");
+            steps.push(step(&mut sign_in).await);
+            sign_in.code.send(code.to_owned()).await.unwrap();
+            steps.push(step(&mut sign_in).await);
+        }
+        assert_eq!(
+            bench.file("login-args.txt"),
+            "auth\nlogin\n--claudeai\n",
+            "{way:?}"
+        );
+        told.push(steps);
+    }
+    assert_eq!(told[0], told[1]);
+    assert_eq!(
+        told[1][0],
+        SignInStep::Page("https://claude.example/oauth?state=abc".to_owned())
+    );
+    let SignInStep::Ended(Status::Unavailable(failure)) = &told[1][1] else {
+        panic!("{:?}", told[1]);
+    };
+    assert_eq!(failure.message, "Signing in did not work. Start it again.");
+    assert!(matches!(
+        told[1][3],
+        SignInStep::Ended(Status::Ready { .. })
+    ));
+}
+
+#[tokio::test]
+async fn a_sign_in_is_given_up_with_all_it_started() {
+    let mut told = Vec::new();
+    for way in WAYS {
+        let bench = Bench::new(way);
+        if way == Way::Acp {
+            // The agent's program runs another for the login.
+            bench.write("login-child");
+        }
+        let mut sign_in = bench.backend().sign_in().expect("there is an account");
+        let first = step(&mut sign_in).await;
+        sign_in.cancel.cancel();
+        let last = step(&mut sign_in).await;
+        if way == Way::Acp {
+            let pid: i32 = bench.file("pids.txt").trim().parse().unwrap();
+            let pid = rustix::process::Pid::from_raw(pid).unwrap();
+            let gone = async {
+                while rustix::process::test_kill_process(pid).is_ok() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            };
+            tokio::time::timeout(LONG, gone)
+                .await
+                .expect("what it started ends with it");
+        }
+
+        let limits = Limits {
+            sign_in: Duration::from_millis(1500),
+            ..Limits::default()
+        };
+        let bench = Bench::with(way, limits);
+        let mut sign_in = bench.backend().sign_in().unwrap();
+        let mut over = step(&mut sign_in).await;
+        if matches!(over, SignInStep::Page(_)) {
+            over = step(&mut sign_in).await;
+        }
+        told.push((first, last, over));
+    }
+    assert_eq!(told[0], told[1]);
+    assert_eq!(told[1].1, SignInStep::Cancelled);
+}
+
+// ---- Through the chat, as the interface drives it ----
+
+struct Talk {
+    bench: Bench,
+    app: App,
+    chat: Chat,
+    events: UnboundedReceiver<ChatEvent>,
+    _server: Handle,
+}
+
+impl Talk {
+    async fn new(way: Way) -> Self {
+        let mut bench = Bench::new(way);
+        let data = DataDir::at(bench.directory.path().join("data"));
+        let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
+        app.fill_with_demo().await.unwrap();
+        let server = coach_mcp::serve(app.clone(), ServeOptions::default())
+            .await
+            .unwrap();
+        bench.server = server.endpoint().clone();
+        let (chat, events) = coach_chat::start(app.clone(), bench.backend());
+        Self {
+            bench,
+            app,
+            chat,
+            events,
+            _server: server,
+        }
+    }
+
+    fn send(&self, text: &str) {
+        self.chat.command(ChatCommand::Send {
+            text: text.to_owned(),
+            at: None,
+        });
+    }
+
+    async fn next(&mut self) -> ChatEvent {
+        tokio::time::timeout(LONG, self.events.recv())
+            .await
+            .expect("an event")
+            .expect("the chat runs")
+    }
+
+    /// What the rider sees of a turn: the working line, the tools, the text, the messages, the
+    /// failures and the end. Each thing once where it is told twice.
+    async fn turn(&mut self, mut seen: Vec<String>) -> Vec<String> {
+        loop {
+            let event = self.next().await;
+            let end = matches!(event, ChatEvent::TurnEnded { .. });
+            seen.extend(line(&event));
+            if end {
+                return seen;
+            }
+        }
+    }
+
+    async fn done(self) {
+        self.chat.shutdown().await;
+        self.app.close().await;
+    }
+}
+
+/// A line for what the rider sees in an event; none if it shows nothing of the turn.
+fn line(event: &ChatEvent) -> Option<String> {
+    Some(match event {
+        ChatEvent::Working {
+            working: Some(working),
+            ..
+        } => format!("working {:?} {}", working.text, working.waits),
+        ChatEvent::Working { working: None, .. } => "working over".to_owned(),
+        ChatEvent::Text { text, .. } => format!("text {text:?}"),
+        ChatEvent::Tool {
+            tool, state, text, ..
+        } => format!("tool {tool} {state:?} {text}"),
+        ChatEvent::Message { message, .. } => format!(
+            "message {:?} {:?} {:?} proposals {}",
+            message.speaker,
+            message.text,
+            message.looked_text,
+            message.proposals.len()
+        ),
+        ChatEvent::Retrying { message, .. } => format!("retrying {message}"),
+        ChatEvent::Failed(failure) => format!("failed {failure:?}"),
+        ChatEvent::TurnEnded { outcome, usage, .. } => format!(
+            "ended {outcome:?} {:?}",
+            usage.as_ref().map(|usage| usage.quota.clone())
+        ),
+        _ => return None,
+    })
+}
+
+#[tokio::test]
+async fn the_chat_is_told_the_same() {
+    let words = [
+        "Hi",
+        "fake:tool",
+        "fake:retry",
+        // The last thing of its child: see `the_allowance_is_asked_for_after_every_turn`.
+        "fake:quota",
+        "fake:die",
+        "again",
+        "fake:shell",
+        "fake:limit",
+        "fake:no-server",
+        "again",
+    ];
+    let mut told = Vec::new();
+    for way in WAYS {
+        let mut talk = Talk::new(way).await;
+        let mut all = Vec::new();
+        for word in words {
+            talk.send(word);
+            all.extend(talk.turn(vec![format!("sent {word}")]).await);
+        }
+        talk.done().await;
+        told.push(all);
+    }
+    assert_eq!(told[0], told[1]);
+    let all = told[1].join("\n");
+    for expected in [
+        "working \"Starting\" false",
+        "working \"Thinking\" false",
+        "working \"Reading your calendar\" false",
+        "failed",
+        "ended Answered",
+        "ended Failed",
+    ] {
+        assert!(all.contains(expected), "{expected}\n{all}");
+    }
+}
+
+#[tokio::test]
+async fn a_limit_through_the_chat() {
+    let mut told = Vec::new();
+    for way in WAYS {
+        let mut talk = Talk::new(way).await;
+        talk.send("fake:limit");
+        let mut retry_text = None;
+        loop {
+            match talk.next().await {
+                ChatEvent::Trouble {
+                    retry_text: when, ..
+                } => retry_text = when,
+                ChatEvent::TurnEnded { .. } => break,
+                _ => {}
+            }
+        }
+        talk.done().await;
+        told.push(retry_text);
+    }
+    assert_eq!(told[0], told[1]);
+    assert!(told[1].is_some(), "the reset time is told");
+}
+
+#[tokio::test]
+async fn a_proposal_waits_for_the_rider() {
+    let change = json!({"reason": "It is on his mind.",
+        "changes": [{"set_profile": {"value": {"ftp_w": 222}}}]});
+    let mut told = Vec::new();
+    for way in WAYS {
+        let mut talk = Talk::new(way).await;
+        talk.send(&format!("fake:proposal {change}"));
+        let mut seen = Vec::new();
+        loop {
+            let event = talk.next().await;
+            let waits = matches!(
+                &event,
+                ChatEvent::Working { working: Some(working), .. } if working.waits
+            );
+            seen.extend(line(&event));
+            if waits {
+                break;
+            }
+        }
+        let card = talk
+            .app
+            .proposals()
+            .latest()
+            .pending
+            .iter()
+            .find(|card| card.reason == "It is on his mind.")
+            .map(|card| card.id)
+            .expect("a proposal");
+        // Nothing more is said while it waits.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        while let Ok(event) = talk.events.try_recv() {
+            assert_eq!(line(&event), None, "it waits");
+        }
+        talk.app.decline(card, "Not yet.").await.unwrap();
+        let mut all = talk.turn(seen).await;
+        // The answer holds the proposal's identifier.
+        for line in &mut all {
+            let id = card.to_string();
+            *line = line.replace(&id, "<id>");
+        }
+        talk.done().await;
+        told.push(all);
+    }
+    assert_eq!(told[0], told[1]);
+    let all = told[1].join("\n");
+    assert!(all.contains("Waiting for your answer"), "{all}");
+    assert!(all.contains("Not yet."), "{all}");
+}
+
+#[tokio::test]
+async fn a_cancel_and_a_lost_session_through_the_chat() {
+    let mut told = Vec::new();
+    for way in WAYS {
+        let mut talk = Talk::new(way).await;
+        talk.send("fake:wait");
+        let mut seen = Vec::new();
+        loop {
+            let event = talk.next().await;
+            let text = matches!(event, ChatEvent::Text { .. });
+            seen.extend(line(&event));
+            if text {
+                break;
+            }
+        }
+        talk.chat.command(ChatCommand::Cancel);
+        seen = talk.turn(seen).await;
+        talk.send("Hi");
+        seen = talk.turn(seen).await;
+        talk.done().await;
+        told.push(seen);
+    }
+    assert_eq!(told[0], told[1]);
+    assert!(
+        told[1]
+            .iter()
+            .any(|line| line.starts_with("ended Cancelled"))
+    );
+}
+
+#[tokio::test]
+async fn signed_out_through_the_chat() {
+    let mut told = Vec::new();
+    for way in WAYS {
+        let mut talk = Talk::new(way).await;
+        talk.bench.write("signed-out");
+        talk.chat.command(ChatCommand::CheckStatus);
+        let found = loop {
+            if let ChatEvent::Connection {
+                state,
+                text,
+                version,
+            } = talk.next().await
+            {
+                break (state, text, version);
+            }
+        };
+        talk.done().await;
+        told.push(found);
+    }
+    assert_eq!(told[0], told[1]);
+}
+
+#[tokio::test]
+async fn a_ride_is_looked_at() {
+    let mut told = Vec::new();
+    for way in WAYS {
+        let mut talk = Talk::new(way).await;
+        let today = talk.app.day_now();
+        let from = today.saturating_sub(jiff::Span::new().days(60));
+        let rides = talk.app.rides_between(from, today).await.unwrap();
+        let ride = rides.last().expect("the demo has rides").id;
+        talk.chat.command(ChatCommand::LookAgain { ride });
+        let all = talk.turn(Vec::new()).await;
+        let look = talk.app.ride_review(ride, 10).await.unwrap().coach_look;
+        let look = look.expect("the ride has a look");
+        talk.done().await;
+        told.push((all, look.state, look.text));
+    }
+    assert_eq!(told[0], told[1]);
+    assert!(
+        told[1]
+            .0
+            .iter()
+            .any(|line| line.starts_with("ended Answered"))
+    );
+}

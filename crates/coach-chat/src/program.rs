@@ -2,8 +2,9 @@
 //! looked for, what it learns of this computer, and what it is told of where it answers.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use rustix::fs::Access;
 use tokio::process::Command;
 
 /// What of the environment every one of them gets: what a program needs, and where the
@@ -34,7 +35,7 @@ pub(crate) fn instructions() -> String {
 
 /// Where programs are looked for. The apps of macOS are given a path without the places
 /// that programs are installed in.
-fn search_path() -> Vec<PathBuf> {
+pub(crate) fn search_path() -> Vec<PathBuf> {
     const OF_MACOS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
     let path = std::env::var_os("PATH").unwrap_or_default();
     let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/bin"));
@@ -47,7 +48,11 @@ fn search_path() -> Vec<PathBuf> {
 
 /// The first program of one of these names.
 pub(crate) fn find(names: &[impl AsRef<str>]) -> Option<PathBuf> {
-    let directories = search_path();
+    find_in(&search_path(), names)
+}
+
+/// The first program of one of these names in these directories.
+pub(crate) fn find_in(directories: &[PathBuf], names: &[impl AsRef<str>]) -> Option<PathBuf> {
     names
         .iter()
         .flat_map(|name| {
@@ -55,7 +60,12 @@ pub(crate) fn find(names: &[impl AsRef<str>]) -> Option<PathBuf> {
                 .iter()
                 .map(move |directory| directory.join(name.as_ref()))
         })
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| runs(candidate))
+}
+
+/// Whether it is a file that may be run.
+fn runs(path: &Path) -> bool {
+    path.is_file() && rustix::fs::access(path, Access::EXEC_OK).is_ok()
 }
 
 /// Leaves the program of this computer's environment what every one gets, and `more`.

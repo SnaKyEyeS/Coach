@@ -14,12 +14,17 @@ use tokio_util::sync::CancellationToken;
 
 use super::AcpConfig;
 use super::child::Running;
+use super::choice::Choice;
 use super::connection::{Heard, Purpose, Talk, Trouble};
 use super::failure;
 use super::permission::{self, Permission, PermissionAsked, Responder};
 use super::updates::{Leave, Reading};
-use crate::backend::{Failure, FailureKind, Said, Start, TurnEvent, Usage};
-use crate::{context, program};
+use super::watch::{self, Seen};
+use crate::backend::{Failure, FailureKind, Quota, Said, Start, TurnEvent, Usage};
+use crate::{claude_check, context, program};
+
+/// How long the allowance is waited for after a turn.
+const QUOTA_LIMIT: Duration = Duration::from_secs(2);
 
 /// What the driver is asked to do. It does one after the other.
 pub(super) enum Order {
@@ -53,8 +58,8 @@ pub(super) struct Driver {
     deaths: u32,
     /// When the last of them was.
     died: Option<Instant>,
-    /// The rider's model and effort. Not told to an agent yet; another choice is another
-    /// child, as it will have to be.
+    /// The rider's model and effort, told to a child as it opens. Another choice is another
+    /// child.
     chosen: (String, String),
 }
 
@@ -171,7 +176,10 @@ impl Driver {
     /// Starts a child if none runs.
     fn ensure(&mut self) -> Result<(), Failure> {
         if self.child.is_none() {
-            let purpose = Purpose::Talk(self.session.clone());
+            let choice = Choice {
+                riders: self.chosen.clone(),
+            };
+            let purpose = Purpose::Talk(self.session.clone(), choice);
             self.child = Some(Running::start(&self.config, purpose)?);
         }
         Ok(())
@@ -214,6 +222,25 @@ impl Driver {
             // There is no turn that it could be for.
             Some(Heard::Permission(request, responder)) => {
                 permission::answer(responder, &request.options, None);
+                Ok(())
+            }
+            Some(Heard::Notice(method, params)) => {
+                let session = self.session.as_deref();
+                let seen = self.child.as_mut().map(|child| {
+                    // Until it is opened, its session is not the one that is known.
+                    let session = session.filter(|_| child.talk.is_some());
+                    child.watch.notice(&method, &params, session)
+                });
+                // One that cannot be trusted is ended: the next turn says why.
+                if let Some(Seen::Refused(_)) = seen {
+                    self.kill().await;
+                }
+                Ok(())
+            }
+            Some(Heard::Quota(pools)) => {
+                if let Some(child) = &mut self.child {
+                    child.watch.account(&pools);
+                }
                 Ok(())
             }
             Some(Heard::Update(_) | Heard::Garbled { .. } | Heard::Answer(..) | Heard::Other) => {
@@ -310,7 +337,8 @@ impl Driver {
         let mut turn = Turn::new(&self.config);
         let session = TurnEvent::Session(talk.session.clone());
         if !instructs {
-            turn.unread.push_back(session.clone());
+            // One that has to be checked is not taken at its word before it is.
+            turn.begin_session(&self.config, &talk);
         }
         let ending = turn.listen(child, &talk, message).await;
         // What it refuses to answer, it does not keep.
@@ -323,7 +351,8 @@ impl Driver {
         let is_interrupted = turn.interrupted.is_some();
         let took = turn.began.elapsed();
         unread.append(&mut turn.unread);
-        Attempt::Over(self.conclude(ending, is_interrupted, took).await)
+        let quota = self.child.as_ref().and_then(|c| c.watch.quota.clone());
+        Attempt::Over(self.conclude(ending, is_interrupted, took, quota).await)
     }
 
     /// Waits until the child is ready to be talked to. A cancelled turn leaves it at that:
@@ -365,6 +394,7 @@ impl Driver {
         ending: Ending,
         is_interrupted: bool,
         took: Duration,
+        quota: Option<Quota>,
     ) -> TurnEvent {
         let last = match ending {
             // It has done as it was told, however it says so, and goes on.
@@ -374,6 +404,7 @@ impl Driver {
             Ending::Answered(StopReason::EndTurn | StopReason::MaxTokens) => {
                 TurnEvent::Ended(Usage {
                     duration_ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+                    quota: quota.clone(),
                     ..Usage::default()
                 })
             }
@@ -384,7 +415,12 @@ impl Driver {
                 FailureKind::Service,
                 "The coach did not answer that. Ask in another way.",
             )),
-            Ending::Trouble(Trouble::Failed(failure)) => TurnEvent::Failed(failure),
+            Ending::Trouble(Trouble::Failed(mut failure)) => {
+                if failure.kind == FailureKind::UsageLimit && failure.retry_at_unix_ms.is_none() {
+                    failure.retry_at_unix_ms = quota.and_then(|quota| quota.resets_at_unix_ms);
+                }
+                TurnEvent::Failed(failure)
+            }
             Ending::Trouble(Trouble::Closed) => self.failed(FailureKind::Stopped),
             Ending::TimedOut => self.failed(FailureKind::Stalled),
         };
@@ -430,6 +466,10 @@ struct Turn<'a> {
     began: Instant,
     heard: Instant,
     interrupted: Option<Instant>,
+    /// The session's name that waits for the start check.
+    unnamed: Option<String>,
+    /// How the turn ended, while the allowance is asked for, and when that is given up.
+    ending: Option<(Ending, Instant)>,
 }
 
 impl<'a> Turn<'a> {
@@ -444,11 +484,32 @@ impl<'a> Turn<'a> {
             began: now,
             heard: now,
             interrupted: None,
+            unnamed: None,
+            ending: None,
+        }
+    }
+
+    /// The name of the session is told at once; of an agent that shows at the start of a turn
+    /// what it can do, with that, or else with the first thing it does.
+    fn begin_session(&mut self, config: &AcpConfig, talk: &Talk) {
+        self.unnamed = Some(talk.session.clone());
+        if config.profile.start_check.is_none() {
+            self.name_session();
+        }
+    }
+
+    /// Tells the session's name, once. Only of a child that has passed its check.
+    fn name_session(&mut self) {
+        if let Some(session) = self.unnamed.take() {
+            self.unread.push_back(TurnEvent::Session(session));
         }
     }
 
     /// When the waiting ends.
     fn deadline(&self) -> Instant {
+        if let Some((_, by)) = &self.ending {
+            return *by;
+        }
         if let Some(at) = self.interrupted {
             return at + self.config.interrupt_limit;
         }
@@ -482,29 +543,99 @@ impl<'a> Turn<'a> {
                 heard = child.next(), if self.unread.is_empty() => {
                     self.heard = Instant::now();
                     match heard {
-                        None => return Ending::Trouble(Trouble::Closed),
+                        None => {
+                            return self.ending.take().map_or_else(
+                                || Ending::Trouble(Trouble::Closed),
+                                |(ending, _)| ending,
+                            );
+                        }
                         Some(Heard::Answer(answer)) => {
-                            return match answer {
-                                Ok(answer) => Ending::Answered(answer.stop_reason),
+                            let ending = match answer {
+                                // One that has not shown what it can do has said nothing.
+                                Ok(answer)
+                                    if !child.watch.is_checked
+                                        && matches!(
+                                            answer.stop_reason,
+                                            StopReason::EndTurn | StopReason::MaxTokens
+                                        ) =>
+                                {
+                                    Ending::Trouble(Trouble::Failed(claude_check::not_isolated()))
+                                }
+                                Ok(answer) => {
+                                    if child.watch.is_checked {
+                                        self.name_session();
+                                    }
+                                    Ending::Answered(answer.stop_reason)
+                                }
                                 Err(trouble) => Ending::Trouble(trouble),
                             };
+                            let is_worth_asking = match &ending {
+                                Ending::Answered(_) => true,
+                                Ending::Trouble(Trouble::Failed(failure)) => {
+                                    failure.kind == FailureKind::UsageLimit
+                                }
+                                _ => false,
+                            };
+                            if !(talk.has_quota && is_worth_asking && self.interrupted.is_none()) {
+                                return ending;
+                            }
+                            talk.ask_quota();
+                            self.ending = Some((ending, Instant::now() + QUOTA_LIMIT));
+                        }
+                        Some(Heard::Quota(pools)) => {
+                            child.watch.account(&pools);
+                            if let Some((ending, _)) = self.ending.take() {
+                                return ending;
+                            }
+                        }
+                        Some(Heard::Notice(method, params)) => {
+                            match child.watch.notice(&method, &params, Some(&talk.session)) {
+                                Seen::Checked => self.name_session(),
+                                Seen::Refused(failure) => {
+                                    return Ending::Trouble(Trouble::Failed(failure));
+                                }
+                                Seen::Retry(TurnEvent::Failed(failure)) => {
+                                    return Ending::Trouble(Trouble::Failed(failure));
+                                }
+                                Seen::Retry(event) => self.unread.push_back(event),
+                                Seen::Nothing => {}
+                            }
                         }
                         Some(Heard::Update(said)) if *said.session_id.0 == *talk.session => {
+                            if watch::is_deed(&said.update) {
+                                if !child.watch.is_checked {
+                                    return Ending::Trouble(Trouble::Failed(
+                                        claude_check::not_isolated(),
+                                    ));
+                                }
+                                self.name_session();
+                            }
                             self.unread
                                 .extend(self.reading.update(&self.config.profile, &said.update));
                         }
                         Some(Heard::Garbled { session, call }) => {
                             if session.is_none_or(|session| session == talk.session) {
+                                // A call before the check is one, however it is said.
+                                if !child.watch.is_checked {
+                                    return Ending::Trouble(Trouble::Failed(
+                                        claude_check::not_isolated(),
+                                    ));
+                                }
                                 let events = self.reading.distrust(&self.config.profile, &call);
                                 self.unread.extend(events);
                             }
                         }
                         Some(Heard::Permission(request, responder)) => {
-                            if *request.session_id.0 == *talk.session {
-                                self.ask(&request, responder);
-                            } else {
+                            if *request.session_id.0 != *talk.session {
                                 let no = Some(Permission::Reject);
                                 permission::answer(responder, &request.options, no);
+                            } else if !child.watch.is_checked {
+                                permission::answer(responder, &request.options, None);
+                                return Ending::Trouble(Trouble::Failed(
+                                    claude_check::not_isolated(),
+                                ));
+                            } else {
+                                self.ask(&request, responder);
                             }
                         }
                         Some(Heard::Deaf) => return Ending::TimedOut,
@@ -516,11 +647,18 @@ impl<'a> Turn<'a> {
                     self.heard = Instant::now();
                 }
                 () = message.cancel.cancelled(), if self.interrupted.is_none() => {
+                    // It has answered already: there is nothing left to stop.
+                    if let Some((ending, _)) = self.ending.take() {
+                        self.interrupted = Some(Instant::now());
+                        return ending;
+                    }
                     talk.cancel();
                     self.is_over.cancel();
                     self.interrupted = Some(Instant::now());
                 }
-                () = sleep_until(deadline) => return Ending::TimedOut,
+                () = sleep_until(deadline) => {
+                    return self.ending.take().map_or(Ending::TimedOut, |(ending, _)| ending);
+                }
             }
         }
     }

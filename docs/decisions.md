@@ -1680,3 +1680,33 @@ Append here: date, author, decision, why.
     output open, and one that asks without reading the answers is ended.
   - The tests' agent is a script in the tree that speaks the protocol. Its shapes are the
     schema's; no real agent has been run with this client (unverified).
+- 2027-01-01, the agent: an installer for the coach's agents in `coach-chat` (`install/`),
+  used by nothing yet.
+  - The app installs only a release it knows the SHA-256 of; the list is part of the app
+    (`providers/agents.json`, the agent registry's own form), and no registry is asked at run
+    time. Without a hash there is only the link. Claude's can be installed on Linux and a Mac,
+    both on x86-64 and arm64. What an archive unpacks to was measured on Linux x86-64 only;
+    for the others the room is worked out from an estimate, 2.1 times the archive's size.
+  - What stands in an agent's version folder was unpacked whole and has said its version: it
+    is tried beside its place and renamed into it afterwards. What a stopped host left is
+    removed, never resumed. A second installation of the same agent is refused.
+  - Only https, redirects followed one at a time and each looked at; no header but the app's
+    name and version, no proxy from the environment. Plain http from this computer exists
+    for the tests, behind a cargo feature that only they turn on.
+  - A download that brings under 10 kB a second, taken over a minute, is given up as stopped.
+    Only a program that may be run is found on the search path.
+  - New crates: `tar` and `flate2` (MIT or Apache-2.0), `zip` (MIT). `flate2` is held at 1.1.
+- 2027-01-01, the agent: Claude over the Agent Client Protocol at parity with the direct
+  adapter, used by nothing until a real trial has passed.
+  - What is Claude's own is data in `providers/agents.json` and a few functions the profile
+    names; the start check and Claude's sentences are shared by both adapters, so that the
+    rider reads the same words whichever way it works.
+  - Nothing of a turn is taken before the start check has passed, and the session's name is
+    told only then. The check is made once for a child, as today.
+  - A model the rider chose that is not offered is an error that says to choose another; the
+    usual model or effort that is not offered is left as the agent has it. An effort that is
+    not offered is left out.
+  - A tool that is not the app's, asked for after a good start, is refused and shown, as for
+    every agent; the direct adapter stops there.
+  - A sign-in that is given up takes with it what the agent's program started for it.
+  - The real shapes are partly guesses (marked in `tests/golden/acp/`).

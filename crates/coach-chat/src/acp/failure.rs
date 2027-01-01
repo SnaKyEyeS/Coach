@@ -65,6 +65,9 @@ pub(super) fn answered(profile: &Profile, error: &AgentError) -> Failure {
     if error.code == OVERLOADED {
         failure.message = format!("{} is busy. Try again in a moment.", profile.name);
     }
+    if let Some(sentence) = (profile.sentence)(kind, Some(error)) {
+        failure.message = sentence.to_owned();
+    }
     if kind == FailureKind::UsageLimit {
         failure.retry_at_unix_ms = error
             .data
@@ -77,6 +80,9 @@ pub(super) fn answered(profile: &Profile, error: &AgentError) -> Failure {
 
 /// A failure of this kind, with what the rider reads.
 pub(super) fn of(profile: &Profile, kind: FailureKind) -> Failure {
+    if let Some(sentence) = (profile.sentence)(kind, None) {
+        return Failure::new(kind, sentence);
+    }
     let name = &profile.name;
     let message = match kind {
         FailureKind::NotInstalled => format!("{name} is not on this computer."),

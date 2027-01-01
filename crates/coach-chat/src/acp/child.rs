@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 use super::AcpConfig;
 use super::connection::{Heard, Hearing, Opening, Purpose, Talk, connect};
 use super::failure;
+use super::watch::Watch;
 use crate::backend::{Failure, FailureKind};
 use crate::program;
 
@@ -93,6 +94,8 @@ pub(super) struct Running {
     pub(super) is_resuming: bool,
     /// A message has been given to it.
     pub(super) is_used: bool,
+    /// What it has shown of itself.
+    pub(super) watch: Watch,
 }
 
 /// The next thing that is heard, or none once the speaker has ended and nothing was heard for
@@ -180,6 +183,7 @@ impl Running {
             opens_by: Instant::now() + config.start_limit,
             is_resuming: false,
             is_used: false,
+            watch: Watch::new(profile.start_check),
         })
     }
 
