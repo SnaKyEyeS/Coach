@@ -684,10 +684,9 @@ async fn home_calls_a_linked_ride_by_the_sessions_name() {
     let spot = plan(app, TODAY, "Sweet spot").await;
     let ride = take_in(app, &bytes).await;
     moved(app, &link(&[(ride, spot)])).await;
-    assert_eq!(
-        home(app).await.last_ride.as_ref().unwrap().title,
-        "Sweet spot"
-    );
+    let week = home(app).await.week.clone().unwrap();
+    let today = week.days.iter().find(|day| day.is_today).unwrap();
+    assert_eq!(today.title_text.as_deref(), Some("Sweet spot"));
     app.close().await;
 }
 

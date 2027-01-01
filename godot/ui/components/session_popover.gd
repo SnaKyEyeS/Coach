@@ -13,6 +13,8 @@ signal open_wanted(url: String)
 ## Nothing is being typed or asked any longer, and the ride has been said anew
 ## meanwhile: the content can be made again.
 signal freed_up
+## The command of an offer that chooses the ride again, for the page before a ride.
+signal again_wanted(command: Variant)
 
 const Self := preload("res://ui/components/session_popover.gd")
 const RaceCard := preload("res://ui/screens/ride/race_card.gd")
@@ -173,13 +175,15 @@ func _head(ride: Dictionary) -> Control:
 	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var title := UI.paragraph(ride.title, "Title", 1.2)
 	var named := UI.hbox(10, [swatch, title])
+	# One line: a long name gives way to the buttons beside it.
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.tooltip_text = str(ride.title)
+	title.mouse_filter = Control.MOUSE_FILTER_PASS
 	var unlink: Variant = ride.get("unlink")
 	if unlink is Dictionary:
 		# The name takes only what it needs, so that the button stands beside it.
-		title.autowrap_mode = TextServer.AUTOWRAP_OFF
-		title.clip_text = true
-		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		title.tooltip_text = str(ride.title)
 		title.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		title.custom_minimum_size.x = minf(Draw.width(str(ride.title), Tokens.size("title"), "medium") + 2.0, 460.0)
 		var button := UnlinkButton.new(str(unlink.label))
@@ -202,7 +206,15 @@ func _head(ride: Dictionary) -> Control:
 	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
 	close.set_meta("focus_key", "close")
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	return UI.hbox(16, [left, UI.hbox(2, [_more, close])])
+	close.custom_minimum_size.y = Tokens.BAR_BUTTON
+	_more.custom_minimum_size.y = Tokens.BAR_BUTTON
+	var again: Variant = ride.get("again")
+	var button: Button = null
+	if again is Dictionary:
+		button = UI.button(str(again.label), "", func() -> void: again_wanted.emit(again.command), Tokens.BAR_BUTTON)
+		button.set_meta("focus_key", "ride again")
+		button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return UI.hbox(16, [left, button, UI.hbox(2, [_more, close])])
 
 
 ## A field in the name's place: Enter or leaving it keeps what is typed, Escape

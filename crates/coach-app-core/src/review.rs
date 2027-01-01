@@ -258,6 +258,8 @@ pub struct RideReview {
     pub file_title_text: Option<String>,
     /// Says that it was not that session after all.
     pub unlink: Option<Offer>,
+    /// Chooses the same ride again; none if it cannot be ridden again.
+    pub again: Option<Offer>,
     /// Its numbers.
     pub figures: RideFigures,
     /// The efforts of its workout, none without one.
@@ -500,17 +502,14 @@ struct Elsewhere {
 
 /// The question before a ride is deleted.
 fn delete_question(title: &str, on_intervals: bool, on_strava: bool) -> String {
-    let question = format!(
-        "Delete \"{title}\"? Its recording and its FIT file are deleted from this computer. This \
-         cannot be undone. A session it fulfilled is to do again."
-    );
+    let question = format!("Delete \"{title}\" for good?");
     let stays = match (on_intervals, on_strava) {
         (false, false) => return question,
         (true, false) => "The copy on intervals.icu stays there.",
         (false, true) => "The activity on Strava stays there.",
         (true, true) => "The copies on intervals.icu and Strava stay there.",
     };
-    format!("{question} {stays}")
+    format!("{question}\n{stays}")
 }
 
 /// What can be done with a ride. What it is asked of him comes first.
@@ -1013,6 +1012,9 @@ impl Publication {
             Self::Wanted(Transfer::Refused(why)) if why.kind == ProblemKind::Unfinished => {
                 "Strava has not finished it".to_owned()
             }
+            Self::Wanted(Transfer::Refused(why)) if why.kind == ProblemKind::Unsendable => {
+                format!("Not sent to Strava: {}", plain::attempt(why))
+            }
             Self::Wanted(Transfer::Refused(why)) => {
                 format!("Strava did not take it: {}", plain::attempt(why))
             }
@@ -1224,6 +1226,7 @@ pub(crate) fn review(
         title,
         file_title_text,
         unlink,
+        again: crate::home::again(core, reader, data)?,
         when,
         started_at,
         ended_at,
@@ -1501,9 +1504,9 @@ mod tests {
         ];
         for (on_intervals, on_strava, said) in cases {
             let question = delete_question("Sweet spot", on_intervals, on_strava);
-            assert!(question.starts_with("Delete \"Sweet spot\"?"), "{question}");
-            let end = said.unwrap_or("A session it fulfilled is to do again.");
-            assert!(question.ends_with(end), "{question}");
+            let asked = "Delete \"Sweet spot\" for good?";
+            let whole = said.map_or_else(|| asked.to_owned(), |line| format!("{asked}\n{line}"));
+            assert_eq!(question, whole);
         }
     }
 }

@@ -876,8 +876,5 @@ async fn a_ride_whose_recording_is_gone_is_given_up_with_the_reason() {
     app.open_ride(id).await.unwrap();
     let row = row(app, "strava");
     assert_eq!(uploads(stand), 0, "{row}");
-    assert_eq!(
-        row["state_text"],
-        "Refused: The ride's files cannot be used: it is not there"
-    );
+    assert_eq!(row["state_text"], "Not sent: the ride has no recording");
 }

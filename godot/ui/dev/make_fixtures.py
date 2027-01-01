@@ -165,7 +165,7 @@ def review(ride_card, title, when):
             "efforts": [effort(1, 608, 171, 162, 720), effort(2, 604, 171, 164, 1644), effort(3, 595, 172, 169, 2553)],
             "power_zones": [], "heart_rate_zones": [], "proposals": [], "test": None,
             "publication": {"open": {"suggested": False}}, "upload": "sent",
-            "file_title_text": None, "unlink": None}
+            "file_title_text": None, "unlink": None, "again": ride_again()}
 
 
 def devices():
@@ -201,7 +201,7 @@ def rider():
     return {"figures": [figure("weight_kg", "Weight", "kg", 60.0), figure("height_cm", "Height", "cm", None),
                         figure("birth_year", "Birth year", "", None), figure("ftp_w", "FTP", "W", 190),
                         figure("max_heart_rate", "Maximum heart rate", "bpm", 198),
-                        figure("threshold_heart_rate", "Threshold heart rate", "bpm", None),
+                        figure("threshold_heart_rate", "Threshold heart rate", "bpm", 172),
                         figure("resting_heart_rate", "Resting heart rate", "bpm", None)],
             "bike": {"name": "Road bike", "mass_kg": 10.0, "drag_area_m2": 0.32, "drivetrain_efficiency": 0.976,
                      "rolling_resistance": 0.004, "wheel_circumference_mm": 2136, "is_default": True},
@@ -209,7 +209,15 @@ def rider():
             "next_test": {"date": "2026-12-31", "day": "Thu 31 Dec", "session": ident()},
             "power_zones": [{"zone": i + 1, "name": n, "low": bounds[i], "high": bounds[i + 1] - 1}
                             for i, n in enumerate(names)],
-            "heart_rate_zones": [],
+            # Five zones of a threshold of 172, as the core words them.
+            "heart_rate_zones": [{"zone": i + 1, "name": n, "low": low, "high": high, "text": text}
+                                 for i, (n, low, high, text) in enumerate([
+                                     ("Recovery", 0, 117, "under 118 bpm"),
+                                     ("Endurance", 118, 143, "118–143 bpm"),
+                                     ("Tempo", 144, 162, "144–162 bpm"),
+                                     ("Threshold", 163, 181, "163–181 bpm"),
+                                     ("VO2 max", 182, None, "over 181 bpm")])],
+            "heart_rate_zones_missing": None, "heart_rate_zones_missing_text": None,
             "history": [{"id": ident(), "text": "FTP set to 190 W",
                          "entry": {"from": "2026-12-07", "value": {"ftp_w": 190}}},
                         {"id": ident(), "text": "Weight set to 60 kg",
@@ -383,12 +391,12 @@ def differences(cal):
         session(2, "session_changed_both", "changed on both sides",
                 ["Endurance, Zone 2", *keep],
                 ["Endurance 1 h 30", "take_theirs", "Take theirs", "takes_over"]),
-        row("figure:ftp_w", "figure", "FTP", None, "Your profile",
-            ["210 W", "leave", "Leave it", "leaves", "both stay as they are"],
-            ["220 W", "take_theirs", "Take it over", "takes_over"]),
-        row("figure:weight_kg", "figure", "Weight", None, "Your profile",
-            ["72 kg", "leave", "Leave it", "leaves", "both stay as they are"],
-            ["71.5 kg", "take_theirs", "Take it over", "takes_over"]),
+        row("ride:i56", "ride", "Lunch ride", "Tue 22 Dec, 12:10", "only there",
+            ["Not here", "leave", "Leave it", "leaves", "stays only there"],
+            ["48 min", "take_theirs", "Take it in", "takes_over"]),
+        row("ride:i57", "ride", "Evening spin", "Wed 23 Dec, 18:30", "only there",
+            ["Not here", "leave", "Leave it", "leaves", "stays only there"],
+            ["1 h 05", "take_theirs", "Take it in", "takes_over"]),
         row("ride:i55", "ride", "Sunday ride", "Sun 20 Dec, 09:00", "only there",
             ["Not here", "leave", "Leave it", "leaves", "stays only there"],
             ["2 h 01", "take_theirs", "Take it in", "takes_over"]),
@@ -954,7 +962,31 @@ def week_lines(totals, is_now):
         return planned, ["planned"] if planned else []
     below = [f"of {planned} planned"] if is_now and planned else \
         [f"{totals['done_distance_m'] / 1000:.0f} km"] if totals["done_distance_m"] else []
-    return totals["done_time"]["text"], ["Load " + amount(totals["done_load"])] + below
+    return totals["done_time"]["text"], below
+
+
+def week_load(done, to_come):
+    """A week's load in words, as `WeekLoad::words` of the core says it."""
+    total = done + to_come
+    if round(total) <= 0:
+        return None
+    if round(done) > 0 and round(to_come) > 0:
+        return f"Load {done:.0f} of {total:.0f}"
+    return f"Load {total:.0f}"
+
+
+def load_weeks(calendar_state, today):
+    """Each week's load and its bar, all to the scale of the highest shown."""
+    for week in calendar_state["weeks"]:
+        to_come = sum(one["numbers"]["load"] or 0.0 for day in week["days"] for one in day["cards"]
+                      if one["status"] == "planned" and dt.date.fromisoformat(day["date"]) >= today)
+        totals = week["totals"]
+        totals.update({"to_come_load": to_come, "load_text": week_load(totals["done_load"], to_come)})
+    highest = max(w["totals"]["done_load"] + w["totals"]["to_come_load"] for w in calendar_state["weeks"])
+    for week in calendar_state["weeks"]:
+        totals = week["totals"]
+        totals["load_bar"] = None if totals["load_text"] is None else {
+            "done": totals["done_load"] / highest, "to_come": totals["to_come_load"] / highest}
 
 
 def card_lines(one, date):
@@ -1005,6 +1037,7 @@ def step6(data):
                 one.update({"offers": [made[a] for a in one["actions"]], "moved_from_date": None,
                             "moved_from_text": None})
 
+    load_weeks(calendar_state, today)
     preparation_state = states["preparation"]
     ride_next = calendar_state["next"]
     heading = "Today's session" if ride_next["date"] == calendar_state["today"] \
@@ -1204,13 +1237,22 @@ def strava_post():
             "preview": road, "offers": []}
 
 
+def ride_again():
+    """The core's way to ride a ride again."""
+    return offer("ride_free", "Ride it again", {"choose": {"ride": "free", "place": "numbers"}})
+
+
 def review_offers(ride):
     rid = {"id": ride["id"]}
+    # As the core words it: a copy is told of where the ride's row says there is one.
+    there = [name for name, row in zip(("intervals.icu", "Strava"), ride.get("services", []))
+             if row["state_text"] in ("Sent", "From intervals.icu")]
+    stays = {(): "", ("intervals.icu",): "\nThe copy on intervals.icu stays there.",
+             ("Strava",): "\nThe activity on Strava stays there.",
+             ("intervals.icu", "Strava"): "\nThe copies on intervals.icu and Strava stay there."}[tuple(there)]
     offers = [offer("rename", "Rename", None),
-              offer("delete", "Delete", {"delete_ride": rid}, confirm_text=(
-                  f'Delete "{ride["title"]}"? Its recording and its FIT file are deleted from this computer. '
-                  "This cannot be undone. A session it fulfilled is to do again. "
-                  "The copy on intervals.icu stays there."))]
+              offer("delete", "Delete", {"delete_ride": rid},
+                    confirm_text=f'Delete "{ride["title"]}" for good?{stays}')]
     offers.insert(0, publish_offer(ride["id"]))
     if ride["asks_to_upload"]:
         offers += [offer("upload", "Send to intervals.icu", {"answer_upload": {**rid, "send": True}}),
@@ -1326,7 +1368,8 @@ def week_strip(data, today, layout, cards_by_date, totals):
             one["numbers"]["load_text"] and f"{'load' if one['ride'] else 'estimated load'} "
             f"{one['numbers']['load_text']}",
             None if one["status"] == "planned" else one["status_text"]])),
-            "plan_name": PLAN_NAMES.get(one.get("session")) if several else None} for one in cards]
+            "plan_name": PLAN_NAMES.get(one.get("session")) if several else None,
+            "again": ride_again() if one["ride"] else None} for one in cards]
         days.append({"entries": entries, "label": label, "heading_text": f"{day:%A} {day.day} {day:%B}", "is_today": is_today,
                      "title_text": title, "facts_text": facts, "status_text": status,
                      "calendar_day": {"date": day.isoformat(), "label": str(day.day), "cards": cards,
@@ -1334,33 +1377,6 @@ def week_strip(data, today, layout, cards_by_date, totals):
                                       "is_past": day.isoformat() < today, "is_today": is_today,
                                       **drop(day, day.isoformat() >= today)}})
     return {"totals_text": totals, "days": days}
-
-
-def ride_trace(points=110):
-    """An endurance ride in few points: power as shares of the hardest, with its zones,
-    and a heart rate that drifts up. Made up, always the same."""
-    made = []
-    for i in range(points):
-        ramp = min(1.0, (i + 3) / 12.0, (points - i + 2) / 8.0)
-        wobble = math.sin(i * 1.7) * 0.05 + math.sin(i * 0.43) * 0.04
-        surge = 0.22 if i % 37 in (30, 31, 32) else 0.0
-        power = max(0.05, min(1.0, ramp * (0.62 + wobble + surge)))
-        zone = 1 if power < 0.5 else 2 if power < 0.72 else 3
-        heart = 0.35 + 0.5 * min(1.0, i / 25.0) + math.sin(i * 0.31) * 0.03 + i / points * 0.08
-        made.append({"power": round(power, 3), "zone": zone, "heart_rate": round(min(1.0, heart), 3)})
-    return {"points": made}
-
-
-def last_ride(card, title, world=None):
-    numbers = card["numbers"]
-    again = None
-    if world:
-        again = offer("ride_free", "Ride it again", {"choose": {"ride": "free", "place": {"world": world}}})
-    return {"id": card["ride"], "title": title, "date": "2026-12-23", "date_text": "Wed 23 Dec",
-            "numbers": numbers,
-            "load_label": numbers["load_text"] and f"Load {numbers['load_text']}",
-            "trace": ride_trace(), "trace_is_coming": False, "open": offer("open", "Open", {"open_ride": {"id": card["ride"]}}),
-            "again": again}
 
 
 def coach_slot(text=None, day=None, proposals=0, about=None):
@@ -1417,9 +1433,8 @@ def home(data):
                       "missing_text": None},
             "tomorrow": None, "goals_line_text": goals_line(goals), "no_plan_text": None, "quick_starts": quick_starts(data), "ftp": None,
             "goals": goals, "goals_title_text": states["plan"]["goals_title_text"],
-            "last_ride": last_ride(done23, "Endurance, Zone 2", "hairpins"),
             "week": week_strip(data, "2026-12-25", "today", plan_week,
-                               "2 h 20 of 6 h 00 planned · load 123"),
+                               "2 h 20 of 6 h 00 planned · load 123 of 300"),
             "coach": coach_slot(said, "Mon 21 Dec", 1), "steps": []}
 
     done = copy.deepcopy(base)
@@ -1444,7 +1459,7 @@ def home(data):
                     "missing_text": None}
     two["week"] = week_strip(data, "2026-12-25", "today",
                              dict(plan_week, **{"2026-12-25": [today, second]}),
-                             "2 h 20 of 7 h 00 planned · load 123")
+                             "2 h 20 of 7 h 00 planned · load 123 of 360")
 
     rest = copy.deepcopy(base)
     rest.update({"layout": "rest", "heading_text": "Thursday 24 December", "goals_line_text": goals_line(goals, True),
@@ -1453,14 +1468,13 @@ def home(data):
                            "empty_text": "Rest day", "missing_text": None},
                  "tomorrow": {"line_text": "Tomorrow: Sweet spot 3 × 12 · 1 h 10", "blocks": today["blocks"]},
                  "week": week_strip(data, "2026-12-24", "today", plan_week,
-                                    "2 h 20 of 6 h 00 planned · load 123")})
+                                    "2 h 20 of 6 h 00 planned · load 123 of 300")})
 
     ftp = offer("ride_test", "FTP test", {"choose": {"ride": {"ftp_test": "ramp"}}})
     none = copy.deepcopy(base)
     none.update({"layout": "ride", "goals_line_text": None, "heading_text": "Ride", "line_text": "Friday 25 December", "today": None,
                  "no_plan_text": "No plan followed.", "quick_starts": quick_starts(data, advised="free"),
                  "ftp": {"text": "FTP 190 W, set 7 Dec", "offer": ftp}, "goals": [], "goals_title_text": "Goal",
-                 "last_ride": last_ride(done23, "Free ride, The Hairpins", "hairpins"),
                  "week": week_strip(data, "2026-12-25", "ride",
                                     {"2026-12-21": [done21], "2026-12-23": [done23]},
                                     "2 rides · 2 h 20 · 59 km · load 123"),
@@ -1471,7 +1485,7 @@ def home(data):
     first.update({"layout": "first_start", "heading_text": "Welcome to Coach",
                   "line_text": "Connect a trainer to ride. The rest can wait.",
                   "no_plan_text": None, "quick_starts": quick_starts(data, first=True), "ftp": None,
-                  "last_ride": None, "week": None, "steps": first_steps(),
+                  "week": None, "steps": first_steps(),
                   "coach": coach_slot(about="Tell me your goal and I'll plan it. "
                                             "Or just ride.")})
 
@@ -1515,6 +1529,9 @@ def main():
         snapshot["live"].update({"lap": None, "lap_distance_m": None,
                                  "speed_mps": None if kmh is None else kmh / 3.6})
     data["states"]["launch"] = {"is_ready": True, "unfinished": []}
+    # The fitness as the core made it of an invented history (`fitness.json`).
+    made = json.loads((HERE / "fixtures" / "golden" / "fitness.json").read_text())
+    data["states"]["fitness"] = made["plan"]
     # The interrupted ride of the mock-up `Recover.dc.html`.
     block = lambda left, right, high, zone: {"left": left / 70.0, "right": right / 70.0,
                                              "left_height": high, "right_height": high, "zone": zone,

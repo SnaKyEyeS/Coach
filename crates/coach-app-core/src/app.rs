@@ -200,8 +200,6 @@ pub(crate) struct Core {
     /// What was done to plans by hand, to take it back.
     pub(crate) hand_edits: Mutex<Vec<plan_grid::Kept>>,
     pub(crate) replays: Mutex<review::ReplayCache>,
-    /// The trace of the last ride on the home page, read once.
-    pub(crate) traces: Arc<Mutex<home::Traces>>,
     pub(crate) worlds: Mutex<worlds::Catalogue>,
     /// The interface that is running, as far as its graphics card goes.
     pub(crate) graphics: Mutex<graphics::Running>,
@@ -316,20 +314,6 @@ impl Core {
         lock(&self.touched).extend(areas);
     }
 
-    /// Has a state made again from another thread, without keeping the app alive.
-    pub(crate) fn shows(&self, refresh: fn(&Core)) -> impl FnOnce() + Send + 'static {
-        let jobs = self.jobs.downgrade();
-        move || {
-            if let Some(jobs) = jobs.upgrade() {
-                let job: Job = Box::new(move |core| {
-                    refresh(core);
-                    Box::new(|| {})
-                });
-                let _ = jobs.send(job);
-            }
-        }
-    }
-
     /// Queues work on the store. Dropped if the app is gone.
     fn enqueue(&self, job: Job) {
         let _ = self.jobs.send(job);
@@ -417,7 +401,8 @@ impl Core {
             open_plan::refresh(self);
             plan_grid::refresh(self);
         }
-        if is_any(&[Rides]) {
+        // The days to come are the calendar's sessions, at the rider's FTP and protocol.
+        if is_any(&[Calendar, Rides, Profile, Settings]) {
             self.show(&states.fitness, |reader| fitness::load(self, reader));
         }
         if is_any(&[Sync, Settings, Calendar, Rides, Profile, Proposals]) {
@@ -694,7 +679,6 @@ impl App {
             hand_edits: Mutex::default(),
             editor: Mutex::default(),
             replays: Mutex::default(),
-            traces: Arc::default(),
             worlds: Mutex::default(),
             graphics: Mutex::default(),
             links: Mutex::default(),

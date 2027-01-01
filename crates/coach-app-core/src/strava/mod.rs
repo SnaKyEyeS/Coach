@@ -198,6 +198,14 @@ fn compose_error(error: AppError) -> ComposeError {
         | AppError::Ride {
             is_passing: true, ..
         } => ComposeError::Local(error.detail()),
+        AppError::Ride { cause, .. } => ComposeError::Cannot(match cause {
+            // A file that is gone is told shortly: the row has two lines for it.
+            Some(cause) if cause == plain::io(&std::io::ErrorKind::NotFound.into()) => {
+                "the ride has no recording".to_owned()
+            }
+            Some(cause) => format!("the ride's recording cannot be used ({cause})"),
+            None => "the ride's recording cannot be used".to_owned(),
+        }),
         _ => ComposeError::Cannot(error.to_string()),
     }
 }

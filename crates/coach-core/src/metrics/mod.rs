@@ -25,6 +25,9 @@ mod series;
 mod zones;
 
 pub use curve::{BestAverage, CURVE_SECONDS, best_averages, mean, stretches};
-pub use fitness::{FATIGUE_DAYS, FITNESS_DAYS, Fitness};
+pub use fitness::{
+    FATIGUE_DAYS, FITNESS_DAYS, FORM_ZONES, Fitness, FormBand, FormRun, FormZone, form_band,
+    form_runs,
+};
 pub use ride::{DEFAULT_HOLD_SECONDS, MetricsConfig, RideMetrics, Summary, power_summary};
 pub use zones::{InvalidZones, PowerZones, ZONE_COUNT};

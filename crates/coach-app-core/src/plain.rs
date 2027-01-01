@@ -546,7 +546,7 @@ pub(crate) fn attempt(problem: &SyncProblem) -> String {
         ProblemKind::RateLimited => "too many requests",
         ProblemKind::NotFound => "it does not exist there",
         // Words the service gave, or ours.
-        ProblemKind::Refused | ProblemKind::NotSupported => {
+        ProblemKind::Refused | ProblemKind::NotSupported | ProblemKind::Unsendable => {
             if is_a_check(&problem.said) || problem.said.is_empty() {
                 "no reason given"
             } else {
@@ -566,6 +566,15 @@ pub(crate) fn attempt(problem: &SyncProblem) -> String {
     match problem.attempts {
         Some(attempts) => format!("given up after {attempts} attempts, {said}"),
         None => said.to_owned(),
+    }
+}
+
+/// What became of a ride that was given up: whether the service refused it, or was never
+/// handed anything.
+pub(crate) fn given_up(problem: &SyncProblem) -> &'static str {
+    match problem.kind {
+        ProblemKind::Unsendable => "Not sent",
+        _ => "Refused",
     }
 }
 

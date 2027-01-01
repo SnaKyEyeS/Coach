@@ -293,14 +293,11 @@ func _runtime() -> String:
 
 ## Opens the connection and says hello. Starts a host if nobody listens.
 func _connect(now: int) -> bool:
-	var file := _runtime().path_join(key(_data()) + ".json")
-	var address: Variant = null
-	if FileAccess.file_exists(file):
-		address = JSON.parse_string(FileAccess.get_file_as_string(file))
+	var address := _address()
 	var stream := StreamPeerUDS.new()
 	# Behind the file of a host that was killed nobody listens; the engine reports that
 	# as an error, once for each attempt until the next host is there.
-	if not address is Dictionary or stream.connect_to_host(str(address.get("socket", ""))) != OK:
+	if address.is_empty() or stream.connect_to_host(str(address.socket)) != OK:
 		_start_host(now)
 		return false
 	_stream = stream
@@ -321,6 +318,21 @@ func _connect(now: int) -> bool:
 	}})
 	_flush()
 	return true
+
+
+## What the host's address file says; empty if there is no address to be had. A host
+## removes the file when it ends, at any moment, so it is opened once and not asked
+## for first; and whatever cannot be read is "no host", which the engine is not to
+## report as an error.
+func _address() -> Dictionary:
+	var file := FileAccess.open(_runtime().path_join(key(_data()) + ".json"), FileAccess.READ)
+	if not file:
+		return {}
+	var json := JSON.new()
+	if json.parse(file.get_as_text()) != OK or not json.data is Dictionary \
+			or str(json.data.get("socket", "")).is_empty():
+		return {}
+	return json.data
 
 
 ## A host of another build than ours is replaced when no ride is on it:

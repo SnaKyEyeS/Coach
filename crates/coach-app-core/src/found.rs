@@ -37,10 +37,10 @@ pub struct FoundRoutesState {
     pub folder_path: Option<String>,
     /// Why it cannot be looked at now.
     pub problem_text: Option<String>,
-    /// How many of them the line below counts: those that are new, or else those that were
-    /// there; none if nothing waits.
+    /// How many wait, new or there already, as the list holds them; none if nothing does.
     pub waiting: Option<u32>,
-    /// That in a line: "2 new routes in your folder", "3 routes in your folder".
+    /// That in a line: "2 new routes in your folder", or "3 routes in your folder" if not
+    /// all of them are new.
     pub waiting_text: Option<String>,
     /// What has come since he chose the folder, in the order it came.
     pub arrived: Vec<FoundRoute>,
@@ -181,20 +181,18 @@ fn found(file: &RouteFile, is_new: bool) -> FoundRoute {
     }
 }
 
-/// How many the line counts.
+/// How many the line counts: all the list holds.
 fn waiting(arrived: usize, before: usize) -> Option<u32> {
-    let count = if arrived > 0 { arrived } else { before };
+    let count = arrived + before;
     (count > 0).then(|| u32::try_from(count).unwrap_or(u32::MAX))
 }
 
 /// What waits, in a line.
 fn summary(arrived: usize, before: usize) -> Option<String> {
-    let routes = |count| if count == 1 { "route" } else { "routes" };
-    match (arrived, before) {
-        (0, 0) => None,
-        (0, count) => Some(format!("{count} {} in your folder", routes(count))),
-        (count, _) => Some(format!("{count} new {} in your folder", routes(count))),
-    }
+    let count = arrived + before;
+    let routes = if count == 1 { "route" } else { "routes" };
+    let new = if before == 0 { " new" } else { "" };
+    (count > 0).then(|| format!("{count}{new} {routes} in your folder"))
 }
 
 /// The folder that is chosen; none if it is empty.

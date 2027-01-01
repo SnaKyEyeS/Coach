@@ -51,6 +51,9 @@ pub enum ProblemKind {
     NotFound,
     /// It does not want it; why, in [`SyncProblem::said`].
     Refused,
+    /// The app has nothing it could hand over, so the platform was not asked; why, in
+    /// [`SyncProblem::said`].
+    Unsendable,
     /// It takes nothing from the account for now.
     Suspended,
     /// It has a fault of its own.

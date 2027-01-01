@@ -147,7 +147,7 @@ pub(crate) fn intervals(ride: OnIntervals<'_>) -> Option<ServiceRow> {
         Transfer::Refused(why) => row(
             service,
             RowStatus::Trouble,
-            format!("Refused: {}", plain::attempt(why)),
+            format!("{}: {}", plain::given_up(why), plain::attempt(why)),
         )
         .with(send("Try again")),
     })
@@ -200,7 +200,7 @@ pub(crate) fn strava(
             let text = if why.kind == ProblemKind::Unfinished {
                 "Strava has not finished it".to_owned()
             } else {
-                format!("Refused: {}", plain::attempt(why))
+                format!("{}: {}", plain::given_up(why), plain::attempt(why))
             };
             let row = row(service, RowStatus::Trouble, text);
             Some(row.with(strava_post::send(id, "Try again")))

@@ -66,7 +66,7 @@ static func readings(core: Node) -> ReadingsState:
 	return null if from.is_empty() else ReadingsState.new(from)
 
 
-## The rider's fitness over a period.
+## What the screens show of the rider's fitness.
 ## Null before the core has said it.
 static func fitness(core: Node) -> FitnessState:
 	var from: Dictionary = core.object("fitness")
@@ -885,6 +885,9 @@ class ProblemKind:
 	const NOT_FOUND := "not_found"
 	## It does not want it; why, in `SyncProblem::said`.
 	const REFUSED := "refused"
+	## The app has nothing it could hand over, so the platform was not asked; why, in
+	## `SyncProblem::said`.
+	const UNSENDABLE := "unsendable"
 	## It takes nothing from the account for now.
 	const SUSPENDED := "suspended"
 	## It has a fault of its own.
@@ -1375,6 +1378,21 @@ class Amount:
 			return raw["unit"]
 
 
+## A mark on an axis of figures.
+class AxisMark:
+	extends Read
+
+	## Where.
+	var value: float:
+		get:
+			return raw["value"]
+
+	## "20".
+	var label: String:
+		get:
+			return raw["label"]
+
+
 ## A bicycle, real or virtual: what decides how fast a power takes it.
 class Bike:
 	extends Read
@@ -1843,6 +1861,110 @@ class ChangeLine:
 		get:
 			var value: Variant = raw["workout"]
 			return WorkoutChange.new(value) if value is Dictionary else null
+
+
+## Where fitness, fatigue and form go if the followed plans are ridden as written.
+class ChartForecast:
+	extends Read
+
+	## The place of its first point, which is where the past was last certain: today, or yesterday
+	## while a session of today is still to ride.
+	var start: int:
+		get:
+			return int(raw["start"])
+
+	## Fitness from there on.
+	var fitness: Array:
+		get:
+			return raw["fitness"]
+
+	## Fatigue, the same days.
+	var fatigue: Array:
+		get:
+			return raw["fatigue"]
+
+	## Form, cut into stretches of one zone.
+	var form_runs: Array[ZoneRun]:
+		get:
+			var all: Array[ZoneRun] = []
+			for one: Dictionary in raw["form_runs"]:
+				all.append(ZoneRun.new(one))
+			return all
+
+	## "If you ride the plan as written".
+	var ahead_legend_text: String:
+		get:
+			return raw["ahead_legend_text"]
+
+	## What it takes for granted, and what it leaves out.
+	var note_text: String:
+		get:
+			return raw["note_text"]
+
+
+## A period of the chart. It runs from `Self::first` to `Self::last`, which lies no further
+## ahead of today than the period is long, whatever history there is behind.
+class ChartPeriod:
+	extends Read
+
+	## "6 weeks".
+	var label: String:
+		get:
+			return raw["label"]
+
+	## Its first place.
+	var first: int:
+		get:
+			return int(raw["first"])
+
+	## Its last: what is ahead of it is not shown.
+	var last: int:
+		get:
+			return int(raw["last"])
+
+	## The top of the axis of fitness and fatigue, whose bottom is 0.
+	var load_high: float:
+		get:
+			return raw["load_high"]
+
+	## The marks of that axis.
+	var load_marks: Array[AxisMark]:
+		get:
+			var all: Array[AxisMark] = []
+			for one: Dictionary in raw["load_marks"]:
+				all.append(AxisMark.new(one))
+			return all
+
+	## The bottom of the axis of form.
+	var form_low: float:
+		get:
+			return raw["form_low"]
+
+	## Its top.
+	var form_high: float:
+		get:
+			return raw["form_high"]
+
+	## The months that begin in it.
+	var months: Array[DayMark]:
+		get:
+			var all: Array[DayMark] = []
+			for one: Dictionary in raw["months"]:
+				all.append(DayMark.new(one))
+			return all
+
+	## The goals of the forecast that lie in it.
+	var goals: Array[DayMark]:
+		get:
+			var all: Array[DayMark] = []
+			for one: Dictionary in raw["goals"]:
+				all.append(DayMark.new(one))
+			return all
+
+	## Why the figures shown are lower than they would be; none if they are not. A text, or null.
+	var note_text: Variant:
+		get:
+			return raw["note_text"]
 
 
 ## One value of a choice.
@@ -2339,41 +2461,6 @@ class CourseView:
 			return raw["map"]
 
 
-## A best power.
-class CurvePoint:
-	extends Read
-
-	## Over how long.
-	var time: Span:
-		get:
-			return Span.new(raw["time"])
-
-	## In watts.
-	var power_w: float:
-		get:
-			return raw["power_w"]
-
-	## That in words: "312 W".
-	var power_text: String:
-		get:
-			return raw["power_text"]
-
-	## The ride it is from.
-	var ride: String:
-		get:
-			return raw["ride"]
-
-	## Its day. A day, "2026-12-25".
-	var date: String:
-		get:
-			return raw["date"]
-
-	## That in words: "Sun 13 Dec 2026".
-	var date_text: String:
-		get:
-			return raw["date_text"]
-
-
 ## A day.
 class Day:
 	extends Read
@@ -2433,6 +2520,21 @@ class Day:
 			for one: Dictionary in raw["cards"]:
 				all.append(CalendarCard.new(one))
 			return all
+
+
+## A mark along the days: a month, or a goal.
+class DayMark:
+	extends Read
+
+	## Its place.
+	var at: int:
+		get:
+			return int(raw["at"])
+
+	## "Nov", "Jan 2027", "Club hill climb · 3 Apr".
+	var text: String:
+		get:
+			return raw["text"]
 
 
 ## A device that is remembered.
@@ -3216,108 +3318,267 @@ class FirstStep:
 			return raw["is_advised"]
 
 
-## A day.
-class FitnessDay:
+## The home page's card.
+class FitnessCard:
 	extends Read
 
-	## Which. A day, "2026-12-25".
-	var date: String:
+	## "Fitness".
+	var title_text: String:
 		get:
-			return raw["date"]
+			return raw["title_text"]
 
-	## Load of its rides.
-	var load: float:
+	## The way to the full chart: "Full chart".
+	var open_label: String:
 		get:
-			return raw["load"]
+			return raw["open_label"]
 
-	## Long-term average of the load at its end.
-	var fitness: float:
+	## In place of everything else, why there is nothing to show. A text, or null.
+	var empty_text: Variant:
+		get:
+			return raw["empty_text"]
+
+	## Fitness, fatigue and form, in this order; none with `Self::empty_text`.
+	var figures: Array[FitnessFigure]:
+		get:
+			var all: Array[FitnessFigure] = []
+			for one: Dictionary in raw["figures"]:
+				all.append(FitnessFigure.new(one))
+			return all
+
+	## The last six weeks; none with `Self::empty_text`. May be null.
+	var curve: FitnessCurve:
+		get:
+			var value: Variant = raw["curve"]
+			return FitnessCurve.new(value) if value is Dictionary else null
+
+
+## The full chart. A day is told by its place in the chart, from 0; `Self::slots` is how many
+## places there are, the days to come among them.
+class FitnessChart:
+	extends Read
+
+	## "Fitness".
+	var title_text: String:
+		get:
+			return raw["title_text"]
+
+	## "From the load of your rides · Thu 31 Dec 2026".
+	var heading_text: String:
+		get:
+			return raw["heading_text"]
+
+	## Today's figures.
+	var figures: Array[FitnessFigure]:
+		get:
+			var all: Array[FitnessFigure] = []
+			for one: Dictionary in raw["figures"]:
+				all.append(FitnessFigure.new(one))
+			return all
+
+	## Places along the chart.
+	var slots: int:
+		get:
+			return int(raw["slots"])
+
+	## The place of today.
+	var today: int:
+		get:
+			return int(raw["today"])
+
+	## "Today".
+	var today_text: String:
+		get:
+			return raw["today_text"]
+
+	## Fitness, from place 0 to today.
+	var fitness: Array:
 		get:
 			return raw["fitness"]
 
-	## Short-term average of the load at its end.
-	var fatigue: float:
+	## Fatigue, the same days.
+	var fatigue: Array:
 		get:
 			return raw["fatigue"]
 
-	## Fitness less fatigue.
-	var form: float:
+	## Form, cut into stretches of one zone.
+	var form_runs: Array[ZoneRun]:
 		get:
-			return raw["form"]
+			var all: Array[ZoneRun] = []
+			for one: Dictionary in raw["form_runs"]:
+				all.append(ZoneRun.new(one))
+			return all
+
+	## The zones of form, the highest first.
+	var zones: Array[ZoneBand]:
+		get:
+			var all: Array[ZoneBand] = []
+			for one: Dictionary in raw["zones"]:
+				all.append(ZoneBand.new(one))
+			return all
+
+	## The limits of the zones, marked on the axis of form.
+	var form_marks: Array[AxisMark]:
+		get:
+			var all: Array[AxisMark] = []
+			for one: Dictionary in raw["form_marks"]:
+				all.append(AxisMark.new(one))
+			return all
+
+	## The periods that can be chosen.
+	var periods: Array[ChartPeriod]:
+		get:
+			var all: Array[ChartPeriod] = []
+			for one: Dictionary in raw["periods"]:
+				all.append(ChartPeriod.new(one))
+			return all
+
+	## The one the chart opens with.
+	var usual_period: int:
+		get:
+			return int(raw["usual_period"])
+
+	## Where the followed plans lead; none with no plan followed. May be null.
+	var forecast: ChartForecast:
+		get:
+			var value: Variant = raw["forecast"]
+			return ChartForecast.new(value) if value is Dictionary else null
+
+	## "Fitness".
+	var fitness_label: String:
+		get:
+			return raw["fitness_label"]
+
+	## "Fatigue".
+	var fatigue_label: String:
+		get:
+			return raw["fatigue_label"]
+
+	## "Form".
+	var form_label: String:
+		get:
+			return raw["form_label"]
+
+	## What the three figures and the zones are.
+	var about_text: String:
+		get:
+			return raw["about_text"]
 
 
-## The rider's fitness over a period.
+## Fitness and fatigue over a few weeks, day by day, without axes.
+class FitnessCurve:
+	extends Read
+
+	## Its days, oldest first.
+	var fitness: Array:
+		get:
+			return raw["fitness"]
+
+	## The same days.
+	var fatigue: Array:
+		get:
+			return raw["fatigue"]
+
+	## What the bottom of the curve's room stands for.
+	var low: float:
+		get:
+			return raw["low"]
+
+	## What its top stands for.
+	var high: float:
+		get:
+			return raw["high"]
+
+	## "Fitness".
+	var fitness_label: String:
+		get:
+			return raw["fitness_label"]
+
+	## "Fatigue".
+	var fatigue_label: String:
+		get:
+			return raw["fatigue_label"]
+
+	## "6 weeks".
+	var period_label: String:
+		get:
+			return raw["period_label"]
+
+
+## One of today's figures.
+class FitnessFigure:
+	extends Read
+
+	## "Fitness", "Fatigue", "Form".
+	var label: String:
+		get:
+			return raw["label"]
+
+	## The figure.
+	var value: float:
+		get:
+			return raw["value"]
+
+	## That as it is shown: "40".
+	var value_text: String:
+		get:
+			return raw["value_text"]
+
+	## What stands under it: "6 weeks", "7 days", and under form its zone: "Grey zone".
+	var note_text: String:
+		get:
+			return raw["note_text"]
+
+	## The colour token of the zone, of form. A text, or null.
+	var colour: Variant:
+		get:
+			return raw["colour"]
+
+
+## The calendar's line: "Fitness 40 · Form 0," and the zone's name in its colour.
+class FitnessLine:
+	extends Read
+
+	## Before the zone's name.
+	var text: String:
+		get:
+			return raw["text"]
+
+	## The zone's name.
+	var zone_name: String:
+		get:
+			return raw["zone_name"]
+
+	## The zone's colour token.
+	var colour: String:
+		get:
+			return raw["colour"]
+
+	## What a press does: "Open the fitness chart".
+	var hint: String:
+		get:
+			return raw["hint"]
+
+
+## What the screens show of the rider's fitness.
 class FitnessState:
 	extends Read
 
-	## Every day of the period, oldest first. Fitness and fatigue start from zero at the first ride
-	## there is: with few weeks of rides they are too low.
-	var days: Array[FitnessDay]:
+	## The home page's card.
+	var card: FitnessCard:
 		get:
-			var all: Array[FitnessDay] = []
-			for one: Dictionary in raw["days"]:
-				all.append(FitnessDay.new(one))
-			return all
+			return FitnessCard.new(raw["card"])
 
-	## The best power over each time, shortest first, of the rides of the period.
-	var power_curve: Array[CurvePoint]:
+	## The calendar's line; none where there is nothing to tell. May be null.
+	var line: FitnessLine:
 		get:
-			var all: Array[CurvePoint] = []
-			for one: Dictionary in raw["power_curve"]:
-				all.append(CurvePoint.new(one))
-			return all
+			var value: Variant = raw["line"]
+			return FitnessLine.new(value) if value is Dictionary else null
 
-	## Rides of the period without a load, because nothing measured their power: they are missing in
-	## all of this.
-	var rides_without_load: int:
+	## The full chart; none where there is nothing to draw. May be null.
+	var chart: FitnessChart:
 		get:
-			return int(raw["rides_without_load"])
-
-	## That in words; none if there are none. A text, or null.
-	var rides_without_load_text: Variant:
-		get:
-			return raw["rides_without_load_text"]
-
-	## How it stands today; none in a period that ends before. May be null.
-	var today: FitnessToday:
-		get:
-			var value: Variant = raw["today"]
-			return FitnessToday.new(value) if value is Dictionary else null
-
-
-## Fitness, fatigue and form at the end of today.
-class FitnessToday:
-	extends Read
-
-	## Long-term average of the load.
-	var fitness: float:
-		get:
-			return raw["fitness"]
-
-	## That as it is shown: "42".
-	var fitness_text: String:
-		get:
-			return raw["fitness_text"]
-
-	## Short-term average of the load.
-	var fatigue: float:
-		get:
-			return raw["fatigue"]
-
-	## That as it is shown.
-	var fatigue_text: String:
-		get:
-			return raw["fatigue_text"]
-
-	## Fitness less fatigue.
-	var form: float:
-		get:
-			return raw["form"]
-
-	## That as it is shown: "-8".
-	var form_text: String:
-		get:
-			return raw["form_text"]
+			var value: Variant = raw["chart"]
+			return FitnessChart.new(value) if value is Dictionary else null
 
 
 ## A route in the folder that is watched.
@@ -3387,14 +3648,15 @@ class FoundRoutesState:
 		get:
 			return raw["problem_text"]
 
-	## How many of them the line below counts: those that are new, or else those that were there;
-	## none if nothing waits. An int, or null.
+	## How many wait, new or there already, as the list holds them; none if nothing does. An int, or
+	## null.
 	var waiting: Variant:
 		get:
 			var value: Variant = raw["waiting"]
 			return null if value == null else int(value)
 
-	## That in a line: "2 new routes in your folder", "3 routes in your folder". A text, or null.
+	## That in a line: "2 new routes in your folder", or "3 routes in your folder" if not all of
+	## them are new. A text, or null.
 	var waiting_text: Variant:
 		get:
 			return raw["waiting_text"]
@@ -4052,12 +4314,6 @@ class HomeState:
 		get:
 			return raw["goals_title_text"]
 
-	## The latest ride there is. May be null.
-	var last_ride: LastRide:
-		get:
-			var value: Variant = raw["last_ride"]
-			return LastRide.new(value) if value is Dictionary else null
-
 	## The week of today. May be null.
 	var week: WeekStrip:
 		get:
@@ -4178,64 +4434,6 @@ class LastChange:
 	var offer: Offer:
 		get:
 			return Offer.new(raw["offer"])
-
-
-## The latest ride.
-class LastRide:
-	extends Read
-
-	## Which.
-	var id: String:
-		get:
-			return raw["id"]
-
-	## Its name.
-	var title: String:
-		get:
-			return raw["title"]
-
-	## Its day. A day, "2026-12-25".
-	var date: String:
-		get:
-			return raw["date"]
-
-	## That in words: "Wed 23 Dec".
-	var date_text: String:
-		get:
-			return raw["date_text"]
-
-	## Its figures.
-	var numbers: CardNumbers:
-		get:
-			return CardNumbers.new(raw["numbers"])
-
-	## Its load as it is shown: "Load 57". A text, or null.
-	var load_label: Variant:
-		get:
-			return raw["load_label"]
-
-	## The small chart of it; none for a ride with neither power nor heart rate, and none yet while
-	## `Self::trace_is_coming`. May be null.
-	var trace: RideTrace:
-		get:
-			var value: Variant = raw["trace"]
-			return RideTrace.new(value) if value is Dictionary else null
-
-	## The recording is being read: the chart keeps its room.
-	var trace_is_coming: bool:
-		get:
-			return raw["trace_is_coming"]
-
-	## Looks at it.
-	var open: Offer:
-		get:
-			return Offer.new(raw["open"])
-
-	## Chooses the same again; none if it cannot be ridden again. May be null.
-	var again: Offer:
-		get:
-			var value: Variant = raw["again"]
-			return Offer.new(value) if value is Dictionary else null
 
 
 ## What was found when the app started.
@@ -5497,6 +5695,21 @@ class LiveWheel:
 	var rides_away_text: Variant:
 		get:
 			return raw["rides_away_text"]
+
+
+## The bar of a week's load, in shares of the highest week that is shown.
+class LoadBar:
+	extends Read
+
+	## What was ridden.
+	var done: float:
+		get:
+			return raw["done"]
+
+	## What is still planned.
+	var to_come: float:
+		get:
+			return raw["to_come"]
 
 
 ## The map of a world, drawn for it, in a dark and a light picture of the same land.
@@ -8569,6 +8782,12 @@ class RideReview:
 			var value: Variant = raw["unlink"]
 			return Offer.new(value) if value is Dictionary else null
 
+	## Chooses the same ride again; none if it cannot be ridden again. May be null.
+	var again: Offer:
+		get:
+			var value: Variant = raw["again"]
+			return Offer.new(value) if value is Dictionary else null
+
 	## Its numbers.
 	var figures: RideFigures:
 		get:
@@ -9279,19 +9498,6 @@ class RideStep:
 			return raw["is_done"]
 
 
-## A ride over its time, in few points.
-class RideTrace:
-	extends Read
-
-	## Evenly spread from its start to its end.
-	var points: Array[TracePoint]:
-		get:
-			var all: Array[TracePoint] = []
-			for one: Dictionary in raw["points"]:
-				all.append(TracePoint.new(one))
-			return all
-
-
 ## The workout of a ride.
 class RideWorkout:
 	extends Read
@@ -9360,6 +9566,17 @@ class RiderState:
 			for one: Dictionary in raw["heart_rate_zones"]:
 				all.append(ZoneRange.new(one))
 			return all
+
+	## The heart rate they rest on, while it is not known and there are none. A word of `ZoneBasis`,
+	## or null.
+	var heart_rate_zones_missing: Variant:
+		get:
+			return raw["heart_rate_zones_missing"]
+
+	## That in words, with what to do. A text, or null.
+	var heart_rate_zones_missing_text: Variant:
+		get:
+			return raw["heart_rate_zones_missing_text"]
 
 	## Every change of every figure, the latest first.
 	var history: Array[HistoryLine]:
@@ -10647,6 +10864,12 @@ class StripEntry:
 		get:
 			return raw["plan_name"]
 
+	## For a ride: chooses the same again; none if it cannot be ridden again. May be null.
+	var again: Offer:
+		get:
+			var value: Variant = raw["again"]
+			return Offer.new(value) if value is Dictionary else null
+
 
 ## Something that is not the same at intervals.icu and here.
 class SyncDifference:
@@ -11168,27 +11391,6 @@ class Tick:
 			return raw["text"]
 
 
-## A stretch of a ride. The heights are shares of the chart, from 0 to 1.
-class TracePoint:
-	extends Read
-
-	## The height of the mean power; none where none was measured. A float, or null.
-	var power: Variant:
-		get:
-			return raw["power"]
-
-	## The zone of that power; none without it or without an FTP. An int, or null.
-	var zone: Variant:
-		get:
-			var value: Variant = raw["zone"]
-			return null if value == null else int(value)
-
-	## The height of the mean heart rate; none where none was measured. A float, or null.
-	var heart_rate: Variant:
-		get:
-			return raw["heart_rate"]
-
-
 ## Where on Earth a route is, to be drawn over a map. All in degrees.
 class Track:
 	extends Read
@@ -11465,8 +11667,8 @@ class Week:
 class WeekStrip:
 	extends Read
 
-	## What it adds up to: "2 h 20 of 6 h 00 planned · load 123"; none without anything. A text, or
-	## null.
+	## What it adds up to: "2 h 20 of 6 h 00 planned · load 123 of 373"; none without anything. A
+	## text, or null.
 	var totals_text: Variant:
 		get:
 			return raw["totals_text"]
@@ -11524,14 +11726,31 @@ class WeekTotals:
 		get:
 			return raw["planned_load_text"]
 
+	## Estimated load of the sessions of today and later that are not ridden.
+	var to_come_load: float:
+		get:
+			return raw["to_come_load"]
+
+	## The week's load, ridden and still planned: "Load 222", "Load 123 of 373". None for a week
+	## without any. A text, or null.
+	var load_text: Variant:
+		get:
+			return raw["load_text"]
+
+	## The bar under it; none for a week without any. May be null.
+	var load_bar: LoadBar:
+		get:
+			var value: Variant = raw["load_bar"]
+			return LoadBar.new(value) if value is Dictionary else null
+
 	## What stands first beside the week: the time ridden, or before that the time planned. None for
 	## a week with neither. A text, or null.
 	var headline_text: Variant:
 		get:
 			return raw["headline_text"]
 
-	## What stands under it, a line each: "Load 212", "87 km"; in the week of today how much was
-	## planned instead of the distance: "of 6 h 00 planned".
+	## What stands under it, a line each: "87 km"; in the week of today how much was planned instead
+	## of the distance: "of 6 h 00 planned".
 	var detail_texts: Array:
 		get:
 			return raw["detail_texts"]
@@ -11863,6 +12082,31 @@ class WorldsState:
 			return raw["problems"]
 
 
+## A zone of form as a band behind the line.
+class ZoneBand:
+	extends Read
+
+	## Its name.
+	var name: String:
+		get:
+			return raw["name"]
+
+	## Its colour token.
+	var colour: String:
+		get:
+			return raw["colour"]
+
+	## Its lower limit; none for the lowest. A float, or null.
+	var from: Variant:
+		get:
+			return raw["from"]
+
+	## Its upper limit; none for the highest. A float, or null.
+	var to: Variant:
+		get:
+			return raw["to"]
+
+
 ## A zone and what it covers. The bounds belong to it; the first zone begins at 0, the last has
 ## no end.
 class ZoneRange:
@@ -11893,6 +12137,26 @@ class ZoneRange:
 	var text: String:
 		get:
 			return raw["text"]
+
+
+## A stretch of the line of form in one zone.
+class ZoneRun:
+	extends Read
+
+	## The zone's colour token.
+	var colour: String:
+		get:
+			return raw["colour"]
+
+	## Its points: their places, which fall between days where a limit is crossed.
+	var at: Array:
+		get:
+			return raw["at"]
+
+	## The form at each.
+	var form: Array:
+		get:
+			return raw["form"]
 
 
 ## Time in one zone.

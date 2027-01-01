@@ -1630,3 +1630,35 @@ Append here: date, author, decision, why.
   recorded is told before the log is tried.
 - 2026-12-31, the agent: a ride that was deleted here counts neither as waiting for a service
   nor as refused by it. What is known of it stays, so that no comparison offers it back.
+- 2026-12-31, the agent: the fitness is shown in three places, all told by the core: a card
+  on the home page in the place of the last ride's (which is gone; its "Ride it again" is now
+  offered in the pop-up of any ride that can be ridden again),
+  a line at the left of the calendar's heading, and a chart over either of them. The zones of
+  form are one table (`FORM_ZONES` in `coach-core`), and whatever words form reads it: the
+  card, the line, the chart and the coach's tools. A form on a limit is in the zone nearer to
+  zero, and the figure as it is shown decides.
+- 2026-12-31, the agent: a week's load is one function, for the home page's week, the
+  calendar's week column and the coach: what was ridden and what is still planned, apart, of
+  all followed plans together.
+- 2026-12-31, the agent: what lies ahead is the same averages run over the load that each
+  planned session's card estimates, with no second rule. It is drawn only with a followed
+  plan and says what it takes for granted: the plan ridden as written, today's FTP, no ride
+  outside it, several plans added up, and sessions without an estimate counted as none and
+  told. It ends the evening before the furthest goal, whose load nobody knows, or with the
+  last session.
+- 2026-12-31, the agent: a period of the chart shows at most its own length ahead of today,
+  so that what was ridden is not squeezed by what is planned. The length is the period's by
+  its name, not that of the history there is: who began a few days ago still sees where a
+  plan takes him. A goal is marked only where it lies inside what is shown.
+- 2026-12-31, the agent: the interface reads the host's address file once, and takes whatever
+  is not a whole address as no host yet, with no engine error: a host removes it at any moment.
+- 2026-12-31, the agent: the question before deleting a ride is one short sentence, and under
+  it one line about a copy only where a copy is there.
+- 2026-12-31, the agent: a ride whose file is missing or cannot be used was never handed to a
+  service. It is told as "Not sent" with the reason, and is not counted as refused.
+- 2026-12-31, the agent: the line over the routes found in the folder counts what the list
+  under it shows, and says "new" only when all of them are.
+- Owner, 31.12: the rider can see his heart-rate zones.
+- 2026-12-31, the agent: Settings > Rider shows the power zones and the heart-rate zones one
+  under the other. They are shown only; where the heart rate they rest on is not set, one line
+  says which to set.

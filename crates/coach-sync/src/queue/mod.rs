@@ -290,6 +290,9 @@ enum SendError {
     /// This computer's own data could not be read or written: nothing was asked of the
     /// platform that counts, and it is tried again.
     Local(String),
+    /// There is nothing to hand over, and there never will be: why, for the rider. The
+    /// platform is not asked.
+    Unsendable(String),
 }
 
 impl From<PlatformError> for SendError {
@@ -768,7 +771,7 @@ impl SyncQueue {
                     }
                 },
                 // Says nothing of the server.
-                Err(SendError::Local(_)) => None,
+                Err(SendError::Local(_) | SendError::Unsendable(_)) => None,
             };
             // What has only just been handed over is asked about at once.
             let is_handed_over = matches!(
@@ -1026,9 +1029,7 @@ impl SyncQueue {
                 let composed = match (&self.composer, job.state.entity) {
                     (Some(composer), EntityLink::Ride(id)) => {
                         composer.compose(id).map_err(|error| match error {
-                            ComposeError::Cannot(why) => {
-                                SendError::Platform(PlatformError::Refused(why))
-                            }
+                            ComposeError::Cannot(why) => SendError::Unsendable(why),
                             ComposeError::Local(cause) => SendError::Local(cause),
                         })?
                     }
@@ -1248,6 +1249,13 @@ impl SyncQueue {
                     state.last_error = Some(SyncProblem::saying(ProblemKind::Local, cause));
                     writer.set_sync_state(state)?;
                     return Ok(Outcome::Failed);
+                }
+                Err(SendError::Unsendable(why)) => {
+                    state.upload = None;
+                    state.pending = None;
+                    state.last_error = Some(SyncProblem::saying(ProblemKind::Unsendable, why));
+                    writer.set_sync_state(state)?;
+                    return Ok(Outcome::Refused);
                 }
                 Err(SendError::Platform(error)) if matches!(job.task, Task::Annotate { .. }) => {
                     let outcome = fail_annotating(&mut state, &error, now);
@@ -1489,5 +1497,5 @@ fn ride_file(dir: &RideDir) -> Result<Vec<u8>, SendError> {
             Err(error) => return Err(SendError::Local(format!("{}: {error}", path.display()))),
         }
     }
-    Err(PlatformError::Refused("the ride has no FIT file".to_owned()).into())
+    Err(SendError::Unsendable("the ride has no FIT file".to_owned()))
 }

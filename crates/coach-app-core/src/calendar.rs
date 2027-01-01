@@ -28,6 +28,7 @@ use crate::ride::{in_hand, write_sparing};
 use crate::ride_link::{RideLink, name_in_session};
 use crate::view::format::{day, day_of_year, distance, heart_rate, power, whole};
 use crate::view::strip::{Block, Stretch, blocks};
+use crate::week_load::WeekLoad;
 use crate::wire::{Span, Stored};
 
 /// Weeks shown until the rider asks for others: the last one and what comes.
@@ -146,12 +147,28 @@ pub struct WeekTotals {
     pub planned_load: f64,
     /// That in words.
     pub planned_load_text: String,
+    /// Estimated load of the sessions of today and later that are not ridden.
+    pub to_come_load: f64,
+    /// The week's load, ridden and still planned: "Load 222", "Load 123 of 373". None for
+    /// a week without any.
+    pub load_text: Option<String>,
+    /// The bar under it; none for a week without any.
+    pub load_bar: Option<LoadBar>,
     /// What stands first beside the week: the time ridden, or before that the time planned.
     /// None for a week with neither.
     pub headline_text: Option<String>,
-    /// What stands under it, a line each: "Load 212", "87 km"; in the week of today how much
-    /// was planned instead of the distance: "of 6 h 00 planned".
+    /// What stands under it, a line each: "87 km"; in the week of today how much was planned
+    /// instead of the distance: "of 6 h 00 planned".
     pub detail_texts: Vec<String>,
+}
+
+/// The bar of a week's load, in shares of the highest week that is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LoadBar {
+    /// What was ridden.
+    pub done: f64,
+    /// What is still planned.
+    pub to_come: f64,
 }
 
 /// A day.
@@ -653,6 +670,7 @@ fn offer_links(core: &Core, days: &mut BTreeMap<Date, Day>) {
 struct Sums {
     done: Duration,
     planned: Duration,
+    load: WeekLoad,
     totals: WeekTotals,
 }
 
@@ -665,13 +683,12 @@ impl Sums {
             let below = planned.iter().map(|_| "planned".to_owned()).collect();
             (planned, below)
         } else {
-            let load = format!("Load {}", whole(self.totals.done_load));
             let below = match planned.filter(|_| is_now) {
                 Some(planned) => Some(format!("of {planned} planned")),
                 None => (distance_m > 0.0).then(|| distance(distance_m)),
             };
             let time = Span::length(self.done).text;
-            (Some(time), std::iter::once(load).chain(below).collect())
+            (Some(time), below.into_iter().collect())
         };
         WeekTotals {
             headline_text,
@@ -681,6 +698,8 @@ impl Sums {
             done_load_text: whole(self.totals.done_load),
             done_distance_text: distance(self.totals.done_distance_m),
             planned_load_text: whole(self.totals.planned_load),
+            to_come_load: self.load.to_come,
+            load_text: self.load.words("Load"),
             ..self.totals
         }
     }
@@ -758,6 +777,7 @@ fn weeks_of(
         let facts = &ride.data.facts;
         let week = totals.entry(self::monday(facts.date)).or_default();
         week.done += seconds(facts.timer_s);
+        week.load.done += facts.load.unwrap_or(0.0);
         let week = &mut week.totals;
         week.done_load += facts.load.unwrap_or(0.0);
         week.done_distance_m += facts.distance_m.unwrap_or(0.0);
@@ -776,6 +796,9 @@ fn weeks_of(
             let week = totals.entry(self::monday(session.data.date)).or_default();
             week.planned += planned.duration.as_ref().map_or(Duration::ZERO, Span::time);
             week.totals.planned_load += planned.load.unwrap_or(0.0);
+            if card.status == CardStatus::Planned {
+                week.load.to_come += planned.load.unwrap_or(0.0);
+            }
         }
         if let Some(day) = days.get_mut(&session.data.date) {
             day.cards.push(card);
@@ -794,7 +817,7 @@ fn weeks_of(
         empty_text: day.cards.is_empty().then(|| "Rest".to_owned()),
         ..day
     });
-    Ok((0..i64::from(count))
+    let mut weeks: Vec<Week> = (0..i64::from(count))
         .map(|week| {
             let monday = monday.saturating_add((week * 7).days());
             Week {
@@ -807,7 +830,28 @@ fn weeks_of(
                     .done(monday == self::monday(rider.today)),
             }
         })
-        .collect())
+        .collect();
+    load_bars(&mut weeks);
+    Ok(weeks)
+}
+
+/// Gives each week's load its bar, all to one scale.
+fn load_bars(weeks: &mut [Week]) {
+    let load = |totals: &WeekTotals| WeekLoad {
+        done: totals.done_load,
+        to_come: totals.to_come_load,
+    };
+    let highest = weeks
+        .iter()
+        .map(|week| load(&week.totals).total())
+        .fold(0.0, f64::max);
+    for week in weeks {
+        let load = load(&week.totals);
+        week.totals.load_bar = week.totals.load_text.is_some().then(|| LoadBar {
+            done: load.done / highest,
+            to_come: load.to_come / highest,
+        });
+    }
 }
 
 pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<CalendarState> {

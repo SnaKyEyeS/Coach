@@ -952,7 +952,7 @@ fn a_ride_without_a_file_is_refused() {
     assert_eq!(
         bench.queue.status(EntityLink::Ride(ride.id)).unwrap(),
         SyncStatus::Refused {
-            reason: SyncProblem::saying(ProblemKind::Refused, "the ride has no FIT file")
+            reason: SyncProblem::saying(ProblemKind::Unsendable, "the ride has no FIT file")
         }
     );
 }

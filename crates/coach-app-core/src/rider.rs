@@ -49,6 +49,10 @@ pub struct RiderState {
     pub power_zones: Arc<[ZoneRange]>,
     /// The heart-rate zones in bpm; none without the heart rate they rest on.
     pub heart_rate_zones: Arc<[ZoneRange]>,
+    /// The heart rate they rest on, while it is not known and there are none.
+    pub heart_rate_zones_missing: Option<ZoneBasis>,
+    /// That in words, with what to do.
+    pub heart_rate_zones_missing_text: Option<String>,
     /// Every change of every figure, the latest first.
     pub history: Arc<[HistoryLine]>,
     /// The bicycle that gives speed and distance. Until the rider has set one it is the
@@ -263,6 +267,20 @@ pub(crate) fn zone_reference(rider: &RiderOn) -> Option<Bpm> {
     }
 }
 
+/// The heart rate the rider's zones rest on, if he has not set it.
+fn missing_heart_rate(rider: &RiderOn) -> Option<ZoneBasis> {
+    let basis = rider.heart_rate_zones.basis;
+    zone_reference(rider).is_none().then_some(basis)
+}
+
+fn set_the_heart_rate(basis: ZoneBasis) -> String {
+    let which = match basis {
+        ZoneBasis::Threshold => "threshold",
+        ZoneBasis::Max => "maximum",
+    };
+    format!("Set your {which} heart rate to see your heart-rate zones.")
+}
+
 pub(crate) fn heart_rate_zone_ranges(rider: &RiderOn) -> Vec<ZoneRange> {
     let Some(reference) = zone_reference(rider) else {
         return Vec::new();
@@ -386,6 +404,8 @@ pub(crate) fn as_of(core: &Core, reader: &Reader<'_>, today: Date) -> Result<Rid
             .unwrap_or_default()
             .into(),
         heart_rate_zones: heart_rate_zone_ranges(&on).into(),
+        heart_rate_zones_missing: missing_heart_rate(&on),
+        heart_rate_zones_missing_text: missing_heart_rate(&on).map(set_the_heart_rate),
         history: history
             .into_iter()
             .map(|record| HistoryLine {

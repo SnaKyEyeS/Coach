@@ -16,7 +16,7 @@ use coach_app_core::command::{Answer, Command, Failure, FailureKind};
 use coach_app_core::library::FileImport;
 use coach_app_core::offer::Offer;
 use coach_app_core::prepare::RideChoice;
-use coach_app_core::review::{Annotation, AnnotationWord, Transfer};
+use coach_app_core::review::{Annotation, AnnotationWord, Transfer, TransferWord};
 use coach_app_core::ride::RideAction;
 use coach_app_core::ride_link::RideLink;
 use coach_app_core::settings::SettingItem;
@@ -4576,4 +4576,39 @@ async fn figures_read_from_an_account_that_was_left_are_not_proposed() {
     assert_eq!(offer.refused_text, None);
     app.pull_profile().await.unwrap().unwrap();
     app.close().await;
+}
+
+/// Nothing of it was ever handed to the service, so the service is not said to have
+/// refused it.
+#[tokio::test(start_paused = true)]
+async fn a_ride_without_a_file_is_told_as_not_sent() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    connect(app).await;
+    let ask = SettingValue::Text("ask".to_owned());
+    app.set_setting(UPLOAD_RIDES.spec.key, ask).await.unwrap();
+    let id = ride(&bench).await;
+    std::fs::remove_file(app.fit_file(id).await.unwrap()).unwrap();
+    app.answer_upload(id, true).await.unwrap();
+    let mut shown = app.review();
+    let given_up = shown.until(|state| {
+        state
+            .ride()
+            .is_some_and(|ride| ride.upload_state == TransferWord::Refused)
+    });
+    assert!(given_up.await.is_some());
+    let review = app.review().latest().ride().cloned().unwrap();
+    assert_eq!(
+        review.upload_text.as_deref(),
+        Some("Not sent to intervals.icu: the ride has no FIT file")
+    );
+    let row = &review.services[0];
+    assert_eq!(row.state_text, "Not sent: the ride has no FIT file");
+    let state = until(app, |state| state.waiting == 0 && !state.is_busy).await;
+    assert_eq!((state.refused, state.refused_text.as_deref()), (0, None));
+    assert_eq!(server.requests("POST /api/v1/athlete/i7/activities"), 0);
+    bench.app.close().await;
 }

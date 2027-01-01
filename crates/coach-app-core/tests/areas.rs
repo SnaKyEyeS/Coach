@@ -24,8 +24,9 @@ use coach_app_core::{App, AppError, CourseChoice, DataDir, DeviceSource, Options
 use coach_core::metrics::PowerZones;
 use coach_core::model::settings::{COACH_FREEDOM, SettingValue, ZOOM};
 use coach_core::model::{
-    Bike, Change, Device, DeviceRole, Draft, EntityLink, Id, LogEntry, Plan, PlannedSession,
-    ProfileEntry, ProfileField, ProfileValue, ProposalStatus, Ride, Source,
+    Bike, Change, Device, DeviceRole, Draft, EntityLink, HeartRateZones, Id, LogEntry, Plan,
+    PlannedSession, ProfileEntry, ProfileField, ProfileValue, ProposalStatus, Ride, Source,
+    ZoneBasis,
 };
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::{HEART_RATE, PEDALS, TRAINER};
@@ -770,7 +771,11 @@ async fn example_data_fill_every_screen() {
         assert!(statuses.contains(&status), "{status:?}");
     }
     assert_eq!(app.library().latest().courses.len(), 1);
-    assert_eq!(app.fitness().latest().power_curve.len(), 18);
+    let fitness = app
+        .fitness_between(TODAY.saturating_sub(jiff::Span::new().days(89)), TODAY)
+        .await
+        .unwrap();
+    assert_eq!(fitness.power_curve.len(), 18);
     let proposals = app.proposals().latest();
     assert_eq!(proposals.pending.len(), 1, "{proposals:?}");
     let change = &proposals.pending[0].changes[0];
@@ -2401,4 +2406,49 @@ async fn the_devices_are_shown_as_soon_as_there_is_something_to_read() {
         assert_eq!(attached, 3, "attached, round {round}");
         again.close().await;
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_rider_is_told_his_heart_rate_zones_or_what_they_need() {
+    let bench = Bench::new();
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    let rider = app.rider().latest();
+    assert!(rider.heart_rate_zones.is_empty());
+    assert_eq!(rider.heart_rate_zones_missing, Some(ZoneBasis::Threshold));
+    assert_eq!(
+        rider.heart_rate_zones_missing_text.as_deref(),
+        Some("Set your threshold heart rate to see your heart-rate zones.")
+    );
+    let threshold = ProfileValue::ThresholdHeartRate(170);
+    app.set_figure(threshold, None).await.unwrap();
+    let rider = app.rider().latest();
+    assert_eq!(rider.heart_rate_zones.len(), 5);
+    assert_eq!(rider.heart_rate_zones_missing, None);
+    assert_eq!(rider.heart_rate_zones_missing_text, None);
+    // Zones of his own, of the highest heart rate and of another count.
+    let zones = HeartRateZones {
+        basis: ZoneBasis::Max,
+        upper_percent: vec![60.0, 80.0],
+    };
+    let zones = ProfileValue::HeartRateZones(zones);
+    app.set_figure(zones, None).await.unwrap();
+    let rider = app.rider().latest();
+    assert_eq!(rider.heart_rate_zones_missing, Some(ZoneBasis::Max));
+    assert_eq!(
+        rider.heart_rate_zones_missing_text.as_deref(),
+        Some("Set your maximum heart rate to see your heart-rate zones.")
+    );
+    app.set_figure(ProfileValue::MaxHeartRate(190), None)
+        .await
+        .unwrap();
+    let rider = app.rider().latest();
+    assert_eq!(rider.heart_rate_zones.len(), 3);
+    assert!(
+        rider
+            .heart_rate_zones
+            .iter()
+            .all(|zone| zone.name.is_empty())
+    );
+    app.close().await;
 }

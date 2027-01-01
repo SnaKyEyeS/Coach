@@ -1445,7 +1445,6 @@
             "monday_date": "2026-12-14",
             "totals": {
               "detail_texts": [
-                "Load 290",
                 "173 km"
               ],
               "done_distance_m": 172926.99161212245,
@@ -1457,12 +1456,18 @@
                 "text": "5 h 50"
               },
               "headline_text": "5 h 50",
+              "load_bar": {
+                "done": 0.7744444447404663,
+                "to_come": 0.0
+              },
+              "load_text": "Load 290",
               "planned_load": 323.8832455107287,
               "planned_load_text": "324",
               "planned_time": {
                 "s": 25500.0,
                 "text": "7 h 05"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -2333,12 +2338,18 @@
                 "text": "0 s"
               },
               "headline_text": "7 h 50",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.8928652925862648
+              },
+              "load_text": "Load 335",
               "planned_load": 334.5300834887048,
               "planned_load_text": "335",
               "planned_time": {
                 "s": 28200.0,
                 "text": "7 h 50"
-              }
+              },
+              "to_come_load": 334.5300834887048
             }
           },
           {
@@ -3326,12 +3337,18 @@
                 "text": "0 s"
               },
               "headline_text": "6 h 05",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.819916142318542
+              },
+              "load_text": "Load 307",
               "planned_load": 307.1982053967657,
               "planned_load_text": "307",
               "planned_time": {
                 "s": 21900.0,
                 "text": "6 h 05"
-              }
+              },
+              "to_come_load": 307.1982053967657
             }
           },
           {
@@ -4202,12 +4219,18 @@
                 "text": "0 s"
               },
               "headline_text": "8 h 17",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.971589379855044
+              },
+              "load_text": "Load 364",
               "planned_load": 364.0256588070302,
               "planned_load_text": "364",
               "planned_time": {
                 "s": 29820.0,
                 "text": "8 h 17"
-              }
+              },
+              "to_come_load": 364.0256588070302
             }
           },
           {
@@ -5078,12 +5101,18 @@
                 "text": "0 s"
               },
               "headline_text": "8 h 32",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 1.0
+              },
+              "load_text": "Load 375",
               "planned_load": 374.67027363076045,
               "planned_load_text": "375",
               "planned_time": {
                 "s": 30720.0,
                 "text": "8 h 32"
-              }
+              },
+              "to_come_load": 374.67027363076045
             }
           }
         ]
@@ -5836,7 +5865,6 @@
             "monday_date": "2026-12-14",
             "totals": {
               "detail_texts": [
-                "Load 290",
                 "173 km"
               ],
               "done_distance_m": 172926.99161212245,
@@ -5848,12 +5876,18 @@
                 "text": "5 h 50"
               },
               "headline_text": "5 h 50",
+              "load_bar": {
+                "done": 0.7744444447404663,
+                "to_come": 0.0
+              },
+              "load_text": "Load 290",
               "planned_load": 323.8832455107287,
               "planned_load_text": "324",
               "planned_time": {
                 "s": 25500.0,
                 "text": "7 h 05"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -6724,12 +6758,18 @@
                 "text": "0 s"
               },
               "headline_text": "7 h 50",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.8928652925862648
+              },
+              "load_text": "Load 335",
               "planned_load": 334.5300834887048,
               "planned_load_text": "335",
               "planned_time": {
                 "s": 28200.0,
                 "text": "7 h 50"
-              }
+              },
+              "to_come_load": 334.5300834887048
             }
           },
           {
@@ -7717,12 +7757,18 @@
                 "text": "0 s"
               },
               "headline_text": "6 h 05",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.819916142318542
+              },
+              "load_text": "Load 307",
               "planned_load": 307.1982053967657,
               "planned_load_text": "307",
               "planned_time": {
                 "s": 21900.0,
                 "text": "6 h 05"
-              }
+              },
+              "to_come_load": 307.1982053967657
             }
           },
           {
@@ -8593,12 +8639,18 @@
                 "text": "0 s"
               },
               "headline_text": "8 h 17",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.971589379855044
+              },
+              "load_text": "Load 364",
               "planned_load": 364.0256588070302,
               "planned_load_text": "364",
               "planned_time": {
                 "s": 29820.0,
                 "text": "8 h 17"
-              }
+              },
+              "to_come_load": 364.0256588070302
             }
           },
           {
@@ -9469,12 +9521,18 @@
                 "text": "0 s"
               },
               "headline_text": "8 h 32",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 1.0
+              },
+              "load_text": "Load 375",
               "planned_load": 374.67027363076045,
               "planned_load_text": "375",
               "planned_time": {
                 "s": 30720.0,
                 "text": "8 h 32"
-              }
+              },
+              "to_come_load": 374.67027363076045
             }
           }
         ]
@@ -12519,7 +12577,6 @@
             "monday_date": "2026-12-14",
             "totals": {
               "detail_texts": [
-                "Load 290",
                 "173 km"
               ],
               "done_distance_m": 172926.98348681873,
@@ -12531,12 +12588,18 @@
                 "text": "5 h 50"
               },
               "headline_text": "5 h 50",
+              "load_bar": {
+                "done": 0.7744444447404663,
+                "to_come": 0.0
+              },
+              "load_text": "Load 290",
               "planned_load": 323.8832455107287,
               "planned_load_text": "324",
               "planned_time": {
                 "s": 25500.0,
                 "text": "7 h 05"
-              }
+              },
+              "to_come_load": 0.0
             }
           },
           {
@@ -13407,12 +13470,18 @@
                 "text": "0 s"
               },
               "headline_text": "7 h 50",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.8928652925862648
+              },
+              "load_text": "Load 335",
               "planned_load": 334.5300834887048,
               "planned_load_text": "335",
               "planned_time": {
                 "s": 28200.0,
                 "text": "7 h 50"
-              }
+              },
+              "to_come_load": 334.5300834887048
             }
           },
           {
@@ -14400,12 +14469,18 @@
                 "text": "0 s"
               },
               "headline_text": "6 h 05",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.819916142318542
+              },
+              "load_text": "Load 307",
               "planned_load": 307.1982053967657,
               "planned_load_text": "307",
               "planned_time": {
                 "s": 21900.0,
                 "text": "6 h 05"
-              }
+              },
+              "to_come_load": 307.1982053967657
             }
           },
           {
@@ -15276,12 +15351,18 @@
                 "text": "0 s"
               },
               "headline_text": "8 h 17",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 0.971589379855044
+              },
+              "load_text": "Load 364",
               "planned_load": 364.0256588070302,
               "planned_load_text": "364",
               "planned_time": {
                 "s": 29820.0,
                 "text": "8 h 17"
-              }
+              },
+              "to_come_load": 364.0256588070302
             }
           },
           {
@@ -16152,12 +16233,18 @@
                 "text": "0 s"
               },
               "headline_text": "8 h 32",
+              "load_bar": {
+                "done": 0.0,
+                "to_come": 1.0
+              },
+              "load_text": "Load 375",
               "planned_load": 374.67027363076045,
               "planned_load_text": "375",
               "planned_time": {
                 "s": 30720.0,
                 "text": "8 h 32"
-              }
+              },
+              "to_come_load": 374.67027363076045
             }
           }
         ]
@@ -16478,6 +16565,7 @@
     "state": {
       "review": {
         "open": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -16980,7 +17068,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000008"
                 }
               },
-              "confirm_text": "Delete \"Long ride\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Long ride\" for good?",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",

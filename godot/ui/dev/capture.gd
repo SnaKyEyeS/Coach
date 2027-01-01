@@ -7,6 +7,7 @@ extends Node
 
 const RideScreen := preload("res://ui/screens/ride/ride_screen.gd")
 const LinkStates := preload("res://ui/dev/link_states.gd")
+const DayPopup := preload("res://ui/components/day_popup.gd")
 const SIZES := [Vector2i(1440, 900), Vector2i(1920, 1080)]
 const THEMES := ["dark", "light"]
 const ZOOMS := [100, 150]
@@ -20,10 +21,21 @@ var _shots := {
 	"home-none": ["mockup", "ready", _home.bind("none")],
 	"home-first": ["mockup", "ready", _home.bind("first")],
 	"home-two-popup": ["mockup", "ready", _home_day.bind("popup")],
+	"ride-again-day": ["mockup", "ready", _ridden_day],
 	"home-skipped": ["mockup", "ready", _home_day.bind("skipped")],
 	"home-dragging": ["mockup", "ready", _home_day.bind("held")],
 	"home-moved": ["mockup", "ready", _home_day.bind("moved")],
-	"home-no-trace": ["mockup", "ready", _home_day.bind("no-trace")],
+	"home-fitness-no-rides": ["mockup", "ready", _fitness.bind("home", "no_rides", -1)],
+	"home-fitness-no-ftp": ["mockup", "ready", _fitness.bind("home", "no_ftp", -1)],
+	"home-rest-fitness-no-rides": ["mockup", "ready", _fitness.bind("home-rest", "no_rides", -1)],
+	"calendar-fitness-no-rides": ["mockup", "ready", _fitness.bind("calendar", "no_rides", -1)],
+	"fitness-6-weeks": ["mockup", "ready", _fitness.bind("home", "plan", 0)],
+	"fitness-3-months": ["mockup", "ready", _fitness.bind("home", "plan", 1)],
+	"fitness-1-year": ["mockup", "ready", _fitness.bind("home", "plan", 2)],
+	"fitness-6-weeks-no-plan": ["mockup", "ready", _fitness.bind("home", "no_plan", 0)],
+	"fitness-3-months-no-plan": ["mockup", "ready", _fitness.bind("home", "no_plan", 1)],
+	"fitness-1-year-no-plan": ["mockup", "ready", _fitness.bind("home", "no_plan", 2)],
+	"fitness-recent": ["mockup", "ready", _fitness.bind("calendar", "recent", 1)],
 	"home-interrupted": ["mockup", "ready", _recover.bind(false)],
 	"calendar": ["mockup", "ready", _page.bind("calendar")],
 	"differences-bar": ["mockup", "ready", _differ.bind("bar")],
@@ -49,8 +61,12 @@ var _shots := {
 	"rider-taking": ["mockup", "ready", _take_profile.bind("working")],
 	"rider-taken": ["mockup", "ready", _take_profile.bind("proposal")],
 	"rider-take-same": ["mockup", "ready", _take_profile.bind("same")],
+	"popover-long-title": ["mockup", "ready", _popover_ride.bind("long")],
+	"popover-delete-copy": ["mockup", "ready", _popover_ride.bind("copy")],
+	"popover-no-file": ["mockup", "ready", _popover_ride.bind("no file")],
 	"picker-found": ["mockup", "ready", _found.bind(false)],
 	"picker-found-list": ["mockup", "ready", _found.bind(true)],
+	"ride-again-popover": ["mockup", "ready", _popover],
 	"calendar-planned": ["mockup", "ready", _planned],
 	"calendar-popover-upload": ["mockup", "ready", _popover_upload],
 	"calendar-strava-post": ["mockup", "ready", _strava_post],
@@ -195,6 +211,9 @@ var _shots := {
 	"picker-route-remove": ["mockup", "ready", _road.bind("remove")],
 	"rider": ["mockup", "ready", _page.bind("rider")],
 	"rider-golden": ["golden:after the ride", "ready", _page.bind("rider")],
+	"rider-heart-missing": ["mockup", "ready", _rider_heart.bind([], true)],
+	"rider-zones-three": ["mockup", "ready",
+		_rider_heart.bind(["under 114 bpm", "115–152 bpm", "over 152 bpm"], false)],
 	"workouts": ["mockup", "ready", _workouts],
 	"workouts-menu": ["mockup", "ready", _workouts.bind(true)],
 	"workout-editor": ["mockup", "ready", _editor.bind("sweet spot")],
@@ -273,7 +292,7 @@ func _imported(stage: Stage) -> void:
 ## The differences with intervals.icu: in the bar, in their list and its
 ## states, and on the calendar's cards.
 func _differ(stage: Stage, state: String) -> void:
-	stage.fixture.differ(["figure:ftp_w"] if state == "one" else [], state == "seven" or state == "chosen")
+	stage.fixture.differ(["ride:i56"] if state == "one" else [], state == "seven" or state == "chosen")
 	await stage.frames(3)
 	if state == "bar":
 		return
@@ -312,7 +331,7 @@ func _differ(stage: Stage, state: String) -> void:
 				await stage.frames(2)
 			_press_in(stage, "differences settle")
 		"one":
-			_press_in(stage, "differences figure:ftp_w there")
+			_press_in(stage, "differences ride:i56 there")
 		"changed":
 			_press_in(stage, "differences %s there" % rows[1].id)
 			await stage.frames(3)
@@ -788,9 +807,9 @@ func _home(stage: Stage, layout: String) -> void:
 
 ## The home page with something done in its week: "popup" the pop-up of a day of
 ## two sessions, "skipped" one of them skipped, "held" a session carried over a
-## day, "moved" dropped there, "no-trace" the last ride without a chart.
+## day, "moved" dropped there.
 func _home_day(stage: Stage, then: String) -> void:
-	await _home(stage, "plan" if then in ["held", "moved", "no-trace"] else "two")
+	await _home(stage, "plan" if then in ["held", "moved"] else "two")
 	await stage.frames(5)
 	var home: Dictionary = stage.fixture.object_of("home").duplicate(true)
 	if then == "popup":
@@ -801,10 +820,6 @@ func _home_day(stage: Stage, then: String) -> void:
 		day.status_text = "1 skipped"
 		day.entries[1].facts_text = "1 h 00 · estimated load 60 · Skipped"
 		day.facts_text = "1 h 10 · est. 72"
-		stage.fixture.set_area("home", home)
-	elif then == "no-trace":
-		home.last_ride.trace = null
-		home.last_ride.again = null
 		stage.fixture.set_area("home", home)
 	else:
 		var row: Node = stage.shell.screen.find_child("WeekHead", true, false).get_parent().get_child(1)
@@ -993,8 +1008,51 @@ func _small_long(stage: Stage, length: int, spaced: bool, open: String) -> void:
 	await _race(stage, "loop", open)
 
 
+## A page ("home", "home-rest" or "calendar") with the fitness of `made`, and
+## over it the full chart at its period of this index, if one is given.
+func _fitness(stage: Stage, page: String, made: String, period: int) -> void:
+	stage.fixture.show_fitness(made)
+	if page == "calendar":
+		await _page(stage, "calendar")
+	else:
+		await _home(stage, "rest" if page == "home-rest" else "plan")
+	await stage.frames(3)
+	if period < 0:
+		return
+	stage.shell.open_fitness()
+	await stage.frames(3)
+	var button := stage.shell.popover.find_child("Periods", true, false)\
+		.find_children("*", "Button", true, false)[period] as Button
+	button.pressed.emit()
+	await stage.frames(4)
+
+
+## The pop-up of a day with a ride and a session still to come.
+func _ridden_day(stage: Stage) -> void:
+	await _home(stage, "plan")
+	await stage.frames(5)
+	var days: Array = stage.fixture.object_of("home").week.days
+	DayPopup.open(stage.shell, stage.core, str(days[0].heading_text),
+		days[0].calendar_day.cards + days[4].calendar_day.cards, days[0].entries + days[4].entries)
+
+
 func _page(stage: Stage, page: String) -> void:
 	stage.shell.go(page)
+
+
+## The rider's page with heart-rate zones of another count than five, which have no
+## names, or with none and what is missing for them.
+func _rider_heart(stage: Stage, texts: Array, missing: bool) -> void:
+	var rider: Dictionary = stage.fixture.object_of("rider").duplicate(true)
+	rider.heart_rate_zones = []
+	for i in texts.size():
+		rider.heart_rate_zones.append({"zone": i + 1, "name": "", "low": 0, "high": null, "text": texts[i]})
+	if missing:
+		rider.heart_rate_zones_missing = "threshold"
+		rider.heart_rate_zones_missing_text = \
+			"Set your threshold heart rate to see your heart-rate zones."
+	stage.fixture.set_area("rider", rider)
+	stage.shell.go("rider")
 
 
 func _popover(stage: Stage) -> void:
@@ -1017,6 +1075,42 @@ func _popover_more(stage: Stage, state: String) -> void:
 		return
 	var menu := stage.shell.popover.find_child("RideMenu", true, false)
 	(menu.find_child(state, true, false) as Button).pressed.emit()
+
+
+## The past ride's pop-up with another ride in it than the mock-up's: a long title, a
+## copy at both services, or no file.
+func _popover_ride(stage: Stage, state: String) -> void:
+	await _popover(stage)
+	await stage.frames(8)
+	var review: Dictionary = stage.fixture.object_of("review").duplicate(true)
+	var ride: Dictionary = review.open
+	match state:
+		"long":
+			ride.title = "Sweet spot with the club around the lakes and home over the long hill"
+		"copy":
+			for row: Dictionary in ride.services:
+				if row.service != "local":
+					row.state_text = "Sent"
+					row.tone = "good"
+					row.offer = null
+			for offer: Dictionary in ride.offers:
+				if offer.action == "delete":
+					offer.confirm_text = ("Delete \"%s\" for good?\nThe copies on intervals.icu and "
+						+ "Strava stay there.") % ride.title
+		"no file":
+			var said := {"intervals_icu": "Not sent: the ride has no FIT file",
+				"strava": "Not sent: the ride has no recording",
+				"local": "No FIT file"}
+			for row: Dictionary in ride.services:
+				row.state_text = said.get(row.service, row.state_text)
+				row.tone = "trouble"
+	stage.fixture.set_area("review", review)
+	if state == "copy":
+		await stage.frames(4)
+		(stage.shell.popover.find_child("More", true, false) as Button).pressed.emit()
+		await stage.frames(4)
+		var menu := stage.shell.popover.find_child("RideMenu", true, false)
+		(menu.find_child("delete", true, false) as Button).pressed.emit()
 
 
 ## Settings > Rider with the button that takes the figures from intervals.icu.
@@ -1052,7 +1146,7 @@ func _found(stage: Stage, is_open: bool) -> void:
 		return {"id": id, "name": name_of, "file_name": name_of + ".gpx", "length_text": "12.4 km",
 			"ascent_text": "240 m", "offers": [offer.call("import", "Import", {"import_found": {"id": id}}),
 				offer.call("ignore", "Ignore", {"ignore_found": {"ids": [id]}})]}
-	stage.fixture.set_area("found_routes", {"waiting": 2, "waiting_text": "2 new routes in your folder",
+	stage.fixture.set_area("found_routes", {"waiting": 3, "waiting_text": "3 routes in your folder",
 		"arrived": [route.call("a", "Koppenberg and Paterberg"), route.call("b", "Sunday loop")],
 		"there_already": [route.call("c", "Muur")],
 		"put_away": offer.call("ignore", "Leave the rest", {"ignore_found": {"ids": ["c"]}},

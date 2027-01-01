@@ -16,7 +16,7 @@ func _route(id: String, name_of: String) -> Dictionary:
 
 func _finds() -> Dictionary:
 	return {"folder_path": "/home/rider/Routes", "problem_text": null,
-		"waiting": 2, "waiting_text": "2 new routes in your folder",
+		"waiting": 3, "waiting_text": "3 routes in your folder",
 		"arrived": [_route("a", "Koppenberg"), _route("b", "Paterberg")],
 		"there_already": [_route("c", "Muur")],
 		"put_away": _offer("ignore", "Leave the rest", {"ignore_found": {"ids": ["c"]}},
@@ -51,7 +51,7 @@ func test_the_finds_are_told_in_a_line_that_moves_nothing() -> void:
 	var before := [picker.body.get_global_rect(), picker.head.size, stage.shell.popover.panel_rect()]
 	stage.fixture.set_area("found_routes", _finds())
 	await stage.frames(5)
-	check(line.visible and line.text == "2 new routes in your folder", "the core's sentence")
+	check(line.visible and line.text == "3 routes in your folder", "the core's sentence")
 	equal([picker.body.get_global_rect(), picker.head.size, stage.shell.popover.panel_rect()],
 		before, "nothing moved")
 	check(not line.is_open(), "nothing pops up by itself")

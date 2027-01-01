@@ -182,7 +182,7 @@ async fn what_was_there_when_he_chose_the_folder_is_one_list() {
     assert_eq!(names(&there, "there_already"), ["One", "Three"]);
     assert_eq!(names(&there, "arrived"), ["Four"]);
     // What has come is what is told of, while there is any.
-    assert_eq!(there["waiting_text"], "1 new route in your folder");
+    assert_eq!(there["waiting_text"], "3 routes in your folder");
     // Another file under the name of one that was there has come since.
     folder.put("One.gpx", &gpx("One, longer", 15));
     later().await;

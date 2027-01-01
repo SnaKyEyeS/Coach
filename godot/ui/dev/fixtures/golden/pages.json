@@ -9701,16 +9701,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": "It has been ridden: it stays where it is."
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -10115,16 +10105,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -10485,16 +10465,6 @@
                     "load_text": "62",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -10936,16 +10906,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -11252,16 +11212,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -12291,16 +12241,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -12602,16 +12542,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -12767,16 +12697,6 @@
                     "load_text": null,
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -13329,16 +13249,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -13640,16 +13550,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -13805,16 +13705,6 @@
                     "load_text": null,
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -14451,16 +14341,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -14983,16 +14863,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -15247,16 +15117,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -15449,16 +15309,6 @@
                     "load_text": "42",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -15664,16 +15514,6 @@
                     "load_text": "82",
                     "notes": "Zone 2, outdoors when possible.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -16892,16 +16732,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -17192,16 +17022,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -17394,16 +17214,6 @@
                     "load_text": "62",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -17731,16 +17541,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -17933,16 +17733,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -19134,16 +18924,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": "It has been ridden: it stays where it is."
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -19492,16 +19272,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": "It has been ridden: it stays where it is."
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -19808,16 +19578,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -20115,16 +19875,6 @@
                     "load_text": "82",
                     "notes": "Zone 2, outdoors when possible.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": "It has been ridden: it stays where it is."
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -21347,16 +21097,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -21759,16 +21499,6 @@
                     "load_text": "53",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -22212,16 +21942,6 @@
                     "load_text": "73",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -22819,16 +22539,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -23135,16 +22845,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -24338,16 +24038,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -24714,16 +24404,6 @@
                     "load_text": "53",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -25140,16 +24820,6 @@
                     "load_text": "79",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -25699,16 +25369,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -26015,16 +25675,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -27191,16 +26841,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -27507,16 +27147,6 @@
                     "load_text": "42",
                     "notes": "Easy: the test is tomorrow.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -28041,16 +27671,6 @@
                     "load_text": "101",
                     "notes": "After an easy day. The settings say which test. The app proposes the new FTP afterwards.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -28948,16 +28568,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -29264,16 +28874,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -30620,16 +30220,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -31310,16 +30900,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -31761,16 +31341,6 @@
                     "load_text": "73",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -32368,16 +31938,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -32684,16 +32244,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -33887,16 +33437,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -34263,16 +33803,6 @@
                     "load_text": "53",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -34689,16 +34219,6 @@
                     "load_text": "79",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -35248,16 +34768,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -35564,16 +35074,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -36920,16 +36420,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -37610,16 +37100,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -38061,16 +37541,6 @@
                     "load_text": "73",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -38668,16 +38138,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -38984,16 +38444,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -40205,16 +39655,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -40619,16 +40059,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -40998,16 +40428,6 @@
                     "load_text": "47",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -41459,16 +40879,6 @@
                     "load_text": "125",
                     "notes": "Zone 2, outdoors when possible.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -42700,16 +42110,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -43138,16 +42538,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -43508,16 +42898,6 @@
                     "load_text": "36",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -44862,16 +44242,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": "It has been ridden: it stays where it is."
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -45276,16 +44646,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -45626,16 +44986,6 @@
                     "load_text": "62",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": "It has been ridden: it stays where it is."
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -46057,16 +45407,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": "It has been ridden: it stays where it is."
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -46353,16 +45693,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": "It has been ridden: it stays where it is."
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -47554,16 +46884,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": "It has been ridden: it stays where it is."
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -47968,16 +47288,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -48338,16 +47648,6 @@
                     "load_text": "62",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -48789,16 +48089,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -49105,16 +48395,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -50281,16 +49561,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -50597,16 +49867,6 @@
                     "load_text": "42",
                     "notes": "Easy: the test is tomorrow.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -51131,16 +50391,6 @@
                     "load_text": "101",
                     "notes": "After an easy day. The settings say which test. The app proposes the new FTP afterwards.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -52038,16 +51288,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -52354,16 +51594,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -53575,16 +52805,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -53989,16 +53209,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -54359,16 +53569,6 @@
                     "load_text": "62",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -54810,16 +54010,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -55126,16 +54316,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -56347,16 +55527,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -56761,16 +55931,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -57131,16 +56291,6 @@
                     "load_text": "62",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -57582,16 +56732,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -57898,16 +57038,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -59101,16 +58231,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -59479,16 +58599,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -59849,16 +58959,6 @@
                     "load_text": "62",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -60300,16 +59400,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -60616,16 +59706,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -61837,16 +60917,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -62251,16 +61321,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -62567,16 +61627,6 @@
                     "load_text": "42",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -62898,16 +61948,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -63214,16 +62254,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -64435,16 +63465,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -64847,16 +63867,6 @@
                     "load_text": "53",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -65273,16 +64283,6 @@
                     "load_text": "79",
                     "notes": "",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -65832,16 +64832,6 @@
                     "offers": [
                       {
                         "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
-                      {
-                        "about_text": null,
                         "action": "remove",
                         "command": {
                           "remove_plan_session": {
@@ -66148,16 +65138,6 @@
                     "load_text": "53",
                     "notes": "Optional.",
                     "offers": [
-                      {
-                        "about_text": null,
-                        "action": "choose_workout",
-                        "command": null,
-                        "confirm_text": null,
-                        "is_advised": false,
-                        "is_chosen": false,
-                        "label": "Replace workout",
-                        "refused_text": null
-                      },
                       {
                         "about_text": null,
                         "action": "remove",
@@ -84311,6 +83291,23 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": {
+            "about_text": null,
+            "action": "ride",
+            "command": {
+              "choose": {
+                "place": "numbers",
+                "ride": {
+                  "workout": "01a29e96-9b40-7000-8000-000000000326"
+                }
+              }
+            },
+            "confirm_text": null,
+            "is_advised": false,
+            "is_chosen": false,
+            "label": "Ride it again",
+            "refused_text": null
+          },
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {},
@@ -84967,7 +83964,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000094"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 3 × 15\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"Sweet spot 3 × 15\" for good?",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
@@ -85099,9 +84096,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1798052284000,
+          "saved_at_unix_ms": 1798052282040,
           "saved_text": "Saved on this computer · 19:58",
-          "saved_unix_ms": 1798052284000,
+          "saved_unix_ms": 1798052282040,
           "series": {
             "altitude_m": [
               null,
@@ -88071,6 +87068,7 @@
       "ride_review": {
         "problem_text": null,
         "ride": {
+          "again": null,
           "annotation_state": null,
           "annotation_text": null,
           "annotations": {
@@ -88797,7 +87795,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000091"
                 }
               },
-              "confirm_text": "Delete \"20-minute test\"? Its recording and its FIT file are deleted from this computer. This cannot be undone. A session it fulfilled is to do again.",
+              "confirm_text": "Delete \"20-minute test\" for good?",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",

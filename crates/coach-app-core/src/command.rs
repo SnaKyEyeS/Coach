@@ -18,7 +18,7 @@ use crate::app::App;
 use crate::calendar::{Moved, Week};
 use crate::devices::DeviceUse;
 use crate::error::AppError;
-use crate::fitness::FitnessState;
+use crate::fitness::FitnessPeriod;
 use crate::follow::FollowDialog;
 use crate::graphics::GraphicsKind;
 use crate::library::{FileImport, WorkoutCheck};
@@ -524,7 +524,7 @@ pub enum Answer {
     /// The proposal made from what intervals.icu has; none if it has the same.
     Pulled(Option<Proposed>),
     /// Fitness over a period.
-    Fitness(FitnessState),
+    Fitness(FitnessPeriod),
     /// Where an attack of the race is now that it was added or moved.
     PlacedAttack(RaceMark),
     /// A file as text.

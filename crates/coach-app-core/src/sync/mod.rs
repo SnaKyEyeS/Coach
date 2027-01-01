@@ -532,7 +532,15 @@ pub(crate) fn upload_text(status: &SyncStatus, now: &Zoned) -> Option<String> {
             ),
         },
         SyncStatus::Refused { reason } => {
-            format!("Refused by {NAME}: {}", plain::attempt(reason))
+            let by = match reason.kind {
+                ProblemKind::Unsendable => "to",
+                _ => "by",
+            };
+            format!(
+                "{} {by} {NAME}: {}",
+                plain::given_up(reason),
+                plain::attempt(reason)
+            )
         }
     })
 }
@@ -686,9 +694,15 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         EntityLink::Session(id) => !rows.contains(&id),
         _ => true,
     };
+    // What the service was never handed it has not refused.
+    let was_handed = |state: &&SyncState| {
+        let why = state.last_error.as_ref();
+        why.is_none_or(|why| why.kind != ProblemKind::Unsendable)
+    };
     let refused = states
         .iter()
         .filter(|state| is_refused(state))
+        .filter(was_handed)
         .filter(has_no_row)
         .count();
     let refused = u32::try_from(refused).unwrap_or(u32::MAX);

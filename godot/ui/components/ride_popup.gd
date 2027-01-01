@@ -31,6 +31,9 @@ static func _connect(shell: Shell, core: CoreProxy, layer: Popover) -> void:
 		SessionPopover.renew(layer, core.object("review"))
 		_connect(shell, core, layer))
 	body.command_wanted.connect(shell.carry_out)
+	body.again_wanted.connect(func(command: Variant) -> void:
+		shell.close_popover()
+		shell.prepare(command))
 	body.open_wanted.connect(func(url: String) -> void: shell.open_outside.call(url))
 	body.coach_wanted.connect(func() -> void:
 		# The pop-up lies over the pane, so it goes; the coach is told of the ride.
