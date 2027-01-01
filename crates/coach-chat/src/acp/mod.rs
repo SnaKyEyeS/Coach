@@ -81,8 +81,9 @@
 //! sent while one runs have their turn after it; a shutdown cancels all of them.
 //!
 //! An earlier session is taken up. It is given up for a new one only if the agent says that it
-//! is not there or that it cannot take sessions up, or dies of it twice in a row, two seconds
-//! or more apart. A limit, a
+//! cannot take sessions up, or says that it is not there (a second agent is asked first where
+//! the words may mean that its program ended), or dies of it twice in a row, two seconds or
+//! more apart. A limit, a
 //! busy service or a login that is missing is told as what it is, and the session stays.
 //!
 //! An agent that takes no instructions with a session is told them in a message, with each one
@@ -416,7 +417,7 @@ async fn look(config: &AcpConfig) -> Looked {
             version: opened.version,
         },
         Ok(Err(Trouble::Failed(failure))) => Status::Unavailable(failure),
-        Ok(Err(Trouble::Closed)) => of(FailureKind::Stopped),
+        Ok(Err(Trouble::Closed | Trouble::Lost)) => of(FailureKind::Stopped),
         Err(_) => of(FailureKind::Stalled),
     };
     Looked {

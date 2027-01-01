@@ -75,7 +75,8 @@ const RESUME_PAUSE: Duration = Duration::from_secs(2);
 /// How one attempt at a turn went.
 enum Attempt {
     Over(TurnEvent),
-    /// The agent died as it was to take the session up.
+    /// The agent died as it was to take the session up, or said for the first time that it
+    /// is not there.
     DiedResuming,
 }
 
@@ -194,7 +195,12 @@ impl Driver {
                 is_back: self.has_chosen && self.chosen.0.is_empty(),
                 own,
             };
-            let purpose = Purpose::Talk(self.session.clone(), choice);
+            let purpose = Purpose::Talk {
+                session: self.session.clone(),
+                choice,
+                // One that has died of it, or said that it is not there, was asked before.
+                asked_again: self.deaths > 0,
+            };
             self.child = Some(Running::start(&self.config, purpose)?);
         }
         Ok(())
@@ -205,11 +211,16 @@ impl Driver {
         match heard {
             None | Some(Heard::Ready(Err(Trouble::Closed))) => {
                 if self.is_resuming() {
-                    self.deaths += 1;
-                    self.died = Some(Instant::now());
+                    self.count_a_death();
                 }
                 self.kill().await;
                 Err(Trouble::Closed)
+            }
+            // As a death of it: another child is asked.
+            Some(Heard::Ready(Err(Trouble::Lost))) => {
+                self.count_a_death();
+                self.kill().await;
+                Err(Trouble::Lost)
             }
             Some(Heard::Ready(Err(trouble))) => {
                 self.kill().await;
@@ -282,6 +293,11 @@ impl Driver {
             }
             Some(Heard::Garbled { .. } | Heard::Answer(..) | Heard::Other) => Ok(()),
         }
+    }
+
+    fn count_a_death(&mut self) {
+        self.deaths += 1;
+        self.died = Some(Instant::now());
     }
 
     /// Until when no child is asked to take the session up, if the last has just died of it.
@@ -416,6 +432,7 @@ impl Driver {
                 Err(Trouble::Failed(failure)) => {
                     return Err(Attempt::Over(TurnEvent::Failed(failure)));
                 }
+                Err(Trouble::Lost) => return Err(Attempt::DiedResuming),
                 Err(Trouble::Closed) if is_resuming => return Err(Attempt::DiedResuming),
                 Err(Trouble::Closed) => {
                     return Err(Attempt::Over(self.failed(FailureKind::Stopped)));
@@ -464,7 +481,7 @@ impl Driver {
                 }
                 TurnEvent::Failed(failure)
             }
-            Ending::Trouble(Trouble::Closed) => self.failed(FailureKind::Stopped),
+            Ending::Trouble(Trouble::Closed | Trouble::Lost) => self.failed(FailureKind::Stopped),
             Ending::TimedOut => self.failed(FailureKind::Stalled),
         };
         if matches!(last, TurnEvent::Failed(_)) {

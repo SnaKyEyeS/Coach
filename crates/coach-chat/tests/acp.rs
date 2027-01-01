@@ -510,8 +510,10 @@ async fn no_login_and_no_agent_are_told_to_the_rider() {
 
 #[tokio::test]
 async fn a_conversation_that_cannot_be_resumed_goes_on_afresh() {
-    // It says so; it cannot do it at all; it dies of it, twice, and another is started.
-    for (how, starts) in [(vec![], 1), (vec!["forgets"], 1), (vec!["dies"], 3)] {
+    // It says so, in words that a dead Claude Code gets too: another is asked, and begins a new
+    // session when it says the same. It cannot do it at all: given up at once. It dies of it,
+    // twice, and another is started.
+    for (how, starts) in [(vec![], 2), (vec!["forgets"], 1), (vec!["dies"], 3)] {
         let bench = Bench::new(&how);
         let mut backend = bench.backend();
         backend.start(start(Some("gone")));

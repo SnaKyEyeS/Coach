@@ -65,6 +65,12 @@ fn says_lost(text: &str) -> bool {
         || has(&["no session found", "no conversation found"])
 }
 
+/// Whether the error may as well be of a program that ended as of a session that is not there:
+/// Claude's adapter answers both with the protocol's "not found".
+pub(super) fn may_have_ended(error: &AgentError) -> bool {
+    error.code == ErrorCode::RESOURCE_NOT_FOUND.value() && is_lost(error)
+}
+
 /// Whether an agent that was to take a session up says that there is no such session, or that it
 /// cannot do that at all. Everything else may pass. It may say it in its message or anywhere in
 /// what it adds: the protocol's library puts the words of an error that it did not foresee into

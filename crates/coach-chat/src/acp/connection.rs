@@ -77,6 +77,9 @@ pub(super) enum Heard {
 pub(super) enum Trouble {
     /// It is gone.
     Closed,
+    /// It says for the first time that it has no session of that name. Claude's agent says so
+    /// too when its Claude Code ended before it had said anything, whatever it ended of.
+    Lost,
     /// It says it cannot.
     Failed(Failure),
 }
@@ -104,8 +107,13 @@ fn agent_error(error: &agent_client_protocol::Error) -> AgentError {
 pub(super) enum Purpose {
     /// To see whether it runs.
     Look,
-    /// To talk, in this session if there is one, with the rider's model and effort.
-    Talk(Option<String>, Choice),
+    /// To talk, in this session if there is one, with the rider's model and effort. The session
+    /// is given up at the first word that it is not there only if the agent is `asked_again`.
+    Talk {
+        session: Option<String>,
+        choice: Choice,
+        asked_again: bool,
+    },
 }
 
 /// An agent that is ready.
@@ -521,13 +529,18 @@ async fn open(
     let hello = hello.map_err(|error| match Trouble::of(profile, &error) {
         // Whatever it says to this, the two do not speak the same protocol.
         Trouble::Failed(_) => Trouble::Failed(failure::of(profile, FailureKind::Outdated)),
-        Trouble::Closed => Trouble::Closed,
+        gone => gone,
     })?;
     let version = hello.agent_info.map_or_else(
         || profile.name.clone(),
         |agent| format!("{} {}", agent.name, agent.version),
     );
-    let Purpose::Talk(session, choice) = opening.purpose.clone() else {
+    let Purpose::Talk {
+        session,
+        choice,
+        asked_again,
+    } = opening.purpose.clone()
+    else {
         return Ok(Opened {
             version,
             talk: None,
@@ -543,7 +556,7 @@ async fn open(
     let resumed = match session {
         Some(session) => {
             queue.put(Heard::Resuming);
-            let options = setup.resume(agent, &can, &session).await?;
+            let options = setup.resume(agent, &can, &session, asked_again).await?;
             options.map(|offered| (session, offered))
         }
         None => None,
@@ -624,13 +637,14 @@ impl<'a> Setup<'a> {
     }
 
     /// Takes an earlier session up, and says what can be chosen in it. None if it could not:
-    /// one that is not there any more is given up, and nothing else gives it up. What may pass
-    /// is told as what it is.
+    /// one that is not there any more is given up, once the agent has been asked again, and
+    /// nothing else gives it up. What may pass is told as what it is.
     async fn resume(
         &self,
         agent: &v1::ConnectionTo<Agent>,
         can: &AgentCapabilities,
         session: &str,
+        asked_again: bool,
     ) -> Result<Option<Offered>, Trouble> {
         let profile = &self.opening.profile;
         let workspace = self.opening.workspace.clone();
@@ -664,8 +678,12 @@ impl<'a> Setup<'a> {
             }
             Err(error) => error,
         };
+        let error_of_agent = agent_error(&error);
         match Trouble::of(profile, &error) {
-            Trouble::Failed(_) if failure::is_lost(&agent_error(&error)) => Ok(None),
+            Trouble::Failed(_) if !asked_again && failure::may_have_ended(&error_of_agent) => {
+                Err(Trouble::Lost)
+            }
+            Trouble::Failed(_) if failure::is_lost(&error_of_agent) => Ok(None),
             trouble => Err(trouble),
         }
     }

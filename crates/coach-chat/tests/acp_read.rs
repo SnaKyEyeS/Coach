@@ -875,7 +875,6 @@ async fn a_claude_code_that_dies_under_the_agent_is_said_to_have_stopped() {
 /// received" becomes -32002). The rule that an agent has to die twice over a session before it is
 /// given up does not see those.
 #[tokio::test]
-#[ignore = "finding 3: one failed start is taken for a lost session"]
 async fn a_start_that_fails_once_does_not_cost_the_conversation() {
     let bench = Bench::agent();
     bench.alter(
