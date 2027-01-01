@@ -285,27 +285,16 @@ func test_a_look_from_a_status_with_a_button_keeps_its_line() -> void:
 	equal(await _told_next(stage, "not_installed_by_hand"), first, "and when it has")
 
 
-func test_a_sign_in_without_an_address_asks_for_no_code() -> void:
+func test_a_sign_in_under_way_asks_for_nothing() -> void:
 	var stage := await _page("sign_in")
 	var first: Array = await _told_next(stage, "sign_in")
 	stage.fixture.chat().card_of = "signing_in"
-	stage.shell.chat.signing_in = {"url": "", "sent": false}
 	stage.shell.chat.list_providers()
 	await stage.frames(8)
 	check(_named(stage, "SignIn") == null, "no field for a code")
 	check(not stage.texts().contains("sign-in page") and not stage.texts().contains("code"), "nor a word of one")
 	equal([_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()], first,
 		"nothing moves")
-
-
-func test_the_steps_of_a_sign_in_stand_where_the_model_does() -> void:
-	var stage := await _page("signing_in")
-	var below := _named(stage, "note").get_global_rect()
-	stage.shell.chat.signing_in = {"url": "https://claude.example/oauth", "sent": false}
-	stage.shell.chat.cards_changed.emit()
-	await stage.frames(6)
-	check(_named(stage, "SignIn") != null, "the code's field")
-	equal(_named(stage, "note").get_global_rect(), below, "in the same room")
 
 
 func test_the_download_s_bar_follows_the_core() -> void:
@@ -321,25 +310,6 @@ func test_the_download_s_bar_follows_the_core() -> void:
 	bar = _named(stage, "Download")
 	equal(bar.get_global_rect(), was, "in its place")
 	check(bar.value == 0.9 and stage.texts().contains("Downloading 220 of 244 MB"), "further")
-
-
-func test_signing_in_takes_the_code_on_the_card() -> void:
-	var stage := await _page("sign_in")
-	var opened: Array = []
-	stage.shell.open_outside = func(url: String) -> void: opened.append(url)
-	stage.fixture.chat().commands.clear()
-	_buttons(stage, "coach action")[0].pressed.emit()
-	await stage.frames(8)
-	equal(_told(stage), ["sign_in"], "asked")
-	_buttons(stage, "sign-in page")[0].pressed.emit()
-	equal(opened, ["https://claude.example/oauth?state=abc"], "the page")
-	var code: LineEdit = _named(stage, "SignIn").find_children("*", "LineEdit", true, false)[1]
-	equal(code.placeholder_text, SignInSteps.HINT, "what to do")
-	code.text = "right-code"
-	code.text_changed.emit(code.text)
-	code.text_submitted.emit(code.text)
-	await stage.frames(10)
-	check(_told(stage).has({"sign_in_code": {"code": "right-code"}}), "the code is handed in")
 
 
 func test_leaving_and_coming_back_shows_the_card_as_the_core_has_it() -> void:
@@ -367,10 +337,6 @@ func test_every_status_fits_without_a_scroll() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		for example: String in ACTIONS.keys() + ["ready"]:
 			var stage := await _page(example, window)
-			if example == "signing_in":
-				stage.shell.chat.signing_in = {"url": "https://claude.example/oauth", "sent": false}
-				stage.shell.chat.cards_changed.emit()
-				await stage.frames(6)
 			var scroll: ScrollContainer = stage.shell.screen.find_children("*", "ScrollContainer", true, false)[0]
 			var inside := (scroll.get_child(0) as Control).get_combined_minimum_size()
 			check(inside.y <= scroll.size.y and inside.x <= scroll.size.x,

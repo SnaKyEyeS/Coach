@@ -8,8 +8,8 @@ use coach_app_core::offer::{Action, Offer};
 use coach_core::model::settings::{Setting, SettingKind, SettingValue};
 use serde::{Deserialize, Serialize};
 
+use crate::acp::sign_in;
 use crate::backend::{Choosable, Failure, FailureKind, Offers, Status};
-use crate::claude::sign_in;
 use crate::install::{InstallError, InstallErrorKind};
 use crate::service::ChatCommand;
 

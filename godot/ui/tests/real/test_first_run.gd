@@ -22,7 +22,9 @@ func _figure(stage: Stage, field: String) -> Variant:
 
 
 func test_from_an_empty_directory_to_a_saved_ride() -> void:
-	FileAccess.open(OS.get_environment("HOME").path_join("fake-logged-out"), FileAccess.WRITE).close()
+	var work := OS.get_environment("COACH_TEST_ROOT").path_join("first/coach/agents/claude/work")
+	DirAccess.make_dir_recursive_absolute(work)
+	FileAccess.open(work.path_join("signed-out"), FileAccess.WRITE).close()
 	var stage := await open_real("first")
 	var core := stage.core
 	await until(func() -> bool: return says("Welcome to Coach"), "the first steps are said")

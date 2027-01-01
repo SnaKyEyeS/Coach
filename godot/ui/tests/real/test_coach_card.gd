@@ -1,5 +1,5 @@
 extends RealCase
-## Settings > Coach against the real host, with the stand-in for Claude Code: what
+## Settings > Coach against the real host, with the stand-in for the agent: what
 ## its card says as the program and the sign-in come and go.
 
 
@@ -16,14 +16,12 @@ func _list(key: String) -> OptionButton:
 
 
 func test_the_card_follows_the_program_and_the_sign_in() -> void:
-	var marker := OS.get_environment("HOME").path_join("fake-logged-out")
 	var program := OS.get_environment("COACH_FAKE")
-	DirAccess.remove_absolute(marker)
 	var stage := await open_real("card")
 	stage.shell.go("coach_settings")
 	if not await until(func() -> bool: return _card() != null and says("Ready"), "ready"):
 		return
-	check(says("Your rides and plan go to Anthropic.") and says("no account is stored here"), "the quiet lines")
+	check(says("Your rides and plan go to Anthropic.") and says("kept by this app"), "the quiet lines")
 	check(_list("coach.provider") == null and says("Claude Code"), "one coach: its name, no list")
 
 	var model := _list("coach.model")
@@ -35,6 +33,8 @@ func test_the_card_follows_the_program_and_the_sign_in() -> void:
 	await until(func() -> bool: return _list("coach.model") != null and _list("coach.model").selected == haiku,
 		"the model is kept")
 
+	var work := OS.get_environment("COACH_TEST_ROOT").path_join("card/coach/agents/claude/work")
+	var marker := work.path_join("signed-out")
 	FileAccess.open(marker, FileAccess.WRITE).close()
 	press("coach action")
 	if not await until(func() -> bool: return _action() != null and _action().text == "Sign in", "signed out"):
@@ -51,11 +51,13 @@ func test_the_card_follows_the_program_and_the_sign_in() -> void:
 	await stage.frames(5)
 	stage.shell.go("coach_settings")
 	var is_gone := func() -> bool:
-		return says("Claude Code is not installed") and _action() != null and _action().text == "Look again"
-	await until(is_gone, "gone")
-	check(button_of("coach link") != null, "with where to get it")
+		return says("Claude Code is not installed") and _action() != null and _action().text == "Install"
+	await until(is_gone, "gone: it offers to install it")
+	# Not pressed: that would fetch the real one.
 	DirAccess.rename_absolute(program + ".away", program)
-	press("coach action")
+	stage.shell.go("settings")
+	await stage.frames(5)
+	stage.shell.go("coach_settings")
 	var is_back := func() -> bool:
 		return says("Ready") and _action() != null and _action().tooltip_text == "Look again"
 	await until(is_back, "found again")

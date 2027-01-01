@@ -4,8 +4,8 @@
 # Needs `coach-host` and `coach` of the debug build (COACH_HOST and COACH name
 # others). Data and sockets are temporary; pictures go to CAPTURE_DIR, else to
 # .plans/ui-godot/real-core. A window opens for some seconds.
-# The coach is a copy of `ui/dev/fake_claude`, put first on the PATH with a home of
-# its own: the real Claude Code and its subscription are never used. It all runs
+# The coach is a stand-in (`ui/dev/fake_agent.sh`), put first on the PATH with a home of
+# its own: no real agent and no subscription is used. It all runs
 # where there is no network (`unshare`), so that nothing can leave this computer:
 # only there is it given a made-up account of intervals.icu.
 set -euo pipefail
@@ -33,15 +33,15 @@ end_host() {
 }
 trap end_host EXIT
 mkdir -p "$work/run" "$work/home" "$work/bin" "$out"
-# A copy: the walk takes it away to see what is said without it.
-cp "$here/ui/dev/fake_claude/claude" "$work/bin/claude"
-[ -x "$work/bin/claude" ] || { echo "no fake claude: the real one would be run" >&2; exit 2; }
-# No other claude on the PATH, also while the fake one is away.
-path="$work/bin:$(printf '%s' "$PATH" | tr : '\n' | while read -r dir; do [ -x "$dir/claude" ] || printf '%s:' "$dir"; done)"
+# The walk takes it away to see what is said without it.
+"$here/ui/dev/fake_agent.sh" "$work/bin"
+[ -x "$work/bin/claude-agent-acp" ] || { echo "no stand-in agent: a real one could be run" >&2; exit 2; }
+# No other agent on the PATH, also while the stand-in is away.
+path="$work/bin:$(printf '%s' "$PATH" | tr : '\n' | while read -r dir; do [ -x "$dir/claude-agent-acp" ] || printf '%s:' "$dir"; done)"
 "$coach" demo --sim "$work/data" >/dev/null
 
 [ -f "$here/.godot/global_script_class_cache.cfg" ] || "$godot" --headless --path "$here" --import >/dev/null 2>&1
-HOME="$work/home" COACH_WORLDS_DIR="$here/world/worlds" PATH="$path" COACH_FAKE="$work/bin/claude" COACH_HOST="$host" COACH_SIMULATED=1 "${time_limit[@]}" 900 "$godot" --path "$here" --rendering-method mobile \
+HOME="$work/home" COACH_WORLDS_DIR="$here/world/worlds" PATH="$path" COACH_FAKE="$work/bin/claude-agent-acp" COACH_HOST="$host" COACH_SIMULATED=1 "${time_limit[@]}" 900 "$godot" --path "$here" --rendering-method mobile \
 	--gpu-index 0 --disable-vsync --resolution 320x200 res://ui/dev/real_core.tscn -- --core=fixture \
 	"--data=$work/data" "--runtime=$work/run" "--out=$out" 2>&1 | tee "$work/log"
 grep -qE '^real-core: .* DONE$' "$work/log"

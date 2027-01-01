@@ -175,11 +175,6 @@ pub enum ChatCommand {
     /// Sign out of the account the app keeps for the coach shown. An answer under way is
     /// stopped first.
     SignOut,
-    /// The code that the sign-in page shows.
-    SignInCode {
-        /// As he pasted it.
-        code: String,
-    },
     /// Give the sign-in up.
     CancelSignIn,
     /// Tell the providers' cards, and look how the chosen one stands.
@@ -225,7 +220,7 @@ pub enum ChatEvent {
         state: CoachState,
         /// In a sentence.
         text: String,
-        /// The version of Claude Code; none if it is not there.
+        /// The version of the coach's program; none if it is not there.
         version: Option<String>,
     },
     /// The conversations, the latest first.
@@ -352,12 +347,6 @@ pub enum ChatEvent {
         text: String,
         /// What can be done about it. The commands are the app's.
         offers: Vec<Offer>,
-    },
-    /// The page on which the rider signs in, to be opened for him. It may show a
-    /// code, which goes back as [`ChatCommand::SignInCode`].
-    SignInPage {
-        /// Its address.
-        url: String,
     },
     /// The sign-in is over. Unless it was given up, a `status` follows that says
     /// how things stand.
@@ -594,6 +583,11 @@ struct Looks {
     checking: Option<Wanted>,
     /// Not before then, after the rider has broken one off.
     not_before: Option<Instant>,
+    /// One that was not made for want of a coach to ask: it is next once there is one.
+    missed: Option<Wanted>,
+    /// The last whose message found no coach. It is held for one only once, so that a coach
+    /// that says it is ready and then is not is not asked over and over.
+    found_none: Option<Id<Ride>>,
 }
 
 /// What a turn is about, if it is a look at a ride.
@@ -798,6 +792,7 @@ impl Service {
         // A chat started again tells a client that had asked before.
         self.settle().await;
         loop {
+            self.take_up_the_missed_look();
             self.start_look();
             if std::mem::take(&mut self.is_suggestion_due) {
                 self.suggest(false).await;
@@ -956,7 +951,6 @@ impl Service {
                 ChatCommand::Send { .. }
                 | ChatCommand::Answer { .. }
                 | ChatCommand::SignIn
-                | ChatCommand::SignInCode { .. }
                 | ChatCommand::CheckStatus => return self.held.push(command),
                 // What he has sent is taken and stopped: it cannot be stopped unseen.
                 ChatCommand::Cancel => {
@@ -1032,13 +1026,6 @@ impl Service {
             ChatCommand::LookAgain { ride } => self.look_again(ride).await,
             ChatCommand::SignIn => self.sign_in(),
             ChatCommand::SignOut => self.sign_out().await,
-            ChatCommand::SignInCode { code } => {
-                if let Some(running) = &self.sign_in {
-                    // One code is waited for; a second while it is read is dropped
-                    // with the sign-in that follows from the first.
-                    let _ = running.code.try_send(code);
-                }
-            }
             ChatCommand::CancelSignIn => {
                 if let Some(running) = &self.sign_in {
                     running.cancel.cancel();
@@ -1145,7 +1132,6 @@ impl Service {
 
     async fn sign_in_step(&mut self, step: Option<SignInStep>) {
         match step {
-            Some(SignInStep::Page(url)) => self.tell(ChatEvent::SignInPage { url }),
             Some(SignInStep::Ended(status)) => {
                 self.sign_in = None;
                 // The child is started anew, and takes the new login up.
@@ -2048,11 +2034,14 @@ impl Service {
                 self.fail(FailureKind::Storage, error);
             }
         }
-        if let Some(failure) = failure {
-            if matches!(
+        let found_no_coach = failure.as_ref().is_some_and(|failure| {
+            matches!(
                 failure.kind,
                 FailureKind::NotLoggedIn | FailureKind::NotInstalled
-            ) {
+            )
+        });
+        if let Some(failure) = failure {
+            if found_no_coach {
                 self.ready = Some(false);
             }
             // Whatever failed, the next message starts the backend afresh.
@@ -2080,8 +2069,20 @@ impl Service {
                 let answer = answer.map(|part| coach_mcp::without_addresses(part));
                 let answer = answer.map(|part| look_text(&part)).unwrap_or_default();
                 let has_said = !proposals.is_empty();
+                let missed = (found_no_coach
+                    && !has_said
+                    && look.ending == LookEnding::Goes
+                    && self.looks.found_none != Some(look.ride))
+                .then_some(Wanted {
+                    ride: look.ride,
+                    asked: look.asked,
+                });
                 self.look_ended(look, conversation, outcome, answer, has_said)
                     .await;
+                if let Some(wanted) = missed {
+                    self.looks.found_none = Some(wanted.ride);
+                    self.miss_look(wanted).await;
+                }
             }
         } else if self.looks.not_before.is_some() {
             // The rider goes on talking: the look waits for him to have done.
@@ -2114,6 +2115,8 @@ impl Service {
         if running.is_some_and(|look| look.ride == wanted.ride) || is_checked {
             return;
         }
+        // This one comes first, whether it is the missed one or newer than it.
+        self.looks.missed = None;
         if let Some(before) = self.looks.waiting.replace(wanted)
             && before.ride != wanted.ride
         {
@@ -2164,6 +2167,25 @@ impl Service {
         }
     }
 
+    /// The look that found no coach is next, once there is one and no newer ride waits.
+    fn take_up_the_missed_look(&mut self) {
+        if self.ready == Some(true)
+            && let Some(wanted) = self.looks.missed.take()
+            && self.looks.waiting.is_none()
+            && self.looks.checking.is_none()
+        {
+            self.looks.waiting = Some(wanted);
+        }
+    }
+
+    /// Says with the ride that the look was not made, and holds it for a coach.
+    async fn miss_look(&mut self, wanted: Wanted) {
+        if let Err(error) = self.app.keep_the_look_for_the_coach(wanted.ride).await {
+            self.fail(FailureKind::Storage, error);
+        }
+        self.looks.missed = Some(wanted);
+    }
+
     /// If a ride waits and nothing stands in its way, asks whether the coach can be
     /// talked to; the answer begins the look.
     fn start_look(&mut self) {
@@ -2201,7 +2223,10 @@ impl Service {
         let is_wanted = self.app.settings().latest().get(&COACH_LOOKS_AT_RIDES);
         if !is_wanted.unwrap_or(false) {
             self.drop_look(wanted).await;
-        } else if self.ready != Some(true) || self.begin_look(wanted).await.is_err() {
+        } else if self.ready != Some(true) {
+            self.fail_look(wanted.ride).await;
+            self.miss_look(wanted).await;
+        } else if self.begin_look(wanted).await.is_err() {
             self.fail_look(wanted.ride).await;
         }
     }

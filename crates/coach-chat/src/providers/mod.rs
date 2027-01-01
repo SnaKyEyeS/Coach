@@ -23,7 +23,7 @@ use crate::claude_check;
 
 pub use card::{CardStatus, PageWords, ProviderCard, ProviderCards};
 pub use desk::Desk;
-pub use reach::{Agent, ClaudeCode, Presence, Provider};
+pub use reach::{Agent, Presence, Provider};
 
 /// The entries that are part of the app.
 const AGENTS: &str = include_str!("agents.json");
@@ -316,15 +316,8 @@ mod tests {
             profile.cli.map(|cli| cli.leading),
             Some(vec!["--cli".to_owned()])
         );
-        // The same for both ways to Claude Code.
-        let direct = crate::claude::ClaudeConfig::new(
-            "",
-            coach_mcp::Endpoint {
-                url: String::new(),
-                secret: String::new(),
-            },
-        );
-        assert_eq!((profile.default_model, direct.model), (None, String::new()));
+        // A rider who has chosen no model is asked for none.
+        assert_eq!(profile.default_model, None);
         assert_eq!(
             profile.settings_variable.as_deref(),
             Some("CLAUDE_CONFIG_DIR")

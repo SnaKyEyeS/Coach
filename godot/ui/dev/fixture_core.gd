@@ -1222,7 +1222,7 @@ class FixtureChat extends Node:
 	const ANSWER := "Yes. Your last hard session was **Monday**, so the sweet-spot work can wait a day without loss.\n\nI'd do it like this:\n- the sweet spot on Saturday\n- the long ride on Sunday, a little shorter since it follows a hard day"
 	const NOTE := "Monday's 3 × 10 went as planned and your heart rate stayed steady across the efforts, so Friday goes to 3 × 12."
 	const FAILURES := {
-		"not_installed": "Claude Code is not installed. Install it, sign in and try again.",
+		"not_installed": "The coach is not installed. Install it in Settings > Coach.",
 		"not_logged_in": "Not signed in to Claude.",
 		"usage_limit": "You have reached the limit of your Claude subscription.",
 		"no_model": "The chosen model cannot be used with your account.",
@@ -1272,6 +1272,15 @@ class FixtureChat extends Node:
 	func _init(core: Node) -> void:
 		_core = core
 
+	## What the rider does in his browser once a sign-in is under way: signs in,
+	## or is refused.
+	func browser_done(signed_in: bool) -> void:
+		card_of = ""
+		if signed_in:
+			readiness = "ready"
+		_say.call_deferred({"sign_in_ended": {"cancelled": false}})
+		told.call_deferred("check_status")
+
 	func told(command: Variant) -> void:
 		commands.append(command)
 		var name_of: String = command if command is String else command.keys()[0]
@@ -1291,13 +1300,6 @@ class FixtureChat extends Node:
 			"sign_in":
 				card_of = "signing_in"
 				_say_cards.call_deferred()
-				_say.call_deferred({"sign_in_page": {"url": "https://claude.example/oauth?state=abc"}})
-			"sign_in_code":
-				card_of = ""
-				if str(command.sign_in_code.code) == "right-code":
-					readiness = "ready"
-				_say.call_deferred({"sign_in_ended": {"cancelled": false}})
-				told.call_deferred("check_status")
 			"sign_out":
 				card_of = ""
 				readiness = "not_logged_in"
@@ -1313,7 +1315,7 @@ class FixtureChat extends Node:
 					"not_logged_in": "not_signed_in"}.get(readiness, "failed")
 				_say.call_deferred({"connection": {"state": state,
 					"text": "The coach is ready." if state == "ready" else str(FAILURES[readiness]),
-					"version": "2.1.357 (Claude Code)" if state == "ready" else null}})
+					"version": "2.1.357" if state == "ready" else null}})
 				if _is_listed:
 					_say_cards.call_deferred()
 			"list":

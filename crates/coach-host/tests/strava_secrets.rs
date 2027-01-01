@@ -85,7 +85,7 @@ async fn be_the_host() {
     app.strava = stand.setup();
     let runtime = RuntimeDir::at(root.path().join("run"));
     let mut options = HostOptions::new(app, runtime.clone());
-    options.services = vec![coach::claude_code(&data, &runtime)];
+    options.services = vec![coach::claude(&data)];
     let host = Host::start(options).await.unwrap();
     let address = host.address().clone();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();

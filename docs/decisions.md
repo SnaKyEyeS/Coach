@@ -1886,3 +1886,15 @@ Append here: date, author, decision, why.
     fail and sends himself. The same words said again with no answer between are told once.
   - The chat ends in four seconds at the most, of the host's five, whatever an agent does.
   - An example card of an installable agent says what that agent's entry says.
+- 2027-01-01, the agent, on the switch of the coach to the app's own agent:
+  - The direct link to the rider's Claude Code is removed, and with it the sign-in code that
+    only it asked for. Nothing of it is taken over: the coach starts not installed, and what it
+    kept in the coach's folder is left there. Earlier conversations are handed to the new coach
+    from the store.
+  - With no coach installed, a button that asks the coach leads to Settings > Coach instead of
+    being off. The drawer, and a look that was not made, link there.
+  - A look that found no coach installed or signed in counts as not tried: it is made when
+    there is one, within the day it is fresh. A coach that says it is ready and then is not is
+    sent a look twice at most.
+  - The demo's folder is thrown away, so the demo has no coach unless the agent's program is on
+    the `PATH`. Open to the owner.

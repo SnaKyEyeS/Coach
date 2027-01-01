@@ -121,7 +121,9 @@ pub(super) fn of(profile: &Profile, kind: FailureKind) -> Failure {
     }
     let name = &profile.name;
     let message = match kind {
-        FailureKind::NotInstalled => format!("{name} is not on this computer."),
+        FailureKind::NotInstalled => {
+            format!("{name} is not installed. Install it in Settings > Coach.")
+        }
         FailureKind::Outdated => format!("{name} needs an update."),
         FailureKind::NotLoggedIn => format!("{name} is not signed in."),
         FailureKind::NoPlan => format!("Your {name} account's plan does not allow this."),

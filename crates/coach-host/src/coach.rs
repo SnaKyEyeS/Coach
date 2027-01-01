@@ -9,36 +9,33 @@ use async_trait::async_trait;
 use coach_app_core::App;
 use coach_app_core::system::{CoachConnection, CoachState};
 use coach_chat::{
-    Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCode, Desk, Failure, FailureKind, Provider,
-    TurnOutcome, builtin_agents,
+    Agent, Chat, ChatBackend, ChatCommand, ChatEvent, Desk, Failure, FailureKind, Installer,
+    Provider, TurnOutcome, builtin_agents,
 };
 use coach_core::model::{Conversation, Id, Speaker};
 use coach_mcp::{Endpoint, Handle, ServeOptions};
 use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
-use crate::place::RuntimeDir;
 use crate::service::{Died, Events, NotStarted, Service, StartService};
 
 /// The name of the service: clients [tell](crate::protocol::ToHost::Tell) it
 /// [`ChatCommand`]s, and it tells [`ChatEvent`]s.
 pub const CHAT: &str = "chat";
 
-/// The coach through the installed Claude Code. It is not started before the rider
-/// says something.
+/// The coach through Claude's agent, which the app installs into `data`, its data folder,
+/// and signs in there. It is not started before the rider says something.
 #[must_use]
-pub fn claude_code(data: &Path, runtime: &RuntimeDir) -> StartService {
+pub fn claude(data: &Path) -> StartService {
     let folder = coach_chat::coach_folder(data);
-    // Beside the host's own secret; what a crash leaves there the next host deletes.
-    let secrets = runtime.path().to_owned();
     // The list is part of the program: a test of the chat reads it.
     let providers = builtin_agents()
         .unwrap_or_default()
         .into_iter()
         .filter(|entry| entry.id == "claude")
         .map(|entry| {
-            let claude = ClaudeCode::new(entry, folder.clone());
-            Arc::new(claude.with_secret_directory(secrets.clone())) as Arc<dyn Provider>
+            let agent = Agent::new(entry, Installer::new(&folder), folder.clone());
+            Arc::new(agent) as Arc<dyn Provider>
         })
         .collect();
     with_desk(Desk::new(providers))

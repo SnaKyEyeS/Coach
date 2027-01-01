@@ -243,27 +243,6 @@ func test_a_field_that_is_only_read_does_not_take_the_escape() -> void:
 	equal(stage.shell.screen_name, "settings", "nothing to give up, and nowhere to go")
 
 
-func test_the_code_to_sign_in_is_given_up() -> void:
-	var stage := await open()
-	var coach := stage.fixture.chat()
-	coach.delay = 0.0
-	coach.readiness = "not_logged_in"
-	stage.press("Ask your coach…")
-	await stage.frames(6)
-	stage.press("Sign in")
-	await stage.frames(6)
-	var sent := coach.commands.size()
-	var count := stage.fixture.sent.size()
-	await _type(stage, _field(stage, "sign-in code"), "half a code")
-	await _escape(stage)
-	check(_field(stage, "sign-in code") != null, "the panel stays")
-	_given_up(stage, "sign-in code", "", count)
-	equal(stage.shell.chat.code_draft, "", "the draft is given up too")
-	equal(coach.commands.slice(sent), [], "the coach is told nothing")
-	await _escape(stage)
-	check(_field(stage, "sign-in code") == null, "the second Escape closes the panel")
-
-
 func test_a_device_s_new_name_is_given_up() -> void:
 	var replay := ReplayCore.new("home")
 	close()

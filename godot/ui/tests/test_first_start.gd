@@ -246,21 +246,60 @@ func test_first_start_an_empty_calendar_leads_on() -> void:
 	equal(stage.shell.screen_name, "plans", "and the way is taken")
 
 
-## The buttons that ask the coach say why they cannot, with no Claude on the computer;
-## with one they are as they were.
-func test_first_start_ask_the_coach_is_off_without_claude() -> void:
+## With no coach installed every place that offers him says so, and one press
+## leads to where he is installed.
+func test_first_start_without_a_coach_every_offer_leads_to_his_settings() -> void:
 	var stage := await open()
-	for has_claude in [false, true]:
-		var system := stage.fixture.object_of("system").duplicate(true)
-		system.coach_state = "ready" if has_claude else "not_installed"
-		system.coach_text = "Claude Code is signed in." if has_claude else "Claude Code is not installed."
-		stage.fixture.set_area("system", system)
-		var button := Button.new()
-		button.theme_type_variation = "Primary"
-		UI.asks_coach(button, stage.core.object("system"))
-		equal(button.disabled, not has_claude, "off without Claude")
-		equal(button.theme_type_variation == "Primary", has_claude, "and not the thing to do")
-		button.free()
+	var system := stage.fixture.object_of("system").duplicate(true)
+	system.coach_state = "not_installed"
+	system.coach_text = "The coach is not installed. Install it in Settings > Coach."
+	stage.fixture.set_area("system", system)
+	var button := Button.new()
+	button.theme_type_variation = "Primary"
+	UI.asks_coach(button, stage.core.object("system"))
+	equal([button.disabled, button.theme_type_variation == "Primary", button.tooltip_text],
+		[false, false, str(system.coach_text)], "not the thing to do, and says why")
+	button.free()
+	await stage.frames(6)
+	check(stage.find_text("Ask your coach…") == null, "no field to nobody")
+	check(stage.press("Install your coach ›"), "the home page says it")
+	await stage.frames(6)
+	equal([stage.shell.screen_name, stage.shell.coach_open], ["coach_settings", false], "one press")
+	for page: String in ["home", "plans"]:
+		stage.shell.go(page)
+		await stage.frames(4)
+		stage.shell.ask_coach()
+		await stage.frames(4)
+		equal(stage.shell.screen_name, "coach_settings", "asked on " + page)
+
+
+func test_first_start_the_drawer_leads_to_the_coach_s_settings() -> void:
+	for readiness: String in ["not_installed", "not_logged_in"]:
+		var stage := await open()
+		stage.fixture.chat().delay = 0.0
+		stage.fixture.chat().readiness = readiness
+		stage.shell.toggle_coach(true)
+		stage.shell.chat.check()
+		await stage.frames(10)
+		check(stage.press("Coach settings"), "the way is there: " + readiness)
+		await stage.frames(6)
+		equal([stage.shell.screen_name, stage.shell.coach_open], ["coach_settings", false], readiness)
+
+
+func test_first_start_a_look_that_wants_the_coach_leads_to_his_settings() -> void:
+	var told: Array = []
+	var ride := {"coach_look": {"state": "failed", "problem_text": "Not looked at.", "wants_settings": true,
+		"retry": null, "ask": null}}
+	var card := CoachLookCard.card(ride, func(command: Dictionary) -> void: told.append(command))
+	var stage := await open()
+	var found := card.find_children("*", "Button", true, false).filter(
+		func(b: Button) -> bool: return b.text == "Coach settings")
+	equal(found.size(), 1, "the way is on the card")
+	(found[0] as Button).pressed.emit()
+	stage.shell.coach_command(told[0])
+	await stage.frames(6)
+	equal(stage.shell.screen_name, "coach_settings", "and leads there")
+	card.free()
 
 
 func test_first_start_a_refused_figure_does_not_follow_the_rider() -> void:

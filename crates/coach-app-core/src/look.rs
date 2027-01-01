@@ -54,6 +54,9 @@ pub struct CoachLook {
     pub text: Option<String>,
     /// That it was not made, in one quiet sentence; only then.
     pub problem_text: Option<String>,
+    /// That it was not made for want of a coach: to be installed, or signed in to, in
+    /// Settings > Coach.
+    pub wants_settings: bool,
     /// To have it made after all, a command of the chat; only when it was not.
     pub retry: Option<Map<String, Value>>,
     /// To ask more about it: opens the conversation in which it is made, a command of the
@@ -150,6 +153,11 @@ pub(crate) fn shown(
         state,
         text: (state == LookWord::Ready).then(|| look.text.clone()),
         problem_text: is_failed.then(|| not_looked(core, record.id)),
+        wants_settings: is_failed
+            && matches!(
+                core.states.system.latest().coach,
+                CoachConnection::NotInstalled | CoachConnection::NotSignedIn
+            ),
         retry: if is_failed {
             command(json!({"look_again": {"ride": record.id}}))
         } else {
@@ -164,12 +172,12 @@ pub(crate) fn shown(
 fn not_looked(core: &Core, ride: Id<Ride>) -> String {
     let why = match &core.states.system.latest().coach {
         CoachConnection::NotInstalled => format!(
-            "{NOT_LOOKED_BECAUSE} Claude Code is not installed on this computer. Install it, \
-             sign in and try again."
+            "{NOT_LOOKED_BECAUSE} the coach is not installed. Install it and sign in, in \
+             Settings > Coach."
         ),
         CoachConnection::NotSignedIn => format!(
-            "{NOT_LOOKED_BECAUSE} you are not signed in to Claude. Sign in from the Coach \
-             button, then try again."
+            "{NOT_LOOKED_BECAUSE} you are not signed in to Claude. Sign in, in Settings > \
+             Coach."
         ),
         CoachConnection::Failed(why) => format!("{NOT_LOOKED} {why}"),
         CoachConnection::Unknown | CoachConnection::Ready => NOT_LOOKED.to_owned(),
@@ -385,6 +393,22 @@ impl App {
                     retried,
                 });
                 writer.set_ride_look(id, look)?;
+                Ok(())
+            })?;
+            Ok(())
+        })
+    }
+
+    /// Notes that the look at a ride was not made for want of a coach to ask: it counts as
+    /// not tried, so the app makes it once the coach can be asked, here or at a later start.
+    pub fn keep_the_look_for_the_coach(&self, id: Id<Ride>) -> Reply<()> {
+        self.submit(move |core| {
+            core.store.write(|writer| {
+                let look = writer.find(id)?.and_then(|ride| ride.data.look);
+                if let Some(mut look) = look {
+                    look.retried = false;
+                    writer.set_ride_look(id, Some(look))?;
+                }
                 Ok(())
             })?;
             Ok(())

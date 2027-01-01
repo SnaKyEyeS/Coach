@@ -52,8 +52,13 @@ tested.
 - On a Linux that is not NixOS the system's graphics drivers are not found by a Nix program
   without a helper such as nixGL. Not tried.
 - **Staying awake during a ride**: `systemd-inhibit`.
-- **The coach**: [Claude Code](https://claude.com/claude-code), signed in, as `claude` on
-  the `PATH` or in `~/.local/bin`. The app runs without it.
+- **The coach**: installed from the app (Settings > Coach), which downloads Claude's agent
+  into its data folder and signs in with your Claude account. Nothing has to be installed by
+  hand, and a Claude Code of yours is neither used nor changed. The app runs without it.
+- The download is a program built for common Linux. On NixOS it runs only with a loader for
+  such programs (`programs.nix-ld.enable`); without one the card says that it does not run,
+  and a `claude-agent-acp` on the `PATH` (nixpkgs has one, with an unfree licence) is used
+  instead. Not tried on a system without the loader.
 
 ## Updating and going back
 

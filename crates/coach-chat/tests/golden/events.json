@@ -218,11 +218,6 @@
       "cancelled": false
     }
   },
-  "sign_in_page": {
-    "sign_in_page": {
-      "url": "https://claude.example/oauth?state=abc"
-    }
-  },
   "status": {
     "status": {
       "ready": {

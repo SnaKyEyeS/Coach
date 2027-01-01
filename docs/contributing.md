@@ -57,9 +57,8 @@ a Mac are unverified. Note here what turns out otherwise.
 2. **Nix**, with flakes enabled, then the commands above. The first run fetches some
    hundreds of megabytes and builds for some minutes.
 
-3. **Claude Code**, signed in, for the coach. The app finds `claude` on the `PATH`, in
-   `~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`. It runs without it.
-
+3. **For the coach**, nothing beforehand: the app downloads Claude's agent and signs in to
+   it from Settings > Coach. It runs without.
 4. **With your own devices** (`./coach`, by you, never by your agent): macOS asks whether
    the program that started the app may use Bluetooth, here the terminal. Expected,
    unverified; if nothing is found, look in System Settings, Privacy & Security,
@@ -110,8 +109,9 @@ Not changed:
 for a person at his own computer. **An agent never runs it**, nor anything else against a
 real data directory or real devices.
 
-In the demo the coach is the real Claude Code of whoever runs it, on his subscription, if
-it is signed in. Tests use a stand-in.
+The demo's data folder is thrown away, so the coach is not installed in it; a
+`claude-agent-acp` on the `PATH` is used if there is one, and then has to be signed in to
+again. Tests use a stand-in.
 
 The app as installed, without a clone, is the flake's package (`install.md`,
 `packaging/nix/`). Its launcher and `./coach` share `packaging/launch.sh`.

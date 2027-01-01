@@ -161,7 +161,6 @@ var _shots := {
 	"coach-card-sign-in": ["mockup", "ready", _coach_card.bind("sign_in")],
 	"coach-card-sign-in-did-not-work": ["mockup", "ready", _coach_card.bind("sign_in_did_not_work")],
 	"coach-card-signing-in": ["mockup", "ready", _coach_card.bind("signing_in")],
-	"coach-card-signing-in-page": ["mockup", "ready", _coach_card.bind("signing_in+page")],
 	"coach-card-list": ["mockup", "ready", _coach_card.bind("list")],
 	"settings-gearing": ["mockup", "ready", _gearing],
 	"settings-title-focus": ["mockup", "ready", _title_focus],
@@ -1088,18 +1087,14 @@ func _popover(stage: Stage) -> void:
 ## Settings > Coach with the provider's card of one of the core's examples.
 func _coach_card(stage: Stage, example: String) -> void:
 	var chat := stage.fixture.chat()
-	chat.card_of = "ready" if example == "list" else example.get_slice("+", 0)
+	chat.card_of = "ready" if example == "list" else example
 	if example == "list":
 		var other := chat.card("not_installed")
 		other.merge({"id": "other", "name": "Another coach"}, true)
 		chat.others = [other]
 	stage.shell.go("coach_settings")
 	await stage.frames(8)
-	if example.ends_with("+page"):
-		stage.shell.chat.signing_in = {"url": "https://claude.example/oauth?state=abc", "sent": false}
-		stage.shell.chat.cards_changed.emit()
-		await stage.frames(6)
-	elif example == "list":
+	if example == "list":
 		for list: OptionButton in stage.shell.screen.find_children("*", "OptionButton", true, false):
 			if str(list.get_meta("focus_key", "")) == "coach.provider":
 				list.show_popup()

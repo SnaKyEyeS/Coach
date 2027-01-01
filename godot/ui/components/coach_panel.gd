@@ -16,6 +16,8 @@ signal view_changed
 signal menu_wanted(content: Control, corner: Vector2)
 signal menu_done
 signal command_wanted(command: Variant)
+## Settings > Coach is to be shown: the coach is not installed or signed in to.
+signal settings_wanted
 
 const VIEWS := [["talk", "Coach"], ["earlier", "Earlier"], ["notes", "Notes"]]
 
@@ -334,7 +336,7 @@ func _shape_now() -> String:
 		turns[-1].blocks[-1].text = ""
 	return str([turns, _chat.is_busy, _chat.status, _chat.is_checking, _chat.retrying,
 		_chat.is_available(), _chat.previews, _chat.unfolded, _core.object("proposals"),
-		_chat.broken(), _chat.signing_in.get("url"), _chat.signing_in.get("sent"), _chat.sign_in_said,
+		_chat.broken(), _chat.sign_in_said,
 		_chat.answer_open, _chat.answered, _chat.answers_elsewhere(), _chat.shown_conversation(),
 		_coach_text(), _told_of_the_coach(), _chat.is_pressed, _chat.working()])
 
@@ -464,12 +466,10 @@ func _blocker(failure: Dictionary) -> Control:
 	# Before the cards have come: the core's sentence, and another look.
 	if card.is_empty():
 		var words := _coach_text() if _coach_text() else str(failure.get("text", ""))
-		return UI.panel("Well", UI.vbox(10, [UI.paragraph(words, "", 1.45), _check_again()]))
+		return UI.panel("Well", UI.vbox(10, [UI.paragraph(words, "", 1.45), _check_again(), _settings_link()]))
 	var parts: Array = [UI.paragraph(str(card.status_text), "", 1.45)]
 	parts[0].name = "Stands"
-	if str(card.status) == "signing_in" and str(_chat.signing_in.get("url", "")) != "":
-		parts.append_array(_sign_in_steps())
-	elif str(card.status) == "sign_in" and _chat.sign_in_said:
+	if str(card.status) == "sign_in" and _chat.sign_in_said:
 		parts.append(UI.paragraph(_chat.sign_in_said, "", 1.45))
 	for offer: Dictionary in card.offers:
 		# Signing out is done on the settings' page, not here.
@@ -488,7 +488,14 @@ func _blocker(failure: Dictionary) -> Control:
 		var open := UI.button(str(card.link_text), "Link", func() -> void: OS.shell_open(link))
 		open.set_meta("focus_key", "coach link")
 		parts.append(open)
+	parts.append(_settings_link())
 	return UI.panel("Well", UI.vbox(10, parts))
+
+
+func _settings_link() -> Button:
+	var open := UI.button("Coach settings", "Link", func() -> void: settings_wanted.emit())
+	open.set_meta("focus_key", "coach settings")
+	return open
 
 
 func _check_again() -> Button:
@@ -497,12 +504,6 @@ func _check_again() -> Button:
 	again.disabled = _chat.is_checking
 	again.set_meta("focus_key", "check again")
 	return again
-
-
-func _sign_in_steps() -> Array:
-	return [UI.paragraph(SignInSteps.HINT, "Muted", 1.45), SignInSteps.link(_chat),
-		SignInSteps.address(_chat), SignInSteps.code(_chat, "Code"), SignInSteps.send(_chat)] \
-		.filter(func(one: Variant) -> bool: return one != null)
 
 
 func _start_again() -> Button:

@@ -168,8 +168,8 @@ fn stand_in(value: &std::ffi::OsStr, is_simulated: bool) -> Result<String, Error
 }
 
 /// What runs beside the app: a new service gets its line here.
-fn services(data: &DataDir, runtime: &RuntimeDir) -> Vec<StartService> {
-    vec![coach::claude_code(data.root(), runtime)]
+fn services(data: &DataDir) -> Vec<StartService> {
+    vec![coach::claude(data.root())]
 }
 
 /// Three runtimes, so that what matters more never waits for a thread that something else
@@ -215,7 +215,7 @@ async fn run(settled: Settled, work: &Runtime, rides: &RideThread) -> Result<Far
     }
     let host = Host::start(HostOptions {
         grace: Duration::from_secs(settled.grace),
-        services: services(&settled.data, &settled.runtime),
+        services: services(&settled.data),
         work: Some(work.handle().clone()),
         ..HostOptions::new(app, settled.runtime)
     });

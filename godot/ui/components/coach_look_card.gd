@@ -14,7 +14,8 @@ static func asks(ride: Dictionary) -> bool:
 
 ## The card, or null where there is no look. A press is given to `wanted`, a
 ## command of the chat's. With `keeps_room` it is as tall while he writes as with a
-## short look, so that what stands under it does not move.
+## short look, so that what stands under it does not move. Where the core says
+## that a look wants the coach's settings, the card leads there.
 static func card(ride: Dictionary, wanted: Callable, keeps_room := true) -> Control:
 	var look: Variant = ride.get("coach_look")
 	if not look is Dictionary:
@@ -47,6 +48,13 @@ static func card(ride: Dictionary, wanted: Callable, keeps_room := true) -> Cont
 			var held: Control = UI.margin(button, -6, 0, 0, 0) if one[2] == "Link" else button
 			held.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			box.add_child(held)
+	if look.get("wants_settings", false):
+		var settings := UI.button("Coach settings", "Link",
+			func() -> void: wanted.call({"coach_settings": {}}), BUTTON)
+		settings.set_meta("focus_key", "coach settings")
+		var held := UI.margin(settings, -6, 0, 0, 0)
+		held.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		box.add_child(held)
 	# The room of the button to come, while there is none.
 	if keeps_room and str(look.state) == "writing":
 		var later := Control.new()

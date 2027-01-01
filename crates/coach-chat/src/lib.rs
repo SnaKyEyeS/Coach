@@ -1,27 +1,26 @@
 //! The chat with the coach inside the app.
 //!
 //! ```text
-//!   interface ── ChatCommand ──▶ service ──▶ ChatBackend ──▶ claude -p ──▶ Anthropic
-//!             ◀── ChatEvent ──       │                            │
-//!                                    ▼                            ▼
+//!   interface ── ChatCommand ──▶ service ──▶ ChatBackend ──▶ agent ──▶ Anthropic
+//!             ◀── ChatEvent ──       │                           │
+//!                                    ▼                           ▼
 //!                              coach-app-core ◀── tools ──── coach-mcp
 //! ```
 //!
 //! - [`start`] runs the service: it takes [`ChatCommand`]s and yields
 //!   [`ChatEvent`]s, both plain serde data that a host process can carry to the
 //!   interface. It keeps the conversations in the app's store.
-//! - [`ChatBackend`] is what answers. [`ClaudeCodeBackend`] drives the installed,
-//!   logged-in Claude Code and stores no account of its own; [`AcpBackend`] drives any
-//!   agent that speaks the Agent Client Protocol (nothing in the app uses it yet);
-//!   [`ScriptedBackend`] plays prepared events, for work on the interface and for tests.
+//! - [`ChatBackend`] is what answers. [`AcpBackend`] drives an agent that speaks the Agent
+//!   Client Protocol: Claude's, which the app installs and keeps signed in apart from
+//!   anything else on the computer. [`ScriptedBackend`] plays prepared events, for work on
+//!   the interface and for tests.
 //! - [`start_with`] takes a [`Desk`] of [`Provider`]s instead of one backend: the chat then
 //!   tells a card for each, installs, signs in and switches between them.
 //! - [`Installer`] finds an agent's program, and fetches the release that [`builtin_agents`]
-//!   names into the app's own folder (nothing in the app uses it yet).
+//!   names into the app's own folder.
 
 mod acp;
 mod backend;
-mod claude;
 mod claude_check;
 mod context;
 mod digest;
@@ -39,14 +38,13 @@ pub use backend::{
     ChatBackend, Choosable, Failure, FailureKind, Offers, Quota, Remedy, Said, SignIn, SignInStep,
     Start, Status, Turn, TurnEvent, Usage,
 };
-pub use claude::{ClaudeCodeBackend, ClaudeConfig};
 pub use digest::digest;
 pub use install::{
     AgentFolders, Found, Install, InstallError, InstallErrorKind, InstallEvent, Installer,
     coach_folder,
 };
 pub use providers::{
-    Agent, AgentEntry, CardStatus, ClaudeCode, Desk, PageWords, Presence, Provider, ProviderCard,
+    Agent, AgentEntry, CardStatus, Desk, PageWords, Presence, Provider, ProviderCard,
     ProviderCards, builtin_agents,
 };
 pub use scripted::{ScriptStep, ScriptedBackend, Sent};

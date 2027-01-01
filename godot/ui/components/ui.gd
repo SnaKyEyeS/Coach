@@ -40,17 +40,16 @@ static func button(text: String, variation := "", pressed := Callable(), height 
 	return node
 
 
-## Whether there is no Claude Code on this computer, by the `system` area: then
-## nothing of the coach's is promised outside its own pane.
-static func has_no_claude(system: Dictionary) -> bool:
+## Whether the coach is not installed, by the `system` area: then nothing of the
+## coach's is promised outside its own pane and its page of the settings.
+static func has_no_coach(system: Dictionary) -> bool:
 	return str(system.get("coach_state", "")) == "not_installed"
 
 
-## `button`, one that asks the coach: with no Claude Code it is not the leading
-## one, is not to be pressed, and says why.
+## `button`, one that asks the coach (`Shell.ask_coach`): with none installed it is
+## not the leading one and says why; pressed, it leads to where it is installed.
 static func asks_coach(button: Button, system: Dictionary) -> Button:
-	if button and has_no_claude(system):
-		button.disabled = true
+	if button and has_no_coach(system):
 		button.theme_type_variation = ""
 		button.tooltip_text = str(system.get("coach_text", ""))
 	return button

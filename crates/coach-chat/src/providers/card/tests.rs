@@ -22,15 +22,13 @@ static NONE: Offers = Offers {
     notes: Vec::new(),
 };
 use crate::backend::Failure;
-use crate::providers::{AgentEntry, ClaudeCode, Provider as _, builtin_agents};
+use crate::providers::{AgentEntry, builtin_agents};
 use crate::service::ChatEvent;
 
 /// Claude's agent as the app's list has it: what a card tells of it is what the program
 /// tells.
 static AGENT: LazyLock<AgentEntry> =
     LazyLock::new(|| builtin_agents().unwrap_or_default().remove(0));
-/// The rider's own Claude Code, which the app neither installs nor keeps a sign-in for.
-static OWN: LazyLock<ClaudeCode> = LazyLock::new(|| ClaudeCode::new(AGENT.clone(), "/coach"));
 
 fn claude<'a>() -> About<'a> {
     About {
@@ -170,20 +168,8 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
                 ..claude()
             }),
         ),
-        // The rider's own Claude Code.
         (
             "ready",
-            card(&About {
-                account: Some(&ready),
-                sign_in_note: OWN.sign_in_note(),
-                keeps_sign_in: false,
-                link: OWN.link(),
-                download: None,
-                ..claude()
-            }),
-        ),
-        (
-            "ready_signed_in",
             card(&About {
                 account: Some(&ready),
                 ..claude()
@@ -207,7 +193,7 @@ fn every_status_has_its_words_and_its_one_action() {
         .iter()
         .map(|(name, card)| {
             // A ready card signed in with the app's own account offers a sign-out too.
-            let most = if *name == "ready_signed_in" { 2 } else { 1 };
+            let most = if *name == "ready" { 2 } else { 1 };
             assert!(card.offers.len() <= most, "{name}");
             let label = card.offers.first().map_or("", |offer| offer.label.as_str());
             (*name, card.status, card.status_text.as_str(), label)
@@ -266,7 +252,6 @@ fn every_status_has_its_words_and_its_one_action() {
                 "Install"
             ),
             ("ready", Ready, "Ready", "Look again"),
-            ("ready_signed_in", Ready, "Ready", "Look again"),
             ("sign_in", SignIn, signed_out, "Sign in"),
             (
                 "sign_in_did_not_work",
@@ -348,7 +333,7 @@ fn the_examples_are_the_golden_ones() {
 }
 
 /// Where the app keeps the sign-in, "Sign out" is offered and the note of it shown while somebody
-/// is signed in, and neither otherwise. A sign-in of the rider's own program is only told of.
+/// is signed in, and neither otherwise. A sign-in that the app does not keep is only told of.
 #[test]
 fn an_app_s_own_sign_in_can_be_signed_out_of_while_it_holds() {
     let kept = || About {
@@ -385,12 +370,12 @@ fn an_app_s_own_sign_in_can_be_signed_out_of_while_it_holds() {
         assert!(!has_sign_out(&other), "{:?}", other.offers);
         assert_eq!(other.sign_in_note, "");
     }
-    let riders = card(&About {
+    let another = card(&About {
         account: Some(&signed_out),
-        sign_in_note: OWN.sign_in_note(),
+        sign_in_note: "Kept elsewhere.",
         keeps_sign_in: false,
         ..claude()
     });
-    assert!(!has_sign_out(&riders));
-    assert!(!riders.sign_in_note.is_empty());
+    assert!(!has_sign_out(&another));
+    assert_eq!(another.sign_in_note, "Kept elsewhere.");
 }

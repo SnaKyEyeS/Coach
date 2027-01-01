@@ -1,6 +1,6 @@
-//! Claude Code as a program that is asked things: its version, whether it is signed in, and
-//! to sign in. The direct adapter runs `claude`; over the Agent Client Protocol it is the
-//! agent's program with `--cli` before the arguments.
+//! The agent's program as one that is asked things by commands of Claude Code's: its version,
+//! whether somebody is signed in, and to sign in and out. Claude's agent takes them after
+//! `--cli`.
 
 use std::io;
 use std::path::PathBuf;
@@ -35,9 +35,6 @@ pub(crate) struct Cli {
     pub(crate) environment: Vec<(String, String)>,
     /// How long the rider has to sign in.
     pub(crate) sign_in_limit: Duration,
-    /// Signing in is by the browser that the program opens itself: it gets the rider's
-    /// environment for it, and no address is passed on.
-    pub(crate) signs_in_by_browser: bool,
 }
 
 pub(crate) fn cannot_start(error: &io::Error) -> Failure {

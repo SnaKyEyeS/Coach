@@ -1,7 +1,7 @@
 //! The providers' cards as a client of the chat sees them: each status reached and left by
 //! the commands. The agent is a stand-in (`fake/claude-agent-acp`) that is installed from a
-//! server this test runs on this computer; Claude Code is `fake/claude`. No real agent,
-//! download or account.
+//! server this test runs on this computer, or put on the search path. No real agent, download
+//! or account.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -13,13 +13,16 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use coach_app_core::look::LookWord;
+use coach_app_core::system::CoachState;
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    Agent, AgentEntry, CardStatus, Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCode, Desk,
+    Agent, AgentEntry, CardStatus, Chat, ChatBackend, ChatCommand, ChatEvent, Desk, FailureKind,
     Installer, Presence, Provider, ProviderCard, ProviderCards, ScriptedBackend, Status, TurnEvent,
     TurnOutcome, Usage, builtin_agents,
 };
-use coach_core::model::Speaker;
+use coach_core::model::settings::SettingValue;
+use coach_core::model::{Id, Ride, Speaker};
 use coach_mcp::Endpoint;
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -170,16 +173,23 @@ impl Place {
         App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap()
     }
 
-    /// Where the stand-ins run: Claude Code, and the app's agent.
-    fn workspaces(&self) -> [PathBuf; 2] {
-        ["workspace", "agents/claude/work"].map(|folder| self.coach().join(folder))
+    /// Where the stand-in of the agent runs.
+    fn work(&self) -> PathBuf {
+        self.coach().join("agents/claude/work")
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        std::fs::create_dir_all(self.work()).unwrap();
+        std::fs::write(self.work().join(name), text).unwrap();
     }
 
     fn sign_out(&self) {
-        for workspace in self.workspaces() {
-            std::fs::create_dir_all(&workspace).unwrap();
-            std::fs::write(workspace.join("signed-out"), "").unwrap();
-        }
+        self.write("signed-out", "");
+    }
+
+    /// What the rider does in his browser once it is open: signs in, or is refused.
+    fn browser(&self, said: &str) {
+        self.write("browser", said);
     }
 
     fn installer(&self) -> Installer {
@@ -194,14 +204,6 @@ impl Place {
     fn agent(&self, server: &Server, bytes: &[u8]) -> Desk {
         let agent = Agent::new(entry(server, bytes), self.installer(), self.coach());
         Desk::new(vec![Arc::new(agent)])
-    }
-
-    /// The installed Claude Code, which is `program`.
-    fn claude_code(&self, program: PathBuf) -> ClaudeCode {
-        let entry = builtin_agents().unwrap().remove(0);
-        ClaudeCode::new(entry, self.coach())
-            .with_program(program)
-            .with_secret_directory(self.root.path())
     }
 
     /// What is in the agent's folder, but for the lock and the folders it works with.
@@ -336,9 +338,7 @@ async fn an_agent_is_installed_signed_in_to_and_ready() {
 
     talk.press(&card);
     talk.card(CardStatus::SigningIn).await;
-    talk.say(ChatCommand::SignInCode {
-        code: "right-code".to_owned(),
-    });
+    place.browser("");
     let card = talk.card(CardStatus::Ready).await;
     assert_eq!(card.status_text, "Ready");
     assert_eq!(label(&card), "Look again");
@@ -572,9 +572,9 @@ async fn a_host_stopped_in_the_middle_leaves_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_installed_claude_code_is_ready_signed_out_or_missing() {
+async fn a_sign_in_that_does_not_work_is_tried_again() {
     let place = Place::new();
-    let desk = Desk::new(vec![Arc::new(place.claude_code(fake("claude")))]);
+    let desk = place.riders_agent(&stand_in());
     let mut talk = Talk::new(place.app(), &desk);
     talk.say(ChatCommand::ListProviders);
     let card = talk.card(CardStatus::Ready).await;
@@ -586,9 +586,7 @@ async fn the_installed_claude_code_is_ready_signed_out_or_missing() {
     assert_eq!(card.status_text, "Not signed in to Claude.");
     talk.press(&card);
     talk.card(CardStatus::SigningIn).await;
-    talk.say(ChatCommand::SignInCode {
-        code: "wrong-code".to_owned(),
-    });
+    place.browser("refused");
     let card = talk
         .card_that(|card| card.status_text == "Signing in did not work.")
         .await;
@@ -598,23 +596,8 @@ async fn the_installed_claude_code_is_ready_signed_out_or_missing() {
     );
     talk.press(&card);
     talk.card(CardStatus::SigningIn).await;
-    talk.say(ChatCommand::SignInCode {
-        code: "right-code".to_owned(),
-    });
+    place.browser("");
     talk.card(CardStatus::Ready).await;
-    talk.end().await;
-    desk.stop();
-
-    // The app has nothing to fetch for it: the link, and another look.
-    let desk = Desk::new(vec![Arc::new(
-        place.claude_code(place.root.path().join("nothing")),
-    )]);
-    let mut talk = Talk::new(place.app(), &desk);
-    talk.say(ChatCommand::ListProviders);
-    let card = talk.card(CardStatus::NotInstalled).await;
-    assert_eq!(card.status_text, "Claude Code is not installed.");
-    assert_eq!(label(&card), "Look again");
-    assert!(card.link.is_some());
     talk.end().await;
     desk.stop();
 }
@@ -700,7 +683,7 @@ async fn the_chosen_coach_answers_once_it_is_ready_and_the_choice_is_kept() {
     let is_ready = Arc::new(AtomicBool::new(false));
     let desk = || {
         Desk::new(vec![
-            Arc::new(place.claude_code(fake("claude"))) as Arc<dyn Provider>,
+            Arc::new(place.riders_own(&stand_in())) as Arc<dyn Provider>,
             Arc::new(Other {
                 is_ready: is_ready.clone(),
                 sent: Arc::default(),
@@ -797,13 +780,17 @@ fn has_ended(pid: &str) -> bool {
 }
 
 impl Place {
-    /// A desk with Claude's agent as the rider has it himself: `program`, in the search path.
-    fn riders_agent(&self, program: &str) -> Desk {
+    /// Claude's agent as the rider has it himself: `program`, in the search path.
+    fn riders_own(&self, program: &str) -> Agent {
         executable(&self.root.path().join("bin/claude-agent-acp"), program);
         let built_in = builtin_agents().unwrap().remove(0);
         let installer = self.installer().with_limits(LONG, Duration::from_secs(30));
-        let agent = Agent::new(built_in, installer, self.coach());
-        Desk::new(vec![Arc::new(agent)])
+        Agent::new(built_in, installer, self.coach())
+    }
+
+    /// A desk with it.
+    fn riders_agent(&self, program: &str) -> Desk {
+        Desk::new(vec![Arc::new(self.riders_own(program))])
     }
 
     /// The numbers that a program that hangs has noted.
@@ -1074,9 +1061,7 @@ async fn every_child_of_the_app_s_agent_keeps_to_the_app_s_folders() {
     let card = talk.card(CardStatus::SignIn).await;
     talk.press(&card);
     talk.card(CardStatus::SigningIn).await;
-    talk.say(ChatCommand::SignInCode {
-        code: "right-code".to_owned(),
-    });
+    place.browser("");
     talk.card(CardStatus::Ready).await;
     assert_eq!(talk.answer().await, "Hello.");
     talk.end().await;
@@ -1101,26 +1086,170 @@ async fn every_child_of_the_app_s_agent_keeps_to_the_app_s_folders() {
     }
 }
 
+// The switch: an app that was used with the rider's own Claude Code.
+
+/// The chat up to the end of a turn: how it ended and what failed.
+async fn ended(talk: &mut Talk) -> (TurnOutcome, Vec<(FailureKind, String)>) {
+    let mut failures = Vec::new();
+    loop {
+        match talk.next().await {
+            ChatEvent::Failed(failure) => failures.push((failure.kind, failure.message)),
+            ChatEvent::TurnEnded { outcome, .. } => return (outcome, failures),
+            _ => {}
+        }
+    }
+}
+
+/// The state of the look at a ride, once it is no longer being written.
+async fn looked(app: &App, ride: Id<Ride>) -> LookWord {
+    let until = Instant::now() + LONG;
+    loop {
+        let review = app.ride_review(ride, 10).await.unwrap();
+        if let Some(look) = review.coach_look
+            && look.state != LookWord::Writing
+        {
+            return look.state;
+        }
+        assert!(Instant::now() < until, "the look does not end");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// The app then starts with the coach not installed: the card offers to install it and then to
+/// sign in, and a message says where to do that. The earlier conversation is kept and handed
+/// over with the first message the new coach is sent, the look that could not be made is made,
+/// and what was chosen of model and effort is asked for.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_rider_s_own_claude_code_is_not_given_the_app_s_folder() {
+async fn an_app_used_before_the_switch_starts_with_the_coach_to_be_installed() {
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
     let place = Place::new();
-    let log = place.root.path().join("log");
-    let program = place.root.path().join("bin/claude");
-    executable(&program, &logging(&log, &fake("claude")));
-    let desk = Desk::new(vec![Arc::new(place.claude_code(program))]);
-    let mut talk = Talk::new(place.app(), &desk);
+    // What the app kept for the rider's own Claude Code: left where it is.
+    let old = place.coach().join("workspace");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(old.join("kept"), "").unwrap();
+    let app = place.app();
+    app.fill_with_demo().await.unwrap();
+    for (key, value) in [("coach.model", "opus"), ("coach.effort", "high")] {
+        let value = SettingValue::Text(value.to_owned());
+        app.set_setting(key, value).await.unwrap();
+    }
+
+    // A conversation of then, whose session the new coach does not have.
+    let before = ScriptedBackend::new().events(
+        Duration::ZERO,
+        vec![
+            TurnEvent::Session("gone".to_owned()),
+            TurnEvent::Text("Ride it on Saturday.".to_owned()),
+            TurnEvent::Ended(Usage::default()),
+        ],
+    );
+    let (chat, mut events) = coach_chat::start(app.clone(), Box::new(before));
+    let said = |text: &str| ChatCommand::Send {
+        text: text.to_owned(),
+        at: None,
+    };
+    chat.command(said("My goal is Mont Ventoux."));
+    let conversation = loop {
+        let event = timeout(LONG, events.recv()).await.unwrap().unwrap();
+        if let ChatEvent::TurnEnded { conversation, .. } = event {
+            break conversation;
+        }
+    };
+    chat.shutdown().await;
+
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(app, &desk);
     talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    assert_eq!(label(&card), "Install");
+    // The card may be told just before it: both come of the same look for the program.
+    let is_said = |event: &ChatEvent| {
+        matches!(
+            event,
+            ChatEvent::Connection {
+                state: CoachState::NotInstalled,
+                ..
+            }
+        )
+    };
+    while !talk.seen.iter().any(is_said) {
+        talk.next().await;
+    }
+
+    // Nothing fails in silence: a message, and a look that is asked for.
+    talk.say(ChatCommand::Open {
+        conversation,
+        asked: false,
+    });
+    talk.say(said("Is it still realistic?"));
+    let (outcome, failures) = ended(&mut talk).await;
+    assert_eq!(outcome, TurnOutcome::Failed);
+    let sentence = coach_app_core::coach::NOT_INSTALLED;
+    assert_eq!(failures, [(FailureKind::NotInstalled, sentence.to_owned())]);
+    let today = talk.app.day_now();
+    let from = today.saturating_sub(jiff::Span::new().days(60));
+    let ride = talk.app.rides_between(from, today).await.unwrap();
+    let ride = ride.last().unwrap().id;
+    talk.say(ChatCommand::LookAgain { ride });
+    assert_eq!(looked(&talk.app, ride).await, LookWord::Failed);
+
+    // Installed, signed in to.
+    place.sign_out();
+    talk.press(&card);
+    let card = talk.card(CardStatus::SignIn).await;
+    assert_eq!(label(&card), "Sign in");
+    assert_eq!(looked(&talk.app, ride).await, LookWord::Failed);
+    talk.press(&card);
+    talk.card(CardStatus::SigningIn).await;
+    place.browser("");
     talk.card(CardStatus::Ready).await;
-    assert_eq!(talk.answer().await, "Hello.");
+
+    // The look is made without being asked for again.
+    let until = Instant::now() + LONG;
+    while looked(&talk.app, ride).await != LookWord::Ready {
+        assert!(Instant::now() < until, "the look is not made");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    talk.say(ChatCommand::Open {
+        conversation,
+        asked: false,
+    });
+    talk.say(said("Go on."));
+    let (outcome, failures) = loop {
+        let turn = ended(&mut talk).await;
+        // The look's own end may still be on its way.
+        let sent = std::fs::read_to_string(place.work().join("received.jsonl")).unwrap();
+        if sent.contains("Go on.") {
+            break turn;
+        }
+    };
+    assert_eq!((outcome, failures), (TurnOutcome::Answered, Vec::new()));
+    let sent: Vec<serde_json::Value> = std::fs::read_to_string(place.work().join("received.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let prompts = sent
+        .iter()
+        .filter(|line| line["method"] == "session/prompt")
+        .map(|line| line["params"]["prompt"][0]["text"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    let handed_over = prompts.iter().find(|prompt| prompt.ends_with("Go on."));
+    let handed_over = handed_over.expect("the message");
+    for earlier in ["My goal is Mont Ventoux.", "Ride it on Saturday."] {
+        assert!(handed_over.contains(earlier), "{handed_over}");
+    }
+    for (option, value) in [("model", "opus"), ("effort", "high")] {
+        assert!(
+            sent.iter().any(|line| {
+                line["params"]["configId"] == option && line["params"]["value"] == value
+            }),
+            "{option}"
+        );
+    }
+    assert!(old.join("kept").exists());
     talk.end().await;
     desk.stop();
-
-    // Whatever this computer's own variable says goes on to it, and nothing of the app's.
-    let riders = std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default();
-    let said = std::fs::read_to_string(&log).unwrap();
-    assert!(!said.is_empty());
-    for line in said.lines() {
-        assert!(line.contains(&format!("|{riders}|")), "{line}");
-    }
-    assert!(!place.coach().join("agents/claude/settings").exists());
 }

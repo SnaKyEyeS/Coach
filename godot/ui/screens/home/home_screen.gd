@@ -268,14 +268,14 @@ func _lines(home: CoreTypes.HomeState) -> Control:
 	if home.no_plan_text != null:
 		var ask := UI.button("Ask the coach for a plan", "", ask_for_plan, Tokens.BAR_BUTTON)
 		var system := core.object("system")
-		var no_claude := UI.has_no_claude(system)
+		var no_coach := UI.has_no_coach(system)
 		UI.asks_coach(ask, system)
-		var plans := UI.button("Plans", "" if no_claude else "Quiet", func() -> void: shell.go("plans"),
+		var plans := UI.button("Plans", "" if no_coach else "Quiet", func() -> void: shell.go("plans"),
 			Tokens.BAR_BUTTON)
 		var words := Parts.line(home.no_plan_text, "Muted")
 		words.tooltip_text = home.no_plan_text
 		words.mouse_filter = Control.MOUSE_FILTER_PASS
-		var ways: Array = [plans, ask] if no_claude else [ask, plans]
+		var ways: Array = [plans, ask] if no_coach else [ask, plans]
 		row.add_child(UI.expand(UI.panel("HomeLine", UI.hbox(10, [Parts.middle(words)] + ways)), 2.0))
 	var ftp := home.ftp
 	if ftp != null:
@@ -313,8 +313,13 @@ func _week(home: CoreTypes.HomeState, with_card: bool, high := 0.0) -> Control:
 
 func _coach(home: CoreTypes.HomeState) -> Control:
 	var row := CoachRow.new(home.coach, shell.chat, not _is_wide(),
-		not UI.has_no_claude(core.object("system")))
-	row.opened.connect(func() -> void: shell.ask_coach())
+		not UI.has_no_coach(core.object("system")))
+	# What he has proposed is read and answered with or without him.
+	row.opened.connect(func() -> void:
+		if UI.has_no_coach(core.object("system")) and home.coach.proposals_text != null:
+			shell.toggle_coach(true)
+		else:
+			shell.ask_coach())
 	row.wanted.connect(carry)
 	return row
 

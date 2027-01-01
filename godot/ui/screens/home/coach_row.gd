@@ -11,7 +11,7 @@ const Parts := preload("res://ui/screens/home/home_parts.gd")
 
 
 ## `stacked` puts the field under the words; `has_field` is false where there is no
-## Claude Code to ask.
+## coach installed to ask: its install stands there instead.
 func _init(coach: CoreTypes.CoachSlot, chat: CoachChat, stacked: bool, has_field := true) -> void:
 	theme_type_variation = "HomeRow"
 	var row := UI.hbox(10, [Parts.middle(UI.caps("Coach"))])
@@ -58,11 +58,15 @@ func _init(coach: CoreTypes.CoachSlot, chat: CoachChat, stacked: bool, has_field
 		waiting.add_theme_color_override("font_color", Tokens.c("accent"))
 		waiting.set_meta("focus_key", "proposed changes")
 		row.add_child(Parts.middle(waiting))
-	if stacked:
-		add_child(UI.vbox(8, [row, _field(chat)]) if has_field else row)
+	if not has_field:
+		var install := UI.button("Install your coach ›", "Pill", func() -> void: opened.emit(), Tokens.BAR_BUTTON)
+		install.set_meta("focus_key", "install your coach")
+		row.add_child(Parts.middle(install))
+		add_child(row)
+	elif stacked:
+		add_child(UI.vbox(8, [row, _field(chat)]))
 	else:
-		if has_field:
-			row.add_child(Parts.middle(_field(chat)))
+		row.add_child(Parts.middle(_field(chat)))
 		add_child(row)
 
 

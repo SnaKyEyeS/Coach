@@ -1,5 +1,5 @@
 //! What an independent reader tried on Claude's agent over the Agent Client Protocol before the
-//! app is switched to it. The stand-ins are those of `both.rs`, copied into a folder of the
+//! app is switched to it. The stand-ins are those of `parity.rs`, copied into a folder of the
 //! test's own with lines of theirs altered. A test that is ignored shows a finding that is open
 //! and says which; the others hold what was found to hold.
 
@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    AcpBackend, AcpConfig, Agent, CardStatus, Chat, ChatBackend, ChatCommand, ChatEvent,
-    ClaudeCodeBackend, ClaudeConfig, Desk, Failure, FailureKind, Installer, Provider, ProviderCard,
-    Said, SignInStep, Start, Turn, TurnEvent, TurnOutcome, builtin_agents,
+    AcpBackend, AcpConfig, Agent, CardStatus, Chat, ChatBackend, ChatCommand, ChatEvent, Desk,
+    Failure, FailureKind, Installer, Provider, ProviderCard, Said, SignInStep, Start, Turn,
+    TurnEvent, TurnOutcome, builtin_agents,
 };
 use coach_core::model::{Change, Conversation, Draft, Id, ProfileEntry, ProfileValue, Speaker};
 use coach_mcp::{Endpoint, Handle, ServeOptions};
@@ -30,17 +30,10 @@ const AGENT: &str = "claude-agent-acp";
 /// Set in a test that runs itself as a program of its own: the folder it works in.
 const AS_A_PROGRAM: &str = "COACH_ACP_READ_FOLDER";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Way {
-    Direct,
-    Acp,
-}
-
 // ---- The bench ----
 
-/// A way to answer, its stand-in and the folder it works in.
+/// The agent's stand-in and the folder it works in.
 struct Bench {
-    way: Way,
     stand_ins: TempDir,
     directory: TempDir,
     server: Endpoint,
@@ -48,7 +41,7 @@ struct Bench {
 }
 
 impl Bench {
-    fn new(way: Way) -> Self {
+    fn agent() -> Self {
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
         let stand_ins = tempfile::tempdir().unwrap();
         for folder in ["fake", "golden/acp"] {
@@ -60,7 +53,6 @@ impl Bench {
             }
         }
         let bench = Self {
-            way,
             stand_ins,
             directory: tempfile::tempdir().unwrap(),
             server: Endpoint {
@@ -75,16 +67,7 @@ impl Bench {
             "def initialize(number):\n",
             "def initialize(number):\n    while os.path.exists(\"slow\") and not os.path.exists(\"go\"):\n        time.sleep(0.01)\n",
         );
-        bench.alter(
-            "claude",
-            "while IFS= read -r line; do\n",
-            "while [ -e slow ] && [ ! -e go ]; do sleep 0.05; done\nwhile IFS= read -r line; do\n",
-        );
         bench
-    }
-
-    fn agent() -> Self {
-        Self::new(Way::Acp)
     }
 
     fn program(&self, name: &str) -> PathBuf {
@@ -110,27 +93,14 @@ impl Bench {
 
     fn backend(&self) -> Box<dyn ChatBackend> {
         let directory = self.directory.path();
-        match self.way {
-            Way::Direct => {
-                let mut config = ClaudeConfig::new(directory, self.server.clone());
-                config.program = Some(self.program("claude"));
-                config.secret_directory = Some(directory.to_owned());
-                Box::new(ClaudeCodeBackend::new(config))
-            }
-            Way::Acp => {
-                let mut config = AcpConfig::claude(directory, self.server.clone()).unwrap();
-                config.program = Some(self.program(AGENT));
-                config.start_limit = self.start_limit;
-                Box::new(AcpBackend::new(config))
-            }
-        }
+        let mut config = AcpConfig::claude(directory, self.server.clone()).unwrap();
+        config.program = Some(self.program(AGENT));
+        config.start_limit = self.start_limit;
+        Box::new(AcpBackend::new(config))
     }
 
     fn workspace(&self) -> PathBuf {
-        self.directory.path().join(match self.way {
-            Way::Direct => "workspace",
-            Way::Acp => "agents/claude/work",
-        })
+        self.directory.path().join("agents/claude/work")
     }
 
     fn file(&self, name: &str) -> String {
@@ -168,20 +138,10 @@ impl Bench {
     /// Everything the coach was told, as text.
     fn prompts(&self) -> Vec<String> {
         let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-        match self.way {
-            Way::Direct => self
-                .file("input.txt")
-                .lines()
-                .map(|line| serde_json::from_str::<Value>(line).unwrap())
-                .filter(|line| line["type"] == "user")
-                .map(|line| text(&line["message"]["content"]))
-                .collect(),
-            Way::Acp => self
-                .of_method("session/prompt")
-                .iter()
-                .map(|prompt| text(&prompt["prompt"][0]["text"]))
-                .collect(),
-        }
+        self.of_method("session/prompt")
+            .iter()
+            .map(|prompt| text(&prompt["prompt"][0]["text"]))
+            .collect()
     }
 
     async fn until(&self, what: &str, holds: impl Fn(&Self) -> bool) {
@@ -504,8 +464,8 @@ async fn the_sign_in_is_not_told_of_the_rider_s_own_claude_code() {
         ),
     );
     bench.write("signed-out");
+    bench.write("browser");
     let mut sign_in = bench.backend().sign_in().unwrap();
-    sign_in.code.send("right-code".to_owned()).await.unwrap();
     while !matches!(sign_in.steps.recv().await, Some(SignInStep::Ended(_))) {}
 }
 
@@ -625,14 +585,13 @@ const KNEE: &str = "My knee hurts.";
 const COLD: &str = "I have a cold.";
 
 /// What the rider said and then stopped while the coach was getting ready never reached the
-/// coach. The chat notes all the same that the coach has had it: the answers to proposals that
-/// went with it, and the account of the rider, are not said again. The direct adapter hands the
-/// message over first and stops it then, so Claude Code has it in its conversation.
+/// coach. The chat must not note all the same that the coach has had it: the answers to
+/// proposals that went with it, and the account of the rider, are said again.
 #[tokio::test]
 async fn what_was_stopped_before_it_was_sent_is_not_lost() {
     // The second is how it is where nothing is stopped.
-    for (way, is_stopped) in [(Way::Direct, true), (Way::Acp, false), (Way::Acp, true)] {
-        let mut talk = Talk::new(Bench::new(way)).await;
+    for is_stopped in [false, true] {
+        let mut talk = Talk::new(Bench::agent()).await;
         // A proposal that the rider has answered in words, to be told with his next message.
         let draft = Draft {
             changes: vec![Change::SetProfile(ProfileEntry {
@@ -663,54 +622,45 @@ async fn what_was_stopped_before_it_was_sent_is_not_lost() {
         assert_eq!(outcome == TurnOutcome::Cancelled, is_stopped);
         talk.send("Go on.");
         let (outcome, _) = talk.turn().await;
-        // The stand-in of Claude Code answers a late stop in the next turn.
-        assert!(way == Way::Direct || outcome == TurnOutcome::Answered);
+        assert_eq!(outcome, TurnOutcome::Answered);
         let had = talk.bench.prompts().join("\n---\n");
         talk.done().await;
         for words in [KNEE, COLD] {
             assert!(
                 had.contains(words),
-                "{way:?}, stopped {is_stopped}: {words:?} is in none of:\n{had}"
+                "stopped {is_stopped}: {words:?} is in none of:\n{had}"
             );
         }
     }
 }
 
 /// The agent dies while a proposal waits. The app's server goes on waiting for the rider in the
-/// name of a coach who is gone, takes his answer for told, and the coach never hears it. Old, and
-/// the same over the direct link.
+/// name of a coach who is gone, takes his answer for told, and the coach never hears it. Old:
+/// it was so before the agent.
 #[tokio::test]
 #[ignore = "finding 8: an answer given after the coach died is taken for told"]
 async fn an_answer_given_after_the_coach_died_reaches_the_next_one() {
-    let mut unheard = Vec::new();
-    for way in [Way::Direct, Way::Acp] {
-        let mut talk = Talk::new(Bench::new(way)).await;
-        let change = json!({"reason": REASON,
-            "changes": [{"set_profile": {"value": {"ftp_w": 222}}}]});
-        talk.send(&format!("fake:proposal {change}"));
-        talk.until(
-            |event| matches!(event, ChatEvent::Working { working: Some(now), .. } if now.waits),
-        )
+    let mut talk = Talk::new(Bench::agent()).await;
+    let change = json!({"reason": REASON,
+        "changes": [{"set_profile": {"value": {"ftp_w": 222}}}]});
+    talk.send(&format!("fake:proposal {change}"));
+    talk.until(|event| matches!(event, ChatEvent::Working { working: Some(now), .. } if now.waits))
         .await;
-        let agent = talk.bench.file("pids.txt");
-        let agent = Pid::from_raw(agent.lines().last().unwrap().parse().unwrap()).unwrap();
-        kill_process_group(agent, Signal::KILL).unwrap();
-        assert_eq!(talk.turn().await.0, TurnOutcome::Failed);
-        sleep(Duration::from_secs(1)).await;
-        let latest = talk.app.proposals().latest();
-        let card = latest.pending.iter().find(|card| card.reason == REASON);
-        talk.app.decline(card.unwrap().id, KNEE).await.unwrap();
-        sleep(Duration::from_secs(1)).await;
-        talk.chat.command(ChatCommand::New);
-        talk.send("Hi");
-        assert_eq!(talk.turn().await.0, TurnOutcome::Answered);
-        let had = talk.bench.prompts().join("\n---\n");
-        talk.done().await;
-        if !had.contains(KNEE) {
-            unheard.push(way);
-        }
-    }
-    assert_eq!(unheard, []);
+    let agent = talk.bench.file("pids.txt");
+    let agent = Pid::from_raw(agent.lines().last().unwrap().parse().unwrap()).unwrap();
+    kill_process_group(agent, Signal::KILL).unwrap();
+    assert_eq!(talk.turn().await.0, TurnOutcome::Failed);
+    sleep(Duration::from_secs(1)).await;
+    let latest = talk.app.proposals().latest();
+    let card = latest.pending.iter().find(|card| card.reason == REASON);
+    talk.app.decline(card.unwrap().id, KNEE).await.unwrap();
+    sleep(Duration::from_secs(1)).await;
+    talk.chat.command(ChatCommand::New);
+    talk.send("Hi");
+    assert_eq!(talk.turn().await.0, TurnOutcome::Answered);
+    let had = talk.bench.prompts().join("\n---\n");
+    talk.done().await;
+    assert!(had.contains(KNEE), "{had}");
 }
 
 /// Two conversations, each with a session of its own name: what is said in the one is in no
@@ -840,8 +790,8 @@ async fn an_agent_whose_app_was_killed_ends() {
 }
 
 /// The adapter lives on when its Claude Code dies under an answer, and says so by these errors
-/// (read in its source, not seen). The rider is told to look at his connection; over the direct
-/// link the same death reads "Claude Code stopped without an answer".
+/// (read in its source, not seen). The rider is told that it stopped, not to look at his
+/// connection.
 #[tokio::test]
 async fn a_claude_code_that_dies_under_the_agent_is_said_to_have_stopped() {
     let gone = "Internal error: The Claude Agent process exited unexpectedly. Please start a new \
@@ -899,7 +849,7 @@ async fn a_start_that_fails_once_does_not_cost_the_conversation() {
 /// what was said, nor the rider that the coach has forgotten.
 #[tokio::test]
 async fn a_conversation_from_before_the_switch_is_not_forgotten_unsaid() {
-    let mut talk = Talk::new(Bench::new(Way::Direct)).await;
+    let mut talk = Talk::new(Bench::agent()).await;
     talk.send("My goal is the climb of Mont Ventoux in June.");
     let (_, events) = talk.turn().await;
     let conversation: Id<Conversation> = events
@@ -909,7 +859,7 @@ async fn a_conversation_from_before_the_switch_is_not_forgotten_unsaid() {
             _ => None,
         })
         .unwrap();
-    let (app, _direct) = talk.leave().await;
+    let (app, _before) = talk.leave().await;
 
     let bench = Bench::agent();
     bench.alter(

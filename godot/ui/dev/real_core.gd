@@ -373,7 +373,7 @@ func _upload_from_popover() -> void:
 	await _stage.frames(5)
 
 
-## The chat over the host, with `fake_claude` answering.
+## The chat over the host, with the stand-in agent answering.
 func _coach() -> void:
 	var chat := _stage.shell.chat
 	if not _press("How was last week?"):
@@ -426,23 +426,23 @@ func _coach() -> void:
 	_press("How was last week?")
 	await _stage.core.act("set_setting", {"key": "coach.freedom", "value": "nothing"})
 	# Signed out, and in again.
-	var marker := OS.get_environment("HOME").path_join("fake-logged-out")
+	var work := _data.path_join("coach/agents/claude/work")
+	var marker := work.path_join("signed-out")
 	FileAccess.open(marker, FileAccess.WRITE).close()
 	_close_panel()
 	await _stage.frames(5)
 	_press("How was last week?")
 	await _until("signed out is said", func() -> bool: return _says("Not signed in"))
 	await _shot("coach-signed-out")
-	# The stand-in's sign-in: given up once, then finished with its code.
+	# The stand-in's sign-in: given up once, then finished in "the browser".
 	_press("Sign in")
-	await _until("the sign-in page", func() -> bool: return _says("claude.example/oauth"))
+	await _until("the sign-in is under way", func() -> bool: return _says("Waiting for the browser"))
 	await _shot("coach-signing-in")
 	_press("Cancel")
 	await _until("cancelled", func() -> bool: return _says("You cancelled"))
 	_press("Sign in")
-	await _until("the page again", func() -> bool: return _says("claude.example/oauth"))
-	chat.code_draft = "right-code"
-	chat.send_code()
+	await _until("under way again", func() -> bool: return _says("Waiting for the browser"))
+	FileAccess.open(work.path_join("browser"), FileAccess.WRITE).close()
 	await _until("signed in", func() -> bool: return chat.readiness() == "ready" and _says("You are signed in"), 30.0)
 	await _shot("coach-signed-in")
 	# The restart the panel would send reaches the host, which has nothing to do.
@@ -503,8 +503,9 @@ func _failures() -> void:
 	await _until("not installed is said", func() -> bool: return _says("not installed"))
 	await _shot("coach-not_installed")
 	DirAccess.rename_absolute(program + ".away", program)
-	await _until("Look again can be pressed", func() -> bool: return _stage.find_text("Look again") != null)
-	_press("Look again")
+	_close_panel()
+	await _stage.frames(5)
+	_press("How was last week?")
 	await _until("found again", func() -> bool: return chat.readiness() == "ready")
 
 
