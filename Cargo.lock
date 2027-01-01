@@ -489,6 +489,7 @@ dependencies = [
  "flate2",
  "futures",
  "jiff 0.2.46",
+ "log",
  "rustix",
  "serde",
  "serde_json",
@@ -499,6 +500,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "ureq",
+ "uuid",
  "zip",
 ]
 

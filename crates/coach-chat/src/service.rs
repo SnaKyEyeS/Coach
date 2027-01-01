@@ -1822,7 +1822,7 @@ impl Service {
         if let Some(failure) = failure {
             if matches!(
                 failure.kind,
-                FailureKind::NotLoggedIn | FailureKind::NotInstalled
+                FailureKind::NotLoggedIn | FailureKind::NotInstalled | FailureKind::BadKey
             ) {
                 self.ready = Some(false);
             }

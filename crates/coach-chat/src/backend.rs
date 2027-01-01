@@ -204,6 +204,10 @@ pub enum FailureKind {
     NotLoggedIn,
     /// The account's plan or billing does not allow it.
     NoPlan,
+    /// The service does not accept the key.
+    BadKey,
+    /// The account that the key is of has no credit, or has spent what it may.
+    NoCredit,
     /// The chosen model cannot be used with this account.
     NoModel,
     /// The subscription's limit is reached.
@@ -234,8 +238,8 @@ impl FailureKind {
     pub fn lasting_state(self) -> Option<CoachState> {
         match self {
             Self::NotInstalled => Some(CoachState::NotInstalled),
-            Self::NotLoggedIn => Some(CoachState::NotSignedIn),
-            Self::NoPlan => Some(CoachState::Failed),
+            Self::NotLoggedIn | Self::BadKey => Some(CoachState::NotSignedIn),
+            Self::NoPlan | Self::NoCredit => Some(CoachState::Failed),
             _ => None,
         }
     }
@@ -246,7 +250,7 @@ impl FailureKind {
             Self::TooMuch => Remedy::TryAgain,
             Self::NotInstalled | Self::Outdated => Remedy::Install,
             Self::NotLoggedIn => Remedy::SignIn,
-            Self::NoPlan => Remedy::CheckAccount,
+            Self::NoPlan | Self::BadKey | Self::NoCredit => Remedy::CheckAccount,
             Self::NoModel => Remedy::ChooseModel,
             Self::UsageLimit | Self::Busy => Remedy::Wait,
             Self::Service | Self::Stalled | Self::Stopped | Self::NoTools => Remedy::TryAgain,

@@ -13,6 +13,8 @@
 //! - [`ChatBackend`] is what answers. [`ClaudeCodeBackend`] drives the installed,
 //!   logged-in Claude Code and stores no account of its own; [`AcpBackend`] drives any
 //!   agent that speaks the Agent Client Protocol (nothing in the app uses it yet);
+//!   [`ApiBackend`] asks a model's API with the rider's key and runs the tools itself
+//!   (nothing in the app uses it yet);
 //!   [`ScriptedBackend`] plays prepared events, for work on the interface and for tests.
 //! - [`start_with`] takes a [`Desk`] of [`Provider`]s instead of one backend: the chat then
 //!   tells a card for each, installs, signs in and switches between them.
@@ -20,6 +22,7 @@
 //!   names into the app's own folder (nothing in the app uses it yet).
 
 mod acp;
+mod api;
 mod backend;
 mod claude;
 mod claude_check;
@@ -35,6 +38,7 @@ pub use acp::{
     AcpBackend, AcpConfig, AgentError, CliSignIn, DecidePermission, Permission, PermissionAsked,
     Profile, StartCheck,
 };
+pub use api::{ApiBackend, ApiConfig, ApiDialect, ApiKey, Limits};
 pub use backend::{
     ChatBackend, Failure, FailureKind, Quota, Remedy, Said, SignIn, SignInStep, Start, Status,
     Turn, TurnEvent, Usage,
