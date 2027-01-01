@@ -12,7 +12,6 @@ use serde_json::Value;
 /// finds the others. A recording that has the one without the other shows a state that no
 /// interface was ever told: "Carry on" on a ride that is not paused.
 #[test]
-#[ignore = "fails: the recorder takes the live state out of a moment that has more than it"]
 fn a_change_of_step_or_pause_has_the_live_state_of_its_moment() {
     let recorded =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../godot/ui/dev/fixtures/recorded");

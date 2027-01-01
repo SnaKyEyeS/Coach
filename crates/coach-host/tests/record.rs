@@ -289,11 +289,15 @@ impl Recorder {
         for (index, this) in scene_lines.iter().enumerate() {
             let mut what = this.what.clone();
             let is_last = index + 1 == scene_lines.len();
+            // The rule: every line written is a state the host sent, whole. States may be left
+            // out, but a message that tells more than what moves all the time keeps all.
             if let Some(states) = what.get_mut("states").and_then(Value::as_array_mut)
                 && states.iter().any(|state| is_fast(&area_of(state)))
                 && !is_last
             {
-                if live_at.is_some_and(|at| this.at - at < LIVE_EVERY) {
+                let is_thinned = |area: &str| is_fast(area) || area == "readings";
+                let is_alone = states.iter().all(|state| is_thinned(&area_of(state)));
+                if is_alone && live_at.is_some_and(|at| this.at - at < LIVE_EVERY) {
                     states.retain(|state| !is_fast(&area_of(state)));
                     if states.is_empty() {
                         continue;
