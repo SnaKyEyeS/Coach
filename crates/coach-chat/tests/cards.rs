@@ -724,10 +724,13 @@ fn executable(path: &Path, text: &str) {
 
 /// Whether the process of this number is gone, or only waits to be collected.
 fn has_ended(pid: &str) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |stat| {
-        stat.rsplit_once(") ")
-            .is_some_and(|(_, s)| s.starts_with('Z'))
-    })
+    // `ps` and not `/proc`, which a Mac does not have. It says nothing of one that is gone.
+    let said = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output()
+        .unwrap();
+    let state = String::from_utf8(said.stdout).unwrap();
+    state.trim().is_empty() || state.trim().starts_with('Z')
 }
 
 impl Place {
@@ -980,14 +983,15 @@ async fn every_child_of_the_app_s_agent_keeps_to_the_app_s_folders() {
     desk.stop();
 
     let own = place.coach().join("agents/claude");
-    let folders = format!(
-        "|{}|{}",
-        own.join("settings").display(),
-        own.join("work").display()
-    );
+    // Where a program ran is what the system says, with no link in it (`/tmp` is one on a Mac).
+    let real = |path: &Path| path.canonicalize().unwrap();
+    let work = real(&own.join("work"));
+    let settings = format!("|{}", own.join("settings").display());
     let said = std::fs::read_to_string(&log).unwrap();
     for line in said.lines() {
-        assert!(line.ends_with(&folders), "{line}");
+        let (before, ran_in) = line.rsplit_once('|').unwrap();
+        assert!(before.ends_with(&settings), "{line}");
+        assert_eq!(real(Path::new(ran_in)), work, "{line}");
     }
     for started in ["--version", "  |", "--cli auth login", "--cli auth status"] {
         assert!(

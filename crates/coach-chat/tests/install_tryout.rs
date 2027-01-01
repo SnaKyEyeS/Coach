@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 use std::fs;
-use std::io::{BufRead, BufReader, Cursor, Read, Write};
+use std::io::{BufRead, BufReader, Cursor, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -989,11 +989,13 @@ fn run_of(script: &str, limit: Duration) -> (Place, InstallEvent) {
 
 fn alive(pid_file: &Path) -> bool {
     let pid = fs::read_to_string(pid_file).unwrap();
-    let mut status = String::new();
-    fs::File::open(format!("/proc/{}/status", pid.trim()))
-        .and_then(|mut file| file.read_to_string(&mut status))
-        .is_ok()
-        && !status.contains("State:\tZ")
+    // `ps` and not `/proc`, which a Mac does not have. It says nothing of one that is gone.
+    let said = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid.trim()])
+        .output()
+        .unwrap();
+    let state = String::from_utf8(said.stdout).unwrap();
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
 
 #[test]
