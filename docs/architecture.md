@@ -189,11 +189,11 @@ marked.
   in, which can be one where Claude decides by itself what to allow ("auto"); the app puts it
   in `default`, which asks, before anything is said, and talks in no session that cannot be.
   A path with `@` in what is sent would put that file into the conversation without any tool:
-  both ways set `CLAUDE_CODE_DISABLE_ATTACHMENTS`, by which it stays text. Over
+  both ways set `CLAUDE_CODE_DISABLE_ATTACHMENTS`, by which it stays text. Unverified: that
+  over the direct link, which was not tried, and that a later version of Claude Code keeps it. Over
   the protocol Claude Code is also told to take what it is sent as written (`verbatimPrompts`).
   The adapter runs some commands itself (`/remote-control`, `/plugin`) when a message begins
-  with one: what the app sends never does, and its list of commands is not used. Unverified: that
-  over the direct link, which was not tried, and that a later version of Claude Code keeps it.
+  with one: what the app sends never does, and its list of commands is not used.
   The agent's sign-in opens the browser itself, with the rider's environment; its address is
   not passed on, as that one gives a code to paste. Unverified: what it prints where no
   browser opens. No variable of the rider's that begins with `CLAUDE` or `ANTHROPIC` goes to
