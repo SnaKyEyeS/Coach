@@ -4,6 +4,7 @@ use std::io;
 
 use agent_client_protocol::ErrorCode;
 use jiff::Timestamp;
+use serde_json::Value;
 
 use super::profile::{AgentError, Profile};
 use crate::backend::{Failure, FailureKind};
@@ -45,17 +46,38 @@ fn sort(error: &AgentError) -> FailureKind {
     }
 }
 
+/// Every text in a value, however deep. The names of its fields are none.
+fn texts<'a>(value: &'a Value, found: &mut Vec<&'a str>) {
+    match value {
+        Value::String(text) => found.push(text),
+        Value::Array(items) => items.iter().for_each(|item| texts(item, found)),
+        Value::Object(fields) => fields.values().for_each(|field| texts(field, found)),
+        _ => {}
+    }
+}
+
+/// Whether one text says that there is no such session.
+fn says_lost(text: &str) -> bool {
+    let text = text.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| text.contains(word));
+    (has(&["session", "conversation", "thread"])
+        && has(&["not found", "no such", "does not exist"]))
+        || has(&["no session found", "no conversation found"])
+}
+
 /// Whether an agent that was to take a session up says that there is no such session, or that it
-/// cannot do that at all. Everything else may pass.
+/// cannot do that at all. Everything else may pass. It may say it in its message or anywhere in
+/// what it adds: the protocol's library puts the words of an error that it did not foresee into
+/// `data.details`.
 pub(super) fn is_lost(error: &AgentError) -> bool {
     let known = [ErrorCode::RESOURCE_NOT_FOUND, ErrorCode::METHOD_NOT_FOUND];
-    let message = error.message.to_lowercase();
-    let has = |words: &[&str]| words.iter().any(|word| message.contains(word));
+    let mut said = vec![error.message.as_str()];
+    if let Some(data) = &error.data {
+        texts(data, &mut said);
+    }
     known.iter().any(|code| code.value() == error.code)
         // Of an agent that has no code for it.
-        || (has(&["session", "conversation", "thread"])
-            && has(&["not found", "no such", "does not exist"]))
-        || has(&["no session found", "no conversation found"])
+        || said.into_iter().any(says_lost)
 }
 
 /// An error an agent answered with.
@@ -180,6 +202,28 @@ mod tests {
             (-32800, "Request cancelled"),
         ] {
             assert!(!is_lost(&error(code, message)), "{message}");
+        }
+    }
+
+    #[test]
+    fn a_lost_session_is_known_wherever_it_is_said() {
+        let mut gone = error(-32603, "Internal error");
+        for data in [
+            json!({"details": "No conversation found with session ID: x"}),
+            json!("Session x does not exist"),
+            json!({"errors": [{"text": "thread not found"}]}),
+        ] {
+            gone.data = Some(data);
+            assert!(is_lost(&gone), "{gone:?}");
+        }
+        for data in [
+            json!({"details": "The model was not found"}),
+            // Each text for itself, and no field's name.
+            json!({"session": "x", "details": "not found"}),
+            json!({"no conversation found": true}),
+        ] {
+            gone.data = Some(data);
+            assert!(!is_lost(&gone), "{gone:?}");
         }
     }
 

@@ -1,0 +1,320 @@
+//! Every status of a card, with its words. The examples are written to
+//! `tests/golden/providers.json`, which the interface's fixtures are copied from; make them
+//! again with `COACH_WRITE_GOLDEN=1 cargo test -p coach-chat`.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL};
+use serde_json::Value;
+
+use super::*;
+use crate::backend::Offers;
+
+static NONE: Offers = Offers {
+    models: Vec::new(),
+    default_model: None,
+    default_name: None,
+    efforts: Vec::new(),
+    notes: Vec::new(),
+};
+use crate::backend::Failure;
+use crate::service::ChatEvent;
+
+fn claude<'a>() -> About<'a> {
+    About {
+        id: "claude",
+        name: "Claude Code",
+        note: "Your rides and plan go to Anthropic.",
+        link: "https://example.invalid/claude-code",
+        download: Some(244_064_373),
+        is_present: Some(true),
+        version: Some("2.1.357"),
+        account: None,
+        unfit: None,
+        offers: &NONE,
+        installing: None,
+        is_other_installing: false,
+        failed: None,
+        is_signing_in: false,
+        choices: Some([
+            (&COACH_MODEL, "sonnet".to_owned()),
+            (&COACH_EFFORT, "medium".to_owned()),
+        ]),
+    }
+}
+
+fn failed_install(kind: InstallErrorKind, message: &str) -> InstallError {
+    InstallError {
+        kind,
+        message: message.to_owned(),
+        link: "https://example.invalid/release".to_owned(),
+    }
+}
+
+fn examples() -> BTreeMap<&'static str, ProviderCard> {
+    let ready = Status::Ready {
+        version: "2.1.357 (Claude Code)".to_owned(),
+    };
+    let signed_out = Status::Unavailable(Failure::not_logged_in());
+    let sign_in_failed = Status::Unavailable(Failure::new(
+        FailureKind::NotLoggedIn,
+        "Signing in did not work. Start it again.",
+    ));
+    let silent = Status::Unavailable(Failure::new(
+        FailureKind::Stalled,
+        "Claude Code does not answer.",
+    ));
+    let download = failed_install(
+        InstallErrorKind::Download,
+        "The download did not finish. Check your connection, then try again.",
+    );
+    let unfit = failed_install(
+        InstallErrorKind::DoesNotRun,
+        "Claude Code does not run on this computer.",
+    );
+    let absent = || About {
+        is_present: Some(false),
+        version: None,
+        ..claude()
+    };
+    let downloading = Step::Downloading {
+        done: 112_200_000,
+        total: 244_064_373,
+    };
+    [
+        (
+            "looking",
+            card(&About {
+                is_present: None,
+                version: None,
+                ..claude()
+            }),
+        ),
+        ("not_installed", card(&absent())),
+        (
+            "not_installed_by_hand",
+            card(&About {
+                download: None,
+                ..absent()
+            }),
+        ),
+        (
+            "not_installed_other_installing",
+            card(&About {
+                is_other_installing: true,
+                ..absent()
+            }),
+        ),
+        (
+            "downloading",
+            card(&About {
+                installing: Some(downloading),
+                ..absent()
+            }),
+        ),
+        (
+            "checking_download",
+            card(&About {
+                installing: Some(Step::Checking),
+                ..absent()
+            }),
+        ),
+        (
+            "does_not_run",
+            card(&About {
+                failed: Some(&unfit),
+                ..absent()
+            }),
+        ),
+        (
+            "failed_download",
+            card(&About {
+                failed: Some(&download),
+                ..absent()
+            }),
+        ),
+        (
+            "sign_in",
+            card(&About {
+                account: Some(&signed_out),
+                ..claude()
+            }),
+        ),
+        (
+            "sign_in_did_not_work",
+            card(&About {
+                account: Some(&sign_in_failed),
+                ..claude()
+            }),
+        ),
+        (
+            "signing_in",
+            card(&About {
+                account: Some(&signed_out),
+                is_signing_in: true,
+                ..claude()
+            }),
+        ),
+        (
+            "ready",
+            card(&About {
+                account: Some(&ready),
+                ..claude()
+            }),
+        ),
+        (
+            "failed",
+            card(&About {
+                account: Some(&silent),
+                ..claude()
+            }),
+        ),
+    ]
+    .into()
+}
+
+#[test]
+fn every_status_has_its_words_and_its_one_action() {
+    let examples = examples();
+    let told: Vec<(&str, CardStatus, &str, &str)> = examples
+        .iter()
+        .map(|(name, card)| {
+            assert!(card.offers.len() <= 1, "{name}");
+            let label = card.offers.first().map_or("", |offer| offer.label.as_str());
+            (*name, card.status, card.status_text.as_str(), label)
+        })
+        .collect();
+    use CardStatus::{
+        Checking, DoesNotRun, Downloading, Failed, NotInstalled, Ready, SignIn, SigningIn,
+    };
+    let signed_out = "You are not signed in to Claude. Sign in to Claude with the button below.";
+    let absent = "Claude Code is not installed. The download is 244 MB.";
+    assert_eq!(
+        told,
+        [
+            (
+                "checking_download",
+                Checking,
+                "Checking the download.",
+                "Cancel"
+            ),
+            (
+                "does_not_run",
+                DoesNotRun,
+                "Claude Code does not run on this computer.",
+                "Look again"
+            ),
+            (
+                "downloading",
+                Downloading,
+                "Downloading 112 of 244 MB",
+                "Cancel"
+            ),
+            (
+                "failed",
+                Failed,
+                "Claude Code does not answer.",
+                "Try again"
+            ),
+            (
+                "failed_download",
+                Failed,
+                "The download did not finish. Check your connection, then try again.",
+                "Try again"
+            ),
+            ("looking", Checking, "Looking for Claude Code.", ""),
+            ("not_installed", NotInstalled, absent, "Install"),
+            (
+                "not_installed_by_hand",
+                NotInstalled,
+                "Claude Code is not installed.",
+                "Look again"
+            ),
+            (
+                "not_installed_other_installing",
+                NotInstalled,
+                absent,
+                "Install"
+            ),
+            ("ready", Ready, "Claude Code is ready.", ""),
+            ("sign_in", SignIn, signed_out, "Sign in"),
+            (
+                "sign_in_did_not_work",
+                SignIn,
+                "Signing in did not work. Start it again.",
+                "Sign in"
+            ),
+            (
+                "signing_in",
+                SigningIn,
+                "Waiting for you to sign in in your browser.",
+                "Cancel"
+            ),
+        ]
+    );
+    let other = &examples["not_installed_other_installing"].offers[0];
+    assert_eq!(
+        other.refused_text.as_deref(),
+        Some("Another coach is being installed.")
+    );
+    let progress = examples["downloading"].progress.unwrap_or_default();
+    assert!((progress - 112.0 / 244.0).abs() < 1e-9);
+    assert_eq!(
+        examples["ready"].detail_text.as_deref(),
+        Some("Version 2.1.357")
+    );
+}
+
+/// Every text of a value.
+fn texts(value: &Value, found: &mut Vec<String>) {
+    match value {
+        Value::String(text) => found.push(text.clone()),
+        Value::Array(all) => all.iter().for_each(|one| texts(one, found)),
+        Value::Object(fields) => fields.values().for_each(|one| texts(one, found)),
+        _ => {}
+    }
+}
+
+#[test]
+fn no_card_holds_a_raw_error_a_path_or_a_query() {
+    let mut found = Vec::new();
+    for card in examples().values() {
+        texts(&serde_json::to_value(card).unwrap(), &mut found);
+    }
+    for text in found {
+        for not in [
+            "/home/", "/Users/", "~/", "?", "Error", "error:", "os error",
+        ] {
+            assert!(!text.contains(not), "{not} in {text}");
+        }
+    }
+}
+
+#[test]
+fn the_examples_are_the_golden_ones() {
+    let events: BTreeMap<&str, Value> = examples()
+        .into_iter()
+        .map(|(name, card)| {
+            let event = ChatEvent::Providers(ProviderCards {
+                chosen: card.id.clone(),
+                cards: vec![card],
+            });
+            let mut event = serde_json::to_value(event).unwrap();
+            event.sort_all_objects();
+            (name, event)
+        })
+        .collect();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/providers.json");
+    let written = serde_json::to_string_pretty(&events).unwrap() + "\n";
+    if std::env::var_os("COACH_WRITE_GOLDEN").is_some() {
+        std::fs::write(&path, &written).unwrap();
+    }
+    let kept = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(
+        kept, written,
+        "providers.json: make it again and look at the difference"
+    );
+}

@@ -12,7 +12,7 @@ use agent_client_protocol::v1::schema::{
     AgentCapabilities, CancelNotification, HttpHeader, Implementation, InitializeRequest,
     LoadSessionRequest, McpServer, McpServerHttp, NewSessionRequest, PromptRequest, PromptResponse,
     QuotaPool, QuotaStatusRequest, RequestPermissionRequest, ResumeSessionRequest,
-    SessionConfigOption, SessionNotification, SessionUpdate, SystemPrompt, SystemPromptMode,
+    SessionNotification, SessionUpdate, SystemPrompt, SystemPromptMode,
 };
 use agent_client_protocol::{
     Agent, Client, Dispatch, ErrorCode, Lines, TransportFrame, is_incoming_transport_closed,
@@ -29,12 +29,12 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
-use super::choice::{self, Choice};
+use super::choice::{self, Choice, Offered};
 use super::failure;
 use super::permission::Responder;
 use super::profile::{AgentError, Profile};
 use super::updates::garbled;
-use crate::backend::{Failure, FailureKind};
+use crate::backend::{Failure, FailureKind, Offers};
 use crate::program;
 
 /// How many messages of an agent may wait to be taken, and how many for it to be written,
@@ -132,6 +132,8 @@ pub(super) struct Talk {
     pub(super) is_briefed: bool,
     /// Whether the agent tells the account's allowance.
     pub(super) has_quota: bool,
+    /// What it offers to be chosen.
+    pub(super) offers: Arc<Offers>,
 }
 
 impl Talk {
@@ -542,19 +544,19 @@ async fn open(
         Some(session) => {
             queue.put(Heard::Resuming);
             let options = setup.resume(agent, &can, &session).await?;
-            options.map(|options| (session, options))
+            options.map(|offered| (session, offered))
         }
         None => None,
     };
     let is_resumed = resumed.is_some();
-    let (session, options) = match resumed {
+    let (session, offered) = match resumed {
         Some(resumed) => resumed,
         None => setup
             .begin(agent)
             .await
             .map_err(|error| Trouble::of(profile, &error))?,
     };
-    choice::apply(agent, profile, &session, options, &choice).await?;
+    let offers = choice::apply(agent, profile, &session, offered, &choice).await?;
     let talk = Talk {
         agent: agent.clone(),
         queue: queue.sender.downgrade(),
@@ -564,6 +566,7 @@ async fn open(
         is_resumed,
         is_briefed,
         has_quota: can.quota.is_some(),
+        offers: Arc::new(offers),
     };
     Ok(Opened {
         version,
@@ -606,14 +609,18 @@ impl<'a> Setup<'a> {
     async fn begin(
         &self,
         agent: &v1::ConnectionTo<Agent>,
-    ) -> Result<(String, Vec<SessionConfigOption>), agent_client_protocol::Error> {
+    ) -> Result<(String, Offered), agent_client_protocol::Error> {
         let request = NewSessionRequest::new(self.opening.workspace.clone())
             .mcp_servers(self.servers.clone())
             .system_prompt(self.system_prompt.clone())
             .meta(self.opening.profile.session_meta.clone());
         let session = agent.send_request(request).block_task().await?;
-        let options = session.config_options.unwrap_or_default();
-        Ok((session.session_id.0.to_string(), options))
+        let offered = Offered {
+            is_new: true,
+            options: session.config_options.unwrap_or_default(),
+            modes: session.modes,
+        };
+        Ok((session.session_id.0.to_string(), offered))
     }
 
     /// Takes an earlier session up, and says what can be chosen in it. None if it could not:
@@ -624,7 +631,7 @@ impl<'a> Setup<'a> {
         agent: &v1::ConnectionTo<Agent>,
         can: &AgentCapabilities,
         session: &str,
-    ) -> Result<Option<Vec<SessionConfigOption>>, Trouble> {
+    ) -> Result<Option<Offered>, Trouble> {
         let profile = &self.opening.profile;
         let workspace = self.opening.workspace.clone();
         let answer = if can.session_capabilities.resume.is_some() {
@@ -633,7 +640,7 @@ impl<'a> Setup<'a> {
                 .system_prompt(self.system_prompt.clone())
                 .meta(profile.session_meta.clone());
             let answer = agent.send_request(request).block_task().await;
-            answer.map(|answer| answer.config_options)
+            answer.map(|answer| (answer.config_options, answer.modes))
         } else if can.load_session {
             // It says all of the conversation again, before its answer: nobody is in a turn
             // then, so that is not heard.
@@ -642,12 +649,19 @@ impl<'a> Setup<'a> {
                 .system_prompt(self.system_prompt.clone())
                 .meta(profile.session_meta.clone());
             let answer = agent.send_request(request).block_task().await;
-            answer.map(|answer| answer.config_options)
+            answer.map(|answer| (answer.config_options, answer.modes))
         } else {
             return Ok(None);
         };
         let error = match answer {
-            Ok(options) => return Ok(Some(options.unwrap_or_default())),
+            Ok((options, modes)) => {
+                let options = options.unwrap_or_default();
+                return Ok(Some(Offered {
+                    is_new: false,
+                    options,
+                    modes,
+                }));
+            }
             Err(error) => error,
         };
         match Trouble::of(profile, &error) {

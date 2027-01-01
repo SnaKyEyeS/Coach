@@ -5,13 +5,16 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use coach_app_core::coach::NOT_SIGNED_IN;
 use coach_app_core::system::CoachConnection;
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    ChatBackend, ClaudeCodeBackend, ClaudeConfig, ScriptedBackend, Start, Status, Turn,
+    ChatBackend, ClaudeCodeBackend, ClaudeConfig, Desk, Presence, Provider, ScriptedBackend, Start,
+    Status, Turn,
 };
 use coach_host::client::Client;
 use coach_host::coach;
@@ -19,6 +22,7 @@ use coach_host::host::{Host, HostOptions};
 use coach_host::place::{HostAddress, RuntimeDir};
 use coach_host::protocol::{Farewell, FromHost};
 use coach_host::service::StartService;
+use coach_mcp::Endpoint;
 use common::{Raw, get_ready, soon, start_ride};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -250,4 +254,76 @@ async fn signing_in_while_the_app_is_open_is_enough() {
     // Not being signed in is no failure of the service: it was never started again.
     assert!(state.unavailable.is_empty());
     host.end().await;
+}
+
+/// A provider that notes that it was tidied and stopped.
+#[derive(Default)]
+struct Noted {
+    tidied: AtomicBool,
+    stopped: AtomicBool,
+}
+
+struct Noting(Arc<Noted>);
+
+impl Provider for Noting {
+    fn id(&self) -> &str {
+        "noting"
+    }
+
+    fn name(&self) -> &str {
+        "Noting"
+    }
+
+    fn note(&self) -> &str {
+        "Nothing leaves this computer."
+    }
+
+    fn link(&self) -> &str {
+        "https://example.invalid/noting"
+    }
+
+    fn look(&self) -> Presence {
+        Presence::Present {
+            program: None,
+            version: None,
+        }
+    }
+
+    fn tidy(&self) {
+        self.0.tidied.store(true, Ordering::SeqCst);
+    }
+
+    fn stop(&self) {
+        self.0.stopped.store(true, Ordering::SeqCst);
+    }
+
+    fn backend(&self, _: Endpoint, _: Option<&std::path::Path>) -> Box<dyn ChatBackend> {
+        Box::new(ScriptedBackend::new())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_tells_the_providers_and_ends_their_programs() {
+    let noted = Arc::new(Noted::default());
+    let desk = Desk::new(vec![Arc::new(Noting(Arc::clone(&noted)))]);
+    let running = Running::with(|_| coach::with_desk(desk)).await;
+    let mut raw = running.listener().await;
+    raw.say_text(r#"{"tell":{"service":"chat","message":"list_providers"}}"#)
+        .await;
+    let card = soon(async {
+        loop {
+            if let Some(FromHost::Event { event, .. }) = raw.hear().await
+                && let Some(card) = event["providers"]["cards"].get(0)
+                && card["status"] == "ready"
+            {
+                return card.clone();
+            }
+        }
+    })
+    .await;
+    assert_eq!(card["status_text"], "Noting is ready.");
+    assert!(noted.tidied.load(Ordering::SeqCst));
+    assert!(!noted.stopped.load(Ordering::SeqCst));
+    running.end().await;
+    assert!(noted.stopped.load(Ordering::SeqCst));
 }

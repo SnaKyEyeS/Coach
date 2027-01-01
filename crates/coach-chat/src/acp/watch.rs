@@ -11,7 +11,7 @@ use jiff::Timestamp;
 use serde_json::Value;
 
 use super::profile::StartCheck;
-use crate::backend::{Failure, Quota, TurnEvent};
+use crate::backend::{Failure, FailureKind, Quota, TurnEvent};
 use crate::claude_check;
 
 /// What one child has shown of itself.
@@ -23,6 +23,12 @@ pub(super) struct Watch {
     pub(super) is_checked: bool,
     /// The limit of the account that was last told.
     pub(super) quota: Option<Quota>,
+    /// When the limit that is reached starts afresh, by what was last told; none if none is
+    /// reached.
+    reached_resets: Option<i64>,
+    /// Why it last said that it tries again, where that names a failure: what follows may not
+    /// say it.
+    pub(super) retried: Option<(FailureKind, bool)>,
 }
 
 /// What came of a notification.
@@ -43,10 +49,13 @@ impl Watch {
             check,
             is_checked: check.is_none(),
             quota: None,
+            reached_resets: None,
+            retried: None,
         }
     }
 
-    /// Reads a notification. `session` is the one that is talked in, if it is known.
+    /// Reads a notification. `session` is the one that is talked in; none before it is open, and
+    /// then no message of Claude Code's counts: it could be another session's.
     pub(super) fn notice(&mut self, method: &str, params: &Value, session: Option<&str>) -> Seen {
         if method == "quota/status_update" {
             if let Ok(update) =
@@ -59,7 +68,7 @@ impl Watch {
         if method != "_claude/sdkMessage" || self.check != Some(StartCheck::Claude) {
             return Seen::Nothing;
         }
-        if session.is_some_and(|session| params["sessionId"] != session) {
+        if session.is_none_or(|session| params["sessionId"] != session) {
             return Seen::Nothing;
         }
         let message = &params["message"];
@@ -75,6 +84,9 @@ impl Watch {
                 }
             },
             (Some("system"), Some("api_retry")) => {
+                let category = message["error"].as_str().unwrap_or_default();
+                let status = message["error_status"].as_u64();
+                self.retried = claude_check::sort(category, status, "");
                 let mut event = claude_check::retry(message);
                 if let TurnEvent::Failed(failure) = &mut event {
                     self.resets_in(failure);
@@ -88,29 +100,28 @@ impl Watch {
     /// Takes a snapshot of the allowance: the limit that is closest counts. One without pools
     /// says nothing.
     pub(super) fn account(&mut self, pools: &[QuotaPool]) {
-        if let Some(quota) = closest(pools) {
+        if let Some((quota, is_reached)) = closest(pools) {
+            self.reached_resets = quota.resets_at_unix_ms.filter(|_| is_reached);
             self.quota = Some(quota);
         }
     }
 
-    /// A limit that is reached starts afresh when the account's does.
+    /// A limit that is reached starts afresh when the account's reached one does.
     pub(super) fn resets_in(&self, failure: &mut Failure) {
-        if failure.kind == crate::backend::FailureKind::UsageLimit
-            && failure.retry_at_unix_ms.is_none()
-        {
-            failure.retry_at_unix_ms = self.quota.as_ref().and_then(|q| q.resets_at_unix_ms);
+        if failure.kind == FailureKind::UsageLimit && failure.retry_at_unix_ms.is_none() {
+            failure.retry_at_unix_ms = self.reached_resets;
         }
     }
 }
 
 /// The limit closest to being reached: one that is reached before any that is not, then the
-/// one with the largest share used.
-fn closest(pools: &[QuotaPool]) -> Option<Quota> {
+/// one with the largest share used. With whether it is reached.
+fn closest(pools: &[QuotaPool]) -> Option<(Quota, bool)> {
     let is_reached = |pool: &QuotaPool, meter: &QuotaMeter| {
         meter.status == Some(QuotaMeterStatus::Exceeded)
             || pool.state == Some(QuotaPoolState::Exhausted)
     };
-    let (_, meter) = pools
+    let ((reached, _), meter) = pools
         .iter()
         .flat_map(|pool| pool.meters.iter().map(move |meter| (pool, meter)))
         .map(|(pool, meter)| {
@@ -118,7 +129,7 @@ fn closest(pools: &[QuotaPool]) -> Option<Quota> {
             (rank, meter)
         })
         .max_by(|(a, _), (b, _)| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))?;
-    Some(Quota {
+    let quota = Quota {
         window: meter.meter_id.0.to_string(),
         used_share: meter.used_percent.map(|percent| percent / 100.0),
         resets_at_unix_ms: meter
@@ -126,7 +137,9 @@ fn closest(pools: &[QuotaPool]) -> Option<Quota> {
             .as_deref()
             .and_then(|at| at.parse::<Timestamp>().ok())
             .map(Timestamp::as_millisecond),
-    })
+    };
+    let is_reached = reached || meter.used_percent.is_some_and(|percent| percent >= 100.0);
+    Some((quota, is_reached))
 }
 
 /// Whether an update is something the model did: said, thought or called. Nothing of it is
@@ -142,13 +155,21 @@ pub(super) fn is_deed(update: &SessionUpdate) -> bool {
     )
 }
 
-/// Whether a notification says that nobody is signed in. Both shapes are those that the real
-/// adapter sends right after `initialize` (trial T1).
-pub(super) fn says_signed_out(method: &str, params: &Value) -> bool {
+/// What a notification says of the account: whether nobody is signed in; none if it says
+/// nothing of it. The shapes of "signed out" are those that the real adapter sends right after
+/// `initialize` (trial T1); those of "signed in" are guessed.
+pub(super) fn says_signed_out(method: &str, params: &Value) -> Option<bool> {
     match method {
-        "auth/status_update" => params["state"] == "unauthenticated",
-        "_auth/status_update" => params["authStatus"]["kind"] == "none",
-        _ => false,
+        "auth/status_update" => match params["state"].as_str()? {
+            "unauthenticated" => Some(true),
+            "authenticated" => Some(false),
+            _ => None,
+        },
+        "_auth/status_update" => {
+            let kind = params["authStatus"]["kind"].as_str()?;
+            Some(kind == "none")
+        }
+        _ => None,
     }
 }
 
@@ -191,20 +212,31 @@ mod tests {
 
     #[test]
     fn only_what_says_so_says_that_nobody_is_signed_in() {
-        assert!(says_signed_out(
-            "auth/status_update",
-            &json!({"state": "unauthenticated"})
-        ));
-        assert!(says_signed_out(
-            "_auth/status_update",
-            &json!({"authStatus": {"kind": "none"}})
-        ));
-        for (method, params) in [
-            ("auth/status_update", json!({"state": "authenticated"})),
-            ("_auth/status_update", json!({"authStatus": {"kind": "x"}})),
-            ("session/update", json!({"state": "unauthenticated"})),
+        for (method, params, said) in [
+            (
+                "auth/status_update",
+                json!({"state": "unauthenticated"}),
+                Some(true),
+            ),
+            (
+                "_auth/status_update",
+                json!({"authStatus": {"kind": "none"}}),
+                Some(true),
+            ),
+            (
+                "auth/status_update",
+                json!({"state": "authenticated"}),
+                Some(false),
+            ),
+            (
+                "_auth/status_update",
+                json!({"authStatus": {"kind": "x"}}),
+                Some(false),
+            ),
+            ("auth/status_update", json!({"state": "busy"}), None),
+            ("session/update", json!({"state": "unauthenticated"}), None),
         ] {
-            assert!(!says_signed_out(method, &params), "{method}");
+            assert_eq!(says_signed_out(method, &params), said, "{method}");
         }
     }
 }

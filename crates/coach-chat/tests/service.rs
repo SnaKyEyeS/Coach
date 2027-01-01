@@ -697,7 +697,8 @@ async fn the_model_the_rider_chooses_is_used_from_the_next_message() {
             _ => None,
         })
         .collect();
-    assert_eq!(models, ["sonnet", "opus"]);
+    // None is asked for until he chooses one.
+    assert_eq!(models, ["", "opus"]);
     bench.chat.shutdown().await;
 }
 
@@ -728,7 +729,7 @@ async fn the_effort_the_rider_chooses_is_used_from_the_next_message() {
     // Begun again once, with the conversation from before.
     assert_eq!(
         starts.collect::<Vec<_>>(),
-        [("sonnet", "medium", false), ("sonnet", "high", true)]
+        [("", "", false), ("", "high", true)]
     );
     bench.chat.shutdown().await;
 
@@ -738,7 +739,7 @@ async fn the_effort_the_rider_chooses_is_used_from_the_next_message() {
     let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
     let settings = app.settings().latest();
     assert_eq!(settings.get(&COACH_EFFORT).as_deref(), Some("high"));
-    assert_eq!(settings.get(&COACH_MODEL).as_deref(), Some("sonnet"));
+    assert_eq!(settings.get(&COACH_MODEL).as_deref(), Some(""));
     app.close().await;
 }
 

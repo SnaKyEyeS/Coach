@@ -101,10 +101,11 @@
 //! # What is an agent's own
 //!
 //! The rider's model and effort ([`Start`]) are set by the session's config options
-//! ([`choice`]), and the allowance is asked for after a turn where the agent tells it. A
-//! [`Profile`] may ask for a [start check](StartCheck): until it is passed nothing the agent
-//! says or calls is taken. [`sign_in`](ChatBackend::sign_in) is by commands of the agent's
-//! program where the profile has them ([`CliSignIn`]), and else not here.
+//! ([`choice`]), as is the profile's mode, in which the agent refuses what is not allowed, and
+//! the allowance is asked for after a turn where the agent tells it. A [`Profile`] may ask for
+//! a [start check](StartCheck): until it is passed nothing the agent says or calls is taken.
+//! [`sign_in`](ChatBackend::sign_in) is by commands of the agent's program where the profile
+//! has them ([`CliSignIn`]), and else not here.
 
 mod child;
 mod choice;
@@ -116,8 +117,9 @@ mod profile;
 mod updates;
 mod watch;
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use coach_mcp::Endpoint;
@@ -128,8 +130,9 @@ use tokio_util::sync::CancellationToken;
 pub use permission::{DecidePermission, Permission, PermissionAsked};
 pub use profile::{AgentError, CliSignIn, Profile, StartCheck};
 
+use crate::AgentFolders;
 use crate::backend::{
-    ChatBackend, EVENTS, Failure, FailureKind, Pending, Said, SignIn, Start, Status, Turn,
+    ChatBackend, EVENTS, Failure, FailureKind, Offers, Pending, Said, SignIn, Start, Status, Turn,
 };
 use crate::claude::cli::Cli;
 use crate::claude::sign_in;
@@ -150,6 +153,8 @@ pub struct AcpConfig {
     /// The directory it runs in: one of the app's own that holds nothing, outside any
     /// repository. Agents file their sessions under it, so keep it the same.
     pub workspace: PathBuf,
+    /// The folders of the app's that it works with, if it is one of the app's agents.
+    folders: Option<AgentFolders>,
     /// The app's MCP server.
     pub server: Endpoint,
     /// Who decides about a call of the app's tools that the agent asks leave for.
@@ -176,6 +181,7 @@ impl AcpConfig {
             profile: Arc::new(profile),
             program: None,
             workspace: workspace.into(),
+            folders: None,
             server,
             decide: permission::allow_our_tools(),
             start_limit: Duration::from_secs(60),
@@ -189,31 +195,40 @@ impl AcpConfig {
         }
     }
 
-    /// The usual way to run Claude's agent, as the app knows it ([`builtin_agents`]). It works
-    /// where the direct adapter's [`ClaudeConfig::new`] of the same directory does, so that
-    /// one's conversations can be taken up.
+    /// The agent `id` of the app's list, as the app runs it: in its own folders under `folder`,
+    /// the coach's folder in the app's data, with its settings and sign-in there.
+    #[must_use]
+    pub fn of_agent(mut profile: Profile, folder: &Path, id: &str, server: Endpoint) -> Self {
+        let folders = AgentFolders::of(folder, id);
+        profile.keep_settings_in(&folders.settings);
+        let mut config = Self::new(profile, folders.work.clone(), server);
+        config.folders = Some(folders);
+        config
+    }
+
+    /// Claude's agent as the app knows it ([`builtin_agents`]), as [`of_agent`](Self::of_agent)
+    /// runs it.
     ///
     /// [`builtin_agents`]: crate::builtin_agents
-    /// [`ClaudeConfig::new`]: crate::ClaudeConfig::new
     ///
     /// # Errors
     ///
     /// Only if the entry that is built in is broken, which a test rules out.
-    pub fn claude(
-        directory: impl Into<PathBuf>,
-        server: Endpoint,
-    ) -> Result<Self, serde_json::Error> {
+    pub fn claude(folder: impl Into<PathBuf>, server: Endpoint) -> Result<Self, serde_json::Error> {
         let profile = crate::providers::claude_profile()?;
-        Ok(Self::new(
-            profile,
-            directory.into().join("workspace"),
-            server,
-        ))
+        Ok(Self::of_agent(profile, &folder.into(), "claude", server))
+    }
+
+    /// Makes the agent's folders, before anything of it is started.
+    fn prepare_folders(&self) -> io::Result<()> {
+        self.folders.as_ref().map_or(Ok(()), AgentFolders::prepare)
     }
 
     /// The agent's program as one that is asked things, where its profile has a way.
     fn cli(&self) -> Option<Cli> {
         let sign_in = self.profile.cli.as_ref()?;
+        // One that cannot be made is found out by what is started.
+        let _ = self.prepare_folders();
         Some(Cli {
             program: child::find(self),
             leading: sign_in.leading.clone(),
@@ -234,6 +249,8 @@ pub struct AcpBackend {
     next: Option<Start>,
     /// Cancels every turn that was sent: each has a token under this one.
     turns: CancellationToken,
+    /// What the last session that was opened offers, as the driver has it.
+    offers: Arc<Mutex<Option<Offers>>>,
 }
 
 impl AcpBackend {
@@ -245,15 +262,18 @@ impl AcpBackend {
             orders: None,
             next: None,
             turns: CancellationToken::new(),
+            offers: Arc::default(),
         }
     }
 
     fn order(&mut self, order: Order) {
         // One whose driver is gone, by a defect, gets another.
         self.orders.take_if(|orders| orders.is_closed());
+        let offers = &self.offers;
         let orders = self.orders.get_or_insert_with(|| {
             let (orders, asked) = mpsc::unbounded_channel();
-            tokio::spawn(Driver::new(Arc::clone(&self.config)).run(asked));
+            let driver = Driver::new(Arc::clone(&self.config), Arc::clone(offers));
+            tokio::spawn(driver.run(asked));
             orders
         });
         // If it is lost the turn's events end, which the service takes for a failure.
@@ -287,6 +307,11 @@ impl ChatBackend for AcpBackend {
     fn missing(&self) -> Option<Failure> {
         let is_missing = child::find(&self.config).is_none();
         is_missing.then(|| failure::of(&self.config.profile, FailureKind::NotInstalled))
+    }
+
+    fn offers(&self) -> Option<Offers> {
+        let offers = self.offers.lock().unwrap_or_else(PoisonError::into_inner);
+        offers.clone()
     }
 
     fn status(&mut self) -> Pending<Status> {
@@ -362,27 +387,28 @@ async fn look(config: &AcpConfig) -> Looked {
                 None => return Err(Trouble::Closed),
                 Some(Heard::Ready(ready)) => return ready,
                 Some(Heard::Notice(method, params)) => {
-                    is_signed_out |= watch::says_signed_out(&method, &params);
+                    let said = watch::says_signed_out(&method, &params);
+                    is_signed_out = said.unwrap_or(is_signed_out);
                 }
                 Some(_) => {}
             }
         }
     })
     .await;
-    if config.profile.cli.is_some() && matches!(ready, Ok(Ok(_))) && !is_signed_out {
+    if config.profile.cli.is_some() && matches!(ready, Ok(Ok(_))) {
+        // The last word counts: it may correct itself.
         let listening = async {
             while let Some(heard) = child.next().await {
-                if let Heard::Notice(method, params) = heard
-                    && watch::says_signed_out(&method, &params)
-                {
-                    is_signed_out = true;
-                    return;
+                if let Heard::Notice(method, params) = heard {
+                    let said = watch::says_signed_out(&method, &params);
+                    is_signed_out = said.unwrap_or(is_signed_out);
                 }
             }
         };
         let _ = timeout(ACCOUNT_LIMIT, listening).await;
     }
-    child.kill().await;
+    // Ended as it likes to be: it may be writing its files.
+    child.stop().await;
     let of = |kind| Status::Unavailable(failure::of(&config.profile, kind));
     let status = match ready {
         Ok(Ok(opened)) => Status::Ready {

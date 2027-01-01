@@ -12,11 +12,12 @@ use coach_app_core::coach::{
     ConversationLine, MessageLine, PlanOutline, PreviewPhase, PreviewSession, PreviewWeek,
     ProposalPreview, SessionChange, WeekLoad,
 };
+use coach_app_core::offer::{Action, Offer};
 use coach_app_core::open_page::OpenPage;
 use coach_app_core::wire::Span;
 use coach_chat::{
-    CallState, ChatCommand, ChatEvent, Failure, FailureKind, Quota, Remedy, Status, Suggestion,
-    TurnOutcome, Usage, Working,
+    CallState, CardStatus, ChatCommand, ChatEvent, Failure, FailureKind, ProviderCard,
+    ProviderCards, Quota, Remedy, Status, Suggestion, TurnOutcome, Usage, Working,
 };
 use coach_core::model::{Id, Speaker};
 use serde::Serialize;
@@ -173,6 +174,14 @@ fn every_command_can_be_sent() {
                 code: "the-code-the-page-shows".to_owned(),
             },
             ChatCommand::CancelSignIn,
+            ChatCommand::ListProviders,
+            ChatCommand::SelectProvider {
+                id: "claude".to_owned(),
+            },
+            ChatCommand::Install {
+                id: "claude".to_owned(),
+            },
+            ChatCommand::CancelInstall,
             ChatCommand::Shutdown,
         ],
     );
@@ -302,6 +311,30 @@ fn every_event_can_be_sent() {
                 url: "https://claude.example/oauth?state=abc".to_owned(),
             },
             ChatEvent::SignInEnded { cancelled: false },
+            ChatEvent::Providers(ProviderCards {
+                chosen: "claude".to_owned(),
+                cards: vec![ProviderCard {
+                    id: "claude".to_owned(),
+                    name: "Claude Code".to_owned(),
+                    note: "Your rides and plan go to Anthropic.".to_owned(),
+                    status: CardStatus::Downloading,
+                    status_text: "Downloading 112 of 244 MB".to_owned(),
+                    detail_text: None,
+                    progress: Some(0.5),
+                    link: None,
+                    link_text: None,
+                    offers: vec![Offer::of_another(
+                        Action::CallOff,
+                        "Cancel",
+                        Some(&ChatCommand::CancelInstall),
+                    )],
+                    models: Vec::new(),
+                    efforts: Vec::new(),
+                    offered_models: Vec::new(),
+                    default_model_id: None,
+                    offered_efforts: Vec::new(),
+                }],
+            }),
             ChatEvent::Failed(limit),
             ChatEvent::trouble(&signed_out, |_| String::new()),
         ],

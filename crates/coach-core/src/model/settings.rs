@@ -411,13 +411,14 @@ pub static COACH_ANSWER_WAIT: Setting<i64> = Setting::integer(
 
 /// Which of Claude's models the coach in the app is. The values are the short names
 /// that Claude Code takes, and it takes each to the latest model of the name. The default
-/// is the owner's.
+/// is no choice: none is asked for, so that the coach's program uses its own.
 pub static COACH_MODEL: Setting<String> = Setting::choice(
     "coach.model",
     "The coach's model",
     "",
-    "sonnet",
+    "",
     &[
+        option("", "Default"),
         option("haiku", "Haiku: quickest, uses the least"),
         option("sonnet", "Sonnet"),
         option("opus", "Opus: uses more"),
@@ -440,6 +441,11 @@ pub static COACH_EFFORT: Setting<String> = Setting::choice(
         option("max", "Highest: slowest, uses the most"),
     ],
 );
+
+/// Which coach the rider has chosen, by the app's name for the provider. It is chosen in
+/// the coach's own cards, so the settings screen has no row for it.
+pub static COACH_PROVIDER: Setting<String> =
+    Setting::text("coach.provider", "The coach", "", "claude");
 
 /// What happens with a finished ride and Strava (decision 14). Without a link to Strava the
 /// rider uploads the file himself, whatever "always" says.
@@ -669,6 +675,7 @@ pub static ALL: &[&SettingSpec] = &[
     &COACH_ANSWER_WAIT.spec,
     &COACH_MODEL.spec,
     &COACH_EFFORT.spec,
+    &COACH_PROVIDER.spec,
 ];
 
 #[cfg(test)]

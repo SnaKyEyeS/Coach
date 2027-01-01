@@ -1,7 +1,7 @@
 //! The task that owns the agent. See the rules in [`acp`](super).
 
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use agent_client_protocol::v1::schema::{RequestPermissionRequest, StopReason};
@@ -20,7 +20,7 @@ use super::failure;
 use super::permission::{self, Permission, PermissionAsked, Responder};
 use super::updates::{Leave, Reading};
 use super::watch::{self, Seen};
-use crate::backend::{Failure, FailureKind, Quota, Said, Start, TurnEvent, Usage};
+use crate::backend::{Failure, FailureKind, Offers, Said, Start, TurnEvent, Usage};
 use crate::{claude_check, context, program};
 
 /// How long the allowance is waited for after a turn.
@@ -61,6 +61,8 @@ pub(super) struct Driver {
     /// The rider's model and effort, told to a child as it opens. Another choice is another
     /// child.
     chosen: (String, String),
+    /// What the last session that was opened offers, for whoever asks.
+    offers: Arc<Mutex<Option<Offers>>>,
 }
 
 /// So often in a row an agent may die as it is to take a session up, before that is given up.
@@ -94,7 +96,7 @@ async fn heard(child: &mut Option<Running>) -> Option<Heard> {
 }
 
 impl Driver {
-    pub(super) fn new(config: Arc<AcpConfig>) -> Self {
+    pub(super) fn new(config: Arc<AcpConfig>, offers: Arc<Mutex<Option<Offers>>>) -> Self {
         Self {
             config,
             child: None,
@@ -103,6 +105,7 @@ impl Driver {
             deaths: 0,
             died: None,
             chosen: Default::default(),
+            offers,
         }
     }
 
@@ -203,6 +206,10 @@ impl Driver {
             Some(Heard::Ready(Ok(opened))) => {
                 (self.deaths, self.died) = (0, None);
                 self.is_instructed &= opened.talk.as_ref().is_some_and(|talk| talk.is_resumed);
+                if let Some(talk) = &opened.talk {
+                    let mut offers = self.offers.lock().unwrap_or_else(PoisonError::into_inner);
+                    *offers = Some(Offers::clone(&talk.offers));
+                }
                 if let Some(child) = &mut self.child {
                     child.talk = opened.talk;
                 }
@@ -225,10 +232,9 @@ impl Driver {
                 Ok(())
             }
             Some(Heard::Notice(method, params)) => {
-                let session = self.session.as_deref();
                 let seen = self.child.as_mut().map(|child| {
-                    // Until it is opened, its session is not the one that is known.
-                    let session = session.filter(|_| child.talk.is_some());
+                    // Before it is open there is no session that a message could be of.
+                    let session = child.talk.as_ref().map(|talk| talk.session.as_str());
                     child.watch.notice(&method, &params, session)
                 });
                 // One that cannot be trusted is ended: the next turn says why.
@@ -331,6 +337,8 @@ impl Driver {
         };
         // It remembers nothing before its first message in a session that is new.
         let is_first = !std::mem::replace(&mut child.is_used, true);
+        // Why it tried again is of one turn.
+        child.watch.retried = None;
         let instructs = !talk.is_briefed && !self.is_instructed;
         let text = compose(&message.said, is_first && !talk.is_resumed, instructs);
         talk.prompt(text);
@@ -351,8 +359,7 @@ impl Driver {
         let is_interrupted = turn.interrupted.is_some();
         let took = turn.began.elapsed();
         unread.append(&mut turn.unread);
-        let quota = self.child.as_ref().and_then(|c| c.watch.quota.clone());
-        Attempt::Over(self.conclude(ending, is_interrupted, took, quota).await)
+        Attempt::Over(self.conclude(ending, is_interrupted, took).await)
     }
 
     /// Waits until the child is ready to be talked to. A cancelled turn leaves it at that:
@@ -394,8 +401,9 @@ impl Driver {
         ending: Ending,
         is_interrupted: bool,
         took: Duration,
-        quota: Option<Quota>,
     ) -> TurnEvent {
+        let watch = self.child.as_ref().map(|child| &child.watch);
+        let quota = watch.and_then(|watch| watch.quota.clone());
         let last = match ending {
             // It has done as it was told, however it says so, and goes on.
             Ending::Answered(_) | Ending::Trouble(Trouble::Failed(_)) if is_interrupted => {
@@ -416,8 +424,14 @@ impl Driver {
                 "The coach did not answer that. Ask in another way.",
             )),
             Ending::Trouble(Trouble::Failed(mut failure)) => {
-                if failure.kind == FailureKind::UsageLimit && failure.retry_at_unix_ms.is_none() {
-                    failure.retry_at_unix_ms = quota.and_then(|quota| quota.resets_at_unix_ms);
+                // What it said as it tried again tells more than "cannot be reached".
+                if failure.kind == FailureKind::Service
+                    && let Some((kind, is_busy)) = watch.and_then(|watch| watch.retried)
+                {
+                    failure = claude_check::failed(kind, is_busy);
+                }
+                if let Some(watch) = watch {
+                    watch.resets_in(&mut failure);
                 }
                 TurnEvent::Failed(failure)
             }
@@ -579,6 +593,9 @@ impl<'a> Turn<'a> {
                             if !(talk.has_quota && is_worth_asking && self.interrupted.is_none()) {
                                 return ending;
                             }
+                            // The turn is over: no leave from here on, only the
+                            // allowance is still awaited.
+                            self.is_over.cancel();
                             talk.ask_quota();
                             self.ending = Some((ending, Instant::now() + QUOTA_LIMIT));
                         }
@@ -626,7 +643,10 @@ impl<'a> Turn<'a> {
                             }
                         }
                         Some(Heard::Permission(request, responder)) => {
-                            if *request.session_id.0 != *talk.session {
+                            if self.ending.is_some() {
+                                // Rule 6: the turn is over.
+                                permission::answer(responder, &request.options, None);
+                            } else if *request.session_id.0 != *talk.session {
                                 let no = Some(Permission::Reject);
                                 permission::answer(responder, &request.options, no);
                             } else if !child.watch.is_checked {
@@ -709,7 +729,10 @@ mod tests {
             secret: String::new(),
         };
         let profile = Profile::new("Agent", &[]);
-        Driver::new(Arc::new(AcpConfig::new(profile, "", server)))
+        Driver::new(
+            Arc::new(AcpConfig::new(profile, "", server)),
+            Arc::default(),
+        )
     }
 
     #[tokio::test(start_paused = true)]

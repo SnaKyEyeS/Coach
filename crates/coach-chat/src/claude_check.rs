@@ -138,6 +138,13 @@ pub(crate) fn sort(
     Some((kind, false))
 }
 
+/// The status of the service's answer where only the words tell it: "API Error: 403 …".
+pub(crate) fn status_in(words: &str) -> Option<u64> {
+    let (_, after) = words.split_once("API Error: ")?;
+    let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+    (digits.len() == 3).then(|| digits.parse().ok()).flatten()
+}
+
 /// The same with the usual failure where nothing tells.
 pub(crate) fn failure(category: &str, status: Option<u64>, message: &str) -> Failure {
     let (kind, is_busy) = sort(category, status, message).unwrap_or((FailureKind::Service, false));

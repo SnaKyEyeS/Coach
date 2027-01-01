@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use coach_core::model::Source;
 use coach_core::model::settings::{
-    ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue,
-    WORLDS_QUALITY, ZOOM,
+    COACH_PROVIDER, ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind,
+    SettingType, SettingValue, WORLDS_QUALITY, ZOOM,
 };
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
@@ -228,6 +228,8 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
     let items = reader
         .settings()?
         .into_iter()
+        // Chosen in the coach's cards, which the chat tells: no row of this screen.
+        .filter(|state| state.spec.key != COACH_PROVIDER.spec.key)
         .map(|state| {
             let key = state.spec.key;
             let (value, is_set) = sync::wish(core, key).unwrap_or((state.value, state.is_set));
@@ -310,6 +312,19 @@ impl App {
     #[must_use]
     pub fn settings(&self) -> Watch<SettingsState> {
         self.core().states.settings.watch()
+    }
+
+    /// Which coach the rider has chosen.
+    pub fn coach_provider(&self) -> Reply<String> {
+        self.submit(|core| {
+            let chosen = core.store.read(|reader| reader.setting(&COACH_PROVIDER))?;
+            Ok(chosen)
+        })
+    }
+
+    /// Notes which coach the rider has chosen.
+    pub fn choose_coach_provider(&self, id: impl Into<String>) -> Reply<()> {
+        self.set_setting(COACH_PROVIDER.spec.key, SettingValue::Text(id.into()))
     }
 
     /// Gives a setting a value. One it does not take is refused.

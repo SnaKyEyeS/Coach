@@ -83032,7 +83032,7 @@
             "decided_text": null,
             "decided_unix_ms": null,
             "evidence": [
-              "189 bpm held for 8 s at 1:01:57, with a clean signal before and after."
+              "Measured in your ride of Tue 22 Dec: 189 bpm held for 8 s at 1:01:57, with a clean signal before and after."
             ],
             "examples": [],
             "expires_at_unix_ms": null,
@@ -83118,7 +83118,7 @@
             "decided_text": null,
             "decided_unix_ms": null,
             "evidence": [
-              "Your 20-minute average was 207 W, from 41:00 on; 95 % of it is 197 W. That is 3.28 W/kg at 60 kg."
+              "Measured in your ride of Wed 23 Dec. Your 20-minute average was 207 W, from 41:00 on; 95 % of it is 197 W. That is 3.28 W/kg at 60 kg."
             ],
             "examples": [
               {
@@ -83964,7 +83964,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000094"
                 }
               },
-              "confirm_text": "Delete \"Sweet spot 3 × 15\" for good?",
+              "confirm_text": "Delete \"Sweet spot 3 × 15\" for good?\nIts session is to do again.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",
