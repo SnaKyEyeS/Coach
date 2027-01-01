@@ -844,7 +844,6 @@ async fn an_agent_whose_app_was_killed_ends() {
 /// (read in its source, not seen). The rider is told to look at his connection; over the direct
 /// link the same death reads "Claude Code stopped without an answer".
 #[tokio::test]
-#[ignore = "finding 9: a dead Claude Code is told as a lost connection"]
 async fn a_claude_code_that_dies_under_the_agent_is_said_to_have_stopped() {
     let gone = "Internal error: The Claude Agent process exited unexpectedly. Please start a new \
                 session.";

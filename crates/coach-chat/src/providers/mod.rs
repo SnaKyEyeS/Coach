@@ -227,6 +227,13 @@ fn category(error: &AgentError) -> &str {
 fn claude_kind(error: &AgentError) -> Option<FailureKind> {
     let details = error.data.as_ref().and_then(|d| d["details"].as_str());
     let words = format!("{} {}", error.message, details.unwrap_or_default());
+    // The adapter lives on when its Claude Code dies under an answer, and says so by these
+    // (read in its source).
+    if matches!(category(error), "no_result" | "worker_shutdown")
+        || words.contains("process exited unexpectedly")
+    {
+        return Some(FailureKind::Stopped);
+    }
     // The protocol tells no status of the service's answer: Claude Code's words hold it. Not
     // verified of the adapter.
     let status = claude_check::status_in(&words);
