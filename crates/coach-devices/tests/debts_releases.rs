@@ -304,3 +304,182 @@ async fn a_damaged_list_does_not_keep_a_new_debt_from_the_next_start() {
         assert_eq!(sim.load(), None);
     }
 }
+
+/// Somebody else's trainer, which is not there.
+const OTHER: &str = "11:22:33:44:55:66";
+
+/// What is in the list's place at a start of the app.
+#[derive(Debug, Clone, PartialEq)]
+enum List {
+    None,
+    /// It owes these.
+    Owes(Vec<String>),
+    /// It is read and makes no sense.
+    Senseless(&'static str),
+}
+
+/// What happens in one run of the app.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Run {
+    NobodyRides,
+    /// Control of the trainer is taken and given back, and nothing is commanded.
+    Lent,
+    /// The app dies while the trainer holds a load.
+    Dies,
+}
+
+/// One start: whether the list can be read at it, whether a new one can be written, and what
+/// happens.
+type Start = (bool, bool, Run);
+
+/// What such a run knows as owed, and the list it leaves: the rule there was before anything
+/// was put aside. What cannot be read or makes no sense counts as nothing, and is lost once
+/// a list is written.
+fn rule(list: &List, (can_read, can_write, run): Start) -> (Vec<String>, List) {
+    let owed = match list {
+        List::Owes(owed) if can_read => owed.clone(),
+        _ => Vec::new(),
+    };
+    let mut left = owed.clone();
+    match run {
+        Run::NobodyRides => return (owed, list.clone()),
+        Run::Lent => left.retain(|address| address != TRAINER_ADDRESS),
+        Run::Dies if !can_write => return (owed, list.clone()),
+        Run::Dies if owed.iter().any(|address| address == TRAINER_ADDRESS) => {}
+        Run::Dies => left.push(TRAINER_ADDRESS.to_owned()),
+    }
+    let left = match left.is_empty() {
+        true => List::None,
+        false if can_write => List::Owes(left),
+        false => list.clone(),
+    };
+    (owed, left)
+}
+
+fn put(path: &Path, list: &List) {
+    let text = match list {
+        List::None => return,
+        List::Senseless(text) => (*text).to_owned(),
+        List::Owes(owed) => {
+            let one = |address| {
+                format!(r#"{{"address":"{address}","name":"T","since":"2026-12-30T10:00:00Z"}}"#)
+            };
+            format!("[{}]", owed.iter().map(one).collect::<Vec<_>>().join(","))
+        }
+    };
+    fs::write(path, text).unwrap();
+}
+
+/// The list as somebody who can read it finds it.
+fn look(path: &Path) -> List {
+    let Ok(bytes) = fs::read(path) else {
+        return List::None;
+    };
+    match serde_json::from_slice::<Vec<coach_devices::hub::Debt>>(&bytes) {
+        Ok(owed) => List::Owes(owed.into_iter().map(|debt| debt.address).collect()),
+        // One that makes no sense says as much as none, wherever it is.
+        Err(_) => List::None,
+    }
+}
+
+/// Over three starts, with every list, whether or not it can be read or written at each, and
+/// whatever happens in the runs between: what each start knows as owed, whether a trainer that
+/// is lent and told nothing is released, and what is left for the next are what they were
+/// before lists were put aside.
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn over_three_starts_the_same_is_owed_and_released_as_ever() {
+    let both = || vec![OTHER.to_owned(), TRAINER_ADDRESS.to_owned()];
+    let lists = [
+        List::None,
+        List::Senseless("[{\"address\":"),
+        List::Senseless(""),
+        List::Owes(vec![TRAINER_ADDRESS.to_owned()]),
+        List::Owes(vec![OTHER.to_owned()]),
+        List::Owes(both()),
+    ];
+    let mut starts: Vec<Start> = Vec::new();
+    for can_read in [true, false] {
+        starts.push((can_read, true, Run::NobodyRides));
+        for run in [Run::Lent, Run::Dies] {
+            starts.extend([(can_read, true, run), (can_read, false, run)]);
+        }
+    }
+    for list in &lists {
+        for first in &starts {
+            for second in &starts {
+                let mut root = tempfile::tempdir().unwrap();
+                put(&root.path().join("debts.json"), list);
+                let mut known = list.clone();
+                for start in [*first, *second] {
+                    let case = format!("{list:?}, {first:?}, {second:?}, at {start:?}");
+                    let path = root.path().join("debts.json");
+                    let temporary = path.with_extension("tmp");
+                    let (can_read, can_write, run) = start;
+                    if !can_read && path.exists() {
+                        set_rights(&path, 0o000);
+                        if fs::read(&path).is_ok() {
+                            // Whoever runs this may read everything.
+                            return;
+                        }
+                    }
+                    if !can_write {
+                        fs::create_dir(&temporary).unwrap();
+                    }
+                    let (owed, left) = rule(&known, start);
+                    let mut lent = None;
+                    if run == Run::NobodyRides {
+                        let debts = Debts::kept_in(&path);
+                        let found: Vec<_> = debts.all().into_iter().map(|d| d.address).collect();
+                        assert_eq!(found, owed, "{case}");
+                    } else {
+                        let (sim, hub, source) = hub_at(&path).await;
+                        let found: Vec<_> =
+                            hub.debts().all().into_iter().map(|d| d.address).collect();
+                        assert_eq!(found, owed, "{case}");
+                        let lease = hub.lease(source).await.unwrap();
+                        if run == Run::Lent {
+                            lease.release().await.unwrap();
+                            let is_owed = owed.iter().any(|address| address == TRAINER_ADDRESS);
+                            let is_told = !sim.control_writes(TRAINER).is_empty();
+                            assert_eq!(is_told, is_owed, "{case}");
+                        } else {
+                            lease.control().hold(Load::Power(Watts(200))).await.unwrap();
+                            lent = Some((sim, hub, lease));
+                        }
+                    }
+                    let sensible = |list: &List| match list {
+                        List::Senseless(_) => List::None,
+                        list => list.clone(),
+                    };
+                    // Written on another thread, which nobody waits for.
+                    let mut seen = List::None;
+                    for _ in 0..500 {
+                        // It may go at this very moment.
+                        let rights = std::os::unix::fs::PermissionsExt::from_mode(0o600);
+                        let _ = fs::set_permissions(&path, rights);
+                        seen = look(&path);
+                        if seen == sensible(&left) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                    assert_eq!(seen, sensible(&left), "{case}");
+                    // The next run finds what is on the disk now: what this one does after
+                    // its death is not looked at.
+                    let next = tempfile::tempdir().unwrap();
+                    if path.exists() {
+                        fs::copy(&path, next.path().join("debts.json")).unwrap();
+                    }
+                    drop(lent);
+                    root = next;
+                    known = left;
+                }
+                let last = Debts::kept_in(root.path().join("debts.json"));
+                let found: Vec<_> = last.all().into_iter().map(|d| d.address).collect();
+                let (owed, _) = rule(&known, (true, true, Run::NobodyRides));
+                assert_eq!(found, owed, "{list:?}, {first:?}, {second:?}, third start");
+            }
+        }
+    }
+}

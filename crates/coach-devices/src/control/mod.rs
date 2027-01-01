@@ -75,6 +75,35 @@ impl ControlError {
             Self::Transport(_) => "Bluetooth did not work",
         }
     }
+
+    /// The same of what the trainer was asked for: of a release also what it means for the
+    /// legs. What the trainer holds is not known: in either case it may be the load of before.
+    #[must_use]
+    pub fn in_plain_words_of(&self, asked: Asked) -> String {
+        let why = self.in_plain_words();
+        match asked {
+            Asked::Load => why.to_owned(),
+            Asked::Release => format!("{why}; it may still hold its load"),
+        }
+    }
+}
+
+/// What a trainer was asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    /// To be controlled and hold what it is to hold.
+    Load,
+    /// To let go of what it held.
+    Release,
+}
+
+/// A trainer that is there again did not do what was to be made up for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotRestored {
+    /// What it was asked for.
+    pub asked: Asked,
+    /// Why not.
+    pub error: ControlError,
 }
 
 /// One way of taking the load off a trainer.

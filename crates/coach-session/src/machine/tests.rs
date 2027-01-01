@@ -10,7 +10,9 @@ use coach_core::control::{MatchState, PowerMatchConfig};
 use coach_core::course::Course;
 use coach_core::units::{GradePercent, Metres, MetresPerSecond};
 use coach_core::workout::{self, Limits, Target, Workout};
-use coach_devices::control::{ControlError, RELEASE_ANSWERED_WITHIN, ResistanceLevel};
+use coach_devices::control::{
+    Asked, ControlError, NotRestored, RELEASE_ANSWERED_WITHIN, ResistanceLevel,
+};
 use coach_devices::transport::TransportError;
 use coach_record::journal::{ControllerRecord, FinishCause, PauseCause as Pause};
 
@@ -1721,10 +1723,37 @@ fn a_load_that_is_not_put_back_is_told_in_our_words_as_well() -> TestResult {
     let mut bench = Bench::riding(5)?;
     // As the control of a trainer says it (`control/ftms.rs`, `restore`).
     let error = ControlError::UnknownResult(5);
-    bench.notice(TRAINER, Notice::ControlNotRestored(error.to_string()));
+    bench.notice(TRAINER, not_restored(Asked::Load, error));
     let alerts = format!("{:?}", bench.alerts());
     assert!(alerts.contains("TrainerNotObeying"), "{alerts}");
     assert!(!alerts.contains("0x05"), "{alerts}");
+    let records = format!("{:?}", bench.records());
+    assert!(records.contains("unknown result code 0x05"), "{records}");
+    Ok(())
+}
+
+fn not_restored(asked: Asked, error: ControlError) -> Notice {
+    Notice::ControlNotRestored(NotRestored { asked, error })
+}
+
+/// What he reads says why, and of a release that was not taken what the trainer may still do.
+/// The journal keeps the control's own words of all.
+#[test]
+fn what_a_trainer_did_not_do_when_it_was_back_is_told_as_it_is() -> TestResult {
+    for error in every_control_error() {
+        let why = error.in_plain_words();
+        for (asked, said) in [
+            (Asked::Load, why.to_owned()),
+            (Asked::Release, format!("{why}; it may still hold its load")),
+        ] {
+            let mut bench = Bench::riding(5)?;
+            bench.notice(TRAINER, not_restored(asked, error.clone()));
+            let reason = said.as_str().into();
+            assert_eq!(bench.alerts(), [Alert::TrainerNotObeying { reason }]);
+            let records = format!("{:?}", bench.records());
+            assert!(records.contains(&error.to_string()), "{records}");
+        }
+    }
     Ok(())
 }
 
@@ -1756,7 +1785,7 @@ fn an_answer_from_before_does_not_bring_the_trainer_back() -> TestResult {
         let (before, number) = (*bench.orders().last().ok_or("no order")?, bench.given);
         bench.notice(TRAINER, Notice::ControlLost);
         if is_told_again {
-            let refused = Notice::ControlNotRestored("refused".to_owned());
+            let refused = not_restored(Asked::Load, ControlError::OperationFailed);
             bench.notice(TRAINER, refused);
             bench.run(5);
             assert!(bench.given > number);
@@ -1765,7 +1794,7 @@ fn an_answer_from_before_does_not_bring_the_trainer_back() -> TestResult {
         assert_eq!(bench.alerts(), [Alert::TrainerTaken], "{is_told_again}");
         // Told since, it obeys.
         if !is_told_again {
-            let refused = Notice::ControlNotRestored("refused".to_owned());
+            let refused = not_restored(Asked::Load, ControlError::OperationFailed);
             bench.notice(TRAINER, refused);
             bench.run(5);
         }
