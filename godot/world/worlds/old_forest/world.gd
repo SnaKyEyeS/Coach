@@ -74,8 +74,6 @@ func camera_rig() -> Dictionary:
 
 
 func sky_material() -> Material:
-	var az := deg_to_rad(SUN_AZIMUTH)
-	var el := deg_to_rad(SUN_ELEVATION)
 	var m := ShaderMaterial.new()
 	m.shader = load(SHADERS + "sky.gdshader")
 	var lines: Array[Vector4] = []
@@ -83,7 +81,7 @@ func sky_material() -> Material:
 		lines.append(Vector4(deg_to_rad(i * 67.0), deg_to_rad(10.0 + (i * 7) % 13), deg_to_rad(8.0), i * 1.3))
 	for k: Array in [["top", Color("#173f49")], ["middle", Color("#5f8c74")], ["horizon", Color("#d6d093")],
 			["below", Color("#7fa488")], ["glow", Color("#f4e29c")], ["cloud", Color("#d9d8a8")],
-			["to_sun", Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))], ["lines", lines]]:
+			["to_sun", sun_direction(SUN_AZIMUTH, SUN_ELEVATION)], ["lines", lines]]:
 		m.set_shader_parameter(k[0], k[1])
 	return m
 

@@ -50,9 +50,7 @@ func _underfoot(m: ShaderMaterial) -> ShaderMaterial:
 
 
 func to_sun() -> Vector3:
-	var az := deg_to_rad(look.sun[0])
-	var el := deg_to_rad(look.sun[1])
-	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+	return sun_direction(look.sun[0], look.sun[1])
 
 
 func _material(shader: String, params: Dictionary) -> ShaderMaterial:

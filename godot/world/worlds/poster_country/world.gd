@@ -78,8 +78,6 @@ func settings(_time: String) -> Dictionary:
 
 
 func sky_material() -> Material:
-	var az := deg_to_rad(SUN_AZIMUTH)
-	var el := deg_to_rad(SUN_ELEVATION)
 	var m := ShaderMaterial.new()
 	m.shader = load(SHADERS + "sky.gdshader")
 	# Cloud bars: a long one with a shorter one riding it, around the sky.
@@ -90,7 +88,7 @@ func sky_material() -> Material:
 		bars.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]), deg_to_rad(c[3])))
 	for k: Array in [["top", Color("#31506a")], ["middle", Color("#b0687a")], ["horizon", Color("#f6b263")],
 			["below", Color("#8c6470")], ["sun", Color("#fff0c4")], ["cloud", Color("#d98582")], ["sun_size", 0.098], ["third_ring", 0.09],
-			["to_sun", Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))], ["bars", bars], ["bar_count", bars.size()]]:
+			["to_sun", sun_direction(SUN_AZIMUTH, SUN_ELEVATION)], ["bars", bars], ["bar_count", bars.size()]]:
 		m.set_shader_parameter(k[0], k[1])
 	return m
 

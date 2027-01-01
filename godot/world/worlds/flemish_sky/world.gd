@@ -109,9 +109,7 @@ func apply_clock(state: Dictionary) -> void:
 
 
 func _to_sun() -> Vector3:
-	var az := deg_to_rad(SUN_AZIMUTH)
-	var el := deg_to_rad(SUN_ELEVATION)
-	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+	return sun_direction(SUN_AZIMUTH, SUN_ELEVATION)
 
 
 # --- materials -------------------------------------------------------------

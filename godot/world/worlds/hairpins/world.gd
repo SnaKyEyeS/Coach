@@ -114,9 +114,7 @@ func apply_clock(state: Dictionary) -> void:
 	if _sky:
 		for k: String in ["top", "middle", "horizon", "glow"]:
 			_sky.set_shader_parameter(k, state[k])
-		var az := deg_to_rad(float(state.sun.azimuth))
-		var el := deg_to_rad(float(state.sun.elevation))
-		_sky.set_shader_parameter("to_sun", Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el)))
+		_sky.set_shader_parameter("to_sun", sun_direction(state.sun.azimuth, state.sun.elevation))
 
 
 func camera_rig() -> Dictionary:
@@ -124,8 +122,6 @@ func camera_rig() -> Dictionary:
 
 
 func sky_material() -> Material:
-	var az := deg_to_rad(SUN_AZIMUTH)
-	var el := deg_to_rad(SUN_ELEVATION)
 	var m := ShaderMaterial.new()
 	_sky = m
 	m.shader = load(SHADERS + "sky.gdshader")
@@ -136,7 +132,7 @@ func sky_material() -> Material:
 		lines.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]), c[3]))
 	for k: Array in [["top", Color("#102b3d")], ["middle", Color("#2f6068")], ["horizon", Color("#8ea891")],
 			["below", Color("#54797f")], ["glow", Color("#f0dc9e")], ["cloud", GOLD],
-			["to_sun", Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))], ["lines", lines],
+			["to_sun", sun_direction(SUN_AZIMUTH, SUN_ELEVATION)], ["lines", lines],
 			["belt", Color(0.82, 0.55, 0.57, 0.8)]]:
 		m.set_shader_parameter(k[0], k[1])
 	return m

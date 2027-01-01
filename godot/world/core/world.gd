@@ -39,6 +39,14 @@ static func ids() -> PackedStringArray:
 	return out
 
 
+## The direction towards a sun at `azimuth` (degrees, as on a compass, north
+## being -z) and `elevation` (degrees).
+static func sun_direction(azimuth: float, elevation: float) -> Vector3:
+	var az := deg_to_rad(azimuth)
+	var el := deg_to_rad(elevation)
+	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+
+
 func dir() -> String:
 	return root().path_join("worlds/" + id)
 

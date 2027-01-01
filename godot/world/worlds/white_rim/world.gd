@@ -34,16 +34,10 @@ var _solid: ShaderMaterial
 var _rock: ShaderMaterial
 
 
-static func _to_sun(azimuth: float, elevation: float) -> Vector3:
-	var az := deg_to_rad(azimuth)
-	var el := deg_to_rad(elevation)
-	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
-
-
 func _material(shader: String, params := {}) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load(SHADERS + shader + ".gdshader")
-	m.set_shader_parameter("light_dir", _to_sun(SUN_AZIMUTH, SUN_ELEVATION))
+	m.set_shader_parameter("light_dir", sun_direction(SUN_AZIMUTH, SUN_ELEVATION))
 	for k: String in params:
 		m.set_shader_parameter(k, params[k])
 	_painted.append(m)
@@ -132,7 +126,7 @@ static func _hour(minute: float, azimuth: float, elevation: float, sun: String, 
 
 
 func apply_clock(state: Dictionary) -> void:
-	var to_sun := _to_sun(state.sun.azimuth, state.sun.elevation)
+	var to_sun := sun_direction(state.sun.azimuth, state.sun.elevation)
 	for m: ShaderMaterial in _painted + ([_solid] if _solid else []):
 		# The far mountains keep their own light: snow is never a silhouette.
 		if not m.has_meta("far"):
@@ -159,7 +153,7 @@ func sky_material() -> Material:
 		bars.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]), deg_to_rad(c[3])))
 	for k: Array in [["top", Color("#2b5c96")], ["middle", Color("#6ea3c8")], ["horizon", Color("#e8dcc4")],
 			["below", Color("#a98f98")], ["sun", Color("#fff3d0")], ["cloud", Color("#e6e3d8")],
-			["to_sun", _to_sun(SUN_AZIMUTH, SUN_ELEVATION)], ["bars", bars], ["bar_count", bars.size()]]:
+			["to_sun", sun_direction(SUN_AZIMUTH, SUN_ELEVATION)], ["bars", bars], ["bar_count", bars.size()]]:
 		m.set_shader_parameter(k[0], k[1])
 	return m
 
@@ -240,7 +234,7 @@ func _plants() -> Material:
 	if not _solid:
 		_solid = ShaderMaterial.new()
 		_solid.shader = load(World.root().path_join("kits/poster/shaders/solid.gdshader"))
-		for k: Array in [["light_dir", _to_sun(SUN_AZIMUTH, SUN_ELEVATION)], ["haze_colour", Color("#ada8bd")],
+		for k: Array in [["light_dir", sun_direction(SUN_AZIMUTH, SUN_ELEVATION)], ["haze_colour", Color("#ada8bd")],
 				["haze_far", 6000.0], ["mist_amount", 0.0], ["shade_tint", Color(0.82, 0.72, 0.76)]]:
 			_solid.set_shader_parameter(k[0], k[1])
 	return _solid

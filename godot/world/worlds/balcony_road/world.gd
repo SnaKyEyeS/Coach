@@ -141,13 +141,11 @@ func _make_sway() -> void:
 
 
 func sky_material() -> Material:
-	var az := deg_to_rad(SUN_AZIMUTH)
-	var el := deg_to_rad(SUN_ELEVATION)
 	var m := ShaderMaterial.new()
 	m.shader = load(SHADERS + "sky.gdshader")
 	var params := {"top": Color("#27566b"), "middle": Color("#6fa5a8"), "horizon": Color("#efdcae"),
 		"below": Color("#aab0ae"), "sun": Color("#fdefc8"), "cloud": Color("#ecd6ae"),
-		"to_sun": Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el)), "sun_size": 0.045}
+		"to_sun": sun_direction(SUN_AZIMUTH, SUN_ELEVATION), "sun_size": 0.045}
 	# Cloud bars, in pairs of unequal length: [azimuth, elevation, half length, half height] in degrees.
 	var bars: Array[Vector4] = []
 	for c: Array in [[-24.0, 17.5, 9.0, 0.55], [-21.5, 18.8, 4.0, 0.55], [11.0, 13.0, 7.5, 0.5], [13.0, 14.2, 3.2, 0.5],
