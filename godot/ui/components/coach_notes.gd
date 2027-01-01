@@ -92,7 +92,8 @@ func leave_field() -> bool:
 func _note(note: Dictionary) -> Control:
 	var id := str(note.id)
 	var parts := str(note.text).strip_edges().split("\n\n", false)
-	var words := UI.vbox(4, [UI.caps(str(note.heading_text)),
+	var more := SignButton.new(28)
+	var words := UI.vbox(4, [UI.level(UI.caps(str(note.heading_text)), more),
 		UI.paragraph(parts[0].strip_edges() if parts.size() > 0 else "", "", 1.45)])
 	if parts.size() > 1:
 		if _unfolded.has(id):
@@ -107,12 +108,9 @@ func _note(note: Dictionary) -> Control:
 		for state in ["normal", "hover", "pressed"]:
 			fold.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		words.add_child(fold)
-	var more := SignButton.new(24)
 	more.set_meta("focus_key", "note " + id)
 	more.tooltip_text = "Edit or delete"
 	more.accessibility_name = "More"
-	more.custom_minimum_size.x = 30
-	more.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	more.pressed.connect(func() -> void: _menu(more, note))
 	return UI.hbox(8, [UI.expand(words), more])
 

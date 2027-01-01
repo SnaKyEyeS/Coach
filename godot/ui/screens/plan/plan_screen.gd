@@ -239,7 +239,8 @@ func _session(plan: Dictionary, session: Dictionary) -> SessionCard:
 func _about(session: Dictionary) -> void:
 	var close := SignButton.cross("Close", func() -> void: shell.close_popover())
 	var title := UI.paragraph(str(session.title), "Title", 1.2)
-	var box := UI.vbox(12, [UI.hbox(16, [UI.expand(title), close]), UI.label(str(session.facts_text), "Muted")])
+	var box := UI.vbox(12, [UI.hbox(16, [UI.level(title, close), close]),
+		UI.label(str(session.facts_text), "Muted")])
 	var notes := Format.text(session, "notes").strip_edges()
 	if notes:
 		box.add_child(UI.paragraph(notes, "", 1.45))
@@ -311,7 +312,8 @@ func _ask_button(is_followed: bool) -> Button:
 
 func _read_notes(notes: String) -> void:
 	var close := SignButton.cross("Close", func() -> void: shell.close_popover())
-	var box := UI.vbox(12, [UI.hbox(16, [UI.expand(UI.label("The plan's notes", "Title")), close])])
+	var title := UI.expand(UI.label("The plan's notes", "Title")) as Label
+	var box := UI.vbox(12, [UI.hbox(16, [UI.level(title, close), close])])
 	for line in notes.split("\n", false):
 		box.add_child(UI.paragraph(line, "", 1.45))
 	shell.open_popover(Popover.new(box, 620.0))

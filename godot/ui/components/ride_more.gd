@@ -21,6 +21,7 @@ var _list: HangList
 ## The ride's offers that are of this button; nothing to show without any.
 func _init(ride: Dictionary) -> void:
 	super(Tokens.TARGET)
+	custom_minimum_size = RIDE
 	name = "More"
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	set_meta("focus_key", "ride more")

@@ -178,10 +178,11 @@ func sign_in() -> void:
 
 func send_code() -> void:
 	var code := code_draft.strip_edges()
-	if code.is_empty() or signing_in.is_empty():
+	if code.is_empty() or signing_in.is_empty() or signing_in.get("sent", false):
 		return
 	signing_in.sent = true
 	changed.emit()
+	cards_changed.emit()
 	_tell({"sign_in_code": {"code": code}})
 
 

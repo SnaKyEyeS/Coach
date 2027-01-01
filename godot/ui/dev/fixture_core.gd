@@ -1298,6 +1298,12 @@ class FixtureChat extends Node:
 					readiness = "ready"
 				_say.call_deferred({"sign_in_ended": {"cancelled": false}})
 				told.call_deferred("check_status")
+			"sign_out":
+				card_of = ""
+				readiness = "not_logged_in"
+				_say.call_deferred({"connection": {"state": "not_signed_in",
+					"text": str(FAILURES[readiness]), "version": null}})
+				_say_cards.call_deferred()
 			"cancel_sign_in":
 				card_of = ""
 				_say.call_deferred({"sign_in_ended": {"cancelled": true}})

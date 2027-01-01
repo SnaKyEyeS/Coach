@@ -1847,6 +1847,11 @@ Append here: date, author, decision, why.
   - No room is kept on the card for what is not there: a status with a button has its line,
     one without has none. A download keeps one line from its start to its end. (The owner's
     rule: what comes and goes repeatedly keeps its room; what appears once may move.)
+  - The page is made once and drawn in place as the card is told again: a control is replaced
+    only when it becomes another kind of thing, so a press in flight is never lost.
+  - A list or a radio shows as chosen only what the core says is chosen, everywhere in the app.
+  - A place that a click left on a button is not given to the deed the button becomes; one the
+    keyboard took is.
 - 2027-01-01, the agent, after an independent read of Claude's agent over the protocol:
   - A session that has none of a conversation is told what was said in it, from the store: the
     last messages, at most 8,000 characters and 3,000 of one, the oldest left out first, each

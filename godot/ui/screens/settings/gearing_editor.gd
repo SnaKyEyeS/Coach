@@ -177,10 +177,8 @@ func _list(key: String, part: CoreTypes.GearingPart, groups: Array[CoreTypes.Gea
 		list.add_item(OTHER)
 		if typed:
 			chosen = other
-	list.select(chosen)
-	if chosen < 0:
-		list.text = "Choose…"
-	list.item_selected.connect(func(index: int) -> void:
+	UI.choose_item(list, chosen, "Choose…")
+	UI.core_list(list, func(index: int) -> void:
 		if index == other:
 			choose_other(key)
 		else:

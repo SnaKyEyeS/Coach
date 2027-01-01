@@ -169,6 +169,15 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
             }),
         ),
         (
+            "ready_signed_in",
+            card(&About {
+                account: Some(&ready),
+                keeps_sign_in: true,
+                sign_in_note: "Signed in with your Claude account, kept by this app.",
+                ..claude()
+            }),
+        ),
+        (
             "failed",
             card(&About {
                 account: Some(&silent),
@@ -185,7 +194,9 @@ fn every_status_has_its_words_and_its_one_action() {
     let told: Vec<(&str, CardStatus, &str, &str)> = examples
         .iter()
         .map(|(name, card)| {
-            assert!(card.offers.len() <= 1, "{name}");
+            // A ready card signed in with the app's own account offers a sign-out too.
+            let most = if *name == "ready_signed_in" { 2 } else { 1 };
+            assert!(card.offers.len() <= most, "{name}");
             let label = card.offers.first().map_or("", |offer| offer.label.as_str());
             (*name, card.status, card.status_text.as_str(), label)
         })
@@ -243,6 +254,7 @@ fn every_status_has_its_words_and_its_one_action() {
                 "Install"
             ),
             ("ready", Ready, "Ready", "Look again"),
+            ("ready_signed_in", Ready, "Ready", "Look again"),
             ("sign_in", SignIn, signed_out, "Sign in"),
             (
                 "sign_in_did_not_work",
