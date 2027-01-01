@@ -1078,11 +1078,6 @@ pub(crate) fn review(
     let data = &record.data;
     let rider = core.rider(reader)?;
     let on_the_day = rider.profile.on(data.facts.date);
-    let link = EntityLink::Ride(record.id);
-    let state_on = |platform: &str| -> Result<Option<SyncState>> {
-        let state = reader.sync_state(platform, link)?;
-        Ok(state.map(|record| record.data))
-    };
     let efforts = ride
         .header
         .workout
@@ -1095,10 +1090,7 @@ pub(crate) fn review(
         .as_ref()
         .map(|workout| unplanned(workout, &on_the_day.power_zones, &by_step(ride)));
     let figures = figures(data, ride, &efforts);
-    let upload_state = match core.sync.key() {
-        Some(key) => state_on(&key)?,
-        None => None,
-    };
+    let upload_state = sync::state_of(core, reader, record.id)?;
     let upload = SyncStatus::of(upload_state.as_ref());
     let on_strava = crate::strava::state_of(core, reader, record.id)?;
     let publication = publication(on_strava.as_ref(), is_from_elsewhere(data));
@@ -1276,7 +1268,7 @@ pub(crate) fn review(
         test,
         proposals: about
             .into_iter()
-            .filter(|proposal| proposal.data.draft.about == Some(link))
+            .filter(|proposal| proposal.data.draft.about == Some(EntityLink::Ride(record.id)))
             .map(|proposal| proposal.id)
             .collect(),
         upload_text,

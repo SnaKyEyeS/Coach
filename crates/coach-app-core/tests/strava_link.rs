@@ -18,7 +18,8 @@ use coach_app_core::command::Command;
 use coach_app_core::ride::RideAction;
 use coach_app_core::wire::Revisions;
 use coach_core::model::{Id, Ride};
-use common::{Bench, TODAY, clock, make_worlds, options};
+use coach_sync::strava::Servers;
+use common::{Bench, Door, TODAY, clock, make_worlds, options};
 use serde_json::{Value, json};
 use strava_stand_in::{
     ACCESS, CLIENT_ID, CLIENT_SECRET, CODE, Forced, REFRESH, Stand, agree, answer, inactive,
@@ -548,6 +549,180 @@ async fn every_ride_that_waits_for_a_sign_in_says_so_and_no_ride_after_it() {
     }
     stand.release();
     until_shows(app, "published").await;
+}
+
+/// How each of these rides is told: the row's words and the sentence on the ride's page.
+async fn told_of(app: &App, rides: &[Id<Ride>]) -> Vec<(String, String)> {
+    let mut told = Vec::new();
+    for id in rides {
+        send(app, &json!({"open_ride": {"id": id}})).await.unwrap();
+        let of_the_row = row(app, "strava")["state_text"].clone();
+        let sentence = review(app)["publication_text"].clone();
+        told.push((
+            of_the_row.as_str().unwrap().to_owned(),
+            sentence.as_str().unwrap().to_owned(),
+        ));
+    }
+    told
+}
+
+/// A run ends at the first ride, or the third, that it meets something for that holds for all.
+/// Each ride that waits says it, tried or not, as Settings does; and none once it is over.
+#[tokio::test(start_paused = true)]
+async fn what_keeps_strava_is_said_of_every_ride_that_waits() {
+    const LATER: &str = "Sent to Strava later: the server has a fault";
+    let limit = || Forced::Answer {
+        status: 429,
+        headers: "Retry-After: 1200\r\n".to_owned(),
+        body: "{}".to_owned(),
+    };
+    let fault = || answer(502, "{}");
+    for (answers, count, settings, row, sentence) in [
+        (
+            vec![limit()],
+            2,
+            "Too many requests.",
+            "Limit reached: sent later",
+            "Waiting: Strava's limit is reached",
+        ),
+        (
+            vec![inactive()],
+            2,
+            "Your Strava subscription has ended: rides are not sent.",
+            "Subscription ended: not sent",
+            "Waiting: Strava takes nothing from the application now",
+        ),
+        (
+            vec![fault(), fault(), fault()],
+            4,
+            "The server has a fault.",
+            "Sent later",
+            LATER,
+        ),
+    ] {
+        let linked = linked().await;
+        let (bench, stand) = (&linked.bench, &linked.stand);
+        let app = &bench.app;
+        let mut rides = Vec::new();
+        for _ in 0..count {
+            rides.push(ride(bench).await);
+        }
+        for answer in answers {
+            stand.force("POST /api/v3/uploads", answer);
+        }
+        // All in one run.
+        for id in &rides {
+            send(app, &json!({"send_to_strava": {"ride_id": id}}))
+                .await
+                .unwrap();
+        }
+        until(app, settings, || strava(app)["problem_text"] == settings).await;
+        let expected = vec![(row.to_owned(), sentence.to_owned()); count];
+        assert_eq!(told_of(app, &rides).await, expected);
+
+        // The longest wait is that for the subscription.
+        pass(Duration::from_secs(3700)).await;
+        for id in &rides {
+            send(app, &json!({"open_ride": {"id": id}})).await.unwrap();
+            until_shows(app, "published").await;
+        }
+        assert_eq!(strava(app)["problem_text"], Value::Null, "{settings}");
+        assert_eq!(stand.activities(), count);
+    }
+}
+
+/// Without a connection, from the start of the app on; then there is one.
+#[tokio::test(start_paused = true)]
+async fn without_a_connection_to_strava_every_ride_that_waits_says_so() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let rides = [ride(bench).await, ride(bench).await];
+    bench.app.close().await;
+    let mut door = Door::shut();
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY.tomorrow().unwrap()));
+    again.strava = stand.setup();
+    let to_the_stand = again.strava.servers.clone();
+    again.strava.servers = Servers::at(&door.address);
+    let app = &App::attach(again).unwrap();
+    for id in &rides {
+        send(app, &json!({"send_to_strava": {"ride_id": id}}))
+            .await
+            .unwrap();
+    }
+    until(app, "offline", || {
+        strava(app)["problem_text"] == "No connection."
+    })
+    .await;
+    assert_eq!(strava(app)["link"], "linked");
+    let offline = (
+        "Offline: sent later".to_owned(),
+        "Offline: sent to Strava later".to_owned(),
+    );
+    assert_eq!(told_of(app, &rides).await, [offline.clone(), offline]);
+
+    door.open(to_the_stand.api.trim_end_matches("/api/v3"));
+    for id in &rides {
+        send(app, &json!({"open_ride": {"id": id}})).await.unwrap();
+        until_shows(app, "published").await;
+    }
+    assert_eq!(strava(app)["problem_text"], Value::Null);
+}
+
+/// The limit is waited for over a start of the app: nothing is asked meanwhile, and every ride
+/// still says why.
+#[tokio::test(start_paused = true)]
+async fn a_limit_of_strava_is_still_said_after_a_start_of_the_app() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    let rides = [ride(bench).await, ride(bench).await];
+    let limit = Forced::Answer {
+        status: 429,
+        headers: "Retry-After: 20000\r\n".to_owned(),
+        body: "{}".to_owned(),
+    };
+    stand.force("POST /api/v3/uploads", limit);
+    send(app, &json!({"send_to_strava": {"ride_id": rides[0]}}))
+        .await
+        .unwrap();
+    until(app, "limit", || {
+        strava(app)["problem_text"] == "Too many requests."
+    })
+    .await;
+    let now = app.store().write(|writer| Ok(writer.now())).unwrap();
+    app.close().await;
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+    again.strava = stand.setup();
+    let started = tokio::time::Instant::now();
+    again.clock = Arc::new(move || {
+        let at = now.checked_add(started.elapsed()).unwrap();
+        at.to_zoned(jiff::tz::TimeZone::UTC)
+    });
+    let app = &App::attach(again).unwrap();
+    assert_eq!(strava(app)["problem_text"], "Too many requests.");
+    let limited = (
+        "Limit reached: sent later".to_owned(),
+        "Waiting: Strava's limit is reached".to_owned(),
+    );
+    assert_eq!(told_of(app, &rides[..1]).await, [limited]);
+}
+
+/// What was refused of a ride itself stays said of it, whatever keeps the others.
+#[tokio::test(start_paused = true)]
+async fn a_ride_that_strava_refused_keeps_its_own_words() {
+    let linked = linked().await;
+    let (bench, stand) = (&linked.bench, &linked.stand);
+    let app = &bench.app;
+    setting(app, "strava.publish", "always").await;
+    stand.rejects("ride.fit: The file is malformed");
+    let refused = ride(bench).await;
+    until_shows(app, "refused").await;
+    stand.voids_all();
+    let waits = ride(bench).await;
+    until(app, "refused", || strava(app)["link"] == "refused").await;
+    let told = told_of(app, &[refused, waits]).await;
+    assert_eq!(told[0].0, "Refused: The file is malformed");
+    assert_eq!(told[1].0, "Link again in Settings");
 }
 
 #[tokio::test(start_paused = true)]

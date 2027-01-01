@@ -357,3 +357,48 @@ fn of_one(results: Result<Vec<DifferenceResult>, AppError>) -> Result<(), AppErr
         None => Ok(()),
     }
 }
+
+/// The way to a stand-in of a service, which begins shut: as without a connection. Its port is
+/// kept meanwhile, so that no other test gets it.
+pub struct Door {
+    shut: Option<tokio::net::TcpSocket>,
+    pub address: String,
+}
+
+impl Door {
+    pub fn shut() -> Self {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        Self {
+            address: format!("http://{}", socket.local_addr().unwrap()),
+            shut: Some(socket),
+        }
+    }
+
+    /// Lets everything through from now on, to this address.
+    pub fn open(&mut self, to: &str) {
+        let Some(socket) = self.shut.take() else {
+            return;
+        };
+        let to = to.trim_start_matches("http://").to_owned();
+        let listener = socket.listen(64).unwrap().into_std().unwrap();
+        listener.set_nonblocking(false).unwrap();
+        std::thread::spawn(move || {
+            for from_app in listener.incoming() {
+                let (from_app, to) = (from_app.unwrap(), to.clone());
+                std::thread::spawn(move || {
+                    let service = std::net::TcpStream::connect(to).unwrap();
+                    let (mut asks, mut asked) =
+                        (from_app.try_clone().unwrap(), service.try_clone().unwrap());
+                    std::thread::spawn(move || {
+                        let _ = std::io::copy(&mut asks, &mut asked);
+                        let _ = asked.shutdown(std::net::Shutdown::Write);
+                    });
+                    let (mut answers, mut told) = (service, from_app);
+                    let _ = std::io::copy(&mut answers, &mut told);
+                    let _ = told.shutdown(std::net::Shutdown::Both);
+                });
+            }
+        });
+    }
+}

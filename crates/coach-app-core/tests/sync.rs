@@ -31,7 +31,7 @@ use coach_core::model::{
     Change, Draft, Id, PlannedSession, ProfileField, ProfileValue, ProposalStatus, Ride,
     SessionStatus, SettingChange, Source, SyncState,
 };
-use common::{Bench, SettleOne as _, TODAY, clock, options};
+use common::{Bench, Door, SettleOne as _, TODAY, clock, options};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -670,6 +670,8 @@ async fn what_cannot_be_sent_waits_or_is_refused_and_says_why() {
         "Waiting to be sent to intervals.icu: the key is no longer",
     )
     .await;
+    // That is said of it before it has been tried.
+    tokio::time::sleep(Duration::from_secs(60)).await;
     let tried = server.requests("");
     tokio::time::sleep(Duration::from_secs(3600)).await;
     assert_eq!(server.requests(""), tried);
@@ -700,6 +702,157 @@ async fn what_cannot_be_sent_waits_or_is_refused_and_says_why() {
     upload_says(&app, "Offline").await;
     let failure = Failure::from(&app.dispatch(Command::PullProfile).await.unwrap_err());
     assert_eq!(failure.kind, FailureKind::Offline);
+    app.close().await;
+}
+
+/// How each of these rides is told: the row's words and the sentence on the ride's page.
+async fn told_of(app: &App, rides: &[Id<Ride>]) -> Vec<(String, String)> {
+    let mut told = Vec::new();
+    for id in rides {
+        app.open_ride(*id).await.unwrap();
+        let ride = app.review().latest().ride().cloned().unwrap();
+        let sentence = ride.upload_text.clone().unwrap_or_default();
+        told.push((ride.services[0].state_text.clone(), sentence));
+    }
+    told
+}
+
+async fn until_all_are_there(app: &App, rides: &[Id<Ride>]) {
+    // A limit is waited for for a quarter of an hour.
+    tokio::time::sleep(Duration::from_secs(1000)).await;
+    until(app, |s| {
+        s.waiting == 0 && !s.is_busy && s.last_sync.is_some()
+    })
+    .await;
+    for (row, sentence) in told_of(app, rides).await {
+        assert_eq!(row, "Sent");
+        assert!(sentence.starts_with("Uploaded to"), "{sentence}");
+    }
+    assert_eq!(app.sync().latest().problem_text, None);
+}
+
+/// A run ends at the first ride, or the third, that it meets something for that holds for all.
+/// Each ride that waits says it, tried or not, as Settings does; and none once it is over.
+#[tokio::test(start_paused = true)]
+async fn what_keeps_intervals_icu_is_said_of_every_ride_that_waits() {
+    for (status, count, settings, row, sentence) in [
+        (
+            401,
+            2,
+            "The key is no longer accepted.",
+            "Key no longer accepted",
+            "Waiting to be sent to intervals.icu: the key is no longer accepted",
+        ),
+        (
+            429,
+            2,
+            "Too many requests.",
+            "Limit reached: sent later",
+            "Waiting to be sent to intervals.icu, tried again later: too many requests",
+        ),
+        (
+            503,
+            4,
+            "The server has a fault.",
+            "Sent later",
+            "Waiting to be sent to intervals.icu, tried again later: the server has a fault",
+        ),
+    ] {
+        let server = Server::new();
+        let bench = bench(&server);
+        let app = &bench.app;
+        bench.set_rider(190).await;
+        bench.connect().await;
+        app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+        until(app, |s| s.compared_unix_ms.is_some() && !s.is_busy).await;
+        let mut rides = Vec::new();
+        for _ in 0..count {
+            rides.push(ride(&bench).await);
+        }
+        server.says(status);
+        // All in one run.
+        for id in &rides {
+            app.answer_upload(*id, true).await.unwrap();
+        }
+        let state = until(app, |s| s.problem.is_some() && !s.is_busy).await;
+        assert_eq!(state.problem_text.as_deref(), Some(settings));
+        let expected = vec![(row.to_owned(), sentence.to_owned()); count];
+        assert_eq!(told_of(app, &rides).await, expected);
+
+        server.says(0);
+        if status == 401 {
+            // Another key: none says the old one is refused, though nothing has gone yet.
+            let (asked, let_go) = server.hold("GET /api/v1/athlete/i7/activities");
+            app.connect_intervals("i7", Secret::new("another-key"))
+                .await
+                .unwrap();
+            asked.await.unwrap();
+            let waits = (
+                "Sending…".to_owned(),
+                "Waiting to be sent to intervals.icu".to_owned(),
+            );
+            assert_eq!(told_of(app, &rides).await, [waits.clone(), waits]);
+            assert_eq!(app.sync().latest().account, AccountState::Connected);
+            assert_eq!(app.sync().latest().problem_text, None);
+            let_go.send(()).unwrap();
+        }
+        until_all_are_there(app, &rides).await;
+        app.close().await;
+    }
+}
+
+/// Without a connection, from the start of the app on; then there is one.
+#[tokio::test(start_paused = true)]
+async fn without_a_connection_to_intervals_icu_every_ride_that_waits_says_so() {
+    let server = Server::new();
+    let bench = bench(&server);
+    bench.set_rider(190).await;
+    bench.connect().await;
+    let connected = bench.app.connect_intervals("i7", Secret::new(KEY));
+    connected.await.unwrap();
+    let rides = [ride(&bench).await, ride(&bench).await];
+    bench.app.close().await;
+    let mut door = Door::shut();
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+    again.intervals_server = Some(door.address.clone());
+    let app = &App::attach(again).unwrap();
+    for id in &rides {
+        app.answer_upload(*id, true).await.unwrap();
+    }
+    let state = until(app, |s| s.problem.is_some() && !s.is_busy).await;
+    assert_eq!(state.status, "2 waiting for a connection");
+    let offline = (
+        "Offline: sent later".to_owned(),
+        "Offline: the ride is sent later".to_owned(),
+    );
+    assert_eq!(told_of(app, &rides).await, [offline.clone(), offline]);
+
+    door.open(&server.address);
+    until_all_are_there(app, &rides).await;
+    app.close().await;
+}
+
+/// What was refused of a ride itself stays said of it, whatever keeps the others.
+#[tokio::test(start_paused = true)]
+async fn a_ride_that_intervals_icu_refused_keeps_its_own_words() {
+    let server = Server::new();
+    let bench = bench(&server);
+    let app = &bench.app;
+    bench.set_rider(190).await;
+    bench.connect().await;
+    app.connect_intervals("i7", Secret::new(KEY)).await.unwrap();
+    let rides = [ride(&bench).await, ride(&bench).await];
+    server.says(422);
+    app.answer_upload(rides[0], true).await.unwrap();
+    until(app, |s| s.refused == 1 && !s.is_busy).await;
+    let own = told_of(app, &rides[..1]).await;
+    assert!(own[0].0.starts_with("Refused: "), "{own:?}");
+    server.says(401);
+    app.answer_upload(rides[1], true).await.unwrap();
+    until(app, |s| s.account == AccountState::KeyRefused && !s.is_busy).await;
+    let told = told_of(app, &rides).await;
+    assert_eq!(told[0], own[0]);
+    assert_eq!(told[1].0, "Key no longer accepted");
     app.close().await;
 }
 

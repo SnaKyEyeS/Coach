@@ -56,6 +56,7 @@ use crate::error::{AppError, Result};
 use crate::offer::{Action, Offer};
 use crate::plain;
 use crate::reply::{Reply, Watch};
+use crate::service_state;
 
 use account::Wishes;
 pub(crate) use account::{is_of_account, open, set_wish, wish, wish_unavailable};
@@ -177,11 +178,12 @@ struct Client {
     epoch: u64,
 }
 
-/// What came of the last run.
+/// How the exchange stands.
 #[derive(Debug, Clone, Default)]
 struct Progress {
     is_busy: bool,
-    halt: Option<Halt>,
+    /// Why nothing goes there for now: see [`service_state`].
+    hindrance: Option<SyncProblem>,
 }
 
 /// The app's side of the connection.
@@ -308,6 +310,12 @@ impl Sync {
         lock(&self.client).is_some()
     }
 
+    /// Why nothing goes to the account for now; none if nothing is in the way. All that is
+    /// said of it is read from here.
+    fn hindrance(&self) -> Option<SyncProblem> {
+        lock(&self.progress).hindrance.clone()
+    }
+
     /// Whether the rider has said that rides never go to the account.
     pub(crate) fn never_sends_rides(&self) -> bool {
         !self.wishes().asks_about_rides()
@@ -388,10 +396,11 @@ async fn run(core: &Arc<Core>, client: Client) -> Option<Instant> {
         Some(Halt::RateLimited) => Some(report.next.map_or(OFFLINE_RETRY, wait_for)),
         None => Some(report.next.map_or(LOOK_EVERY, wait_for).min(LOOK_EVERY)),
     };
-    *lock(&core.sync.progress) = Progress {
-        is_busy: false,
-        halt: report.halt,
-    };
+    {
+        let mut progress = lock(&core.sync.progress);
+        progress.is_busy = false;
+        progress.hindrance = service_state::after(progress.hindrance.take(), &report);
+    }
     show(core);
     next.map(|wait| Instant::now() + wait)
 }
@@ -428,10 +437,13 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
     // Read before the flag: what changes from here on is not covered by this comparison.
     let changes = core.sync.changes.load(Ordering::Relaxed);
     let has_changed = core.sync.calendar_changed.swap(false, Ordering::Relaxed);
+    let mut is_answered = false;
     let mut problem = if is_due {
-        differences::look(core, client).inspect_err(|_| {
+        let problem = differences::look(core, client).inspect_err(|_| {
             core.sync.calendar_changed.store(true, Ordering::Relaxed);
-        })?
+        })?;
+        is_answered = problem.is_none();
+        problem
     } else {
         None
     };
@@ -441,6 +453,7 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
         match differences::compare(core, client, first, last) {
             Ok(()) => {
                 is_compared = true;
+                is_answered = true;
                 core.sync.compared.store(changes, Ordering::Relaxed);
             }
             Err(error) => {
@@ -471,7 +484,13 @@ fn exchange(core: &Core, client: &Client, is_due: bool) -> Result<RunReport> {
         // Changed there since, or refused: compared again, it is a difference.
         core.sync.calendar_has_changed();
     }
-    report.halt = report.halt.or_else(|| halt(&problem?));
+    report.is_answered |= is_answered;
+    if report.halt.is_none()
+        && let Some(problem) = problem
+    {
+        report.halt = halt(&problem);
+        report.halted_by = report.halt.as_ref().map(|_| SyncProblem::from(&problem));
+    }
     Ok(report)
 }
 
@@ -507,6 +526,21 @@ pub(crate) fn moment(at: jiff::Timestamp, now: &Zoned) -> String {
     } else {
         at.strftime("%a %-d %b %H:%M").to_string()
     }
+}
+
+/// How a ride stands with the account, as it is shown; none without an account, or if nothing
+/// is known of it there.
+pub(crate) fn state_of(
+    core: &Core,
+    reader: &Reader<'_>,
+    ride: Id<Ride>,
+) -> std::result::Result<Option<SyncState>, coach_store::Error> {
+    let Some(key) = core.sync.key() else {
+        return Ok(None);
+    };
+    let state = reader.sync_state(&key, EntityLink::Ride(ride))?;
+    let (hindrance, now) = (core.sync.hindrance(), core.now().timestamp());
+    Ok(state.map(|state| service_state::as_shown(state.data, hindrance.as_ref(), now)))
 }
 
 /// Where a ride stands with intervals.icu, in words; none if there is nothing to say.
@@ -647,9 +681,10 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
     let mirrors = wishes.mirrors();
     let progress = lock(&core.sync.progress).clone();
     let seen = lock(&core.sync.seen).clone();
-    let account = match (core.sync.is_connected(), &progress.halt) {
+    let hindrance = progress.hindrance.as_ref().map(|problem| problem.kind);
+    let account = match (core.sync.is_connected(), hindrance) {
         (false, _) => AccountState::NotConnected,
-        (true, Some(Halt::Unauthorised)) => AccountState::KeyRefused,
+        (true, Some(ProblemKind::Unauthorised)) => AccountState::KeyRefused,
         (true, _) => AccountState::Connected,
     };
     let key = core.sync.key();
@@ -712,18 +747,18 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         foot.line.clone_from(text);
     }
     let held_back_text = differences::held_back(core, reader, &seen)?;
-    let status = match (account, &progress.halt) {
+    let status = match (account, hindrance) {
         (AccountState::NotConnected, _) => "not connected".to_owned(),
         (AccountState::KeyRefused, _) => "the key is no longer accepted".to_owned(),
         _ if !differences.is_empty() => format!("{} to settle", differences.len()),
         _ if progress.is_busy && count > 0 => format!("sending {count}"),
-        (_, Some(Halt::Offline)) if count == 0 => "no connection".to_owned(),
+        (_, Some(ProblemKind::Offline)) if count == 0 => "no connection".to_owned(),
         _ if count == 0 && seen.session_problem.is_some() => "could not be compared".to_owned(),
         _ if count == 0 && refused > 0 => format!("{refused} refused"),
         // Changed here since it was compared: what goes there for it is not noted yet.
         _ if count == 0 && mirrors && core.sync.is_uncompared() => "sending".to_owned(),
         _ if count == 0 => "in sync".to_owned(),
-        (_, Some(Halt::Offline)) => format!("{count} waiting for a connection"),
+        (_, Some(ProblemKind::Offline)) => format!("{count} waiting for a connection"),
         _ => format!("{count} waiting"),
     };
     let in_words = |at: jiff::Timestamp| {
@@ -735,7 +770,11 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SyncOverview> {
         }
     };
     let compare_problem = seen.session_problem.or(seen.problem);
-    let problem = waiting.iter().find_map(|state| state.last_error.clone());
+    let problem = service_state::why_all_wait(
+        waiting.iter().copied(),
+        progress.hindrance.as_ref(),
+        now.timestamp(),
+    );
     Ok(SyncOverview {
         problem_text: problem.as_ref().map(said),
         state_text: status.clone(),

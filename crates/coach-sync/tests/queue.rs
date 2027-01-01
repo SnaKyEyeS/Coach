@@ -438,6 +438,7 @@ fn what_is_done_offline_is_sent_later_and_once() {
         bench.run(),
         RunReport {
             done: 2,
+            is_answered: true,
             ..RunReport::default()
         }
     );
@@ -557,15 +558,19 @@ fn a_run_ends_when_going_on_is_no_use() {
             bench.plan(&format!("S{number}"), DAY);
         }
         bench.queue.send_calendar(FIRST, LAST).unwrap();
-        bench.fake.fail(&vec![Fault::Before(error); count]);
+        bench.fake.fail(&vec![Fault::Before(error.clone()); count]);
         let report = bench.run();
         assert_eq!((report.failed, report.halt), (count, Some(halt)));
+        assert_eq!(report.halted_by, Some(SyncProblem::from(&error)));
+        assert!(!report.is_answered);
         assert_eq!(
             report.next,
             next.map(|s| bench.now() + Duration::from_secs(s))
         );
         bench.wait(90);
-        assert_eq!(bench.run().done, 5);
+        let report = bench.run();
+        assert_eq!((report.done, report.halted_by), (5, None));
+        assert!(report.is_answered);
     }
 }
 
@@ -1256,6 +1261,7 @@ fn what_changes_there_after_the_comparison_is_not_overwritten() {
     bench.fake.edit(|s| s.title = "Theirs".to_owned());
     let held = RunReport {
         held: 1,
+        is_answered: true,
         ..RunReport::default()
     };
     assert_eq!(bench.run(), held);

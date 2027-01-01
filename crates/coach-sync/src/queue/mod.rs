@@ -218,6 +218,11 @@ pub struct RunReport {
     pub failed: usize,
     /// Why it ended early.
     pub halt: Option<Halt>,
+    /// What the platform said at that: it holds for all that waits, also for what was not
+    /// tried any more. In no state but that of the last thing tried.
+    pub halted_by: Option<SyncProblem>,
+    /// The platform has done something that was asked, or said no to it: it is well.
+    pub is_answered: bool,
     /// Rides that are there, of which this could not be noted in their own files: what
     /// lies under it, for a log. It matters only if the database is lost.
     pub unnoted: Vec<String>,
@@ -772,6 +777,18 @@ impl SyncQueue {
                 },
                 // Says nothing of the server.
                 Err(SendError::Local(_) | SendError::Unsendable(_)) => None,
+            };
+            if halt.is_some()
+                && let Err(SendError::Platform(error)) = &result
+            {
+                report.halted_by = Some(error.into());
+            }
+            report.is_answered |= match &result {
+                Ok(_) => !matches!(job.task, Task::Nothing),
+                Err(SendError::Platform(error)) => {
+                    matches!(error, PlatformError::Refused(_) | PlatformError::NotFound)
+                }
+                Err(SendError::Local(_) | SendError::Unsendable(_)) => false,
             };
             // What has only just been handed over is asked about at once.
             let is_handed_over = matches!(
