@@ -1867,3 +1867,11 @@ Append here: date, author, decision, why.
   ..." and it never took over until the app was started again. No released app offers a second
   coach yet. `cards.rs` holds the look back to meet it each time. The test that failed now
   says at which step nothing more came, and what came before.
+  The same day, the next case: which coach answers changed only as a step of the chat's loop
+  ended, so what ended and began again within one step stayed with the coach the rider had
+  left. That was a message that cuts a look at a ride, one that waits for the chat's start,
+  and, by way of a question asked of the former coach, a look that falls due. The hand-over is
+  now one function, and whatever begins with a coach passes through it. A turn that runs is
+  let end by the coach who began it; a sign-in of the coach left is over with the choice, not
+  when its program has ended. A look that is cut is made again later, as before, now by the
+  chosen coach. `choices.rs` forces each order.

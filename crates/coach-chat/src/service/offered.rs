@@ -3,7 +3,8 @@
 //!
 //! A provider that the rider has chosen and that is not ready does not replace the one that
 //! answers: its card has its own backend, to be asked how it stands and to sign in with.
-//! It takes over between turns, once it says that it is ready.
+//! It takes over once it says that it is ready: as soon as nothing of the one before runs,
+//! and at the latest when something begins ([`hand_over`](Service::hand_over)).
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -12,7 +13,7 @@ use coach_core::model::settings::Setting;
 use coach_mcp::Endpoint;
 
 use super::{ChatEvent, Done, Purpose, Service, TurnOutcome};
-use crate::backend::{ChatBackend, Failure, FailureKind, Status};
+use crate::backend::{ChatBackend, Failure, FailureKind, SignInStep, Status};
 use crate::providers::{Desk, Presence, ProviderCards};
 use crate::scripted::ScriptedBackend;
 
@@ -203,7 +204,7 @@ impl Service {
             self.carry_out(command).await;
         }
         if self.at.is_some() && self.ready != Some(true) {
-            self.ask_status(Purpose::Pane, &self.answering_id());
+            self.ask_the_coach(Purpose::Pane);
         }
     }
 
@@ -305,9 +306,10 @@ impl Service {
             && offered.chosen != id
         {
             offered.chosen = id;
-            // Of the card that is left.
+            // Of the card that is left: it is over now, however long its program takes to end.
             if let Some(running) = &self.sign_in {
                 running.cancel.cancel();
+                self.sign_in_step(Some(SignInStep::Cancelled)).await;
             }
         }
         self.list_providers().await;
@@ -366,11 +368,8 @@ impl Service {
         if self.offered.is_none() {
             return;
         }
-        self.make_shown();
-        // Between turns, and not under a sign-in.
-        if self.turn.is_none() && self.sign_in.is_none() && !self.is_starting() {
-            self.take_over().await;
-            self.renew();
+        if self.hand_over() {
+            self.prewarm().await;
         }
         let offers = self.backend.offers();
         let Some(offered) = &self.offered else {
@@ -398,16 +397,34 @@ impl Service {
         }
     }
 
+    /// Gives the chat to the backend that is to have it: the chosen provider's once that is
+    /// ready, of the program that is there now. Not in the middle of a turn, nor under a
+    /// sign-in, nor before the first is found: what runs is let end by the one that began it.
+    ///
+    /// Nothing else changes which backend answers, but for the chat's start. It is asked for
+    /// when something may have ended, so that the rider is told soon, and by all that begins
+    /// something, since one thing can end and the next begin with nothing in between. True if
+    /// another provider has taken over.
+    pub(super) fn hand_over(&mut self) -> bool {
+        self.make_shown();
+        if self.turn.is_some() || self.sign_in.is_some() || self.is_starting() {
+            return false;
+        }
+        let is_other = self.take_over();
+        self.renew();
+        is_other
+    }
+
     /// The chosen provider answers from now on, if it is ready.
-    async fn take_over(&mut self) {
+    fn take_over(&mut self) -> bool {
         let Some(offered) = &mut self.offered else {
-            return;
+            return false;
         };
         let Some(status @ Status::Ready { .. }) = offered.desk.account(&offered.chosen) else {
-            return;
+            return false;
         };
         let Some(shown) = offered.shown.take() else {
-            return;
+            return false;
         };
         offered.answering = shown.id;
         offered.program = shown.program;
@@ -418,7 +435,7 @@ impl Service {
         self.ready = Some(true);
         self.is_suggestion_due = true;
         self.tell(ChatEvent::connection(&status));
-        self.prewarm().await;
+        true
     }
 
     /// Makes the answering backend anew if its program is another: one that was installed.

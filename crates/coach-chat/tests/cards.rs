@@ -787,6 +787,90 @@ async fn a_coach_found_while_another_is_chosen_is_asked_once_it_is_chosen_again(
     desk.stop();
 }
 
+fn ready_other() -> Arc<dyn Provider> {
+    Arc::new(Other {
+        is_ready: Arc::new(AtomicBool::new(true)),
+        sent: Arc::default(),
+    })
+}
+
+/// The coach that answers is being installed, and another is chosen: it answers meanwhile, and
+/// still does once the installation, which goes on, is over.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_coach_chosen_during_an_installation_answers_then_and_after() {
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
+    server.gate.store(false, Ordering::SeqCst);
+    let place = Place::new();
+    let agent = Agent::new(entry(&server, &bytes), place.installer(), place.coach());
+    let desk = Desk::new(vec![Arc::new(agent), ready_other()]);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    talk.press(&card);
+    talk.card(CardStatus::Downloading).await;
+    talk.say(ChatCommand::SelectProvider {
+        id: "other".to_owned(),
+    });
+    talk.card_that(|card| card.id == "other" && card.status == CardStatus::Ready)
+        .await;
+    assert_eq!(talk.answer().await, "From the other.");
+
+    server.gate.store(true, Ordering::SeqCst);
+    let is_installed = |cards: &ProviderCards| {
+        let version = cards.cards[0].detail_text.as_deref();
+        version == Some("Version 1.2.0")
+    };
+    while !talk.cards.as_ref().is_some_and(is_installed) {
+        talk.next().await;
+    }
+    assert_eq!(talk.answer().await, "From the other.");
+    talk.end().await;
+    desk.stop();
+}
+
+/// The first message has started a child that is not heard of, so that its check does not end.
+/// Another coach is chosen: the message is still the former's, until the rider stops it, and
+/// the next is the chosen one's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_coach_chosen_while_the_former_starts_takes_the_next_message() {
+    let place = Place::new();
+    let program = place.root.path().join("claude");
+    let text = format!(
+        "#!/bin/sh\ncase \"$1\" in --version | auth) exec '{}' \"$@\" ;; esac\nexec sleep 600\n",
+        fake("claude").display()
+    );
+    executable(&program, &text);
+    let desk = Desk::new(vec![
+        Arc::new(place.claude_code(program)) as Arc<dyn Provider>,
+        ready_other(),
+    ]);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    talk.card(CardStatus::Ready).await;
+    talk.say(ChatCommand::Send {
+        text: "fake:hello".to_owned(),
+        at: None,
+    });
+    let is_starting = |event: &ChatEvent| matches!(event, ChatEvent::Working { working: Some(now), .. } if now.text == "Starting");
+    while !is_starting(&talk.next().await) {}
+    talk.say(ChatCommand::SelectProvider {
+        id: "other".to_owned(),
+    });
+    talk.card_that(|card| card.id == "other" && card.status == CardStatus::Ready)
+        .await;
+    talk.say(ChatCommand::Cancel);
+    loop {
+        if let ChatEvent::TurnEnded { outcome, .. } = talk.next().await {
+            assert_eq!(outcome, coach_chat::TurnOutcome::Cancelled);
+            break;
+        }
+    }
+    assert_eq!(talk.answer().await, "From the other.");
+    talk.end().await;
+    desk.stop();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_without_providers_lists_none() {
     let place = Place::new();
