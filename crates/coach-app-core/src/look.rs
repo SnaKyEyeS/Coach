@@ -3,7 +3,9 @@
 //! turn in which he looks is run by the chat (`coach-chat`), which also writes the
 //! conversation it is made in.
 
-use coach_core::model::settings::COACH_LOOKS_AT_RIDES;
+use coach_core::model::settings::{
+    COACH_LOOKS_AT_RIDES, COACH_LOOKS_WITH_KEYS, COACH_PROVIDER, is_key_provider,
+};
 use coach_core::model::{Conversation, Id, LookState, Record, Ride, RideLook, RideOrigin, Source};
 use coach_store::{Reader, Writer};
 use jiff::civil::Date;
@@ -98,6 +100,30 @@ fn is_fresh(ride: &Ride, now: Timestamp) -> bool {
     now.duration_since(ended(ride)) < FRESH
 }
 
+/// Whether the coach looks at a ride by itself: the one place that says so. With a coach
+/// that a subscription pays it is the rider's switch; with one that his key pays it is off
+/// unless he turned it on for that provider.
+pub(crate) fn looks_by_itself(
+    reader: &Reader<'_>,
+) -> std::result::Result<bool, coach_store::Error> {
+    let provider = reader.setting(&COACH_PROVIDER)?;
+    if is_key_provider(&provider) {
+        let turned_on = reader.setting(&COACH_LOOKS_WITH_KEYS)?;
+        return Ok(turned_on.split_whitespace().any(|one| one == provider));
+    }
+    reader.setting(&COACH_LOOKS_AT_RIDES)
+}
+
+/// Takes the looks that wait off their rides where none are made; says their conversations.
+pub(crate) fn drop_unless_looking(
+    writer: &mut Writer<'_>,
+) -> std::result::Result<Vec<Id<Conversation>>, coach_store::Error> {
+    if looks_by_itself(writer)? {
+        return Ok(Vec::new());
+    }
+    drop_pending(writer)
+}
+
 /// Takes the looks that are still to be made off their rides; says their conversations.
 fn drop_pending(
     writer: &mut Writer<'_>,
@@ -131,7 +157,7 @@ pub(crate) fn shown(
     let Some(look) = &record.data.look else {
         return Ok(None);
     };
-    if !reader.setting(&COACH_LOOKS_AT_RIDES)? {
+    if !looks_by_itself(reader)? {
         return Ok(None);
     }
     let state = match look.state {
@@ -182,7 +208,7 @@ fn not_looked(core: &Core, ride: Id<Ride>) -> String {
 
 /// The latest look that is made, for the coach's line on the home page.
 pub(crate) fn line(core: &Core, reader: &Reader<'_>) -> Result<Option<CoachLine>> {
-    if !reader.setting(&COACH_LOOKS_AT_RIDES)? {
+    if !looks_by_itself(reader)? {
         return Ok(None);
     }
     let now = core.now();
@@ -233,7 +259,7 @@ pub(crate) fn ride_saved(core: &Core, id: Id<Ride>) -> Result<()> {
     let at = core.now().timestamp();
     let is_wanted = core.store.write(|writer| {
         let ride = writer.get(id)?.data;
-        let is_wanted = writer.setting(&COACH_LOOKS_AT_RIDES)?
+        let is_wanted = looks_by_itself(writer)?
             && ride.origin == RideOrigin::App
             && ride.facts.timer_s >= SHORTEST_LOOKED_AT_S
             && is_fresh(&ride, at)
@@ -285,7 +311,7 @@ impl App {
         self.submit(|core| {
             let at = core.now().timestamp();
             Ok(core.store.write(|writer| {
-                if !writer.setting(&COACH_LOOKS_AT_RIDES)? {
+                if !looks_by_itself(writer)? {
                     let given_up = drop_pending(writer)?;
                     return Ok(LeftToLookAt {
                         ride: None,

@@ -353,8 +353,17 @@ fn api_words(asked: &Asked, signed_out: &Path) -> Reply {
         };
         return words_then("more ", Step::Again(more, pause));
     }
-    if has("fake:wait") || has("fake:deaf") {
+    if has("fake:wait") {
         return words_then("Waiting", Step::Hang);
+    }
+    // One that goes on whatever is wished: it ends when the connection does.
+    if has("fake:deaf") {
+        let ping = json!({"type": "ping"});
+        return words_then("Waiting", Step::Again(ping, pause));
+    }
+    // A key that is not accepted stands where an account is signed out.
+    if has("fake:logged-out") {
+        return refused(401, "authentication_error");
     }
     answered("Hello.")
 }
@@ -362,6 +371,7 @@ fn api_words(asked: &Asked, signed_out: &Path) -> Reply {
 /// A turn with what the protocol does not tell taken out of it: tokens, and the time, which
 /// Claude Code says of itself and the other way measures here.
 fn same(mut events: Vec<TurnEvent>) -> Vec<TurnEvent> {
+    events.retain(|event| !matches!(event, TurnEvent::Spent { .. }));
     for event in &mut events {
         if let TurnEvent::Ended(usage) = event {
             *usage = Usage {
@@ -558,14 +568,9 @@ async fn what_the_service_refuses() {
         assert_eq!(events[0], session(), "{word}");
         // A key that is not accepted stands where an account is signed out, and a busy
         // service is tried again before it is said.
-        let (word, kind) = match kind {
-            FailureKind::NotLoggedIn => ("fake:no-plan", FailureKind::NoPlan),
-            other => (word, other),
-        };
-        let events = if word == "fake:no-plan" {
-            api_say(word).await
-        } else {
-            events
+        let kind = match kind {
+            FailureKind::NotLoggedIn => FailureKind::BadKey,
+            other => other,
         };
         assert_eq!(failure(&events).kind, kind, "{word}");
         assert!(!failure(&events).message.contains("API Error"), "{word}");
@@ -643,6 +648,14 @@ async fn a_turn_is_cancelled() {
             }
             turn.cancel.cancel();
             assert_eq!(finish(turn).await, [TurnEvent::Cancelled], "{way:?} {word}");
+            // The request itself is over, silent or not: its connection is closed.
+            if way == Way::Api {
+                let until = tokio::time::Instant::now() + Duration::from_secs(2);
+                while bench.stand_in().closed() == 0 {
+                    assert!(tokio::time::Instant::now() < until, "{word}: still open");
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }
             let mut events = finish(backend.send(said("again"))).await;
             if way == Way::Api {
                 events[0] = session();

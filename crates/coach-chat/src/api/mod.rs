@@ -5,6 +5,7 @@ mod dialect;
 mod failure;
 mod http;
 mod key;
+mod keyed;
 mod turn;
 
 use std::collections::HashMap;
@@ -12,18 +13,32 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coach_mcp::Toolbox;
-use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 pub use key::ApiKey;
 
+pub(crate) use failure::DECLINED;
+
 use crate::backend::{ChatBackend, EVENTS, Pending, Said, Start, Status, Turn, TurnEvent};
 use crate::{context, program};
-use turn::{Means, Out};
+use turn::{Means, Out, Talk};
 
 /// The efforts that a request may name.
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+
+/// Most tokens of input that one request may have: what the conversation holds, with the
+/// instructions and the tools. Over it nothing is sent and the rider is told to begin
+/// anew. A placeholder: the owner decides it.
+pub const CONVERSATION_INPUT_LIMIT: u64 = 100_000;
+/// Most characters of what a tool says that the model is given. About a third of that in
+/// tokens; the largest the app makes of itself, a plan for a season, is a third of it.
+pub const TOOL_RESULT_LIMIT: usize = 60_000;
+/// The fewest tokens that are left of a turn for another request to be worth its price.
+pub const MIN_ANSWER_TOKENS: u64 = 1_000;
+/// The least time that is left of a turn for another request; never more than a tenth of
+/// the turn's.
+pub const MIN_ANSWER_TIME: Duration = Duration::from_secs(10);
 
 /// What a turn and its requests are held to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +47,14 @@ pub struct Limits {
     pub max_tokens: u32,
     /// Most tokens that all the answers of one turn may take.
     pub output_budget: u64,
+    /// Most tokens of input of one request ([`CONVERSATION_INPUT_LIMIT`]).
+    pub conversation_input: u64,
+    /// Most characters of what a tool says ([`TOOL_RESULT_LIMIT`]).
+    pub tool_result: usize,
+    /// No request with less of the output budget left ([`MIN_ANSWER_TOKENS`]).
+    pub min_answer_tokens: u64,
+    /// No request with less of the turn's time left ([`MIN_ANSWER_TIME`]).
+    pub min_answer_time: Duration,
     /// Most requests to the model in one turn.
     pub max_rounds: u32,
     /// Most tools run in one turn.
@@ -61,6 +84,10 @@ impl Default for Limits {
         Self {
             max_tokens: 16_000,
             output_budget: 64_000,
+            conversation_input: CONVERSATION_INPUT_LIMIT,
+            tool_result: TOOL_RESULT_LIMIT,
+            min_answer_tokens: MIN_ANSWER_TOKENS,
+            min_answer_time: MIN_ANSWER_TIME,
             max_rounds: 25,
             max_calls: 50,
             max_bad_calls: 6,
@@ -133,8 +160,8 @@ enum Job {
 /// A model reached with a key, and the app's tools run here.
 ///
 /// One task holds the conversations and runs the turns, one at a time. The conversations
-/// are in memory: after a restart the coach is told of them again in short
-/// ([`Said::if_forgotten`]).
+/// are in memory: after a restart the coach is told of them again in short, with what was
+/// last said in them ([`Said::if_forgotten`]).
 pub struct ApiBackend {
     means: Arc<Means>,
     model: String,
@@ -245,8 +272,8 @@ impl ChatBackend for ApiBackend {
 async fn status(means: &Means, model: &str) -> Status {
     let header = means.dialect.key_header();
     let longest = means.limits.retry_longest;
-    let mut got = http::send(&means.key, header, means.dialect.check(model), longest);
-    let failure = match tokio::time::timeout(longest, got.recv()).await {
+    let mut sent = http::send(&means.key, header, means.dialect.check(model), longest);
+    let failure = match tokio::time::timeout(longest, sent.next()).await {
         Ok(Some(http::Got::Taken)) => {
             return Status::Ready {
                 version: model.to_owned(),
@@ -268,8 +295,8 @@ struct Driver {
     model: String,
     models: Vec<(String, String)>,
     sends_effort: bool,
-    /// The API's messages of each conversation, by its name; only added to.
-    histories: HashMap<String, Vec<Value>>,
+    /// The API's messages of each conversation, by its name.
+    histories: HashMap<String, Talk>,
     current: Option<String>,
     /// The rider's choice of model and of effort.
     chosen: (String, String),

@@ -5,7 +5,7 @@ mod lines;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use coach_core::model::settings::COACH_FREEDOM;
+use coach_core::model::settings::{COACH_FREEDOM, COACH_LOOKS_WITH_KEYS};
 use coach_core::model::{
     Change, Decision, Draft, EntityLink, Id, LibraryWorkout, Plan, PlanDay, PlanSession,
     PlannedSession, Profile, ProfileEntry, ProfileField, ProfileValue, Proposal, ProposalStatus,
@@ -970,9 +970,11 @@ pub(crate) fn put(
     Ok(made)
 }
 
-/// Whether nobody may even suggest it: what leaves the computer.
+/// Whether nobody may even suggest it: what leaves the computer, and what spends the
+/// rider's money by itself.
 fn is_for_the_rider_alone(change: &Change) -> bool {
-    matches!(change, Change::SetSetting(setting) if sync::is_of_account(&setting.key))
+    matches!(change, Change::SetSetting(setting)
+        if sync::is_of_account(&setting.key) || setting.key == COACH_LOOKS_WITH_KEYS.spec.key)
 }
 
 impl App {

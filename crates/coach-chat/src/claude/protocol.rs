@@ -73,6 +73,7 @@ fn usage(line: &Value, quota: Option<Quota>) -> Usage {
             + count("cache_creation_input_tokens"),
         output_tokens: count("output_tokens"),
         quota,
+        ..Usage::default()
     }
 }
 

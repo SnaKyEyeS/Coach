@@ -49,11 +49,21 @@ pub(super) fn full() -> Failure {
     }
 }
 
+/// What the rider reads where the model would not answer. It is kept in the conversation,
+/// and marks there that what he said before it is not to be told again.
+pub(crate) const DECLINED: &str = "The coach did not answer that. Ask in another way.";
+
 pub(super) fn declined() -> Failure {
-    of(
-        FailureKind::Service,
-        "The coach did not answer that. Ask in another way.",
-    )
+    of(FailureKind::Service, DECLINED)
+}
+
+/// The conversation is over what the app lets one request have.
+pub(super) fn grown_long() -> Failure {
+    let sentence = "This conversation has grown long. Start a new one.";
+    Failure {
+        remedy: Remedy::NewConversation,
+        ..of(FailureKind::TooMuch, sentence)
+    }
 }
 
 /// What a refusal of the service ends in.
@@ -96,6 +106,7 @@ pub(super) fn refused(refusal: Refusal) -> Failure {
                 ..of(FailureKind::Service, sentence)
             };
         }
+        Fault::Unreadable => return cut(),
         Fault::Other => return unreached(),
     };
     let mut failure = of(kind, sentence);

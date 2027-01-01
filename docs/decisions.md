@@ -1744,3 +1744,27 @@ Append here: date, author, decision, why.
   - No thinking setting and no sampling is sent; effort only where the model takes one.
     Neither the service's fallback to another model nor the early streaming of a tool's
     arguments is asked for.
+- 2027-01-01, the agent: the coach with a key after an independent read. Still nothing a
+  rider sees changes. This replaces what is said above of a history that is only added to
+  and of what a restart tells.
+  - Stop closes the request. Each request has an HTTP client of its own, which is shut down
+    when the caller lets go: at a stop, another coach, a chat that starts again or a host
+    that stops, whether the service is silent, talking or not reading.
+  - A conversation is bounded: no request with more than 100,000 tokens of input, by the
+    service's count of the last answer and an estimate of what was added since (the
+    service's counting call was not taken: one more request each time). The rider reads
+    that the conversation has grown long. The figure is a placeholder for the owner.
+  - What each request took is told, cache reads and writes apart, also of one that was
+    tried again, broke off or was stopped. Every request counts against the turn's caps,
+    and once a part of an answer has come there is one further try.
+  - A conversation without a history (a restart, another coach) is rebuilt in short: the
+    last 20 messages, at most 12,000 characters, as quotes in the app's context block, said
+    to be no instructions, with a line that the tools' results are gone.
+  - A tool's result is cut at 60,000 characters, with a last line that says so. Words that
+    the model declined are taken out of the history; what its tools had done stays. A call
+    in an answer that ends for another reason than to have it run is dropped.
+  - The key is written into the request by a layer of the HTTP client's transport, below
+    its logging, which writes headers out byte by byte at the level of traces.
+  - With a provider that a key pays (its name begins with `api-`), the coach does not look
+    at a ride by itself unless the rider turned that on for the provider. One place in the
+    app says it; choosing such a provider drops the looks that wait.

@@ -162,9 +162,19 @@ impl Service {
             );
             return;
         }
-        if let Err(error) = self.app.choose_coach_provider(id.clone()).await {
-            self.fail(crate::backend::FailureKind::Storage, error);
-            return;
+        let dropped = match self.app.choose_coach_provider(id.clone()).await {
+            Ok(dropped) => dropped,
+            Err(error) => {
+                self.fail(crate::backend::FailureKind::Storage, error);
+                return;
+            }
+        };
+        // With a provider under which rides are not looked at, off means off.
+        if !self.looks_by_itself().await {
+            self.looking_was_switched_off().await;
+        }
+        for conversation in dropped {
+            self.forget_unsaid(conversation).await;
         }
         if let Some(offered) = &mut self.offered
             && offered.chosen != id

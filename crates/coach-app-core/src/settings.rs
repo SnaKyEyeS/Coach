@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use coach_core::model::Source;
 use coach_core::model::settings::{
-    COACH_PROVIDER, ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind,
-    SettingType, SettingValue, WORLDS_QUALITY, ZOOM,
+    COACH_LOOKS_WITH_KEYS, COACH_PROVIDER, ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting,
+    SettingKind, SettingType, SettingValue, WORLDS_QUALITY, ZOOM,
 };
+use coach_core::model::{Conversation, Id, Source};
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,7 @@ use crate::app::{App, Core};
 use crate::command::Command;
 use crate::error::Result;
 use crate::graphics;
+use crate::look;
 use crate::offer::{Action, Offer};
 use crate::reply::{Reply, Watch};
 use crate::sync;
@@ -229,7 +230,10 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
         .settings()?
         .into_iter()
         // Chosen in the coach's cards, which the chat tells: no row of this screen.
-        .filter(|state| state.spec.key != COACH_PROVIDER.spec.key)
+        .filter(|state| {
+            let hidden = [COACH_PROVIDER.spec.key, COACH_LOOKS_WITH_KEYS.spec.key];
+            !hidden.contains(&state.spec.key)
+        })
         .map(|state| {
             let key = state.spec.key;
             let (value, is_set) = sync::wish(core, key).unwrap_or((state.value, state.is_set));
@@ -322,9 +326,40 @@ impl App {
         })
     }
 
-    /// Notes which coach the rider has chosen.
-    pub fn choose_coach_provider(&self, id: impl Into<String>) -> Reply<()> {
-        self.set_setting(COACH_PROVIDER.spec.key, SettingValue::Text(id.into()))
+    /// Notes which coach the rider has chosen. Where rides are not looked at with him, the
+    /// looks that wait are taken off their rides: their conversations are said.
+    pub fn choose_coach_provider(&self, id: impl Into<String>) -> Reply<Vec<Id<Conversation>>> {
+        let id = SettingValue::Text(id.into());
+        self.submit(move |core| {
+            Ok(core.store.write(|writer| {
+                writer.set_setting(Source::User, COACH_PROVIDER.spec.key, &id)?;
+                look::drop_unless_looking(writer)
+            })?)
+        })
+    }
+
+    /// Whether the coach looks at a ride by itself once it is saved.
+    pub fn coach_looks_by_itself(&self) -> Reply<bool> {
+        self.submit(|core| Ok(core.store.read(look::looks_by_itself)?))
+    }
+
+    /// Notes whether the rider wants rides looked at with a provider that his key pays.
+    pub fn set_coach_looks_with_key(&self, provider: impl Into<String>, on: bool) -> Reply<()> {
+        let provider = provider.into();
+        self.submit(move |core| {
+            Ok(core.store.write(|writer| {
+                let chosen = writer.setting(&COACH_LOOKS_WITH_KEYS)?;
+                let mut providers: Vec<&str> = chosen
+                    .split_whitespace()
+                    .filter(|one| *one != provider)
+                    .collect();
+                if on {
+                    providers.push(&provider);
+                }
+                let value = SettingValue::Text(providers.join(" "));
+                writer.set_setting(Source::User, COACH_LOOKS_WITH_KEYS.spec.key, &value)
+            })?)
+        })
     }
 
     /// Gives a setting a value. One it does not take is refused.

@@ -90,6 +90,22 @@ impl Dialect for Messages {
         vec![json!({"role": "user", "content": blocks})]
     }
 
+    fn leave_out(&self, turn: &mut [Value], instead: &str) {
+        let Some((first, rest)) = turn.split_first_mut() else {
+            return;
+        };
+        *first = self.said(instead);
+        let is_thought = |block: &Value| {
+            let kind = block["type"].as_str();
+            matches!(kind, Some("thinking" | "redacted_thinking"))
+        };
+        for message in rest {
+            if let Some(blocks) = message.get_mut("content").and_then(Value::as_array_mut) {
+                blocks.retain(|block| !is_thought(block));
+            }
+        }
+    }
+
     fn answer(&self) -> Box<dyn Answer> {
         Box::<Reading>::default()
     }
@@ -161,13 +177,32 @@ struct Reading {
     reason: Option<String>,
     is_over: bool,
     tokens: Tokens,
+    is_counted: bool,
+    /// Bytes of what came of the blocks, for the estimate of a broken answer.
+    received: u64,
 }
+
+/// Bytes of an answer that are taken for a token where the service has not counted; few, so
+/// that the count is not too small.
+const BYTES_A_TOKEN: u64 = 3;
 
 /// Adds to the text of a field of a block.
 fn add(block: &mut Value, field: &str, more: &str) {
     match &mut block[field] {
         Value::String(text) => text.push_str(more),
         other => *other = more.into(),
+    }
+}
+
+/// Whether a block that starts can be kept: an object with a kind, and what is acted on
+/// or sent back is of the sort that it has to be.
+fn is_readable(block: &Value) -> bool {
+    let filled = |field: &str| block[field].as_str().is_some_and(|text| !text.is_empty());
+    match block["type"].as_str() {
+        Some("text") => block["text"].is_string(),
+        Some("tool_use") => filled("id") && filled("name"),
+        Some(_) => true,
+        None => false,
     }
 }
 
@@ -183,54 +218,67 @@ fn arguments(block: &Block) -> Result<Map<String, Value>, String> {
 }
 
 impl Reading {
+    /// Takes what a block brings into it. What does not fit the block's kind is not its
+    /// own and is passed over.
     fn delta(&mut self, index: u64, delta: &Value) -> Piece {
         let Some(block) = self.blocks.iter_mut().rfind(|block| block.index == index) else {
             return Piece::Nothing;
         };
         let text = |field: &str| delta[field].as_str().unwrap_or_default();
-        match delta["type"].as_str() {
-            Some("text_delta") => {
-                add(&mut block.block, "text", text("text"));
-                return Piece::Text(text("text").to_owned());
-            }
-            Some("input_json_delta") => block.arguments.push_str(text("partial_json")),
-            Some("thinking_delta") => add(&mut block.block, "thinking", text("thinking")),
-            Some("signature_delta") => add(&mut block.block, "signature", text("signature")),
-            _ => {}
+        let (kind, field) = match delta["type"].as_str() {
+            Some("text_delta") => ("text", "text"),
+            Some("input_json_delta") => ("tool_use", "partial_json"),
+            Some("thinking_delta") => ("thinking", "thinking"),
+            Some("signature_delta") => ("thinking", "signature"),
+            _ => return Piece::Nothing,
+        };
+        self.received = self.received.saturating_add(text(field).len() as u64);
+        if block.block["type"] != kind {
+            return Piece::Nothing;
         }
-        Piece::Nothing
+        match kind {
+            "tool_use" => block.arguments.push_str(text(field)),
+            _ => add(&mut block.block, field, text(field)),
+        }
+        match kind {
+            "text" => Piece::Text(text(field).to_owned()),
+            _ => Piece::Nothing,
+        }
     }
 
     fn count(&mut self, usage: &Value) {
         let of = |field: &str| usage[field].as_u64();
-        let input: u64 = [
-            "input_tokens",
-            "cache_read_input_tokens",
+        // All counts are of the whole answer so far.
+        let raise = |count: &mut u64, field: &str| *count = of(field).unwrap_or(0).max(*count);
+        raise(&mut self.tokens.input, "input_tokens");
+        raise(&mut self.tokens.cache_read, "cache_read_input_tokens");
+        raise(
+            &mut self.tokens.cache_written,
             "cache_creation_input_tokens",
-        ]
-        .iter()
-        .filter_map(|field| of(field))
-        .sum();
-        // Both counts are of the whole answer so far.
-        self.tokens.input = self.tokens.input.max(input);
-        self.tokens.output = of("output_tokens").unwrap_or(self.tokens.output);
+        );
+        raise(&mut self.tokens.output, "output_tokens");
+        self.is_counted |= usage.is_object();
     }
 }
 
 impl Answer for Reading {
     fn read(&mut self, data: &str) -> Result<Piece, Refusal> {
-        let event: Value = serde_json::from_str(data).map_err(|_| Fault::Other)?;
+        let event: Value = serde_json::from_str(data).map_err(|_| Fault::Unreadable)?;
         let index = event["index"].as_u64().unwrap_or_default();
         match event["type"].as_str() {
             Some("message_start") => self.count(&event["message"]["usage"]),
             Some("content_block_start") => {
                 let block = event["content_block"].clone();
+                if !is_readable(&block) {
+                    return Err(Fault::Unreadable.into());
+                }
                 let first = block["text"].as_str().unwrap_or_default().to_owned();
                 self.blocks.push(Block {
                     index,
                     block,
                     arguments: String::new(),
                 });
+                self.received = self.received.saturating_add(first.len() as u64);
                 if !first.is_empty() {
                     return Ok(Piece::Text(first));
                 }
@@ -262,12 +310,25 @@ impl Answer for Reading {
             Some("max_tokens") => Stop::TooLong,
             Some("refusal") => Stop::Refused,
             Some("model_context_window_exceeded") => Stop::Full,
-            _ => Stop::Done,
+            Some("end_turn" | "stop_sequence") => Stop::Done,
+            _ => Stop::Unknown,
         })
     }
 
     fn tokens(&self) -> Tokens {
-        self.tokens
+        let mut tokens = self.tokens;
+        if !self.is_over {
+            tokens.output = tokens.output.max(self.received / BYTES_A_TOKEN);
+        }
+        tokens
+    }
+
+    fn is_counted(&self) -> bool {
+        self.is_counted
+    }
+
+    fn has_begun(&self) -> bool {
+        !self.blocks.is_empty()
     }
 
     fn calls(&self) -> Vec<Call> {

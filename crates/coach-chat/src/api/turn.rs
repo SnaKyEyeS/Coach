@@ -1,8 +1,9 @@
 //! One turn: the model is asked, its tools are run here, and it is asked again, until it
 //! has answered or something ends it.
 //!
-//! The history of a conversation is only added to, and whenever a turn ends, by whatever
-//! cause, every call in it has its result.
+//! Nothing is sent that is over the conversation's bound. The history of a conversation is
+//! added to (only a turn that was declined is taken back out), and whenever a turn ends, by
+//! whatever cause, every call in it has its result.
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -13,7 +14,7 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use super::dialect::{Answer, Ask, Call, CallResult, Dialect, Piece, Refusal, Stop};
+use super::dialect::{Answer, Ask, Call, CallResult, Dialect, Piece, Refusal, Request, Stop};
 use super::{ApiKey, Limits, failure, http};
 use crate::backend::{Failure, TurnEvent, Usage};
 
@@ -25,6 +26,39 @@ const UNKNOWN: &str = "It is unknown whether this was done. Do not do it again: 
 const NO_ANSWER: &str = "The tool did not answer in time.";
 const NOT_RUN_STOPPED: &str = "Not run: the rider stopped the turn.";
 const NOT_RUN_CAPPED: &str = "Not run: the turn was stopped for doing too much.";
+/// What stands where words were declined.
+const LEFT_OUT: &str = "(A message of the rider's that was declined is left out here.)";
+/// The last line of a result that was cut.
+const CUT: &str = "[Cut here: the whole is longer than can be taken in. Ask for less: a smaller \
+                   limit, a shorter span of days (from, to) or fewer series_points.]";
+/// Bytes of a request that are taken for a token where the service has not counted them:
+/// few, so that the estimate is not too small.
+const BYTES_A_TOKEN: u64 = 2;
+
+/// One conversation as the API has it.
+#[derive(Default)]
+pub(super) struct Talk {
+    messages: Vec<Value>,
+    /// What the service counted the latest time: the tokens of that request and of its
+    /// answer, and how many messages they are.
+    counted: Option<(u64, usize)>,
+}
+
+impl Talk {
+    /// The tokens of input that a request for the conversation as it is would have, as
+    /// near as can be told without asking: what was counted, and an estimate of what has
+    /// been added since; or an estimate of all of `request`.
+    fn estimate(&self, request: &Request) -> u64 {
+        let of = |value: &Value| value.to_string().len() as u64 / BYTES_A_TOKEN;
+        match self.counted {
+            Some((tokens, messages)) => {
+                let added = self.messages.get(messages..).unwrap_or_default();
+                added.iter().map(of).fold(tokens, u64::saturating_add)
+            }
+            None => request.body.as_ref().map_or(0, of),
+        }
+    }
+}
 
 /// What every turn of a backend has.
 pub(super) struct Means {
@@ -69,6 +103,10 @@ impl Out {
 /// Why a turn ended before the model was done.
 enum End {
     Cancelled,
+    /// The conversation is over its bound; nothing more was sent.
+    Grown,
+    /// The model would not answer.
+    Declined,
     Failed(Failure),
 }
 
@@ -85,6 +123,8 @@ struct Spent {
     calls: u32,
     bad_calls: u32,
     input: u64,
+    cache_read: u64,
+    cache_written: u64,
     output: u64,
     /// How long the model has taken; the tools are not counted.
     model: Duration,
@@ -94,10 +134,10 @@ struct Spent {
     done: HashMap<String, String>,
 }
 
-/// Runs a turn on `history` and says how it ended.
+/// Runs a turn on `talk` and says how it ended.
 pub(super) async fn run(
     means: &Means,
-    history: &mut Vec<Value>,
+    talk: &mut Talk,
     model: &str,
     effort: Option<&str>,
     said: &str,
@@ -105,87 +145,92 @@ pub(super) async fn run(
 ) {
     let began = Instant::now();
     let mut spent = Spent::default();
-    history.push(means.dialect.said(said));
-    let ended = turn(means, history, model, effort, &mut spent, out).await;
+    let start = talk.messages.len();
+    talk.messages.push(means.dialect.said(said));
+    let ended = turn(means, talk, model, effort, &mut spent, out).await;
+    match ended {
+        // Words that were never sent and cannot be are not kept.
+        Err(End::Grown) if talk.messages.len() == start + 1 => talk.messages.truncate(start),
+        Err(End::Declined) => {
+            // What was done stays, so that it is not done again; without it nothing of the
+            // turn does.
+            if talk.messages.len() == start + 1 {
+                talk.messages.truncate(start);
+            } else {
+                means
+                    .dialect
+                    .leave_out(&mut talk.messages[start..], LEFT_OUT);
+            }
+            talk.counted = talk.counted.filter(|(_, messages)| *messages <= start);
+        }
+        _ => {}
+    }
     out.end(match ended {
         _ if out.cancel.is_cancelled() => TurnEvent::Cancelled,
         Ok(()) => TurnEvent::Ended(Usage {
             duration_ms: u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
             input_tokens: spent.input,
+            cache_read_tokens: spent.cache_read,
+            cache_written_tokens: spent.cache_written,
             output_tokens: spent.output,
             quota: None,
         }),
         Err(End::Cancelled) => TurnEvent::Cancelled,
+        Err(End::Grown) => TurnEvent::Failed(failure::grown_long()),
+        Err(End::Declined) => TurnEvent::Failed(failure::declined()),
         Err(End::Failed(failure)) => TurnEvent::Failed(failure),
     });
 }
 
 async fn turn(
     means: &Means,
-    history: &mut Vec<Value>,
+    talk: &mut Talk,
     model: &str,
     effort: Option<&str>,
     spent: &mut Spent,
     out: &Out,
 ) -> Result<(), End> {
-    let limits = &means.limits;
     loop {
         if out.cancel.is_cancelled() {
             return Err(End::Cancelled);
         }
-        let budget = limits.output_budget.saturating_sub(spent.output);
-        if spent.rounds >= limits.max_rounds || budget == 0 {
-            return Err(failure::too_many_steps().into());
-        }
-        spent.rounds += 1;
-        let max_tokens = u32::try_from(budget)
-            .unwrap_or(u32::MAX)
-            .min(limits.max_tokens);
-        let ask = Ask {
-            model,
-            system: &means.system,
-            tools: &means.tools,
-            history,
-            max_tokens,
-            effort,
+        let (answer, ended) = ask_once_or_more(means, talk, model, effort, spent, out).await;
+        let Some(answer) = answer else {
+            return ended;
         };
-        let (answer, ended) = ask_once_or_more(means, &ask, spent, out).await;
-        spent.input += answer.tokens().input;
-        spent.output += answer.tokens().output;
         let stop = match ended {
             Ok(()) => answer.stop(),
             Err(end) => {
                 // What the rider has read of it stays in the conversation.
-                history.extend(answer.messages(false));
+                talk.messages.extend(answer.messages(false));
                 return Err(end);
             }
         };
+        // Only an answer that waits for its calls keeps them: any other would leave them
+        // without results.
+        let calls = answer.calls();
+        let is_whole = match stop {
+            Some(Stop::Calls) => true,
+            Some(Stop::Done) => calls.is_empty(),
+            Some(Stop::Refused) => return Err(End::Declined),
+            Some(Stop::Full) => return Err(failure::full().into()),
+            Some(Stop::TooLong | Stop::Unknown) | None => false,
+        };
+        talk.messages.extend(answer.messages(is_whole));
+        if answer.is_counted() {
+            let tokens = answer.tokens();
+            let all = tokens.all_input().saturating_add(tokens.output);
+            talk.counted = Some((all, talk.messages.len()));
+        }
         match stop {
-            Some(Stop::Calls) => {
-                let calls = answer.calls();
-                history.extend(answer.messages(true));
-                if calls.is_empty() {
-                    return Ok(());
-                }
-                let capped = run_calls(means, history, calls, spent, out).await;
-                if capped {
+            Some(Stop::Calls) if !calls.is_empty() => {
+                if run_calls(means, talk, calls, spent, out).await {
                     return Err(failure::too_many_steps().into());
                 }
             }
-            Some(Stop::Done) => {
-                history.extend(answer.messages(true));
-                return Ok(());
-            }
-            Some(Stop::TooLong) => {
-                history.extend(answer.messages(false));
-                return Err(failure::too_long().into());
-            }
-            Some(Stop::Refused) => return Err(failure::declined().into()),
-            Some(Stop::Full) => return Err(failure::full().into()),
-            None => {
-                history.extend(answer.messages(false));
-                return Err(failure::cut().into());
-            }
+            Some(Stop::Calls | Stop::Done) => return Ok(()),
+            Some(Stop::TooLong) => return Err(failure::too_long().into()),
+            _ => return Err(failure::cut().into()),
         }
     }
 }
@@ -194,7 +239,7 @@ async fn turn(
 /// history. Says whether a cap was reached.
 async fn run_calls(
     means: &Means,
-    history: &mut Vec<Value>,
+    talk: &mut Talk,
     calls: Vec<Call>,
     spent: &mut Spent,
     out: &Out,
@@ -216,6 +261,7 @@ async fn run_calls(
             spent.calls += 1;
             run_call(means, &call, spent, out).await
         };
+        let text = bounded(text, limits.tool_result);
         spent.done.insert(call.id.clone(), text.clone());
         results.push(CallResult {
             id: call.id,
@@ -223,8 +269,42 @@ async fn run_calls(
             is_error,
         });
     }
-    history.extend(means.dialect.results(&results));
+    talk.messages.extend(means.dialect.results(&results));
     capped || spent.bad_calls >= limits.max_bad_calls
+}
+
+/// `text`, or where it is longer than `longest` characters its first lines within them and
+/// a last line that says so. A text of one line is cut after a comma.
+fn bounded(mut text: String, longest: usize) -> String {
+    let Some((end, _)) = text.char_indices().nth(longest) else {
+        return text;
+    };
+    // A line or a comma in the first half would throw most of it away.
+    let last = |mark| text[..end].rfind(mark).filter(|&at| at > end / 2);
+    let at = last('\n')
+        .or_else(|| last(',').map(|at| at + 1))
+        .unwrap_or(end);
+    text.truncate(at);
+    text.push('\n');
+    text.push_str(CUT);
+    text
+}
+
+/// A value with the keys of every object in it in their order, so that the same arguments
+/// written in another order are the same.
+fn sorted(value: &Value) -> Value {
+    match value {
+        Value::Object(object) => {
+            let mut keys: Vec<&String> = object.keys().collect();
+            keys.sort();
+            let sorted = keys
+                .into_iter()
+                .map(|key| (key.clone(), sorted(&object[key])));
+            Value::Object(sorted.collect())
+        }
+        Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
+        other => other.clone(),
+    }
 }
 
 /// Runs one call, and says what came of it and whether that is an error.
@@ -246,7 +326,7 @@ async fn run_call(means: &Means, call: &Call, spent: &mut Spent, out: &Out) -> (
         Err(raw) => (json!({"INVALID_JSON": raw}).to_string(), true),
         Ok(arguments) => {
             let arguments = Value::Object(arguments.clone());
-            let key = (call.name.clone(), arguments.to_string());
+            let key = (call.name.clone(), sorted(&arguments).to_string());
             if spent.unknown.contains(&key) {
                 (UNKNOWN.to_owned(), true)
             } else {
@@ -297,31 +377,94 @@ async fn run_call(means: &Means, call: &Call, spent: &mut Spent, out: &Out) -> (
 enum Broken {
     Cancelled,
     Refused(Refusal),
+    /// No connection, or none that answered.
+    Unreached,
     Failed(Failure),
 }
 
+/// What another request may take.
+struct Room {
+    max_tokens: u32,
+    within: Duration,
+}
+
+/// Whether the turn and the conversation have room for another request.
+fn room_for(means: &Means, spent: &Spent) -> Result<Room, End> {
+    let limits = &means.limits;
+    let budget = limits.output_budget.saturating_sub(spent.output);
+    if spent.rounds >= limits.max_rounds || budget < limits.min_answer_tokens.max(1) {
+        return Err(failure::too_many_steps().into());
+    }
+    let left = limits.turn.saturating_sub(spent.model);
+    if left < limits.min_answer_time.min(limits.turn / 10) {
+        return Err(failure::stalled().into());
+    }
+    let max_tokens = u32::try_from(budget)
+        .unwrap_or(u32::MAX)
+        .min(limits.max_tokens);
+    Ok(Room {
+        max_tokens,
+        within: limits.response.min(left),
+    })
+}
+
 /// Asks the model, again where the service says that it may take it a moment later. Gives
-/// the latest answer, whole or not.
+/// the latest answer, whole or not; none where nothing could be asked. Every request counts
+/// against the turn's caps.
 async fn ask_once_or_more(
     means: &Means,
-    ask: &Ask<'_>,
+    talk: &Talk,
+    model: &str,
+    effort: Option<&str>,
     spent: &mut Spent,
     out: &Out,
-) -> (Box<dyn Answer>, Result<(), End>) {
+) -> (Option<Box<dyn Answer>>, Result<(), End>) {
     let limits = &means.limits;
     let mut tries = 0;
+    let mut has_begun = false;
+    let mut retried_begun = false;
+    let mut latest = None;
     loop {
+        let room = match room_for(means, spent) {
+            Ok(room) => room,
+            Err(end) => return (latest, Err(end)),
+        };
+        let ask = Ask {
+            model,
+            system: &means.system,
+            tools: &means.tools,
+            history: &talk.messages,
+            max_tokens: room.max_tokens,
+            effort,
+        };
+        let request = means.dialect.request(&ask);
+        let estimate = talk.estimate(&request);
+        if estimate > limits.conversation_input {
+            return (latest, Err(End::Grown));
+        }
+        spent.rounds += 1;
         let mut answer = means.dialect.answer();
         let mut has_spoken = false;
         let began = Instant::now();
-        let left = limits.turn.saturating_sub(spent.model);
-        let within = limits.response.min(left);
-        let broken = ask_once(means, ask, within, answer.as_mut(), &mut has_spoken, out).await;
+        let broken = ask_once(
+            means,
+            request,
+            room.within,
+            answer.as_mut(),
+            &mut has_spoken,
+            out,
+        )
+        .await;
         spent.model += began.elapsed();
+        count(answer.as_ref(), &broken, estimate, spent, out).await;
+        has_begun |= answer.has_begun();
         let refusal = match broken {
-            Ok(()) => return (answer, Ok(())),
-            Err(Broken::Cancelled) => return (answer, Err(End::Cancelled)),
-            Err(Broken::Failed(failure)) => return (answer, Err(failure.into())),
+            Ok(()) => return (Some(answer), Ok(())),
+            Err(Broken::Cancelled) => return (Some(answer), Err(End::Cancelled)),
+            Err(Broken::Unreached) => {
+                return (Some(answer), Err(failure::unreached().into()));
+            }
+            Err(Broken::Failed(failure)) => return (Some(answer), Err(failure.into())),
             Err(Broken::Refused(refusal)) => refusal,
         };
         let pause = refusal.wait.unwrap_or_else(|| {
@@ -329,40 +472,78 @@ async fn ask_once_or_more(
                 .retry_pause
                 .saturating_mul(2u32.saturating_pow(tries))
         });
-        // Words that the rider has read are not said a second time.
+        // Words that the rider has read are not said a second time, and an answer of which
+        // something had come, which is paid, is asked for once more at the most.
         if has_spoken
             || refusal.is_final
             || !refusal.fault.is_passing()
             || tries >= limits.max_retries
             || pause > limits.retry_longest
+            || retried_begun
+            || room_for(means, spent).is_err()
         {
-            return (answer, Err(failure::refused(refusal).into()));
+            return (Some(answer), Err(failure::refused(refusal).into()));
         }
+        retried_begun = has_begun;
         tries += 1;
+        latest = Some(answer);
         out.emit(TurnEvent::Retrying(format!(
             "The coach cannot be reached; trying again ({tries})."
         )))
         .await;
         tokio::select! {
-            () = out.cancel.cancelled() => return (answer, Err(End::Cancelled)),
+            () = out.cancel.cancelled() => return (latest, Err(End::Cancelled)),
             () = tokio::time::sleep(pause) => {}
         }
+    }
+}
+
+/// Counts what one request took, and tells of it if it took anything.
+async fn count(
+    answer: &dyn Answer,
+    broken: &Result<(), Broken>,
+    estimate: u64,
+    spent: &mut Spent,
+    out: &Out,
+) {
+    let mut tokens = answer.tokens();
+    if !answer.is_counted() {
+        match broken {
+            // Turned away, or never there: nothing was read.
+            Err(Broken::Refused(_) | Broken::Unreached) => {}
+            // It may have been read all the same.
+            _ => tokens.input = estimate,
+        }
+    }
+    let usage = Usage {
+        input_tokens: tokens.all_input(),
+        cache_read_tokens: tokens.cache_read,
+        cache_written_tokens: tokens.cache_written,
+        output_tokens: tokens.output,
+        ..Usage::default()
+    };
+    spent.input = spent.input.saturating_add(usage.input_tokens);
+    spent.cache_read = spent.cache_read.saturating_add(tokens.cache_read);
+    spent.cache_written = spent.cache_written.saturating_add(tokens.cache_written);
+    spent.output = spent.output.saturating_add(tokens.output);
+    if usage.input_tokens > 0 || usage.output_tokens > 0 {
+        let is_estimate = broken.is_err() || !answer.is_counted();
+        out.emit(TurnEvent::Spent { usage, is_estimate }).await;
     }
 }
 
 /// Sends one request and reads its answer into `answer`.
 async fn ask_once(
     means: &Means,
-    ask: &Ask<'_>,
+    request: Request,
     within: Duration,
     answer: &mut dyn Answer,
     has_spoken: &mut bool,
     out: &Out,
 ) -> Result<(), Broken> {
     let limits = &means.limits;
-    let request = means.dialect.request(ask);
     let header = means.dialect.key_header();
-    let mut got = http::send(&means.key, header, request, limits.response);
+    let mut sent = http::send(&means.key, header, request, limits.response);
     let end = Instant::now() + within;
     let mut quiet = Instant::now() + limits.silence;
     let mut is_taken = false;
@@ -374,7 +555,7 @@ async fn ask_once(
             () = tokio::time::sleep_until(end.min(quiet)) => {
                 return Err(Broken::Failed(failure::stalled()));
             }
-            next = got.recv() => next,
+            next = sent.next() => next,
         };
         quiet = Instant::now() + limits.silence;
         match next {
@@ -387,7 +568,7 @@ async fn ask_once(
                 let refusal = means.dialect.refused(status, &headers, &body);
                 return Err(Broken::Refused(refusal));
             }
-            Some(http::Got::Unreached) => return Err(Broken::Failed(failure::unreached())),
+            Some(http::Got::Unreached) => return Err(Broken::Unreached),
             Some(http::Got::Line(line)) => {
                 if let Some(more) = line.strip_prefix("data:") {
                     if !data.is_empty() {
@@ -409,7 +590,7 @@ async fn ask_once(
             Some(http::Got::Over) | None if is_taken => {
                 return Err(Broken::Failed(failure::cut()));
             }
-            Some(http::Got::Over) | None => return Err(Broken::Failed(failure::unreached())),
+            Some(http::Got::Over) | None => return Err(Broken::Unreached),
         }
     }
 }

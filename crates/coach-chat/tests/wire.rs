@@ -297,6 +297,7 @@ fn every_event_can_be_sent() {
                         used_share: Some(0.25),
                         resets_at_unix_ms: Some(1_798_010_000_000),
                     }),
+                    ..Usage::default()
                 }),
             },
             ChatEvent::Preview(Box::new(preview())),

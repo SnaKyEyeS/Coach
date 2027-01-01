@@ -446,6 +446,23 @@ pub static COACH_EFFORT: Setting<String> = Setting::choice(
 pub static COACH_PROVIDER: Setting<String> =
     Setting::text("coach.provider", "The coach", "", "claude");
 
+/// Whether a provider is one that the rider's own API key pays, request by request. Such a
+/// provider's name begins with "api-".
+#[must_use]
+pub fn is_key_provider(id: &str) -> bool {
+    id.starts_with("api-")
+}
+
+/// The providers with a key under which the rider has turned on the look after a ride,
+/// their names with spaces between. A card of the coach's writes it; no row of the
+/// settings screen, and nobody may propose it.
+pub static COACH_LOOKS_WITH_KEYS: Setting<String> = Setting::text(
+    "coach.looks_with_keys",
+    "After a ride, your coach looks at it, with your key",
+    "",
+    "",
+);
+
 /// What happens with a finished ride and Strava (decision 14). Without a link to Strava the
 /// rider uploads the file himself, whatever "always" says.
 pub static STRAVA_PUBLISH: Setting<String> = Setting::choice(
@@ -675,6 +692,7 @@ pub static ALL: &[&SettingSpec] = &[
     &COACH_MODEL.spec,
     &COACH_EFFORT.spec,
     &COACH_PROVIDER.spec,
+    &COACH_LOOKS_WITH_KEYS.spec,
 ];
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 //! The requests themselves: the workspace's HTTP client on a thread of its own, which
-//! hands over what comes as it comes.
+//! hands over what comes as it comes. Each request has a client of its own, so that it can
+//! be closed by closing the client.
 
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::thread;
@@ -8,9 +9,12 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use ureq::Agent;
 use ureq::http::{HeaderMap, HeaderValue};
+use ureq::unversioned::resolver::DefaultResolver;
+use ureq::unversioned::transport::{Connector as _, RustlsConnector, TcpConnector};
 
 use super::ApiKey;
 use super::dialect::Request;
+use super::keyed::{self, WritesKey};
 
 /// Longest line of a stream, and most of a stream, in bytes.
 const LINE: u64 = 4 << 20;
@@ -40,58 +44,104 @@ pub(super) enum Got {
     Unreached,
 }
 
-/// Sends `request` to the key's address. Whoever drops the receiver ends the request at its
-/// next line; a connection that says nothing is given up after `longest`.
+/// A request that is under way. Dropping it closes the connection at once, whatever the
+/// request is doing: nothing more is sent, nothing more is read, and its thread ends.
+pub(super) struct Sent {
+    got: mpsc::Receiver<Got>,
+    _closes: Closes,
+}
+
+impl Sent {
+    /// What comes next; none once the request is over.
+    pub async fn next(&mut self) -> Option<Got> {
+        self.got.recv().await
+    }
+}
+
+/// Shuts the request's client down, which interrupts a read or a write that blocks on its
+/// connection. A name lookup or a connect in progress is not interrupted; it ends within
+/// [`CONNECT`] and then fails, so that nothing is posted.
+struct Closes(Agent);
+
+impl Drop for Closes {
+    fn drop(&mut self) {
+        self.0.clone().shutdown();
+    }
+}
+
+/// Sends `request` to the key's address. A connection that says nothing is given up after
+/// `longest`.
 pub(super) fn send(
     key: &ApiKey,
     key_header: (&'static str, &'static str),
     request: Request,
     longest: Duration,
-) -> mpsc::Receiver<Got> {
+) -> Sent {
     let (sender, receiver) = mpsc::channel(64);
-    let key = key.clone();
+    let url = format!("{}{}", key.address(), request.path);
+    let agent = agent(key, key_header, url.starts_with("http://"), longest);
+    let closes = Closes(agent.clone());
+    let length = key.secret().len();
     // No task of the runtime: a read that blocks would hold up its shutdown.
     let spawned = thread::Builder::new()
         .name("coach-api".to_owned())
-        .spawn(move || fetch(&key, key_header, &request, longest, &sender));
+        .spawn(move || fetch(&agent, &url, key_header, length, &request, &sender));
     // Without a thread the sender is gone, which the caller reads as a broken request.
     drop(spawned);
-    receiver
+    Sent {
+        got: receiver,
+        _closes: closes,
+    }
+}
+
+fn agent(
+    key: &ApiKey,
+    (header, before): (&'static str, &'static str),
+    is_plain: bool,
+    longest: Duration,
+) -> Agent {
+    let longest = longest.saturating_add(SPARE);
+    let config = Agent::config_builder()
+        // Plain only for what [`ApiKey::new`] let through: a stand-in of a test.
+        .https_only(!is_plain)
+        .timeout_resolve(Some(CONNECT))
+        .timeout_connect(Some(CONNECT))
+        .timeout_send_request(Some(longest))
+        .timeout_send_body(Some(longest))
+        .timeout_recv_response(Some(longest))
+        .timeout_recv_body(Some(longest))
+        .http_status_as_error(false)
+        // The key is for one address and is not carried to another.
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .user_agent(concat!("coach/", env!("CARGO_PKG_VERSION")))
+        .proxy(None)
+        .build();
+    let connector =
+        ().chain(TcpConnector::default())
+            .chain(RustlsConnector::default())
+            .chain(WritesKey::new(key.clone(), header, before));
+    Agent::with_parts(config, connector, DefaultResolver::default())
 }
 
 fn fetch(
-    key: &ApiKey,
+    agent: &Agent,
+    url: &str,
     (header, before): (&'static str, &'static str),
+    key_length: usize,
     request: &Request,
-    longest: Duration,
     sender: &mpsc::Sender<Got>,
 ) {
-    let url = format!("{}{}", key.address(), request.path);
-    let is_plain = url.starts_with("http://");
-    let longest = longest.saturating_add(SPARE);
-    let agent = Agent::new_with_config(
-        Agent::config_builder()
-            // Plain only for what [`ApiKey::new`] let through: a stand-in of a test.
-            .https_only(!is_plain)
-            .timeout_connect(Some(CONNECT))
-            .timeout_recv_response(Some(longest))
-            .timeout_recv_body(Some(longest))
-            .http_status_as_error(false)
-            // The key is for one address and is not carried to another.
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .user_agent(concat!("coach/", env!("CARGO_PKG_VERSION")))
-            .proxy(None)
-            .build(),
-    );
-    let Ok(mut secret) = HeaderValue::from_str(&format!("{before}{}", key.secret())) else {
+    // The client is given a stand-in of the key; the key itself is put in its place just
+    // before the bytes leave ([`keyed`]).
+    let stand_in = format!("{before}{}", keyed::stand_in(key_length));
+    let Ok(mut secret) = HeaderValue::from_str(&stand_in) else {
         return;
     };
-    // The client's own log writes such a value as hidden.
     secret.set_sensitive(true);
     let response = match &request.body {
         Some(body) => {
-            let mut builder = agent.post(&url).header(header, secret);
+            let mut builder = agent.post(url).header(header, secret);
             for (name, value) in &request.headers {
                 builder = builder.header(*name, value.as_str());
             }
@@ -100,7 +150,7 @@ fn fetch(
                 .send(body.to_string())
         }
         None => {
-            let mut builder = agent.get(&url).header(header, secret);
+            let mut builder = agent.get(url).header(header, secret);
             for (name, value) in &request.headers {
                 builder = builder.header(*name, value.as_str());
             }

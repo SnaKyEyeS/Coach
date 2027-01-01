@@ -33,7 +33,7 @@ pub struct Said {
     pub text: String,
     /// What it must also be told, ahead of that, if it turns out to have no memory of the
     /// conversation: the account of the rider that `text` leaves out because it was told
-    /// before. None if `text` has it.
+    /// before, and what was last said in the conversation, quoted. None if there is neither.
     pub if_forgotten: Option<String>,
 }
 
@@ -81,6 +81,15 @@ pub enum TurnEvent {
     },
     /// Something went wrong on the way and it is tried again.
     Retrying(String),
+    /// What one request to a model took, told where each request is paid for, before the
+    /// turn's last event: also for a request that was tried again, broke off or was
+    /// stopped.
+    Spent {
+        /// What it took.
+        usage: Usage,
+        /// Whether the service has not said all of it, and it is estimated.
+        is_estimate: bool,
+    },
     /// The answer is complete.
     Ended(Usage),
     /// The turn was cancelled.
@@ -104,10 +113,23 @@ pub struct Usage {
     pub duration_ms: u64,
     /// Tokens read, those from the cache included.
     pub input_tokens: u64,
+    /// Of those, the ones read from the service's cache, which cost less; 0 where the
+    /// backend does not tell them apart.
+    #[serde(default, skip_serializing_if = "is_none_of")]
+    pub cache_read_tokens: u64,
+    /// Of those, the ones written to the cache, which cost more. The rest of
+    /// [`input_tokens`](Self::input_tokens) was read at the full price.
+    #[serde(default, skip_serializing_if = "is_none_of")]
+    pub cache_written_tokens: u64,
     /// Tokens written.
     pub output_tokens: u64,
     /// The subscription's limit that is closest, if the backend knows.
     pub quota: Option<Quota>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // What serde calls takes a reference.
+fn is_none_of(tokens: &u64) -> bool {
+    *tokens == 0
 }
 
 /// How much of a limit of the subscription is used.

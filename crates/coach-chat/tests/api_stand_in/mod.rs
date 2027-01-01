@@ -6,6 +6,7 @@
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -74,9 +75,9 @@ pub enum Step {
     /// Bytes as they are.
     Raw(String),
     Wait(Duration),
-    /// Says nothing more and keeps the connection open.
+    /// Says nothing more and keeps the connection open until the other end closes it.
     Hang,
-    /// Says this again and again.
+    /// Says this again and again, until the other end closes the connection.
     Again(Value, Duration),
 }
 
@@ -204,6 +205,7 @@ type Script = dyn Fn(&Asked, usize) -> Reply + Send + Sync;
 pub struct StandIn {
     pub address: String,
     asked: Arc<Mutex<Vec<Asked>>>,
+    closed: Arc<AtomicUsize>,
 }
 
 impl StandIn {
@@ -213,15 +215,27 @@ impl StandIn {
         let address = format!("http://{}", listener.local_addr().expect("a port"));
         let asked = Arc::new(Mutex::new(Vec::new()));
         let kept = Arc::clone(&asked);
+        let closed = Arc::new(AtomicUsize::new(0));
+        let ended = Arc::clone(&closed);
         let script: Arc<Script> = Arc::new(script);
         thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { break };
                 let (kept, script) = (Arc::clone(&kept), Arc::clone(&script));
-                thread::spawn(move || serve(stream, &kept, &*script));
+                let ended = Arc::clone(&ended);
+                thread::spawn(move || serve(stream, &kept, &*script, &ended));
             }
         });
-        Self { address, asked }
+        Self {
+            address,
+            asked,
+            closed,
+        }
+    }
+
+    /// How many connections that it held open, silent or talking, the other end has closed.
+    pub fn closed(&self) -> usize {
+        self.closed.load(Ordering::SeqCst)
     }
 
     /// One reply after the other; the last for ever.
@@ -234,7 +248,7 @@ impl StandIn {
     }
 }
 
-fn serve(stream: TcpStream, asked: &Mutex<Vec<Asked>>, script: &Script) {
+fn serve(stream: TcpStream, asked: &Mutex<Vec<Asked>>, script: &Script, closed: &AtomicUsize) {
     let Ok(mut out) = stream.try_clone() else {
         return;
     };
@@ -298,13 +312,18 @@ fn serve(stream: TcpStream, asked: &Mutex<Vec<Asked>>, script: &Script) {
                 Ok(())
             }
             Step::Hang => {
-                thread::sleep(Duration::from_secs(120));
+                // Nothing more comes from the other end: this returns when it has closed.
+                let _ = out.set_read_timeout(Some(Duration::from_secs(120)));
+                if matches!(reader.read(&mut [0; 1]), Ok(0)) {
+                    closed.fetch_add(1, Ordering::SeqCst);
+                }
                 return;
             }
             Step::Again(value, pause) => {
                 while out.write_all(event(&value).as_bytes()).is_ok() {
                     thread::sleep(pause);
                 }
+                closed.fetch_add(1, Ordering::SeqCst);
                 return;
             }
         };

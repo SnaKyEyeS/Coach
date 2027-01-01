@@ -116,6 +116,8 @@ async fn finish(mut turn: Turn) -> Vec<TurnEvent> {
     assert!(events.last().is_some_and(TurnEvent::is_last), "{events:?}");
     // Nothing of the key is in anything that the backend says.
     assert!(!format!("{events:?}").contains(KEY), "{events:?}");
+    // What each request took is asked of in `api_cures.rs`.
+    events.retain(|event| !matches!(event, TurnEvent::Spent { .. }));
     events
 }
 
@@ -636,7 +638,10 @@ async fn the_length_of_an_answer_is_bounded() {
         Reply::stream(steps)
     });
     let bench = Bench::new(stand_in).await;
-    let mut backend = bench.backend_with(|config| config.limits.output_budget = 1000);
+    let mut backend = bench.backend_with(|config| {
+        config.limits.output_budget = 1000;
+        config.limits.min_answer_tokens = 100;
+    });
     let events = send(&mut backend, "Hi").await;
     assert_eq!(failure(&events).kind, FailureKind::TooMuch);
     assert_eq!(bench.stand_in.asked().len(), 2);
@@ -824,7 +829,8 @@ async fn a_refusal_of_the_model_keeps_nothing_of_it() {
     let events = send(&mut backend, "Hi").await;
     assert_eq!(failure(&events).kind, FailureKind::Service);
     send(&mut backend, "Again").await;
-    assert_eq!(bench.stand_in.asked()[1].messages().len(), 2);
+    // The declined words are not put to it again.
+    assert_eq!(bench.stand_in.asked()[1].messages().len(), 1);
 }
 
 #[tokio::test]

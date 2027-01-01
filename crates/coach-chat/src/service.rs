@@ -13,7 +13,7 @@ use coach_app_core::proposals::{ProposalCard, ProposalsState};
 use coach_app_core::ride::RideStage;
 use coach_app_core::system::CoachState;
 use coach_app_core::view::format::day;
-use coach_core::model::settings::{COACH_EFFORT, COACH_LOOKS_AT_RIDES, COACH_MODEL};
+use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL};
 use coach_core::model::{
     Conversation, Id, LookState, Message, Proposal, ProposalStatus, Ride, Source, Speaker,
 };
@@ -25,6 +25,7 @@ use tokio::time::Instant;
 
 mod offered;
 
+use crate::api::DECLINED;
 use crate::backend::Remedy;
 use crate::backend::{
     ChatBackend, Failure, FailureKind, Said, SignIn, SignInStep, Start, Status, Turn, TurnEvent,
@@ -683,6 +684,18 @@ async fn next_change(
     }
 }
 
+/// What a coach is to be told if it turns out to have no memory of the conversation: the
+/// account of the rider where it was left out, and what was last said.
+fn once_forgotten(digest: Option<&str>, earlier: Option<String>) -> Option<String> {
+    match (digest, earlier) {
+        (None, None) => None,
+        (digest, earlier) => {
+            let digest = digest.unwrap_or_default();
+            Some(format!("{digest}{}", earlier.unwrap_or_default()))
+        }
+    }
+}
+
 async fn next_event(turn: &mut Option<Running>) -> Option<TurnEvent> {
     match turn {
         Some(running) => running.turn.events.recv().await,
@@ -746,10 +759,7 @@ impl Service {
         let mut deleted = self.app.rides_deleted();
         deleted.mark_unchanged();
         let mut settings = self.app.settings();
-        let mut is_looking = settings
-            .latest()
-            .get(&COACH_LOOKS_AT_RIDES)
-            .unwrap_or(false);
+        let mut is_looking = self.looks_by_itself().await;
         if let Ok(left) = self.app.ride_left_to_look_at().await {
             for conversation in left.given_up {
                 self.forget_unsaid(conversation).await;
@@ -826,10 +836,10 @@ impl Service {
                     Err(_) => is_deleting = false,
                 },
                 state = settings.changed(), if has_settings => match state {
-                    Some(state) => {
+                    Some(_) => {
                         // The model and the effort are on the cards.
                         self.settle().await;
-                        let wanted = state.get(&COACH_LOOKS_AT_RIDES).unwrap_or(false);
+                        let wanted = self.looks_by_itself().await;
                         if std::mem::replace(&mut is_looking, wanted) && !wanted {
                             self.looking_was_switched_off().await;
                         }
@@ -1488,6 +1498,10 @@ impl Service {
             Ok(account) => account,
             Err(error) => return self.fail(FailureKind::Storage, error),
         };
+        let earlier = match self.earlier(conversation).await {
+            Ok(earlier) => earlier,
+            Err(error) => return self.fail(FailureKind::Storage, error),
+        };
         let message = Message {
             conversation,
             speaker: Speaker::Rider,
@@ -1529,12 +1543,23 @@ impl Service {
         told.extend(elsewhere);
         let said = Said {
             text: context::with(&told, &text),
-            if_forgotten: forgotten.then(|| digest.clone()),
+            if_forgotten: once_forgotten(forgotten.then_some(digest.as_str()), earlier),
         };
         self.begin_turn(conversation, said, digest, None);
         if let Some(running) = &mut self.turn {
             running.telling = telling;
         }
+    }
+
+    /// What was last said in a conversation, for a coach that turns out to have no memory
+    /// of it.
+    async fn earlier(
+        &self,
+        conversation: Id<Conversation>,
+    ) -> coach_app_core::Result<Option<String>> {
+        let messages = self.app.conversation_messages(conversation).await?;
+        let said = messages.iter().map(|one| (one.speaker, one.text.as_str()));
+        Ok(context::earlier(said, DECLINED))
     }
 
     /// The account of the rider as it is, and whether the coach has had just that in this
@@ -1753,6 +1778,8 @@ impl Service {
                     failed,
                 });
             }
+            // Of each request, for whoever shows what was spent; nothing does yet.
+            TurnEvent::Spent { .. } => {}
             TurnEvent::Retrying(message) => self.tell(ChatEvent::Retrying {
                 conversation,
                 text: message.clone(),
@@ -1959,12 +1986,17 @@ impl Service {
             }
             return;
         }
-        let is_wanted = self.app.settings().latest().get(&COACH_LOOKS_AT_RIDES);
-        if !is_wanted.unwrap_or(false) {
+        if !self.looks_by_itself().await {
             self.drop_look(wanted).await;
         } else if self.ready != Some(true) || self.begin_look(wanted).await.is_err() {
             self.fail_look(wanted.ride).await;
         }
+    }
+
+    /// Whether rides are looked at by themselves, as the app says; not where it cannot be
+    /// read.
+    async fn looks_by_itself(&self) -> bool {
+        self.app.coach_looks_by_itself().await.unwrap_or(false)
     }
 
     async fn fail_look(&mut self, ride: Id<Ride>) {
@@ -2007,7 +2039,10 @@ impl Service {
         self.take_up(conversation).await?;
         let digest = digest(&self.app).await?;
         let request = context::look_request(ride, &found.title, found.date, &found.ended_text);
-        let said = Said::from(context::alone(&format!("{request}{digest}")));
+        let said = Said {
+            text: context::alone(&format!("{request}{digest}")),
+            if_forgotten: self.earlier(conversation).await?,
+        };
         self.app.set_coach_unattended(true);
         let look = Look {
             ride,

@@ -1,6 +1,6 @@
 //! An independent read of the coach on a model's API with a key: what it spends and what it
-//! changes. Each finding is a test that was seen failing and is ignored under its number;
-//! the others hold. Against a stand-in of the API on this computer only.
+//! changes. Each finding was a test that was seen failing; they are cured, and the others
+//! hold. Against a stand-in of the API on this computer only.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -159,19 +159,16 @@ async fn is_closed_within_ten_seconds(says: &'static str, stops: impl FnOnce(Api
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "finding 1: a stop leaves the request open until its next line or ten minutes"]
 async fn a_stop_closes_the_request_before_the_service_has_answered() {
     is_closed_within_ten_seconds("", |_, turn| turn.cancel.cancel()).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "finding 1: a stop leaves the request open until its next line or ten minutes"]
 async fn a_stop_closes_the_request_while_the_model_thinks() {
     is_closed_within_ten_seconds(TAKEN, |_, turn| turn.cancel.cancel()).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "finding 1: so does another coach in its place"]
 async fn another_coach_closes_the_request() {
     is_closed_within_ten_seconds(TAKEN, |backend, _| drop(backend)).await;
 }
@@ -212,7 +209,6 @@ fn overloaded() -> Step {
 /// An answer of which a thought and most of a call had come is asked for again, which the
 /// rider pays a second time.
 #[tokio::test]
-#[ignore = "finding 3: what an answer that broke off took is not counted"]
 async fn what_an_answer_that_broke_off_took_is_counted() {
     let mut steps = vec![start_message()];
     steps.extend(thinking_block(0, "A long thought.", "sig"));
@@ -230,7 +226,6 @@ async fn what_an_answer_that_broke_off_took_is_counted() {
 }
 
 #[tokio::test]
-#[ignore = "finding 3: an answer half received is asked for up to four times"]
 async fn an_answer_half_received_is_not_asked_for_four_times() {
     let mut steps = vec![start_message()];
     steps.extend(thinking_block(0, "A long thought.", "sig"));
@@ -246,7 +241,6 @@ async fn an_answer_half_received_is_not_asked_for_four_times() {
 /// With next to nothing left of the turn's tokens the whole conversation is sent for an
 /// answer that cannot be one.
 #[tokio::test]
-#[ignore = "finding 9: the whole conversation is sent for an answer of one token"]
 async fn nothing_is_asked_for_an_answer_of_a_few_tokens() {
     let stand_in = StandIn::new(|_, number| {
         let mut steps = vec![start_message()];
@@ -268,7 +262,6 @@ async fn nothing_is_asked_for_an_answer_of_a_few_tokens() {
 /// What a tool says is sent with every later request of the conversation. A hundred notes as
 /// long as a note may be is what `get_coach_log` gives when asked for all it may be.
 #[tokio::test]
-#[ignore = "finding 7: a result of a tool has no bound of its own"]
 async fn a_result_of_a_tool_is_bounded() {
     let bench = Bench::new();
     for number in 0..100 {
@@ -405,7 +398,6 @@ async fn what_was_done_is_not_done_again_when_the_answer_to_it_breaks_off() {
 /// An answer that ends for any other reason than to have its tools run, and has a call in it:
 /// "schema_enforcement_failed", or a reason of a later version.
 #[tokio::test]
-#[ignore = "finding 5: a call in an answer that ended otherwise stays without a result"]
 async fn a_call_that_is_not_run_does_not_stay_without_a_result() {
     for reason in ["end_turn", "stop_sequence", "schema_enforcement_failed"] {
         let odd = answer(vec![tool_block(0, "t1", "get_rider", "{}")], reason);
@@ -420,7 +412,6 @@ async fn a_call_that_is_not_run_does_not_stay_without_a_result() {
 
 /// The same change of which nothing is known, written in another order.
 #[tokio::test]
-#[ignore = "finding 10: an unknown change in another order is made again"]
 async fn an_unknown_change_is_known_again_in_another_order() {
     let other = r#"{"date": "2026-12-01", "text": "Rest."}"#;
     let one = r#"{"text": "Rest.", "date": "2026-12-01"}"#;
@@ -442,7 +433,6 @@ async fn an_unknown_change_is_known_again_in_another_order() {
 /// What the service refused is not put to it again with the next message: it would be refused
 /// again, and paid for each time.
 #[tokio::test]
-#[ignore = "finding 6: refused words are sent again with every later message"]
 async fn what_was_refused_is_not_sent_again() {
     let stand_in = StandIn::in_turn(vec![
         said("Hello."),
@@ -460,7 +450,6 @@ async fn what_was_refused_is_not_sent_again() {
 
 /// A block that is no object ends the task that holds every conversation.
 #[tokio::test]
-#[ignore = "finding 11: a block that is no object ends the task with every conversation"]
 async fn nonsense_in_an_answer_loses_no_other_conversation() {
     let mut nonsense = vec![start_message()];
     for event in [
@@ -502,7 +491,6 @@ async fn turn_of(chat: &Chat, events: &mut UnboundedReceiver<ChatEvent>, text: &
 /// The app was closed and opened again, and the rider goes on with a conversation whose
 /// words are still on his screen: either the coach has them too, or the rider is told.
 #[tokio::test]
-#[ignore = "finding 4: after a restart an earlier conversation is forgotten and nobody says so"]
 async fn a_conversation_that_goes_on_after_a_restart_is_not_forgotten_unsaid() {
     let stand_in = StandIn::in_turn(vec![said("Take two days off.")]);
     let bench = Bench::new();
@@ -656,7 +644,6 @@ async fn the_key_is_in_no_word_on_any_way_to_fail() {
 /// The client's protocol library writes what it sends to the log in rows of sixteen bytes,
 /// headers included, at the level of traces. Nothing in the app listens to that log today.
 #[tokio::test]
-#[ignore = "finding 8: the key is in the client library's trace log"]
 async fn the_key_is_not_in_the_bytes_that_are_logged() {
     catch_the_log();
     // It does not say the key back: what is found was sent.
