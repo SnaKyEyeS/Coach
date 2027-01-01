@@ -40,6 +40,7 @@
         "model": "sonnet",
         "effort": "medium",
         "pass_env": ["CLAUDE_CONFIG_DIR"],
+        "settings_variable": "CLAUDE_CONFIG_DIR",
         "env": {
           "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
           "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",

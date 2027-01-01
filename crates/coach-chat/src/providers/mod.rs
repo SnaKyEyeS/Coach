@@ -8,7 +8,12 @@
 //! the app offers the link and nothing else. What an archive unpacks to was measured for
 //! `linux-x86_64` only; for the others it is [estimated](Sizes::unpacked).
 
+mod card;
+mod desk;
+mod reach;
+
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -16,6 +21,22 @@ use serde_json::{Map, Value};
 use crate::acp::{AgentError, CliSignIn, Profile, StartCheck};
 use crate::backend::FailureKind;
 use crate::claude_check;
+
+pub use card::{CardStatus, ProviderCard, ProviderCards};
+pub use desk::Desk;
+pub use reach::{Agent, ClaudeCode, Presence, Provider};
+
+/// Where an agent keeps its own settings and its sign-in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentSettings {
+    /// Where the rider's own Claude Code keeps them, as the direct adapter does.
+    Riders,
+    /// In a folder of the app's own, beside the agent.
+    Apps,
+}
+
+/// Which it is. The owner has not decided: this line is the decision.
+pub const AGENT_SETTINGS: AgentSettings = AgentSettings::Riders;
 
 /// The entries that are part of the app.
 const AGENTS: &str = include_str!("agents.json");
@@ -87,6 +108,9 @@ pub(crate) struct Additions {
     /// Whose errors its errors are; none for the protocol's alone.
     #[serde(default)]
     errors: Option<Errors>,
+    /// The variable that says where it keeps its settings and sign-in.
+    #[serde(default)]
+    settings_variable: Option<String>,
     /// The model and effort of a rider who has chosen none.
     #[serde(default)]
     model: String,
@@ -153,6 +177,16 @@ impl AgentEntry {
             profile.sentence = claude_sentence;
         }
         profile
+    }
+
+    /// Has the agent and its commands keep their settings and sign-in in `folder`, and not
+    /// where the rider's environment says.
+    pub(crate) fn keep_settings_in(&self, profile: &mut Profile, folder: &Path) {
+        if let Some(variable) = &self.coach.settings_variable {
+            profile.passed_on.retain(|passed| passed != variable);
+            let set = (variable.clone(), folder.display().to_string());
+            profile.environment.push(set);
+        }
     }
 
     /// Where the rider's data goes when this agent answers.

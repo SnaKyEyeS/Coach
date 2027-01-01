@@ -14,6 +14,8 @@
 //!   logged-in Claude Code and stores no account of its own; [`AcpBackend`] drives any
 //!   agent that speaks the Agent Client Protocol (nothing in the app uses it yet);
 //!   [`ScriptedBackend`] plays prepared events, for work on the interface and for tests.
+//! - [`start_with`] takes a [`Desk`] of [`Provider`]s instead of one backend: the chat then
+//!   tells a card for each, installs, signs in and switches between them.
 //! - [`Installer`] finds an agent's program, and fetches the release that [`builtin_agents`]
 //!   names into the app's own folder (nothing in the app uses it yet).
 
@@ -40,8 +42,11 @@ pub use backend::{
 pub use claude::{ClaudeCodeBackend, ClaudeConfig};
 pub use digest::digest;
 pub use install::{Found, Install, InstallError, InstallErrorKind, InstallEvent, Installer};
-pub use providers::{AgentEntry, builtin_agents};
+pub use providers::{
+    AGENT_SETTINGS, Agent, AgentEntry, AgentSettings, CardStatus, ClaudeCode, Desk, Presence,
+    Provider, ProviderCard, ProviderCards, builtin_agents,
+};
 pub use scripted::{ScriptStep, ScriptedBackend, Sent};
 pub use service::{
-    CallState, Chat, ChatCommand, ChatEvent, Suggestion, TurnOutcome, Working, start,
+    CallState, Chat, ChatCommand, ChatEvent, Suggestion, TurnOutcome, Working, start, start_with,
 };

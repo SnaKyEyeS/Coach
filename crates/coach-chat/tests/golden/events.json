@@ -162,6 +162,40 @@
       ]
     }
   },
+  "providers": {
+    "providers": {
+      "cards": [
+        {
+          "detail_text": null,
+          "efforts": [],
+          "id": "claude",
+          "link": null,
+          "link_text": null,
+          "models": [],
+          "name": "Claude Code",
+          "note": "Your rides and plan go to Anthropic.",
+          "offers": [
+            {
+              "about_text": null,
+              "action": "call_off",
+              "command": {
+                "cancel_install": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Cancel",
+              "refused_text": null
+            }
+          ],
+          "progress": 0.5,
+          "status": "downloading",
+          "status_text": "Downloading 112 of 244 MB"
+        }
+      ],
+      "chosen": "claude"
+    }
+  },
   "retrying": {
     "retrying": {
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194",

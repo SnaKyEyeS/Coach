@@ -1,0 +1,713 @@
+//! The providers' cards as a client of the chat sees them: each status reached and left by
+//! the commands. The agent is a stand-in (`fake/claude-agent-acp`) that is installed from a
+//! server this test runs on this computer; Claude Code is `fake/claude`. No real agent,
+//! download or account.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use coach_app_core::{App, DataDir, DeviceSource, Options};
+use coach_chat::{
+    Agent, AgentEntry, CardStatus, Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCode, Desk,
+    Installer, Presence, Provider, ProviderCard, ProviderCards, ScriptedBackend, Status, TurnEvent,
+    Usage, builtin_agents,
+};
+use coach_core::model::Speaker;
+use coach_mcp::Endpoint;
+use flate2::Compression;
+use flate2::write::GzEncoder;
+use sha2::{Digest, Sha256};
+use tempfile::TempDir;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::time::timeout;
+
+const LONG: Duration = Duration::from_secs(60);
+const PLATFORM: &str = "test-any";
+
+fn fake(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fake")
+        .join(name)
+}
+
+fn endpoint() -> Endpoint {
+    Endpoint {
+        url: "http://127.0.0.1:1/mcp".to_owned(),
+        secret: "0123456789abcdef0123456789abcdef".to_owned(),
+    }
+}
+
+// A server of releases.
+
+struct Server {
+    address: String,
+    asked: Arc<AtomicUsize>,
+    /// The second half is sent once this is open.
+    gate: Arc<AtomicBool>,
+    status: Arc<AtomicUsize>,
+}
+
+impl Server {
+    fn new(bytes: Vec<u8>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let (asked, gate) = (
+            Arc::new(AtomicUsize::new(0)),
+            Arc::new(AtomicBool::new(true)),
+        );
+        let status = Arc::new(AtomicUsize::new(200));
+        let (count, opened, answer) = (asked.clone(), gate.clone(), status.clone());
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let (bytes, opened) = (bytes.clone(), opened.clone());
+                let status = answer.load(Ordering::SeqCst);
+                count.fetch_add(1, Ordering::SeqCst);
+                thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let mut line = String::new();
+                    while reader.read_line(&mut line).unwrap_or(0) > 0
+                        && !line.ends_with("\r\n\r\n")
+                    {}
+                    let length = if status == 200 { bytes.len() } else { 0 };
+                    let head = format!(
+                        "HTTP/1.1 {status} So\r\nConnection: close\r\n\
+                         Content-Length: {length}\r\n\r\n"
+                    );
+                    let _ = stream.write_all(head.as_bytes());
+                    if status != 200 {
+                        return;
+                    }
+                    let half = bytes.len() / 2;
+                    let _ = stream.write_all(&bytes[..half]);
+                    let _ = stream.flush();
+                    let until = Instant::now() + LONG;
+                    while !opened.load(Ordering::SeqCst) && Instant::now() < until {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                    let _ = stream.write_all(&bytes[half..]);
+                });
+            }
+        });
+        Self {
+            address,
+            asked,
+            gate,
+            status,
+        }
+    }
+}
+
+/// An archive that holds one program of this text.
+fn release(program: &str) -> Vec<u8> {
+    let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+    let mut header = tar::Header::new_gnu();
+    header.set_size(program.len() as u64);
+    header.set_mode(0o755);
+    builder
+        .append_data(&mut header, "claude-agent-acp", program.as_bytes())
+        .unwrap();
+    builder.into_inner().unwrap().finish().unwrap()
+}
+
+/// The stand-in of the agent, as a program in a release.
+fn stand_in() -> String {
+    format!(
+        "#!/bin/sh\n[ \"$1\" = --version ] && {{ echo 1.2.0; exit 0; }}\nexec python3 '{}' \"$@\"\n",
+        fake("claude-agent-acp").display()
+    )
+}
+
+/// Claude's entry, with the release at `server`.
+fn entry(server: &Server, bytes: &[u8]) -> AgentEntry {
+    let hash: String = Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let built_in = builtin_agents().unwrap().remove(0);
+    let mut json: serde_json::Value =
+        serde_json::from_str(include_str!("../src/providers/agents.json")).unwrap();
+    let mut entry = json["agents"][0].take();
+    entry["version"] = "1.2.0".into();
+    entry["distribution"]["binary"] = serde_json::json!({PLATFORM: {
+        "archive": format!("{}/agent.tar.gz", server.address),
+        "cmd": "./claude-agent-acp",
+        "sha256": hash,
+    }});
+    entry["x-coach"]["sizes"] = serde_json::json!({PLATFORM: {
+        "download": bytes.len() + 100, "measured_unpacked": 1 << 20,
+    }});
+    assert_eq!(built_in.id, "claude");
+    AgentEntry::from_json(&entry.to_string()).unwrap()
+}
+
+// The chat.
+
+struct Place {
+    root: TempDir,
+}
+
+impl Place {
+    fn new() -> Self {
+        Self {
+            root: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    fn coach(&self) -> PathBuf {
+        self.root.path().join("coach")
+    }
+
+    fn app(&self) -> App {
+        let data = DataDir::at(self.root.path().join("data"));
+        App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap()
+    }
+
+    /// Where the stand-ins run.
+    fn workspace(&self) -> PathBuf {
+        self.coach().join("workspace")
+    }
+
+    fn sign_out(&self) {
+        std::fs::create_dir_all(self.workspace()).unwrap();
+        std::fs::write(self.workspace().join("signed-out"), "").unwrap();
+    }
+
+    fn installer(&self) -> Installer {
+        Installer::new(self.coach())
+            .searching(vec![self.root.path().join("bin")])
+            .on_platform(PLATFORM)
+            .with_room(1 << 30)
+            .trusting_this_computer()
+    }
+
+    /// A desk with Claude's agent, whose release is at `server`.
+    fn agent(&self, server: &Server, bytes: &[u8]) -> Desk {
+        let agent = Agent::new(entry(server, bytes), self.installer(), self.coach());
+        Desk::new(vec![Arc::new(agent)])
+    }
+
+    /// The installed Claude Code, which is `program`.
+    fn claude_code(&self, program: PathBuf) -> ClaudeCode {
+        let entry = builtin_agents().unwrap().remove(0);
+        ClaudeCode::new(entry, self.coach())
+            .with_program(program)
+            .with_secret_directory(self.root.path())
+    }
+
+    /// What is in the agent's folder, but for the lock and its workspace.
+    fn left(&self) -> Vec<String> {
+        let home = self.coach().join("agents/claude");
+        let mut names: Vec<String> = std::fs::read_dir(home)
+            .map(|entries| {
+                entries
+                    .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                    .filter(|name| name != "lock")
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+}
+
+struct Talk {
+    app: App,
+    chat: Chat,
+    events: UnboundedReceiver<ChatEvent>,
+    seen: Vec<ChatEvent>,
+    cards: Option<ProviderCards>,
+}
+
+impl Talk {
+    fn new(app: App, desk: &Desk) -> Self {
+        let (chat, events) = coach_chat::start_with(app.clone(), desk, endpoint());
+        Self {
+            app,
+            chat,
+            events,
+            seen: Vec::new(),
+            cards: None,
+        }
+    }
+
+    fn say(&self, command: ChatCommand) {
+        self.chat.command(command);
+    }
+
+    async fn next(&mut self) -> ChatEvent {
+        let event = timeout(LONG, self.events.recv())
+            .await
+            .unwrap_or_else(|_| panic!("nothing more; the cards are {:#?}", self.cards))
+            .expect("the chat runs");
+        if let ChatEvent::Providers(cards) = &event {
+            self.cards = Some(cards.clone());
+        }
+        self.seen.push(event.clone());
+        event
+    }
+
+    /// The card of the chosen provider, once it is as `wanted`.
+    async fn card_that(&mut self, wanted: impl Fn(&ProviderCard) -> bool) -> ProviderCard {
+        loop {
+            if let Some(card) = self
+                .cards
+                .as_ref()
+                .and_then(|cards| cards.cards.iter().find(|card| card.id == cards.chosen))
+                && wanted(card)
+            {
+                return card.clone();
+            }
+            self.next().await;
+        }
+    }
+
+    async fn card(&mut self, status: CardStatus) -> ProviderCard {
+        self.card_that(|card| card.status == status).await
+    }
+
+    /// Sends the command of the card's one offer.
+    fn press(&self, card: &ProviderCard) {
+        assert_eq!(card.offers.len(), 1, "{card:?}");
+        let command = card.offers[0].command.clone().unwrap();
+        self.say(serde_json::from_value(command.into()).unwrap());
+    }
+
+    async fn end(self) {
+        self.chat.shutdown().await;
+        self.app.close().await;
+    }
+}
+
+fn label(card: &ProviderCard) -> &str {
+    card.offers.first().map_or("", |offer| offer.label.as_str())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_is_installed_signed_in_to_and_ready() {
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
+    server.gate.store(false, Ordering::SeqCst);
+    let place = Place::new();
+    place.sign_out();
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    assert_eq!(card.name, "Claude Code");
+    assert_eq!(card.note, "Your rides and plan go to Anthropic.");
+    assert_eq!(
+        card.status_text,
+        "Claude Code is not installed. The download is 0 MB."
+    );
+    assert_eq!(label(&card), "Install");
+    assert_eq!(card.link, None);
+
+    talk.press(&card);
+    // Twice is once.
+    talk.press(&card);
+    let card = talk.card(CardStatus::Downloading).await;
+    assert_eq!(card.status_text, "Downloading 0 of 0 MB");
+    assert_eq!(label(&card), "Cancel");
+    server.gate.store(true, Ordering::SeqCst);
+
+    let card = talk.card(CardStatus::SignIn).await;
+    assert_eq!(server.asked.load(Ordering::SeqCst), 1);
+    assert_eq!(label(&card), "Sign in");
+    assert_eq!(card.detail_text.as_deref(), Some("Version 1.2.0"));
+    assert!(talk.seen.iter().any(|event| matches!(event,
+            ChatEvent::Providers(cards) if cards.cards[0].status == CardStatus::Checking)),);
+
+    talk.press(&card);
+    let card = talk.card(CardStatus::SigningIn).await;
+    assert_eq!(label(&card), "Cancel");
+    talk.press(&card);
+    let card = talk.card(CardStatus::SignIn).await;
+
+    talk.press(&card);
+    talk.card(CardStatus::SigningIn).await;
+    talk.say(ChatCommand::SignInCode {
+        code: "right-code".to_owned(),
+    });
+    let card = talk.card(CardStatus::Ready).await;
+    assert_eq!(card.status_text, "Claude Code is ready.");
+    assert!(card.offers.is_empty());
+    assert_eq!(card.models.len(), 4);
+    assert!(card.models.iter().any(|offer| offer.is_chosen));
+    assert_eq!(card.efforts.len(), 5);
+    talk.end().await;
+    desk.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_installation_is_cancelled_and_leaves_nothing() {
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
+    server.gate.store(false, Ordering::SeqCst);
+    let place = Place::new();
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    talk.press(&card);
+    let card = talk.card(CardStatus::Downloading).await;
+    talk.press(&card);
+    server.gate.store(true, Ordering::SeqCst);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    assert_eq!(label(&card), "Install");
+    assert_eq!(place.left(), Vec::<String>::new());
+    talk.end().await;
+    desk.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_of_a_download_is_cancelled() {
+    // It says its version after ten minutes: the check is still on.
+    let bytes = release("#!/bin/sh\nsleep 600\n");
+    let server = Server::new(bytes.clone());
+    let place = Place::new();
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    talk.press(&card);
+    let card = talk
+        .card_that(|card| card.status_text == "Checking the download.")
+        .await;
+    assert_eq!(label(&card), "Cancel");
+    talk.press(&card);
+    talk.card(CardStatus::NotInstalled).await;
+    assert_eq!(place.left(), Vec::<String>::new());
+    talk.end().await;
+    desk.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_that_fails_is_tried_again() {
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
+    server.status.store(500, Ordering::SeqCst);
+    let place = Place::new();
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    talk.press(&card);
+    let card = talk.card(CardStatus::Failed).await;
+    assert_eq!(
+        card.status_text,
+        "The download did not finish. Check your connection, then try again."
+    );
+    assert_eq!(label(&card), "Try again");
+    // Come back to, it is as it was.
+    talk.say(ChatCommand::ListProviders);
+    talk.cards = None;
+    assert_eq!(talk.card(CardStatus::Failed).await, card);
+    server.status.store(200, Ordering::SeqCst);
+    talk.press(&card);
+    talk.card(CardStatus::Ready).await;
+    talk.end().await;
+    desk.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_release_that_does_not_run_here_says_so() {
+    let bytes = release("#!/bin/sh\nexit 1\n");
+    let server = Server::new(bytes.clone());
+    let place = Place::new();
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    talk.press(&card);
+    let card = talk.card(CardStatus::DoesNotRun).await;
+    assert_eq!(
+        card.status_text,
+        "Claude Code does not run on this computer."
+    );
+    assert_eq!(card.link_text.as_deref(), Some("How to install it"));
+    assert!(card.link.as_deref().unwrap().starts_with("https://"));
+    assert_eq!(label(&card), "Look again");
+    talk.press(&card);
+    talk.card(CardStatus::NotInstalled).await;
+    talk.end().await;
+    desk.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_started_again_keeps_the_card_and_the_installation() {
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
+    server.gate.store(false, Ordering::SeqCst);
+    let place = Place::new();
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    talk.press(&card);
+    talk.card(CardStatus::Downloading).await;
+    let app = talk.app.clone();
+    talk.chat.shutdown().await;
+
+    // Told without being asked again.
+    let mut talk = Talk::new(app, &desk);
+    talk.card(CardStatus::Downloading).await;
+    server.gate.store(true, Ordering::SeqCst);
+    talk.card(CardStatus::Ready).await;
+    assert_eq!(server.asked.load(Ordering::SeqCst), 1);
+    talk.end().await;
+    desk.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_stopped_in_the_middle_leaves_nothing() {
+    for (program, held) in [
+        (stand_in(), false),
+        ("#!/bin/sh\nsleep 600\n".to_owned(), true),
+    ] {
+        let bytes = release(&program);
+        let server = Server::new(bytes.clone());
+        // Stopped while downloading, and while the download is tried.
+        server.gate.store(held, Ordering::SeqCst);
+        let place = Place::new();
+        let desk = place.agent(&server, &bytes);
+        let mut talk = Talk::new(place.app(), &desk);
+        talk.say(ChatCommand::ListProviders);
+        let card = talk.card(CardStatus::NotInstalled).await;
+        talk.press(&card);
+        if held {
+            talk.card_that(|card| card.status_text == "Checking the download.")
+                .await;
+        } else {
+            talk.card(CardStatus::Downloading).await;
+        }
+        talk.end().await;
+        desk.stop();
+        server.gate.store(true, Ordering::SeqCst);
+
+        // The next host: whatever is left is removed at its start.
+        let desk = place.agent(&server, &bytes);
+        let mut talk = Talk::new(place.app(), &desk);
+        talk.say(ChatCommand::ListProviders);
+        talk.card(CardStatus::NotInstalled).await;
+        let until = Instant::now() + LONG;
+        while !place.left().is_empty() {
+            assert!(Instant::now() < until, "{:?}", place.left());
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        talk.end().await;
+        desk.stop();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_installed_claude_code_is_ready_signed_out_or_missing() {
+    let place = Place::new();
+    let desk = Desk::new(vec![Arc::new(place.claude_code(fake("claude")))]);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::Ready).await;
+    assert_eq!(card.detail_text.as_deref(), Some("Version 9.9.9"));
+
+    place.sign_out();
+    talk.say(ChatCommand::CheckStatus);
+    let card = talk.card(CardStatus::SignIn).await;
+    assert_eq!(
+        card.status_text,
+        "You are not signed in to Claude. Sign in to Claude with the button below."
+    );
+    talk.press(&card);
+    talk.card(CardStatus::SigningIn).await;
+    talk.say(ChatCommand::SignInCode {
+        code: "wrong-code".to_owned(),
+    });
+    let card = talk
+        .card_that(|card| card.status_text == "Signing in did not work. Start it again.")
+        .await;
+    assert_eq!((card.status, label(&card)), (CardStatus::SignIn, "Sign in"));
+    talk.press(&card);
+    talk.card(CardStatus::SigningIn).await;
+    talk.say(ChatCommand::SignInCode {
+        code: "right-code".to_owned(),
+    });
+    talk.card(CardStatus::Ready).await;
+    talk.end().await;
+    desk.stop();
+
+    // The app has nothing to fetch for it: the link, and another look.
+    let desk = Desk::new(vec![Arc::new(
+        place.claude_code(place.root.path().join("nothing")),
+    )]);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    assert_eq!(card.status_text, "Claude Code is not installed.");
+    assert_eq!(label(&card), "Look again");
+    assert!(card.link.is_some());
+    talk.end().await;
+    desk.stop();
+}
+
+/// A second coach, which is ready or not as the test says.
+struct Other {
+    is_ready: Arc<AtomicBool>,
+    sent: Arc<Mutex<Vec<String>>>,
+}
+
+impl Provider for Other {
+    fn id(&self) -> &str {
+        "other"
+    }
+
+    fn name(&self) -> &str {
+        "Other"
+    }
+
+    fn note(&self) -> &str {
+        "Nothing leaves this computer."
+    }
+
+    fn link(&self) -> &str {
+        "https://example.invalid/other"
+    }
+
+    fn look(&self) -> Presence {
+        Presence::Present {
+            program: None,
+            version: None,
+        }
+    }
+
+    fn backend(&self, _server: Endpoint, _program: Option<&Path>) -> Box<dyn ChatBackend> {
+        let status = if self.is_ready.load(Ordering::SeqCst) {
+            Status::Ready {
+                version: "1".to_owned(),
+            }
+        } else {
+            Status::Unavailable(coach_chat::Failure::new(
+                coach_chat::FailureKind::NotLoggedIn,
+                "You are not signed in to the other.",
+            ))
+        };
+        let answer = vec![
+            TurnEvent::Text("From the other.".to_owned()),
+            TurnEvent::Ended(Usage::default()),
+        ];
+        self.sent.lock().unwrap().push("made".to_owned());
+        Box::new(
+            ScriptedBackend::new()
+                .with_status(status)
+                .events(Duration::ZERO, answer.clone())
+                .events(Duration::ZERO, answer),
+        )
+    }
+}
+
+impl Talk {
+    /// What the coach answers to a word.
+    async fn answer(&mut self) -> String {
+        self.say(ChatCommand::Send {
+            text: "fake:hello".to_owned(),
+            at: None,
+        });
+        let mut answer = String::new();
+        loop {
+            match self.next().await {
+                ChatEvent::Message { message, .. } if message.speaker == Speaker::Coach => {
+                    answer = message.text;
+                }
+                ChatEvent::TurnEnded { .. } => return answer,
+                _ => {}
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_chosen_coach_answers_once_it_is_ready_and_the_choice_is_kept() {
+    let place = Place::new();
+    let is_ready = Arc::new(AtomicBool::new(false));
+    let desk = || {
+        Desk::new(vec![
+            Arc::new(place.claude_code(fake("claude"))) as Arc<dyn Provider>,
+            Arc::new(Other {
+                is_ready: is_ready.clone(),
+                sent: Arc::default(),
+            }),
+        ])
+    };
+    let first = desk();
+    let mut talk = Talk::new(place.app(), &first);
+    talk.say(ChatCommand::ListProviders);
+    talk.card(CardStatus::Ready).await;
+    assert_eq!(talk.answer().await, "Hello.");
+
+    let select = |id: &str| ChatCommand::SelectProvider { id: id.to_owned() };
+    talk.say(select("other"));
+    let card = talk.card(CardStatus::SignIn).await;
+    assert_eq!(card.id, "other");
+    let cards = talk.cards.clone().unwrap();
+    let ids: Vec<&str> = cards.cards.iter().map(|card| card.id.as_str()).collect();
+    assert_eq!(ids, ["claude", "other"]);
+    // Not ready: the one before goes on.
+    assert_eq!(talk.answer().await, "Hello.");
+
+    is_ready.store(true, Ordering::SeqCst);
+    // Looked at again, it is ready and takes over.
+    talk.say(select("claude"));
+    talk.card_that(|card| card.id == "claude").await;
+    talk.say(select("other"));
+    talk.card_that(|card| card.id == "other" && card.status == CardStatus::Ready)
+        .await;
+    assert_eq!(talk.answer().await, "From the other.");
+
+    // One that is not there changes nothing.
+    talk.say(select("nobody"));
+    talk.end().await;
+    first.stop();
+
+    let second = desk();
+    let mut talk = Talk::new(place.app(), &second);
+    talk.say(ChatCommand::ListProviders);
+    talk.card_that(|card| card.id == "other" && card.status == CardStatus::Ready)
+        .await;
+    assert_eq!(talk.answer().await, "From the other.");
+    // It is no row of the settings page.
+    let settings = talk.app.settings().latest();
+    assert!(
+        settings
+            .items
+            .iter()
+            .all(|item| item.key != "coach.provider")
+    );
+    talk.end().await;
+    second.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_without_providers_lists_none() {
+    let place = Place::new();
+    let app = place.app();
+    let (chat, events) = coach_chat::start(app.clone(), Box::new(ScriptedBackend::new()));
+    let mut talk = Talk {
+        app,
+        chat,
+        events,
+        seen: Vec::new(),
+        cards: None,
+    };
+    talk.say(ChatCommand::ListProviders);
+    while talk.cards.is_none() {
+        talk.next().await;
+    }
+    assert!(talk.cards.as_ref().unwrap().cards.is_empty());
+    talk.end().await;
+}

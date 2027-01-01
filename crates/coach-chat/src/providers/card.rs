@@ -1,0 +1,319 @@
+//! A provider as the rider reads it: one card, with every word of it made here.
+//!
+//! [`card`] is a plain function of what is known of a provider, so every status has its
+//! words in one place. No card holds a raw error, a path or an address with a query.
+
+use coach_app_core::command::Command;
+use coach_app_core::offer::{Action, Offer};
+use coach_core::model::settings::{Setting, SettingKind, SettingValue};
+use serde::{Deserialize, Serialize};
+
+use crate::backend::{FailureKind, Status};
+use crate::install::{InstallError, InstallErrorKind};
+use crate::service::ChatCommand;
+
+/// Where a provider stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CardStatus {
+    /// It is being looked for, asked how it stands, or its download checked.
+    Checking,
+    /// Its program is not on this computer.
+    NotInstalled,
+    /// The app is fetching it: see `progress`.
+    Downloading,
+    /// The app fetched it and it does not start here.
+    DoesNotRun,
+    /// It is there and nobody is signed in.
+    SignIn,
+    /// The rider is signing in, in his browser.
+    SigningIn,
+    /// It can be talked to.
+    Ready,
+    /// Something went wrong: `status_text` says what.
+    Failed,
+}
+
+/// A provider in the rider's words.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderCard {
+    /// What the commands name it by.
+    pub id: String,
+    /// What the rider knows it by.
+    pub name: String,
+    /// Where his data goes.
+    pub note: String,
+    /// Where it stands.
+    pub status: CardStatus,
+    /// That in a sentence.
+    pub status_text: String,
+    /// Its version, in a quiet line; none if that is not known.
+    pub detail_text: Option<String>,
+    /// How much of the download is here, from 0 to 1; none unless it is downloading.
+    pub progress: Option<f64>,
+    /// Where he gets it himself; none unless that is of use now.
+    pub link: Option<String>,
+    /// What the link is called.
+    pub link_text: Option<String>,
+    /// The one thing that fits now, if any. The commands are the chat's.
+    pub offers: Vec<Offer>,
+    /// The models to choose from; empty if there is no choice. The commands are the app's.
+    pub models: Vec<Offer>,
+    /// The efforts to choose from, as the models.
+    pub efforts: Vec<Offer>,
+}
+
+/// The providers there are, and which one the rider has chosen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderCards {
+    /// The chosen one's id: the card to draw.
+    pub chosen: String,
+    /// One for each, in the order of a list.
+    pub cards: Vec<ProviderCard>,
+}
+
+/// What an installation that runs is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Step {
+    Downloading { done: u64, total: u64 },
+    Checking,
+}
+
+/// Everything a card is made from.
+pub(crate) struct About<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) name: &'a str,
+    pub(crate) note: &'a str,
+    pub(crate) link: &'a str,
+    /// What the app would download; none if it cannot fetch it.
+    pub(crate) download: Option<u64>,
+    /// Whether its program is there; none if nobody has looked.
+    pub(crate) is_present: Option<bool>,
+    /// The version its program said when it was looked for.
+    pub(crate) version: Option<&'a str>,
+    /// What it last said of itself.
+    pub(crate) account: Option<&'a Status>,
+    /// The installation of this one that runs.
+    pub(crate) installing: Option<Step>,
+    /// Whether another one is being installed.
+    pub(crate) is_other_installing: bool,
+    /// Why the last installation of it did not work.
+    pub(crate) failed: Option<&'a InstallError>,
+    pub(crate) is_signing_in: bool,
+    /// The settings of its model and effort, and what they are; none if it has no choice.
+    pub(crate) choices: Option<[(&'a Setting<String>, String); 2]>,
+}
+
+/// Bytes in whole megabytes, as the download is told.
+pub(crate) fn megabytes(bytes: u64) -> u64 {
+    bytes.saturating_add(500_000) / 1_000_000
+}
+
+/// "2.1.357" of "2.1.357 (Claude Code)".
+fn version_line(version: &str) -> Option<String> {
+    let number = version
+        .split_whitespace()
+        .find(|word| word.starts_with(|c: char| c.is_ascii_digit()))?;
+    Some(format!("Version {number}"))
+}
+
+fn offer(action: Action, label: &str, command: ChatCommand) -> Offer {
+    Offer {
+        is_advised: matches!(action, Action::Install | Action::SignIn),
+        ..Offer::of_another(action, label, Some(&command))
+    }
+}
+
+fn choices((setting, chosen): &(&Setting<String>, String)) -> Vec<Offer> {
+    let SettingKind::Choice { options, .. } = setting.spec.kind else {
+        return Vec::new();
+    };
+    options
+        .iter()
+        .map(|option| {
+            let set = Command::SetSetting {
+                key: setting.spec.key.to_owned(),
+                value: SettingValue::Text(option.value.to_owned()),
+            };
+            Offer {
+                is_chosen: option.value == chosen,
+                ..Offer::of_another(Action::Choose, option.label, Some(&set))
+            }
+        })
+        .collect()
+}
+
+/// Where it stands, what is said of it, and what fits.
+struct Stands {
+    status: CardStatus,
+    text: String,
+    offer: Option<Offer>,
+    progress: Option<f64>,
+    has_link: bool,
+}
+
+fn stands(status: CardStatus, text: impl Into<String>) -> Stands {
+    Stands {
+        status,
+        text: text.into(),
+        offer: None,
+        progress: None,
+        has_link: false,
+    }
+}
+
+fn cancel_install() -> Option<Offer> {
+    Some(offer(Action::CallOff, "Cancel", ChatCommand::CancelInstall))
+}
+
+fn look_again() -> Option<Offer> {
+    Some(offer(
+        Action::TryAgain,
+        "Look again",
+        ChatCommand::CheckStatus,
+    ))
+}
+
+fn install(about: &About<'_>) -> Offer {
+    let command = ChatCommand::Install {
+        id: about.id.to_owned(),
+    };
+    let mut install = offer(Action::Install, "Install", command);
+    if about.is_other_installing {
+        install.refused_text = Some("Another coach is being installed.".to_owned());
+        install.is_advised = false;
+    }
+    install
+}
+
+fn not_installed(about: &About<'_>) -> Stands {
+    let name = about.name;
+    if let Some(error) = about.failed {
+        let is_hopeless = error.kind == InstallErrorKind::DoesNotRun;
+        let status = if is_hopeless {
+            CardStatus::DoesNotRun
+        } else {
+            CardStatus::Failed
+        };
+        let mut again = install(about);
+        again.action = Action::TryAgain;
+        again.label = "Try again".to_owned();
+        return Stands {
+            offer: if is_hopeless {
+                look_again()
+            } else {
+                Some(again)
+            },
+            has_link: true,
+            ..stands(status, error.message.clone())
+        };
+    }
+    match about.download {
+        Some(bytes) => Stands {
+            offer: Some(install(about)),
+            ..stands(
+                CardStatus::NotInstalled,
+                format!(
+                    "{name} is not installed. The download is {} MB.",
+                    megabytes(bytes)
+                ),
+            )
+        },
+        None => Stands {
+            offer: look_again(),
+            has_link: true,
+            ..stands(
+                CardStatus::NotInstalled,
+                format!("{name} is not installed."),
+            )
+        },
+    }
+}
+
+fn where_it_stands(about: &About<'_>) -> Stands {
+    let name = about.name;
+    match about.installing {
+        Some(Step::Downloading { done, total }) => {
+            let (done, total) = (megabytes(done.min(total)), megabytes(total));
+            let progress = (total > 0).then(|| done as f64 / total as f64);
+            return Stands {
+                offer: cancel_install(),
+                progress,
+                ..stands(
+                    CardStatus::Downloading,
+                    format!("Downloading {done} of {total} MB"),
+                )
+            };
+        }
+        Some(Step::Checking) => {
+            return Stands {
+                offer: cancel_install(),
+                ..stands(CardStatus::Checking, "Checking the download.")
+            };
+        }
+        None => {}
+    }
+    if about.is_signing_in {
+        return Stands {
+            offer: Some(offer(Action::CallOff, "Cancel", ChatCommand::CancelSignIn)),
+            ..stands(
+                CardStatus::SigningIn,
+                "Waiting for you to sign in in your browser.",
+            )
+        };
+    }
+    let is_gone = about.is_present == Some(false)
+        || matches!(about.account, Some(Status::Unavailable(failure))
+            if failure.kind == FailureKind::NotInstalled);
+    if is_gone {
+        return not_installed(about);
+    }
+    match about.account {
+        None => stands(CardStatus::Checking, format!("Looking for {name}.")),
+        Some(Status::Ready { .. }) => stands(CardStatus::Ready, format!("{name} is ready.")),
+        Some(Status::Unavailable(failure)) if failure.kind == FailureKind::NotLoggedIn => Stands {
+            offer: Some(offer(Action::SignIn, "Sign in", ChatCommand::SignIn)),
+            ..stands(CardStatus::SignIn, failure.message.clone())
+        },
+        Some(Status::Unavailable(failure)) => Stands {
+            offer: Some(offer(
+                Action::TryAgain,
+                "Try again",
+                ChatCommand::CheckStatus,
+            )),
+            ..stands(CardStatus::Failed, failure.message.clone())
+        },
+    }
+}
+
+/// The card of a provider.
+pub(crate) fn card(about: &About<'_>) -> ProviderCard {
+    let stands = where_it_stands(about);
+    let version = match about.account {
+        Some(Status::Ready { version }) => Some(version.as_str()),
+        _ => about.version,
+    };
+    let [models, efforts] = match &about.choices {
+        Some([model, effort]) => [choices(model), choices(effort)],
+        None => [Vec::new(), Vec::new()],
+    };
+    ProviderCard {
+        id: about.id.to_owned(),
+        name: about.name.to_owned(),
+        note: about.note.to_owned(),
+        status: stands.status,
+        status_text: stands.text,
+        detail_text: (about.installing.is_none() && about.is_present != Some(false))
+            .then(|| version.and_then(version_line))
+            .flatten(),
+        progress: stands.progress,
+        link: stands.has_link.then(|| about.link.to_owned()),
+        link_text: stands.has_link.then(|| "How to install it".to_owned()),
+        offers: stands.offer.into_iter().collect(),
+        models,
+        efforts,
+    }
+}
+
+#[cfg(test)]
+mod tests;

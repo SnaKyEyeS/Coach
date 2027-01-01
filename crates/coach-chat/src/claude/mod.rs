@@ -99,6 +99,11 @@ impl ClaudeConfig {
     }
 }
 
+/// Whether there is no `claude` to be run.
+pub(crate) fn is_missing(config: &ClaudeConfig) -> bool {
+    process::is_missing(config)
+}
+
 /// Claude Code, driven as a subprocess.
 pub struct ClaudeCodeBackend {
     config: Arc<ClaudeConfig>,

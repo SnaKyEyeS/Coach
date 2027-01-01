@@ -14,6 +14,7 @@
     }
   },
   "cancel": "cancel",
+  "cancel_install": "cancel_install",
   "cancel_sign_in": "cancel_sign_in",
   "check_status": "check_status",
   "delete": {
@@ -21,7 +22,13 @@
       "conversation": "01a29eb2-1280-7488-b9ce-19cdff50d194"
     }
   },
+  "install": {
+    "install": {
+      "id": "claude"
+    }
+  },
   "list": "list",
+  "list_providers": "list_providers",
   "look_again": {
     "look_again": {
       "ride": "01a29eb2-1280-71a1-b036-98fb4e2df0e3"
@@ -45,6 +52,11 @@
   "preview": {
     "preview": {
       "proposal": "01a29eb2-1280-78f4-94f1-2c2d1ab1740f"
+    }
+  },
+  "select_provider": {
+    "select_provider": {
+      "id": "claude"
     }
   },
   "send": {
