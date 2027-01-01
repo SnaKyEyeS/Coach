@@ -320,12 +320,13 @@ def cli(arguments):
     elif arguments[:2] == ["auth", "login"]:
         with open("login-args.txt", "w", encoding="utf-8") as file:
             file.write("\n".join(arguments) + "\n")
+        if os.path.exists("login-child"):
+            # Before anything is said, so that whoever reads it finds it.
+            child = subprocess.Popen(["sleep", str(FOR_EVER)], stdin=subprocess.DEVNULL)
+            note("pids.txt", str(child.pid))
         print("Opening browser to sign in...")
         print("If the browser didn't open, visit: https://claude.example/oauth?state=abc")
         print("Paste code here if prompted > ", end="", flush=True)
-        if "login-child" in os.environ.get("FAKE_HOW", "") or os.path.exists("login-child"):
-            child = subprocess.Popen(["sleep", str(FOR_EVER)], stdin=subprocess.DEVNULL)
-            note("pids.txt", str(child.pid))
         code = sys.stdin.readline().strip()
         if code != "right-code":
             print("Login failed", file=sys.stderr)

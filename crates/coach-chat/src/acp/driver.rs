@@ -268,7 +268,7 @@ impl Driver {
         talk.prompt(text);
         let mut turn = Turn::new(&self.config);
         // One that has to be checked is not taken at its word before it is.
-        turn.begin_session(child, &talk);
+        turn.begin_session(&self.config, &talk);
         let ending = turn.listen(child, &talk, message).await;
         turn.settle().await;
         let is_interrupted = turn.interrupted.is_some();
@@ -411,16 +411,18 @@ impl<'a> Turn<'a> {
         }
     }
 
-    fn begin_session(&mut self, child: &Running, talk: &Talk) {
+    /// The name of the session is told at once; of an agent that shows at the start of a turn
+    /// what it can do, with that, or else with the first thing it does.
+    fn begin_session(&mut self, config: &AcpConfig, talk: &Talk) {
         self.unnamed = Some(talk.session.clone());
-        self.name_session(child);
+        if config.profile.start_check.is_none() {
+            self.name_session();
+        }
     }
 
-    /// Tells the session's name once the child has passed its check.
-    fn name_session(&mut self, child: &Running) {
-        if child.watch.is_checked
-            && let Some(session) = self.unnamed.take()
-        {
+    /// Tells the session's name, once. Only of a child that has passed its check.
+    fn name_session(&mut self) {
+        if let Some(session) = self.unnamed.take() {
             self.unread.push_back(TurnEvent::Session(session));
         }
     }
@@ -481,7 +483,12 @@ impl<'a> Turn<'a> {
                                 {
                                     Ending::Trouble(Trouble::Failed(claude_check::not_isolated()))
                                 }
-                                Ok(answer) => Ending::Answered(answer.stop_reason),
+                                Ok(answer) => {
+                                    if child.watch.is_checked {
+                                        self.name_session();
+                                    }
+                                    Ending::Answered(answer.stop_reason)
+                                }
                                 Err(trouble) => Ending::Trouble(trouble),
                             };
                             let is_worth_asking = match &ending {
@@ -505,7 +512,7 @@ impl<'a> Turn<'a> {
                         }
                         Some(Heard::Notice(method, params)) => {
                             match child.watch.notice(&method, &params, Some(&talk.session)) {
-                                Seen::Checked => self.name_session(child),
+                                Seen::Checked => self.name_session(),
                                 Seen::Refused(failure) => {
                                     return Ending::Trouble(Trouble::Failed(failure));
                                 }
@@ -517,10 +524,13 @@ impl<'a> Turn<'a> {
                             }
                         }
                         Some(Heard::Update(said)) if *said.session_id.0 == *talk.session => {
-                            if !child.watch.is_checked && watch::is_deed(&said.update) {
-                                return Ending::Trouble(Trouble::Failed(
-                                    claude_check::not_isolated(),
-                                ));
+                            if watch::is_deed(&said.update) {
+                                if !child.watch.is_checked {
+                                    return Ending::Trouble(Trouble::Failed(
+                                        claude_check::not_isolated(),
+                                    ));
+                                }
+                                self.name_session();
                             }
                             self.unread
                                 .extend(self.reading.update(&self.config.profile, &said.update));
