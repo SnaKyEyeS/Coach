@@ -37,7 +37,8 @@ Around it:
 | `coach-session/src/machine/resistance/direct.rs` | Real gears and levels: slope rises 2 % a second, a brake level 10 % a second, the wind under the watt bound |
 | `coach-session/src/machine/resistance/erg.rs`, `coach-core/src/control/` | ERG: light after an interruption (50 W at most), waits for cadence, grows in a few seconds; eases at low cadence |
 | `coach-core/src/road_load.rs`, `physics.rs` | A shelter is a share of the air drag (`air_left`, one place), -0.07 to 1 |
-| `coach-core/src/trainer.rs` | What is assumed of a trainer, because FTMS does not tell it |
+| `coach-core/src/trainer.rs` | What is assumed of a trainer, because FTMS does not tell it; the force that it makes of a road by that, one place for virtual and real gears |
+| `coach-core/src/course.rs` | The gradient as it is ridden (`ridden_gradient`): the mean over 20 m, level past the end, alone and in a race |
 | `coach-devices/src/control/ftms.rs` | One command at a time, the newest setting waits, restore after a loss, release |
 
 Measured in virtual gears on trainers that tell their speed, over 6,962 scenes with two events
