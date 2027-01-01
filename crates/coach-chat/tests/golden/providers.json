@@ -91,6 +91,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -148,6 +163,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
@@ -262,6 +279,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -319,6 +351,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
@@ -433,6 +467,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -490,6 +539,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
@@ -604,6 +655,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -661,6 +727,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
@@ -775,6 +843,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -832,6 +915,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
@@ -948,6 +1033,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -1005,6 +1105,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [],
           "progress": null,
           "status": "checking",
@@ -1106,6 +1208,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -1163,6 +1280,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
@@ -1279,6 +1398,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -1336,6 +1470,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
@@ -1450,6 +1586,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -1507,6 +1658,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
@@ -1623,6 +1776,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -1680,6 +1848,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [],
           "progress": null,
           "status": "ready",
@@ -1781,6 +1951,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -1838,6 +2023,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
@@ -1952,6 +2139,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -2009,6 +2211,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,
@@ -2123,6 +2327,21 @@
               "command": {
                 "set_setting": {
                   "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
                   "value": "haiku"
                 }
               },
@@ -2180,6 +2399,8 @@
           ],
           "name": "Claude Code",
           "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
           "offers": [
             {
               "about_text": null,

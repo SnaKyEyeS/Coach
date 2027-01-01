@@ -340,7 +340,8 @@ async fn an_agent_is_installed_signed_in_to_and_ready() {
     let card = talk.card(CardStatus::Ready).await;
     assert_eq!(card.status_text, "Claude Code is ready.");
     assert!(card.offers.is_empty());
-    assert_eq!(card.models.len(), 4);
+    // "Default" among them, which is the choice of one who has made none.
+    assert_eq!(card.models.len(), 5);
     assert!(card.models.iter().any(|offer| offer.is_chosen));
     assert_eq!(card.efforts.len(), 5);
     talk.end().await;
@@ -710,4 +711,222 @@ async fn a_chat_without_providers_lists_none() {
     }
     assert!(talk.cards.as_ref().unwrap().cards.is_empty());
     talk.end().await;
+}
+
+// Nothing waits inside the chat's loop.
+
+/// A program that is installed, of this text.
+fn executable(path: &Path, text: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// Whether the process of this number is gone, or only waits to be collected.
+fn has_ended(pid: &str) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .map_or(true, |stat| stat.rsplit_once(") ").is_some_and(|(_, s)| s.starts_with('Z')))
+}
+
+impl Place {
+    /// A desk with Claude's agent as the rider has it himself: `program`, in the search path.
+    fn riders_agent(&self, program: &str) -> Desk {
+        executable(&self.root.path().join("bin/claude-agent-acp"), program);
+        let built_in = builtin_agents().unwrap().remove(0);
+        let installer = self.installer().with_limits(LONG, Duration::from_secs(30));
+        let agent = Agent::new(built_in, installer, self.coach());
+        Desk::new(vec![Arc::new(agent)])
+    }
+
+    /// The numbers that a program that hangs has noted.
+    async fn noted(&self, count: usize) -> Vec<String> {
+        let until = Instant::now() + LONG;
+        loop {
+            let text = std::fs::read_to_string(self.root.path().join("hung")).unwrap_or_default();
+            let found: Vec<String> = text.lines().map(str::to_owned).collect();
+            if found.len() >= count {
+                return found;
+            }
+            assert!(Instant::now() < until, "{found:?}");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    /// A program that hangs, with one of its own, and says who they are.
+    fn hangs(&self) -> String {
+        let file = self.root.path().join("hung");
+        format!(
+            "sleep 600 &\necho $! >>'{0}'\necho $$ >>'{0}'\nwait\n",
+            file.display()
+        )
+    }
+}
+
+/// The chat and the desk are stopped, as a host that ends does it, in far less than the five
+/// seconds it gives; and what hung is ended.
+async fn stops_at_once(talk: Talk, desk: &Desk, hung: &[String]) {
+    let began = Instant::now();
+    talk.chat.shutdown().await;
+    desk.stop();
+    let took = began.elapsed();
+    assert!(took < Duration::from_secs(3), "{took:?}");
+    let until = Instant::now() + Duration::from_secs(5);
+    while !hung.iter().all(|pid| has_ended(pid)) {
+        assert!(Instant::now() < until, "{hung:?} still run");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    talk.app.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_while_a_program_is_asked_its_version_ends_it() {
+    let place = Place::new();
+    let desk = place.riders_agent(&format!("#!/bin/sh\n{}", place.hangs()));
+    let mut talk = Talk::new(place.app(), &desk);
+    let hung = place.noted(2).await;
+    // Nothing waits for it: neither the cards nor what has nothing to do with it.
+    talk.say(ChatCommand::ListProviders);
+    talk.card(CardStatus::Checking).await;
+    talk.say(ChatCommand::CheckStatus);
+    talk.say(ChatCommand::SelectProvider {
+        id: "claude".to_owned(),
+    });
+    talk.say(ChatCommand::List);
+    while !matches!(talk.next().await, ChatEvent::Conversations(_)) {}
+    stops_at_once(talk, &desk, &hung).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_while_an_agent_is_looked_at_ends_it() {
+    let place = Place::new();
+    let program = format!(
+        "#!/bin/sh\n[ \"$1\" = --version ] && {{ echo 1.2.0; exit 0; }}\n{}",
+        place.hangs()
+    );
+    let desk = place.riders_agent(&program);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let hung = place.noted(2).await;
+    talk.say(ChatCommand::List);
+    while !matches!(talk.next().await, ChatEvent::Conversations(_)) {}
+    stops_at_once(talk, &desk, &hung).await;
+}
+
+/// A message sent before the program is found waits for it, and can be stopped meanwhile.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_before_the_coach_is_found_is_taken_and_can_be_stopped() {
+    let say = || ChatCommand::Send {
+        text: "fake:hello".to_owned(),
+        at: None,
+    };
+    let place = Place::new();
+    let desk = place.riders_agent(&format!("#!/bin/sh\n{}", place.hangs()));
+    let mut talk = Talk::new(place.app(), &desk);
+    let hung = place.noted(2).await;
+    talk.say(say());
+    talk.say(ChatCommand::Cancel);
+    let began = Instant::now();
+    loop {
+        if let ChatEvent::TurnEnded { outcome, .. } = talk.next().await {
+            assert_eq!(outcome, coach_chat::TurnOutcome::Cancelled);
+            break;
+        }
+    }
+    assert!(began.elapsed() < Duration::from_secs(5));
+    stops_at_once(talk, &desk, &hung).await;
+
+    // One that takes a moment answers it then.
+    let place = Place::new();
+    let slow = format!(
+        "#!/bin/sh\n[ \"$1\" = --version ] && {{ sleep 1; echo 1.2.0; exit 0; }}\nexec python3 '{}' \"$@\"\n",
+        fake("claude-agent-acp").display()
+    );
+    let desk = place.riders_agent(&slow);
+    let mut talk = Talk::new(place.app(), &desk);
+    assert_eq!(talk.answer().await, "Hello.");
+    talk.end().await;
+    desk.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_coach_that_fails_its_check_is_ready_again_after_an_answer() {
+    let place = Place::new();
+    let desk = place.riders_agent(&stand_in());
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    talk.card(CardStatus::Ready).await;
+    for (turn, words, status) in [
+        (1, "fake:shell", CardStatus::Failed),
+        (2, "fake:hello", CardStatus::Ready),
+    ] {
+        talk.say(ChatCommand::Send {
+            text: words.to_owned(),
+            at: None,
+        });
+        let card = talk.card(status).await;
+        if status == CardStatus::Failed {
+            let sentence = "Claude Code failed a safety check, so it was stopped.";
+            assert_eq!((card.status_text.as_str(), label(&card)), (sentence, "Try again"));
+            // Looked at again at his word, it is what the agent says.
+            talk.press(&card);
+            talk.card(CardStatus::Ready).await;
+        }
+        // The turn's end is not waited for by the card.
+        let ended = |seen: &[ChatEvent]| {
+            let ends = seen
+                .iter()
+                .filter(|event| matches!(event, ChatEvent::TurnEnded { .. }));
+            ends.count()
+        };
+        while ended(&talk.seen) < turn {
+            talk.next().await;
+        }
+    }
+    // What the session offers is on the card.
+    let card = talk.card_that(|card| !card.offered_models.is_empty()).await;
+    let models: Vec<&str> = card.offered_models.iter().map(|one| one.id.as_str()).collect();
+    assert_eq!(models, ["default", "opus", "haiku"]);
+    talk.end().await;
+    desk.stop();
+}
+
+/// What he has chosen and the coach does not offer is said over his first answer, and once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_choice_that_is_not_offered_is_told_once() {
+    let place = Place::new();
+    let desk = place.riders_agent(&stand_in());
+    let app = place.app();
+    app.set_setting(
+        "coach.model",
+        coach_core::model::settings::SettingValue::Text("sonnet".to_owned()),
+    )
+    .await
+    .unwrap();
+    let mut talk = Talk::new(app, &desk);
+    let mut quiet = Vec::new();
+    for _ in 0..2 {
+        talk.say(ChatCommand::Send {
+            text: "fake:hello".to_owned(),
+            at: None,
+        });
+        loop {
+            match talk.next().await {
+                ChatEvent::Message { message, .. } if message.speaker == Speaker::Coach => {
+                    quiet.push(message.looked_text);
+                }
+                ChatEvent::TurnEnded { .. } => break,
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(
+        quiet,
+        [
+            Some("This coach does not offer Sonnet; its default is used.".to_owned()),
+            None
+        ]
+    );
+    talk.end().await;
+    desk.stop();
 }

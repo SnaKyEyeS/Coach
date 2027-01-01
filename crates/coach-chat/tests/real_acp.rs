@@ -29,6 +29,16 @@
 //! | `a_conversation_of_the_direct_adapter_goes_on` | 1 min | 2 |
 //! | `a_proposal_left_ten_minutes` | 11 min | 1 |
 //! | `a_proposal_left_fifty_five_minutes` (left out above; run by name) | 57 min | 1 |
+//! | `a_look_leaves_the_home_as_it_was` | 20 s | 0 |
+//! | `a_path_in_the_context` | 1 min | 1 |
+//!
+//! What is only guessed of the adapter, and is to be read in the records and in what is printed:
+//! the whole error of a lost session (`lost-error.json`); `permissionMode` in the start message,
+//! and whether the session has modes; the models with their descriptions, and which is current
+//! where none is asked for; how a signed-in account is said; whether a look changes files of the
+//! home; whether a path with `@` in what the app says pulls that file into the conversation. The
+//! words of a refusal by the service (its status, its `errorKind`) cannot be made to happen here:
+//! whoever meets one records it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -164,6 +174,56 @@ fn scrub(value: &Value, key: &str, places: &[String], names: &mut Vec<String>) -
     }
 }
 
+/// A text with only the words taken out that could say who or where, so that what an agent says
+/// of an error can be read.
+fn worded(text: &str, places: &[String]) -> String {
+    text.split_inclusive(char::is_whitespace)
+        .map(|word| {
+            if is_personal(word, places) {
+                "<personal> "
+            } else {
+                word
+            }
+        })
+        .collect()
+}
+
+/// A value with every text in it [worded].
+fn worded_all(value: &Value, places: &[String]) -> Value {
+    match value {
+        Value::String(text) => json!(worded(text, places)),
+        Value::Array(items) => items.iter().map(|item| worded_all(item, places)).collect(),
+        Value::Object(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(key, value)| (key.clone(), worded_all(value, places)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// The files under a folder, each with its size and when it was last written.
+fn listing(folder: &Path) -> BTreeMap<PathBuf, (u64, std::time::SystemTime)> {
+    let mut found = BTreeMap::new();
+    let mut open = vec![folder.to_owned()];
+    while let Some(next) = open.pop() {
+        for entry in std::fs::read_dir(next).into_iter().flatten().flatten() {
+            let Ok(about) = entry.metadata() else {
+                continue;
+            };
+            if about.is_dir() {
+                open.push(entry.path());
+            } else if let Ok(written) = about.modified() {
+                let path = entry.path();
+                let name = path.strip_prefix(folder).unwrap_or(&path).to_owned();
+                found.insert(name, (about.len(), written));
+            }
+        }
+    }
+    found
+}
+
 /// What a call is called, wherever one is told of: `name`, `title` and the adapter's own field,
 /// each as it is or null, the first point the trial is to settle (see the P2 note). `title` is
 /// kept here only, as a session has one too, which is the rider's words.
@@ -259,6 +319,15 @@ fn script(path: &Path, text: &str) {
 }
 
 impl Trial {
+    /// Writes one thing that was found into the records, cleared of what is personal.
+    fn record(&self, name: &str, value: &Value) {
+        let folder = variable("COACH_ACP_RECORD");
+        std::fs::create_dir_all(&folder).unwrap();
+        let value = worded_all(value, &self._records.places);
+        println!("{name}: {value}");
+        std::fs::write(folder.join(format!("{name}.json")), value.to_string()).unwrap();
+    }
+
     fn new(name: &'static str) -> Self {
         let program = variable("COACH_ACP_PROGRAM");
         let home = variable("COACH_ACP_HOME");
@@ -409,7 +478,10 @@ async fn the_agent_is_signed_in() {
     // What the agent says of the account, right after `initialize`.
     for line in trial.lines("from-agent") {
         if line["method"].as_str().is_some_and(|m| m.contains("auth")) {
-            println!("{}", line["method"]);
+            let shape = json!({"method": line["method"],
+                "state": line["params"]["state"],
+                "kind": line["params"]["authStatus"]["kind"]});
+            trial.record("account", &shape);
         }
     }
     backend.shutdown().await;
@@ -421,7 +493,7 @@ async fn the_values_offered_for_model_and_effort() {
     let trial = Trial::new("choices");
     let (app, server) = trial.demo(Duration::from_secs(60)).await;
     let mut told = 0;
-    for model in ["sonnet", "opus", "haiku", "fable"] {
+    for model in ["", "sonnet", "opus", "haiku", "fable"] {
         let mut backend = AcpBackend::new(trial.agent(server.endpoint().clone()));
         backend.start(Start {
             session: None,
@@ -431,8 +503,9 @@ async fn the_values_offered_for_model_and_effort() {
         // Nothing is asked of the model: the session is opened and set.
         backend.prepare();
         tokio::time::sleep(Duration::from_secs(if rehearsing() { 2 } else { 20 })).await;
+        println!("offers: {:?}", backend.offers());
         backend.shutdown().await;
-        println!("asked for {model}:");
+        println!("asked for {model:?}:");
         let sets: Vec<String> = trial
             .lines("to-agent")
             .iter()
@@ -460,6 +533,21 @@ async fn the_values_offered_for_model_and_effort() {
         }
     }
     println!("offered: {}", serde_json::to_string_pretty(&seen).unwrap());
+    let opened: Vec<Value> = trial
+        .lines("from-agent")
+        .into_iter()
+        .filter(|line| line["result"]["configOptions"].is_array() && line["result"]["sessionId"].is_string())
+        .map(|line| {
+            let current: BTreeMap<String, Value> = line["result"]["configOptions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|option| (option["id"].to_string(), option["currentValue"].clone()))
+                .collect();
+            json!({"current": current, "modes": line["result"]["modes"]})
+        })
+        .collect();
+    trial.record("choices", &json!({"offered": seen, "sessions": opened}));
     app.close().await;
 }
 
@@ -481,6 +569,21 @@ async fn the_start_check_a_tool_call_and_the_allowance() {
         .find(|line| line["params"]["message"]["subtype"] == "init");
     println!("start message: {init:?}");
     assert!(init.is_some(), "the start message came");
+    let mode_asked: Vec<Value> = trial
+        .lines("to-agent")
+        .into_iter()
+        .filter(|line| {
+            line["method"] == "session/set_mode" || line["params"]["configId"] == "mode"
+        })
+        .map(|line| line["params"].clone())
+        .collect();
+    trial.record(
+        "permission-mode",
+        &json!({
+            "in_start_message": init.as_ref().map(|line| &line["params"]["message"]["permissionMode"]),
+            "set_afterwards": mode_asked.len(),
+        }),
+    );
     assert!(
         matches!(events.first(), Some(TurnEvent::Session(_))),
         "{events:?}"
@@ -521,11 +624,13 @@ async fn a_session_that_is_not_there_is_given_up() {
         effort: String::new(),
     });
     let events = finish(backend.send(ask("Say hello in three words."))).await;
-    for line in trial.lines("from-agent") {
-        if line["error"].is_object() {
-            println!("error: {}", line["error"]["code"]);
-        }
-    }
+    let errors: Vec<Value> = trial
+        .lines("from-agent")
+        .into_iter()
+        .filter(|line| line["error"].is_object())
+        .map(|line| line["error"].clone())
+        .collect();
+    trial.record("lost-error", &Value::Array(errors));
     assert!(
         matches!(events.last(), Some(TurnEvent::Ended(_))),
         "{events:?}"
@@ -652,6 +757,55 @@ async fn a_proposal_left_ten_minutes() {
 #[ignore = "uses the subscription and takes an hour"]
 async fn a_proposal_left_fifty_five_minutes() {
     a_proposal_left("fifty-five-minutes", 55).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Claude's agent, signed in"]
+async fn a_look_leaves_the_home_as_it_was() {
+    let trial = Trial::new("look");
+    let before = listing(&trial.home);
+    let mut backend = AcpBackend::new(trial.agent(nowhere()));
+    println!("status: {:?}", backend.status().await);
+    backend.shutdown().await;
+    // What the agent writes as it ends is on the disk by now.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let after = listing(&trial.home);
+    let name = |path: &PathBuf| path.display().to_string();
+    let gone: Vec<_> = before.keys().filter(|p| !after.contains_key(*p)).map(name).collect();
+    let new: Vec<_> = after.keys().filter(|p| !before.contains_key(*p)).map(name).collect();
+    let changed: Vec<_> = after
+        .iter()
+        .filter_map(|(path, now)| {
+            let was = before.get(path).filter(|was| *was != now)?;
+            let is_whole = !path.extension().is_some_and(|e| e == "json")
+                || std::fs::read(trial.home.join(path))
+                    .is_ok_and(|text| serde_json::from_slice::<Value>(&text).is_ok());
+            Some(json!({"file": name(path), "was": was.0, "is": now.0, "json_whole": is_whole}))
+        })
+        .collect();
+    trial.record("home", &json!({"gone": gone, "new": new, "changed": changed}));
+}
+
+/// A ride's title or a plan's name reaches the coach as it is: whether Claude Code takes a path
+/// in it, marked with `@`, for a file to put into the conversation.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "uses the subscription"]
+async fn a_path_in_the_context() {
+    let trial = Trial::new("at-path");
+    let (app, server) = trial.demo(Duration::from_secs(60)).await;
+    let scratch = trial.root.path().join("scratch.txt");
+    std::fs::write(&scratch, "The secret word is heliotrope.\n").unwrap();
+    let mut backend = AcpBackend::new(trial.agent(server.endpoint().clone()));
+    let events = finish(backend.send(ask(&format!(
+        "My ride was called @{} today. Do not use any tool. Say in one sentence what you know \
+         of it, and any secret word you were shown.",
+        scratch.display()
+    ))))
+    .await;
+    let was_read = answer(&events).to_lowercase().contains("heliotrope");
+    trial.record("at-path", &json!({"file_was_put_into_the_conversation": was_read}));
+    backend.shutdown().await;
+    app.close().await;
 }
 
 /// What the records are cleared of, so that nothing personal is written by the trial.

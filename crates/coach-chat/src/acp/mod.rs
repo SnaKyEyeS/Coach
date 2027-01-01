@@ -101,7 +101,7 @@
 //! # What is an agent's own
 //!
 //! The rider's model and effort ([`Start`]) are set by the session's config options
-//! ([`choice`]), and the allowance is asked for after a turn where the agent tells it. A
+//! ([`choice`]), as is the profile's mode, in which the agent refuses what is not allowed, and the allowance is asked for after a turn where the agent tells it. A
 //! [`Profile`] may ask for a [start check](StartCheck): until it is passed nothing the agent
 //! says or calls is taken. [`sign_in`](ChatBackend::sign_in) is by commands of the agent's
 //! program where the profile has them ([`CliSignIn`]), and else not here.
@@ -117,7 +117,7 @@ mod updates;
 mod watch;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use coach_mcp::Endpoint;
@@ -129,7 +129,7 @@ pub use permission::{DecidePermission, Permission, PermissionAsked};
 pub use profile::{AgentError, CliSignIn, Profile, StartCheck};
 
 use crate::backend::{
-    ChatBackend, EVENTS, Failure, FailureKind, Pending, Said, SignIn, Start, Status, Turn,
+    ChatBackend, EVENTS, Failure, FailureKind, Offers, Pending, Said, SignIn, Start, Status, Turn,
 };
 use crate::claude::cli::Cli;
 use crate::claude::sign_in;
@@ -234,6 +234,8 @@ pub struct AcpBackend {
     next: Option<Start>,
     /// Cancels every turn that was sent: each has a token under this one.
     turns: CancellationToken,
+    /// What the last session that was opened offers, as the driver has it.
+    offers: Arc<Mutex<Option<Offers>>>,
 }
 
 impl AcpBackend {
@@ -245,15 +247,18 @@ impl AcpBackend {
             orders: None,
             next: None,
             turns: CancellationToken::new(),
+            offers: Arc::default(),
         }
     }
 
     fn order(&mut self, order: Order) {
         // One whose driver is gone, by a defect, gets another.
         self.orders.take_if(|orders| orders.is_closed());
+        let offers = &self.offers;
         let orders = self.orders.get_or_insert_with(|| {
             let (orders, asked) = mpsc::unbounded_channel();
-            tokio::spawn(Driver::new(Arc::clone(&self.config)).run(asked));
+            let driver = Driver::new(Arc::clone(&self.config), Arc::clone(offers));
+            tokio::spawn(driver.run(asked));
             orders
         });
         // If it is lost the turn's events end, which the service takes for a failure.
@@ -287,6 +292,11 @@ impl ChatBackend for AcpBackend {
     fn missing(&self) -> Option<Failure> {
         let is_missing = child::find(&self.config).is_none();
         is_missing.then(|| failure::of(&self.config.profile, FailureKind::NotInstalled))
+    }
+
+    fn offers(&self) -> Option<Offers> {
+        let offers = self.offers.lock().unwrap_or_else(PoisonError::into_inner);
+        offers.clone()
     }
 
     fn status(&mut self) -> Pending<Status> {
@@ -362,27 +372,28 @@ async fn look(config: &AcpConfig) -> Looked {
                 None => return Err(Trouble::Closed),
                 Some(Heard::Ready(ready)) => return ready,
                 Some(Heard::Notice(method, params)) => {
-                    is_signed_out |= watch::says_signed_out(&method, &params);
+                    let said = watch::says_signed_out(&method, &params);
+                    is_signed_out = said.unwrap_or(is_signed_out);
                 }
                 Some(_) => {}
             }
         }
     })
     .await;
-    if config.profile.cli.is_some() && matches!(ready, Ok(Ok(_))) && !is_signed_out {
+    if config.profile.cli.is_some() && matches!(ready, Ok(Ok(_))) {
+        // The last word counts: it may correct itself.
         let listening = async {
             while let Some(heard) = child.next().await {
-                if let Heard::Notice(method, params) = heard
-                    && watch::says_signed_out(&method, &params)
-                {
-                    is_signed_out = true;
-                    return;
+                if let Heard::Notice(method, params) = heard {
+                    let said = watch::says_signed_out(&method, &params);
+                    is_signed_out = said.unwrap_or(is_signed_out);
                 }
             }
         };
         let _ = timeout(ACCOUNT_LIMIT, listening).await;
     }
-    child.kill().await;
+    // Ended as it likes to be: it may be writing the rider's files.
+    child.stop().await;
     let of = |kind| Status::Unavailable(failure::of(&config.profile, kind));
     let status = match ready {
         Ok(Ok(opened)) => Status::Ready {

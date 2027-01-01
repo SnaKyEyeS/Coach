@@ -39,8 +39,12 @@ pub struct Profile {
     pub start_check: Option<StartCheck>,
     /// How the rider signs in to it through its own program. None if it cannot be done here.
     pub cli: Option<CliSignIn>,
-    /// The model and the effort for a rider who has chosen none; empty leaves its own.
-    pub usual: (String, String),
+    /// The effort for a rider who has chosen none; empty leaves its own. There is no such
+    /// model: one who has chosen none gets the agent's.
+    pub usual_effort: String,
+    /// The session mode that is asked for, where the agent offers it: one in which what is not
+    /// allowed is refused without a question.
+    pub mode: Option<String>,
 }
 
 /// A check of what an agent says of itself as it starts.
@@ -89,7 +93,8 @@ impl Profile {
             sentence: |_, _| None,
             start_check: None,
             cli: None,
-            usual: Default::default(),
+            usual_effort: String::new(),
+            mode: None,
         }
     }
 

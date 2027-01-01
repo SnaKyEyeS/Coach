@@ -1723,3 +1723,19 @@ Append here: date, author, decision, why.
     ends.
   - Where an agent keeps its settings and sign-in is not decided by the owner; until it is,
     it is where the rider's own Claude Code keeps them.
+- 2027-01-01, the agent, the coach's model: a rider who has chosen none asks for none, and the
+  coach's program uses its own, over both links. The setting's default is "no choice"
+  ("Default" on the screen); a stored choice stays one. This replaces "Sonnet" as the default
+  (24.12).
+  - A chosen model is matched by the agent's own identifier or name, never by likeness, so no
+    variant he did not name is picked.
+  - A chosen model or effort that the agent does not offer leaves its default, and he is told
+    once, in the quiet line over the answer.
+  - The effort stays "medium" unless he says otherwise; only one he chose himself is told of.
+- 2027-01-01, the agent: nothing waits inside the chat's loop. A program is looked for and
+  asked how it stands beside it, so that a cancel and the host's end are heard at once; they
+  end those programs with what they started. A message sent before the first look has ended
+  waits for it. A program that is only looked at is let end by itself, as it may be writing the
+  rider's files.
+- 2027-01-01, the agent: a tool that is not the app's is named as another's wherever it is
+  shown ("Using another tool: …"). The turn goes on, as decided for every agent.

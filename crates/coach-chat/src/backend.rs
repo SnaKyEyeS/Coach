@@ -20,10 +20,31 @@ pub(crate) const EVENTS: usize = 256;
 pub struct Start {
     /// The backend's own name of an earlier conversation, to go on with it.
     pub session: Option<String>,
-    /// The model the rider has chosen, by its short name.
+    /// The model the rider has chosen, by its short name; empty if he has chosen none.
     pub model: String,
-    /// How much it is to think, in Claude Code's words.
+    /// How much it is to think, in Claude Code's words; empty if he has not said.
     pub effort: String,
+}
+
+/// A value an agent offers to be chosen, by its own names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Choosable {
+    /// What the agent calls it.
+    pub id: String,
+    /// What it is shown as.
+    pub name: String,
+}
+
+/// What the session of an agent offers to be chosen, and what of the rider's choice it does
+/// not.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Offers {
+    /// Its models.
+    pub models: Vec<Choosable>,
+    /// Its efforts, with the model that is chosen.
+    pub efforts: Vec<Choosable>,
+    /// What the rider has chosen and it does not offer, each in a sentence for him.
+    pub notes: Vec<String>,
 }
 
 /// A message for the coach.
@@ -347,6 +368,12 @@ pub trait ChatBackend: Send + Sync {
     /// What keeps it away that is seen without running or asking anything: that it is not
     /// on this computer. None if nothing is seen so.
     fn missing(&self) -> Option<Failure> {
+        None
+    }
+
+    /// What the session it talks in offers; none before one is open, and of a backend that is
+    /// not told.
+    fn offers(&self) -> Option<Offers> {
         None
     }
 

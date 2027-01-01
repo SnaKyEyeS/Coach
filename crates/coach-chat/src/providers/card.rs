@@ -8,7 +8,7 @@ use coach_app_core::offer::{Action, Offer};
 use coach_core::model::settings::{Setting, SettingKind, SettingValue};
 use serde::{Deserialize, Serialize};
 
-use crate::backend::{FailureKind, Status};
+use crate::backend::{Choosable, Failure, FailureKind, Offers, Status};
 use crate::install::{InstallError, InstallErrorKind};
 use crate::service::ChatCommand;
 
@@ -61,6 +61,11 @@ pub struct ProviderCard {
     pub models: Vec<Offer>,
     /// The efforts to choose from, as the models.
     pub efforts: Vec<Offer>,
+    /// The models its last session offered, by the agent's own names; empty if that is not
+    /// known. A page of settings may offer these and "Default".
+    pub offered_models: Vec<Choosable>,
+    /// The efforts, as the models.
+    pub offered_efforts: Vec<Choosable>,
 }
 
 /// The providers there are, and which one the rider has chosen.
@@ -93,6 +98,10 @@ pub(crate) struct About<'a> {
     pub(crate) version: Option<&'a str>,
     /// What it last said of itself.
     pub(crate) account: Option<&'a Status>,
+    /// Why its last turns failed its checks.
+    pub(crate) unfit: Option<&'a Failure>,
+    /// What its last session offered.
+    pub(crate) offers: &'a Offers,
     /// The installation of this one that runs.
     pub(crate) installing: Option<Step>,
     /// Whether another one is being installed.
@@ -270,19 +279,27 @@ fn where_it_stands(about: &About<'_>) -> Stands {
     }
     match about.account {
         None => stands(CardStatus::Checking, format!("Looking for {name}.")),
-        Some(Status::Ready { .. }) => stands(CardStatus::Ready, format!("{name} is ready.")),
+        Some(Status::Ready { .. }) => match about.unfit {
+            None => stands(CardStatus::Ready, format!("{name} is ready.")),
+            Some(failure) => failed(failure),
+        },
         Some(Status::Unavailable(failure)) if failure.kind == FailureKind::NotLoggedIn => Stands {
             offer: Some(offer(Action::SignIn, "Sign in", ChatCommand::SignIn)),
             ..stands(CardStatus::SignIn, failure.message.clone())
         },
-        Some(Status::Unavailable(failure)) => Stands {
-            offer: Some(offer(
-                Action::TryAgain,
-                "Try again",
-                ChatCommand::CheckStatus,
-            )),
-            ..stands(CardStatus::Failed, failure.message.clone())
-        },
+        Some(Status::Unavailable(failure)) => failed(failure),
+    }
+}
+
+/// Something is wrong with it: what, and that it can be looked at again.
+fn failed(failure: &Failure) -> Stands {
+    Stands {
+        offer: Some(offer(
+            Action::TryAgain,
+            "Try again",
+            ChatCommand::CheckStatus,
+        )),
+        ..stands(CardStatus::Failed, failure.message.clone())
     }
 }
 
@@ -312,6 +329,8 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         offers: stands.offer.into_iter().collect(),
         models,
         efforts,
+        offered_models: about.offers.models.clone(),
+        offered_efforts: about.offers.efforts.clone(),
     }
 }
 

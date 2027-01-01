@@ -36,8 +36,8 @@ pub use acp::{
     Profile, StartCheck,
 };
 pub use backend::{
-    ChatBackend, Failure, FailureKind, Quota, Remedy, Said, SignIn, SignInStep, Start, Status,
-    Turn, TurnEvent, Usage,
+    ChatBackend, Choosable, Failure, FailureKind, Offers, Quota, Remedy, Said, SignIn, SignInStep,
+    Start, Status, Turn, TurnEvent, Usage,
 };
 pub use claude::{ClaudeCodeBackend, ClaudeConfig};
 pub use digest::digest;

@@ -37,8 +37,8 @@
           "darwin-x86_64": { "download": 230907040 }
         },
         "errors": "claude",
-        "model": "sonnet",
         "effort": "medium",
+        "mode": "dontAsk",
         "pass_env": ["CLAUDE_CONFIG_DIR"],
         "settings_variable": "CLAUDE_CONFIG_DIR",
         "env": {
@@ -55,6 +55,7 @@
           "claudeCode": {
             "options": {
               "tools": [],
+              "permissionMode": "dontAsk",
               "settingSources": [],
               "strictMcpConfig": true,
               "allowedTools": "${app_tools}",

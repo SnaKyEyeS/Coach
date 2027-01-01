@@ -6,7 +6,7 @@ What it says is shaped by `tests/golden/acp/*.jsonl`, each of which says whether
 were seen or are guessed. `--cli` speaks Claude Code's command line as far as the app uses it.
 What it does with a message is chosen by a word in it that begins with "fake:", as for the
 stand-in of Claude Code (`claude`), and how it starts by its arguments: `no-options` (no model
-or effort to choose), `no-quota`, `forgets` (no way to take a session up), `loads`.
+or effort to choose), `modes` (the session has modes to choose from), `no-quota`, `forgets` (no way to take a session up), `loads`.
 
 It writes what it was given into its working directory, for the test to read: args.txt,
 env.txt, starts.txt, received.jsonl (the server's secret left out), pids.txt, cli.txt. A file
@@ -265,6 +265,8 @@ def session(number, method, params):
     result["configOptions"] = options()
     if "no-options" in HOW:
         del result["configOptions"]
+    if "modes" in HOW:
+        result["modes"] = golden("session")["modes"]["modes"]
     if method == "session/new":
         result["sessionId"] = SESSION
     elif params["sessionId"] in ("gone", "busy", "limited"):
@@ -307,6 +309,8 @@ def receive(line, turns):
     elif method == "session/set_config_option":
         chosen[params["configId"]] = params["value"]
         send({"id": number, "result": {"configOptions": options()}})
+    elif method == "session/set_mode":
+        send({"id": number, "result": {}})
     elif method == "quota/status":
         send({"id": number, "result": quota})
     elif method == "session/prompt":

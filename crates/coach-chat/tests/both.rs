@@ -9,7 +9,7 @@
 //! | resume | `a_conversation_of_the_direct_adapter_goes_on`, `a_lost_session_is_given_up_once` |
 //! | start check | `nothing_is_taken_before_the_start_check`, `our_server_turning_it_away` |
 //! | a proposal waiting 55 minutes | `a_proposal_waits_for_the_rider`, `the_limits_hold_a_proposal_for_an_hour` |
-//! | effort and model | `the_rider_s_model_and_effort`, `an_effort_that_is_not_known` |
+//! | effort and model | `a_rider_who_chose_nothing_asks_for_no_model`, `the_rider_s_model_and_effort`, `a_model_that_is_not_offered_leaves_the_agent_s_default`, `an_effort_that_is_not_known` |
 //! | working line, tools, cancel, crash, look | `the_chat_is_told_the_same…` and the rest |
 //!
 //! Where the two truly differ, the difference is named here, each with the test that holds
@@ -18,7 +18,8 @@
 //! | Difference | Held by |
 //! |---|---|
 //! | the protocol tells no tokens; the time of a turn is measured here | `same` |
-//! | an effort that is not offered is left out, where Claude Code refuses the option | `an_effort_that_is_not_known` |
+//! | an effort that is not offered is left out and the rider told, where Claude Code refuses the option | `an_effort_that_is_not_known` |
+//! | a model that is not offered leaves the agent's default and the rider told, where Claude Code has no list and answers that there is no such model | `a_model_that_is_not_offered_leaves_the_agent_s_default` |
 //! | a tool that is not the app's, after a good start, is refused and shown, not fatal (decided for every agent) | `a_foreign_tool_after_the_start` |
 //! | a message that begins with a slash is told as the rider's words, where Claude Code has its commands switched off | `a_message_that_begins_with_a_slash` |
 //! | the agent takes a session up before it is told anything, so a busy service or a limit can be said there, and the session stays. The direct adapter has no such step: it keeps a session too where Claude Code began before it failed (`a_conversation_is_not_lost_to_a_busy_service`), and by its code gives up one where it failed before beginning | `a_session_that_cannot_be_had_just_now_stays` |
@@ -650,7 +651,31 @@ async fn another_effort_is_told_and_the_conversation_goes_on() {
 }
 
 #[tokio::test]
-async fn a_model_that_is_not_offered_is_said_so() {
+async fn a_rider_who_chose_nothing_asks_for_no_model() {
+    for way in WAYS {
+        let bench = Bench::new(way);
+        let mut backend = bench.backend();
+        backend.start(start(None));
+        let events = finish(backend.send(said("Hi"))).await;
+        assert_eq!(events.last(), Some(&ended()), "{way:?}");
+        match way {
+            Way::Direct => assert!(!bench.file("args.txt").contains("--model")),
+            Way::Acp => {
+                let set = bench.received("session/set_config_option");
+                assert!(set.iter().all(|set| set["configId"] != "model"), "{set:?}");
+                let offers = backend.offers().unwrap_or_default();
+                assert!(offers.notes.is_empty(), "{offers:?}");
+                let models: Vec<_> = offers.models.iter().map(|one| one.id.as_str()).collect();
+                assert_eq!(models, ["default", "opus", "haiku"]);
+                assert!(!offers.efforts.is_empty());
+            }
+        }
+        backend.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_model_that_is_not_offered_leaves_the_agent_s_default() {
     let bench = Bench::new(Way::Acp);
     let mut backend = bench.backend();
     backend.start(Start {
@@ -658,11 +683,14 @@ async fn a_model_that_is_not_offered_is_said_so() {
         ..start(None)
     });
     let events = finish(backend.send(said("Hi"))).await;
-    assert_eq!(events.len(), 1, "{events:?}");
-    let failure = failure(&events);
-    assert_eq!(failure.kind, FailureKind::NoModel);
-    assert!(failure.message.contains("Choose another"), "{failure:?}");
-    assert!(bench.received("session/prompt").is_empty());
+    assert_eq!(events, [session(), text("Hello."), ended()]);
+    let set = bench.received("session/set_config_option");
+    assert!(set.iter().all(|set| set["configId"] != "model"), "{set:?}");
+    assert_eq!(
+        backend.offers().unwrap_or_default().notes,
+        ["This coach does not offer Fable; its default is used."]
+    );
+    backend.shutdown().await;
 }
 
 #[tokio::test]
@@ -681,6 +709,13 @@ async fn an_agent_that_offers_nothing_to_choose_is_left_as_it_is() {
     let events = finish(backend.send(said("Hi"))).await;
     assert_eq!(events, [session(), text("Hello."), ended()]);
     assert!(bench.received("session/set_config_option").is_empty());
+    assert_eq!(
+        backend.offers().unwrap_or_default().notes,
+        [
+            "This coach does not offer Opus; its default is used.",
+            "This coach does not offer the effort Highest; its default is used."
+        ]
+    );
 }
 
 #[tokio::test]
@@ -1211,4 +1246,23 @@ async fn a_ride_is_looked_at() {
             .iter()
             .any(|line| line.starts_with("ended Answered"))
     );
+}
+
+#[tokio::test]
+async fn the_agent_is_asked_to_refuse_what_is_not_allowed() {
+    let limits = Limits {
+        how: vec!["modes".to_owned()],
+        ..Limits::default()
+    };
+    let bench = Bench::with(Way::Acp, limits);
+    let events = finish(bench.backend().send(said("Hi"))).await;
+    assert_eq!(events, [session(), text("Hello."), ended()]);
+    let begun = &bench.received("session/new")[0];
+    assert_eq!(
+        begun["_meta"]["claudeCode"]["options"]["permissionMode"],
+        "dontAsk"
+    );
+    let set = bench.received("session/set_mode");
+    assert_eq!(set.len(), 1, "{set:?}");
+    assert_eq!(set[0]["modeId"], "dontAsk");
 }

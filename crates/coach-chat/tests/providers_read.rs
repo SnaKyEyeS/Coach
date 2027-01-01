@@ -269,7 +269,7 @@ fn steps(steps: &Value) -> Said {
     said(&format!("fake:steps {steps}"))
 }
 
-/// What the app's settings give a rider who has chosen nothing.
+/// A rider who has chosen Sonnet, and Medium.
 fn start(session: Option<&str>) -> Start {
     Start {
         session: session.map(str::to_owned),
@@ -332,7 +332,6 @@ async fn claude_s_profile_opens_nothing_that_the_rule_closed() {
 /// Rule 6 of `acp/mod.rs`: if the turn is over a request is answered so. While the allowance is
 /// waited for, it is over.
 #[tokio::test]
-#[ignore = "finding 7: leave is given after the end of the turn, while the allowance is awaited"]
 async fn leave_is_not_given_once_the_turn_is_answered() {
     let bench = Bench::agent();
     let call = json!({"toolCallId": "late",
@@ -353,7 +352,6 @@ async fn leave_is_not_given_once_the_turn_is_answered() {
 /// The check is of the session that is talked in. Before that is open, a start message of any
 /// other passes it.
 #[tokio::test]
-#[ignore = "finding 8: a start message of another session passes the check"]
 async fn the_start_of_another_session_proves_nothing() {
     let bench = Bench::agent();
     bench.stand_ins.alter(
@@ -422,7 +420,6 @@ async fn the_sign_in_is_given_nothing_of_the_app_s() {
 /// The direct adapter has Claude Code refuse whatever is not allowed (`--permission-mode dontAsk`).
 /// Over the protocol no mode is sent: it is whatever the agent takes for the rider's.
 #[tokio::test]
-#[ignore = "finding 4: Claude Code's own refusal of what is not allowed is not asked for"]
 async fn claude_code_is_told_to_refuse_what_is_not_allowed() {
     let bench = Bench::agent();
     assert!(is_answered(&finish(bench.backend().send(said("Hi"))).await));
@@ -434,7 +431,6 @@ async fn claude_code_is_told_to_refuse_what_is_not_allowed() {
 /// decision for every agent ("Using another tool", in the plan): what the rider reads is "Working",
 /// and "Done".
 #[tokio::test]
-#[ignore = "finding 4: a tool that is not the app's and has run is shown as \"Done\""]
 async fn a_tool_of_another_s_that_ran_is_said_to_be_one() {
     let bench = Bench::agent();
     let call = |status: &str| {
@@ -472,7 +468,6 @@ async fn a_tool_of_another_s_that_ran_is_said_to_be_one() {
 /// "Internal error" with its words in `data.details`, which `claude_kind` reads for every other
 /// failure. That a session is not there is looked for in `message` alone.
 #[tokio::test]
-#[ignore = "finding 1: a lost session told in data.details is never given up"]
 async fn a_lost_session_told_in_the_details_goes_on_afresh() {
     let bench = Bench::agent();
     bench.stand_ins.guess(
@@ -491,10 +486,8 @@ async fn a_lost_session_told_in_the_details_goes_on_afresh() {
     assert!(is_answered(&last), "{last:?}");
 }
 
-/// The app's setting is "sonnet" for a rider who never chose, so the product always asks for it
-/// by name (`coach.model`): it is never "the usual one, which may be missing".
+/// A rider who never chose a model asks for none (`coach.model`), whatever is offered.
 #[tokio::test]
-#[ignore = "finding 2: a rider who chose nothing is told to choose another model"]
 async fn a_rider_who_chose_no_model_is_answered_whatever_is_offered() {
     let bench = Bench::agent();
     bench.stand_ins.models(&[
@@ -512,7 +505,6 @@ async fn a_rider_who_chose_no_model_is_answered_whatever_is_offered() {
 /// A value with more in brackets is another product: the long context is billed beside the
 /// subscription. The plain one, here the default that says it is Sonnet, comes first.
 #[tokio::test]
-#[ignore = "finding 3: \"sonnet\" picks the variant that is billed beside the subscription"]
 async fn the_usual_model_is_never_a_variant_that_costs_more() {
     let bench = Bench::agent();
     bench.stand_ins.models(&[
@@ -537,7 +529,6 @@ async fn the_usual_model_is_never_a_variant_that_costs_more() {
 
 /// An agent may say that nobody is signed in until it has read who is.
 #[tokio::test]
-#[ignore = "finding 10: one that says so first and then otherwise stays signed out on the card"]
 async fn what_is_said_last_of_the_account_counts() {
     let bench = Bench::agent();
     bench.stand_ins.alter(
@@ -552,7 +543,6 @@ async fn what_is_said_last_of_the_account_counts() {
 /// At `initialize` the real one already reads and writes in the rider's home (trial T1). To look
 /// how it stands the app starts one and, half a second after it is ready, kills it.
 #[tokio::test]
-#[ignore = "finding 6: an agent that is only looked at is killed, not let end"]
 async fn one_that_is_looked_at_is_let_end_by_itself() {
     let bench = Bench::agent();
     bench.stand_ins.alter(
@@ -567,7 +557,6 @@ async fn one_that_is_looked_at_is_let_end_by_itself() {
 
 /// Claude Code says why it tries again, and the end that follows need not repeat it.
 #[tokio::test]
-#[ignore = "finding 9: why it was tried again is forgotten at the end"]
 async fn why_it_was_tried_again_says_why_it_failed() {
     let mut kinds = Vec::new();
     for way in WAYS {
@@ -596,7 +585,6 @@ async fn why_it_was_tried_again_says_why_it_failed() {
 /// protocol does not tell; the words hold it. The stand-in's refusal of a plan has "upgrade your
 /// plan" in it, which hides that.
 #[tokio::test]
-#[ignore = "finding 9: the status of the service's answer is not read from the words"]
 async fn what_the_service_answers_is_told_apart_without_its_status() {
     let refused = |status: u16, kind: &str, words: &str| {
         let body = json!({"type": "error", "error": {"type": kind, "message": words}});
@@ -644,7 +632,6 @@ async fn what_the_service_answers_is_told_apart_without_its_status() {
 
 /// A limit that is not reached says nothing of when the one that is starts afresh.
 #[tokio::test]
-#[ignore = "finding 12: the reset time of a limit that is not reached is told"]
 async fn the_time_told_is_that_of_the_limit_that_is_reached() {
     let bench = Bench::agent();
     bench.stand_ins.guess(
@@ -950,13 +937,15 @@ async fn a_name_worded_otherwise_costs_the_line_and_not_the_proposal() {
     assert!(events.iter().any(|event| matches!(event,
         ChatEvent::Message { message, .. } if message.proposals == [card])));
     assert!(lines.iter().all(|(_, waits)| !waits), "{lines:?}");
-    assert!(lines.iter().any(|(text, _)| text == "Working"), "{lines:?}");
+    assert!(
+        lines.iter().any(|(text, _)| text.contains("another tool")),
+        "{lines:?}"
+    );
 }
 
 /// "Look again" is waited for by the chat's own loop. Until it has its answer the rider cannot
 /// stop an answer, and the app cannot be closed in the five seconds that the host gives.
 #[tokio::test]
-#[ignore = "finding 5: while the card is looked at nothing else is heard"]
 async fn a_look_that_hangs_leaves_the_chat_to_the_rider() {
     let mut bench = Bench::agent();
     // A minute in the product, and twice twenty seconds more for its two questions.
@@ -1052,7 +1041,7 @@ fn agent(root: &Path, version_limit: Duration) -> Agent {
 /// An app of a later release knows a later agent, the one it was tested with. The copy that an
 /// earlier release installed is found, is ready, and stays for good.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "finding 11: an installed agent is never brought to the version the app was tested with"]
+#[ignore = "finding 11, later: before the pinned version first moves"]
 async fn an_agent_of_an_earlier_release_can_be_brought_up_to_date() {
     let (root, stand_ins) = (tempfile::tempdir().unwrap(), StandIns::new());
     let old = root
@@ -1076,7 +1065,6 @@ async fn an_agent_of_an_earlier_release_can_be_brought_up_to_date() {
 /// A program of the rider's that does not say its version is asked in the chat's loop, before the
 /// first command and at every look.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "finding 5: the chat waits for a program that does not say its version"]
 async fn a_program_that_says_no_version_keeps_nobody_waiting() {
     let (root, stand_ins) = (tempfile::tempdir().unwrap(), StandIns::new());
     program(
@@ -1110,7 +1098,6 @@ async fn a_program_that_says_no_version_keeps_nobody_waiting() {
 /// Nothing that is asked for a card runs the start check, and a message that fails it changes
 /// no card.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "finding 13: the card says ready while every message fails"]
 async fn a_coach_that_fails_every_message_is_not_ready() {
     let (root, stand_ins) = (tempfile::tempdir().unwrap(), StandIns::new());
     let app_s = root

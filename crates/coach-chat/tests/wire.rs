@@ -330,6 +330,8 @@ fn every_event_can_be_sent() {
                     )],
                     models: Vec::new(),
                     efforts: Vec::new(),
+                    offered_models: Vec::new(),
+                    offered_efforts: Vec::new(),
                 }],
             }),
             ChatEvent::Failed(limit),

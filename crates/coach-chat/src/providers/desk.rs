@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::card::{About, ProviderCards, Step, card, megabytes};
 use super::reach::{Presence, Provider};
-use crate::backend::{FailureKind, Status};
+use crate::backend::{Failure, FailureKind, Offers, Status};
 use crate::install::{InstallError, InstallEvent};
 
 /// The least time between two tellings of a download's progress, as fast as the ride tells
@@ -33,6 +33,19 @@ struct One {
     account: Option<Status>,
     /// Why the last installation did not work.
     failed: Option<InstallError>,
+    /// Why its last turns failed its checks, though it says that it is ready.
+    unfit: Option<Failure>,
+    /// What its last session offers to be chosen.
+    offers: Offers,
+}
+
+impl One {
+    /// What was said of a program that is gone or is another.
+    fn forget_program(&mut self) {
+        self.account = None;
+        self.unfit = None;
+        self.offers = Offers::default();
+    }
 }
 
 struct Installing {
@@ -145,7 +158,7 @@ impl Desk {
             let one = known.each.entry(id.to_owned()).or_default();
             match &found {
                 // What it said of itself is of a program that is gone.
-                Presence::Missing => one.account = None,
+                Presence::Missing => one.forget_program(),
                 Presence::Present { program, .. } => {
                     one.failed = None;
                     if let Some(Presence::Present {
@@ -153,7 +166,7 @@ impl Desk {
                     }) = &one.presence
                         && before != program
                     {
-                        one.account = None;
+                        one.forget_program();
                     }
                 }
             }
@@ -203,10 +216,37 @@ impl Desk {
         self.changed();
     }
 
-    /// Forgets that an installation failed, as the rider looks again.
+    /// Forgets that an installation or a check failed, as the rider looks again.
     pub(crate) fn forget_failure(&self, id: &str) {
         if let Some(one) = self.known().each.get_mut(id) {
             one.failed = None;
+            one.unfit = None;
+        }
+        self.changed();
+    }
+
+    /// Notes that a provider fails its checks, or that it no longer does.
+    pub(crate) fn set_unfit(&self, id: &str, why: Option<Failure>) {
+        {
+            let mut known = self.known();
+            let one = known.each.entry(id.to_owned()).or_default();
+            if one.unfit == why {
+                return;
+            }
+            one.unfit = why;
+        }
+        self.changed();
+    }
+
+    /// Notes what a provider's session offers to be chosen.
+    pub(crate) fn set_offers(&self, id: &str, offers: Offers) {
+        {
+            let mut known = self.known();
+            let one = known.each.entry(id.to_owned()).or_default();
+            if one.offers == offers {
+                return;
+            }
+            one.offers = offers;
         }
         self.changed();
     }
@@ -375,6 +415,8 @@ impl Desk {
                     is_present,
                     version,
                     account: one.account.as_ref(),
+                    unfit: one.unfit.as_ref(),
+                    offers: &one.offers,
                     installing: installing
                         .filter(|running| running.id == id)
                         .map(|running| running.step),

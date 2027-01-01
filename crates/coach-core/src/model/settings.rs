@@ -411,13 +411,14 @@ pub static COACH_ANSWER_WAIT: Setting<i64> = Setting::integer(
 
 /// Which of Claude's models the coach in the app is. The values are the short names
 /// that Claude Code takes, and it takes each to the latest model of the name. The default
-/// is the owner's.
+/// is no choice: none is asked for, so that the coach's program uses its own.
 pub static COACH_MODEL: Setting<String> = Setting::choice(
     "coach.model",
     "The coach's model",
     "",
-    "sonnet",
+    "",
     &[
+        option("", "Default"),
         option("haiku", "Haiku: quickest, uses the least"),
         option("sonnet", "Sonnet"),
         option("opus", "Opus: uses more"),
