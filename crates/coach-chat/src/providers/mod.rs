@@ -13,7 +13,6 @@ mod desk;
 mod reach;
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -25,18 +24,6 @@ use crate::claude_check;
 pub use card::{CardStatus, PageWords, ProviderCard, ProviderCards};
 pub use desk::Desk;
 pub use reach::{Agent, ClaudeCode, Presence, Provider};
-
-/// Where an agent keeps its own settings and its sign-in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AgentSettings {
-    /// Where the rider's own Claude Code keeps them, as the direct adapter does.
-    Riders,
-    /// In a folder of the app's own, beside the agent.
-    Apps,
-}
-
-/// Which it is. The owner has not decided: this line is the decision.
-pub const AGENT_SETTINGS: AgentSettings = AgentSettings::Riders;
 
 /// The entries that are part of the app.
 const AGENTS: &str = include_str!("agents.json");
@@ -178,6 +165,9 @@ impl AgentEntry {
         profile.tool_name.clone_from(&coach.tool_name);
         profile.start_check = coach.start_check;
         profile.cli.clone_from(&coach.sign_in);
+        profile
+            .settings_variable
+            .clone_from(&coach.settings_variable);
         profile.default_model.clone_from(&coach.default_model);
         profile.usual_effort.clone_from(&coach.effort);
         profile.mode.clone_from(&coach.mode);
@@ -188,14 +178,9 @@ impl AgentEntry {
         profile
     }
 
-    /// Has the agent and its commands keep their settings and sign-in in `folder`, and not
-    /// where the rider's environment says.
-    pub(crate) fn keep_settings_in(&self, profile: &mut Profile, folder: &Path) {
-        if let Some(variable) = &self.coach.settings_variable {
-            profile.passed_on.retain(|passed| passed != variable);
-            let set = (variable.clone(), folder.display().to_string());
-            profile.environment.push(set);
-        }
+    /// The variable that says where it keeps its settings and sign-in.
+    pub(crate) fn settings_variable(&self) -> Option<&str> {
+        self.coach.settings_variable.as_deref()
     }
 
     /// Where the rider's data goes when this agent answers.
@@ -320,7 +305,11 @@ mod tests {
                 secret: String::new(),
             },
         );
-        assert_eq!(profile.default_model, Some(direct.model));
+        assert_eq!((profile.default_model, direct.model), (None, String::new()));
+        assert_eq!(
+            profile.settings_variable.as_deref(),
+            Some("CLAUDE_CONFIG_DIR")
+        );
         assert_eq!(profile.usual_effort, "medium");
         assert_eq!(profile.mode.as_deref(), Some("dontAsk"));
         let meta = Value::Object(profile.session_meta.unwrap_or_default());

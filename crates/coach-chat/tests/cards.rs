@@ -170,14 +170,16 @@ impl Place {
         App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap()
     }
 
-    /// Where the stand-ins run.
-    fn workspace(&self) -> PathBuf {
-        self.coach().join("workspace")
+    /// Where the stand-ins run: Claude Code, and the app's agent.
+    fn workspaces(&self) -> [PathBuf; 2] {
+        ["workspace", "agents/claude/work"].map(|folder| self.coach().join(folder))
     }
 
     fn sign_out(&self) {
-        std::fs::create_dir_all(self.workspace()).unwrap();
-        std::fs::write(self.workspace().join("signed-out"), "").unwrap();
+        for workspace in self.workspaces() {
+            std::fs::create_dir_all(&workspace).unwrap();
+            std::fs::write(workspace.join("signed-out"), "").unwrap();
+        }
     }
 
     fn installer(&self) -> Installer {
@@ -202,14 +204,14 @@ impl Place {
             .with_secret_directory(self.root.path())
     }
 
-    /// What is in the agent's folder, but for the lock and its workspace.
+    /// What is in the agent's folder, but for the lock and the folders it works with.
     fn left(&self) -> Vec<String> {
         let home = self.coach().join("agents/claude");
         let mut names: Vec<String> = std::fs::read_dir(home)
             .map(|entries| {
                 entries
                     .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-                    .filter(|name| name != "lock")
+                    .filter(|name| !["lock", "settings", "work"].contains(&name.as_str()))
                     .collect()
             })
             .unwrap_or_default();
@@ -896,7 +898,9 @@ async fn a_coach_that_fails_its_check_is_ready_again_after_an_answer() {
         .map(|one| one.id.as_str())
         .collect();
     assert_eq!(models, ["default", "sonnet", "opus", "haiku"]);
-    assert_eq!(card.default_model_id.as_deref(), Some("sonnet"));
+    assert_eq!(card.default_model_id.as_deref(), Some("default"));
+    let default = card.models.iter().find(|offer| offer.is_chosen).unwrap();
+    assert_eq!(default.label, "Default (Sonnet)");
     talk.end().await;
     desk.stop();
 }
@@ -939,4 +943,83 @@ async fn a_choice_that_is_not_offered_is_told_once() {
     );
     talk.end().await;
     desk.stop();
+}
+
+// Where the programs keep what is theirs.
+
+/// Each line: what a program was started with, the variable of its settings, where it ran.
+fn logging(log: &Path, then: &Path) -> String {
+    format!(
+        "#!/bin/sh\necho \"$1 $2 $3|$CLAUDE_CONFIG_DIR|$PWD\" >> '{}'\n\
+         [ \"$1\" = --version ] && {{ echo 1.2.0; exit 0; }}\nexec {} \"$@\"\n",
+        log.display(),
+        then.display()
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_child_of_the_app_s_agent_keeps_to_the_app_s_folders() {
+    let place = Place::new();
+    let log = place.root.path().join("log");
+    let agent = fake("claude-agent-acp");
+    let python = PathBuf::from(format!("python3 '{}'", agent.display()));
+    let bytes = release(&logging(&log, &python));
+    let server = Server::new(bytes.clone());
+    place.sign_out();
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    talk.press(&card);
+    let card = talk.card(CardStatus::SignIn).await;
+    talk.press(&card);
+    talk.card(CardStatus::SigningIn).await;
+    talk.say(ChatCommand::SignInCode {
+        code: "right-code".to_owned(),
+    });
+    talk.card(CardStatus::Ready).await;
+    assert_eq!(talk.answer().await, "Hello.");
+    talk.end().await;
+    desk.stop();
+
+    let own = place.coach().join("agents/claude");
+    let folders = format!(
+        "|{}|{}",
+        own.join("settings").display(),
+        own.join("work").display()
+    );
+    let said = std::fs::read_to_string(&log).unwrap();
+    for line in said.lines() {
+        assert!(line.ends_with(&folders), "{line}");
+    }
+    for started in ["--version", "  |", "--cli auth login", "--cli auth status"] {
+        assert!(
+            said.lines().any(|line| line.starts_with(started)),
+            "{started}: {said}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rider_s_own_claude_code_is_not_given_the_app_s_folder() {
+    let place = Place::new();
+    let log = place.root.path().join("log");
+    let program = place.root.path().join("bin/claude");
+    executable(&program, &logging(&log, &fake("claude")));
+    let desk = Desk::new(vec![Arc::new(place.claude_code(program))]);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    talk.card(CardStatus::Ready).await;
+    assert_eq!(talk.answer().await, "Hello.");
+    talk.end().await;
+    desk.stop();
+
+    // Whatever this computer's own variable says goes on to it, and nothing of the app's.
+    let riders = std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_default();
+    let said = std::fs::read_to_string(&log).unwrap();
+    assert!(!said.is_empty());
+    for line in said.lines() {
+        assert!(line.contains(&format!("|{riders}|")), "{line}");
+    }
+    assert!(!place.coach().join("agents/claude/settings").exists());
 }

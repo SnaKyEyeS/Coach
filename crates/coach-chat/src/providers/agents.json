@@ -37,10 +37,8 @@
           "darwin-x86_64": { "download": 230907040 }
         },
         "errors": "claude",
-        "default_model": "sonnet",
         "effort": "medium",
         "mode": "dontAsk",
-        "pass_env": ["CLAUDE_CONFIG_DIR"],
         "settings_variable": "CLAUDE_CONFIG_DIR",
         "env": {
           "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
@@ -72,7 +70,7 @@
         "start_check": "claude",
         "sign_in": { "leading": ["--cli"] },
         "data_note": "Your rides and plan go to Anthropic.",
-        "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
+        "sign_in_note": "Coach keeps its own sign-in, apart from your Claude Code.",
         "install_link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1"
       }
     }

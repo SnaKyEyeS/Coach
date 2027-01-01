@@ -1,6 +1,6 @@
 //! What is one agent's own. The rest of [`acp`](super) knows the protocol and no vendor.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
@@ -39,6 +39,8 @@ pub struct Profile {
     pub start_check: Option<StartCheck>,
     /// How the rider signs in to it through its own program. None if it cannot be done here.
     pub cli: Option<CliSignIn>,
+    /// The variable that says where it keeps its settings and sign-in, as its vendor names it.
+    pub settings_variable: Option<String>,
     /// The model for a rider who has chosen none, by the agent's own identifier or name; none
     /// leaves the agent's.
     pub default_model: Option<String>,
@@ -95,10 +97,23 @@ impl Profile {
             sentence: |_, _| None,
             start_check: None,
             cli: None,
+            settings_variable: None,
             default_model: None,
             usual_effort: String::new(),
             mode: None,
         }
+    }
+
+    /// Has the agent and its commands keep their settings and sign-in in `folder`, whatever
+    /// the rider's environment says.
+    pub(super) fn keep_settings_in(&mut self, folder: &Path) {
+        let Some(variable) = &self.settings_variable else {
+            return;
+        };
+        self.passed_on.retain(|passed| passed != variable);
+        self.environment.retain(|(name, _)| name != variable);
+        let set = (variable.clone(), folder.display().to_string());
+        self.environment.push(set);
     }
 
     pub(super) fn find(&self) -> Option<PathBuf> {

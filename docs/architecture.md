@@ -180,8 +180,10 @@ marked.
   (`claude_check.rs`), on the start message the agent passes on at each turn: words or a call
   before it, or an end without it, stop the turn. Only a message of the session that is talked
   in counts. The mode in which Claude Code refuses what is not allowed is asked for. Model and
-  effort are set in the session's options, the allowance is asked after each turn. Both work in the same directory, so a
-  conversation goes on under either. The shapes its stand-in speaks are in
+  effort are set in the session's options, the allowance is asked after each turn. With no
+  model chosen, neither way asks for one. The two keep apart: the app's agent has its settings
+  and sign-in in `agents/<id>/settings` of the coach's folder and runs in `agents/<id>/work`
+  (`AgentFolders`), so neither takes up the other's conversations. The shapes its stand-in speaks are in
   `tests/golden/acp/`, each marked seen or guessed; `tests/real_acp.rs` is the trial with the
   real adapter, never run by the gate.
 - The providers (`coach-chat/src/providers/`) are what the rider can choose from. A
@@ -192,8 +194,7 @@ marked.
   of their own, which end with the chat.
   `start_with` takes a desk where `start` takes one backend, and switches between turns once
   the chosen provider is ready (`service/offered.rs`). The host gives it the installed Claude
-  Code only. Where an agent that the app drives keeps its settings and sign-in is one value,
-  `AGENT_SETTINGS`.
+  Code only.
 - `Installer` (`coach-chat/src/install/`), used by no provider of the product yet, finds an agent's program
   (where programs are, then the app's copy in `<data>/coach/agents/<id>/<version>/`) and
   installs the release that `coach-chat/src/providers/agents.json` names: https only, held to

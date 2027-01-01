@@ -41,10 +41,13 @@ pub use backend::{
 };
 pub use claude::{ClaudeCodeBackend, ClaudeConfig};
 pub use digest::digest;
-pub use install::{Found, Install, InstallError, InstallErrorKind, InstallEvent, Installer};
+pub use install::{
+    AgentFolders, Found, Install, InstallError, InstallErrorKind, InstallEvent, Installer,
+    coach_folder,
+};
 pub use providers::{
-    AGENT_SETTINGS, Agent, AgentEntry, AgentSettings, CardStatus, ClaudeCode, Desk, PageWords,
-    Presence, Provider, ProviderCard, ProviderCards, builtin_agents,
+    Agent, AgentEntry, CardStatus, ClaudeCode, Desk, PageWords, Presence, Provider, ProviderCard,
+    ProviderCards, builtin_agents,
 };
 pub use scripted::{ScriptStep, ScriptedBackend, Sent};
 pub use service::{

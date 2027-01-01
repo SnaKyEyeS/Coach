@@ -213,7 +213,10 @@ impl Bench {
     }
 
     fn workspace(&self) -> PathBuf {
-        self.directory.path().join("workspace")
+        match self.way {
+            Way::Direct => self.directory.path().join("workspace"),
+            Way::Acp => self.directory.path().join("agents/claude/work"),
+        }
     }
 
     fn file(&self, name: &str) -> String {

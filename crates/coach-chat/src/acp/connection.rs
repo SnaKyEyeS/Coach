@@ -616,6 +616,7 @@ impl<'a> Setup<'a> {
             .meta(self.opening.profile.session_meta.clone());
         let session = agent.send_request(request).block_task().await?;
         let offered = Offered {
+            is_new: true,
             options: session.config_options.unwrap_or_default(),
             modes: session.modes,
         };
@@ -655,7 +656,11 @@ impl<'a> Setup<'a> {
         let error = match answer {
             Ok((options, modes)) => {
                 let options = options.unwrap_or_default();
-                return Ok(Some(Offered { options, modes }));
+                return Ok(Some(Offered {
+                    is_new: false,
+                    options,
+                    modes,
+                }));
             }
             Err(error) => error,
         };

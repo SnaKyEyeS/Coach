@@ -5,7 +5,11 @@
 //!                        <version>.part     the download
 //!                        <version>.unpacking/
 //!                        <version>/         installed: only ever by one rename
+//!                        settings/          the agent's settings and sign-in
+//!                        work/              where it runs: empty
 //! ```
+//!
+//! The last two are [`AgentFolders`]: no installation, and nothing that is tidied, touches them.
 //!
 //! # What holds
 //!
@@ -27,6 +31,7 @@ mod unpack;
 
 use std::fs::{self, File, TryLockError};
 use std::io;
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -50,6 +55,52 @@ const AGENTS: &str = "agents";
 const LOCK: &str = "lock";
 const PART: &str = ".part";
 const UNPACKING: &str = ".unpacking";
+
+/// The coach's folder in the app's data folder `data`, which the agents are under.
+#[must_use]
+pub fn coach_folder(data: &Path) -> PathBuf {
+    data.join("coach")
+}
+
+/// The folders of the app's that an agent the app drives works with, and everything it starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentFolders {
+    /// Where it keeps its settings and sign-in, whatever version of it is installed.
+    pub settings: PathBuf,
+    /// The folder it runs in, which holds nothing of the app's or of the rider's.
+    pub work: PathBuf,
+}
+
+impl AgentFolders {
+    /// Those of the agent `id`, under `folder`, the coach's folder in the app's data. The paths
+    /// are whole ones: Claude Code takes no other for its settings.
+    #[must_use]
+    pub fn of(folder: &Path, id: &str) -> Self {
+        let own = folder.join(AGENTS).join(id);
+        // Only a path that cannot be made whole stays as it is.
+        let own = std::path::absolute(&own).unwrap_or(own);
+        Self {
+            settings: own.join("settings"),
+            work: own.join("work"),
+        }
+    }
+
+    /// Makes them, for the rider alone.
+    ///
+    /// # Errors
+    ///
+    /// If one cannot be made.
+    pub fn prepare(&self) -> io::Result<()> {
+        for folder in [&self.settings, &self.work] {
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(folder)?;
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(())
+    }
+}
 
 /// An agent's program on this computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -268,14 +319,27 @@ impl Installer {
         }
     }
 
-    /// [`check::version`], counted for [`stop`](Self::stop).
-    fn version(&self, program: &Path, cancel: &CancellationToken) -> Result<Option<String>, Stop> {
+    /// [`check::version`], counted for [`stop`](Self::stop). It is asked in the agent's own
+    /// folders, as it is run.
+    fn version(
+        &self,
+        entry: &AgentEntry,
+        program: &Path,
+        cancel: &CancellationToken,
+    ) -> Result<Option<String>, Stop> {
+        let folders = AgentFolders::of(&self.folder, &entry.id);
+        if plain_name(&entry.id) {
+            folders.prepare().map_err(|error| Stop::disk(&error))?;
+        }
+        let settings = entry
+            .settings_variable()
+            .map(|name| (name, &folders.settings));
         self.asking.fetch_add(1, Ordering::SeqCst);
         // Looked at after it is counted: `stop` sees the one or the other.
         let said = if cancel.is_cancelled() {
             Err(Stop::Cancelled)
         } else {
-            check::version(program, self.version_limit, cancel)
+            check::version(program, &folders.work, settings, self.version_limit, cancel)
         };
         self.asking.fetch_sub(1, Ordering::SeqCst);
         said
@@ -292,7 +356,7 @@ impl Installer {
     #[must_use]
     pub fn find(&self, entry: &AgentEntry) -> Found {
         if let Some(found) = program::find_in(&self.search, &entry.coach.programs)
-            && let Ok(version) = self.version(&found, &self.stopped)
+            && let Ok(version) = self.version(entry, &found, &self.stopped)
         {
             return Found::OnPath {
                 program: found,
@@ -398,7 +462,7 @@ impl Installer {
         let installed = home.join(&entry.version);
         let program = installed.join(&offer.cmd);
         if program.is_file() {
-            match self.version(&program, cancel) {
+            match self.version(entry, &program, cancel) {
                 Ok(_) => return Ok(program),
                 Err(Stop::Cancelled) => return Err(Stop::Cancelled),
                 // It is installed anew.
@@ -435,7 +499,7 @@ impl Installer {
         let most = with_margin(offer.sizes.unpacked());
         unpack::unpack(&part.0, offer.form, &folder.0, most, cancel)?;
         drop(part);
-        self.version(&folder.0.join(&offer.cmd), cancel)?;
+        self.version(entry, &folder.0.join(&offer.cmd), cancel)?;
         if cancel.is_cancelled() {
             return Err(Stop::Cancelled);
         }

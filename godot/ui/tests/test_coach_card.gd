@@ -150,13 +150,25 @@ func test_the_model_and_the_effort_are_on_the_card_and_nowhere_else() -> void:
 			choice[0] + ": the card's")
 		check(stage.texts().contains(choice[2]), choice[0] + ": named by the core")
 	var model: OptionButton = _buttons(stage, "coach.model")[0]
-	equal(model.get_item_text(model.selected), "Sonnet", "the chosen one")
+	equal(model.get_item_text(model.selected), "Default", "the chosen one, which is the setting's default")
 	stage.fixture.sent.clear()
-	model.item_selected.emit(0)
+	model.item_selected.emit(2)
 	await stage.frames(8)
-	equal(stage.fixture.sent, [{"set_setting": {"key": "coach.model", "value": ""}}], "as offered")
+	equal(stage.fixture.sent, [{"set_setting": {"key": "coach.model", "value": "sonnet"}}], "as offered")
 	model = _buttons(stage, "coach.model")[0]
-	equal(model.get_item_text(model.selected), "Default", "and the card says so")
+	equal(model.get_item_text(model.selected), "Sonnet", "and the card says so")
+
+
+func test_the_default_is_named_in_the_core_s_words() -> void:
+	var stage := await _page("ready")
+	var card: Dictionary = stage.fixture.chat().card("ready")
+	card.models[0].label = "Default (Sonnet)"
+	card.models[0].is_chosen = true
+	stage.shell.chat.providers = {"chosen": "claude", "cards": [card], "words": stage.shell.chat.providers.words}
+	stage.shell.chat.cards_changed.emit()
+	await stage.frames(6)
+	var model: OptionButton = _buttons(stage, "coach.model")[0]
+	equal(model.get_item_text(0), "Default (Sonnet)", "the first entry is the core's")
 
 
 func test_choices_that_are_all_refused_are_off_and_say_why() -> void:
