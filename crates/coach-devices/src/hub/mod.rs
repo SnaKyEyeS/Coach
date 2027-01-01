@@ -158,6 +158,7 @@ impl DeviceHub {
     /// everything of its devices runs in from then on.
     #[must_use]
     pub fn new(transport: Arc<dyn Transport>, options: HubOptions) -> Self {
+        options.debts.clear_leftover();
         let (events, mut incoming) = mpsc::unbounded_channel();
         let board = Arc::new(Board::new());
         let (taking, debts) = (Arc::clone(&board), Arc::clone(&options.debts));

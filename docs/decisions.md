@@ -1841,6 +1841,23 @@ Append here: date, author, decision, why.
     taller by that line only while there is one. The workout's title is not shown there.
   - A gradient is drawn from the core's words of the road on both screens, and no figure that
     rounds to nothing is written with a minus.
+- 2027-01-01, the agent: the list of trainers that are owed a release is replaced in one atomic
+  step (written beside, synced, renamed over it), so that a death at any moment leaves the old
+  list or the new one (issue 190). The rule is asymmetric. A write that adds a debt syncs the
+  file and the folder, and the taking waits for it: a lost debt is a trainer not released. A
+  write that only strikes one out does not sync the folder and holds no lock over a sync, so that
+  no taking waits for one: a debt that comes back is one release too many, which only makes a
+  load smaller. No failure to sync a folder or to keep an unread list aside stops the new list
+  (second name, else copy, else rename, else written over): a debt that is certain is worth more
+  than a list nobody could read. What a death has left beside the list is removed when a hub is
+  made, not by whoever only reads the list, who could be reading while another writes.
+- 2027-01-01, the agent: the library's release 0.9.2 of `bluez-async` cures the wait of the
+  ride's thread while a connection to the Bluetooth service is made (issue 181), so the app's
+  stand-in, asking the bus first, is removed and with it `coach-devices`' own use of D-Bus. The
+  connection is still made on a thread that may wait. A dropped session now closes its
+  connection to the bus; nothing in the app counted on it staying open (by reading, and
+  `ble_sessions.rs`). Tried with the tests' stand-in bus only, never with a real adapter or a
+  real bus that falls silent.
 
 ## 2027-01-01, the agent: a regeneration without a change of code changes nothing (issue 204)
 
@@ -1851,6 +1868,8 @@ Append here: date, author, decision, why.
   (the last state of each area, revisions counted in the file), not its messages as they came:
   their order and grouping are up to the threads. The build's name and all but three figures of
   the data's size are written as fixed. `coach-host`'s tests record twice and compare the bytes.
+  Every line of a recording is a state the host sent, whole: states may be left out, and only a
+  message of nothing but the moving figures and the readings is thinned.
 - Found on the way: after a ride had ended the release of the trainer was offered only when a
   device next said something. The devices are now shown at the ride's end. No order to a
   trainer changes.
