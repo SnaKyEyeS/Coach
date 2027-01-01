@@ -28,8 +28,10 @@ mod unpack;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -42,6 +44,8 @@ use download::{Rules, Wanted};
 use failure::Stop;
 use unpack::Form;
 
+/// How long [`Installer::stop`] waits for a program that has been told to end.
+const STOP_LIMIT: Duration = Duration::from_secs(5);
 const AGENTS: &str = "agents";
 const LOCK: &str = "lock";
 const PART: &str = ".part";
@@ -112,6 +116,10 @@ pub struct Installer {
     rules: Rules,
     version_limit: Duration,
     room: Option<u64>,
+    /// Cancelled when the host ends: every installation and check is under it.
+    stopped: CancellationToken,
+    /// The programs that are being asked their version.
+    asking: Arc<AtomicUsize>,
 }
 
 /// This computer, as the agent registry names platforms.
@@ -177,6 +185,8 @@ impl Installer {
             },
             version_limit: Duration::from_secs(30),
             room: None,
+            stopped: CancellationToken::new(),
+            asking: Arc::default(),
         }
     }
 
@@ -247,13 +257,43 @@ impl Installer {
         self.offer(entry).is_some()
     }
 
+    /// Gives up every installation and ends every program that is being asked its version,
+    /// before it returns: such a program leads a group of its own and would outlive the host.
+    /// Nothing is begun afterwards.
+    pub fn stop(&self) {
+        self.stopped.cancel();
+        let until = Instant::now() + STOP_LIMIT;
+        while self.asking.load(Ordering::SeqCst) > 0 && Instant::now() < until {
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// [`check::version`], counted for [`stop`](Self::stop).
+    fn version(&self, program: &Path, cancel: &CancellationToken) -> Result<Option<String>, Stop> {
+        self.asking.fetch_add(1, Ordering::SeqCst);
+        // Looked at after it is counted: `stop` sees the one or the other.
+        let said = if cancel.is_cancelled() {
+            Err(Stop::Cancelled)
+        } else {
+            check::version(program, self.version_limit, cancel)
+        };
+        self.asking.fetch_sub(1, Ordering::SeqCst);
+        said
+    }
+
+    /// The size of the download, if [`install`](Self::install) can be offered for it here.
+    #[must_use]
+    pub fn download_size(&self, entry: &AgentEntry) -> Option<u64> {
+        self.offer(entry).map(|offer| offer.sizes.download)
+    }
+
     /// Looks for it: where programs are, then in the app's folder. A program of the rider's is
-    /// asked its version.
+    /// asked its version, and one that does not say it is passed over.
     #[must_use]
     pub fn find(&self, entry: &AgentEntry) -> Found {
-        if let Some(found) = program::find_in(&self.search, &entry.coach.programs) {
-            let version = check::version(&found, self.version_limit, &CancellationToken::new())
-                .unwrap_or_default();
+        if let Some(found) = program::find_in(&self.search, &entry.coach.programs)
+            && let Ok(version) = self.version(&found, &self.stopped)
+        {
             return Found::OnPath {
                 program: found,
                 version,
@@ -298,7 +338,7 @@ impl Installer {
     /// Installs the version the entry names.
     pub fn install(&self, entry: &AgentEntry) -> Install {
         let (sender, events) = mpsc::unbounded_channel();
-        let cancel = CancellationToken::new();
+        let cancel = self.stopped.child_token();
         let (installer, entry, stop) = (self.clone(), entry.clone(), cancel.clone());
         let failed = {
             let (name, link) = (entry.name.clone(), entry.install_link().to_owned());
@@ -358,7 +398,7 @@ impl Installer {
         let installed = home.join(&entry.version);
         let program = installed.join(&offer.cmd);
         if program.is_file() {
-            match check::version(&program, self.version_limit, cancel) {
+            match self.version(&program, cancel) {
                 Ok(_) => return Ok(program),
                 Err(Stop::Cancelled) => return Err(Stop::Cancelled),
                 // It is installed anew.
@@ -395,7 +435,7 @@ impl Installer {
         let most = with_margin(offer.sizes.unpacked());
         unpack::unpack(&part.0, offer.form, &folder.0, most, cancel)?;
         drop(part);
-        check::version(&folder.0.join(&offer.cmd), self.version_limit, cancel)?;
+        self.version(&folder.0.join(&offer.cmd), cancel)?;
         if cancel.is_cancelled() {
             return Err(Stop::Cancelled);
         }

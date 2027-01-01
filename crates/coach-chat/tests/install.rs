@@ -1008,14 +1008,12 @@ fn the_rider_s_own_program_is_found_first() {
             version: Some("7.0.1".to_owned())
         }
     );
+    // One that does not run is passed over.
     write_program(&own, "#!/bin/sh\nexit 1\n");
-    assert_eq!(
+    assert!(matches!(
         place.installer.find(&entry),
-        Found::OnPath {
-            program: own,
-            version: None
-        }
-    );
+        Found::Installed { .. }
+    ));
 }
 
 #[test]
@@ -1079,4 +1077,58 @@ fn a_zip_that_claims_a_huge_size_is_refused() {
         bytes[at + offset..at + offset + 4].copy_from_slice(&claim);
     }
     refused(bytes, "agent.zip");
+}
+
+#[test]
+fn a_program_of_the_rider_s_that_does_not_run_does_not_hide_the_app_s_copy() {
+    let place = place();
+    let entry = entry_at("http://127.0.0.1:1/agent.tar.gz", b"");
+    fs::create_dir_all(place.root.join("bin")).unwrap();
+    write_program(&place.root.join("bin/agent"), "#!/bin/sh\nexit 1\n");
+    assert_eq!(place.installer.find(&entry), Found::Missing);
+    place.put(VERSION, PROGRAM);
+    assert_eq!(
+        place.installer.find(&entry),
+        Found::Installed {
+            program: place.home().join(VERSION).join("agent"),
+            version: VERSION.to_owned()
+        }
+    );
+}
+
+/// A program that says which group it is and never ends.
+fn hangs(at: &Path, says: &Path) {
+    write_program(
+        at,
+        &format!("#!/bin/sh\necho $$ > '{}'\nsleep 600\n", says.display()),
+    );
+}
+
+#[test]
+fn stopping_the_installer_ends_a_program_that_is_being_asked() {
+    let place = place();
+    let entry = entry_at("http://127.0.0.1:1/agent.tar.gz", b"");
+    fs::create_dir_all(place.root.join("bin")).unwrap();
+    let says = place.root.join("pid");
+    hangs(&place.root.join("bin/agent"), &says);
+    let installer = place.installer.clone();
+    let asked = entry.clone();
+    let looking = thread::spawn(move || installer.find(&asked));
+    let until = Instant::now() + Duration::from_secs(30);
+    while !fs::read_to_string(&says).is_ok_and(|text| text.ends_with('\n')) {
+        assert!(Instant::now() < until, "it never began");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let group: i32 = fs::read_to_string(&says).unwrap().trim().parse().unwrap();
+    let group = rustix::process::Pid::from_raw(group).unwrap();
+    let began = Instant::now();
+    place.installer.stop();
+    // Ended by the time `stop` returns: the host may end right after.
+    assert!(rustix::process::test_kill_process_group(group).is_err());
+    assert!(began.elapsed() < Duration::from_secs(5));
+    assert_eq!(looking.join().unwrap(), Found::Missing);
+    // Nothing is begun any more.
+    fs::remove_file(&says).unwrap();
+    assert_eq!(place.installer.find(&entry), Found::Missing);
+    assert!(!says.exists());
 }
