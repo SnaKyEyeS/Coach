@@ -1,4 +1,4 @@
-extends World
+extends "../../kits/paintedsky/world.gd"
 ## Flemish Sky: a dyke lane between pollard willows and a canal, under a sky of
 ## painted cumulus, with a church tower that stays on the horizon for the whole
 ## ride. Flat country but for one cobbled rise to a windmill.
@@ -6,12 +6,10 @@ extends World
 const ShaderNoise := preload("../../core/noise.gd")
 const Kit := preload("../../kits/paintedsky/kit.gd")
 const Cloudscape := preload("../../kits/paintedsky/cloudscape.gd")
-const Hour := preload("../../kits/paintedsky/hour.gd")
 const Batch := preload("../../kits/paintedsky/batch.gd")
 const Section := preload("section.gd")
 const Polder := preload("polder.gd")
 const Structures := preload("structures.gd")
-var SHADERS := World.root().path_join("kits/paintedsky/shaders") + "/"
 
 const PANEL_COLOUR := "#1b2733"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 6100.0  ## m along the route: the place of picture.webp
@@ -50,10 +48,7 @@ const MILL_LARGEST := 2.5
 
 var section: Section
 
-var _materials := {}
-var _painted: Array = []  # every painted material, for the hour
 var _water: ShaderMaterial
-var _sky: ShaderMaterial
 var _ditch: ShaderMaterial
 var _church: Node3D
 var _church_mats: Array[ShaderMaterial] = []
@@ -100,91 +95,46 @@ func camera_rig() -> Dictionary:
 	return {"height": 1.8, "distance": 5.7, "turn": 0.22}
 
 
-func clock_keys() -> Array:
-	return Hour.keys(SUN_AZIMUTH, SUN_ELEVATION, Color("#aebfc2"))
-
-
 func apply_clock(state: Dictionary) -> void:
-	Hour.apply(_painted + _church_mats, state)
-
-
-func _to_sun() -> Vector3:
-	var az := deg_to_rad(SUN_AZIMUTH)
-	var el := deg_to_rad(SUN_ELEVATION)
-	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+	super(state)
+	Hour.apply(_church_mats, state)
 
 
 # --- materials -------------------------------------------------------------
 
-func _material(shader: String, params: Dictionary) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load(SHADERS + shader + ".gdshader")
-	for k in params:
-		m.set_shader_parameter(k, params[k])
-	_painted.append(m)
-	return m
+
+func _ramps() -> Array:
+	return [RAMPS, SWAY]
 
 
-## The material of a surface of a planted mesh: the same, but it fades.
-func planted(name: String) -> Material:
-	if RAMPS.has(name):
-		return part(name)
-	var key := "planted_" + name
-	if not _materials.has(key):
-		var m: ShaderMaterial = part(name).duplicate()
-		m.shader = load(SHADERS + "solid_planted.gdshader")
-		_materials[key] = m
-		_painted.append(m)
-	return _materials[key]
+func _solids() -> Dictionary:
+	return SOLIDS
 
 
-func part(name: String) -> Material:
-	if _materials.has(name):
-		return _materials[name]
-	var m: ShaderMaterial
-	if RAMPS.has(name):
-		var params := {"sway": SWAY[name]}
-		for i in 4:
-			params["c%d" % i] = Color(RAMPS[name][i])
-		m = _material("foliage", params)
-	else:
-		var d: Array = SOLIDS.get(name, ["#ff00ff", 0.0])
-		m = _material("solid", {"albedo": Color(d[0]), "strokes": d[1], "to_sun": _to_sun()})
-		if (name.begins_with("wall_") and name != "wall_white") or name == "pave":
-			# Brick-sized strokes, not long boards.
-			m.set_shader_parameter("courses", 0.11)
-			m.set_shader_parameter("strokes", 0.07)
-			m.set_shader_parameter("stroke_scale", Vector3(0.3, 0.25, 0.3))
-		elif name == "wall_white":
-			# Limewash over brick: the courses barely show.
-			m.set_shader_parameter("courses", 0.11)
-			m.set_shader_parameter("strokes", 0.04)
-			m.set_shader_parameter("stroke_scale", Vector3(0.6, 0.5, 0.6))
-		elif name.begins_with("roof_"):
-			m.set_shader_parameter("courses", 0.11)
-		if name == "cow_brown":
-			m.set_shader_parameter("patch_colour", Color("#ddd5c0"))
-			m.set_shader_parameter("patches", 0.45)
-		elif name == "cow_white":
-			m.set_shader_parameter("patch_colour", Color("#2e2a26"))
-			m.set_shader_parameter("patches", 0.5)
-		if name.begins_with("flower"):
-			m.set_shader_parameter("shade", Color(0.92, 0.92, 0.95))
-	_materials[name] = m
-	return m
+func _dress(m: ShaderMaterial, name: String) -> void:
+	if (name.begins_with("wall_") and name != "wall_white") or name == "pave":
+		# Brick-sized strokes, not long boards.
+		m.set_shader_parameter("courses", 0.11)
+		m.set_shader_parameter("strokes", 0.07)
+		m.set_shader_parameter("stroke_scale", Vector3(0.3, 0.25, 0.3))
+	elif name == "wall_white":
+		# Limewash over brick: the courses barely show.
+		m.set_shader_parameter("courses", 0.11)
+		m.set_shader_parameter("strokes", 0.04)
+		m.set_shader_parameter("stroke_scale", Vector3(0.6, 0.5, 0.6))
+	elif name.begins_with("roof_"):
+		m.set_shader_parameter("courses", 0.11)
+	if name == "cow_brown":
+		m.set_shader_parameter("patch_colour", Color("#ddd5c0"))
+		m.set_shader_parameter("patches", 0.45)
+	elif name == "cow_white":
+		m.set_shader_parameter("patch_colour", Color("#2e2a26"))
+		m.set_shader_parameter("patches", 0.5)
 
 
 func _sky_colours() -> Dictionary:
 	return {"sky_top": Color("#4c6a86"), "sky_middle": Color("#7896ab"), "sky_low": Color("#b3c5c6"),
 		"sky_horizon": Color("#dbdccb")}
-
-
-## One sky, asked for by core and by extras (which paints the clouds into it),
-## in either order.
-func sky_material() -> Material:
-	if not _sky:
-		_sky = _material("sky", _sky_colours())
-	return _sky
 
 
 func _field_colours() -> Dictionary:
@@ -270,19 +220,6 @@ func gantry_style() -> Dictionary:
 		"post": Color("#ebe5d3"), "beam": Color("#ebe5d3"), "board": Color("#2b2e36"),
 		"dark": Color("#23252a"), "light": Color("#f0e6cc"), "letters": Color("#f0e6cc"), "red": Color("#e0362a")}
 
-func gantry_material() -> Material:
-	return _material("solid", {"albedo": Color.WHITE, "strokes": 0.1, "to_sun": _to_sun()})
-
-
-func rider_material(name: String) -> Material:
-	if name == "shadow":
-		return _material("shadow", {"colour": Color("#1d1a10"), "strength": 0.55})
-	var colours := {"frame": "#e8e2d0", "black": "#1f1e1c", "shorts": "#23252a", "jersey": RiderLooks.OWN_IN.flemish_sky,
-		"stripe": "#f0e6cc", "skin": "#d39a76", "helmet": "#eee6d0", "shoe": "#e8e4d8", "rim": "#b9b6a8"}
-	return _material("solid", {"albedo": Color(colours[name]), "strokes": 0.06, "to_sun": _to_sun(),
-		"stroke_scale": Vector3(0.12, 0.05, 0.12)})
-
-
 func mesh(kind: String, variant: int) -> Mesh:
 	var kit: MeshKit
 	match kind:
@@ -334,11 +271,6 @@ func mesh(kind: String, variant: int) -> Mesh:
 
 func plant_jobs() -> Array[Callable]:
 	return [_verge.bind(-1.0), _verge.bind(1.0), _waterside, _willows, _poplars, _fields]
-
-
-func plant(p: Planting) -> void:
-	for job in plant_jobs():
-		job.call(p)
 
 
 func _put(p: Planting, kind: String, at: Vector3, size: float, tone: float, cell: int, begin: float, end: float, yaw := -10.0) -> void:

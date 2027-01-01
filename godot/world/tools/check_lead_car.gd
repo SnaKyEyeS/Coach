@@ -15,7 +15,7 @@ const CELL := 8.0
 const OFF := 0.05  ## m a wheel may be over or under the ground
 const DRAWS := 5
 
-var _cells := {}
+var _cells: Built.Cells  ## only where a car stands
 var _failed := 0
 var _kinds := {}
 
@@ -38,7 +38,7 @@ func _say(who: String, ok: bool, what: String) -> void:
 
 
 func _world(id: String) -> void:
-	_cells = {}
+	_cells = Built.Cells.new(CELL)
 	var built := Built.new(id)
 	var world := built.world
 	var route := built.route
@@ -52,12 +52,13 @@ func _world(id: String) -> void:
 		var at := car.placed(route, places[name], 0.0)
 		for x in range(-1, 2):
 			for z in range(-1, 2):
-				_cells[_cell(at * Vector3(x * 4.0, 0, z * 4.0))] = []
+				_cells.ask(at * Vector3(x * 4.0, 0, z * 4.0))
 	# The road and the ground as they are drawn, with what the world sets beside them.
 	for node: Array in built.meshes():
-		_gather_mesh(node[0], node[1])
+		for surface: Array in Built.surfaces((node[0] as MeshInstance3D).mesh):
+			_cells.add((node[1] as Transform3D) * (surface[0] as PackedVector3Array), surface[1])
 	if world.has_method("solids"):
-		_gather(world.call("solids", land))
+		_cells.gather(world.call("solids", land))
 	built.discard()
 
 	var worst := 0.0
@@ -118,7 +119,7 @@ func _stands(id: String, car: LeadCar, route: Route, name: String, s: float) -> 
 	for z: float in car.axles:
 		for side: float in [-1.0, 1.0]:
 			var foot := at * Vector3(side * (LeadCar.WIDE / 2.0 - 0.04), 0, z)
-			var ground := _ground_at(foot)
+			var ground := _cells.ground_at(foot, 1.0, 10.0)
 			var gap := foot.y - ground
 			_say(who, not is_nan(ground) and absf(gap) <= OFF, "a wheel is %.3f m off the ground" % gap)
 			worst = maxf(worst, absf(gap) if not is_nan(gap) else 9.0)
@@ -130,7 +131,7 @@ func _stands(id: String, car: LeadCar, route: Route, name: String, s: float) -> 
 			box = mi.get_aabb() if not box.has_volume() else box.merge(mi.get_aabb())
 			for v: Vector3 in mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 				var p := at * v
-				var ground := _ground_at(p)
+				var ground := _cells.ground_at(p, 1.0, 10.0)
 				if not is_nan(ground):
 					under = maxf(under, ground - p.y)
 	_say(who, under <= 0.0, "%.3f m of it is under the ground" % under)
@@ -143,7 +144,7 @@ func _stands(id: String, car: LeadCar, route: Route, name: String, s: float) -> 
 		var wide := box.size.x / 2.0 if y <= 1.2 else 0.55
 		var corners := [Vector3(-wide, y, -half), Vector3(wide, y, -half), Vector3(wide, y, half), Vector3(-wide, y, half)]
 		for i in 4:
-			_say(who, not _cut(at * corners[i], at * corners[(i + 1) % 4]), "the ground cuts it at %.1f m up" % y)
+			_say(who, not _cells.cuts(at * corners[i], at * corners[(i + 1) % 4], 5), "the ground cuts it at %.1f m up" % y)
 	return worst
 
 
@@ -173,54 +174,3 @@ func _told(id: String, car: LeadCar, route: Route) -> void:
 	var before := wheels.rotation.x
 	car.advance(0.05)
 	_say(id, not is_equal_approx(wheels.rotation.x, before), "its wheels do not turn")
-
-
-func _cut(from: Vector3, to: Vector3) -> bool:
-	var done := {}
-	for i in 5:
-		for t: Array in _cells.get(_cell(from.lerp(to, i / 4.0)), []):
-			if not done.has(t) and Geometry3D.segment_intersects_triangle(from, to, t[0], t[1], t[2]) != null:
-				return true
-			done[t] = true
-	return false
-
-
-## The highest ground under or just over `p`; NAN for none.
-func _ground_at(p: Vector3) -> float:
-	var best := NAN
-	for t: Array in _cells.get(_cell(p), []):
-		var hit: Variant = Geometry3D.segment_intersects_triangle(p + Vector3(0, 1.0, 0), p - Vector3(0, 10.0, 0),
-			t[0], t[1], t[2])
-		if hit != null and (is_nan(best) or (hit as Vector3).y > best):
-			best = (hit as Vector3).y
-	return best
-
-
-func _cell(q: Vector3) -> Vector2i:
-	return Vector2i(floori(q.x / CELL), floori(q.z / CELL))
-
-
-func _gather_mesh(node: MeshInstance3D, at: Transform3D) -> void:
-	for surface: Array in Built.surfaces(node.mesh):
-		_gather([at * (surface[0] as PackedVector3Array), null, null, surface[1]])
-
-
-## Every [vertices, normals, colours, indices, ...] in `from`, however deep.
-func _gather(from: Variant) -> void:
-	if not from is Array:
-		return
-	if from.size() >= 4 and from[0] is PackedVector3Array and from[3] is PackedInt32Array:
-		var v: PackedVector3Array = from[0]
-		var idx: PackedInt32Array = from[3]
-		for i in range(0, idx.size() - 2, 3):
-			var t := [v[idx[i]], v[idx[i + 1]], v[idx[i + 2]]]
-			var lo: Vector3 = t[0].min(t[1]).min(t[2])
-			var hi: Vector3 = t[0].max(t[1]).max(t[2])
-			for cz in range(floori(lo.z / CELL), floori(hi.z / CELL) + 1):
-				for cx in range(floori(lo.x / CELL), floori(hi.x / CELL) + 1):
-					var key := Vector2i(cx, cz)
-					if _cells.has(key):
-						_cells[key].append(t)
-		return
-	for e: Variant in from:
-		_gather(e)

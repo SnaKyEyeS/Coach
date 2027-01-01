@@ -21,7 +21,7 @@ extends RefCounted
 const Built := preload("built.gd")
 
 const STEP := 1.0
-const HALF := 1.62  ## m, the road ribbon's half width (core/terrain.gd)
+const HALF := Terrain.ROAD_HALF
 const DEEP := 1.0  ## m under an edge; a shelf's floor lies 0.3 under it
 const BED := 1.5  ## m under the middle
 const CROSSING := 0.2  ## m a torrent's line may miss the road at its "at"
@@ -33,19 +33,19 @@ const CELL := 4.0
 const ASKED: Array[Vector3] = [Vector3.ZERO, Vector3(0.002, 0, 0.003), Vector3(-0.003, 0, -0.002)]
 const EVERYWHERE := 1e5  ## m: bounds this wide are a mesh a shader carries with the eye
 
-var _cells := {}  ## Vector2i -> Array of [a, b, c], only where the road asks
+var _cells: Built.Cells  ## only where the road asks
 
 
 ## The number of stretches of road not carried.
 func check(built: Built, id: String) -> int:
 	var route := built.route
-	_cells = {}
+	_cells = Built.Cells.new(CELL)
 	var at := 0.0
 	while at < route.length:
 		for off: float in [-HALF, 0.0, HALF]:
-			_cells[_cell(route.point(at) + route.right(at) * off)] = []
+			_cells.ask(route.point(at) + route.right(at) * off)
 		for k in range(-int(ASIDE / 2.0), int(ASIDE / 2.0) + 1):
-			_cells[_cell(route.point(at) + route.right(at) * k * 2.0)] = []
+			_cells.ask(route.point(at) + route.right(at) * k * 2.0)
 		at += STEP
 	for e: Array in built.meshes():
 		var mi: MeshInstance3D = e[0]
@@ -55,9 +55,9 @@ func check(built: Built, id: String) -> int:
 		if mi.has_meta("road") or shader in ["water", "fall"] or (bounds is AABB and (bounds as AABB).size.x >= EVERYWHERE):
 			continue
 		for surface: Array in Built.surfaces(mi.mesh):
-			_add(e[1] * (surface[0] as PackedVector3Array), surface[1])
+			_cells.add(e[1] * (surface[0] as PackedVector3Array), surface[1])
 	if built.world.has_method("solids"):
-		_gather(built.world.call("solids", built.land))
+		_cells.gather(built.world.call("solids", built.land))
 	var found := 0
 	var from := -1.0
 	var s := 0.0
@@ -118,52 +118,20 @@ func _met(from: Vector3, to: Vector3) -> bool:
 	var steps := int(from.distance_to(to) / 2.0) + 1
 	var last := Vector2i(1 << 30, 0)
 	for i in steps + 1:
-		var key := _cell(from.lerp(to, float(i) / steps))
+		var key := _cells.key(from.lerp(to, float(i) / steps))
 		if key == last:
 			continue
 		last = key
-		for t: Array in _cells.get(key, []):
+		for t: Array in _cells.kept.get(key, []):
 			if Geometry3D.segment_intersects_triangle(from, to, t[0], t[1], t[2]) != null:
 				return true
 	return false
 
 
-func _cell(q: Vector3) -> Vector2i:
-	return Vector2i(floori(q.x / CELL), floori(q.z / CELL))
-
-
 func _carried(q: Vector3, deep: float) -> bool:
 	for aside: Vector3 in ASKED:
 		var from := q + aside
-		for t: Array in _cells[_cell(q)]:
+		for t: Array in _cells.kept[_cells.key(q)]:
 			if Geometry3D.segment_intersects_triangle(from + Vector3(0, 0.3, 0), from - Vector3(0, deep, 0), t[0], t[1], t[2]) != null:
 				return true
 	return false
-
-
-func _add(v: PackedVector3Array, idx: PackedInt32Array) -> void:
-	for i in range(0, idx.size() - 2, 3):
-		var t := [v[idx[i]], v[idx[i + 1]], v[idx[i + 2]]]
-		var lo: Vector3 = t[0].min(t[1]).min(t[2])
-		var hi: Vector3 = t[0].max(t[1]).max(t[2])
-		if (hi.x - lo.x) / CELL * (hi.z - lo.z) / CELL > _cells.size():
-			for key: Vector2i in _cells:
-				if key.x >= floori(lo.x / CELL) and key.x <= floori(hi.x / CELL) and key.y >= floori(lo.z / CELL) and key.y <= floori(hi.z / CELL):
-					_cells[key].append(t)
-			continue
-		for cz in range(floori(lo.z / CELL), floori(hi.z / CELL) + 1):
-			for cx in range(floori(lo.x / CELL), floori(hi.x / CELL) + 1):
-				var key := Vector2i(cx, cz)
-				if _cells.has(key):
-					_cells[key].append(t)
-
-
-## Every [vertices, normals, colours, indices, ...] in `from`, however deep.
-func _gather(from: Variant) -> void:
-	if not from is Array:
-		return
-	if from.size() >= 4 and from[0] is PackedVector3Array and from[3] is PackedInt32Array:
-		_add(from[0], from[3])
-		return
-	for e: Variant in from:
-		_gather(e)

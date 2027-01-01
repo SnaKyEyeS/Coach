@@ -28,7 +28,7 @@ const EYE_ASIDE: Array[float] = [-2.0, 0.6]
 ## Not those that core/planting.gd clears for (Gantry.SEEN_FROM).
 const SIGHTS: Array[float] = [12.0, 22.0, 32.0, 42.0]
 
-var _cells := {}  ## Vector2i -> Array of [a, b, c], only where a gantry is
+var _cells: Built.Cells  ## only where a gantry is
 var _failed := 0
 var _with_plants := false
 
@@ -44,7 +44,7 @@ func _initialize() -> void:
 
 
 func _world(id: String) -> void:
-	_cells = {}
+	_cells = Built.Cells.new(CELL)
 	var world := World.load_world(id)
 	var route := Route.load_file(world.route_path())
 	var land := world.make_land(route)
@@ -54,7 +54,7 @@ func _world(id: String) -> void:
 	for kind: String in places:
 		var at := Gantry.placed(route, places[kind])
 		for x in range(-4, 5):
-			_cells[_cell(at * Vector3(x, 0, 0))] = []
+			_cells.ask(at * Vector3(x, 0, 0))
 	var terrain := world.make_terrain(land)
 	terrain.begin()
 	# Waited for, or the pool complains at exit.
@@ -65,12 +65,14 @@ func _world(id: String) -> void:
 		var built := Node3D.new()
 		terrain.finish(built)
 		for node: Node in built.find_children("*", "MeshInstance3D", true, false):
-			_gather_mesh(node as MeshInstance3D)
+			var mi := node as MeshInstance3D
+			for surface: Array in Built.surfaces(mi.mesh):
+				_cells.add(mi.transform * (surface[0] as PackedVector3Array), surface[1])
 		built.free()
 	else:
-		_gather(terrain.arrays())
+		_cells.gather(terrain.arrays())
 	if world.has_method("solids"):
-		_gather(world.call("solids", land))
+		_cells.gather(world.call("solids", land))
 	var style := world.gantry_style()
 	var cells := _planted(world, land) if _with_plants else []
 	for kind: String in places:
@@ -187,7 +189,7 @@ func _gantry(id: String, world: World, route: Route, kind: String, s: float, sty
 	var ground := PackedStringArray()
 	for side: float in [-1.0, 1.0]:
 		var foot := at * Vector3(side * Gantry.POST_AT, 0, 0)
-		var height := _ground_at(foot)
+		var height := _cells.ground_at(foot, 3.0, 30.0)
 		ground.append("%+.2f" % (height - foot.y))
 		if is_nan(height):
 			faults.append("no ground under the post at %+.0f" % side)
@@ -241,58 +243,5 @@ func _eye(faults: PackedStringArray, world: World, route: Route, kind: String, s
 
 
 func _cut(faults: PackedStringArray, what: String, from: Vector3, to: Vector3) -> void:
-	var done := {}
-	for point: Vector3 in [from, from.lerp(to, 0.5), to]:
-		for t: Array in _cells.get(_cell(point), []):
-			if not done.has(t) and Geometry3D.segment_intersects_triangle(from, to, t[0], t[1], t[2]) != null:
-				faults.append("the ground cuts %s" % what)
-				return
-			done[t] = true
-
-
-## The highest ground under or just over the road's level at `p`; NAN for none.
-func _ground_at(p: Vector3) -> float:
-	var best := NAN
-	for t: Array in _cells.get(_cell(p), []):
-		var hit: Variant = Geometry3D.segment_intersects_triangle(p + Vector3(0, 3.0, 0), p - Vector3(0, 30.0, 0),
-			t[0], t[1], t[2])
-		if hit != null and (is_nan(best) or (hit as Vector3).y > best):
-			best = (hit as Vector3).y
-	return best
-
-
-func _cell(q: Vector3) -> Vector2i:
-	return Vector2i(floori(q.x / CELL), floori(q.z / CELL))
-
-
-func _gather_mesh(node: MeshInstance3D) -> void:
-	for k in node.mesh.get_surface_count():
-		var a := node.mesh.surface_get_arrays(k)
-		var v: PackedVector3Array = node.transform * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
-		var idx := PackedInt32Array()
-		if a[Mesh.ARRAY_INDEX] != null:
-			idx = a[Mesh.ARRAY_INDEX]
-		else:
-			idx = PackedInt32Array(range(v.size()))
-		_gather([v, null, null, idx])
-
-
-## Every [vertices, normals, colours, indices, ...] in `from`, however deep.
-func _gather(from: Variant) -> void:
-	if not from is Array:
-		return
-	if from.size() >= 4 and from[0] is PackedVector3Array and from[3] is PackedInt32Array:
-		var v: PackedVector3Array = from[0]
-		var idx: PackedInt32Array = from[3]
-		for i in range(0, idx.size() - 2, 3):
-			var t := [v[idx[i]], v[idx[i + 1]], v[idx[i + 2]]]
-			var lo: Vector3 = t[0].min(t[1]).min(t[2])
-			var hi: Vector3 = t[0].max(t[1]).max(t[2])
-			for cz in range(floori(lo.z / CELL), floori(hi.z / CELL) + 1):
-				for cx in range(floori(lo.x / CELL), floori(hi.x / CELL) + 1):
-					var key := Vector2i(cx, cz)
-					if _cells.has(key):
-						_cells[key].append(t)
-		return
-	for e: Variant in from:
-		_gather(e)
+	if _cells.cuts(from, to, 3):
+		faults.append("the ground cuts %s" % what)

@@ -1,4 +1,4 @@
-extends RefCounted
+extends "../../core/scatter.gd"
 ## What grows where. Each method is one job of World.plant_jobs.
 
 const Land := preload("land.gd")
@@ -16,42 +16,18 @@ const LEGS := [
 	{"verge": "gold", "meadow": "green", "rock": "crag", "trees": 0.12, "wall": true, "boulders": 0.5},
 ]
 
+const FIRS := {"stretch": 1.15, "tones": [0.3, 0.7], "cell": 64, "near": 80.0, "mid": 380.0,
+	"far": 3600.0, "far_cell": 192, "share": 0.55, "far_scale": Vector3(1.25, 1.12, 1.25)}
+
 var land: Land
-var route: Route
 
 
 func _init(p_land: Land) -> void:
+	super(p_land)
 	land = p_land
-	route = land.route
-
-
-## A spot `d` metres off the centre line, on the ground.
-func _beside(s: float, side: float, d: float) -> Vector3:
-	var at := route.point(s) + route.right(s) * side * d
-	at.y = land.height(at.x, at.z) - 0.12
-	return at
-
-
-func _clear(at: Vector3, margin: float) -> bool:
-	return route.nearest(at.x, at.z, margin + 2.0)[0] >= margin
-
-
-func _tuft(p: Planting, colour: String, at: Vector3, size: float) -> void:
-	var t := p.xform(at, Vector3.ONE * size, p.rng.randf() * TAU)
-	var tone := Color(p.rng.randf_range(0.25, 0.75), 0, 0, 0)
-	p.put("tuft_%s0" % colour, t, 24, 0.0, 34.0, tone)
-	# The far level is every other tuft, drawn larger.
-	if p.rng.randf() < 0.5:
-		p.put("tuft_%s1" % colour, t.scaled_local(Vector3.ONE * 1.35), 48, 34.0, 150.0, tone)
-
-
-func _fir(p: Planting, at: Vector3, height: float) -> void:
-	var t := p.xform(at, Vector3(height, height * p.rng.randf_range(0.9, 1.15), height), p.rng.randf() * TAU)
-	var tone := Color(p.rng.randf_range(0.3, 0.7), 0, 0, 0)
-	p.put("fir0", t, 64, 0.0, 80.0, tone)
-	p.put("fir1", t, 64, 80.0, 380.0, tone)
-	if p.rng.randf() < 0.55:
-		p.put("fir2", t.scaled_local(Vector3(1.25, 1.12, 1.25)), 192, 380.0, 3600.0, tone)
+	_sink = 0.12
+	_tuft_far = 150.0
+	_fir_spec = FIRS
 
 
 func _larch(p: Planting, at: Vector3, height: float) -> void:

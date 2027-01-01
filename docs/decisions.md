@@ -1767,6 +1767,12 @@ Append here: date, author, decision, why.
     every agent; the direct adapter stops there.
   - A sign-in that is given up takes with it what the agent's program started for it.
   - The real shapes are partly guesses (marked in `tests/golden/acp/`).
+- 2027-01-01, the agent: what several worlds did alike exists once. In `godot/world/core/`: the
+  base world makes a material of a shader, the built things' solid material, the sun's direction
+  and the skies' cloud marks; `scatter.gd` holds what scatter rules share, `tiled_terrain.gd`
+  the tiled ground of a world with its own land. The two painted-sky worlds share a base world in
+  their kit. The checks share one grid of triangles (`tools/built.gd`) and take the road's half
+  width from core. Verges, shrubs and other code that only looks alike stays in its world.
 - 2027-01-01, the agent: the core tells and takes what a settings page needs of the coach's
   providers, as a card for each (`docs/protocol.md`). The coach still runs on the direct
   adapter.
@@ -1821,5 +1827,8 @@ Append here: date, author, decision, why.
   - The model and the effort are chosen on the card, and no longer have rows of their own. The
     coach's drawer reads the same card where something keeps the coach away.
   - The page has no button that opens the coach: the top bar's does.
-  - The button of "more" draws its three dots, everywhere, so that they stand on the row's
-    middle line.
+  - The button of "more" draws its three dots, and a cross that closes or dismisses is drawn
+    too, everywhere, so that they stand on the row's middle line.
+  - While there is one coach its name stands where the list of coaches would be.
+  - A card's sentence is one short sentence that names no button. The same sentences are read
+    in the conversation, where the button is beside them.
