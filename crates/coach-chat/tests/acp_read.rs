@@ -938,7 +938,8 @@ async fn a_conversation_from_before_the_switch_is_not_forgotten_unsaid() {
     talk.send("Is it still realistic?");
     let (outcome, events) = talk.turn().await;
     assert_eq!(outcome, TurnOutcome::Answered);
-    assert_eq!(talk.bench.of_method("session/resume").len(), 1);
+    // Twice: "not found" is asked of a second child before the session is given up.
+    assert_eq!(talk.bench.of_method("session/resume").len(), 2);
     let had = talk.bench.prompts().join("\n");
     talk.done().await;
     let is_told = events.iter().any(|event| {
