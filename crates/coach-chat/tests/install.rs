@@ -1123,8 +1123,17 @@ fn stopping_the_installer_ends_a_program_that_is_being_asked() {
     let group = rustix::process::Pid::from_raw(group).unwrap();
     let began = Instant::now();
     place.installer.stop();
-    // Ended by the time `stop` returns: the host may end right after.
-    assert!(rustix::process::test_kill_process_group(group).is_err());
+    // Ended by the time `stop` returns, as the host may end right after: the program that was
+    // asked leads the group and is collected by then.
+    assert!(rustix::process::test_kill_process(group).is_err());
+    // What it had started was killed with it, and is the system's to collect, in its own time.
+    while rustix::process::test_kill_process_group(group).is_ok() {
+        assert!(
+            began.elapsed() < Duration::from_secs(5),
+            "the group is still there"
+        );
+        thread::yield_now();
+    }
     assert!(began.elapsed() < Duration::from_secs(5));
     assert_eq!(looking.join().unwrap(), Found::Missing);
     // Nothing is begun any more.
