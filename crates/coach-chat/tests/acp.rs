@@ -1065,6 +1065,18 @@ async fn nothing_is_left_of_a_child() {
     }
 }
 
+/// What a child started is not killed in the middle of what it does as the child is asked to
+/// end: it has a moment, and one that stays on is killed (`nothing_is_left_of_a_child`).
+#[tokio::test]
+async fn what_a_child_started_may_finish_as_the_child_ends() {
+    let bench = Bench::new(&["tidies"]);
+    let mut backend = bench.backend();
+    assert_usable(&mut backend).await;
+    backend.shutdown().await;
+    assert!(bench.directory.path().join("workspace/tidied").exists());
+    bench.until_all_are_gone().await;
+}
+
 #[test]
 fn nothing_is_left_of_a_child_when_the_app_s_runtime_ends() {
     let bench = Bench::new(&["family"]);

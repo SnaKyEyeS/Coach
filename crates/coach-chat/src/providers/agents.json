@@ -58,7 +58,8 @@
               "settingSources": [],
               "strictMcpConfig": true,
               "allowedTools": "${app_tools}",
-              "extraArgs": { "no-chrome": null, "disable-slash-commands": null }
+              "extraArgs": { "no-chrome": null, "disable-slash-commands": null },
+              "settings": { "idleCompaction": false }
             },
             "emitRawSDKMessages": [
               { "type": "system", "subtype": "init" },

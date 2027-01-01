@@ -40,8 +40,10 @@
 //!    [`AcpConfig::interrupt_limit`], and else the child is killed. So no turn ends by the end
 //!    of the one before. A turn that is cancelled before the child
 //!    is ready leaves it to get ready.
-//! 8. **A child ends with all that it started.** It leads a group of processes. The group is
-//!    killed before the child is waited for: until then nobody else can have its number.
+//! 8. **A child ends with all that it started.** It leads a group of processes, which is
+//!    killed. One that is asked to end by the end of its input leaves what it started a moment
+//!    to end by itself, and what is left of the group then is killed. The number of the group
+//!    is nobody else's while the child is not waited for or the group has a member.
 //!
 //! `tests/acp.rs` says which test holds each.
 //!
