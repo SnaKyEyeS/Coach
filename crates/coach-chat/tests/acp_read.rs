@@ -955,7 +955,6 @@ async fn a_conversation_from_before_the_switch_is_not_forgotten_unsaid() {
 /// What was said stays in the agent's own folder, which is the app's now, when the rider deletes
 /// the conversation. The agent takes `session/delete` (its `initialize` says so).
 #[tokio::test]
-#[ignore = "finding 7: a deleted conversation stays in the agent's folder"]
 async fn a_deleted_conversation_is_deleted_at_the_agent_too() {
     let mut talk = Talk::new(Bench::agent()).await;
     talk.send("Hi");

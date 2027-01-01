@@ -395,6 +395,12 @@ pub trait ChatBackend: Send + Sync {
         None
     }
 
+    /// Has what it keeps of a conversation deleted, as the rider has deleted it here. Best
+    /// effort: nothing waits for it and nothing is said if it does not work.
+    fn delete_session(&mut self, session: &str) {
+        let _ = session;
+    }
+
     /// Signs out of the account the app keeps for it and says how it stands then; none if
     /// this backend keeps none. To be called with no turn under way, once the backend has
     /// been shut down.

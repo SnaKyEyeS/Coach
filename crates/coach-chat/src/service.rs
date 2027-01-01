@@ -1231,10 +1231,19 @@ impl Service {
         self.give_up_the_look_of(conversation).await;
         // It may have gone with the look.
         let there = self.app.conversations().await;
+        let session = there
+            .as_ref()
+            .ok()
+            .and_then(|all| all.iter().find(|line| line.id == conversation))
+            .and_then(|line| line.backend_session.clone());
         let is_there = there.map_or(true, |all| all.iter().any(|line| line.id == conversation));
         if is_there && let Err(error) = self.app.delete_conversation(conversation).await {
             self.fail(FailureKind::Storage, error);
             return;
+        }
+        // Where the look has taken the conversation with it, it had no session yet.
+        if let Some(session) = session {
+            self.backend.delete_session(&session);
         }
         self.unsent.remove(&conversation);
         if self
@@ -2095,9 +2104,17 @@ impl Service {
     /// Deletes a conversation of a look in which the coach said nothing.
     async fn forget_unsaid(&mut self, conversation: Id<Conversation>) {
         let messages = self.app.conversation_messages(conversation).await;
+        let conversations = self.app.conversations().await;
+        let session = conversations.ok().and_then(|all| {
+            let line = all.into_iter().find(|line| line.id == conversation)?;
+            line.backend_session
+        });
         if messages.is_ok_and(|all| all.iter().all(|one| one.speaker == Speaker::App))
             && self.app.delete_conversation(conversation).await.is_ok()
         {
+            if let Some(session) = session {
+                self.backend.delete_session(&session);
+            }
             if self.current == Some(conversation) {
                 self.begin_anew();
             }

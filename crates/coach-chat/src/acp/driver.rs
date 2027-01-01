@@ -10,7 +10,8 @@ use futures::StreamExt as _;
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
 use tokio::sync::{mpsc, oneshot};
-use tokio::time::{Instant, sleep_until};
+use tokio::task::JoinSet;
+use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::sync::CancellationToken;
 
 use super::AcpConfig;
@@ -33,6 +34,8 @@ pub(super) enum Order {
     Prepare(Option<Start>),
     /// Pass a message on and tell what comes of it.
     Turn(Message),
+    /// Have the agent delete this session.
+    Delete(String),
     /// End the agent; then say so.
     Shutdown(oneshot::Sender<()>),
 }
@@ -68,12 +71,16 @@ pub(super) struct Driver {
     has_chosen: bool,
     /// What the last session that was opened offers, for whoever asks.
     offers: Arc<Mutex<Option<Offers>>>,
+    /// The agents that are deleting a session, each beside whatever else is done.
+    deleting: JoinSet<()>,
 }
 
 /// So often in a row an agent may die as it is to take a session up, before that is given up.
 const MOST_DEATHS: u32 = 2;
 /// How long after such a death it is tried again: what it died of may pass.
 const RESUME_PAUSE: Duration = Duration::from_secs(2);
+/// How long the host's end waits for a session that is being deleted.
+const LAST_DELETIONS: Duration = Duration::from_secs(1);
 
 /// How one attempt at a turn went.
 enum Attempt {
@@ -113,6 +120,7 @@ impl Driver {
             chosen: Default::default(),
             has_chosen: false,
             offers,
+            deleting: JoinSet::new(),
         }
     }
 
@@ -132,8 +140,10 @@ impl Driver {
                         }
                     }
                     Some(Order::Turn(message)) => self.turn(message).await,
+                    Some(Order::Delete(session)) => self.delete(session).await,
                     Some(Order::Shutdown(done)) => {
                         self.stop().await;
+                        self.finish_deleting().await;
                         let _ = done.send(());
                     }
                     None => break,
@@ -147,6 +157,39 @@ impl Driver {
             }
         }
         self.stop().await;
+    }
+
+    /// Starts an agent that has the session deleted and ends. The one that talks in it ends
+    /// first, and the session is not taken up again.
+    async fn delete(&mut self, session: String) {
+        if self.session.as_deref() == Some(session.as_str()) {
+            self.stop().await;
+            self.session = None;
+            self.is_instructed = false;
+        }
+        while self.deleting.try_join_next().is_some() {}
+        let Ok(mut child) = Running::start(&self.config, Purpose::Delete(session)) else {
+            return;
+        };
+        let limit = self.config.start_limit;
+        self.deleting.spawn(async move {
+            let done = async {
+                while let Some(heard) = child.next().await {
+                    if matches!(heard, Heard::Ready(_)) {
+                        break;
+                    }
+                }
+            };
+            let _ = timeout(limit, done).await;
+            child.stop().await;
+        });
+    }
+
+    /// Gives those that delete a moment to end; what is not done by then is given up.
+    async fn finish_deleting(&mut self) {
+        let all = async { while self.deleting.join_next().await.is_some() {} };
+        let _ = timeout(LAST_DELETIONS, all).await;
+        self.deleting.shutdown().await;
     }
 
     async fn stop(&mut self) {

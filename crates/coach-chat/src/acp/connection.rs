@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
-    AgentCapabilities, CancelNotification, HttpHeader, Implementation, InitializeRequest,
-    LoadSessionRequest, McpServer, McpServerHttp, NewSessionRequest, PromptRequest, PromptResponse,
-    QuotaPool, QuotaStatusRequest, RequestPermissionRequest, ResumeSessionRequest,
-    SessionNotification, SessionUpdate, SystemPrompt, SystemPromptMode,
+    AgentCapabilities, CancelNotification, DeleteSessionRequest, HttpHeader, Implementation,
+    InitializeRequest, LoadSessionRequest, McpServer, McpServerHttp, NewSessionRequest,
+    PromptRequest, PromptResponse, QuotaPool, QuotaStatusRequest, RequestPermissionRequest,
+    ResumeSessionRequest, SessionNotification, SessionUpdate, SystemPrompt, SystemPromptMode,
 };
 use agent_client_protocol::{
     Agent, Client, Dispatch, ErrorCode, Lines, TransportFrame, is_incoming_transport_closed,
@@ -105,6 +105,8 @@ fn agent_error(error: &agent_client_protocol::Error) -> AgentError {
 /// What an agent is started for.
 #[derive(Debug, Clone)]
 pub(super) enum Purpose {
+    /// To have a session deleted that the rider has deleted.
+    Delete(String),
     /// To see whether it runs.
     Look,
     /// To talk, in this session if there is one, with the rider's model and effort. The session
@@ -535,18 +537,33 @@ async fn open(
         || profile.name.clone(),
         |agent| format!("{} {}", agent.name, agent.version),
     );
-    let Purpose::Talk {
-        session,
-        choice,
-        asked_again,
-    } = opening.purpose.clone()
-    else {
-        return Ok(Opened {
-            version,
-            talk: None,
-        });
-    };
     let can = hello.agent_capabilities;
+    let (session, choice, asked_again) = match opening.purpose.clone() {
+        Purpose::Talk {
+            session,
+            choice,
+            asked_again,
+        } => (session, choice, asked_again),
+        Purpose::Delete(session) => {
+            if can.session_capabilities.delete.is_some() {
+                let request = DeleteSessionRequest::new(session);
+                // Best effort: one that is not there is as good as deleted.
+                if let Err(error) = agent.send_request(request).block_task().await {
+                    tracing::debug!(code = error.code.value(), "a session was not deleted");
+                }
+            }
+            return Ok(Opened {
+                version,
+                talk: None,
+            });
+        }
+        Purpose::Look => {
+            return Ok(Opened {
+                version,
+                talk: None,
+            });
+        }
+    };
     if !can.mcp_capabilities.http {
         let failure = failure::of(profile, FailureKind::NoTools);
         return Err(Trouble::Failed(failure));

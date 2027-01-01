@@ -337,6 +337,8 @@ def receive(line, turns):
                 file.write(chosen[key])
         result = {"configOptions": options()} if method == "session/set_config_option" else {}
         send({"id": number, "result": result})
+    elif method == "session/delete":
+        send({"id": number, "result": {}})
     elif method == "quota/status":
         send({"id": number, "result": quota})
     elif method == "session/prompt":

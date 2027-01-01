@@ -313,6 +313,10 @@ impl ChatBackend for AcpBackend {
         }
     }
 
+    fn delete_session(&mut self, session: &str) {
+        self.order(Order::Delete(session.to_owned()));
+    }
+
     fn missing(&self) -> Option<Failure> {
         let is_missing = child::find(&self.config).is_none();
         is_missing.then(|| failure::of(&self.config.profile, FailureKind::NotInstalled))
