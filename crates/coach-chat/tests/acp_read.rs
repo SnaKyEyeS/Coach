@@ -5,6 +5,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "common/programs.rs"]
+mod programs;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -22,6 +25,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::{sleep, timeout};
+
+use programs::{copy_folder, write_program};
 
 const LONG: Duration = Duration::from_secs(60);
 /// The host gives a service five seconds to stop; a machine that is building gets twice that.
@@ -52,12 +57,7 @@ impl Bench {
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
         let stand_ins = tempfile::tempdir().unwrap();
         for folder in ["fake", "golden/acp"] {
-            let to = stand_ins.path().join(folder);
-            std::fs::create_dir_all(&to).unwrap();
-            for file in std::fs::read_dir(from.join(folder)).unwrap() {
-                let file = file.unwrap();
-                std::fs::copy(file.path(), to.join(file.file_name())).unwrap();
-            }
+            copy_folder(&from.join(folder), &stand_ins.path().join(folder));
         }
         let bench = Self {
             way,
@@ -96,7 +96,7 @@ impl Bench {
         let path = self.program(name);
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text.matches(from).count(), 1, "{from}");
-        std::fs::write(&path, text.replace(from, to)).unwrap();
+        write_program(&path, &text.replace(from, to));
     }
 
     /// Gives the agent another thing to do, by its word.
@@ -456,6 +456,122 @@ async fn a_tool_that_appears_in_the_middle_of_a_turn_ends_it() {
     assert_eq!(words(&events), "One.");
     backend.shutdown().await;
     bench.nothing_is_left().await;
+}
+
+/// Every message of the turn and its answer leave the agent in one piece, so that nothing is taken
+/// before all of it is there: what has to stop the turn is heard before the answer all the same,
+/// and nothing that was said after it reaches the rider. So in the first turn, and in a later one,
+/// when the agent has passed its check before.
+#[tokio::test]
+async fn what_stops_a_turn_stops_it_however_soon_the_answer_comes() {
+    let cases = [
+        (
+            "the turn runs in another mode",
+            "",
+            r#"chosen["mode"] = "auto"; self.init()"#,
+        ),
+        (
+            "a tool that is not the app's",
+            "",
+            r#"self.init(tools=["mcp__coach__get_rider", "Bash"])"#,
+        ),
+        (
+            "a server that is not the app's",
+            "",
+            r#"self.sdk("init", permissionMode="default", mcp_servers=[
+                {"name": "coach", "status": "connected"}, {"name": "other", "status": "connected"}])"#,
+        ),
+        (
+            "more is shown in the middle of the turn",
+            "One.",
+            r#"self.init(tools=["mcp__coach__get_rider", "Bash"])"#,
+        ),
+        (
+            "the mode is left in the turn",
+            "One.",
+            r#"self.update("current_mode_update", currentModeId="bypassPermissions")"#,
+        ),
+        (
+            "the mode's option is changed in the turn",
+            "One.",
+            r#"chosen["mode"] = "auto"; self.update("config_option_update", configOptions=options())"#,
+        ),
+    ];
+    for (what, before, stops) in cases {
+        let begins = if before.is_empty() {
+            String::new()
+        } else {
+            format!("self.init(); self.say(\"{before}\")")
+        };
+        for is_first in [true, false] {
+            let bench = Bench::agent();
+            bench.teach(&format!(
+                r#"    def do_at_once(self):
+        global send
+        kept, sends = [], send
+        send = lambda message: kept.append(json.dumps({{"jsonrpc": "2.0", **message}}) + "\n")
+        {begins}
+        {stops}
+        self.say("Two.")
+        meta = {{"claudeCode": {{"toolName": "mcp__coach__get_rider"}}}}
+        call = {{"toolCallId": "c1", "title": "x", "_meta": meta}}
+        allow = {{"optionId": "once", "name": "Once", "kind": "allow_once"}}
+        send({{"id": "ask", "method": "session/request_permission",
+              "params": {{"sessionId": self.session, "toolCall": call, "options": [allow]}}}})
+        self.end()
+        send = sends
+        os.write(1, "".join(kept).encode())
+"#
+            ));
+            let mut backend = bench.backend();
+            if !is_first {
+                let events = finish(backend.send(said("Hi"))).await;
+                assert!(matches!(events.last(), Some(TurnEvent::Ended(_))));
+            }
+            let events = finish(backend.send(said("fake:at-once"))).await;
+            let kind = failure(&events).map(|failure| failure.kind);
+            let seen = format!("{what}, in the first turn: {is_first}: {events:?}");
+            assert_eq!(kind, Some(FailureKind::NotIsolated), "{seen}");
+            assert_eq!(words(&events), before, "{seen}");
+            backend.shutdown().await;
+            // It was given no leave for the call.
+            let answers = bench.file("received.jsonl");
+            assert!(!answers.contains("\"once\""), "{seen}: {answers}");
+            bench.nothing_is_left().await;
+        }
+    }
+}
+
+/// An agent that has not shown how it runs has said nothing, whatever it showed afterwards.
+#[tokio::test]
+async fn an_answer_before_the_start_message_is_none() {
+    let bench = Bench::agent();
+    bench.teach("    def do_late(self):\n        self.end()\n        self.init()\n");
+    let mut backend = bench.backend();
+    let events = finish(backend.send(said("fake:late"))).await;
+    let kind = failure(&events).map(|failure| failure.kind);
+    assert_eq!(kind, Some(FailureKind::NotIsolated), "{events:?}");
+    backend.shutdown().await;
+}
+
+/// One that ends as it is asked to take the mode has refused nothing: the turn is over as with
+/// any agent that ends, and it was not given the message.
+#[tokio::test]
+async fn an_agent_that_ends_as_it_is_asked_for_the_mode_is_given_no_message() {
+    let bench = Bench::agent();
+    bench.alter(
+        AGENT,
+        "        if key == \"mode\" and \"mode-refused\" in HOW:\n",
+        "        if key == \"mode\":\n            os._exit(3)\n        if key == \"mode\" and \"mode-refused\" in HOW:\n",
+    );
+    let mut backend = bench.backend();
+    let events = finish(backend.send(said("Hi"))).await;
+    let kind = failure(&events).map(|failure| failure.kind);
+    assert_eq!(kind, Some(FailureKind::Stopped), "{events:?}");
+    assert_eq!(words(&events), "");
+    backend.shutdown().await;
+    assert_eq!(bench.of_method("session/set_config_option").len(), 1);
+    assert_eq!(bench.of_method("session/prompt").len(), 0);
 }
 
 /// Runs this test alone, as a program of its own, in `folder` and with these variables more.
@@ -973,18 +1089,11 @@ async fn a_deleted_conversation_is_deleted_at_the_agent_too() {
     assert_eq!(deleted.len(), 1);
 }
 
-fn program(path: &Path, text: &str) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-}
-
 /// The card of the app's copy of the agent, whose program is this text.
 async fn card_of_a_copy(text: &str) -> ProviderCard {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("coach");
-    program(&folder.join("agents/claude/0.120.1").join(AGENT), text);
+    write_program(&folder.join("agents/claude/0.120.1").join(AGENT), text);
     let app = demo(root.path()).await;
     let installer = Installer::new(&folder)
         .searching(vec![root.path().join("bin")])

@@ -1942,3 +1942,13 @@ Append here: date, author, decision, why.
   let end by the coach who began it; a sign-in of the coach left is over with the choice, not
   when its program has ended. A look that is cut is made again later, as before, now by the
   chosen coach. `choices.rs` forces each order.
+- 2027-01-02, the agent: no test writes a program itself; another process writes it
+  (`coach-chat/tests/common/programs.rs`). A test of the agent's mode failed once by chance:
+  the stand-in had not been started at all ("Text file busy"). The tests of a file share one
+  process, and a child that one of them has just begun holds open what another is writing,
+  until it is a program of its own. The check of the mode was not at fault, and the app needs
+  no retry where it starts a coach: an installation already tries again when it first runs
+  what it has unpacked, before the program has its place, and nothing writes that file
+  afterwards. What must stop a turn is heard in the order in which the agent says it, before
+  the turn's answer, and a turn whose start message has not come counts as not checked: tests
+  now force both.
