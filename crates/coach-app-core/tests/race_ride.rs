@@ -797,9 +797,9 @@ async fn an_interrupted_race_is_carried_on() {
     sim.set_cadence(0.0);
     send(&other, go_on["command"].clone()).await;
     let after = my_race(&other);
-    // The last of the journal may not have been on the disk.
+    // Nothing of what was shown is lost.
     assert!(
-        (after.place_m - before.place_m).abs() < 60.0,
+        (after.place_m - before.place_m).abs() < 0.1,
         "{after:?} {before:?}"
     );
     let again: Vec<_> = race(&other)
@@ -1096,8 +1096,8 @@ async fn an_interrupted_roll_out_is_carried_on() {
     sim.set_cadence(0.0);
     send(&other, go_on["command"].clone()).await;
     let after = my_race(&other);
-    // The last of the journal may not have been on the disk.
-    assert!((after.place_m - before.place_m).abs() < 60.0, "{after:?}");
+    // Nothing of what was shown is lost.
+    assert!((after.place_m - before.place_m).abs() < 0.1, "{after:?}");
     let left_m = after.roll_out.unwrap().left_m;
     assert!((left_m + after.place_m).abs() < 25.0, "{left_m}");
     sim.set_cadence(88.0);

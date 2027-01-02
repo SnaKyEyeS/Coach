@@ -229,6 +229,7 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
 
     // The app dies: the journal is copied as it is on the disk, and the trainer
     // keeps what it was told.
+    let shown = bench.live().elapsed;
     let after = bench.crashed();
     let ghost = SimTransport::new(3);
     let held = {
@@ -263,7 +264,9 @@ async fn an_interrupted_ride_is_carried_on_and_ends_as_one() {
     let ride = &unfinished[0];
     assert_eq!(ride.title, "Sweet spot 3 × 10");
     assert_eq!(ride.cannot_carry_on, None);
-    assert_eq!(ride.ridden.time().as_secs() / 60, 28);
+    // To the second what the screen said last.
+    assert_eq!(ride.ridden.time().as_secs(), shown.time().as_secs());
+    assert_eq!(shown.time().as_secs() / 60, 28);
     assert_eq!(ride.planned.as_ref().unwrap().text, "1 h 05");
     assert_eq!((ride.efforts_done, ride.efforts_planned), (1, 3));
     assert!(
