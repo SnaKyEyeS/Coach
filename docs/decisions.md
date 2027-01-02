@@ -1837,3 +1837,11 @@ Append here: date, author, decision, why.
     real gears all 1,575 rides with real gears differed and no other.
   - Left apart, for uniting them would change orders: when a trainer is told, the easing at a low
     cadence, and the steps in which a road is told. Nothing was checked on a real trainer.
+- 2027-01-02, the agent that read the change above independently: no order differs, in any scene that
+  it could build.
+  - **For the longest step, the two seconds that count after a stall, the dump above proved
+    nothing**: none of its scenes had a decision more than two seconds after the one before, and
+    2.1 seconds gave the same dump. The read's own 12,000 rides at random have such stalls: there
+    2.1 seconds changed orders in 777 rides, and the code before and after the change gave the same
+    orders, to the bit.
+  - Each figure that now has one place has a test that says its number.

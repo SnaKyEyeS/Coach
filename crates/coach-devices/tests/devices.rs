@@ -539,6 +539,31 @@ async fn silence_is_reported_and_then_reconnected() {
     assert_eq!(seen, [Notice::Reconnected]);
 }
 
+/// The device looks once a second, so it is told within the second after.
+#[tokio::test(start_paused = true)]
+async fn a_quantity_is_stale_after_five_seconds() {
+    let mut b = bench(PEDALS).await;
+    let mut events = run(&mut b.events, 3).await;
+    b.sim.mute(PEDALS, true);
+    events.extend(run(&mut b.events, 10).await);
+    let heard = events.iter().rev().find_map(|event| match event {
+        DeviceEvent::Sample(sample) if matches!(sample.reading, Reading::Power(_)) => {
+            Some(sample.at)
+        }
+        _ => None,
+    });
+    let told = events.iter().find_map(|event| match event {
+        DeviceEvent::Notice {
+            at,
+            notice: Notice::Stale(Capability::Power),
+            ..
+        } => Some(*at),
+        _ => None,
+    });
+    let silent = told.unwrap().millis_since(heard.unwrap());
+    assert!((5001..=6000).contains(&silent), "{silent} ms");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_read_only_temperature_is_polled() {
     let sim = SimTransport::new(1);
