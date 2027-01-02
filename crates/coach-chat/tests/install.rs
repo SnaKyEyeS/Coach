@@ -1061,9 +1061,10 @@ fn the_app_s_own_copy_goes_before_a_program_of_the_rider_s() {
     place.put(VERSION, PROGRAM);
     let found = place.installer.find(&entry);
     assert!(matches!(found, Found::Installed { .. }), "{found:?}");
-    // And where the app's own does not run.
+    // One of its own that does not run is said to be broken, and no other takes its place.
     place.put(VERSION, "#!/bin/sh\nexit 1\n");
-    assert_eq!(place.installer.find(&entry), riders);
+    let found = place.installer.find(&entry);
+    assert!(matches!(found, Found::Broken { .. }), "{found:?}");
 }
 
 #[test]

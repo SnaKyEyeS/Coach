@@ -1988,3 +1988,14 @@ Append here: date, author, decision, why.
     other cure, so that a foreign program of no use never bars the app's own.
   - A look has one conversation: one that is not made after all and is kept, because somebody
     has spoken in it, is where the next try is made.
+  - After a second read: "the app's own first" holds for a damaged copy too. One that is
+    there and does not run is said to be broken, with "Install", and no found program stands
+    in for it. Where the system can no longer run any, that installation fails, removing the
+    copies that do not run, and the found one is the coach's after "Look again".
+  - What a program says of itself is told of it alone: a status of one the chat has left is
+    dropped and the one in its place asked, and all that was said of it goes at the hand-over.
+    Within an answer that outlasts an installation the card still shows what is said of the
+    program that is answering.
+  - A failed installation leaves "Look again" on the card of a found program. A look that
+    gives way to a newer ride keeps its conversation, if somebody has spoken in it, and is
+    then shown on its ride as not looked at.

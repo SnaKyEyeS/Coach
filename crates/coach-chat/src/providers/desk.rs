@@ -190,11 +190,11 @@ impl Desk {
         self.changed();
     }
 
-    /// Forgets what a provider said of itself: it was asked of a program that has been
-    /// left since.
-    pub(crate) fn forget_account(&self, id: &str) {
+    /// Forgets all that a provider said of itself: it was said by a program that the chat
+    /// has left since.
+    pub(crate) fn forget_said(&self, id: &str) {
         if let Some(one) = self.known().each.get_mut(id) {
-            one.account = None;
+            one.forget_program();
         }
     }
 

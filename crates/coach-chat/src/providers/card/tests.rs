@@ -229,7 +229,11 @@ fn every_status_has_its_words_and_its_one_action() {
             // A ready card signed in with the app's own account offers a sign-out too, and
             // one of a program that is not the app's and is not ready the app's own.
             let most = match *name {
-                "ready" | "found_ready" | "found_sign_in" | "found_failed" => 2,
+                "ready"
+                | "found_ready"
+                | "found_sign_in"
+                | "found_failed"
+                | "found_download_failed" => 2,
                 _ => 1,
             };
             assert!(card.offers.len() <= most, "{name}");
@@ -334,6 +338,10 @@ fn every_status_has_its_words_and_its_one_action() {
     assert_eq!(
         beside("found_failed"),
         [("Try again", false), ("Install", true)]
+    );
+    assert_eq!(
+        beside("found_download_failed"),
+        [("Try again", true), ("Look again", false)]
     );
     assert_eq!(
         beside("found_ready"),
@@ -458,4 +466,73 @@ fn an_app_s_own_sign_in_can_be_signed_out_of_while_it_holds() {
     });
     assert!(!has_sign_out(&another));
     assert_eq!(another.sign_in_note, "Kept elsewhere.");
+}
+
+/// Every state the card of a found program can have, by all that it is made from: each says
+/// something, and each leaves the rider something to press but where it is being looked for, which
+/// ends by itself. Where the program is not ready and nothing runs, one of it is an installation
+/// of the app's own, if there is one for this computer.
+#[test]
+fn no_state_of_a_found_program_is_a_dead_end() {
+    let says = |kind, words: &str| Status::Unavailable(Failure::new(kind, words));
+    let accounts = [
+        None,
+        Some(Status::Ready {
+            version: "1.0".to_owned(),
+        }),
+        Some(Status::Unavailable(Failure::not_logged_in())),
+        Some(says(FailureKind::NotLoggedIn, sign_in::FAILED[1])),
+        Some(says(FailureKind::NotInstalled, "It is not there.")),
+        Some(says(FailureKind::Stalled, "It does not answer.")),
+        Some(says(FailureKind::Stopped, "It cannot be started.")),
+    ];
+    let unfit = Failure::new(FailureKind::NotIsolated, "It failed a safety check.");
+    let no_download = failed_install(InstallErrorKind::NotOffered, "It did not finish.");
+    let no_start = failed_install(InstallErrorKind::DoesNotRun, "It does not run here.");
+    let steps = [
+        None,
+        Some(Step::Downloading { done: 0, total: 1 }),
+        Some(Step::Checking),
+    ];
+    for account in &accounts {
+        for failed in [None, Some(&no_download), Some(&no_start)] {
+            for unfit in [None, Some(&unfit)] {
+                for installing in steps {
+                    for is_signing_in in [false, true] {
+                        for download in [None, Some(244_064_373)] {
+                            let card = card(&About {
+                                is_found: true,
+                                account: account.as_ref(),
+                                failed,
+                                unfit,
+                                installing,
+                                is_signing_in,
+                                download,
+                                ..claude()
+                            });
+                            let seen = format!("{account:?} {failed:?} {unfit:?} {card:#?}");
+                            assert!(!card.status_text.is_empty(), "{seen}");
+                            assert!(card.origin_text.is_some(), "{seen}");
+                            let is_looked_for = card.status == CardStatus::Checking;
+                            assert!(is_looked_for || !card.offers.is_empty(), "{seen}");
+                            let is_still = installing.is_none() && !is_signing_in && !is_looked_for;
+                            let has_install = card.offers.iter().any(|offer| {
+                                let command = format!("{:?}", offer.command);
+                                command.to_lowercase().contains("install")
+                            });
+                            // One that the app fetched and that does not run here is not
+                            // fetched again at once.
+                            if is_still
+                                && card.status != CardStatus::Ready
+                                && card.status != CardStatus::DoesNotRun
+                                && download.is_some()
+                            {
+                                assert!(has_install, "{seen}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

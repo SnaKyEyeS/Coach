@@ -17,7 +17,7 @@ use coach_chat::{
     ScriptedBackend, Sent, Start, Status, Turn, TurnEvent,
 };
 use coach_core::model::settings::{COACH_LOOKS_AT_RIDES, SettingValue};
-use coach_core::model::{Id, Ride};
+use coach_core::model::{Id, Ride, Speaker};
 use coach_mcp::Endpoint;
 
 use common::{Bench, answered};
@@ -322,4 +322,107 @@ async fn a_held_look_gives_way_to_the_rider_and_is_made_once() {
         coach.messages()
     );
     bench.shutdown().await;
+}
+
+// What a second reader tried of a look that keeps its conversation.
+
+/// The rider writes in the conversation of the look that runs, which breaks it off.
+async fn answers_in_it(bench: &mut Bench, ride: Id<Ride>, text: &str) {
+    let conversations = bench.app.conversations().await.unwrap();
+    let its = conversations.iter().find(|one| one.ride == Some(ride));
+    let conversation = its.unwrap().id;
+    bench.command(ChatCommand::Open {
+        conversation,
+        asked: false,
+    });
+    bench.send(text);
+    passes(bench, Duration::from_secs(5)).await;
+}
+
+/// The conversations of a ride, with who said what in them.
+async fn of_the_ride(bench: &Bench, ride: Id<Ride>) -> Vec<Vec<(Speaker, String)>> {
+    let conversations = bench.app.conversations().await.unwrap();
+    let mut all = Vec::new();
+    for one in conversations.iter().filter(|one| one.ride == Some(ride)) {
+        let messages = bench.app.conversation_messages(one.id).await.unwrap();
+        let said = messages.into_iter().map(|one| (one.speaker, one.text));
+        all.push(said.collect());
+    }
+    all
+}
+
+/// Broken off before the coach had said a word, and the coach then gone: the conversation of the
+/// look goes, the ride says that it was not looked at, and the next try makes one anew.
+#[tokio::test(start_paused = true)]
+async fn a_look_broken_off_before_a_word_leaves_no_conversation_and_is_made() {
+    // Long in thought.
+    let silent = vec![TurnEvent::Text(String::new()); 20_000];
+    let coach = Coach::absent(vec![silent]);
+    coach.is_now(ready());
+    let mut bench = bench(&coach).await;
+    let ride = bench.save_ride(0).await;
+    passes(&mut bench, Duration::from_secs(5)).await;
+    assert_eq!(state(&bench, ride).await, Some(LookWord::Writing));
+    bench.send("Hi");
+    passes(&mut bench, Duration::from_secs(5)).await;
+    coach.is_now(missing());
+    passes(&mut bench, A_WHILE).await;
+    assert_eq!(state(&bench, ride).await, Some(LookWord::Failed));
+    assert_eq!(of_the_ride(&bench, ride).await.len(), 0);
+    comes(&mut bench, &coach).await;
+    assert_eq!(state(&bench, ride).await, Some(LookWord::Ready));
+    let all = of_the_ride(&bench, ride).await;
+    bench.shutdown().await;
+    assert_eq!(all.len(), 1, "{all:?}");
+}
+
+/// The rider answers in the conversation of the look he has broken off, the coach goes, and comes
+/// back: what both had said stays, in its order, and the look follows it.
+#[tokio::test(start_paused = true)]
+async fn what_was_said_in_a_look_s_conversation_stays_when_it_is_made_again() {
+    let slow = vec![TurnEvent::Text("It was".to_owned()); 20_000];
+    let coach = Coach::absent(vec![slow]);
+    coach.is_now(ready());
+    let mut bench = bench(&coach).await;
+    let ride = bench.save_ride(0).await;
+    bench.until_working().await;
+    passes(&mut bench, Duration::from_secs(1)).await;
+    answers_in_it(&mut bench, ride, "My legs were bad.").await;
+    let before = of_the_ride(&bench, ride).await;
+    coach.is_now(missing());
+    passes(&mut bench, A_WHILE).await;
+    assert_eq!(state(&bench, ride).await, Some(LookWord::Failed));
+    assert_eq!(of_the_ride(&bench, ride).await, before);
+    comes(&mut bench, &coach).await;
+    assert_eq!(state(&bench, ride).await, Some(LookWord::Ready));
+    let after = of_the_ride(&bench, ride).await;
+    bench.shutdown().await;
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert!(after[0].starts_with(&before[0]), "{after:?}");
+    // Of a look that was broken off no half sentence is kept; his answer to the rider is.
+    assert!(before[0].contains(&(Speaker::Coach, "Steady.".to_owned())));
+    assert!(before[0].contains(&(Speaker::Rider, "My legs were bad.".to_owned())));
+    assert_eq!(after[0].len(), before[0].len() + 1, "{after:?}");
+}
+
+/// A look in whose conversation the rider has written gives way to a newer ride's, and is asked
+/// for later: one conversation for the ride as well.
+#[tokio::test(start_paused = true)]
+async fn a_look_that_gave_way_to_a_newer_ride_keeps_its_conversation() {
+    let slow = vec![TurnEvent::Text("It was".to_owned()); 20_000];
+    let coach = Coach::absent(vec![slow]);
+    coach.is_now(ready());
+    let mut bench = bench(&coach).await;
+    let ride = bench.save_ride(1).await;
+    bench.until_working().await;
+    passes(&mut bench, Duration::from_secs(1)).await;
+    answers_in_it(&mut bench, ride, "My legs were bad.").await;
+    bench.save_ride(0).await;
+    passes(&mut bench, A_WHILE).await;
+    bench.command(ChatCommand::LookAgain { ride });
+    passes(&mut bench, A_WHILE).await;
+    assert_eq!(state(&bench, ride).await, Some(LookWord::Ready));
+    let all = of_the_ride(&bench, ride).await;
+    bench.shutdown().await;
+    assert_eq!(all.len(), 1, "{all:?}");
 }

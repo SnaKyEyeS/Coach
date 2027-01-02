@@ -263,6 +263,9 @@ impl Service {
         }
         // A sign-in holds its own.
         if let Some(mut before) = offered.shown.take() {
+            if before.id == offered.chosen && before.program != program {
+                offered.desk.forget_said(&before.id);
+            }
             tokio::spawn(before.backend.shutdown());
         }
         if offered.chosen != offered.answering {
@@ -337,7 +340,7 @@ impl Service {
     /// Asks a provider how it stands, for its card, unless it is being asked. Only one that
     /// is really asked is noted so: its answer is what ends that, and until then it is not
     /// asked again.
-    fn ask_card(&mut self, id: &str) {
+    pub(super) fn ask_card(&mut self, id: &str) {
         let Some(offered) = &self.offered else {
             return;
         };
@@ -353,6 +356,34 @@ impl Service {
             && let Some(offered) = &mut self.offered
         {
             offered.asking.insert(id.to_owned());
+        }
+    }
+
+    /// The program that the backend of `id` was made with.
+    pub(super) fn program_asked(&self, id: &str) -> Option<PathBuf> {
+        let offered = self.offered.as_ref()?;
+        if id == offered.answering {
+            return offered.program.clone();
+        }
+        let shown = offered.shown.as_ref().filter(|shown| shown.id == id);
+        shown.and_then(|shown| shown.program.clone())
+    }
+
+    /// Whether what `program` says of `id` is still of the coach: not once the chat has
+    /// left it for another.
+    pub(super) fn is_of_the_coach(&self, id: &str, program: Option<&std::path::Path>) -> bool {
+        let Some(offered) = &self.offered else {
+            return true;
+        };
+        let has_backend =
+            id == offered.answering || offered.shown.as_ref().is_some_and(|one| one.id == id);
+        !has_backend || self.program_asked(id).as_deref() == program
+    }
+
+    /// A status of `id` has come from a program that has been left.
+    pub(super) fn left_unsaid(&mut self, id: &str) {
+        if let Some(offered) = &mut self.offered {
+            offered.asking.remove(id);
         }
     }
 
@@ -451,8 +482,8 @@ impl Service {
             return;
         }
         offered.program.clone_from(&program);
-        // The one before may have been asked how it stands since the program was found.
-        offered.desk.forget_account(&offered.answering);
+        // What the one before said, since the program was found too, was of itself.
+        offered.desk.forget_said(&offered.answering);
         let backend = backend(
             &offered.desk,
             &offered.server,

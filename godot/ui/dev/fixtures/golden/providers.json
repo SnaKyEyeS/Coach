@@ -1167,6 +1167,18 @@
               "is_chosen": false,
               "label": "Try again",
               "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "try_again",
+              "command": {
+                "check_status": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Look again",
+              "refused_text": null
             }
           ],
           "origin_text": "Found on this computer, not installed by Coach.",
