@@ -25,16 +25,12 @@ pub enum ResistanceSource {
     Course,
     /// A fixed level of the brake, which the rider can change.
     Level(ResistanceLevel),
-    /// Nothing: no trainer is commanded, even if there is one.
-    None,
 }
 
 /// What decides where the rider is. Speed always comes from the rider's power,
 /// never from the trainer.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PositionSource {
-    /// Nowhere: neither speed nor distance.
-    None,
     /// On a road without places. Flat, unless the resistance is a
     /// [slope](ResistanceSource::Slope): then as steep as that.
     Road,
@@ -130,7 +126,7 @@ impl RideMode {
         match &self.position {
             PositionSource::Course(course) => Some(course),
             PositionSource::Race(race) => Some(&race.course),
-            PositionSource::None | PositionSource::Road => None,
+            PositionSource::Road => None,
         }
     }
 
@@ -142,7 +138,6 @@ impl RideMode {
                 ResistanceSource::Slope(_) => ResistanceKind::Slope,
                 ResistanceSource::Course => ResistanceKind::Course,
                 ResistanceSource::Level(_) => ResistanceKind::Level,
-                ResistanceSource::None => ResistanceKind::None,
             },
             course_m: self.course().map(|course| course.length().0),
         }

@@ -27,9 +27,6 @@ use crate::mode::PositionSource;
 use crate::snapshot::{CourseProgress, RaceStage, RaceStatus};
 use racing::Racing;
 
-/// Stretch of road over which the gradient is averaged.
-const SMOOTHING: Metres = Metres(20.0);
-
 /// The road of a ride, and the rider on it.
 #[derive(Debug, Clone)]
 pub(super) struct Road {
@@ -69,7 +66,7 @@ pub(super) struct Before {
 pub(super) struct Differs;
 
 impl Road {
-    /// None if the ride goes nowhere.
+    /// At its beginning.
     ///
     /// # Errors
     /// [`SetupError::Race`] if the race cannot be ridden on its course.
@@ -77,7 +74,7 @@ impl Road {
         position: &PositionSource,
         parameters: RidingParameters,
         shelter: PlayedShelter,
-    ) -> Result<Option<Self>, SetupError> {
+    ) -> Result<Self, SetupError> {
         let alone = |course| {
             let rider = Rider::Alone(Alone {
                 parameters,
@@ -87,7 +84,6 @@ impl Road {
             (course, rider)
         };
         let (course, rider) = match position {
-            PositionSource::None => return Ok(None),
             PositionSource::Road => alone(None),
             PositionSource::Course(course) => alone(Some(Arc::clone(course))),
             PositionSource::Race(race) => {
@@ -98,11 +94,11 @@ impl Road {
                 )
             }
         };
-        Ok(Some(Self {
+        Ok(Self {
             course,
             rider,
             timer: Duration::ZERO,
-        }))
+        })
     }
 
     fn racing(&self) -> Option<&Racing> {
@@ -150,8 +146,7 @@ impl Road {
         let course = self.course.as_ref()?;
         Some(match &self.rider {
             Rider::Racing(racing) => racing.human().gradient,
-            Rider::Alone(_) if self.is_over() => GradePercent(0.0),
-            Rider::Alone(_) => course.gradient_at(self.place(), SMOOTHING),
+            Rider::Alone(_) => course.ridden_gradient(self.place()),
         })
     }
 

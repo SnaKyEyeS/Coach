@@ -62,6 +62,10 @@ pub enum AfterTheEnd {
     Again,
 }
 
+/// The gradient that a rider feels is the mean over so much road. Without that the trainer would be
+/// jerked at every point of a recorded track.
+pub const RIDDEN_SMOOTHING: Metres = Metres(20.0);
+
 /// A course, straight between its points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Course {
@@ -312,6 +316,18 @@ impl Course {
         GradePercent(((rise / road).asin().tan() * 100.0) as f32)
     }
 
+    /// The gradient as it is ridden, alone or in a race, and beforehand to see how far a workout
+    /// gets: the mean over [`RIDDEN_SMOOTHING`], and level past the end of a course that does not
+    /// repeat.
+    #[must_use]
+    pub fn ridden_gradient(&self, at: Metres) -> GradePercent {
+        if self.is_over_at(at) {
+            GradePercent(0.0)
+        } else {
+            self.gradient_at(at, RIDDEN_SMOOTHING)
+        }
+    }
+
     /// Where on a lap this distance is. Before the start of a loop is the end of the lap before;
     /// before that of any other course there is nothing, and it is the distance itself.
     #[must_use]
@@ -345,6 +361,44 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn past_its_end_a_road_is_ridden_level_unless_it_goes_on() -> Result<(), CourseError> {
+        let climb = Course::from_gradients(&[
+            (Metres(100.0), GradePercent(0.0)),
+            (Metres(100.0), GradePercent(6.0)),
+        ])?;
+        let ridden = |course: &Course, at: f64| course.ridden_gradient(Metres(at)).0;
+        // Half of the twenty metres are on the climb.
+        assert!((ridden(&climb, 100.0) - 3.0).abs() < 0.01);
+        assert!((ridden(&climb, 199.9) - 6.0).abs() < 0.01);
+        assert_eq!(ridden(&climb, 200.0).to_bits(), 0.0_f32.to_bits());
+        assert!((ridden(&climb.repeating(), 350.0) - 6.0).abs() < 0.01);
+        Ok(())
+    }
+
+    /// By hand, for the ride, the race and what is said beforehand of a workout all share it. In the
+    /// middle of a kink any length gives the same: beside it the length shows.
+    #[test]
+    fn a_road_is_ridden_as_the_mean_over_twenty_metres() -> Result<(), CourseError> {
+        let climb = Course::from_gradients(&[
+            (Metres(100.0), GradePercent(0.0)),
+            (Metres(100.0), GradePercent(6.0)),
+        ])?;
+        // Of ten metres ahead and ten behind so many are on the climb.
+        for (at, metres) in [
+            (89.0, 0.0),
+            (92.0, 2.0),
+            (95.0, 5.0),
+            (105.0, 15.0),
+            (110.5, 20.0),
+        ] {
+            let ridden = climb.ridden_gradient(Metres(at)).0;
+            let by_hand = 6.0 * metres / 20.0;
+            assert!((ridden - by_hand).abs() < 0.01, "{at} m: {ridden} %");
+        }
+        Ok(())
+    }
 
     fn point(distance: f64, altitude: f64) -> CoursePoint {
         CoursePoint {

@@ -15,8 +15,8 @@ use core::time::Duration;
 
 use crate::units::{GradePercent, Metres, MetresPerSecond, Watts};
 
-/// Standard gravity, m/s².
-const GRAVITY: f64 = 9.806_65;
+/// Standard gravity, m/s²: for the simulated bicycle, and for what a trainer makes of a road.
+pub const GRAVITY: f64 = 9.806_65;
 
 /// Longest integration step. Steady speeds do not depend on it; it only sets
 /// how finely an acceleration is followed.
@@ -168,10 +168,15 @@ impl RidingParameters {
         0.5 * self.air_density * self.drag_area * air_left(shelter)
     }
 
+    /// The force of a road at this angle in radians, in newtons: its slope and its rolling
+    /// resistance.
+    fn road_resistance(&self, slope: f64) -> f64 {
+        self.mass * GRAVITY * (slope.sin() + self.rolling_resistance * slope.cos())
+    }
+
     /// What the wheel has to push with, in newtons.
     fn force_at(&self, speed: f64, gradient: GradePercent, shelter: f64, gaining: f64) -> f64 {
-        let slope = angle_of(gradient);
-        self.mass * GRAVITY * (slope.sin() + self.rolling_resistance * slope.cos())
+        self.road_resistance(angle_of(gradient))
             + self.air_resistance(shelter) * speed * speed
             + (self.mass + self.wheel_mass) * gaining
     }
@@ -386,8 +391,7 @@ impl VirtualBike {
     /// the same size at every speed.
     fn speed_after(&self, power: f64, slope: f64, shelter: f64, braking_n: f64, dt: f64) -> f64 {
         let p = &self.parameters;
-        let road = p.mass * GRAVITY * (slope.sin() + p.rolling_resistance * slope.cos());
-        let constant = road + braking_n;
+        let constant = p.road_resistance(slope) + braking_n;
         let drag = p.air_resistance(shelter);
         let inertia = (p.mass + p.wheel_mass) / dt;
         let drive = p.efficiency * power;
