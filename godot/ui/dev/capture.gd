@@ -148,7 +148,6 @@ var _shots := {
 	"settings-no-account": ["mockup", "ready", _settings.bind("not_connected")],
 	"settings-coach": ["mockup", "ready", _page.bind("coach_settings")],
 	"coach-card-ready": ["mockup", "ready", _coach_card.bind("ready")],
-	"coach-card-ready-signed-in": ["mockup", "ready", _coach_card.bind("ready_signed_in")],
 	"coach-card-looking": ["mockup", "ready", _coach_card.bind("looking")],
 	"coach-card-not-installed": ["mockup", "ready", _coach_card.bind("not_installed")],
 	"coach-card-not-installed-by-hand": ["mockup", "ready", _coach_card.bind("not_installed_by_hand")],

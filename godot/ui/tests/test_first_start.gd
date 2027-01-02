@@ -27,13 +27,13 @@ func test_first_start_a_new_plan_shows_no_date_of_its_own() -> void:
 		check(field.placeholder_text != "3 Apr 2027", "it shows " + field.placeholder_text)
 
 
-func test_first_start_that_claude_is_missing_is_said_once() -> void:
+func test_first_start_that_the_coach_is_missing_is_said_once() -> void:
 	var stage := await open(Vector2i(1440, 900), "golden:empty")
 	stage.fixture.chat().readiness = "not_installed"
 	stage.shell.toggle_coach(true)
 	stage.shell.chat.check()
 	await stage.frames(10)
-	equal(stage.texts().count("Claude Code is not installed"), 1, "said once")
+	equal(stage.texts().count("The coach is not installed"), 1, "said once")
 
 
 ## A ride without a strap has no heart rate to give a key to.

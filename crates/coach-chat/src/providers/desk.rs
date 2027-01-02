@@ -163,11 +163,16 @@ impl Desk {
                 Presence::Broken { .. } => one.forget_program(),
                 Presence::Present { program, .. } => {
                     one.failed = None;
-                    if let Some(Presence::Present {
-                        program: before, ..
-                    }) = &one.presence
-                        && before != program
-                    {
+                    let is_other = match &one.presence {
+                        Some(Presence::Present {
+                            program: before, ..
+                        }) => before != program,
+                        // What was said while there was none, that it is not installed,
+                        // is not of this one.
+                        Some(Presence::Missing | Presence::Broken { .. }) => true,
+                        None => false,
+                    };
+                    if is_other {
                         one.forget_program();
                     }
                 }

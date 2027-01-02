@@ -320,6 +320,7 @@ func _coach(home: CoreTypes.HomeState) -> Control:
 			shell.toggle_coach(true)
 		else:
 			shell.ask_coach())
+	row.install_wanted.connect(func() -> void: shell.show_coach_settings())
 	row.wanted.connect(carry)
 	return row
 

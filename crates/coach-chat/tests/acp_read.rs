@@ -1310,7 +1310,17 @@ async fn signing_out_while_a_ride_is_looked_at_leaves_the_look_to_be_asked_again
     talk.bench.remove("signed-out");
     assert_eq!(first, LookWord::Failed);
     talk.chat.command(ChatCommand::LookAgain { ride });
-    sleep(Duration::from_millis(300)).await;
+    // Until the chat has taken it up the ride still says that the first one failed.
+    let taken_up = async {
+        loop {
+            let look = talk.app.ride_review(ride, 10).await.unwrap().coach_look;
+            if look.is_none_or(|look| look.state != LookWord::Failed) {
+                return;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(LONG, taken_up).await.expect("the look is taken up");
     let second = state(&talk).await;
     talk.done().await;
     assert_eq!(second, LookWord::Ready);

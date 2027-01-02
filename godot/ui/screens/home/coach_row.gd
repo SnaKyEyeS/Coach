@@ -6,6 +6,8 @@ extends PanelContainer
 signal opened
 ## An offer beside his word was pressed.
 signal wanted(offer: CoreTypes.Offer)
+## The coach is to be installed.
+signal install_wanted
 
 const Parts := preload("res://ui/screens/home/home_parts.gd")
 
@@ -59,7 +61,8 @@ func _init(coach: CoreTypes.CoachSlot, chat: CoachChat, stacked: bool, has_field
 		waiting.set_meta("focus_key", "proposed changes")
 		row.add_child(Parts.middle(waiting))
 	if not has_field:
-		var install := UI.button("Install your coach ›", "Pill", func() -> void: opened.emit(), Tokens.BAR_BUTTON)
+		var install := UI.button("Install your coach ›", "Pill", func() -> void: install_wanted.emit(),
+			Tokens.BAR_BUTTON)
 		install.set_meta("focus_key", "install your coach")
 		row.add_child(Parts.middle(install))
 		add_child(row)

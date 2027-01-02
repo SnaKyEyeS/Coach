@@ -879,7 +879,7 @@ async fn a_coach_chosen_during_an_installation_answers_then_and_after() {
 async fn a_coach_chosen_while_the_former_starts_takes_the_next_message() {
     let place = Place::new();
     let text = format!(
-        "#!/bin/sh\ncase \"$1\" in --version | --cli) exec python3 '{}' \"$@\" ;; esac\nexec sleep 600\n",
+        "#!/bin/sh\ncase \"$1\" in --version | --cli) ;; *) [ -e hang ] && exec sleep 600 ;; esac\nexec python3 '{}' \"$@\"\n",
         fake("claude-agent-acp").display()
     );
     let desk = Desk::new(vec![
@@ -889,6 +889,8 @@ async fn a_coach_chosen_while_the_former_starts_takes_the_next_message() {
     let mut talk = Talk::new(place.app(), &desk);
     talk.say(ChatCommand::ListProviders);
     talk.card(CardStatus::Ready).await;
+    // From now on a child that is started to talk to says nothing.
+    place.write("hang", "");
     talk.say(ChatCommand::Send {
         text: "fake:hello".to_owned(),
         at: None,
