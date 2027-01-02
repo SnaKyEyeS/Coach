@@ -23,7 +23,6 @@ use std::path::{Component, Path, PathBuf};
 
 use coach_app_core::IdSource;
 use coach_app_core::worlds::WorldsFrom;
-use rustix::process::{Pid, test_kill_process};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::net::UnixListener;
@@ -128,28 +127,6 @@ impl RuntimeDir {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error),
         }
-    }
-
-    /// Deletes the files with the secret of the coach's tools that a host left behind
-    /// which was killed: `coach-mcp-<process>.json`, as `coach-chat` names them.
-    pub(crate) fn sweep(&self) -> io::Result<()> {
-        let entries = match fs::read_dir(&self.path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            entries => entries?,
-        };
-        for entry in entries {
-            let entry = entry?;
-            let name = entry.file_name();
-            let process = name
-                .to_str()
-                .and_then(|name| name.strip_prefix("coach-mcp-")?.strip_suffix(".json"))
-                .and_then(|process| process.parse().ok())
-                .and_then(Pid::from_raw);
-            if process.is_some_and(|process| test_kill_process(process).is_err()) {
-                fs::remove_file(entry.path())?;
-            }
-        }
-        Ok(())
     }
 
     fn create(&self) -> io::Result<()> {
@@ -525,30 +502,6 @@ mod tests {
         fs::create_dir(Endpoint::socket(&runtime, &data)).unwrap();
         assert!(Endpoint::open(&runtime, &data, &counted_ids()).is_err());
         assert!(!runtime.address_file(&data).exists());
-    }
-
-    #[test]
-    fn a_secret_that_a_killed_host_left_is_deleted() {
-        let root = tempfile::tempdir().unwrap();
-        let runtime = RuntimeDir::at(root.path().join("coach"));
-        // Nothing is there yet.
-        runtime.sweep().unwrap();
-        runtime.create().unwrap();
-        // More than there can be. (Not one that has ended: starting a process here would
-        // hold the locks of the tests beside this one for a moment.)
-        let (gone, ours) = (i32::MAX.unsigned_abs(), std::process::id());
-        let file = |directory: &Path, process: u32| {
-            let path = directory.join(format!("coach-mcp-{process}.json"));
-            fs::write(&path, "secret").unwrap();
-            path
-        };
-        let stale = file(runtime.path(), gone);
-        let live = file(runtime.path(), ours);
-        let other = runtime.path().join("coach-mcp-notes.json");
-        fs::write(&other, "").unwrap();
-        runtime.sweep().unwrap();
-        assert!(!stale.exists());
-        assert!(live.exists() && other.exists());
     }
 
     #[test]

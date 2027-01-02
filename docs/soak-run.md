@@ -22,7 +22,7 @@ Rides are ridden in real time.
 ## What it is made of
 
 - Data is a temporary directory with the example data, devices are simulated, the coach is
-  `godot/ui/dev/fake_claude`, and intervals.icu is a stand-in on this machine
+  `godot/ui/dev/fake_agent.sh`, and intervals.icu is a stand-in on this machine
   (`COACH_INTERVALS_SERVER`, taken with simulated devices only). The network is cut.
 - The interface draws into a headless Weston, so nothing shows on the screen. Weston comes
   from the `PATH`, else from nixpkgs. `SOAK_NO_DRAW=1` runs the engine without drawing; the

@@ -77,7 +77,7 @@
 //!
 //! # Life cycle
 //!
-//! As the other backend's: a child is started when the pane opens or with the first message,
+//! A child is started when the pane opens or with the first message,
 //! stays between turns, and is ended by another conversation, a failure or
 //! [`shutdown`](ChatBackend::shutdown). Getting ready asks nothing of a model. Turns that are
 //! sent while one runs have their turn after it; a shutdown cancels all of them.
@@ -112,11 +112,13 @@
 
 mod child;
 mod choice;
+mod cli;
 mod connection;
 mod driver;
 mod failure;
 mod permission;
 mod profile;
+pub(crate) mod sign_in;
 mod updates;
 mod watch;
 
@@ -138,9 +140,8 @@ use crate::AgentFolders;
 use crate::backend::{
     ChatBackend, EVENTS, Failure, FailureKind, Offers, Pending, Said, SignIn, Start, Status, Turn,
 };
-use crate::claude::cli::Cli;
-use crate::claude::sign_in;
 use child::Running;
+use cli::Cli;
 use connection::{Heard, Purpose, Trouble};
 use driver::{Driver, Message, Order};
 
@@ -152,7 +153,7 @@ const ACCOUNT_LIMIT: Duration = Duration::from_millis(500);
 pub struct AcpConfig {
     /// Which agent it is.
     pub profile: Arc<Profile>,
-    /// The program to run; none looks for the profile's.
+    /// The program to run; with none, the agent is not installed.
     pub program: Option<PathBuf>,
     /// The directory it runs in: one of the app's own that holds nothing, outside any
     /// repository. Agents file their sessions under it, so keep it the same.
@@ -240,7 +241,6 @@ impl AcpConfig {
             passed_on: self.profile.passed_on.clone(),
             environment: self.profile.environment.clone(),
             sign_in_limit: self.sign_in_limit,
-            signs_in_by_browser: true,
         })
     }
 }

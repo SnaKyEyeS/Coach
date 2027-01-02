@@ -36,7 +36,7 @@ func _init(in_shell: Shell) -> void:
 
 ## Draws the card as it is now; nothing is made or freed where nothing changed.
 func show_card(card: Dictionary, words: Dictionary) -> void:
-	var now := var_to_str([card, words, chat.is_pressed, chat.signing_in])
+	var now := var_to_str([card, words, chat.is_pressed])
 	if now == _drawn:
 		return
 	_drawn = now
@@ -44,16 +44,13 @@ func show_card(card: Dictionary, words: Dictionary) -> void:
 	var status := str(card.status)
 	var is_looking: bool = status == "checking" and card.offers.is_empty()
 	has_row = status != "ready" and (not is_looking or has_row)
-	# An agent that opens the browser itself tells no address: nothing to show then.
-	var signs_in := status == "signing_in" and str(chat.signing_in.get("url", "")) != ""
 	var has_choices: bool = not (card.get("models", []) as Array).is_empty() \
 		or not (card.get("efforts", []) as Array).is_empty()
 	Slots.fill(self, [
 		["said " + ("ready" if status == "ready" else "other"), _make_said.bind(status == "ready"),
 			_tell_said.bind(card, is_looking and not has_row)],
 		["action", _make_action, _tell_action.bind(card)] if has_row else null,
-		["sign in", _make_sign_in, _tell_sign_in] if signs_in else null,
-		["choices", _make_choices, _tell_choices.bind(card, words)] if has_choices and not signs_in else null,
+		["choices", _make_choices, _tell_choices.bind(card, words)] if has_choices else null,
 		["quiet", _make_quiet, _tell_quiet.bind(card)]])
 	_keep_keyboard(held)
 
@@ -160,9 +157,6 @@ func _tell_action(row: Control, card: Dictionary) -> void:
 	var button: Variant = null
 	if offer != null:
 		button = ["button " + str(offer.action), _make_button, _tell_button.bind(offer)]
-	var page := ""
-	if status == "signing_in" and str(chat.signing_in.get("url", "")).begins_with("https://"):
-		page = str(chat.signing_in.url)
 	var link := Format.text(card, "link")
 	var wanted: Array = [null if at_end else button]
 	if offer != null and offer.refused_text != null:
@@ -172,11 +166,6 @@ func _tell_action(row: Control, card: Dictionary) -> void:
 		wanted.append(["bar", _make_bar, _tell_bar.bind(card.get("progress"))])
 	elif status in ["checking", "signing_in"]:
 		wanted.append(["dots", _dots, func(_node: Control) -> void: pass])
-	if page:
-		wanted.append(["page " + page, func() -> Control:
-			var open := SignInSteps.link(chat, shell)
-			open.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			return open, func(_node: Control) -> void: pass])
 	if link:
 		wanted.append(["link", _make_link, _tell_link.bind(link, str(card.link_text))])
 	if at_end:
@@ -184,7 +173,23 @@ func _tell_action(row: Control, card: Dictionary) -> void:
 			wanted.append(["room", func() -> Control: return UI.expand(Control.new()),
 				func(_node: Control) -> void: pass])
 		wanted.append(button)
+	# What is offered beside it: the app's own, for a program that is not the app's.
+	for place in range(1, card.offers.size()):
+		var more: Dictionary = card.offers[place]
+		# By its place too: two may be of the same deed.
+		wanted.append(["beside %d %s" % [place, more.action], _make_beside.bind(str(more.action)),
+			_tell_button.bind(more)])
+		if more.refused_text != null:
+			wanted.append(["refused beside", func() -> Control:
+				return UI.expand(UI.paragraph("", "SmallMuted", 1.4)), _write.bind(str(more.refused_text))])
 	Slots.fill(row, wanted)
+
+
+func _make_beside(action: String) -> Control:
+	var button := _make_button()
+	# Its own place: the keyboard of the card's one thing never comes to it.
+	button.set_meta("focus_key", "coach " + action)
+	return button
 
 
 func _make_button() -> Control:
@@ -316,30 +321,7 @@ func _tell_choice(row: Control, named: String, offers: Array) -> void:
 	UI.choose_item(list, chosen)
 
 
-# --- A sign-in's steps, and what is said of the account. -----------------------
-
-## The address of the sign-in page and the field for its code, where the model
-## and the effort stand, and as high.
-func _make_sign_in() -> Control:
-	var rows := UI.vbox(14)
-	rows.name = "SignIn"
-	rows.custom_minimum_size.y = CHOICES
-	var address := SignInSteps.address(chat)
-	address.custom_minimum_size.y = Tokens.TARGET
-	var code := UI.expand(SignInSteps.code(chat, SignInSteps.HINT)) as LineEdit
-	code.custom_minimum_size.y = Tokens.TARGET
-	rows.add_child(address)
-	rows.add_child(UI.hbox(8, [code, SignInSteps.send(chat)]))
-	return rows
-
-
-func _tell_sign_in(rows: Control) -> void:
-	var address := rows.get_child(0) as LineEdit
-	var url := str(chat.signing_in.get("url", ""))
-	if address.text != url:
-		address.text = url
-	SignInSteps.tell_send(rows.get_child(1).get_child(1) as Button, chat)
-
+# --- What is said of the account. ----------------------------------------------
 
 func _make_quiet() -> Control:
 	var quiet := UI.vbox(2)
@@ -349,8 +331,8 @@ func _make_quiet() -> Control:
 
 func _tell_quiet(quiet: Control, card: Dictionary) -> void:
 	var wanted: Array = []
-	for key: String in ["sign_in_note", "note"]:
-		var said := str(card.get(key, ""))
+	for key: String in ["origin_text", "sign_in_note", "note"]:
+		var said := Format.text(card, key)
 		if said:
 			wanted.append([key, func() -> Control:
 				var line := UI.paragraph("", "SmallMuted", 1.45)

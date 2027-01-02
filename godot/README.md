@@ -269,9 +269,9 @@ and 150 %: every button must be what the pointer finds, large enough, reached by
 Tab. `./capture.sh '--only=tiles*' --sizes=1920x1080 --themes=dark --zooms=100`
 draws the tiles in their states over bright and dark worlds.
 
-`real-core.sh` answers the chat with `ui/dev/fake_claude`, put first on the
-`PATH` of the host it starts, with a home of its own: the real Claude Code is
-never run.
+`real-core.sh` answers the chat with a stand-in for the coach's agent
+(`ui/dev/fake_agent.sh`), put first on the `PATH` of the host it starts, with a
+home of its own: no real agent is run.
 
 Measuring: `godot/run.sh --core=fixture --measure=idle|ride|ride-world|race-world|race-above`
 (`--world=NAME`, `--riders=N`, `--quality=low`, `--world-layout=compact`).

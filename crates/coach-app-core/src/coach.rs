@@ -87,9 +87,9 @@ pub struct CoachLine {
 const FREE_CHANGE: &str = "Changed without asking";
 /// What the rider can do about such a change.
 const CAN_UNDO: &str = "You can undo it.";
-/// Claude Code is not on this computer.
-pub const NOT_INSTALLED: &str = "Claude Code is not installed. Install it, sign in and try again.";
-/// Claude Code is there, and nobody is signed in.
+/// The coach's program is not on this computer.
+pub const NOT_INSTALLED: &str = "The coach is not installed. Install it in Settings > Coach.";
+/// It is there, and nobody is signed in.
 pub const NOT_SIGNED_IN: &str = "Not signed in to Claude.";
 
 /// What is said where the change itself is shown beside it.

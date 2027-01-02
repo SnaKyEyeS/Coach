@@ -161,13 +161,23 @@ impl Desk {
                 Presence::Missing => one.forget_program(),
                 // As is what was said of one that no longer runs.
                 Presence::Broken { .. } => one.forget_program(),
-                Presence::Present { program, .. } => {
-                    one.failed = None;
-                    if let Some(Presence::Present {
-                        program: before, ..
-                    }) = &one.presence
-                        && before != program
-                    {
+                Presence::Present {
+                    program, is_found, ..
+                } => {
+                    // Why the app's own could not be installed is said of a found one.
+                    if !is_found {
+                        one.failed = None;
+                    }
+                    let is_other = match &one.presence {
+                        Some(Presence::Present {
+                            program: before, ..
+                        }) => before != program,
+                        // What was said while there was none, that it is not installed,
+                        // is not of this one.
+                        Some(Presence::Missing | Presence::Broken { .. }) => true,
+                        None => false,
+                    };
+                    if is_other {
                         one.forget_program();
                     }
                 }
@@ -178,6 +188,14 @@ impl Desk {
             one.presence = Some(found);
         }
         self.changed();
+    }
+
+    /// Forgets all that a provider said of itself: it was said by a program that the chat
+    /// has left since.
+    pub(crate) fn forget_said(&self, id: &str) {
+        if let Some(one) = self.known().each.get_mut(id) {
+            one.forget_program();
+        }
     }
 
     pub(crate) fn presence(&self, id: &str) -> Option<Presence> {
@@ -212,6 +230,7 @@ impl Desk {
                     one.presence = Some(Presence::Present {
                         program: None,
                         version: None,
+                        is_found: false,
                     });
                 }
                 (_, false) => one.presence = Some(Presence::Missing),
@@ -366,7 +385,14 @@ impl Desk {
             let mut known = self.known();
             known.installing = None;
             let one = known.each.entry(id.clone()).or_default();
-            if matches!(found, Presence::Missing | Presence::Broken { .. }) {
+            // Said unless the app's own is there after all.
+            if !matches!(
+                found,
+                Presence::Present {
+                    is_found: false,
+                    ..
+                }
+            ) {
                 one.failed = failed;
             }
         }
@@ -426,6 +452,10 @@ impl Desk {
                     link: provider.link(),
                     download,
                     is_present,
+                    is_found: matches!(
+                        one.presence,
+                        Some(Presence::Present { is_found: true, .. })
+                    ),
                     is_broken: matches!(one.presence, Some(Presence::Broken { .. })),
                     version,
                     account: one.account.as_ref(),

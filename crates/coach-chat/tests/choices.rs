@@ -9,7 +9,7 @@ mod common;
 
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -36,6 +36,8 @@ struct Hands {
     status: Mutex<Status>,
     /// It says how it stands while this is so.
     says: watch::Sender<bool>,
+    /// How often it was asked itself to sign the rider in.
+    sign_ins: AtomicUsize,
 }
 
 struct Coach(&'static str, Arc<Hands>);
@@ -50,6 +52,7 @@ impl Coach {
                 version: "1".to_owned(),
             }),
             says: watch::Sender::new(true),
+            sign_ins: AtomicUsize::new(0),
         };
         Self(id, Arc::new(hands))
     }
@@ -96,6 +99,7 @@ impl Provider for Coach {
         Presence::Present {
             program: None,
             version: None,
+            is_found: false,
         }
     }
 
@@ -110,7 +114,6 @@ impl Provider for Coach {
         }
         self.1.sent.lock().unwrap().push(scripted.sent());
         Box::new(Playing {
-            id: self.0,
             hands: self.hands(),
             scripted,
         })
@@ -118,7 +121,6 @@ impl Provider for Coach {
 }
 
 struct Playing {
-    id: &'static str,
     hands: Arc<Hands>,
     scripted: ScriptedBackend,
 }
@@ -140,22 +142,19 @@ impl ChatBackend for Playing {
         })
     }
 
-    /// One that shows its page and waits for the rider, and takes five seconds to be given up.
+    /// One that waits for the rider's browser, and takes five seconds to be given up.
     fn sign_in(&mut self) -> Option<SignIn> {
+        self.hands.sign_ins.fetch_add(1, Ordering::SeqCst);
         let (steps, told) = mpsc::channel(4);
-        let (code, codes) = mpsc::channel(1);
         let cancel = CancellationToken::new();
-        let (cancelled, page) = (cancel.clone(), format!("https://{}", self.id));
+        let cancelled = cancel.clone();
         tokio::spawn(async move {
-            let _codes = codes;
-            let _ = steps.send(SignInStep::Page(page)).await;
             cancelled.cancelled().await;
             tokio::time::sleep(Duration::from_secs(5)).await;
             let _ = steps.send(SignInStep::Cancelled).await;
         });
         Some(SignIn {
             steps: told,
-            code,
             cancel,
         })
     }
@@ -195,10 +194,18 @@ async fn until_ready(bench: &mut Bench, id: &str) {
     }
 }
 
-async fn until_page(bench: &mut Bench) -> String {
+/// Everything until the card of this coach, the one that is chosen, says that the rider is
+/// signing in to it.
+async fn until_signing_in(bench: &mut Bench, id: &str) {
     loop {
-        if let ChatEvent::SignInPage { url } = bench.next().await {
-            return url;
+        if let ChatEvent::Providers(cards) = bench.next().await
+            && cards.chosen == id
+            && cards
+                .cards
+                .iter()
+                .any(|card| card.id == id && card.status == CardStatus::SigningIn)
+        {
+            return;
         }
     }
 }
@@ -300,7 +307,7 @@ async fn a_sign_in_of_the_former_coach_s_keeps_nothing_from_the_chosen_one() {
         until_ready(&mut bench, id).await;
     }
     bench.command(ChatCommand::SignIn);
-    assert_eq!(until_page(&mut bench).await, "https://former");
+    until_signing_in(&mut bench, "former").await;
     choose(&bench, "chosen");
     bench.send("Hi");
     let events = bench.turn().await;
@@ -317,10 +324,13 @@ async fn a_sign_in_of_the_former_coach_s_keeps_nothing_from_the_chosen_one() {
     choose(&bench, "former");
     until_ready(&mut bench, "former").await;
     bench.command(ChatCommand::SignIn);
-    assert_eq!(until_page(&mut bench).await, "https://former");
+    until_signing_in(&mut bench, "former").await;
     choose(&bench, "chosen");
     bench.command(ChatCommand::SignIn);
-    assert_eq!(until_page(&mut bench).await, "https://chosen");
+    until_signing_in(&mut bench, "chosen").await;
+    // The card says whom the chat meant; each was asked itself, and no other in its place.
+    let asked = [&former, &chosen].map(|one| one.sign_ins.load(Ordering::SeqCst));
+    assert_eq!(asked, [2, 1]);
     // What the former's says at last ends nothing of the chosen one's.
     assert_eq!(ends(&bench.quiet(Duration::from_secs(60)).await), 0);
     bench.shutdown().await;

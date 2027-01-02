@@ -121,7 +121,9 @@ pub(super) fn of(profile: &Profile, kind: FailureKind) -> Failure {
     }
     let name = &profile.name;
     let message = match kind {
-        FailureKind::NotInstalled => format!("{name} is not on this computer."),
+        FailureKind::NotInstalled => {
+            format!("{name} is not installed. Install it in Settings > Coach.")
+        }
         FailureKind::Outdated => format!("{name} needs an update."),
         FailureKind::NotLoggedIn => format!("{name} is not signed in."),
         FailureKind::NoPlan => format!("Your {name} account's plan does not allow this."),
@@ -172,7 +174,7 @@ mod tests {
 
     #[test]
     fn errors_are_told_apart() {
-        let profile = Profile::new("Agent", &[]);
+        let profile = Profile::new("Agent");
         for (code, message, kind) in [
             (-32000, "Authentication required", FailureKind::NotLoggedIn),
             (-32003, "Quota exceeded", FailureKind::UsageLimit),
@@ -250,7 +252,7 @@ mod tests {
     fn a_limit_says_when_it_starts_afresh() {
         let mut limit = error(QUOTA_EXCEEDED, "Quota exceeded");
         limit.data = Some(json!({"resetsAt": "2027-01-15T08:00:00Z"}));
-        let profile = Profile::new("Agent", &[]);
+        let profile = Profile::new("Agent");
         let failure = answered(&profile, &limit);
         assert_eq!(failure.retry_at_unix_ms, Some(1_800_000_000_000));
         for data in [json!({"resetsAt": "soon"}), json!("text"), json!(null)] {
@@ -261,7 +263,7 @@ mod tests {
 
     #[test]
     fn an_agent_s_own_way_of_saying_it_goes_first() {
-        let mut profile = Profile::new("Agent", &[]);
+        let mut profile = Profile::new("Agent");
         profile.failure = |error| {
             let kind = error.data.as_ref()?["kind"].as_str()?;
             (kind == "no_plan").then_some(FailureKind::NoPlan)

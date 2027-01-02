@@ -123,7 +123,7 @@ pub enum Action {
     TryAgain,
     /// Sign in to Claude.
     SignIn,
-    /// Install Claude Code, or its latest version, then look again.
+    /// Install the coach's program, or its latest version, then look again.
     Install,
     /// See the plan and the billing of the Claude account.
     CheckAccount,

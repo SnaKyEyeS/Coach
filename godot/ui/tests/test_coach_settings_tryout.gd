@@ -341,10 +341,6 @@ func _walk(stage: Stage, count: int) -> Array:
 func test_tab_reaches_every_control_of_the_page_and_shows_where_it_is() -> void:
 	for example: String in ["ready", "not_installed_by_hand", "signing_in"]:
 		var stage := await _page(example)
-		if example == "signing_in":
-			stage.shell.chat.signing_in = {"url": "https://claude.example/oauth", "sent": false}
-			stage.shell.chat.cards_changed.emit()
-			await stage.frames(6)
 		var wanted: Array = []
 		for node: Control in stage.shell.screen.find_children("*", "Control", true, false):
 			if node.focus_mode == Control.FOCUS_ALL and node.is_visible_in_tree() \
@@ -394,27 +390,6 @@ func test_escape_leaves_the_page_and_sends_nothing() -> void:
 	stage.key(KEY_ESCAPE)
 	await stage.frames(4)
 	equal([stage.shell.screen_name, _told(stage)], ["coach_settings", []], "nothing")
-
-
-func test_the_code_typed_so_far_survives_a_telling_and_a_visit_elsewhere() -> void:
-	var stage := await _page("sign_in")
-	await _click(stage, _key_of(stage, "coach action"))
-	var code := _key_of(stage, "sign-in code") as LineEdit
-	await _click(stage, code)
-	for letter: Key in [KEY_A, KEY_B, KEY_C, KEY_R]:
-		var event := InputEventKey.new()
-		event.keycode = letter
-		event.unicode = OS.get_keycode_string(letter).to_lower().unicode_at(0)
-		event.pressed = true
-		stage.push_input(event, true)
-	await stage.frames(2)
-	equal([code.text, stage.shell.coach_open], ["abcr", false], "typed, no shortcut taken")
-	await _tell(stage, "signing_in")
-	equal([(_key_of(stage, "sign-in code") as LineEdit).text, _focus_key(stage)], ["abcr", "sign-in code"],
-		"kept over a telling")
-	await _click(stage, _key_of(stage, "title rider"))
-	await _click(stage, _key_of(stage, "title coach_settings"))
-	equal((_key_of(stage, "sign-in code") as LineEdit).text, "abcr", "kept over a visit")
 
 
 # --- The title row, and what is left behind. ---------------------------------
@@ -525,58 +500,6 @@ func test_signed_out_while_the_drawer_is_open_both_say_it_and_offer_it() -> void
 	equal(_told(stage), ["sign_in"], "from the drawer")
 	equal(stage.shell.find_children("*", "Button", true, false).filter(func(b: Button) -> bool:
 		return b.text == "Cancel" and b.is_visible_in_tree()).size(), 2, "both offer to cancel")
-
-
-# --- The sign-in's code. -----------------------------------------------------
-
-## A chat that has the code and has not yet answered, as a real one for a while.
-class SlowToAnswer extends Stage.Fixture.FixtureChat:
-	func told(command: Variant) -> void:
-		if command is Dictionary and (command as Dictionary).has("sign_in_code"):
-			commands.append(command)
-			return
-		super(command)
-
-
-## The page with the code typed in, as far as its sending.
-func _with_a_code() -> Stage:
-	var stage := await _page("sign_in")
-	var slow := SlowToAnswer.new(stage.fixture)
-	slow.card_of = "sign_in"
-	slow.delay = 0.0
-	stage.fixture._chat = slow
-	await _click(stage, _key_of(stage, "coach action"))
-	var code := _key_of(stage, "sign-in code") as LineEdit
-	await _click(stage, code)
-	code.insert_text_at_caret("abc")
-	code.text_changed.emit(code.text)
-	_clear(stage)
-	return stage
-
-
-func _button(stage: Stage, texts: Array) -> Button:
-	for node: Button in stage.shell.screen.find_children("*", "Button", true, false):
-		if node.text in texts and node.is_visible_in_tree() and not node.is_queued_for_deletion():
-			return node
-	return null
-
-
-func test_send_code_says_that_the_code_is_being_checked() -> void:
-	var stage := await _with_a_code()
-	await _click(stage, _button(stage, ["Send code"]))
-	equal(_told(stage), ["sign_in_code"], "sent")
-	var button := _button(stage, ["Send code", "Checking the code…"])
-	equal([button.text, button.disabled], ["Checking the code…", true], "the page says so")
-
-
-func test_a_code_is_sent_once_however_often_it_is_asked_to_be() -> void:
-	var stage := await _with_a_code()
-	var at := _button(stage, ["Send code"]).get_global_rect().get_center()
-	stage.click(at)
-	await stage.frames(5)
-	stage.click(at)
-	await stage.frames(5)
-	equal(_told(stage).size(), 1, "clicked, and clicked again: %s" % [_told(stage)])
 
 
 # --- The shared "…" and cross. -----------------------------------------------

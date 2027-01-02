@@ -13,8 +13,8 @@ use coach_app_core::coach::NOT_SIGNED_IN;
 use coach_app_core::system::CoachConnection;
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    ChatBackend, ClaudeCodeBackend, ClaudeConfig, Desk, Presence, Provider, ScriptedBackend, Start,
-    Status, Turn,
+    AcpBackend, AcpConfig, ChatBackend, Desk, Presence, Provider, ScriptedBackend, Start, Status,
+    Turn,
 };
 use coach_host::client::Client;
 use coach_host::coach;
@@ -220,19 +220,18 @@ async fn a_failed_chat_is_started_at_once_when_asked() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn signing_in_while_the_app_is_open_is_enough() {
-    let fake =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../coach-chat/tests/fake/claude");
+    let fake = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../coach-chat/tests/fake/claude-agent-acp");
     let host = Running::with(|root| {
-        let (directory, secrets) = (root.join("coach"), root.to_owned());
+        let directory = root.join("coach");
         coach::with_backend(move |server| {
-            let mut config = ClaudeConfig::new(directory.clone(), server);
+            let mut config = AcpConfig::claude(directory.clone(), server).unwrap();
             config.program = Some(fake.clone());
-            config.secret_directory = Some(secrets.clone());
-            Box::new(ClaudeCodeBackend::new(config))
+            Box::new(AcpBackend::new(config))
         })
     })
     .await;
-    let workspace = host.root.path().join("coach/workspace");
+    let workspace = host.root.path().join("coach/agents/claude/work");
     std::fs::create_dir_all(&workspace).unwrap();
     std::fs::write(workspace.join("signed-out"), "").unwrap();
     let mut system = host.app.system();
@@ -286,6 +285,7 @@ impl Provider for Noting {
         Presence::Present {
             program: None,
             version: None,
+            is_found: false,
         }
     }
 

@@ -14,9 +14,8 @@ use coach_app_core::open_page::OpenPage;
 use coach_app_core::system::CoachState;
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig, Failure,
-    FailureKind, Remedy, Said, ScriptedBackend, Sent, Start, Status, Turn, TurnEvent, TurnOutcome,
-    Usage,
+    AcpBackend, AcpConfig, Chat, ChatBackend, ChatCommand, ChatEvent, Failure, FailureKind, Remedy,
+    Said, ScriptedBackend, Sent, Start, Status, Turn, TurnEvent, TurnOutcome, Usage,
 };
 use coach_core::model::settings::{COACH_EFFORT, COACH_FREEDOM, COACH_MODEL, SettingValue};
 use coach_core::model::{
@@ -749,19 +748,17 @@ async fn signing_in_is_told_step_by_step_and_clears_what_was_wrong() {
     let root = tempfile::tempdir().unwrap();
     let data = DataDir::at(root.path().join("data"));
     let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
-    let workspace = root.path().join("coach/workspace");
+    let workspace = root.path().join("coach/agents/claude/work");
     std::fs::create_dir_all(&workspace).unwrap();
     std::fs::write(workspace.join("signed-out"), "").unwrap();
     let server = coach_mcp::Endpoint {
         url: "http://127.0.0.1:1/mcp".to_owned(),
         secret: "0".repeat(32),
     };
-    let mut config = ClaudeConfig::new(root.path().join("coach"), server);
+    let mut config = AcpConfig::claude(root.path().join("coach"), server).unwrap();
     config.program =
-        Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake/claude"));
-    config.secret_directory = Some(root.path().to_owned());
-    let (chat, mut events) =
-        coach_chat::start(app.clone(), Box::new(ClaudeCodeBackend::new(config)));
+        Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake/claude-agent-acp"));
+    let (chat, mut events) = coach_chat::start(app.clone(), Box::new(AcpBackend::new(config)));
     let mut next = async || {
         loop {
             let event = tokio::time::timeout(Duration::from_secs(20), events.recv());
@@ -780,10 +777,8 @@ async fn signing_in_is_told_step_by_step_and_clears_what_was_wrong() {
     assert_eq!(state, CoachState::NotSignedIn);
     assert_eq!(text, coach_app_core::coach::NOT_SIGNED_IN);
     chat.command(ChatCommand::SignIn);
-    assert!(matches!(next().await, ChatEvent::SignInPage { url } if url.starts_with("https://")));
-    chat.command(ChatCommand::SignInCode {
-        code: "right-code".to_owned(),
-    });
+    // The rider signs in in his browser.
+    std::fs::write(workspace.join("browser"), "").unwrap();
     assert_eq!(next().await, ChatEvent::SignInEnded { cancelled: false });
     assert!(matches!(
         next().await,
@@ -794,7 +789,6 @@ async fn signing_in_is_told_step_by_step_and_clears_what_was_wrong() {
     ));
 
     chat.command(ChatCommand::SignIn);
-    assert!(matches!(next().await, ChatEvent::SignInPage { .. }));
     chat.command(ChatCommand::CancelSignIn);
     assert_eq!(next().await, ChatEvent::SignInEnded { cancelled: true });
     chat.shutdown().await;

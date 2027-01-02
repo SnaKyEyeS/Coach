@@ -207,7 +207,7 @@ func test_the_coach_s_page_has_every_row_of_the_coach_and_general_none() -> void
 	# The model and the effort are on the provider's card (test_coach_card).
 	equal(_keys_on(stage), coach.slice(0, 3), "each, in order")
 	for words: String in ["Model", "Effort", "WHAT IT MAY DO",
-			"Your Claude Code sign-in; no account is stored here."]:
+			"Signed in with your Claude account, kept by this app."]:
 		check(stage.texts().contains(words), "with " + words)
 	await _go(stage, "settings")
 	equal(_keys_on(stage).filter(func(key: String) -> bool: return key.begins_with("coach.")), [], "none")

@@ -1,38 +1,6 @@
 //! The backend for agents of the Agent Client Protocol against an agent that is a script
 //! (`tests/fake/acp-agent`): no model, no account, no network but the app's own server.
 //!
-//! # What answers to the tests of the Claude Code backend
-//!
-//! | `tests/claude.rs` | Here |
-//! |---|---|
-//! | a turn is answered by a child that stays | the same name |
-//! | the child is given nothing but our tools | the same name; no file holds the secret |
-//! | a child that dies is reported and the next turn resumes | the same name |
-//! | a silent child is stopped | the same name |
-//! | garbage is passed over | the same name |
-//! | a turn is cancelled and the child goes on | the same name; `however_a_cancelled_turn_ends…` |
-//! | a child deaf to the interrupt is killed | the same name |
-//! | a child with a shell is stopped before it answers | `another_s_tool_is_refused_and_shown`: decided otherwise, it is refused and not fatal |
-//! | no login and no claude are told to the rider | `no_login_and_no_agent_are_told_to_the_rider` |
-//! | a conversation that cannot be resumed goes on afresh | the same name |
-//! | another conversation has another child | the same name |
-//! | what the service refuses is told in words with what to do | the same name; without the long wait before another try, which the protocol does not tell |
-//! | a turn without end is ended and noise is no sign of life | the same name |
-//! | a turn has an end well before two hours | the same name |
-//! | a child made ready is told nothing until a message is sent | the same name |
-//! | another conversation takes the place of the child that waits | the same name |
-//! | a child that waited for a lost session goes on afresh | the same name |
-//! | the rider's model is the one run; his effort is told; an effort that is not known | wait for the agents' own settings (P2) |
-//! | the rider signs in without a terminal; a sign-in is given up | wait for the agents' own sign-in (P2) |
-//!
-//! | `tests/real_failures.rs` | Here |
-//! |---|---|
-//! | not installed; not signed in | `no_login_and_no_agent_are_told_to_the_rider` |
-//! | 401, 403, billing, 429, 529, 404, garbage of the service | `what_the_service_refuses…`, with the protocol's codes or in words; an agent's own words wait for P2 |
-//! | the service is silent | `a_silent_child_is_stopped` |
-//! | killed in the middle of an answer | `one_killed_from_outside_is_reported` |
-//! | our server refuses | an agent without HTTP is refused (`one_that_cannot_use_our_tools…`); one that is turned away does not say so by the protocol: P2 |
-//!
 //! # What holds the rules of `src/acp/mod.rs`
 //!
 //! | Rule | Test |
@@ -95,7 +63,7 @@ impl Bench {
             url: "http://127.0.0.1:1/mcp".to_owned(),
             secret: SECRET.to_owned(),
         };
-        let mut profile = Profile::new("Agent", &["no-such-agent"]);
+        let mut profile = Profile::new("Agent");
         profile.arguments = how.iter().map(|&how| how.to_owned()).collect();
         let mut config = AcpConfig::new(profile, directory.path().join("workspace"), server);
         let agent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake/acp-agent");

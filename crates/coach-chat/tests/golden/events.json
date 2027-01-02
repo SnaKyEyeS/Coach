@@ -191,6 +191,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": 0.5,
           "sign_in_note": "",
           "status": "downloading",
@@ -216,11 +217,6 @@
   "sign_in_ended": {
     "sign_in_ended": {
       "cancelled": false
-    }
-  },
-  "sign_in_page": {
-    "sign_in_page": {
-      "url": "https://claude.example/oauth?state=abc"
     }
   },
   "status": {

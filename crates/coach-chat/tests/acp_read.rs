@@ -1,9 +1,12 @@
 //! What an independent reader tried on Claude's agent over the Agent Client Protocol before the
-//! app is switched to it. The stand-ins are those of `both.rs`, copied into a folder of the
+//! app is switched to it. The stand-ins are those of `parity.rs`, copied into a folder of the
 //! test's own with lines of theirs altered. A test that is ignored shows a finding that is open
 //! and says which; the others hold what was found to hold.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+#[path = "common/programs.rs"]
+mod programs;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,9 +14,9 @@ use std::time::{Duration, Instant};
 
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    AcpBackend, AcpConfig, Agent, CardStatus, Chat, ChatBackend, ChatCommand, ChatEvent,
-    ClaudeCodeBackend, ClaudeConfig, Desk, Failure, FailureKind, Installer, Provider, ProviderCard,
-    Said, SignInStep, Start, Turn, TurnEvent, TurnOutcome, builtin_agents,
+    AcpBackend, AcpConfig, Agent, CardStatus, Chat, ChatBackend, ChatCommand, ChatEvent, Desk,
+    Failure, FailureKind, Installer, Provider, ProviderCard, Said, SignInStep, Start, Turn,
+    TurnEvent, TurnOutcome, builtin_agents,
 };
 use coach_core::model::{Change, Conversation, Draft, Id, ProfileEntry, ProfileValue, Speaker};
 use coach_mcp::{Endpoint, Handle, ServeOptions};
@@ -23,6 +26,8 @@ use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::{sleep, timeout};
 
+use programs::{copy_folder, write_program};
+
 const LONG: Duration = Duration::from_secs(60);
 /// The host gives a service five seconds to stop; a machine that is building gets twice that.
 const SOON: Duration = Duration::from_secs(10);
@@ -30,17 +35,10 @@ const AGENT: &str = "claude-agent-acp";
 /// Set in a test that runs itself as a program of its own: the folder it works in.
 const AS_A_PROGRAM: &str = "COACH_ACP_READ_FOLDER";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Way {
-    Direct,
-    Acp,
-}
-
 // ---- The bench ----
 
-/// A way to answer, its stand-in and the folder it works in.
+/// The agent's stand-in and the folder it works in.
 struct Bench {
-    way: Way,
     stand_ins: TempDir,
     directory: TempDir,
     server: Endpoint,
@@ -48,19 +46,13 @@ struct Bench {
 }
 
 impl Bench {
-    fn new(way: Way) -> Self {
+    fn agent() -> Self {
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
         let stand_ins = tempfile::tempdir().unwrap();
         for folder in ["fake", "golden/acp"] {
-            let to = stand_ins.path().join(folder);
-            std::fs::create_dir_all(&to).unwrap();
-            for file in std::fs::read_dir(from.join(folder)).unwrap() {
-                let file = file.unwrap();
-                std::fs::copy(file.path(), to.join(file.file_name())).unwrap();
-            }
+            copy_folder(&from.join(folder), &stand_ins.path().join(folder));
         }
         let bench = Self {
-            way,
             stand_ins,
             directory: tempfile::tempdir().unwrap(),
             server: Endpoint {
@@ -75,16 +67,7 @@ impl Bench {
             "def initialize(number):\n",
             "def initialize(number):\n    while os.path.exists(\"slow\") and not os.path.exists(\"go\"):\n        time.sleep(0.01)\n",
         );
-        bench.alter(
-            "claude",
-            "while IFS= read -r line; do\n",
-            "while [ -e slow ] && [ ! -e go ]; do sleep 0.05; done\nwhile IFS= read -r line; do\n",
-        );
         bench
-    }
-
-    fn agent() -> Self {
-        Self::new(Way::Acp)
     }
 
     fn program(&self, name: &str) -> PathBuf {
@@ -96,7 +79,7 @@ impl Bench {
         let path = self.program(name);
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text.matches(from).count(), 1, "{from}");
-        std::fs::write(&path, text.replace(from, to)).unwrap();
+        write_program(&path, &text.replace(from, to));
     }
 
     /// Gives the agent another thing to do, by its word.
@@ -110,27 +93,14 @@ impl Bench {
 
     fn backend(&self) -> Box<dyn ChatBackend> {
         let directory = self.directory.path();
-        match self.way {
-            Way::Direct => {
-                let mut config = ClaudeConfig::new(directory, self.server.clone());
-                config.program = Some(self.program("claude"));
-                config.secret_directory = Some(directory.to_owned());
-                Box::new(ClaudeCodeBackend::new(config))
-            }
-            Way::Acp => {
-                let mut config = AcpConfig::claude(directory, self.server.clone()).unwrap();
-                config.program = Some(self.program(AGENT));
-                config.start_limit = self.start_limit;
-                Box::new(AcpBackend::new(config))
-            }
-        }
+        let mut config = AcpConfig::claude(directory, self.server.clone()).unwrap();
+        config.program = Some(self.program(AGENT));
+        config.start_limit = self.start_limit;
+        Box::new(AcpBackend::new(config))
     }
 
     fn workspace(&self) -> PathBuf {
-        self.directory.path().join(match self.way {
-            Way::Direct => "workspace",
-            Way::Acp => "agents/claude/work",
-        })
+        self.directory.path().join("agents/claude/work")
     }
 
     fn file(&self, name: &str) -> String {
@@ -168,20 +138,10 @@ impl Bench {
     /// Everything the coach was told, as text.
     fn prompts(&self) -> Vec<String> {
         let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-        match self.way {
-            Way::Direct => self
-                .file("input.txt")
-                .lines()
-                .map(|line| serde_json::from_str::<Value>(line).unwrap())
-                .filter(|line| line["type"] == "user")
-                .map(|line| text(&line["message"]["content"]))
-                .collect(),
-            Way::Acp => self
-                .of_method("session/prompt")
-                .iter()
-                .map(|prompt| text(&prompt["prompt"][0]["text"]))
-                .collect(),
-        }
+        self.of_method("session/prompt")
+            .iter()
+            .map(|prompt| text(&prompt["prompt"][0]["text"]))
+            .collect()
     }
 
     async fn until(&self, what: &str, holds: impl Fn(&Self) -> bool) {
@@ -458,6 +418,122 @@ async fn a_tool_that_appears_in_the_middle_of_a_turn_ends_it() {
     bench.nothing_is_left().await;
 }
 
+/// Every message of the turn and its answer leave the agent in one piece, so that nothing is taken
+/// before all of it is there: what has to stop the turn is heard before the answer all the same,
+/// and nothing that was said after it reaches the rider. So in the first turn, and in a later one,
+/// when the agent has passed its check before.
+#[tokio::test]
+async fn what_stops_a_turn_stops_it_however_soon_the_answer_comes() {
+    let cases = [
+        (
+            "the turn runs in another mode",
+            "",
+            r#"chosen["mode"] = "auto"; self.init()"#,
+        ),
+        (
+            "a tool that is not the app's",
+            "",
+            r#"self.init(tools=["mcp__coach__get_rider", "Bash"])"#,
+        ),
+        (
+            "a server that is not the app's",
+            "",
+            r#"self.sdk("init", permissionMode="default", mcp_servers=[
+                {"name": "coach", "status": "connected"}, {"name": "other", "status": "connected"}])"#,
+        ),
+        (
+            "more is shown in the middle of the turn",
+            "One.",
+            r#"self.init(tools=["mcp__coach__get_rider", "Bash"])"#,
+        ),
+        (
+            "the mode is left in the turn",
+            "One.",
+            r#"self.update("current_mode_update", currentModeId="bypassPermissions")"#,
+        ),
+        (
+            "the mode's option is changed in the turn",
+            "One.",
+            r#"chosen["mode"] = "auto"; self.update("config_option_update", configOptions=options())"#,
+        ),
+    ];
+    for (what, before, stops) in cases {
+        let begins = if before.is_empty() {
+            String::new()
+        } else {
+            format!("self.init(); self.say(\"{before}\")")
+        };
+        for is_first in [true, false] {
+            let bench = Bench::agent();
+            bench.teach(&format!(
+                r#"    def do_at_once(self):
+        global send
+        kept, sends = [], send
+        send = lambda message: kept.append(json.dumps({{"jsonrpc": "2.0", **message}}) + "\n")
+        {begins}
+        {stops}
+        self.say("Two.")
+        meta = {{"claudeCode": {{"toolName": "mcp__coach__get_rider"}}}}
+        call = {{"toolCallId": "c1", "title": "x", "_meta": meta}}
+        allow = {{"optionId": "once", "name": "Once", "kind": "allow_once"}}
+        send({{"id": "ask", "method": "session/request_permission",
+              "params": {{"sessionId": self.session, "toolCall": call, "options": [allow]}}}})
+        self.end()
+        send = sends
+        os.write(1, "".join(kept).encode())
+"#
+            ));
+            let mut backend = bench.backend();
+            if !is_first {
+                let events = finish(backend.send(said("Hi"))).await;
+                assert!(matches!(events.last(), Some(TurnEvent::Ended(_))));
+            }
+            let events = finish(backend.send(said("fake:at-once"))).await;
+            let kind = failure(&events).map(|failure| failure.kind);
+            let seen = format!("{what}, in the first turn: {is_first}: {events:?}");
+            assert_eq!(kind, Some(FailureKind::NotIsolated), "{seen}");
+            assert_eq!(words(&events), before, "{seen}");
+            backend.shutdown().await;
+            // It was given no leave for the call.
+            let answers = bench.file("received.jsonl");
+            assert!(!answers.contains("\"once\""), "{seen}: {answers}");
+            bench.nothing_is_left().await;
+        }
+    }
+}
+
+/// An agent that has not shown how it runs has said nothing, whatever it showed afterwards.
+#[tokio::test]
+async fn an_answer_before_the_start_message_is_none() {
+    let bench = Bench::agent();
+    bench.teach("    def do_late(self):\n        self.end()\n        self.init()\n");
+    let mut backend = bench.backend();
+    let events = finish(backend.send(said("fake:late"))).await;
+    let kind = failure(&events).map(|failure| failure.kind);
+    assert_eq!(kind, Some(FailureKind::NotIsolated), "{events:?}");
+    backend.shutdown().await;
+}
+
+/// One that ends as it is asked to take the mode has refused nothing: the turn is over as with
+/// any agent that ends, and it was not given the message.
+#[tokio::test]
+async fn an_agent_that_ends_as_it_is_asked_for_the_mode_is_given_no_message() {
+    let bench = Bench::agent();
+    bench.alter(
+        AGENT,
+        "        if key == \"mode\" and \"mode-refused\" in HOW:\n",
+        "        if key == \"mode\":\n            os._exit(3)\n        if key == \"mode\" and \"mode-refused\" in HOW:\n",
+    );
+    let mut backend = bench.backend();
+    let events = finish(backend.send(said("Hi"))).await;
+    let kind = failure(&events).map(|failure| failure.kind);
+    assert_eq!(kind, Some(FailureKind::Stopped), "{events:?}");
+    assert_eq!(words(&events), "");
+    backend.shutdown().await;
+    assert_eq!(bench.of_method("session/set_config_option").len(), 1);
+    assert_eq!(bench.of_method("session/prompt").len(), 0);
+}
+
 /// Runs this test alone, as a program of its own, in `folder` and with these variables more.
 fn as_a_program(test: &str, folder: &Path, more: &[(&str, &str)]) -> std::process::Child {
     std::process::Command::new(std::env::current_exe().unwrap())
@@ -504,8 +580,8 @@ async fn the_sign_in_is_not_told_of_the_rider_s_own_claude_code() {
         ),
     );
     bench.write("signed-out");
+    bench.write("browser");
     let mut sign_in = bench.backend().sign_in().unwrap();
-    sign_in.code.send("right-code".to_owned()).await.unwrap();
     while !matches!(sign_in.steps.recv().await, Some(SignInStep::Ended(_))) {}
 }
 
@@ -625,14 +701,13 @@ const KNEE: &str = "My knee hurts.";
 const COLD: &str = "I have a cold.";
 
 /// What the rider said and then stopped while the coach was getting ready never reached the
-/// coach. The chat notes all the same that the coach has had it: the answers to proposals that
-/// went with it, and the account of the rider, are not said again. The direct adapter hands the
-/// message over first and stops it then, so Claude Code has it in its conversation.
+/// coach. The chat must not note all the same that the coach has had it: the answers to
+/// proposals that went with it, and the account of the rider, are said again.
 #[tokio::test]
 async fn what_was_stopped_before_it_was_sent_is_not_lost() {
     // The second is how it is where nothing is stopped.
-    for (way, is_stopped) in [(Way::Direct, true), (Way::Acp, false), (Way::Acp, true)] {
-        let mut talk = Talk::new(Bench::new(way)).await;
+    for is_stopped in [false, true] {
+        let mut talk = Talk::new(Bench::agent()).await;
         // A proposal that the rider has answered in words, to be told with his next message.
         let draft = Draft {
             changes: vec![Change::SetProfile(ProfileEntry {
@@ -663,54 +738,45 @@ async fn what_was_stopped_before_it_was_sent_is_not_lost() {
         assert_eq!(outcome == TurnOutcome::Cancelled, is_stopped);
         talk.send("Go on.");
         let (outcome, _) = talk.turn().await;
-        // The stand-in of Claude Code answers a late stop in the next turn.
-        assert!(way == Way::Direct || outcome == TurnOutcome::Answered);
+        assert_eq!(outcome, TurnOutcome::Answered);
         let had = talk.bench.prompts().join("\n---\n");
         talk.done().await;
         for words in [KNEE, COLD] {
             assert!(
                 had.contains(words),
-                "{way:?}, stopped {is_stopped}: {words:?} is in none of:\n{had}"
+                "stopped {is_stopped}: {words:?} is in none of:\n{had}"
             );
         }
     }
 }
 
 /// The agent dies while a proposal waits. The app's server goes on waiting for the rider in the
-/// name of a coach who is gone, takes his answer for told, and the coach never hears it. Old, and
-/// the same over the direct link.
+/// name of a coach who is gone, takes his answer for told, and the coach never hears it. Old:
+/// it was so before the agent.
 #[tokio::test]
 #[ignore = "finding 8: an answer given after the coach died is taken for told"]
 async fn an_answer_given_after_the_coach_died_reaches_the_next_one() {
-    let mut unheard = Vec::new();
-    for way in [Way::Direct, Way::Acp] {
-        let mut talk = Talk::new(Bench::new(way)).await;
-        let change = json!({"reason": REASON,
-            "changes": [{"set_profile": {"value": {"ftp_w": 222}}}]});
-        talk.send(&format!("fake:proposal {change}"));
-        talk.until(
-            |event| matches!(event, ChatEvent::Working { working: Some(now), .. } if now.waits),
-        )
+    let mut talk = Talk::new(Bench::agent()).await;
+    let change = json!({"reason": REASON,
+        "changes": [{"set_profile": {"value": {"ftp_w": 222}}}]});
+    talk.send(&format!("fake:proposal {change}"));
+    talk.until(|event| matches!(event, ChatEvent::Working { working: Some(now), .. } if now.waits))
         .await;
-        let agent = talk.bench.file("pids.txt");
-        let agent = Pid::from_raw(agent.lines().last().unwrap().parse().unwrap()).unwrap();
-        kill_process_group(agent, Signal::KILL).unwrap();
-        assert_eq!(talk.turn().await.0, TurnOutcome::Failed);
-        sleep(Duration::from_secs(1)).await;
-        let latest = talk.app.proposals().latest();
-        let card = latest.pending.iter().find(|card| card.reason == REASON);
-        talk.app.decline(card.unwrap().id, KNEE).await.unwrap();
-        sleep(Duration::from_secs(1)).await;
-        talk.chat.command(ChatCommand::New);
-        talk.send("Hi");
-        assert_eq!(talk.turn().await.0, TurnOutcome::Answered);
-        let had = talk.bench.prompts().join("\n---\n");
-        talk.done().await;
-        if !had.contains(KNEE) {
-            unheard.push(way);
-        }
-    }
-    assert_eq!(unheard, []);
+    let agent = talk.bench.file("pids.txt");
+    let agent = Pid::from_raw(agent.lines().last().unwrap().parse().unwrap()).unwrap();
+    kill_process_group(agent, Signal::KILL).unwrap();
+    assert_eq!(talk.turn().await.0, TurnOutcome::Failed);
+    sleep(Duration::from_secs(1)).await;
+    let latest = talk.app.proposals().latest();
+    let card = latest.pending.iter().find(|card| card.reason == REASON);
+    talk.app.decline(card.unwrap().id, KNEE).await.unwrap();
+    sleep(Duration::from_secs(1)).await;
+    talk.chat.command(ChatCommand::New);
+    talk.send("Hi");
+    assert_eq!(talk.turn().await.0, TurnOutcome::Answered);
+    let had = talk.bench.prompts().join("\n---\n");
+    talk.done().await;
+    assert!(had.contains(KNEE), "{had}");
 }
 
 /// Two conversations, each with a session of its own name: what is said in the one is in no
@@ -840,8 +906,8 @@ async fn an_agent_whose_app_was_killed_ends() {
 }
 
 /// The adapter lives on when its Claude Code dies under an answer, and says so by these errors
-/// (read in its source, not seen). The rider is told to look at his connection; over the direct
-/// link the same death reads "Claude Code stopped without an answer".
+/// (read in its source, not seen). The rider is told that it stopped, not to look at his
+/// connection.
 #[tokio::test]
 async fn a_claude_code_that_dies_under_the_agent_is_said_to_have_stopped() {
     let gone = "Internal error: The Claude Agent process exited unexpectedly. Please start a new \
@@ -899,7 +965,7 @@ async fn a_start_that_fails_once_does_not_cost_the_conversation() {
 /// what was said, nor the rider that the coach has forgotten.
 #[tokio::test]
 async fn a_conversation_from_before_the_switch_is_not_forgotten_unsaid() {
-    let mut talk = Talk::new(Bench::new(Way::Direct)).await;
+    let mut talk = Talk::new(Bench::agent()).await;
     talk.send("My goal is the climb of Mont Ventoux in June.");
     let (_, events) = talk.turn().await;
     let conversation: Id<Conversation> = events
@@ -909,7 +975,7 @@ async fn a_conversation_from_before_the_switch_is_not_forgotten_unsaid() {
             _ => None,
         })
         .unwrap();
-    let (app, _direct) = talk.leave().await;
+    let (app, _before) = talk.leave().await;
 
     let bench = Bench::agent();
     bench.alter(
@@ -973,18 +1039,11 @@ async fn a_deleted_conversation_is_deleted_at_the_agent_too() {
     assert_eq!(deleted.len(), 1);
 }
 
-fn program(path: &Path, text: &str) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-}
-
 /// The card of the app's copy of the agent, whose program is this text.
 async fn card_of_a_copy(text: &str) -> ProviderCard {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("coach");
-    program(&folder.join("agents/claude/0.120.1").join(AGENT), text);
+    write_program(&folder.join("agents/claude/0.120.1").join(AGENT), text);
     let app = demo(root.path()).await;
     let installer = Installer::new(&folder)
         .searching(vec![root.path().join("bin")])
@@ -1360,7 +1419,17 @@ async fn signing_out_while_a_ride_is_looked_at_leaves_the_look_to_be_asked_again
     talk.bench.remove("signed-out");
     assert_eq!(first, LookWord::Failed);
     talk.chat.command(ChatCommand::LookAgain { ride });
-    sleep(Duration::from_millis(300)).await;
+    // Until the chat has taken it up the ride still says that the first one failed.
+    let taken_up = async {
+        loop {
+            let look = talk.app.ride_review(ride, 10).await.unwrap().coach_look;
+            if look.is_none_or(|look| look.state != LookWord::Failed) {
+                return;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(LONG, taken_up).await.expect("the look is taken up");
     let second = state(&talk).await;
     talk.done().await;
     assert_eq!(second, LookWord::Ready);
@@ -1390,4 +1459,80 @@ async fn the_app_closes_in_time_after_a_conversation_was_deleted() {
     app.close().await;
     // The host gives a service five seconds.
     assert!(took < Duration::from_secs(5), "{took:?}");
+}
+
+// ---- The third look: what tests of the direct link held, before it was removed ----
+
+/// What a start message has to show of itself. A server or a tool under the app's own name that
+/// is not the app's, a list that is not there or is empty, and no server at all each end the turn
+/// before a word of it is taken.
+#[tokio::test]
+async fn a_start_message_that_does_not_prove_enough_ends_the_turn() {
+    let ours = r#"[{"name": "coach", "status": "connected"}]"#;
+    for (what, change, kind) in [
+        (
+            "a tool of our server's that we do not have",
+            format!(
+                r#"self.sdk("init", permissionMode="default", mcp_servers={ours}, tools=["mcp__coach__run_shell"])"#
+            ),
+            FailureKind::NotIsolated,
+        ),
+        (
+            "no tool at all",
+            format!(r#"self.sdk("init", permissionMode="default", mcp_servers={ours}, tools=[])"#),
+            FailureKind::NotIsolated,
+        ),
+        (
+            "the list under another name",
+            format!(
+                r#"self.sdk("init", permissionMode="default", mcp_servers={ours}, tools=None, available_tools=["Bash"])"#
+            ),
+            FailureKind::NotIsolated,
+        ),
+        (
+            "no mode",
+            format!(r#"self.sdk("init", permissionMode=None, mcp_servers={ours})"#),
+            FailureKind::NotIsolated,
+        ),
+        (
+            "no server",
+            r#"self.sdk("init", permissionMode="default", mcp_servers=[])"#.to_owned(),
+            FailureKind::NoTools,
+        ),
+    ] {
+        let bench = Bench::agent();
+        bench.teach(&format!(
+            "    def do_prove(self):\n        {change}\n        self.say(\"Hello.\")\n        self.end()\n"
+        ));
+        let mut backend = bench.backend();
+        let events = finish(backend.send(said("fake:prove"))).await;
+        backend.shutdown().await;
+        assert_eq!(
+            failure(&events).map(|one| one.kind),
+            Some(kind),
+            "{what}: {events:?}"
+        );
+        assert_eq!(words(&events), "", "{what}");
+    }
+}
+
+/// What keeps Claude Code from notes of earlier sessions, instruction files and facts of this
+/// computer, and from ten tries where three do, is in the environment of every child.
+#[tokio::test]
+async fn the_switches_of_claude_code_are_all_set() {
+    let bench = Bench::agent();
+    let mut backend = bench.backend();
+    finish(backend.send(said("Hi"))).await;
+    backend.shutdown().await;
+    let given = bench.file("env.txt");
+    for set in [
+        "CLAUDE_CODE_DISABLE_ATTACHMENTS=1",
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
+        "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1",
+        "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO=1",
+        "CLAUDE_CODE_MAX_RETRIES=3",
+        "DISABLE_AUTOUPDATER=1",
+    ] {
+        assert!(given.lines().any(|line| line == set), "{set}:\n{given}");
+    }
 }

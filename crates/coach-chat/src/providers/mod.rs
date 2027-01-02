@@ -23,7 +23,7 @@ use crate::claude_check;
 
 pub use card::{CardStatus, PageWords, ProviderCard, ProviderCards};
 pub use desk::Desk;
-pub use reach::{Agent, ClaudeCode, Presence, Provider};
+pub use reach::{Agent, Presence, Provider};
 
 /// The entries that are part of the app.
 const AGENTS: &str = include_str!("agents.json");
@@ -154,8 +154,7 @@ impl AgentEntry {
     #[must_use]
     pub fn profile(&self) -> Profile {
         let coach = &self.coach;
-        let names: Vec<&str> = coach.programs.iter().map(String::as_str).collect();
-        let mut profile = Profile::new(self.name.clone(), &names);
+        let mut profile = Profile::new(self.name.clone());
         profile.passed_on.clone_from(&coach.pass_env);
         profile.environment = coach.env.clone().into_iter().collect();
         profile.session_meta = coach.session_meta.clone().map(|mut meta| {
@@ -310,21 +309,14 @@ mod tests {
         }
         assert_eq!(claude.distribution.binary.len(), 4);
         let profile = claude_profile().unwrap_or_else(|error| unreachable!("{error}"));
-        assert_eq!(profile.programs, ["claude-agent-acp"]);
+        assert_eq!(claude.coach.programs, ["claude-agent-acp"]);
         assert_eq!(profile.start_check, Some(StartCheck::Claude));
         assert_eq!(
             profile.cli.map(|cli| cli.leading),
             Some(vec!["--cli".to_owned()])
         );
-        // The same for both ways to Claude Code.
-        let direct = crate::claude::ClaudeConfig::new(
-            "",
-            coach_mcp::Endpoint {
-                url: String::new(),
-                secret: String::new(),
-            },
-        );
-        assert_eq!((profile.default_model, direct.model), (None, String::new()));
+        // A rider who has chosen no model is asked for none.
+        assert_eq!(profile.default_model, None);
         assert_eq!(
             profile.settings_variable.as_deref(),
             Some("CLAUDE_CONFIG_DIR")

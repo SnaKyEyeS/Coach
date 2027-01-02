@@ -95,14 +95,12 @@ class Soak:
     def environment(self):
         for name in ("run", "home", "bin", "files"):
             (self.work / name).mkdir()
-        claude = self.work / "bin/claude"
-        shutil.copy(ROOT / "godot/ui/dev/fake_claude/claude", claude)
-        os.chmod(claude, 0o755)
-        # No other `claude` on the PATH: the real one and its subscription are never used.
+        subprocess.run([ROOT / "godot/ui/dev/fake_agent.sh", self.work / "bin"], check=True)
+        # No other agent on the PATH: a real one and its subscription are never used.
         path = [str(self.work / "bin")] + [
             directory
             for directory in os.environ["PATH"].split(":")
-            if not os.access(os.path.join(directory, "claude"), os.X_OK)
+            if not os.access(os.path.join(directory, "claude-agent-acp"), os.X_OK)
         ]
         env = {
             name: value

@@ -252,8 +252,8 @@ async fn a_look_without_claude_says_why_and_that_it_was_tried_again() {
     bench
         .app
         .set_coach_connection(CoachConnection::NotInstalled);
-    let why = "Your coach could not look at this ride: Claude Code is not installed on \
-               this computer. Install it, sign in and try again.";
+    let why = "Your coach could not look at this ride: the coach is not installed. \
+               Install it and sign in, in Settings > Coach.";
     let look = bench.look(ride).await.unwrap();
     assert_eq!(look.problem_text.as_deref(), Some(why));
     let retry = serde_json::Value::from(look.retry.unwrap());
@@ -548,5 +548,75 @@ async fn a_look_is_a_turn_like_another_to_long_answers() {
     bench.turn().await;
     let text = bench.look(ride).await.unwrap().text.unwrap();
     assert!(text.chars().count() <= 300 && text.ends_with('.'), "{text}");
+    bench.shutdown().await;
+}
+
+fn signed_out() -> Vec<TurnEvent> {
+    let failure = Failure::new(FailureKind::NotLoggedIn, "Not signed in.");
+    vec![TurnEvent::Failed(failure)]
+}
+
+/// A look whose message found nobody signed in is made once the coach says that it is ready.
+#[tokio::test(start_paused = true)]
+async fn a_look_that_found_nobody_signed_in_is_made_once_somebody_is() {
+    let backend = ScriptedBackend::new()
+        .events(Duration::from_millis(5), signed_out())
+        .events(Duration::from_millis(5), answered("Steady."));
+    let mut bench = Bench::new(backend).await;
+    let ride = bench.save_ride(0).await;
+    bench.turn().await;
+    bench.quiet(Duration::from_secs(60)).await;
+    assert_eq!(bench.look(ride).await.unwrap().state, LookWord::Failed);
+    assert_eq!(bench.messages().len(), 1);
+    bench.command(ChatCommand::CheckStatus);
+    bench.turn().await;
+    assert_eq!(bench.look(ride).await.unwrap().state, LookWord::Ready);
+    assert_eq!(bench.messages().len(), 2);
+    bench.shutdown().await;
+}
+
+/// One that says it is ready and then finds nobody signed in, over and over, is sent the look
+/// twice and no more.
+#[tokio::test(start_paused = true)]
+async fn a_look_is_not_held_over_and_over() {
+    let backend = ScriptedBackend::new()
+        .events(Duration::from_millis(5), signed_out())
+        .events(Duration::from_millis(5), signed_out());
+    let mut bench = Bench::new(backend).await;
+    let ride = bench.save_ride(0).await;
+    bench.turn().await;
+    // The coach says it is ready: the look is sent once more.
+    bench.command(ChatCommand::CheckStatus);
+    bench.turn().await;
+    for _ in 0..3 {
+        bench.command(ChatCommand::CheckStatus);
+        bench.quiet(Duration::from_secs(60)).await;
+    }
+    assert_eq!(bench.messages().len(), 2);
+    assert_eq!(bench.look(ride).await.unwrap().state, LookWord::Failed);
+    bench.shutdown().await;
+}
+
+/// A look that found no coach is not spent: every later start tries it, while the ride is fresh.
+#[tokio::test(start_paused = true)]
+async fn a_look_missed_for_want_of_a_coach_is_made_at_a_later_start() {
+    let missing = || {
+        let failure = Failure::new(FailureKind::NotInstalled, "It is not there.");
+        ScriptedBackend::new().with_status(Status::Unavailable(failure))
+    };
+    let mut bench = Bench::new(missing()).await;
+    let ride = bench.save_ride(0).await;
+    bench.quiet(Duration::from_secs(60)).await;
+    assert_eq!(bench.look(ride).await.unwrap().state, LookWord::Failed);
+    bench.shutdown().await;
+    for _ in 0..2 {
+        bench = bench.restarted(missing(), Duration::from_secs(600)).await;
+        bench.quiet(Duration::from_secs(60)).await;
+        bench.shutdown().await;
+    }
+    let ready = ScriptedBackend::new().events(Duration::from_millis(5), answered("Steady."));
+    let mut bench = bench.restarted(ready, Duration::from_secs(600)).await;
+    bench.turn().await;
+    assert_eq!(bench.look(ride).await.unwrap().state, LookWord::Ready);
     bench.shutdown().await;
 }

@@ -28,7 +28,7 @@ const DECLARED := {
 ## Not the core's states: what the chat service tells, a command's result, and
 ## the interface's own dictionaries.
 const NOT_STATES := ["area", "ok", "conversation", "live",
-	"message", "messages", "sent", "speaker", "url", "summary", "sessions",
+	"message", "messages", "speaker", "summary", "sessions", "coach_settings",
 	"retry_text", "is_home", "picker", "move", "answering", "edit_here", "looked", "working", "looked_text"]
 
 

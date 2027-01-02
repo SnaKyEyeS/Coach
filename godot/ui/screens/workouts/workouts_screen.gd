@@ -51,13 +51,12 @@ func compose() -> Control:
 	if not library:
 		column.add_child(UI.label("Reading the library…", "Muted"))
 	if library and workouts.is_empty():
-		# Not a dead end: the coach is who makes them, where there is one.
-		var none := UI.has_no_claude(core.object("system"))
-		column.add_child(UI.paragraph("No workouts yet." if none
-			else "No workouts yet. Your coach can make them with you.", "Muted"))
-		if not none:
-			column.add_child(UI.hbox(0, [UI.button("Ask your coach", "Primary",
-				func() -> void: shell.ask_coach(), Tokens.BAR_BUTTON)]))
+		# Not a dead end: the coach is who makes them.
+		var none := UI.has_no_coach(core.object("system"))
+		column.add_child(UI.paragraph("No workouts yet. Your coach can make them with you once it is installed."
+			if none else "No workouts yet. Your coach can make them with you.", "Muted"))
+		column.add_child(UI.hbox(0, [UI.button("Install your coach" if none else "Ask your coach", "Primary",
+			func() -> void: shell.ask_coach(), Tokens.BAR_BUTTON)]))
 	# The core puts them in order and says what each group is called.
 	var heading := ""
 	var first: Button = null

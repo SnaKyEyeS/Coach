@@ -46,11 +46,6 @@ pub(crate) fn search_path() -> Vec<PathBuf> {
         .collect()
 }
 
-/// The first program of one of these names.
-pub(crate) fn find(names: &[impl AsRef<str>]) -> Option<PathBuf> {
-    find_in(&search_path(), names)
-}
-
 /// The first program of one of these names in these directories.
 pub(crate) fn find_in(directories: &[PathBuf], names: &[impl AsRef<str>]) -> Option<PathBuf> {
     names

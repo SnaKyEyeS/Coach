@@ -180,6 +180,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "checking",
@@ -376,6 +377,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "does_not_run",
@@ -572,6 +574,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": 0.45901639344262296,
           "sign_in_note": "",
           "status": "downloading",
@@ -768,6 +771,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "failed",
@@ -966,10 +970,853 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "failed",
           "status_text": "The download did not finish; check your connection."
+        }
+      ],
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
+    }
+  },
+  "found_download_failed": {
+    "providers": {
+      "cards": [
+        {
+          "default_model_id": null,
+          "detail_text": "Version 2.1.357",
+          "efforts": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "low"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Low: quickest, uses the least",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "medium"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": true,
+              "label": "Medium",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "high"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "High",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "xhigh"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Very high",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "max"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Highest: slowest, uses the most",
+              "refused_text": null
+            }
+          ],
+          "id": "claude",
+          "link": "https://github.com/agentclientprotocol/claude-agent-acp/releases/tag/v0.120.1",
+          "link_text": "How to install it",
+          "models": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "haiku"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Haiku: quickest, uses the least",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "sonnet"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": true,
+              "label": "Sonnet",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "opus"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Opus: uses more",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "fable"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Fable: the largest, uses the most",
+              "refused_text": null
+            }
+          ],
+          "name": "Claude Code",
+          "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
+          "offers": [
+            {
+              "about_text": null,
+              "action": "try_again",
+              "command": {
+                "install": {
+                  "id": "claude"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": true,
+              "is_chosen": false,
+              "label": "Try again",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "try_again",
+              "command": {
+                "check_status": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Look again",
+              "refused_text": null
+            }
+          ],
+          "origin_text": "Found on this computer, not installed by Coach.",
+          "progress": null,
+          "sign_in_note": "",
+          "status": "failed",
+          "status_text": "The download did not finish; check your connection."
+        }
+      ],
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
+    }
+  },
+  "found_failed": {
+    "providers": {
+      "cards": [
+        {
+          "default_model_id": null,
+          "detail_text": "Version 2.1.357",
+          "efforts": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "low"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Low: quickest, uses the least",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "medium"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": true,
+              "label": "Medium",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "high"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "High",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "xhigh"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Very high",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "max"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Highest: slowest, uses the most",
+              "refused_text": null
+            }
+          ],
+          "id": "claude",
+          "link": null,
+          "link_text": null,
+          "models": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "haiku"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Haiku: quickest, uses the least",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "sonnet"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": true,
+              "label": "Sonnet",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "opus"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Opus: uses more",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "fable"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Fable: the largest, uses the most",
+              "refused_text": null
+            }
+          ],
+          "name": "Claude Code",
+          "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
+          "offers": [
+            {
+              "about_text": null,
+              "action": "try_again",
+              "command": {
+                "check_status": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Try again",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "install",
+              "command": {
+                "install": {
+                  "id": "claude"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": true,
+              "is_chosen": false,
+              "label": "Install",
+              "refused_text": null
+            }
+          ],
+          "origin_text": "Found on this computer, not installed by Coach.",
+          "progress": null,
+          "sign_in_note": "",
+          "status": "failed",
+          "status_text": "Claude Code does not answer."
+        }
+      ],
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
+    }
+  },
+  "found_ready": {
+    "providers": {
+      "cards": [
+        {
+          "default_model_id": null,
+          "detail_text": "Version 2.1.357",
+          "efforts": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "low"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Low: quickest, uses the least",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "medium"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": true,
+              "label": "Medium",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "high"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "High",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "xhigh"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Very high",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "max"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Highest: slowest, uses the most",
+              "refused_text": null
+            }
+          ],
+          "id": "claude",
+          "link": null,
+          "link_text": null,
+          "models": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "haiku"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Haiku: quickest, uses the least",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "sonnet"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": true,
+              "label": "Sonnet",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "opus"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Opus: uses more",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "fable"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Fable: the largest, uses the most",
+              "refused_text": null
+            }
+          ],
+          "name": "Claude Code",
+          "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
+          "offers": [
+            {
+              "about_text": null,
+              "action": "try_again",
+              "command": {
+                "check_status": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Look again",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "sign_out",
+              "command": {
+                "sign_out": null
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Sign out",
+              "refused_text": null
+            }
+          ],
+          "origin_text": "Found on this computer, not installed by Coach.",
+          "progress": null,
+          "sign_in_note": "Signed in with your Claude account, kept by this app.",
+          "status": "ready",
+          "status_text": "Ready"
+        }
+      ],
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
+    }
+  },
+  "found_sign_in": {
+    "providers": {
+      "cards": [
+        {
+          "default_model_id": null,
+          "detail_text": "Version 2.1.357",
+          "efforts": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "low"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Low: quickest, uses the least",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "medium"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": true,
+              "label": "Medium",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "high"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "High",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "xhigh"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Very high",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.effort",
+                  "value": "max"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Highest: slowest, uses the most",
+              "refused_text": null
+            }
+          ],
+          "id": "claude",
+          "link": null,
+          "link_text": null,
+          "models": [
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": ""
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Default",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "haiku"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Haiku: quickest, uses the least",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "sonnet"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": true,
+              "label": "Sonnet",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "opus"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Opus: uses more",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "choose",
+              "command": {
+                "set_setting": {
+                  "key": "coach.model",
+                  "value": "fable"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Fable: the largest, uses the most",
+              "refused_text": null
+            }
+          ],
+          "name": "Claude Code",
+          "note": "Your rides and plan go to Anthropic.",
+          "offered_efforts": [],
+          "offered_models": [],
+          "offers": [
+            {
+              "about_text": null,
+              "action": "sign_in",
+              "command": {
+                "sign_in": null
+              },
+              "confirm_text": null,
+              "is_advised": true,
+              "is_chosen": false,
+              "label": "Sign in",
+              "refused_text": null
+            },
+            {
+              "about_text": null,
+              "action": "install",
+              "command": {
+                "install": {
+                  "id": "claude"
+                }
+              },
+              "confirm_text": null,
+              "is_advised": false,
+              "is_chosen": false,
+              "label": "Install",
+              "refused_text": null
+            }
+          ],
+          "origin_text": "Found on this computer, not installed by Coach.",
+          "progress": null,
+          "sign_in_note": "",
+          "status": "sign_in",
+          "status_text": "Not signed in to Claude."
         }
       ],
       "chosen": "claude",
@@ -1149,6 +1996,7 @@
           "offered_efforts": [],
           "offered_models": [],
           "offers": [],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "checking",
@@ -1347,6 +2195,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "not_installed",
@@ -1543,6 +2392,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "not_installed",
@@ -1741,6 +2591,7 @@
               "refused_text": "Another coach is being installed."
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "not_installed",
@@ -1935,202 +2786,6 @@
               "is_chosen": false,
               "label": "Look again",
               "refused_text": null
-            }
-          ],
-          "progress": null,
-          "sign_in_note": "Your Claude Code sign-in; no account is stored here.",
-          "status": "ready",
-          "status_text": "Ready"
-        }
-      ],
-      "chosen": "claude",
-      "words": {
-        "coach": "Coach",
-        "effort": "Effort",
-        "may": "What it may do",
-        "model": "Model"
-      }
-    }
-  },
-  "ready_signed_in": {
-    "providers": {
-      "cards": [
-        {
-          "default_model_id": null,
-          "detail_text": "Version 2.1.357",
-          "efforts": [
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_setting": {
-                  "key": "coach.effort",
-                  "value": "low"
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "Low: quickest, uses the least",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_setting": {
-                  "key": "coach.effort",
-                  "value": "medium"
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": true,
-              "label": "Medium",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_setting": {
-                  "key": "coach.effort",
-                  "value": "high"
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "High",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_setting": {
-                  "key": "coach.effort",
-                  "value": "xhigh"
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "Very high",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_setting": {
-                  "key": "coach.effort",
-                  "value": "max"
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "Highest: slowest, uses the most",
-              "refused_text": null
-            }
-          ],
-          "id": "claude",
-          "link": null,
-          "link_text": null,
-          "models": [
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_setting": {
-                  "key": "coach.model",
-                  "value": ""
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "Default",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_setting": {
-                  "key": "coach.model",
-                  "value": "haiku"
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "Haiku: quickest, uses the least",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_setting": {
-                  "key": "coach.model",
-                  "value": "sonnet"
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": true,
-              "label": "Sonnet",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_setting": {
-                  "key": "coach.model",
-                  "value": "opus"
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "Opus: uses more",
-              "refused_text": null
-            },
-            {
-              "about_text": null,
-              "action": "choose",
-              "command": {
-                "set_setting": {
-                  "key": "coach.model",
-                  "value": "fable"
-                }
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "Fable: the largest, uses the most",
-              "refused_text": null
-            }
-          ],
-          "name": "Claude Code",
-          "note": "Your rides and plan go to Anthropic.",
-          "offered_efforts": [],
-          "offered_models": [],
-          "offers": [
-            {
-              "about_text": null,
-              "action": "try_again",
-              "command": {
-                "check_status": null
-              },
-              "confirm_text": null,
-              "is_advised": false,
-              "is_chosen": false,
-              "label": "Look again",
-              "refused_text": null
             },
             {
               "about_text": null,
@@ -2145,6 +2800,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "Signed in with your Claude account, kept by this app.",
           "status": "ready",
@@ -2341,6 +2997,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "sign_in",
@@ -2537,6 +3194,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "sign_in",
@@ -2733,6 +3391,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": null,
           "sign_in_note": "",
           "status": "signing_in",

@@ -69,7 +69,7 @@ pub struct ServiceFailure {
     pub name: String,
     /// Why it does not work.
     pub why: String,
-    /// It in a sentence: "The coach is unavailable: Claude Code did not start."
+    /// It in a sentence: "The coach is unavailable: its chat did not start."
     pub text: String,
 }
 
@@ -81,9 +81,9 @@ pub enum CoachConnection {
     /// Nobody has looked.
     #[default]
     Unknown,
-    /// Claude Code is not on this computer.
+    /// The coach's program is not on this computer.
     NotInstalled,
-    /// Claude Code is there, and nobody is signed in.
+    /// It is there, and nobody is signed in.
     NotSignedIn,
     /// The coach can be asked.
     Ready,
@@ -98,9 +98,9 @@ pub enum CoachState {
     /// Nobody has looked.
     #[default]
     Unknown,
-    /// Claude Code is not on this computer.
+    /// The coach's program is not on this computer.
     NotInstalled,
-    /// Claude Code is there, and nobody is signed in.
+    /// It is there, and nobody is signed in.
     NotSignedIn,
     /// The coach can be asked.
     Ready,
@@ -126,7 +126,7 @@ impl CoachConnection {
     pub fn status(&self) -> String {
         match self {
             Self::Unknown => "Not checked yet: opening the coach checks it.".to_owned(),
-            Self::Ready => "Claude Code is signed in.".to_owned(),
+            Self::Ready => "The coach is signed in.".to_owned(),
             Self::NotInstalled | Self::NotSignedIn | Self::Failed(_) => {
                 self.sentence().unwrap_or_default().to_owned()
             }

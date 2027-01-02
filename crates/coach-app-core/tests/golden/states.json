@@ -26226,7 +26226,8 @@
             "problem_text": null,
             "retry": null,
             "state": "writing",
-            "text": null
+            "text": null,
+            "wants_settings": false
           },
           "effort_offers": [
             {
@@ -27222,7 +27223,8 @@
             "problem_text": null,
             "retry": null,
             "state": "writing",
-            "text": null
+            "text": null,
+            "wants_settings": false
           },
           "effort_offers": [
             {
@@ -27280,7 +27282,7 @@
           "effort_scale_text": "Effort, 1 (very easy) to 10 (maximal)",
           "effort_text": null,
           "efforts": [],
-          "ended_at": "2026-12-22T17:41:41.25",
+          "ended_at": "2026-12-22T17:41:42.25",
           "facts_text": "Tue 22 Dec 2026, 17:30 to 17:41 · indoor · done, shorter than planned",
           "feel_offers": [
             {
@@ -27340,8 +27342,8 @@
             {
               "key": "duration",
               "name": "Duration",
-              "text": "11:40",
-              "value": 700.0
+              "text": "11:41",
+              "value": 701.0
             },
             {
               "key": "distance",
@@ -27365,12 +27367,12 @@
             "cadence_rpm": 87.99773402622768,
             "distance_m": 5524.844137879679,
             "duration": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "elapsed": {
-              "s": 700.0,
-              "text": "11:40"
+              "s": 701.0,
+              "text": "11:41"
             },
             "ftp_w": 210,
             "intensity": 0.854022336205232,
@@ -27381,7 +27383,7 @@
             "no_ftp_text": null,
             "normalized_power_w": 179.34469060309874,
             "on_target": null,
-            "speed_kmh": 28.41348413766692,
+            "speed_kmh": 28.37295135002403,
             "temperature_c": 21.500371428898404,
             "work_kj": 117.713
           },
@@ -27541,9 +27543,9 @@
           "publication_text": "Not published to Strava",
           "publication_url": null,
           "race": null,
-          "saved_at_unix_ms": 1797957701270,
+          "saved_at_unix_ms": 1797957701770,
           "saved_text": "Saved on this computer · 17:41",
-          "saved_unix_ms": 1797957701270,
+          "saved_unix_ms": 1797957701770,
           "series": {
             "altitude_m": [
               25.0,
@@ -29028,7 +29030,8 @@
             "problem_text": null,
             "retry": null,
             "state": "writing",
-            "text": null
+            "text": null,
+            "wants_settings": false
           },
           "effort_offers": [
             {
@@ -29554,7 +29557,8 @@
             "problem_text": null,
             "retry": null,
             "state": "writing",
-            "text": null
+            "text": null,
+            "wants_settings": false
           },
           "effort_offers": [
             {
@@ -35202,13 +35206,13 @@
         "coach": "ready",
         "coach_is_trouble": false,
         "coach_state": "ready",
-        "coach_state_text": "Claude Code is signed in.",
-        "coach_status": "Claude Code is signed in.",
+        "coach_state_text": "The coach is signed in.",
+        "coach_status": "The coach is signed in.",
         "coach_text": null,
         "data_directory": "/home/rider/coach/data",
         "data_directory_path": "/home/rider/coach/data",
         "data_size": "26 MB",
-        "data_size_bytes": 26400230,
+        "data_size_bytes": 26478510,
         "data_size_text": "26 MB",
         "services_down": [
           {

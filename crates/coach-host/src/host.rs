@@ -177,10 +177,6 @@ impl Host {
             },
         })?;
         let is_simulated = !matches!(options.app.devices, DeviceSource::Bluetooth);
-        // We are alone: what is there of another host is of one that was killed.
-        if let Err(error) = options.runtime.sweep() {
-            log(format_args!("an old secret may be left: {error}"));
-        }
         let work = options.work.unwrap_or_else(Handle::current);
         let ids = Arc::clone(&options.app.ids);
         let app = {

@@ -2003,3 +2003,45 @@ Append here: date, author, decision, why.
 - Open: a disk that takes long for one entry (3 s) is told to the rider, and so is a queue that
   is full (100,000 messages, nearly two hours). One that is a little too slow for every entry is
   not told before that, though the journal falls further and further behind.
+- 2027-01-02, the agent: no test writes a program itself; another process writes it
+  (`coach-chat/tests/common/programs.rs`). A test of the agent's mode failed once by chance:
+  the stand-in had not been started at all ("Text file busy"). The tests of a file share one
+  process, and a child that one of them has just begun holds open what another is writing,
+  until it is a program of its own. The check of the mode was not at fault, and the app needs
+  no retry where it starts a coach: an installation already tries again when it first runs
+  what it has unpacked, before the program has its place, and nothing writes that file
+  afterwards. What must stop a turn is heard in the order in which the agent says it, before
+  the turn's answer, and a turn whose start message has not come counts as not checked: tests
+  now force both.
+- 2027-01-01, the agent, on the switch of the coach to the app's own agent:
+  - The direct link to the rider's Claude Code is removed, and with it the sign-in code that
+    only it asked for. Nothing of it is taken over: the coach starts not installed, and what it
+    kept in the coach's folder is left there. Earlier conversations are handed to the new coach
+    from the store.
+  - With no coach installed, a button that asks the coach leads to Settings > Coach instead of
+    being off. The drawer, and a look that was not made, link there.
+  - A look that found no coach installed or signed in counts as not tried: it is made when
+    there is one, within the day it is fresh. A coach that says it is ready and then is not is
+    sent a look twice at most.
+  - The demo's folder is thrown away, so the demo has no coach unless the agent's program is on
+    the `PATH`. Open to the owner.
+- 2027-01-02, the agent, on what an independent read of the switch asked:
+  - The app's own copy of the agent, installed and running, goes before any program on the
+    computer. A `claude-agent-acp` found on the `PATH` is only for where the app's own is not
+    installed, as on a system that cannot run the downloaded one. One function says which
+    program it is and of which kind (`Installer::find`); the client looks for none by itself.
+  - The card of a found program says so, and unless it is ready offers "Install" beside its
+    other cure, so that a foreign program of no use never bars the app's own.
+  - A look has one conversation: one that is not made after all and is kept, because somebody
+    has spoken in it, is where the next try is made.
+  - After a second read: "the app's own first" holds for a damaged copy too. One that is
+    there and does not run is said to be broken, with "Install", and no found program stands
+    in for it. Where the system can no longer run any, that installation fails, removing the
+    copies that do not run, and the found one is the coach's after "Look again".
+  - What a program says of itself is told of it alone: a status of one the chat has left is
+    dropped and the one in its place asked, and all that was said of it goes at the hand-over.
+    Within an answer that outlasts an installation the card still shows what is said of the
+    program that is answering.
+  - A failed installation leaves "Look again" on the card of a found program. A look that
+    gives way to a newer ride keeps its conversation, if somebody has spoken in it, and is
+    then shown on its ride as not looked at.

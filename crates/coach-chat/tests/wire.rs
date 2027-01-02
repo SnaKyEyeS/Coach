@@ -171,9 +171,6 @@ fn every_command_can_be_sent() {
             },
             ChatCommand::SignIn,
             ChatCommand::SignOut,
-            ChatCommand::SignInCode {
-                code: "the-code-the-page-shows".to_owned(),
-            },
             ChatCommand::CancelSignIn,
             ChatCommand::ListProviders,
             ChatCommand::SelectProvider {
@@ -309,9 +306,6 @@ fn every_event_can_be_sent() {
                 text: coach_app_core::coach::free_change_notice(),
                 offers: Vec::new(),
             },
-            ChatEvent::SignInPage {
-                url: "https://claude.example/oauth?state=abc".to_owned(),
-            },
             ChatEvent::SignInEnded { cancelled: false },
             ChatEvent::Providers(ProviderCards {
                 chosen: "claude".to_owned(),
@@ -324,6 +318,7 @@ fn every_event_can_be_sent() {
                     status: CardStatus::Downloading,
                     status_text: "Downloading 112 of 244 MB".to_owned(),
                     detail_text: None,
+                    origin_text: None,
                     progress: Some(0.5),
                     link: None,
                     link_text: None,

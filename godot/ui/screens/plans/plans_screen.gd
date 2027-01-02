@@ -54,9 +54,9 @@ func compose() -> Control:
 	make.name = "NewPlan"
 	make.set_meta("focus_key", "new plan")
 	make.disabled = not shell.is_ready_for_commands()
-	# Without Claude Code what works leads.
+	# With no coach installed what works leads.
 	var ways: Array = [ask, make, bring]
-	if UI.has_no_claude(system):
+	if UI.has_no_coach(system):
 		make.theme_type_variation = "Primary"
 		ways = [make, bring, ask]
 	var column := UI.vbox(8, [UI.page_heading([UI.label("Plans", "H1")], ways)])

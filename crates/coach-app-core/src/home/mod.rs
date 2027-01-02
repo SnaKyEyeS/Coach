@@ -650,9 +650,9 @@ fn coach_slot(core: &Core, reader: &Reader<'_>, layout: HomeLayout) -> Result<Co
         .map(|card| card.changes.len())
         .sum();
     let is_silent = line.is_none() && layout == HomeLayout::FirstStart;
-    // With no Claude on this computer nothing is promised: what works is said instead.
-    let has_no_claude = core.states.system.latest().coach == CoachConnection::NotInstalled;
-    let about = if has_no_claude {
+    // With no coach installed nothing is promised: what works is said instead.
+    let has_no_coach = core.states.system.latest().coach == CoachConnection::NotInstalled;
+    let about = if has_no_coach {
         line.is_none()
             .then_some("Make a plan or import one on the Plans page. Or just ride.")
     } else {

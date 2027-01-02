@@ -423,9 +423,9 @@ fn is_a_model(text: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-._[]".contains(c))
 }
 
-/// Which of Claude's models the coach in the app is. The values are the short names
-/// that Claude Code takes, which it takes to the latest model of the name, or a model's
-/// whole identifier, as the coach's agent offers them. The default is no choice: none is
+/// Which of Claude's models the coach in the app is. The values are the short names of
+/// Claude's models, which stand for the latest model of the name, or a model's identifier
+/// as the coach's agent offers it. The default is no choice: none is
 /// asked for, so that the coach's program uses its own.
 pub static COACH_MODEL: Setting<String> = Setting::choice(
     "coach.model",
@@ -441,7 +441,7 @@ pub static COACH_MODEL: Setting<String> = Setting::choice(
     ],
 );
 
-/// How much the coach thinks before it answers, in the words of Claude Code's `--effort`.
+/// How much the coach thinks before it answers, in the words the coach's agent takes.
 /// The owner's (2026-12-24), with the default.
 pub static COACH_EFFORT: Setting<String> = Setting::choice(
     "coach.effort",

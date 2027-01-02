@@ -4,8 +4,7 @@ model, no account, and no network but the app's own MCP server.
 
 What it says is shaped by `tests/golden/acp/*.jsonl`, each of which says whether its shapes
 were seen or are guessed. `--cli` speaks Claude Code's command line as far as the app uses it.
-What it does with a message is chosen by a word in it that begins with "fake:", as for the
-stand-in of Claude Code (`claude`), and how it starts by its arguments: `no-options` (nothing
+What it does with a message is chosen by a word in it that begins with "fake:", and how it starts by its arguments: `no-options` (nothing
 to set but the mode, by session/set_mode), `modes-only` (the same, with model and effort),
 `no-mode` (no mode that asks), `mode-refused` (the mode cannot be set), `no-quota`, `forgets`
 (no way to take a session up), `loads`.
@@ -15,9 +14,11 @@ model that was chosen for it (kept in model.txt).
 
 It writes what it was given into its working directory, for the test to read: args.txt,
 env.txt, starts.txt, received.jsonl (the server's secret left out), pids.txt, cli.txt. A file
-`signed-out` there means that nobody is signed in.
+`signed-out` there means that nobody is signed in. A sign-in waits, as for the rider's browser,
+until there is a file `browser`: it signs in, unless that file says `refused`.
 """
 
+import datetime
 import json
 import os
 import re
@@ -147,7 +148,29 @@ class Turn(threading.Thread):
 
     def do_proposal(self):
         self.init()
-        arguments = self.text.split("fake:proposal", 1)[1]
+        answer = self.propose(self.text.split("fake:proposal", 1)[1])
+        if answer:
+            self.say(answer[0])
+            self.end()
+
+    def do_propose(self):
+        """As `proposal`, of an easy spin in three days: for a walk of the interface, which
+        has no argument to write."""
+        self.init()
+        self.say("I would add an easy spin.")
+        day = datetime.date.today() + datetime.timedelta(days=3)
+        change = {"date": day.isoformat(), "title": "Easy spin", "duration_s": 2700}
+        arguments = {"reason": "An easy spin would help you recover.",
+                     "changes": [{"create_session": change}]}
+        answer = self.propose(json.dumps(arguments))
+        if answer:
+            text, failed = answer
+            self.say("That did not work: " + text if failed else "Done: I have your answer.")
+            self.end()
+
+    def propose(self, arguments):
+        """Calls `propose` of the app's server: what it answered and whether it refused; none
+        if the turn was cancelled meanwhile."""
         meta = {"claudeCode": {"toolName": "mcp__coach__propose"}}
         self.update("tool_call", toolCallId="p1", title="Propose", status="in_progress", _meta=meta)
         headers = {h["name"]: h["value"] for h in server["headers"]}
@@ -163,11 +186,10 @@ class Turn(threading.Thread):
                 call.terminate()
                 call.communicate()
                 self.end("cancelled")
-                return
+                return None
         result = call.communicate()[0].removesuffix("\n")
         self.update("tool_call_update", toolCallId="p1", status="completed")
-        self.say(result)
-        self.end()
+        return result, call.returncode != 0
 
     def do_die(self):
         self.init()
@@ -204,6 +226,8 @@ class Turn(threading.Thread):
     def do_no_server(self):
         self.init(server_status="failed")
         self.end()
+
+    do_no_tools = do_no_server
 
     def do_no_init(self):
         self.say("Unchecked")
@@ -409,10 +433,13 @@ def cli(arguments):
         if os.path.exists("no-browser"):
             print("Failed to open browser.", flush=True)
         print("Opening browser to sign in...")
-        print("If the browser didn't open, visit: https://claude.example/oauth?state=abc")
-        print("Paste code here if prompted > ", end="", flush=True)
-        code = sys.stdin.readline().strip()
-        if code != "right-code":
+        print("If the browser didn't open, visit: https://claude.example/oauth?state=abc", flush=True)
+        while not os.path.exists("browser"):
+            time.sleep(0.02)
+        with open("browser", encoding="utf-8") as file:
+            said = file.read().strip()
+        os.remove("browser")
+        if said == "refused":
             print("Login failed", file=sys.stderr)
             sys.exit(1)
         if os.path.exists("signed-out"):
@@ -432,6 +459,9 @@ def cli(arguments):
 
 
 def main():
+    if sys.argv[1:] == ["--version"]:
+        print("9.9.9 (fake)")
+        return
     if sys.argv[1:2] == ["--cli"]:
         cli(sys.argv[2:])
         return

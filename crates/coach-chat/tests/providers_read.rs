@@ -1,9 +1,12 @@
 //! What an independent reader tried on Claude's agent over the protocol and on the providers'
-//! cards, before the app is switched to them. The stand-ins are those of `both.rs`, with lines
+//! cards, before the app is switched to them. The stand-ins are those of `parity.rs`, with lines
 //! of theirs altered: what is guessed of the real adapter (`golden/acp/`) told otherwise. A test
 //! that is ignored shows a finding that is open.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+#[path = "common/programs.rs"]
+mod programs;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -12,10 +15,9 @@ use std::time::{Duration, Instant};
 
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    AcpBackend, AcpConfig, Agent, CardStatus, Chat, ChatBackend, ChatCommand, ChatEvent,
-    ClaudeCode, ClaudeCodeBackend, ClaudeConfig, Desk, Failure, FailureKind, Installer, Presence,
-    Provider, ProviderCard, Said, ScriptedBackend, SignInStep, Start, Status, Turn, TurnEvent,
-    TurnOutcome, Usage, builtin_agents,
+    AcpBackend, AcpConfig, Agent, CardStatus, Chat, ChatBackend, ChatCommand, ChatEvent, Desk,
+    Failure, FailureKind, Installer, Presence, Provider, ProviderCard, Said, ScriptedBackend,
+    SignInStep, Start, Status, Turn, TurnEvent, TurnOutcome, Usage, builtin_agents,
 };
 use coach_mcp::{Endpoint, Handle, ServeOptions};
 use serde_json::{Value, json};
@@ -23,15 +25,9 @@ use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 
+use programs::{copy_folder, write_program};
+
 const LONG: Duration = Duration::from_secs(60);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Way {
-    Direct,
-    Acp,
-}
-
-const WAYS: [Way; 2] = [Way::Direct, Way::Acp];
 
 /// More that the stand-in of the agent can do with a message.
 const STEPS: &str = r#"
@@ -88,12 +84,7 @@ impl StandIns {
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
         let root = tempfile::tempdir().unwrap();
         for folder in ["fake", "golden/acp"] {
-            std::fs::create_dir_all(root.path().join(folder)).unwrap();
-            for file in std::fs::read_dir(from.join(folder)).unwrap() {
-                let file = file.unwrap();
-                std::fs::copy(file.path(), root.path().join(folder).join(file.file_name()))
-                    .unwrap();
-            }
+            copy_folder(&from.join(folder), &root.path().join(folder));
         }
         let found = Self(root);
         found.alter(
@@ -128,7 +119,7 @@ impl StandIns {
         let path = self.program(name);
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text.matches(from).count(), 1, "{from}");
-        std::fs::write(&path, text.replace(from, to)).unwrap();
+        write_program(&path, &text.replace(from, to));
     }
 
     /// Tells a shape of the real adapter otherwise.
@@ -169,7 +160,6 @@ impl StandIns {
 }
 
 struct Bench {
-    way: Way,
     stand_ins: StandIns,
     directory: TempDir,
     server: Endpoint,
@@ -177,9 +167,8 @@ struct Bench {
 }
 
 impl Bench {
-    fn new(way: Way) -> Self {
+    fn agent() -> Self {
         Self {
-            way,
             stand_ins: StandIns::new(),
             directory: tempfile::tempdir().unwrap(),
             server: Endpoint {
@@ -190,33 +179,16 @@ impl Bench {
         }
     }
 
-    fn agent() -> Self {
-        Self::new(Way::Acp)
-    }
-
     fn backend(&self) -> Box<dyn ChatBackend> {
-        match self.way {
-            Way::Direct => {
-                let mut config = ClaudeConfig::new(self.directory.path(), self.server.clone());
-                config.program = Some(self.stand_ins.program("claude"));
-                config.secret_directory = Some(self.directory.path().to_owned());
-                Box::new(ClaudeCodeBackend::new(config))
-            }
-            Way::Acp => {
-                let directory = self.directory.path();
-                let mut config = AcpConfig::claude(directory, self.server.clone()).unwrap();
-                config.program = Some(self.stand_ins.program("claude-agent-acp"));
-                config.start_limit = self.start_limit;
-                Box::new(AcpBackend::new(config))
-            }
-        }
+        let directory = self.directory.path();
+        let mut config = AcpConfig::claude(directory, self.server.clone()).unwrap();
+        config.program = Some(self.stand_ins.program("claude-agent-acp"));
+        config.start_limit = self.start_limit;
+        Box::new(AcpBackend::new(config))
     }
 
     fn workspace(&self) -> PathBuf {
-        match self.way {
-            Way::Direct => self.directory.path().join("workspace"),
-            Way::Acp => self.directory.path().join("agents/claude/work"),
-        }
+        self.directory.path().join("agents/claude/work")
     }
 
     fn file(&self, name: &str) -> String {
@@ -239,14 +211,7 @@ impl Bench {
 
     /// How often the coach was asked something.
     fn messages(&self) -> usize {
-        match self.way {
-            Way::Direct => self
-                .file("input.txt")
-                .lines()
-                .filter(|line| line.contains(r#""type":"user""#))
-                .count(),
-            Way::Acp => self.received("session/prompt").len(),
-        }
+        self.received("session/prompt").len()
     }
 }
 
@@ -379,8 +344,8 @@ async fn the_sign_in_is_given_nothing_of_the_app_s() {
         "    note(\"cli.txt\", \" \".join(arguments))\n    login = \"login\" in arguments\n    names = \"\\n\".join(f\"{k}={v}\" if login else k for k, v in os.environ.items())\n    note(\"login-env.txt\" if login else \"cli-env.txt\", names)",
     );
     bench.write("signed-out");
+    bench.write("browser");
     let mut sign_in = bench.backend().sign_in().unwrap();
-    sign_in.code.send("right-code".to_owned()).await.unwrap();
     while !matches!(sign_in.steps.recv().await, Some(SignInStep::Ended(_))) {}
     let known: BTreeSet<&str> = [
         "HOME",
@@ -436,9 +401,8 @@ async fn the_sign_in_is_given_nothing_of_the_app_s() {
     );
 }
 
-/// The direct adapter has Claude Code refuse whatever is not allowed (`--permission-mode
-/// dontAsk`). Its agent starts in the account's mode, which can be "auto": it is put in the one
-/// that asks, and has the app's tools only.
+/// The agent starts in the account's mode, which can be "auto": it is put in the one that asks,
+/// and has the app's tools only.
 #[tokio::test]
 async fn claude_code_is_told_to_ask_for_what_is_not_allowed() {
     let bench = Bench::agent();
@@ -585,32 +549,19 @@ async fn one_that_is_looked_at_is_let_end_by_itself() {
 /// Claude Code says why it tries again, and the end that follows need not repeat it.
 #[tokio::test]
 async fn why_it_was_tried_again_says_why_it_failed() {
-    let mut kinds = Vec::new();
-    for way in WAYS {
-        let bench = Bench::new(way);
-        bench.stand_ins.alter(
-            "claude",
-            "    *fake:retry*)",
-            r#"    *fake:steps*)
-        init
-        echo '{"type":"system","subtype":"api_retry","attempt":1,"error":"rate_limit","error_status":429,"retry_delay_ms":1000}'
-        echo '{"type":"result","subtype":"success","is_error":true,"result":"API Error"}'
-        ;;
-    *fake:retry*)"#,
-        );
-        let turn = json!([["init"], ["retry", "rate_limit"],
-            ["error", {"code": -32603, "message": "Internal error: API Error"}]]);
-        let events = finish(bench.backend().send(steps(&turn))).await;
-        kinds.push(failure(&events).map(|failure| failure.kind));
-    }
-    assert_eq!(kinds[0], Some(FailureKind::UsageLimit));
-    assert_eq!(kinds[0], kinds[1]);
+    let bench = Bench::agent();
+    let turn = json!([["init"], ["retry", "rate_limit"],
+        ["error", {"code": -32603, "message": "Internal error: API Error"}]]);
+    let events = finish(bench.backend().send(steps(&turn))).await;
+    assert_eq!(
+        failure(&events).map(|failure| failure.kind),
+        Some(FailureKind::UsageLimit)
+    );
 }
 
-/// What the service answered the real Claude Code with in `real_failures.rs`, as an agent would
-/// pass its words on. The direct adapter goes by the status (`api_error_status`), which the
-/// protocol does not tell; the words hold it. The stand-in's refusal of a plan has "upgrade your
-/// plan" in it, which hides that.
+/// What the service answered the real Claude Code with when it refused (seen on 2026-12-30), as
+/// an agent would pass its words on. The protocol does not tell the status; the words hold it.
+/// The stand-in's refusal of a plan has "upgrade your plan" in it, which hides that.
 #[tokio::test]
 async fn what_the_service_answers_is_told_apart_without_its_status() {
     let refused = |status: u16, kind: &str, words: &str| {
@@ -620,7 +571,7 @@ async fn what_the_service_answers_is_told_apart_without_its_status() {
     let no_access = "Your account does not have access to Claude Code.";
     let plan = refused(403, "permission_error", no_access);
     let cases = [
-        // Claude Code's own category for it, as the stand-in of the direct adapter has it.
+        // Claude Code's own category for it.
         (
             json!({"message": plan, "data": {"errorKind": "authentication_failed"}}),
             FailureKind::NoPlan,
@@ -860,42 +811,41 @@ fn is_text(event: &ChatEvent) -> bool {
     matches!(event, ChatEvent::Text { .. })
 }
 
-/// What the parity list leaves out: a cancel and a crash while a proposal waits. The proposal
-/// stays for the rider, the turn ends, and the next message is answered.
+/// A cancel and a crash while a proposal waits. The proposal stays for the rider, the turn
+/// ends, and the next message is answered.
 #[tokio::test]
 async fn a_cancel_and_a_crash_while_a_proposal_waits() {
     let mut told = Vec::new();
-    for way in WAYS {
-        for crashes in [false, true] {
-            let mut talk = Talk::new(Bench::new(way)).await;
-            talk.propose().await;
-            if crashes {
-                kill_all_in(&talk.bench.workspace());
-            } else {
-                talk.chat.command(ChatCommand::Cancel);
-            }
-            let (outcome, events) = talk.turn().await;
-            let made = events.iter().find_map(|event| match event {
-                ChatEvent::Message { message, .. } if !message.proposals.is_empty() => {
-                    Some(message.proposals.len())
-                }
-                _ => None,
-            });
-            let latest = talk.app.proposals().latest();
-            let waits = latest.pending.iter().any(|card| card.reason == REASON);
-            talk.send("Hi");
-            let (after, _) = talk.turn().await;
-            talk.done().await;
-            told.push((crashes, outcome, made, waits, after));
+    for crashes in [false, true] {
+        let mut talk = Talk::new(Bench::agent()).await;
+        talk.propose().await;
+        if crashes {
+            kill_all_in(&talk.bench.workspace());
+        } else {
+            talk.chat.command(ChatCommand::Cancel);
         }
+        let (outcome, events) = talk.turn().await;
+        let made = events.iter().find_map(|event| match event {
+            ChatEvent::Message { message, .. } if !message.proposals.is_empty() => {
+                Some(message.proposals.len())
+            }
+            _ => None,
+        });
+        let latest = talk.app.proposals().latest();
+        let waits = latest.pending.iter().any(|card| card.reason == REASON);
+        talk.send("Hi");
+        let (after, _) = talk.turn().await;
+        talk.done().await;
+        told.push((crashes, outcome, made, waits, after));
     }
-    assert_eq!(told[..2], told[2..], "direct, then the agent");
     let (answered, kept) = (TurnOutcome::Answered, Some(1));
     assert_eq!(
-        told[0],
-        (false, TurnOutcome::Cancelled, kept, true, answered)
+        told,
+        [
+            (false, TurnOutcome::Cancelled, kept, true, answered),
+            (true, TurnOutcome::Failed, kept, true, answered),
+        ]
     );
-    assert_eq!(told[1], (true, TurnOutcome::Failed, kept, true, answered));
 }
 
 /// Ends the stand-in that works in this directory, and whatever it runs: it noted its number
@@ -915,37 +865,34 @@ fn kill_all_in(directory: &Path) {
 #[tokio::test]
 async fn a_look_costs_what_it_did() {
     let mut told = Vec::new();
-    for way in WAYS {
-        for is_signed_in in [true, false] {
-            let bench = Bench::new(way);
-            if !is_signed_in {
-                bench.write("signed-out");
-            }
-            let talk = Talk::new(bench).await;
-            let today = talk.app.day_now();
-            let from = today.saturating_sub(jiff::Span::new().days(60));
-            let rides = talk.app.rides_between(from, today).await.unwrap();
-            let ride = rides.last().unwrap().id;
-            talk.chat.command(ChatCommand::LookAgain { ride });
-            let look = timeout(LONG, async {
-                loop {
-                    let review = talk.app.ride_review(ride, 10).await.unwrap();
-                    if let Some(look) = review.coach_look
-                        && look.state != coach_app_core::look::LookWord::Writing
-                    {
-                        return look.state;
-                    }
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                }
-            })
-            .await
-            .expect("the look ends");
-            told.push((look, talk.bench.messages()));
-            talk.done().await;
+    for is_signed_in in [true, false] {
+        let bench = Bench::agent();
+        if !is_signed_in {
+            bench.write("signed-out");
         }
+        let talk = Talk::new(bench).await;
+        let today = talk.app.day_now();
+        let from = today.saturating_sub(jiff::Span::new().days(60));
+        let rides = talk.app.rides_between(from, today).await.unwrap();
+        let ride = rides.last().unwrap().id;
+        talk.chat.command(ChatCommand::LookAgain { ride });
+        timeout(LONG, async {
+            loop {
+                let review = talk.app.ride_review(ride, 10).await.unwrap();
+                if let Some(look) = review.coach_look
+                    && look.state != coach_app_core::look::LookWord::Writing
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("the look ends");
+        told.push(talk.bench.messages());
+        talk.done().await;
     }
-    assert_eq!(told[..2], told[2..], "direct, then the agent");
-    assert_eq!((told[0].1, told[1].1), (1, 0));
+    assert_eq!(told, [1, 0]);
 }
 
 /// The first point of the real trial: if the adapter words a name otherwise, each call of ours
@@ -1022,13 +969,6 @@ async fn a_look_that_hangs_leaves_the_chat_to_the_rider() {
 
 // ---- The cards ----
 
-fn program(path: &Path, text: &str) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-}
-
 /// The stand-in as a program that is installed, which also says its version as one does.
 fn installed(stand_ins: &StandIns, version: &str) -> String {
     format!(
@@ -1098,7 +1038,7 @@ async fn an_agent_of_an_earlier_release_can_be_brought_up_to_date() {
     let old = root
         .path()
         .join("coach/agents/claude/0.100.0/claude-agent-acp");
-    program(&old, &installed(&stand_ins, "0.100.0"));
+    write_program(&old, &installed(&stand_ins, "0.100.0"));
     let mut cards = Cards::new(root.path(), vec![Arc::new(agent(root.path(), LONG))]).await;
     cards.chat.command(ChatCommand::ListProviders);
     let card = cards.card(|card| card.status != CardStatus::Checking).await;
@@ -1118,14 +1058,14 @@ async fn an_agent_of_an_earlier_release_can_be_brought_up_to_date() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_program_that_says_no_version_keeps_nobody_waiting() {
     let (root, stand_ins) = (tempfile::tempdir().unwrap(), StandIns::new());
-    program(
+    write_program(
         &root.path().join("bin/claude-agent-acp"),
         "#!/bin/sh\nexec sleep 600\n",
     );
     let app_s = root
         .path()
         .join("coach/agents/claude/0.120.1/claude-agent-acp");
-    program(&app_s, &installed(&stand_ins, "0.120.1"));
+    write_program(&app_s, &installed(&stand_ins, "0.120.1"));
     // Thirty seconds in the product.
     let agent = agent(root.path(), Duration::from_secs(10));
     let mut cards = Cards::new(root.path(), vec![Arc::new(agent)]).await;
@@ -1154,7 +1094,7 @@ async fn a_coach_that_fails_every_message_is_not_ready() {
     let app_s = root
         .path()
         .join("coach/agents/claude/0.120.1/claude-agent-acp");
-    program(&app_s, &installed(&stand_ins, "0.120.1"));
+    write_program(&app_s, &installed(&stand_ins, "0.120.1"));
     let mut cards = Cards::new(root.path(), vec![Arc::new(agent(root.path(), LONG))]).await;
     cards.chat.command(ChatCommand::ListProviders);
     cards.card(|card| card.status == CardStatus::Ready).await;
@@ -1192,6 +1132,7 @@ impl Provider for Other {
         Presence::Present {
             program: None,
             version: None,
+            is_found: false,
         }
     }
 
@@ -1209,11 +1150,12 @@ impl Provider for Other {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_coach_chosen_in_the_middle_of_an_answer_takes_the_next() {
     let (root, stand_ins) = (tempfile::tempdir().unwrap(), StandIns::new());
-    let entry = builtin_agents().unwrap().remove(0);
-    let claude = ClaudeCode::new(entry, root.path().join("coach"))
-        .with_program(stand_ins.program("claude"))
-        .with_secret_directory(root.path());
-    let providers: Vec<Arc<dyn Provider>> = vec![Arc::new(claude), Arc::new(Other)];
+    let app_s = root
+        .path()
+        .join("coach/agents/claude/0.120.1/claude-agent-acp");
+    write_program(&app_s, &installed(&stand_ins, "0.120.1"));
+    let providers: Vec<Arc<dyn Provider>> =
+        vec![Arc::new(agent(root.path(), LONG)), Arc::new(Other)];
     let mut cards = Cards::new(root.path(), providers).await;
     cards.chat.command(ChatCommand::ListProviders);
     cards.card(|card| card.status == CardStatus::Ready).await;

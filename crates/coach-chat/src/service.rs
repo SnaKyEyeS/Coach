@@ -2,6 +2,7 @@
 //! kept in the app's store.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -175,11 +176,6 @@ pub enum ChatCommand {
     /// Sign out of the account the app keeps for the coach shown. An answer under way is
     /// stopped first.
     SignOut,
-    /// The code that the sign-in page shows.
-    SignInCode {
-        /// As he pasted it.
-        code: String,
-    },
     /// Give the sign-in up.
     CancelSignIn,
     /// Tell the providers' cards, and look how the chosen one stands.
@@ -225,7 +221,7 @@ pub enum ChatEvent {
         state: CoachState,
         /// In a sentence.
         text: String,
-        /// The version of Claude Code; none if it is not there.
+        /// The version of the coach's program; none if it is not there.
         version: Option<String>,
     },
     /// The conversations, the latest first.
@@ -352,12 +348,6 @@ pub enum ChatEvent {
         text: String,
         /// What can be done about it. The commands are the app's.
         offers: Vec<Offer>,
-    },
-    /// The page on which the rider signs in, to be opened for him. It may show a
-    /// code, which goes back as [`ChatCommand::SignInCode`].
-    SignInPage {
-        /// Its address.
-        url: String,
     },
     /// The sign-in is over. Unless it was given up, a `status` follows that says
     /// how things stand.
@@ -570,9 +560,9 @@ enum Purpose {
 /// What a task that ran beside the chat's loop has come to.
 enum Done {
     /// A backend said how it stands.
-    Status(Purpose, String, Status),
+    Status(Purpose, String, Option<PathBuf>, Status),
     /// A backend was to sign out, and says how it stands.
-    SignedOut(String, Status),
+    SignedOut(String, Option<PathBuf>, Status),
     /// A provider's program was looked for.
     Looked(String),
 }
@@ -594,6 +584,11 @@ struct Looks {
     checking: Option<Wanted>,
     /// Not before then, after the rider has broken one off.
     not_before: Option<Instant>,
+    /// One that was not made for want of a coach to ask: it is next once there is one.
+    missed: Option<Wanted>,
+    /// The last whose message found no coach. It is held for one only once, so that a coach
+    /// that says it is ready and then is not is not asked over and over.
+    found_none: Option<Id<Ride>>,
 }
 
 /// What a turn is about, if it is a look at a ride.
@@ -798,6 +793,7 @@ impl Service {
         // A chat started again tells a client that had asked before.
         self.settle().await;
         loop {
+            self.take_up_the_missed_look();
             self.start_look();
             if std::mem::take(&mut self.is_suggestion_due) {
                 self.suggest(false).await;
@@ -823,11 +819,13 @@ impl Service {
                 }
                 Some(done) = self.tasks.join_next(), if !self.tasks.is_empty() => {
                     match done {
-                        Ok(Done::Status(purpose, id, status)) => {
-                            self.status_came(purpose, id, status).await;
+                        Ok(Done::Status(purpose, id, program, status)) => {
+                            self.status_came(purpose, id, program, status).await;
                         }
                         Ok(Done::Looked(id)) => self.looked(&id).await,
-                        Ok(Done::SignedOut(id, status)) => self.signed_out(id, status).await,
+                        Ok(Done::SignedOut(id, program, status)) => {
+                            self.signed_out(id, program, status).await;
+                        }
                         // Only by a defect.
                         Err(error) => tracing::warn!(%error, "a task of the chat's failed"),
                     }
@@ -919,8 +917,7 @@ impl Service {
         self.tell(ChatEvent::Failed(failure));
     }
 
-    /// Says what is new among the proposals of the coach, made here or by a
-    /// Claude Code of the rider's own.
+    /// Says what is new among the proposals of the coach.
     async fn proposals_changed(&mut self, state: &ProposalsState) {
         for card in state.pending.iter().chain(state.recent.iter()) {
             if !self.seen.insert(card.id) || card.source != Source::Coach {
@@ -956,7 +953,6 @@ impl Service {
                 ChatCommand::Send { .. }
                 | ChatCommand::Answer { .. }
                 | ChatCommand::SignIn
-                | ChatCommand::SignInCode { .. }
                 | ChatCommand::CheckStatus => return self.held.push(command),
                 // What he has sent is taken and stopped: it cannot be stopped unseen.
                 ChatCommand::Cancel => {
@@ -1032,13 +1028,6 @@ impl Service {
             ChatCommand::LookAgain { ride } => self.look_again(ride).await,
             ChatCommand::SignIn => self.sign_in(),
             ChatCommand::SignOut => self.sign_out().await,
-            ChatCommand::SignInCode { code } => {
-                if let Some(running) = &self.sign_in {
-                    // One code is waited for; a second while it is read is dropped
-                    // with the sign-in that follows from the first.
-                    let _ = running.code.try_send(code);
-                }
-            }
             ChatCommand::CancelSignIn => {
                 if let Some(running) = &self.sign_in {
                     running.cancel.cancel();
@@ -1055,9 +1044,10 @@ impl Service {
         let Some(backend) = self.backend_of(id) else {
             return false;
         };
-        let (id, status) = (id.to_owned(), backend.status());
+        let status = backend.status();
+        let (id, program) = (id.to_owned(), self.program_asked(id));
         self.tasks
-            .spawn(async move { Done::Status(purpose, id, status.await) });
+            .spawn(async move { Done::Status(purpose, id, program, status.await) });
         true
     }
 
@@ -1067,7 +1057,25 @@ impl Service {
         self.ask_status(purpose, &self.answering_id());
     }
 
-    async fn status_came(&mut self, purpose: Purpose, id: String, status: Status) {
+    /// What a program says of itself is told of that program alone: this is where every
+    /// status comes, and `program` is whose it is.
+    async fn status_came(
+        &mut self,
+        purpose: Purpose,
+        id: String,
+        program: Option<PathBuf>,
+        status: Status,
+    ) {
+        if !self.is_of_the_coach(&id, program.as_deref()) {
+            // The one in its place is asked.
+            self.left_unsaid(&id);
+            if purpose == Purpose::Card {
+                self.ask_card(&id);
+            } else {
+                self.ask_status(purpose, &id);
+            }
+            return;
+        }
         self.noted(&id, &status);
         // Of one that does not answer, or no longer, only its card is told.
         if id != self.answering_id() {
@@ -1134,18 +1142,19 @@ impl Service {
         match backend.sign_out() {
             Some(signed_out) => {
                 self.is_signing_out = true;
+                let program = self.program_asked(&id);
                 self.tasks
-                    .spawn(async move { Done::SignedOut(id, signed_out.await) });
+                    .spawn(async move { Done::SignedOut(id, program, signed_out.await) });
             }
             None => self.fail(FailureKind::Service, "There is no account to sign out of."),
         }
     }
 
     /// The account has been asked to be forgotten: how it stands now, and what waited.
-    async fn signed_out(&mut self, id: String, status: Status) {
+    async fn signed_out(&mut self, id: String, program: Option<PathBuf>, status: Status) {
         self.is_signing_out = false;
         let is_still_in = matches!(status, Status::Ready { .. });
-        self.status_came(Purpose::Rider, id, status).await;
+        self.status_came(Purpose::Rider, id, program, status).await;
         if is_still_in {
             self.fail(FailureKind::Service, "Signing out did not work. Try again.");
         }
@@ -1156,7 +1165,6 @@ impl Service {
 
     async fn sign_in_step(&mut self, step: Option<SignInStep>) {
         match step {
-            Some(SignInStep::Page(url)) => self.tell(ChatEvent::SignInPage { url }),
             Some(SignInStep::Ended(status)) => {
                 self.sign_in = None;
                 // The child is started anew, and takes the new login up.
@@ -1164,9 +1172,10 @@ impl Service {
                 self.tell(ChatEvent::SignInEnded { cancelled: false });
                 let id = std::mem::take(&mut self.signing_in);
                 // Noted before the sign-in is over for the card, which would ask again.
+                let program = self.program_asked(&id);
                 self.noted(&id, &status);
                 self.signed_in_ended();
-                self.status_came(Purpose::Rider, id, status).await;
+                self.status_came(Purpose::Rider, id, program, status).await;
             }
             Some(SignInStep::Cancelled) | None => {
                 self.sign_in = None;
@@ -2059,11 +2068,14 @@ impl Service {
                 self.fail(FailureKind::Storage, error);
             }
         }
-        if let Some(failure) = failure {
-            if matches!(
+        let found_no_coach = failure.as_ref().is_some_and(|failure| {
+            matches!(
                 failure.kind,
                 FailureKind::NotLoggedIn | FailureKind::NotInstalled
-            ) {
+            )
+        });
+        if let Some(failure) = failure {
+            if found_no_coach {
                 self.ready = Some(false);
             }
             // Whatever failed, the next message starts the backend afresh.
@@ -2091,8 +2103,20 @@ impl Service {
                 let answer = answer.map(|part| coach_mcp::without_addresses(part));
                 let answer = answer.map(|part| look_text(&part)).unwrap_or_default();
                 let has_said = !proposals.is_empty();
+                let missed = (found_no_coach
+                    && !has_said
+                    && look.ending == LookEnding::Goes
+                    && self.looks.found_none != Some(look.ride))
+                .then_some(Wanted {
+                    ride: look.ride,
+                    asked: look.asked,
+                });
                 self.look_ended(look, conversation, outcome, answer, has_said)
                     .await;
+                if let Some(wanted) = missed {
+                    self.looks.found_none = Some(wanted.ride);
+                    self.miss_look(wanted).await;
+                }
             }
         } else if self.looks.not_before.is_some() {
             // The rider goes on talking: the look waits for him to have done.
@@ -2125,6 +2149,8 @@ impl Service {
         if running.is_some_and(|look| look.ride == wanted.ride) || is_checked {
             return;
         }
+        // This one comes first, whether it is the missed one or newer than it.
+        self.looks.missed = None;
         if let Some(before) = self.looks.waiting.replace(wanted)
             && before.ride != wanted.ride
         {
@@ -2136,15 +2162,31 @@ impl Service {
     /// conversation begun for it, unless something was said in it. One the rider asked for
     /// stays to be asked for again.
     async fn drop_look(&mut self, wanted: Wanted) {
-        if let Ok(Some(found)) = self.app.ride_to_look_at(wanted.ride).await
-            && let Some(conversation) = found.conversation
-        {
-            self.forget_unsaid(conversation).await;
-        }
-        let left = wanted
-            .asked
-            .then(|| (LookState::Failed, String::new(), None));
+        let conversation = self.look_s_own(wanted.ride).await;
+        // A ride whose conversation stays keeps it, as one that was not looked at.
+        let left = (wanted.asked || conversation.is_some())
+            .then(|| (LookState::Failed, String::new(), conversation));
+        let is_kept = left.is_some();
         let _ = self.app.set_ride_look(wanted.ride, left).await;
+        if is_kept {
+            // It is for the rider to ask for.
+            let _ = self.app.leave_the_look_to_the_rider(wanted.ride).await;
+        }
+    }
+
+    /// The conversation of a look that is not made now. One in which nothing but the app has
+    /// spoken is deleted; one that stays is named, and the ride keeps it, so that the next
+    /// try is made in it: a look has one conversation.
+    async fn look_s_own(&mut self, ride: Id<Ride>) -> Option<Id<Conversation>> {
+        let found = self.app.ride_to_look_at(ride).await.ok().flatten()?;
+        self.forget_unsaid(found.conversation?).await;
+        // Only one that is still there is named.
+        self.app
+            .ride_to_look_at(ride)
+            .await
+            .ok()
+            .flatten()?
+            .conversation
     }
 
     /// Deletes a conversation of a look in which the coach said nothing.
@@ -2173,6 +2215,25 @@ impl Service {
             }
             self.list().await;
         }
+    }
+
+    /// The look that found no coach is next, once there is one and no newer ride waits.
+    fn take_up_the_missed_look(&mut self) {
+        if self.ready == Some(true)
+            && let Some(wanted) = self.looks.missed.take()
+            && self.looks.waiting.is_none()
+            && self.looks.checking.is_none()
+        {
+            self.looks.waiting = Some(wanted);
+        }
+    }
+
+    /// Says with the ride that the look was not made, and holds it for a coach.
+    async fn miss_look(&mut self, wanted: Wanted) {
+        if let Err(error) = self.app.keep_the_look_for_the_coach(wanted.ride).await {
+            self.fail(FailureKind::Storage, error);
+        }
+        self.looks.missed = Some(wanted);
     }
 
     /// If a ride waits and nothing stands in its way, asks whether the coach can be
@@ -2212,13 +2273,20 @@ impl Service {
         let is_wanted = self.app.settings().latest().get(&COACH_LOOKS_AT_RIDES);
         if !is_wanted.unwrap_or(false) {
             self.drop_look(wanted).await;
-        } else if self.ready != Some(true) || self.begin_look(wanted).await.is_err() {
+        } else if self.ready != Some(true) {
+            self.fail_look(wanted.ride).await;
+            self.miss_look(wanted).await;
+        } else if self.begin_look(wanted).await.is_err() {
             self.fail_look(wanted.ride).await;
         }
     }
 
     async fn fail_look(&mut self, ride: Id<Ride>) {
-        let failed = (LookState::Failed, String::new(), None);
+        let failed = (
+            LookState::Failed,
+            String::new(),
+            self.look_s_own(ride).await,
+        );
         let _ = self.app.set_ride_look(ride, Some(failed)).await;
     }
 
@@ -2229,9 +2297,6 @@ impl Service {
         };
         // It has waited for so long that it is not made by itself any more.
         if !asked && !found.is_fresh {
-            if let Some(conversation) = found.conversation {
-                self.forget_unsaid(conversation).await;
-            }
             self.fail_look(ride).await;
             return Ok(());
         }

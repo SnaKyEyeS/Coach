@@ -73,13 +73,8 @@ var _asked_since_open := false
 var previews := {}
 ## The previews the rider has unfolded.
 var unfolded := {}
-## The sign-in under way, or {}: {"url": the page or "", "sent": whether a code
-## was handed in}.
-var signing_in := {}
 ## How the last sign-in ended, in words, or "".
 var sign_in_said := ""
-## The code the rider has typed and not sent.
-var code_draft := ""
 ## The proposal whose card shows the field to answer it in words, or "".
 var answer_open := ""
 ## What is typed in such fields, by proposal.
@@ -169,21 +164,9 @@ func restart() -> void:
 
 
 func sign_in() -> void:
-	signing_in = {"url": "", "sent": false}
 	sign_in_said = ""
-	code_draft = ""
 	changed.emit()
 	_tell("sign_in")
-
-
-func send_code() -> void:
-	var code := code_draft.strip_edges()
-	if code.is_empty() or signing_in.is_empty() or signing_in.get("sent", false):
-		return
-	signing_in.sent = true
-	changed.emit()
-	cards_changed.emit()
-	_tell({"sign_in_code": {"code": code}})
 
 
 func cancel_sign_in() -> void:
@@ -515,7 +498,6 @@ func _on_area(area: String) -> void:
 		# Nothing more comes of an answer that was under way.
 		if _was_broken:
 			is_pressed = false
-			signing_in = {}
 			_working_in = {}
 			if is_busy:
 				_give_up()
@@ -600,7 +582,7 @@ func _on_event(service: String, event: Variant) -> void:
 		return
 	var kind: String = event.keys()[0]
 	var body: Variant = event[kind]
-	if kind in ["providers", "connection", "trouble", "sign_in_page", "sign_in_ended"]:
+	if kind in ["providers", "connection", "trouble", "sign_in_ended"]:
 		is_pressed = false
 		cards_changed.emit.call_deferred()
 	match kind:
@@ -610,12 +592,7 @@ func _on_event(service: String, event: Variant) -> void:
 			is_checking = false
 			status = {"state": str(body.state), "text": str(body.text)}
 			_after_sign_in()
-		"sign_in_page":
-			if not signing_in.is_empty():
-				signing_in.url = str(body.url)
 		"sign_in_ended":
-			signing_in = {}
-			code_draft = ""
 			_awaiting_status = not body.cancelled
 			sign_in_said = "You cancelled the sign-in." if body.cancelled else ""
 		"conversations":
@@ -872,9 +849,6 @@ func _trouble(trouble: Dictionary) -> void:
 		_give_up()
 		return
 	var kind := str(trouble.kind)
-	# A sign-in that could not even begin.
-	if not signing_in.is_empty() and str(signing_in.url).is_empty():
-		signing_in = {}
 	var message := str(trouble.text)
 	if kind == "not_installed" or kind == "not_logged_in":
 		status = {"state": "not_installed" if kind == "not_installed" else "not_signed_in", "text": message}

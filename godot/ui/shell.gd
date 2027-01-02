@@ -120,6 +120,7 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 		open_menu(content, corner))
 	coach_panel.menu_done.connect(close_popover)
 	coach_panel.command_wanted.connect(carry_out)
+	coach_panel.settings_wanted.connect(show_coach_settings)
 	chat.changed.connect(_show_coach_state)
 	_side = CoachSide.new(coach_panel)
 	_side.width_chosen.connect(func(width: int) -> void:
@@ -306,7 +307,12 @@ func _fit_editor() -> void:
 ## about where the page does not say it: {"page", "id"}, as for a ride in its
 ## pop-up. It holds until a message is sent, another page is shown or the drawer is
 ## closed.
+##
+## With no coach installed there is nothing to ask: this leads to Settings > Coach.
 func ask_coach(about := {}) -> void:
+	if UI.has_no_coach(core.object("system")):
+		show_coach_settings()
+		return
 	coach_panel.show_view("talk")
 	toggle_coach(true)
 	# After the drawer has said where it stands.
@@ -320,9 +326,21 @@ func coach_command(command: Dictionary) -> void:
 	if command.has("open"):
 		close_popover()
 		chat.open(str(command.open.conversation), command)
-		ask_coach()
+		# What was said is read whether or not there is a coach now.
+		coach_panel.show_view("talk")
+		toggle_coach(true)
+	elif command.has("coach_settings"):
+		show_coach_settings()
 	else:
 		chat.carry_out(command)
+
+
+## Settings > Coach, from wherever the coach is offered.
+func show_coach_settings() -> void:
+	close_popover()
+	if coach_open:
+		toggle_coach(false)
+	go("coach_settings")
 
 
 func toggle_coach(open: bool) -> void:

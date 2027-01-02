@@ -231,8 +231,8 @@ fn with_margin(bytes: u64) -> u64 {
 }
 
 impl Installer {
-    /// For agents under `folder`, the coach's folder in the app's data, looked for first where
-    /// this computer's programs are.
+    /// For agents under `folder`, the coach's folder in the app's data; one that is not
+    /// installed there is looked for where this computer's programs are.
     #[must_use]
     pub fn new(folder: impl Into<PathBuf>) -> Self {
         Self {
@@ -391,11 +391,17 @@ impl Installer {
         self.offer(entry).map(|offer| offer.sizes.download)
     }
 
-    /// Looks for it: where programs are, then in the app's folder. A program of the rider's is
-    /// asked its version, and one that does not run is passed over; a copy of the app's that
-    /// does not run is said to be broken, if no other does.
+    /// Which program is the coach's: the one place that decides it. The app's own copy
+    /// where there is one, whatever else this computer has, and said to be broken where it
+    /// does not run; only where there is none, a program found where programs are, asked its
+    /// version and passed over if it does not run, which is for a system that cannot run the
+    /// downloaded one.
     #[must_use]
     pub fn find(&self, entry: &AgentEntry) -> Found {
+        let own = self.own(entry);
+        if !matches!(own, Found::Missing) {
+            return own;
+        }
         if let Some(found) = program::find_in(&self.search, &entry.coach.programs)
             && let Ok(version) = self.version(entry, &found, &self.stopped)
         {
@@ -404,6 +410,11 @@ impl Installer {
                 version,
             };
         }
+        own
+    }
+
+    /// The app's copy: never [`Found::OnPath`].
+    fn own(&self, entry: &AgentEntry) -> Found {
         let Some(release) = entry.distribution.binary.get(&self.platform) else {
             return Found::Missing;
         };
@@ -518,6 +529,17 @@ impl Installer {
         // Whatever else stands where the version goes: gone before anything is fetched, so
         // that what cannot be removed is said now and not after the download.
         clear(&installed)?;
+        // So is a copy of another version that does not run: on a system that no longer runs
+        // any, none then stands before a program found on it.
+        for other in names(&home) {
+            let old = home.join(&other).join(&offer.cmd);
+            if is_version(&other)
+                && old.is_file()
+                && let Err(Stop::Failed(..)) = self.own_version(entry, &old, cancel)
+            {
+                clear(&home.join(other))?;
+            }
+        }
         let free = match self.room {
             Some(room) => room,
             None => free_space(&home).map_err(|error| Stop::disk(&error))?,

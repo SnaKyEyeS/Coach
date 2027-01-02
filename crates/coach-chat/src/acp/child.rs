@@ -151,10 +151,8 @@ async fn next_or_end<T>(
 
 /// Where the program is.
 pub(super) fn find(config: &AcpConfig) -> Option<PathBuf> {
-    match &config.program {
-        Some(program) => program.is_file().then(|| program.clone()),
-        None => config.profile.find(),
-    }
+    let program = config.program.as_ref()?;
+    program.is_file().then(|| program.clone())
 }
 
 impl Running {

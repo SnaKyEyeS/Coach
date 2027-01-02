@@ -1,11 +1,7 @@
-//! What is known of Claude Code, for both ways of speaking to it: the direct adapter
-//! ([`claude`](crate::claude)) and its agent over the Agent Client Protocol
-//! ([`acp`](crate::acp)).
-//!
-//! The shapes are Claude Code's own, as the direct adapter has seen them: its start message,
-//! its wait before another try and the words of its errors. Over the protocol they come as
-//! `_claude/sdkMessage` and as an error's `data.errorKind`; that is not verified yet (the real
-//! trial, `tests/real_acp.rs`).
+//! What is known of Claude Code, which Claude's agent runs: its start message, its wait before
+//! another try and the words of its errors. Over the protocol they come as `_claude/sdkMessage`
+//! and as an error's `data.errorKind`. The real trial (`tests/real_acp.rs`) has seen the start
+//! message; the errors of a refusal have not been seen.
 
 use serde_json::Value;
 

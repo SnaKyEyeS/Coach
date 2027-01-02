@@ -17,6 +17,9 @@ const ACTIONS := {
 	"sign_in": ["Sign in", "sign_in"],
 	"sign_in_did_not_work": ["Try again", "sign_in"],
 	"signing_in": ["Cancel", "cancel_sign_in"],
+	"found_sign_in": ["Sign in", "sign_in"],
+	"found_failed": ["Try again", "check_status"],
+	"found_download_failed": ["Try again", {"install": {"id": "claude"}}],
 }
 
 
@@ -64,7 +67,7 @@ func test_every_status_says_the_core_s_words_and_offers_its_one_thing() -> void:
 		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/providers.json"))
 	var all := examples.keys()
 	all.sort()
-	var known := ACTIONS.keys() + ["ready", "ready_signed_in"]
+	var known := ACTIONS.keys() + ["ready", "found_ready"]
 	known.sort()
 	equal(all, known, "every example of the core's is tried")
 	for example: String in ACTIONS:
@@ -94,6 +97,22 @@ func test_every_status_says_the_core_s_words_and_offers_its_one_thing() -> void:
 		await stage.frames(6)
 		equal(_told(stage).map(_command).filter(func(c: String) -> bool: return c != "check_status" \
 			or str(ACTIONS[example][1]) == "check_status"), [str(ACTIONS[example][1])], example + ": told once")
+
+
+func test_a_found_program_is_said_to_be_so_and_the_app_s_own_offered_beside() -> void:
+	for example: String in ["found_sign_in", "found_failed"]:
+		var stage := await _page(example)
+		var card: Dictionary = stage.fixture.chat().card(example)
+		check(stage.texts().contains(str(card.origin_text)), example + ": said")
+		var own := _buttons(stage, "coach install")
+		equal(own.map(func(b: Button) -> String: return b.text), ["Install"], example + ": beside")
+		stage.fixture.chat().commands.clear()
+		stage.click(own[0].get_global_rect().get_center())
+		await stage.frames(6)
+		check(_told(stage).map(_command).has(str({"install": {"id": "claude"}})), example + ": installed")
+	var ready := await _page("found_ready")
+	check(ready.texts().contains("not installed by Coach"), "said of a ready one too")
+	check(_buttons(ready, "coach install").is_empty(), "with nothing to install")
 
 
 func test_a_press_answers_at_once_and_a_second_one_sends_nothing() -> void:
@@ -272,7 +291,7 @@ func test_the_look_as_the_page_opens_moves_nothing() -> void:
 	equal(dots.size(), 1, "it is seen to look, on the line of what it says")
 	var looking := [_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()]
 	# The app's own sign-in is told of once it is known, on a line below the choices.
-	var ready: Array = await _told_next(stage, "ready_signed_in")
+	var ready: Array = await _told_next(stage, "ready")
 	equal(ready[0], looking[0], "the choices stay where they are")
 	equal([ready[1].position.x, ready[1].size], [looking[1].position.x, looking[1].size], "so does the note")
 	equal(await _told_next(stage, "looking"), looking, "and another look at a ready one")
@@ -285,27 +304,16 @@ func test_a_look_from_a_status_with_a_button_keeps_its_line() -> void:
 	equal(await _told_next(stage, "not_installed_by_hand"), first, "and when it has")
 
 
-func test_a_sign_in_without_an_address_asks_for_no_code() -> void:
+func test_a_sign_in_under_way_asks_for_nothing() -> void:
 	var stage := await _page("sign_in")
 	var first: Array = await _told_next(stage, "sign_in")
 	stage.fixture.chat().card_of = "signing_in"
-	stage.shell.chat.signing_in = {"url": "", "sent": false}
 	stage.shell.chat.list_providers()
 	await stage.frames(8)
 	check(_named(stage, "SignIn") == null, "no field for a code")
 	check(not stage.texts().contains("sign-in page") and not stage.texts().contains("code"), "nor a word of one")
 	equal([_named(stage, "Choices").get_global_rect(), _named(stage, "note").get_global_rect()], first,
 		"nothing moves")
-
-
-func test_the_steps_of_a_sign_in_stand_where_the_model_does() -> void:
-	var stage := await _page("signing_in")
-	var below := _named(stage, "note").get_global_rect()
-	stage.shell.chat.signing_in = {"url": "https://claude.example/oauth", "sent": false}
-	stage.shell.chat.cards_changed.emit()
-	await stage.frames(6)
-	check(_named(stage, "SignIn") != null, "the code's field")
-	equal(_named(stage, "note").get_global_rect(), below, "in the same room")
 
 
 func test_the_download_s_bar_follows_the_core() -> void:
@@ -321,25 +329,6 @@ func test_the_download_s_bar_follows_the_core() -> void:
 	bar = _named(stage, "Download")
 	equal(bar.get_global_rect(), was, "in its place")
 	check(bar.value == 0.9 and stage.texts().contains("Downloading 220 of 244 MB"), "further")
-
-
-func test_signing_in_takes_the_code_on_the_card() -> void:
-	var stage := await _page("sign_in")
-	var opened: Array = []
-	stage.shell.open_outside = func(url: String) -> void: opened.append(url)
-	stage.fixture.chat().commands.clear()
-	_buttons(stage, "coach action")[0].pressed.emit()
-	await stage.frames(8)
-	equal(_told(stage), ["sign_in"], "asked")
-	_buttons(stage, "sign-in page")[0].pressed.emit()
-	equal(opened, ["https://claude.example/oauth?state=abc"], "the page")
-	var code: LineEdit = _named(stage, "SignIn").find_children("*", "LineEdit", true, false)[1]
-	equal(code.placeholder_text, SignInSteps.HINT, "what to do")
-	code.text = "right-code"
-	code.text_changed.emit(code.text)
-	code.text_submitted.emit(code.text)
-	await stage.frames(10)
-	check(_told(stage).has({"sign_in_code": {"code": "right-code"}}), "the code is handed in")
 
 
 func test_leaving_and_coming_back_shows_the_card_as_the_core_has_it() -> void:
@@ -367,10 +356,6 @@ func test_every_status_fits_without_a_scroll() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		for example: String in ACTIONS.keys() + ["ready"]:
 			var stage := await _page(example, window)
-			if example == "signing_in":
-				stage.shell.chat.signing_in = {"url": "https://claude.example/oauth", "sent": false}
-				stage.shell.chat.cards_changed.emit()
-				await stage.frames(6)
 			var scroll: ScrollContainer = stage.shell.screen.find_children("*", "ScrollContainer", true, false)[0]
 			var inside := (scroll.get_child(0) as Control).get_combined_minimum_size()
 			check(inside.y <= scroll.size.y and inside.x <= scroll.size.x,
@@ -387,11 +372,11 @@ func test_tab_goes_through_the_left_card_and_then_the_right() -> void:
 	var start: Control = _buttons(stage, "coach.provider")[0]
 	start.grab_focus()
 	var order: Array = []
-	for i in 5:
+	for i in 6:
 		stage.key(KEY_TAB)
 		await stage.frames(2)
 		order.append(str(stage.get_viewport().gui_get_focus_owner().get_meta("focus_key", "")))
-	equal(order, ["coach action", "coach.model", "coach.effort", "coach.freedom=nothing",
+	equal(order, ["coach sign_out", "coach action", "coach.model", "coach.effort", "coach.freedom=nothing",
 		"coach.freedom=sessions"], "left, then right")
 
 
@@ -674,7 +659,7 @@ func _told_of(stage: Stage) -> Array:
 
 
 func test_a_ready_card_draws_each_offer_by_its_deed() -> void:
-	var stage := await _page("ready_signed_in")
+	var stage := await _page("ready")
 	var button := _sign_out(stage)
 	var again: Button = _buttons_of(stage.shell.screen, "coach action")[0]
 	equal([button.text, str(button.theme_type_variation)], ["Sign out", "Quiet"], "a quiet button of its words")
@@ -684,8 +669,12 @@ func test_a_ready_card_draws_each_offer_by_its_deed() -> void:
 	check(button.get_global_rect().end.x <= again.get_global_rect().position.x, "the look stays at the end")
 	check(stage.texts().contains("Signed in with your Claude account, kept by this app."), "the core's note")
 	var plain := await _page("ready")
-	check(_sign_out(plain) == null, "none where none is offered")
 	var card: Dictionary = plain.fixture.chat().card("ready")
+	card.merge({"offers": [card.offers[0]]}, true)
+	plain.fixture.chat()._say({"providers": {"chosen": "claude", "cards": [card],
+		"words": plain.shell.chat.providers.words}})
+	await plain.frames(6)
+	check(_sign_out(plain) == null, "none where none is offered")
 	card.merge({"offers": [], "sign_in_note": ""}, true)
 	plain.fixture.chat()._say({"providers": {"chosen": "claude", "cards": [card],
 		"words": plain.shell.chat.providers.words}})
@@ -696,7 +685,7 @@ func test_a_ready_card_draws_each_offer_by_its_deed() -> void:
 
 func test_a_sign_out_is_sent_once_by_a_click_a_double_click_and_enter() -> void:
 	for way: String in ["click", "double", "enter"]:
-		var stage := await _page("ready_signed_in")
+		var stage := await _page("ready")
 		stage.fixture.chat().commands.clear()
 		var button := _sign_out(stage)
 		var at := button.get_global_rect().get_center()
@@ -721,7 +710,7 @@ func test_a_sign_out_is_sent_once_by_a_click_a_double_click_and_enter() -> void:
 
 
 func test_while_the_core_signs_out_the_button_is_off_and_keeps_its_place() -> void:
-	var stage := await _page("ready_signed_in")
+	var stage := await _page("ready")
 	var button := _sign_out(stage)
 	var before := button.get_global_rect()
 	stage.shell.chat.is_pressed = true
@@ -732,17 +721,17 @@ func test_while_the_core_signs_out_the_button_is_off_and_keeps_its_place() -> vo
 
 
 func test_look_again_s_keyboard_does_not_come_to_sign_out() -> void:
-	var stage := await _page("ready_signed_in")
+	var stage := await _page("ready")
 	(_buttons_of(stage.shell.screen, "coach action")[0] as Button).grab_focus()
 	await _told_next(stage, "looking")
-	await _told_next(stage, "ready_signed_in")
+	await _told_next(stage, "ready")
 	var held := stage.get_viewport().gui_get_focus_owner()
 	check(held is SignButton, "on the look again: %s" % held)
 
 
 func test_the_drawer_offers_no_sign_out() -> void:
 	var stage := await open()
-	stage.fixture.chat().card_of = "ready_signed_in"
+	stage.fixture.chat().card_of = "ready"
 	stage.key(KEY_C)
 	await stage.frames(6)
 	stage.fixture.chat()._say({"connection": {"state": "not_signed_in", "text": "Not signed in to Claude.",

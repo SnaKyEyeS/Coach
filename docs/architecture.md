@@ -11,7 +11,7 @@ mend the page. Each crate's `lib.rs` says more.
         ▼                              │       one JSON value a line, over a Unix socket
   coach-host ──────────────────────────────────────────────────────────────
   │  App (coach-app-core): devices, ride, recording, store, sync          │
-  │  Services beside it: the MCP server and the chat (claude -p)          │
+  │  Services beside it: the MCP server and the chat (an agent)           │
   ─────────────────────────────────────────────────────────────────────────
         │ Bluetooth (or simulated)     │ files                  │ HTTPS
    trainer, meters, strap        SQLite, ride directories   intervals.icu, Strava, map tiles
@@ -43,7 +43,7 @@ its last client unless a ride is on.
 | `coach-sync` | File formats, route importers, platform traits, intervals.icu, Strava, the upload queue, map tiles | core, record, store |
 | `coach-app-core` | The application: commands in, states out | all of the above |
 | `coach-mcp` | The MCP server: the coach's tools | app-core, core, store |
-| `coach-chat` | The chat: drives the installed Claude Code; a client for agents of any vendor (Claude's included) and an installer of them, not used yet | app-core, core, mcp |
+| `coach-chat` | The chat: a client for agents of the Agent Client Protocol (Claude's is the one the app has) and an installer of them | app-core, core, mcp |
 | `coach-host` | The process: socket, lock, services | app-core, core, devices, record, mcp, chat |
 | `coach-cli` | Development harness (`coach`) | app-core, core, devices, record, session, host |
 
@@ -157,51 +157,52 @@ marked.
   Plans are read with `list_plans` and `get_plan`, made or replaced with `propose_plan`, and
   followed, stopped, duplicated, removed or changed session by session with `propose`. Following,
   stopping, removing and replacing are always asked, whatever the setting.
-- `coach-chat`: one long-lived `claude -p` subprocess with only the app's tools, on the
-  login that Claude Code has. The app stores no account. Conversations and the coaching
-  log are in the store.
-- Whatever answers is behind `ChatBackend` (`coach-chat/src/backend.rs`). Beside today's
-  adapter there is a second one, which nothing in the app uses yet: `AcpBackend`
-  (`coach-chat/src/acp/`), a client of the Agent Client Protocol for an agent of any vendor,
-  run as a child process. What is a vendor's own is a value, its `Profile`; the rest knows the
-  protocol only. One task has the agent and the conversation; all that the agent says goes
-  through one short queue in its own order; an open request, the rider's cancel, the clock
-  and the agent's death are waited for together. The rules are at the top of `acp/mod.rs`,
-  each with its test in `tests/acp.rs`, where the agent is a script (`tests/fake/acp-agent`).
+- `coach-chat`: the coach is an agent that runs as a long-lived child process with only the
+  app's tools. The app installs its own copy and keeps its sign-in in its own data folder; it
+  never drives a Claude Code of the rider's. An agent found on the computer is used only
+  while the app has no copy of its own: one of its own that does not run is said to be
+  broken, and offered to be installed again. Conversations and the coaching log are in the
+  store.
+- Whatever answers is behind `ChatBackend` (`coach-chat/src/backend.rs`). `AcpBackend`
+  (`coach-chat/src/acp/`) is a client of the Agent Client Protocol for an agent of any vendor.
+  What is a vendor's own is a value, its `Profile`; the rest knows the protocol only. One task
+  has the agent and the conversation; all that the agent says goes through one short queue in
+  its own order; an open request, the rider's cancel, the clock and the agent's death are
+  waited for together. The rules are at the top of `acp/mod.rs`, each with its test in
+  `tests/acp.rs`, where the agent is a script (`tests/fake/acp-agent`).
   The agent is given the app's MCP server and an empty directory, is offered no files and no
   terminal, and gets leave for the app's tools only, one call at a time. What it can do with
   tools of its own is not checked.
-- Claude over the protocol (`AcpConfig::claude`, used by nothing yet) is the direct
-  adapter's equal against stand-ins, row by row in `tests/both.rs`, whose head names where
-  the two differ. Its entry in `providers/agents.json` says what is Claude's own: the
+- Claude's agent (`AcpConfig::claude`) is held to what the app promises of its coach in
+  `tests/parity.rs`, against a stand-in. Its entry in `providers/agents.json` says what is
+  Claude's own: the
   session's `_meta` with Claude Code's options (no tools of its own, no settings files, only
   the app's MCP server), the environment, the field that names a tool, the sign-in through
-  `--cli` and the start check. The check is the one the direct adapter makes
-  (`claude_check.rs`), on the start message the agent passes on, and over the protocol it also
+  `--cli` and the start check. The check (`claude_check.rs`) is made on the start message the agent passes on, and over the protocol it also
   asks for the mode the app chose. In a child's first turn words or a call before it, or an end
   without it, stop the turn; after that each further start message is checked again. A session
   that says it has left the mode is stopped too. Only a message of the session that is talked
   in counts. Model and effort are set in the session's options, the allowance is asked after
-  each turn. With no model chosen, neither way asks for one.
+  each turn. With no model chosen, none is asked for; one that is chosen and not offered
+  leaves the agent's default, and the rider is told.
   What holds the agent to the app's tools is that it has no others: `tools: []`, no settings
   files and only the app's MCP server at `session/new`, and the start check, which stops a
   turn whose start message lists anything else. The account chooses the mode a session starts
   in, which can be one where Claude decides by itself what to allow ("auto"); the app puts it
   in `default`, which asks, before anything is said, and talks in no session that cannot be.
   A path with `@` in what is sent would put that file into the conversation without any tool:
-  both ways set `CLAUDE_CODE_DISABLE_ATTACHMENTS`, by which it stays text. Unverified: that
-  over the direct link, which was not tried, and that a later version of Claude Code keeps it. Over
-  the protocol Claude Code is also told to take what it is sent as written (`verbatimPrompts`).
+  the app sets `CLAUDE_CODE_DISABLE_ATTACHMENTS`, by which it stays text. Unverified: that a
+  later version of Claude Code keeps it. It is also told to take what it is sent as written (`verbatimPrompts`).
   The adapter runs some commands itself (`/remote-control`, `/plugin`) when a message begins
   with one: what the app sends never does, and its list of commands is not used.
   The agent's sign-in opens the browser itself, with the rider's environment; its address is
-  not passed on, as that one gives a code to paste. Unverified: what it prints where no
+  not passed on, as that one gives a code to paste, and the app asks for none. Unverified: what it prints where no
   browser opens. No variable of the rider's that begins with `CLAUDE` or `ANTHROPIC` goes to
-  it, and "Sign out" on the card runs the agent's `auth logout` with the same. The two keep
-  apart: the app's agent has its settings
+  it, and "Sign out" on the card runs the agent's `auth logout` with the same. The agent has
+  its settings
   and sign-in in `agents/<id>/settings` of the coach's folder and runs in `agents/<id>/work`
-  (`AgentFolders`), so neither takes up the other's conversations. A conversation whose session
-  the agent does not have, from before the switch or dropped by age, is told to the new session
+  (`AgentFolders`), apart from any Claude Code of the rider's. A conversation whose session
+  the agent does not have, from before it was the coach or dropped by age, is told to the new session
   from the store: the last messages up to a bound, as part of the context block. A message
   stopped before it was handed over is not taken for told and goes with the next one. Deleting
   a conversation asks the agent to delete its session. The agent's idle compaction is off. The shapes its stand-in speaks are in
@@ -214,10 +215,12 @@ marked.
   The chat's loop waits for no program: looking for one and asking how it stands run in tasks
   of their own, which end with the chat.
   `start_with` takes a desk where `start` takes one backend, and switches between turns once
-  the chosen provider is ready (`service/offered.rs`). The host gives it the installed Claude
-  Code only.
-- `Installer` (`coach-chat/src/install/`), used by no provider of the product yet, finds an agent's program
-  (where programs are, then the app's copy in `<data>/coach/agents/<id>/<version>/`) and
+  the chosen provider is ready (`service/offered.rs`). The host gives it Claude's agent only.
+- `Installer` (`coach-chat/src/install/`) alone says which program is an agent's, and of
+  which kind: the app's copy in `<data>/coach/agents/<id>/<version>/` where there is one, which
+  is said to be broken where it does not run; only where there is none, one found where
+  programs are, for a system that cannot run the downloaded one. The card of a found one says so and, unless it is ready, offers the
+  installation of the app's own beside its other cure. It also
   installs the release that `coach-chat/src/providers/agents.json` names: https only, held to
   the release's SHA-256, unpacked beside its place with nothing let out of the folder, asked
   both its programs their version, synced to the disk, and only then renamed into place. The
@@ -227,6 +230,8 @@ marked.
 - The coach's drawer (`ui/components/coach_panel.gd`, placed by `coach_side.gd`) is the
   shell's: one of it, over the right edge of whichever page is shown, between the two bars,
   opened by "Coach" in the top bar, C, or a page's "Ask" button, and not shown during a ride.
+  With no coach installed those buttons lead to Settings > Coach instead (`Shell.ask_coach`),
+  and the drawer, which says what keeps the coach away, links there.
   It never changes the page's layout and is not modal. Closing it stops nothing; the button
   says whether an answer is being made or something waits unread (`coach_chat.gd`).
   Tab and the arrows do not go to what lies more than half under it. While something is
@@ -263,7 +268,7 @@ marked.
   answer what he looked at (`Message::looked`). The words are the core's.
 - With the pane open the interface says which page it is over (`ChatCommand::Looking`):
   the core answers with what may be asked there (`ChatEvent::Suggestions`), and has the
-  child of Claude Code started, if he can be talked to. Nothing is written to the child
+  agent started, if he can be talked to. Nothing is written to the child
   before the rider sends.
 - **A look at a ride.** When the app saves a ride of five minutes or more that it recorded,
   and the setting `coach.looks_at_rides` is on, the chat runs a turn of its own for it, in
@@ -274,7 +279,9 @@ marked.
   ride at most, the latest. A ride under way, the setting, and a deleted ride or conversation
   stop it; nothing of it runs during a ride. Where it stands is kept with the ride. A failure
   is said on the ride's page and nowhere else. A look cut short by the app's end is made at
-  the next start, for the latest ride only and within a day.
+  the next start, for the latest ride only and within a day. A look that found no coach
+  installed or signed in is not spent: it is made once there is one, then or at a later start
+  within that day, and the ride's page leads to Settings > Coach.
 - The drawer draws what the chat tells of the conversation it shows: one working line that
   changes in place, the line of what was looked at over an answer, the suggestions as chips
   above the field. Work in another conversation is said by the top bar's button alone. A

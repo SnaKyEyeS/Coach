@@ -610,7 +610,7 @@ def core_words(data):
                            "foot": {"line": "Nothing left to settle.", "settle": None},
                            "gone_text": "Not asked any more.",
                            "take_profile": offer("take_profile", "Take from intervals.icu", {"pull_profile": None})})
-    states["system"]["coach_status"] = "Claude Code is signed in, with a Team subscription."
+    states["system"]["coach_status"] = "The coach is signed in, with a Team subscription."
 
     for zone in states["rider"]["power_zones"]:
         low, high = zone["low"], zone["high"]
