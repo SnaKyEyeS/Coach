@@ -418,7 +418,7 @@ func _coach() -> void:
 	# The next is taken back from the card of the home screen.
 	await _asked("Another one. fake:propose", "a second free change")
 	await _until("done again", func() -> bool: return not chat.is_busy and _says("Done by your coach."))
-	_press("×")
+	_close_panel()
 	if await _until("the home card says so", func() -> bool: return _says("Changed without asking")):
 		await _shot("home-changed")
 		_press("Undo")
@@ -428,10 +428,10 @@ func _coach() -> void:
 	# Signed out, and in again.
 	var marker := OS.get_environment("HOME").path_join("fake-logged-out")
 	FileAccess.open(marker, FileAccess.WRITE).close()
-	_press("×")
+	_close_panel()
 	await _stage.frames(5)
 	_press("How was last week?")
-	await _until("signed out is said", func() -> bool: return _says("not signed in"))
+	await _until("signed out is said", func() -> bool: return _says("Not signed in"))
 	await _shot("coach-signed-out")
 	# The stand-in's sign-in: given up once, then finished with its code.
 	_press("Sign in")
@@ -452,19 +452,20 @@ func _coach() -> void:
 		_log("the host did not take the restart")
 		_bad += 1
 	FileAccess.open(marker, FileAccess.WRITE).close()
-	_press("×")
+	_close_panel()
 	await _stage.frames(5)
 	_press("How was last week?")
-	await _until("signed out again", func() -> bool: return _says("not signed in"))
+	await _until("signed out again", func() -> bool: return _says("Not signed in"))
 	DirAccess.remove_absolute(marker)
 	# The panel has looked by itself when it opened; wait for the button to be back.
-	await _until("Check again, or signed in already", func() -> bool:
-		return chat.readiness() == "ready" or _stage.find_text("Check again") != null)
+	# Signed out, it is looked at again when the drawer is opened anew.
 	if chat.readiness() != "ready":
-		_press("Check again")
+		_close_panel()
+		await _stage.frames(5)
+		_press("How was last week?")
 	await _until("signed in again", func() -> bool: return chat.readiness() == "ready")
 	await _failures()
-	_press("×")
+	_close_panel()
 	await _stage.frames(5)
 
 
@@ -496,14 +497,14 @@ func _failures() -> void:
 	# Without the program at all.
 	var program := OS.get_environment("COACH_FAKE")
 	DirAccess.rename_absolute(program, program + ".away")
-	_press("×")
+	_close_panel()
 	await _stage.frames(5)
 	_press("How was last week?")
 	await _until("not installed is said", func() -> bool: return _says("not installed"))
 	await _shot("coach-not_installed")
 	DirAccess.rename_absolute(program + ".away", program)
-	await _until("Check again can be pressed", func() -> bool: return _stage.find_text("Check again") != null)
-	_press("Check again")
+	await _until("Look again can be pressed", func() -> bool: return _stage.find_text("Look again") != null)
+	_press("Look again")
 	await _until("found again", func() -> bool: return chat.readiness() == "ready")
 
 
@@ -536,6 +537,13 @@ func _count(text: String) -> int:
 func _start_now() -> void:
 	if _stage.find_text("Start now") != null:
 		_press("Start now")
+
+
+## The drawer's cross, or whatever cross is in sight.
+func _close_panel() -> void:
+	if not _stage.press_cross():
+		_bad += 1
+		_log("no cross. The screen says:\n%s" % _stage.texts())
 
 
 func _press(text: String) -> bool:

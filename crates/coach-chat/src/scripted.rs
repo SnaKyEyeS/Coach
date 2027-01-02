@@ -2,6 +2,7 @@
 //! on the interface and for tests. No account, no network.
 
 use std::collections::VecDeque;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -147,7 +148,13 @@ impl ChatBackend for ScriptedBackend {
             }
             let _ = sender.send(TurnEvent::Ended(Usage::default())).await;
         });
-        Turn { events, cancel }
+        // The script has every message it is sent.
+        let handed_over = Arc::new(AtomicBool::new(true));
+        Turn {
+            events,
+            cancel,
+            handed_over,
+        }
     }
 
     fn status(&mut self) -> Pending<Status> {

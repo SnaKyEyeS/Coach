@@ -140,6 +140,6 @@ func test_prepared_from_a_ride_just_saved() -> void:
 	await stage.frames(6)
 	equal(_sent(stage, "prepare_strava_post"), [{"ride_id": "new-ride"}], "the offer's command")
 	check(stage.texts().contains("Ready for Strava"), "the pop-up over the saved ride")
-	stage.press("×")
+	check(stage.press_cross("Close"), "its cross")
 	await stage.frames(6)
 	check(stage.shell.popover == null, "closed")

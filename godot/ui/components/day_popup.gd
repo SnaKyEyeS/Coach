@@ -11,10 +11,10 @@ const RidePopup := preload("res://ui/components/ride_popup.gd")
 ## what the core says of each here, in the same order.
 static func open(shell: Shell, core: CoreProxy, heading: String, cards: Array,
 		entries: Array) -> void:
-	var close := UI.icon_button("×", "Close", func() -> void: shell.close_popover(), 22)
+	var close := SignButton.cross("Close", func() -> void: shell.close_popover())
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var title := UI.paragraph(heading, "Title", 1.2)
-	var box := UI.vbox(14, [UI.hbox(16, [UI.expand(title), close])])
+	var box := UI.vbox(14, [UI.hbox(16, [UI.level(title, close), close])])
 	box.name = "DayPopup"
 	for i in cards.size():
 		# The day stands over the pop-up: the card's own line of it says it again.

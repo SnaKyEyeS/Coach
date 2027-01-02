@@ -14,8 +14,10 @@
 //! # What holds
 //!
 //! - A release is installed only if the app knows its SHA-256, and only if what came has it.
-//! - What is in `<version>/` was unpacked whole and has run: the program is asked its version
-//!   before the rename.
+//! - What is in `<version>/` was unpacked whole and has run: before the rename the program is
+//!   asked its version, and so is the second program it leads to, where it has one (Claude
+//!   Code beside Claude's adapter), and what was unpacked is on the disk.
+//! - A copy that no longer runs so is said to be broken, and is installed anew.
 //! - One writer: the lock is the operating system's, so it holds between two programs as well,
 //!   and is let go when its holder dies.
 //! - What a host that stopped in the middle left is removed, never taken up again: by
@@ -117,6 +119,13 @@ pub enum Found {
         /// The program.
         program: PathBuf,
         /// Its version.
+        version: String,
+    },
+    /// The app's copy is there and does not run: to be installed anew.
+    Broken {
+        /// The program.
+        program: PathBuf,
+        /// The version of the folder it is in.
         version: String,
     },
     /// There is none.
@@ -319,12 +328,42 @@ impl Installer {
         }
     }
 
-    /// [`check::version`], counted for [`stop`](Self::stop). It is asked in the agent's own
-    /// folders, as it is run.
+    /// The version `program` says, if both programs of it run: itself, and the one it leads to
+    /// where the entry names one.
     fn version(
         &self,
         entry: &AgentEntry,
         program: &Path,
+        cancel: &CancellationToken,
+    ) -> Result<Option<String>, Stop> {
+        let version = self.ask_version(entry, program, &[], cancel)?;
+        if let Some(leading) = entry.second_program() {
+            self.ask_version(entry, program, leading, cancel)?;
+        }
+        Ok(version)
+    }
+
+    /// As [`version`](Self::version), for a copy of the app's: a release says its version, and
+    /// a file that says none (one that was left empty) is not it.
+    fn own_version(
+        &self,
+        entry: &AgentEntry,
+        program: &Path,
+        cancel: &CancellationToken,
+    ) -> Result<(), Stop> {
+        match self.version(entry, program, cancel)? {
+            Some(_) => Ok(()),
+            None => Err(Stop::new(InstallErrorKind::DoesNotRun, "no version said")),
+        }
+    }
+
+    /// [`check::version`], counted for [`stop`](Self::stop). It is asked in the agent's own
+    /// folders, as it is run.
+    fn ask_version(
+        &self,
+        entry: &AgentEntry,
+        program: &Path,
+        leading: &[String],
         cancel: &CancellationToken,
     ) -> Result<Option<String>, Stop> {
         let folders = AgentFolders::of(&self.folder, &entry.id);
@@ -339,7 +378,8 @@ impl Installer {
         let said = if cancel.is_cancelled() {
             Err(Stop::Cancelled)
         } else {
-            check::version(program, &folders.work, settings, self.version_limit, cancel)
+            let (work, limit) = (&folders.work, self.version_limit);
+            check::version(program, leading, work, settings, limit, cancel)
         };
         self.asking.fetch_sub(1, Ordering::SeqCst);
         said
@@ -352,7 +392,8 @@ impl Installer {
     }
 
     /// Looks for it: where programs are, then in the app's folder. A program of the rider's is
-    /// asked its version, and one that does not say it is passed over.
+    /// asked its version, and one that does not run is passed over; a copy of the app's that
+    /// does not run is said to be broken, if no other does.
     #[must_use]
     pub fn find(&self, entry: &AgentEntry) -> Found {
         if let Some(found) = program::find_in(&self.search, &entry.coach.programs)
@@ -378,13 +419,18 @@ impl Installer {
             .filter(|name| is_version(name) && home.join(name).join(&cmd).is_file())
             .collect();
         versions.sort_by_key(|version| (*version == entry.version, numbers(version)));
-        match versions.pop() {
-            Some(version) => Found::Installed {
-                program: home.join(&version).join(cmd),
-                version,
-            },
-            None => Found::Missing,
+        let mut broken = None;
+        for version in versions.into_iter().rev() {
+            let program = home.join(&version).join(&cmd);
+            match self.own_version(entry, &program, &self.stopped) {
+                // The host ends: nothing is said of what was not asked.
+                Ok(()) | Err(Stop::Cancelled) => return Found::Installed { program, version },
+                Err(Stop::Failed(..)) => {
+                    broken.get_or_insert(Found::Broken { program, version });
+                }
+            }
         }
+        broken.unwrap_or(Found::Missing)
     }
 
     /// Removes what installations that were stopped in the middle have left. Those that run
@@ -462,8 +508,8 @@ impl Installer {
         let installed = home.join(&entry.version);
         let program = installed.join(&offer.cmd);
         if program.is_file() {
-            match self.version(entry, &program, cancel) {
-                Ok(_) => return Ok(program),
+            match self.own_version(entry, &program, cancel) {
+                Ok(()) => return Ok(program),
                 Err(Stop::Cancelled) => return Err(Stop::Cancelled),
                 // It is installed anew.
                 Err(Stop::Failed(..)) => {}
@@ -499,11 +545,15 @@ impl Installer {
         let most = with_margin(offer.sizes.unpacked());
         unpack::unpack(&part.0, offer.form, &folder.0, most, cancel)?;
         drop(part);
-        self.version(entry, &folder.0.join(&offer.cmd), cancel)?;
+        self.own_version(entry, &folder.0.join(&offer.cmd), cancel)?;
+        // Before the name says that it is there: a power cut after the rename must not leave
+        // files that the disk never got.
+        sync(&folder.0).map_err(|error| Stop::disk(&error))?;
         if cancel.is_cancelled() {
             return Err(Stop::Cancelled);
         }
         fs::rename(&folder.0, &installed).map_err(|error| Stop::disk(&error))?;
+        sync_folder(&home).map_err(|error| Stop::disk(&error))?;
 
         // Only now that the new one stands.
         for other in names(&home) {
@@ -527,6 +577,26 @@ impl Drop for Passing {
     fn drop(&mut self) {
         remove(&self.0);
     }
+}
+
+/// Has the disk take every file and folder under `folder`, and the folder. Links are not
+/// followed: what they lead to is in the folder and is reached by its own name.
+fn sync(folder: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            sync(&entry.path())?;
+        } else if kind.is_file() {
+            File::open(entry.path())?.sync_all()?;
+        }
+    }
+    sync_folder(folder)
+}
+
+/// Has the disk take the names in a folder.
+fn sync_folder(folder: &Path) -> io::Result<()> {
+    File::open(folder)?.sync_all()
 }
 
 /// Removes whatever stands at `path`: a file, a link (not what it leads to) or a folder.

@@ -207,18 +207,24 @@ func _head(ride: Dictionary) -> Control:
 		command_wanted.emit(command))
 	_more.rename_wanted.connect(_rename.bind(ride, named, title))
 	_more.closed.connect(func() -> void: _free_up.call_deferred())
-	var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
+	var close := SignButton.cross("Close", func() -> void: close_wanted.emit())
 	close.set_meta("focus_key", "close")
-	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	close.custom_minimum_size.y = Tokens.BAR_BUTTON
-	_more.custom_minimum_size.y = Tokens.BAR_BUTTON
+	# As wide as the dots beside it.
+	close.custom_minimum_size = SignButton.RIDE
+	# The button, the dots and the cross share a middle line.
+	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_more.custom_minimum_size = Vector2(SignButton.RIDE.x if _more.text.is_empty() else 0.0, SignButton.RIDE.y)
+	_more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var again: Variant = ride.get("again")
 	var button: Button = null
 	if again is Dictionary:
 		button = UI.button(str(again.label), "", func() -> void: again_wanted.emit(again.command), Tokens.BAR_BUTTON)
 		button.set_meta("focus_key", "ride again")
-		button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	return UI.hbox(16, [left, button, UI.hbox(2, [_more, close])])
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# One row, with one middle line.
+	var at_end := UI.hbox(14, [button, UI.hbox(2, [_more, close])])
+	at_end.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return UI.hbox(16, [left, at_end])
 
 
 ## A field in the name's place, over it, so that nothing moves: Enter or leaving it

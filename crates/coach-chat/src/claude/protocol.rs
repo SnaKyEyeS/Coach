@@ -100,7 +100,7 @@ impl Reading {
         match (text(&line["type"]), text(&line["subtype"])) {
             ("system", "init") => {
                 self.is_begun = true;
-                if let Err(failure) = check_start(line) {
+                if let Err(failure) = check_start(line, None) {
                     self.is_checked = false;
                     return vec![TurnEvent::Failed(failure)];
                 }

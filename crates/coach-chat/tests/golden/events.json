@@ -192,11 +192,18 @@
             }
           ],
           "progress": 0.5,
+          "sign_in_note": "",
           "status": "downloading",
           "status_text": "Downloading 112 of 244 MB"
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "retrying": {

@@ -73,5 +73,6 @@
     "sign_in_code": {
       "code": "the-code-the-page-shows"
     }
-  }
+  },
+  "sign_out": "sign_out"
 }

@@ -15,7 +15,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use super::card::{About, ProviderCards, Step, card, megabytes};
+use super::card::{About, PageWords, ProviderCards, Step, card, megabytes};
 use super::reach::{Presence, Provider};
 use crate::backend::{Failure, FailureKind, Offers, Status};
 use crate::install::{InstallError, InstallEvent};
@@ -159,6 +159,8 @@ impl Desk {
             match &found {
                 // What it said of itself is of a program that is gone.
                 Presence::Missing => one.forget_program(),
+                // As is what was said of one that no longer runs.
+                Presence::Broken { .. } => one.forget_program(),
                 Presence::Present { program, .. } => {
                     one.failed = None;
                     if let Some(Presence::Present {
@@ -200,8 +202,11 @@ impl Desk {
                     _ => !matches!(one.presence, Some(Presence::Missing)),
                 },
             };
+            let is_ready = matches!(status, Status::Ready { .. });
             match (&one.presence, is_there) {
                 (Some(Presence::Present { .. }), true) => {}
+                // Only one that answers shows that a broken copy runs after all.
+                (Some(Presence::Broken { .. }), true) if !is_ready => {}
                 (_, true) => {
                     one.failed = None;
                     one.presence = Some(Presence::Present {
@@ -361,7 +366,7 @@ impl Desk {
             let mut known = self.known();
             known.installing = None;
             let one = known.each.entry(id.clone()).or_default();
-            if found == Presence::Missing {
+            if matches!(found, Presence::Missing | Presence::Broken { .. }) {
                 one.failed = failed;
             }
         }
@@ -409,15 +414,19 @@ impl Desk {
                 let (is_present, version) = match &one.presence {
                     None => (None, None),
                     Some(Presence::Missing) => (Some(false), None),
+                    Some(Presence::Broken { .. }) => (Some(true), None),
                     Some(Presence::Present { version, .. }) => (Some(true), version.as_deref()),
                 };
                 card(&About {
                     id,
                     name: provider.name(),
                     note: provider.note(),
+                    sign_in_note: provider.sign_in_note(),
+                    keeps_sign_in: provider.keeps_sign_in(),
                     link: provider.link(),
                     download,
                     is_present,
+                    is_broken: matches!(one.presence, Some(Presence::Broken { .. })),
                     version,
                     account: one.account.as_ref(),
                     unfit: one.unfit.as_ref(),
@@ -436,6 +445,7 @@ impl Desk {
         ProviderCards {
             chosen: chosen.to_owned(),
             cards,
+            words: PageWords::default(),
         }
     }
 }

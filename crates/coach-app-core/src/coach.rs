@@ -90,8 +90,7 @@ const CAN_UNDO: &str = "You can undo it.";
 /// Claude Code is not on this computer.
 pub const NOT_INSTALLED: &str = "Claude Code is not installed. Install it, sign in and try again.";
 /// Claude Code is there, and nobody is signed in.
-pub const NOT_SIGNED_IN: &str =
-    "You are not signed in to Claude. Sign in to Claude with the button below.";
+pub const NOT_SIGNED_IN: &str = "Not signed in to Claude.";
 
 /// What is said where the change itself is shown beside it.
 #[must_use]

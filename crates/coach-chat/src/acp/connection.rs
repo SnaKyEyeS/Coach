@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
-    AgentCapabilities, CancelNotification, HttpHeader, Implementation, InitializeRequest,
-    LoadSessionRequest, McpServer, McpServerHttp, NewSessionRequest, PromptRequest, PromptResponse,
-    QuotaPool, QuotaStatusRequest, RequestPermissionRequest, ResumeSessionRequest,
-    SessionNotification, SessionUpdate, SystemPrompt, SystemPromptMode,
+    AgentCapabilities, CancelNotification, DeleteSessionRequest, HttpHeader, Implementation,
+    InitializeRequest, LoadSessionRequest, McpServer, McpServerHttp, NewSessionRequest,
+    PromptRequest, PromptResponse, QuotaPool, QuotaStatusRequest, RequestPermissionRequest,
+    ResumeSessionRequest, SessionNotification, SessionUpdate, SystemPrompt, SystemPromptMode,
 };
 use agent_client_protocol::{
     Agent, Client, Dispatch, ErrorCode, Lines, TransportFrame, is_incoming_transport_closed,
@@ -77,6 +77,9 @@ pub(super) enum Heard {
 pub(super) enum Trouble {
     /// It is gone.
     Closed,
+    /// It says for the first time that it has no session of that name. Claude's agent says so
+    /// too when its Claude Code ended before it had said anything, whatever it ended of.
+    Lost,
     /// It says it cannot.
     Failed(Failure),
 }
@@ -102,10 +105,17 @@ fn agent_error(error: &agent_client_protocol::Error) -> AgentError {
 /// What an agent is started for.
 #[derive(Debug, Clone)]
 pub(super) enum Purpose {
+    /// To have a session deleted that the rider has deleted.
+    Delete(String),
     /// To see whether it runs.
     Look,
-    /// To talk, in this session if there is one, with the rider's model and effort.
-    Talk(Option<String>, Choice),
+    /// To talk, in this session if there is one, with the rider's model and effort. The session
+    /// is given up at the first word that it is not there only if the agent is `asked_again`.
+    Talk {
+        session: Option<String>,
+        choice: Choice,
+        asked_again: bool,
+    },
 }
 
 /// An agent that is ready.
@@ -521,19 +531,39 @@ async fn open(
     let hello = hello.map_err(|error| match Trouble::of(profile, &error) {
         // Whatever it says to this, the two do not speak the same protocol.
         Trouble::Failed(_) => Trouble::Failed(failure::of(profile, FailureKind::Outdated)),
-        Trouble::Closed => Trouble::Closed,
+        gone => gone,
     })?;
     let version = hello.agent_info.map_or_else(
         || profile.name.clone(),
         |agent| format!("{} {}", agent.name, agent.version),
     );
-    let Purpose::Talk(session, choice) = opening.purpose.clone() else {
-        return Ok(Opened {
-            version,
-            talk: None,
-        });
-    };
     let can = hello.agent_capabilities;
+    let (session, choice, asked_again) = match opening.purpose.clone() {
+        Purpose::Talk {
+            session,
+            choice,
+            asked_again,
+        } => (session, choice, asked_again),
+        Purpose::Delete(session) => {
+            if can.session_capabilities.delete.is_some() {
+                let request = DeleteSessionRequest::new(session);
+                // Best effort: one that is not there is as good as deleted.
+                if let Err(error) = agent.send_request(request).block_task().await {
+                    tracing::debug!(code = error.code.value(), "a session was not deleted");
+                }
+            }
+            return Ok(Opened {
+                version,
+                talk: None,
+            });
+        }
+        Purpose::Look => {
+            return Ok(Opened {
+                version,
+                talk: None,
+            });
+        }
+    };
     if !can.mcp_capabilities.http {
         let failure = failure::of(profile, FailureKind::NoTools);
         return Err(Trouble::Failed(failure));
@@ -543,7 +573,7 @@ async fn open(
     let resumed = match session {
         Some(session) => {
             queue.put(Heard::Resuming);
-            let options = setup.resume(agent, &can, &session).await?;
+            let options = setup.resume(agent, &can, &session, asked_again).await?;
             options.map(|offered| (session, offered))
         }
         None => None,
@@ -624,13 +654,14 @@ impl<'a> Setup<'a> {
     }
 
     /// Takes an earlier session up, and says what can be chosen in it. None if it could not:
-    /// one that is not there any more is given up, and nothing else gives it up. What may pass
-    /// is told as what it is.
+    /// one that is not there any more is given up, once the agent has been asked again, and
+    /// nothing else gives it up. What may pass is told as what it is.
     async fn resume(
         &self,
         agent: &v1::ConnectionTo<Agent>,
         can: &AgentCapabilities,
         session: &str,
+        asked_again: bool,
     ) -> Result<Option<Offered>, Trouble> {
         let profile = &self.opening.profile;
         let workspace = self.opening.workspace.clone();
@@ -664,8 +695,12 @@ impl<'a> Setup<'a> {
             }
             Err(error) => error,
         };
+        let error_of_agent = agent_error(&error);
         match Trouble::of(profile, &error) {
-            Trouble::Failed(_) if failure::is_lost(&agent_error(&error)) => Ok(None),
+            Trouble::Failed(_) if !asked_again && failure::may_have_ended(&error_of_agent) => {
+                Err(Trouble::Lost)
+            }
+            Trouble::Failed(_) if failure::is_lost(&error_of_agent) => Ok(None),
             trouble => Err(trouble),
         }
     }
