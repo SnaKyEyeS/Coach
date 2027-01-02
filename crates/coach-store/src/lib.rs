@@ -73,6 +73,6 @@ pub use error::{Error, RIDDEN};
 pub use proposals::HandChange;
 pub use reader::{Reader, SettingState};
 pub use rides::{IndexReport, Reindex};
-pub use store::{Clock, Store};
+pub use store::{Clock, IdSource, Store, counted_ids, random_ids};
 pub use stored::SetAside;
 pub use writer::Writer;

@@ -21,6 +21,7 @@ use std::io::{self, Read, Seek, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
+use coach_app_core::IdSource;
 use coach_app_core::worlds::WorldsFrom;
 use rustix::process::{Pid, test_kill_process};
 use serde::{Deserialize, Serialize};
@@ -318,14 +319,15 @@ impl Endpoint {
 
     /// Opens the socket and writes the file, in place of what a host that did not
     /// end well has left. For whoever has the lock.
-    pub(crate) fn open(runtime: &RuntimeDir, data: &Path) -> io::Result<Self> {
+    pub(crate) fn open(runtime: &RuntimeDir, data: &Path, ids: &IdSource) -> io::Result<Self> {
         let address = HostAddress {
             protocol: PROTOCOL,
             socket: Self::socket(runtime, data),
             secret: random(32)?,
             pid: std::process::id(),
             build: crate::BUILD.to_owned(),
-            run: random(8)?,
+            // No secret: it only tells this run from another.
+            run: hex(&ids()[2..]),
             data_directory: data.to_owned(),
         };
         let file = runtime.address_file(data);
@@ -387,6 +389,7 @@ fn publish(runtime: &RuntimeDir, address: &HostAddress, file: &Path) -> io::Resu
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+    use coach_app_core::counted_ids;
 
     #[test]
     fn the_run_time_directory_is_the_systems_or_else_in_the_home() {
@@ -496,7 +499,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let runtime = RuntimeDir::at(root.path().join("coach"));
         let data = root.path().join("data");
-        let endpoint = Endpoint::open(&runtime, &data).unwrap();
+        let endpoint = Endpoint::open(&runtime, &data, &counted_ids()).unwrap();
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&runtime.address_file(&data)), 0o600);
         assert_eq!(mode(&endpoint.address.socket), 0o600);
@@ -520,7 +523,7 @@ mod tests {
         fs::write(runtime.address_file(&data), "left").unwrap();
         // Nothing can listen where a directory is.
         fs::create_dir(Endpoint::socket(&runtime, &data)).unwrap();
-        assert!(Endpoint::open(&runtime, &data).is_err());
+        assert!(Endpoint::open(&runtime, &data, &counted_ids()).is_err());
         assert!(!runtime.address_file(&data).exists());
     }
 

@@ -194,8 +194,12 @@ A test that asks a real service or a real account is marked `#[ignore]` and stay
   COACH_WRITE_RECORDINGS=1 cargo test -p coach-host --test record   # recordings of a host
   ```
 
-  In this order. The second needs `python3`, which the dev shell brings. These
-  commands were read in the code, not run for this page. `coach-chat` has golden files of its own
+  In this order. The second needs `python3`, which the dev shell brings. **A regeneration
+  without a change of code changes nothing; a difference is a finding**, to be cured at its
+  cause. The recordings are made with a fixed clock and counted identifiers
+  (`Options::ids`), and a test records twice and compares (`tests/record.rs` of
+  `coach-host`). `mockup.json` and the golden files have no such test: their makers read no
+  clock and no randomness of the run. `coach-chat` has golden files of its own
   (`COACH_WRITE_GOLDEN=1 cargo test -p coach-chat`, before the fixtures' script, which copies
   the providers' cards). The worlds' `world.json`
   and maps are made by tools in `godot/world/tools/`.
