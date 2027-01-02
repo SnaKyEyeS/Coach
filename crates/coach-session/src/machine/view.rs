@@ -10,7 +10,6 @@ use coach_core::units::{MetresPerSecond, Watts};
 use coach_core::workout::ResolvedWorkout;
 
 use super::RideMachine;
-use super::road::Road;
 use crate::alert::Alert;
 use crate::device::Device;
 use crate::snapshot::{
@@ -58,16 +57,14 @@ impl RideMachine {
                 .map_or_else(Default::default, |metrics| metrics.ride().time_in_zones),
             cadence: self.cadence(),
             heart_rate: self.heart_rate(),
-            speed: self.road.as_ref().map(|road| {
-                if engine.phase == Phase::Running {
-                    road.speed()
-                } else {
-                    MetresPerSecond(0.0)
-                }
+            speed: Some(if engine.phase == Phase::Running {
+                self.road.speed()
+            } else {
+                MetresPerSecond(0.0)
             }),
-            distance: self.road.as_ref().map(Road::distance),
-            course: self.road.as_ref().and_then(Road::progress),
-            race: self.road.as_ref().and_then(Road::race_status),
+            distance: Some(self.road.distance()),
+            course: self.road.progress(),
+            race: self.road.race_status(),
             temperature: self
                 .devices
                 .iter()

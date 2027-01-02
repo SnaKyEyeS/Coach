@@ -403,7 +403,7 @@ pub struct RideSnapshot {
     /// Heart rate.
     pub heart_rate: Option<Bpm>,
     /// Speed of the simulated bicycle, from the reference power and the gradient.
-    /// Zero unless riding; `None` in a ride that goes nowhere.
+    /// Zero unless riding. Always there: every ride has a road.
     pub speed: Option<MetresPerSecond>,
     /// Distance the simulated bicycle has covered. In a race that is not the place on the
     /// course, for the riders line up along it.

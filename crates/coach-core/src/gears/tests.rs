@@ -8,6 +8,7 @@ use proptest::prelude::*;
 
 use super::sim::{RoadPlant, RoadPlantConfig};
 use super::*;
+use crate::rise::AT_ONCE;
 
 /// The gears on the simulated trainer, one reading and one decision a second.
 struct Bench {

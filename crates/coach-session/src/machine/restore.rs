@@ -145,7 +145,7 @@ impl Past {
             metrics: None,
             history: machine.history.clone(),
             before: Before::default(),
-            road: machine.road.clone().filter(Road::is_race),
+            road: Some(machine.road.clone()).filter(Road::is_race),
             altitude: None,
             at: Instant(header.origin_ms),
             expected: VecDeque::new(),
@@ -400,12 +400,8 @@ impl RideMachine {
             return Err(ResumeError::DifferentRide);
         }
         let mut past = Past::new(&machine, header);
-        let has_road = machine.road.is_some();
         for (index, entry) in entries.iter().enumerate() {
             past.take(entry, &entries[index + 1..])?;
-            if !has_road && past.metrics.is_some() {
-                past.second();
-            }
         }
         match past.engine.snapshot().phase {
             Phase::Ready => return Err(ResumeError::NothingRidden),
@@ -428,9 +424,9 @@ impl RideMachine {
         self.history = past.history;
         if let Some(mut road) = past.road {
             road.ride_again(timer);
-            self.road = Some(road);
-        } else if let Some(road) = &mut self.road {
-            road.restore(past.before, timer);
+            self.road = road;
+        } else {
+            self.road.restore(past.before, timer);
         }
         self.resistance.restore(past.wish);
         if let Some(gear) = past.gear {

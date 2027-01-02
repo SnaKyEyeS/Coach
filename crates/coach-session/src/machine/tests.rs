@@ -8,6 +8,7 @@ mod shelter;
 use coach_core::codec::ftms::SupportedPowerRange;
 use coach_core::control::{MatchState, PowerMatchConfig};
 use coach_core::course::Course;
+use coach_core::gears::GearsConfig;
 use coach_core::units::{GradePercent, Metres, MetresPerSecond};
 use coach_core::workout::{self, Limits, Target, Workout};
 use coach_devices::control::{
@@ -1219,6 +1220,24 @@ fn a_silent_reference_is_lost_as_well() -> TestResult {
     Ok(())
 }
 
+/// To the tick: at five seconds of silence it still counts, and at the next look it does not.
+#[test]
+fn a_power_meter_is_silent_after_five_seconds() -> TestResult {
+    let mut bench = in_state(RideState::Riding)?;
+    bench.sample(PEDALS, Reading::Power(Watts(103)));
+    bench.pedals = None;
+    let heard = bench.now;
+    let mut lost = None;
+    while lost.is_none() && bench.now < heard + 10_000 {
+        bench.now += 250;
+        bench.sample(TRAINER, Reading::Power(Watts(97)));
+        bench.input(Input::Tick);
+        lost = (!bench.references().is_empty()).then(|| bench.now - heard);
+    }
+    assert_eq!(lost, Some(5250));
+    Ok(())
+}
+
 #[test]
 fn a_fallback_keeps_what_was_learned() -> TestResult {
     let mut bench = Bench::riding(0)?;
@@ -2320,6 +2339,35 @@ fn resuming_by_hand_without_any_cadence_starts_light() -> TestResult {
     Ok(())
 }
 
+/// To the tick, for whatever holds it back: nobody tells from the first moment on whether he
+/// pedals. All three kinds of load share the figure.
+#[test]
+fn a_load_held_back_is_told_after_ten_seconds() -> TestResult {
+    let workout = || workout().resolve(Watts(200), &Limits::default());
+    let geared = RideConfig {
+        gears: Some(GearsConfig::default()),
+        ..config()
+    };
+    for (kind, mode, config) in [
+        ("ERG", RideMode::workout(workout()?), config()),
+        ("virtual gears", slope(5.0), geared),
+        ("real gears", slope(5.0), config()),
+    ] {
+        let mut bench = Bench::in_mode(mode, devices(), Roles::default(), config)?;
+        (bench.trainer, bench.pedals) = (None, None);
+        bench.command(RideCommand::Start);
+        let mut told = None;
+        while told.is_none() && bench.now < 20_000 {
+            bench.now += 250;
+            bench.input(Input::Tick);
+            let is_told = bench.alerts().contains(&Alert::LoadHeldBack);
+            told = is_told.then_some(bench.now);
+        }
+        assert_eq!(told, Some(10_000), "{kind}");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_release_is_given_during_the_hold_after_a_failure() -> TestResult {
     let mut bench = in_state(RideState::Riding)?;
@@ -2718,6 +2766,50 @@ fn a_level_grows_too() -> TestResult {
     Ok(())
 }
 
+/// For a little more than two seconds nobody has looked at the ride: a slope has the road's own 2 %
+/// for each of two seconds then, and a level of the brake its 10 %, and not for the time beyond.
+#[test]
+fn after_a_stall_a_load_rises_by_two_seconds_at_most() -> TestResult {
+    let value = |bench: &Bench| match bench.orders().last() {
+        Some(Order::Hold(Load::Road(road))) => road.grade.0,
+        Some(Order::Hold(Load::Level(level))) => level.as_percent(),
+        _ => f32::NAN,
+    };
+    let level = RideMode::level(ResistanceLevel::percent(90.0));
+    for (mode, most) in [(slope(0.0), 4.0), (level, 20.0)] {
+        let mut bench = on(mode, config())?;
+        bench.pedals = Some((200, 85.0));
+        bench.run(4);
+        bench.command(RideCommand::AdjustSlope(15.0));
+        // From two and a half seconds without a word of them on, legs count as rested.
+        bench.sample(PEDALS, Reading::Power(Watts(200)));
+        bench.sample(PEDALS, Reading::Cadence(Rpm(85.0)));
+        let before = value(&bench);
+        bench.now += 2250;
+        bench.input(Input::Tick);
+        let risen = value(&bench) - before;
+        assert!((risen - most).abs() < 0.01, "{before} and {risen} more");
+    }
+    Ok(())
+}
+
+/// The percent of a level are no percent of a slope, and nobody knows what a level takes. They are
+/// taken for it where it is asked whether his legs drive the wheel. Too little load, never too much.
+#[test]
+#[ignore = "open: at 50 % who gives 40 W stays at no load at all"]
+fn a_level_comes_to_who_gives_few_watts_too() -> TestResult {
+    let level = ResistanceLevel::percent(50.0);
+    for watts in [60, 40] {
+        let mut bench = on(RideMode::level(level), config())?;
+        bench.trainer = Some((watts, 80.0));
+        bench.pedals = Some((watts, 80.0));
+        bench.run(30);
+        let held = bench.machine.snapshot().resistance.and_then(|r| r.held);
+        assert_eq!(held, Some(Load::Level(level)), "{watts} W");
+    }
+    Ok(())
+}
+
 fn climb() -> Result<Arc<Course>, Box<dyn core::error::Error>> {
     let stretches = [(100.0, 0.0), (400.0, 10.0), (200.0, -30.0)];
     let stretches = stretches.map(|(length, grade)| (Metres(length), GradePercent(grade)));
@@ -2985,10 +3077,7 @@ fn the_journal_brings_back_the_ride_as_it_was_at_every_moment() -> TestResult {
         RideMode::workout(workout()?).along(climb()?),
         slope(3.0),
         RideMode::route(climb()?),
-        RideMode {
-            resistance: ResistanceSource::Level(ResistanceLevel::percent(30.0)),
-            position: PositionSource::None,
-        },
+        RideMode::level(ResistanceLevel::percent(30.0)),
     ];
     // One after the other, seven seconds apart.
     let commands = [
@@ -3022,10 +3111,6 @@ fn the_journal_brings_back_the_ride_as_it_was_at_every_moment() -> TestResult {
                     break 'ride;
                 }
                 moments += 1;
-                if mode.position == PositionSource::None {
-                    // Nothing tells the time every second here.
-                    bench.command(RideCommand::Mark("now".to_owned()));
-                }
                 let (machine, first) = carried_on(
                     &mode,
                     &config,

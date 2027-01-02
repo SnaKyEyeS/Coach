@@ -1,4 +1,7 @@
-//! What a trainer does not say of itself and has to be taken for granted.
+//! What a trainer does not say of itself and has to be taken for granted, and what it makes of a
+//! road by that.
+
+use crate::physics::GRAVITY;
 
 /// Figures of a trainer that FTMS neither tells nor sets, taken while it simulates a road.
 ///
@@ -65,5 +68,38 @@ impl Default for TrainerFigures {
             heaviest_flywheel: 150.0,
             least_force: 8.0,
         }
+    }
+}
+
+/// The force that a trainer which assumes this mass makes of a road: in newtons where its wheel
+/// stands, and what comes to that with the square of the speed of its wheel. `slope` is the
+/// gradient and the rolling resistance, both as shares; `wind_resistance` is the drag area times
+/// the density of the air, in kg/m.
+///
+/// It is reckoned with what the caller has, and not with the steps in which a road is told. The
+/// order of the operations counts to the last bit: orders hang on it.
+#[must_use]
+pub fn road_force(slope: f64, wind_resistance: f64, mass: f64) -> (f64, f64) {
+    (mass * GRAVITY * slope, 0.5 * wind_resistance)
+}
+
+/// What one percent of slope is on a trainer that assumes this mass, in newtons.
+#[must_use]
+pub fn a_percent(mass: f64) -> f64 {
+    mass * GRAVITY / 100.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// By hand, for everything that reckons with a road shares this, the simulated trainer too.
+    #[test]
+    fn a_road_is_as_heavy_as_by_hand() {
+        // 80 kg on 5 % with a rolling resistance of 0.004: 80 · 9.80665 · 0.054.
+        let (slope, wind) = road_force(0.054, 0.392, 80.0);
+        assert!((slope - 42.364_728).abs() < 1e-9, "{slope}");
+        assert!((wind - 0.196).abs() < 1e-12, "{wind}");
+        assert!((a_percent(80.0) - 7.845_32).abs() < 1e-9);
     }
 }
