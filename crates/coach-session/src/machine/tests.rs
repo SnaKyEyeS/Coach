@@ -2718,6 +2718,50 @@ fn a_level_grows_too() -> TestResult {
     Ok(())
 }
 
+/// For a little more than two seconds nobody has looked at the ride: a slope has the road's own 2 %
+/// for each of two seconds then, and a level of the brake its 10 %, and not for the time beyond.
+#[test]
+fn after_a_stall_a_load_rises_by_two_seconds_at_most() -> TestResult {
+    let value = |bench: &Bench| match bench.orders().last() {
+        Some(Order::Hold(Load::Road(road))) => road.grade.0,
+        Some(Order::Hold(Load::Level(level))) => level.as_percent(),
+        _ => f32::NAN,
+    };
+    let level = RideMode::level(ResistanceLevel::percent(90.0));
+    for (mode, most) in [(slope(0.0), 4.0), (level, 20.0)] {
+        let mut bench = on(mode, config())?;
+        bench.pedals = Some((200, 85.0));
+        bench.run(4);
+        bench.command(RideCommand::AdjustSlope(15.0));
+        // From two and a half seconds without a word of them on, legs count as rested.
+        bench.sample(PEDALS, Reading::Power(Watts(200)));
+        bench.sample(PEDALS, Reading::Cadence(Rpm(85.0)));
+        let before = value(&bench);
+        bench.now += 2250;
+        bench.input(Input::Tick);
+        let risen = value(&bench) - before;
+        assert!((risen - most).abs() < 0.01, "{before} and {risen} more");
+    }
+    Ok(())
+}
+
+/// The percent of a level are no percent of a slope, and nobody knows what a level takes. They are
+/// taken for it where it is asked whether his legs drive the wheel. Too little load, never too much.
+#[test]
+#[ignore = "open: at 50 % who gives 40 W stays at no load at all"]
+fn a_level_comes_to_who_gives_few_watts_too() -> TestResult {
+    let level = ResistanceLevel::percent(50.0);
+    for watts in [60, 40] {
+        let mut bench = on(RideMode::level(level), config())?;
+        bench.trainer = Some((watts, 80.0));
+        bench.pedals = Some((watts, 80.0));
+        bench.run(30);
+        let held = bench.machine.snapshot().resistance.and_then(|r| r.held);
+        assert_eq!(held, Some(Load::Level(level)), "{watts} W");
+    }
+    Ok(())
+}
+
 fn climb() -> Result<Arc<Course>, Box<dyn core::error::Error>> {
     let stretches = [(100.0, 0.0), (400.0, 10.0), (200.0, -30.0)];
     let stretches = stretches.map(|(length, grade)| (Metres(length), GradePercent(grade)));

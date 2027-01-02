@@ -377,6 +377,29 @@ mod tests {
         Ok(())
     }
 
+    /// By hand, for the ride, the race and what is said beforehand of a workout all share it. In the
+    /// middle of a kink any length gives the same: beside it the length shows.
+    #[test]
+    fn a_road_is_ridden_as_the_mean_over_twenty_metres() -> Result<(), CourseError> {
+        let climb = Course::from_gradients(&[
+            (Metres(100.0), GradePercent(0.0)),
+            (Metres(100.0), GradePercent(6.0)),
+        ])?;
+        // Of ten metres ahead and ten behind so many are on the climb.
+        for (at, metres) in [
+            (89.0, 0.0),
+            (92.0, 2.0),
+            (95.0, 5.0),
+            (105.0, 15.0),
+            (110.5, 20.0),
+        ] {
+            let ridden = climb.ridden_gradient(Metres(at)).0;
+            let by_hand = 6.0 * metres / 20.0;
+            assert!((ridden - by_hand).abs() < 0.01, "{at} m: {ridden} %");
+        }
+        Ok(())
+    }
+
     fn point(distance: f64, altitude: f64) -> CoursePoint {
         CoursePoint {
             distance: Metres(distance),
