@@ -408,7 +408,6 @@ async fn what_was_said_in_a_look_s_conversation_stays_when_it_is_made_again() {
 /// A look in whose conversation the rider has written gives way to a newer ride's, and is asked
 /// for later: one conversation for the ride as well.
 #[tokio::test(start_paused = true)]
-#[ignore = "switch, second read, small: a look that gives way to a newer ride leaves its first conversation"]
 async fn a_look_that_gave_way_to_a_newer_ride_keeps_its_conversation() {
     let slow = vec![TurnEvent::Text("It was".to_owned()); 20_000];
     let coach = Coach::absent(vec![slow]);

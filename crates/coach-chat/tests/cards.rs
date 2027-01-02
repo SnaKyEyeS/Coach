@@ -1695,7 +1695,6 @@ fn put_on_the_search_path(place: &Place, before: &str) {
 /// program is on the search path: the card says that the app's own does not run and offers to
 /// install it again. Nothing else answers in its place unsaid.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "switch, second read, condition 1: a damaged copy of the app's is passed over for a found program, unsaid"]
 async fn a_damaged_copy_of_the_app_s_is_not_passed_over_in_silence() {
     use std::os::unix::fs::PermissionsExt as _;
     let bytes = release(&stand_in());
@@ -1872,14 +1871,12 @@ async fn what_a_found_one_says_within_its_last_answer_is_forgotten_with_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "switch, second read, condition 2: a late status of the found program is put down to the app's own"]
 async fn what_a_found_one_says_after_an_installation_is_not_said_of_the_app_s_own() {
     let card = a_late_word_of_the_found_one(LateWord::AfterTheInstallation).await;
     assert_eq!(card.status, CardStatus::Ready, "{card:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "switch, second read, condition 2: the same, asked within an answer and said after it"]
 async fn what_a_found_one_says_after_its_last_answer_is_not_said_of_the_app_s_own() {
     let card = a_late_word_of_the_found_one(LateWord::AfterTheAnswer).await;
     assert_eq!(card.status, CardStatus::Ready, "{card:?}");
@@ -1888,7 +1885,6 @@ async fn what_a_found_one_says_after_its_last_answer_is_not_said_of_the_app_s_ow
 /// The found program fails the safety check in an answer that outlasts the installation: that is
 /// not said of the app's own.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "switch, second read, condition 2: the found program's failed check is put down to the app's own"]
 async fn a_check_that_a_found_one_fails_is_not_said_of_the_app_s_own() {
     let bytes = release(&stand_in());
     let server = Server::new(bytes.clone());
@@ -1936,7 +1932,6 @@ async fn a_check_that_a_found_one_fails_is_not_said_of_the_app_s_own() {
 /// The app's own could not be fetched, and the found one only wants a sign-in: he can still sign
 /// in to that one.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "switch, second read, small: a failed download takes the sign-in of a found program away"]
 async fn a_download_that_fails_leaves_the_sign_in_of_a_found_one() {
     let bytes = release(&stand_in());
     let server = Server::new(bytes.clone());
@@ -2031,4 +2026,33 @@ async fn a_found_program_is_given_what_the_app_s_own_is_given() {
         assert!(first(&given[0]).iter().any(|one| one.starts_with(asked)));
     }
     assert!(given[0] == given[1], "{given:#?}");
+}
+
+/// The same where the copy that no longer runs is of an earlier version, which the
+/// installation that fails would otherwise leave standing.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_copy_that_does_not_run_does_not_lock_anybody_out() {
+    let bytes = release("#!/bin/sh\nexit 1\n");
+    let server = Server::new(bytes.clone());
+    let place = Place::new();
+    own_copy(&place, "1.1.0", "#!/bin/sh\nexit 1\n");
+    put_on_the_search_path(&place, "");
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::DoesNotRun).await;
+    assert_eq!(label(&card), "Install");
+    talk.press(&card);
+    talk.card(CardStatus::Downloading).await;
+    let card = talk
+        .card_that(|card| !matches!(card.status, CardStatus::Downloading | CardStatus::Checking))
+        .await;
+    assert!(place.left().is_empty(), "{:?}", place.left());
+    if card.status != CardStatus::Ready {
+        talk.say(ChatCommand::CheckStatus);
+    }
+    let card = talk.card(CardStatus::Ready).await;
+    assert!(card.origin_text.is_some(), "{card:?}");
+    talk.end().await;
+    desk.stop();
 }

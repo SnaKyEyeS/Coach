@@ -455,6 +455,11 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         own.is_advised &= !stands.offer.as_ref().is_some_and(|offer| offer.is_advised);
         own
     });
+    // Nor does a download that failed take away what it could do before: looking again
+    // forgets the failure.
+    let back = (about.is_found && about.failed.is_some() && stands.status == CardStatus::Failed)
+        .then(look_again)
+        .flatten();
     let [models, efforts] = match &about.choices {
         Some([model, effort]) => [models(model, about.offers), choices(effort, None)],
         None => [Vec::new(), Vec::new()],
@@ -482,6 +487,7 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
             .offer
             .into_iter()
             .chain(own)
+            .chain(back)
             .chain(sign_out)
             .collect(),
         models,

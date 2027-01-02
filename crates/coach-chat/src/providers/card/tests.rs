@@ -229,7 +229,11 @@ fn every_status_has_its_words_and_its_one_action() {
             // A ready card signed in with the app's own account offers a sign-out too, and
             // one of a program that is not the app's and is not ready the app's own.
             let most = match *name {
-                "ready" | "found_ready" | "found_sign_in" | "found_failed" => 2,
+                "ready"
+                | "found_ready"
+                | "found_sign_in"
+                | "found_failed"
+                | "found_download_failed" => 2,
                 _ => 1,
             };
             assert!(card.offers.len() <= most, "{name}");
@@ -334,6 +338,10 @@ fn every_status_has_its_words_and_its_one_action() {
     assert_eq!(
         beside("found_failed"),
         [("Try again", false), ("Install", true)]
+    );
+    assert_eq!(
+        beside("found_download_failed"),
+        [("Try again", true), ("Look again", false)]
     );
     assert_eq!(
         beside("found_ready"),

@@ -153,7 +153,7 @@ const ACCOUNT_LIMIT: Duration = Duration::from_millis(500);
 pub struct AcpConfig {
     /// Which agent it is.
     pub profile: Arc<Profile>,
-    /// The program to run; none looks for the profile's.
+    /// The program to run; with none, the agent is not installed.
     pub program: Option<PathBuf>,
     /// The directory it runs in: one of the app's own that holds nothing, outside any
     /// repository. Agents file their sessions under it, so keep it the same.

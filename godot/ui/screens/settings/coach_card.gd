@@ -174,8 +174,10 @@ func _tell_action(row: Control, card: Dictionary) -> void:
 				func(_node: Control) -> void: pass])
 		wanted.append(button)
 	# What is offered beside it: the app's own, for a program that is not the app's.
-	for more: Dictionary in card.offers.slice(1):
-		wanted.append(["button " + str(more.action), _make_beside.bind(str(more.action)),
+	for place in range(1, card.offers.size()):
+		var more: Dictionary = card.offers[place]
+		# By its place too: two may be of the same deed.
+		wanted.append(["beside %d %s" % [place, more.action], _make_beside.bind(str(more.action)),
 			_tell_button.bind(more)])
 		if more.refused_text != null:
 			wanted.append(["refused beside", func() -> Control:
