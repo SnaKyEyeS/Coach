@@ -190,9 +190,9 @@ async fn a_ride_in_a_world_is_carried_on_where_it_was() {
         root: after,
     };
     let app = &bench.app;
-    // What was recorded counts, which may be some seconds less than what was shown.
     let recorded = app.launched().latest().unfinished[0].clone();
-    assert!(recorded.ridden.s > 380.0, "{recorded:?}");
+    let (ridden, shown) = (recorded.ridden.time(), before.elapsed.time());
+    assert_eq!(ridden.as_secs(), shown.as_secs());
     let mut devices = app.devices();
     let is_there = |state: &coach_app_core::devices::DevicesState| {
         let connected = coach_app_core::devices::Connection::Connected;

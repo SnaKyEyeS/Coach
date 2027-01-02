@@ -430,6 +430,7 @@ def ride_setup(world):
     percent, watts = [0, 55, 75, 90, 105, 120, 150, 180], [105, 143, 171, 200, 228, 285, None]
     names = ["Warm-up", "Interval 1 of 3", "Easy", "Interval 2 of 3", "Easy", "Interval 3 of 3", "Cool-down"]
     return {"title": "Sweet spot 3 × 12", "kind": "workout", "ftp_w": 190, "planned": span(4200, "1 h 10"),
+            "planned_of_text": "of 1 h 10",
             "strip": blocks(SS12), "steps": names,
             "zone_bar": [{"zone": i + 1, "start": percent[i] / 180, "end": percent[i + 1] / 180,
                           "upper_w": watts[i]} for i in range(7)],
@@ -467,7 +468,14 @@ def live(t):
             "distance_m": 7800.0 + 9.0 * t, "temperature_c": 20.4, "intensity_percent": 100,
             "resistance": "171 W", "matching": "matched to the power meter", "course_position": None,
             "to_go_m": None, "climbed_m": 42.0, "altitude_m": 80.0, "gradient_percent": 2.0,
-            "ahead": [], "alerts": [], "race": None}
+            "ahead": [], "alerts": [], "race": None,
+            # A gradient is a road's, and the core tells its words with the road.
+            "road": {"gradient_percent": 2.0, "gradient_text": "2.0 %", "steepness": "easy",
+                     "lap": None, "lap_text": None, "lap_distance_m": 7800.0 + 9.0 * t,
+                     "lap_distance_text": "7.8 km", "lap_distance_word_text": "ridden",
+                     "to_go_m": 9000.0, "to_go_text": "9.0 km", "to_go_word_text": "to go",
+                     "position": (7800.0 + 9.0 * t) / 16800.0, "altitude_m": 80.0, "climbed_m": 42.0,
+                     "climbed_text": "42 m", "ahead": [], "line_text": "", "climb": None}}
 
 
 def worlds():
@@ -602,7 +610,7 @@ def core_words(data):
                            "foot": {"line": "Nothing left to settle.", "settle": None},
                            "gone_text": "Not asked any more.",
                            "take_profile": offer("take_profile", "Take from intervals.icu", {"pull_profile": None})})
-    states["system"]["coach_status"] = "Claude Code is signed in, with a Team subscription."
+    states["system"]["coach_status"] = "The coach is signed in, with a Team subscription."
 
     for zone in states["rider"]["power_zones"]:
         low, high = zone["low"], zone["high"]
@@ -622,7 +630,7 @@ def core_words(data):
         one["plans"] = [] if one["source"] == "app" else [data["season"]]
 
     for snapshot in data["replay"]:
-        snapshot["live"].update({"place_line": None, "road": None, "graph": None})
+        snapshot["live"].update({"place_line": None, "graph": None})
     for device in states["devices"].get("remembered", []):
         device["release"] = None
     states["sync"]["question"] = None

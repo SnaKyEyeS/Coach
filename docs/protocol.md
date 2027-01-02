@@ -209,7 +209,7 @@ Beside the app the host runs services, which define their own messages. The host
 |---|---|---|
 | `chat`, the coach | `ChatCommand` in `crates/coach-chat/src/service.rs` | `ChatEvent`, same file |
 
-The chat also tells what the coach is doing (`working`, and `opened.working`) and what may be asked from the page that is open (`suggestions`). A client with the coach's pane sends `{"looking":{"at":{"page":"calendar"}}}` when it opens and at each change of page, and `{"looking":{}}` when it closes. The commands in the ride's `coach_look` are commands of the chat.
+The chat also tells what the coach is doing (`working`, and `opened.working`) and what may be asked from the page that is open (`suggestions`). A client with the coach's pane sends `{"looking":{"at":{"page":"calendar"}}}` when it opens and at each change of page, and `{"looking":{}}` when it closes. The commands in the ride's `coach_look` are commands of the chat; its `wants_settings` says that a look was not made for want of a coach installed and signed in to, which Settings > Coach is the way to.
 
 ### A service that fails
 
@@ -223,17 +223,17 @@ There is no answer: when it runs again its entry in `unavailable` is gone. A req
 
 What is said to a service that does not run is answered, never dropped. The chat answers with the event `failed`, kind `not_running`, remedy `restart`, and the same sentence; it sends that too at the moment it fails, followed by `turn_ended` if an answer was waited for. A chat that is started again opens the conversation that was shown (event `opened`). Rides are not touched by any of this.
 
-That Claude Code is not installed or not signed in is no failure of the service: the chat runs, says so in the event `connection`, and `check_status` finds it usable once that is put right. The area `system` has the sentence in `coach_state_text`. The chat's events `status`, `failed`, `tool_started` and `tool_finished` are older shapes of `connection`, `trouble` and `tool`, and go with protocol 2.
+That the coach is not installed or not signed in is no failure of the service: the chat runs, says so in the event `connection`, and `check_status` finds it usable once that is put right. The area `system` has the sentence in `coach_state_text`. The chat's events `status`, `failed`, `tool_started` and `tool_finished` are older shapes of `connection`, `trouble` and `tool`, and go with protocol 2.
 
 ### Signing in
 
-`{"tell":{"service":"chat","message":"sign_in"}}` runs `claude auth login`. The events: `sign_in_page {url}` (to be opened for the rider), then `sign_in_ended {cancelled}` and, unless cancelled, `status`. `{"sign_in_code":{"code":"…"}}` hands in the code if the page shows one; `"cancel_sign_in"` gives it up. It ends by itself after ten minutes. Not tried with the real program.
+`{"tell":{"service":"chat","message":"sign_in"}}` runs the sign-in of the coach's program, which opens the rider's browser itself: no address is told and no code asked. It ends with `sign_in_ended {cancelled}` and, unless cancelled, `status`; `"cancel_sign_in"` gives it up. It ends by itself after ten minutes; one whose browser does not open ends with a sentence that says so, and its card offers "Try again". `"sign_out"` signs out of an account that the app itself keeps: an answer under way is stopped first, and what is sent meanwhile waits.
 
 ### Providers
 
-The coaches there are to choose from, each with its card. The core makes every word and offers the one action that fits; the interface draws it and sends the offer's `command` back. `"list_providers"` asks for the cards, and from then on `providers {chosen, cards}` is told whenever one reads otherwise, also by a chat that was started again. `cards` has every provider, in the order of the list; the one whose `id` is `chosen` is the one to show.
+The coaches there are to choose from, each with its card. The core makes every word and offers the one action that fits; the interface draws it and sends the offer's `command` back. `"list_providers"` asks for the cards, and from then on `providers {chosen, cards, words}` is told whenever one reads otherwise, also by a chat that was started again. `cards` has every provider, in the order of the list; the one whose `id` is `chosen` is the one to show. `words` are the headings of the page they are chosen on: `{coach, may, model, effort}`.
 
-A card is `{id, name, note, status, status_text, detail_text, progress, link, link_text, offers, models, efforts, offered_models, default_model_id, offered_efforts}`. `note` says where the rider's data goes, `status_text` what is so, `detail_text` a quiet version line. `offers` holds the one action, or none; `models` and `efforts` are the choices, as `set_setting` offers with `is_chosen`; the model's include `""`, "Default", which asks the provider for no model and is the setting's default. `offered_models` and `offered_efforts` are what the provider's last session offered, each `{id, name}` by the agent's own names; empty until one was opened, and of a provider that does not tell. `default_model_id` is the id among `offered_models` that "Default" stands for, which is what the agent itself uses when none is asked; null until the agent has said so. The label of the model `""` then names it: "Default (Sonnet)". One example of each status is in `crates/coach-chat/tests/golden/providers.json`.
+A card is `{id, name, note, sign_in_note, status, status_text, detail_text, progress, link, link_text, offers, models, efforts, offered_models, default_model_id, offered_efforts}`. `note` says where the rider's data goes, `sign_in_note` whose sign-in is used (empty if nothing is to be said; of one the app keeps, only while somebody is signed in), `status_text` what is so, `detail_text` a quiet version line. `offers` holds the one action, or none; a ready card's is "Look again", followed, where the app keeps the sign-in, by "Sign out" (`action` `sign_out`, command `"sign_out"`); `models` and `efforts` are the choices, as `set_setting` offers with `is_chosen`; the model's include `""`, "Default", which asks the provider for no model and is the setting's default; once the provider has said which models it offers, those are the others, with their identifiers as `coach.model` values. `offered_models` and `offered_efforts` are what the provider's last session offered, each `{id, name}` by the agent's own names; empty until one was opened, and of a provider that does not tell. `default_model_id` is the id among `offered_models` that "Default" stands for, which is what the agent itself uses when none is asked; null until the agent has said so. The label of the model `""` then names it: "Default (Fable 5.2)". One example of each status is in `crates/coach-chat/tests/golden/providers.json`.
 
 | `status` | Means | Offer |
 |---|---|---|
@@ -248,9 +248,9 @@ A card is `{id, name, note, status, status_text, detail_text, progress, link, li
 
 - `{"select_provider":{"id":"…"}}` chooses. The choice is kept. The provider answers from the moment it is ready, between two turns; until then the one before goes on, and `connection` and `status` speak of that one.
 - `{"install":{"id":"…"}}` installs its program. One installation runs at a time: a second `install` does nothing. `"cancel_install"` gives it up. It goes on while the chat is started again, and is given up when the host ends.
-- `sign_in`, `sign_in_code`, `cancel_sign_in` and `check_status` act on the chosen provider. Choosing another gives a sign-in up.
+- `sign_in`, `cancel_sign_in`, `sign_out` and `check_status` act on the chosen provider. Choosing another gives a sign-in up.
 
-The cards of the product today: one, the installed Claude Code driven directly, which the app cannot install. So `downloading` and `does_not_run` do not occur yet.
+The cards of the product today: one, Claude's agent, which the app installs and keeps signed in.
 
 Events are sent in order, to those who asked for them in `subscribe`. States that changed before an event are sent before it. The last 4096 are kept for a client that is slow; after `missed` ask the service how things stand (for the chat: `{"open":{"conversation":"…"}}`).
 

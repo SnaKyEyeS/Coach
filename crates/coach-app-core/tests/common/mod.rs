@@ -74,6 +74,9 @@ pub fn clock(day: Date) -> Clock {
 pub fn options(root: &TempDir, sim: &SimTransport, clock: Clock) -> Options {
     Options {
         clock,
+        // Where nothing listens: an account on the data of a test must never be asked about
+        // at intervals.icu itself. A test with a stand-in puts its address here.
+        intervals_server: Some("http://127.0.0.1:9".to_owned()),
         ..Options::new(
             DataDir::at(root.path().join("data")),
             DeviceSource::Other(Arc::new(sim.clone())),
@@ -164,35 +167,16 @@ impl Bench {
         );
     }
 
-    /// The data as another run of the app would find it if this one died now. The
-    /// journal is written in real time, which the simulated one runs ahead of: this
-    /// waits for it first.
+    /// The data as another run of the app would find it if this one died now: with every entry
+    /// that the ride has handed to its journal until this moment of the simulated time, and
+    /// nothing later. A thread of its own writes them, in real time, which the simulated one
+    /// runs ahead of: it is waited for, while the simulated time stands.
     pub fn crashed(&self) -> TempDir {
-        let now = self.app.hub().clock().now().0;
-        let written = |path: &std::path::Path| {
-            let journal = std::fs::read_to_string(path.join("journal.jsonl")).unwrap();
-            let last = journal.lines().last().and_then(|line| {
-                let entry: serde_json::Value = serde_json::from_str(line).ok()?;
-                entry["t"].as_u64()
-            });
-            // Something is written every second.
-            last.is_some_and(|last| last + 2000 > now)
-        };
-        let rides = self.app.store().data_dir().rides();
-        // The directories are named after the time: the last by name is the one that is on.
-        let riding = std::fs::read_dir(rides)
-            .into_iter()
-            .flatten()
-            .map(|entry| entry.unwrap().path())
-            .max();
-        if self.app.ride().latest().is_active()
-            && let Some(path) = riding
-        {
-            let started = std::time::Instant::now();
-            while !written(&path) {
-                assert!(started.elapsed() < Duration::from_secs(60), "{path:?}");
-                std::thread::sleep(Duration::from_millis(5));
-            }
+        let started = std::time::Instant::now();
+        while !self.app.is_ride_written() {
+            let waited = started.elapsed();
+            assert!(waited < Duration::from_secs(60), "the journal is behind");
+            std::thread::sleep(Duration::from_millis(1));
         }
         let root = tempfile::tempdir().unwrap();
         copy(self.root.path(), root.path());

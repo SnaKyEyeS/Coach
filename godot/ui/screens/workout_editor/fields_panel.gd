@@ -101,10 +101,10 @@ func _step(id: int, step: CoreTypes.StepFields) -> void:
 			number.unit if index == step.cadence.size() - 1 else ""))
 	var offer := step.cadence_offer
 	var removes := not step.cadence.is_empty()
-	var toggle := UI.button("×" if removes else offer.label, "Quiet" if removes else "Link",
-		func() -> void: wanted.emit(offer.command), 30)
+	var ask := func() -> void: wanted.emit(offer.command)
+	var toggle: Button = SignButton.cross(offer.label, ask, Vector2(Tokens.TARGET, Tokens.TARGET)) if removes \
+		else UI.button(offer.label, "Link", ask, 30)
 	toggle.accessibility_name = offer.label
-	toggle.tooltip_text = offer.label if removes else ""
 	toggle.set_meta("focus_key", "cadence %d" % id)
 	toggle.disabled = not _enabled
 	cadence.append(toggle)

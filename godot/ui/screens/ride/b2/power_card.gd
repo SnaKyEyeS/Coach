@@ -1,14 +1,16 @@
 extends "res://ui/screens/ride/b2/piece.gd"
-## Power, big, with its target and how it goes, and the zone bar folded in below:
-## the zones on a scale of power, the one ridden in raised, a needle for the
-## power and a mark for the target. Without zones a sentence takes their place.
+## Power of the last 3 s, big, with its target and how it goes. The one display of
+## both ride screens: over a world a card, in whose foot the zone bar lies; on the
+## plain screen a tile, the target beside the figure with its zone.
 
+## The card over a world; on the plain screen it takes the room it is given.
 const SIZE := Vector2(452, 232)
-const BAR := Rect2(32, 170, 388, 0)
+## Where in the card the zone bar lies.
+const BAR_AT := Rect2(0, 170, SIZE.x, SIZE.y - 170)
+## The design height of the plain screen's tile; a taller one centres its content.
+const TILE := 215.0
 ## How wide the bar of the shelter is.
 const DRAFT_WIDE := 150.0
-## The least width in which a zone's name can stand, raised.
-const RAISED_NAME := 38.0
 
 
 ## How he is to the pace of the lead car, as the core tells it.
@@ -25,21 +27,6 @@ class Pace extends RefCounted:
 		from = band_from
 		to = band_to
 		is_off = off
-
-
-## A zone on the scale: from `start` to `end`, 0 to 1.
-class Zone extends RefCounted:
-	var zone := 0
-	var start := 0.0
-	var end := 0.0
-	## The power where it ends, as written; "" for the last.
-	var upper := ""
-
-	func _init(number := 0, from := 0.0, to := 0.0, bound := "") -> void:
-		zone = number
-		start = from
-		end = to
-		upper = bound
 
 
 ## Where the power comes from: "Pedals".
@@ -61,39 +48,17 @@ var draft := -1.0
 ## While the field rolls out behind the lead car, the bar of the pace stands in
 ## that place; null else.
 var pace: Pace
-var zones: Array[Zone] = []
-## The zone ridden in; 0 if none.
-var zone := 0
-## The power and the target on the scale, 0 to 1; below 0 if there is none.
-var needle := -1.0
-var mark := -1.0
-## Said in the bar's place when there are no zones.
-var no_zones := ""
-## The bar shows the time spent in each zone: [zone, share, time as written].
-var by_time := false
-var times: Array = []
-
-## The bar was clicked.
-signal toggle_wanted
-
-
-func _init() -> void:
-	super()
-	mouse_filter = Control.MOUSE_FILTER_PASS
-
-
-func _gui_input(event: InputEvent) -> void:
-	var click := event as InputEventMouseButton
-	if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT and click.position.y >= px(BAR.position.y) \
-			and not zones.is_empty():
-		accept_event()
-		toggle_wanted.emit()
+## The zone of the target, told on the plain screen; 0 if none.
+var target_zone := 0
 
 
 func paint() -> void:
+	var caption := "POWER 3 S" + (" · " + source.to_upper() if source else "")
+	if page:
+		_paint_tile(caption)
+		return
 	panel(box(0, 0, SIZE.x, SIZE.y))
-	words(20, 28, "POWER 3 S" + (" · " + source.to_upper() if source else ""), 14, "muted", "regular",
-		HORIZONTAL_ALIGNMENT_LEFT, 1)
+	words(20, 28, caption, 14, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
 	figure(16, 150, power, "W", 132)
 	if target:
 		words(SIZE.x - 20, 77, target_word, 14, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT, 1)
@@ -101,21 +66,34 @@ func paint() -> void:
 		write(Vector2(px(SIZE.x - 24) - unit, px(131)), target, 54, ink("ink"), "medium",
 			HORIZONTAL_ALIGNMENT_RIGHT)
 		if adherence:
-			var colour := adherence_colour if adherence_colour else "good" if on_target else "warning"
-			var w := words(SIZE.x - 20, 30, adherence, 18, colour, "regular", HORIZONTAL_ALIGNMENT_RIGHT)
-			Draw.dot(self, Vector2(px(SIZE.x - 31) - w, px(24)), px(5), Tokens.ride(colour))
+			var named := adherence_colour if adherence_colour else "good" if on_target else "warning"
+			var w := words(SIZE.x - 20, 30, adherence, 18, named, "regular", HORIZONTAL_ALIGNMENT_RIGHT)
+			Draw.dot(self, Vector2(px(SIZE.x - 31) - w, px(24)), px(5), colour(named))
 	if pace != null:
 		_paint_pace()
 	elif draft >= 0.0:
 		_paint_draft()
-	if not zones.is_empty():
-		if by_time:
-			_paint_times()
-		else:
-			_paint_zones()
-	elif no_zones:
-		draw_multiline_string(Fonts.face(), at(20, 180), no_zones, HORIZONTAL_ALIGNMENT_LEFT, px(SIZE.x - 40),
-			fs(14), 3, Tokens.ride("muted"))
+
+
+## The plain screen's tile: the figure as big as it gets, what is asked beside it.
+func _paint_tile(caption: String) -> void:
+	draw_set_transform(Vector2(0, rise(TILE)))
+	words(30, 35, caption, 13, "muted", "regular", HORIZONTAL_ALIGNMENT_LEFT, 1)
+	var w := write(at(30, 178), power, 150, ink("ink"), "medium", HORIZONTAL_ALIGNMENT_LEFT, -3)
+	var unit_at := px(30) + w + px(14)
+	var x := unit_at + write(Vector2(unit_at, px(178)), "W", 24, ink("muted")) + px(44)
+	if not target:
+		return
+	var label := write(Vector2(x, px(92)), target_word, 13, ink("muted"), "regular",
+		HORIZONTAL_ALIGNMENT_LEFT, 1)
+	if target_zone > 0:
+		chip(Vector2(x + label + px(10), px(78.5)), target_zone, false)
+	var figure_wide := write(Vector2(x, px(145)), target, 54, ink("soft"), "medium")
+	write(Vector2(x + figure_wide + px(8), px(145)), "W", 20, ink("muted"))
+	if adherence:
+		var named := "good" if on_target else "warning"
+		Draw.dot(self, Vector2(x + px(7), px(170)), px(7), colour(named))
+		write(Vector2(x + px(22), px(178)), adherence, 22, ink(named))
 
 
 ## A slim bar's name and its track, at the top right; the track, in pixels.
@@ -133,7 +111,7 @@ func _paint_pace() -> void:
 	draw_rect(Rect2(track.position + Vector2(track.size.x * pace.from, 0),
 		Vector2(track.size.x * (pace.to - pace.from), track.size.y)), Color(ink("good"), 0.45))
 	var mark_box := pace_mark_box()
-	Draw.rounded(self, mark_box.grow(px(2)), Tokens.ride("dot_edge"), px(6))
+	Draw.rounded(self, mark_box.grow(px(2)), colour("dot_edge"), px(6))
 	Draw.rounded(self, mark_box, ink(pace_colour()), px(4))
 
 
@@ -156,82 +134,3 @@ func _paint_draft() -> void:
 		# Never narrower than it is high: the least of it is a dot.
 		var wide := maxf(track.size.x * minf(draft, 1.0), track.size.y)
 		Draw.rounded(self, Rect2(track.position, Vector2(wide, track.size.y)), ink("good"), px(6))
-
-
-func _paint_zones() -> void:
-	var y := BAR.position.y
-	var lower := ""
-	for entry in zones:
-		var a := BAR.position.x + BAR.size.x * entry.start
-		var b := BAR.position.x + BAR.size.x * entry.end
-		var colour := Tokens.ride_zone(entry.zone)
-		if entry.zone == zone:
-			var raised := raised_boxes(entry)
-			var round := int(px(4))
-			if raised.size() == 1:
-				Draw.corners(self, box_of(raised[0]), colour, [round, round, 0, 0])
-			else:
-				# The name's tab is wider than a narrow zone: its lower corners are
-				# rounded by no more than it stands out, so that no notch is left.
-				var out := int(px((raised[0].size.x - raised[1].size.x) / 2.0))
-				Draw.corners(self, box_of(raised[0]), colour, [round, round, mini(round, out), mini(round, out)])
-				draw_rect(box_of(raised[1]), colour)
-			words(raised[0].get_center().x, y + 16, "Z%d" % entry.zone, 14, "on_zone", "semibold",
-				HORIZONTAL_ALIGNMENT_CENTER)
-			if lower:
-				words(a - 2, y + 57, lower, 13, "muted", "regular", HORIZONTAL_ALIGNMENT_RIGHT)
-			if entry.upper:
-				words(b, y + 57, entry.upper, 13, "muted")
-		else:
-			draw_rect(box(a, y + 24, maxf(b - a - 2, 1), 6), Color(colour, 0.55))
-		lower = entry.upper
-	if needle >= 0.0:
-		var x := BAR.position.x + BAR.size.x * minf(needle, 1.0)
-		Draw.rounded(self, box(x - 4, y + 21, 8, 20), Tokens.ride("dot_edge"), px(3))
-		Draw.rounded(self, box(x - 2, y + 22, 4, 18), Tokens.ride("ink"), px(2))
-	if mark >= 0.0:
-		var x := BAR.position.x + BAR.size.x * minf(mark, 1.0)
-		var points := PackedVector2Array([at(x, y + 34), at(x + 7, y + 44), at(x - 7, y + 44)])
-		draw_colored_polygon(points, Tokens.ride("ink"))
-		points.append(points[0])
-		draw_polyline(points, Tokens.ride("dot_edge"), maxf(px(1), 1.0), true)
-
-
-## The zone ridden in, raised above the bar, in the card's own measures: one
-## piece as wide as the zone on the bar when its name has room in it, else the
-## name's tab and under it the zone, both about the same middle.
-func raised_boxes(entry: Zone) -> Array[Rect2]:
-	var a := BAR.position.x + BAR.size.x * entry.start
-	var wide := maxf(BAR.size.x * (entry.end - entry.start) - 2.0, 1.0)
-	var y := BAR.position.y
-	if wide >= RAISED_NAME:
-		return [Rect2(a, y, wide, 32)]
-	return [Rect2(a + (wide - RAISED_NAME) / 2.0, y, RAISED_NAME, 22), Rect2(a, y + 22, wide, 10)]
-
-
-func box_of(rect: Rect2) -> Rect2:
-	return box(rect.position.x, rect.position.y, rect.size.x, rect.size.y)
-
-
-## The zones visited, each as wide as its share of the time, with that time; the
-## one ridden in keeps room for its name.
-func _paint_times() -> void:
-	var widths: Array[float] = []
-	var total := 0.0
-	for spent: Array in times:
-		var wide := maxf(BAR.size.x * float(spent[1]), 56.0 if int(spent[0]) == zone else 4.0)
-		widths.append(wide)
-		total += wide
-	var x := BAR.position.x
-	var y := BAR.position.y
-	for i in times.size():
-		var wide := widths[i] * BAR.size.x / maxf(total, 1.0)
-		var number := int(times[i][0])
-		var here := number == zone
-		var top := y if here else y + 16.0
-		Draw.rounded(self, box(x, top, maxf(wide - 2, 1), 32.0 if here else 16.0), Tokens.ride_zone(number), px(3))
-		if wide >= 34.0:
-			if here:
-				words(x + wide / 2.0, y + 16, "Z%d" % number, 14, "on_zone", "semibold", HORIZONTAL_ALIGNMENT_CENTER)
-			words(x + wide / 2.0, y + 52, str(times[i][2]), 13, "muted", "regular", HORIZONTAL_ALIGNMENT_CENTER)
-		x += wide

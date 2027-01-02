@@ -10,7 +10,6 @@ const ValleyTerrain := preload("terrain.gd")
 const Cliffs := preload("cliffs.gd")
 const Scatter := preload("scatter.gd")
 const Landmarks := preload("landmarks.gd")
-var SHADERS := World.root().path_join("kits/poster/shaders") + "/"
 
 const PANEL_COLOUR := "#2a2236"  ## the app's panels over this world (world.json)
 const PICTURE_AT := 5900.0  ## m along the route: the place of picture.webp
@@ -36,7 +35,6 @@ const BLADE_LIGHT := Color("#93a960")
 
 var _land: Land
 var _cliffs: Cliffs
-var _solid: ShaderMaterial
 var _rider_parts: Array[ShaderMaterial] = []
 var _birds: Node3D
 var _time := 0.0
@@ -44,21 +42,13 @@ var _sway := PackedVector3Array()  ## see _make_sway
 var _scatter: Scatter  ## held so that the jobs' callables stay alive
 
 
-func _material(shader: String, params := {}) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load(SHADERS + shader + ".gdshader")
-	var all := {"light_dir": LIGHT.normalized(), "haze_colour": Color("#849ca4"), "haze_near": 180.0,
+func _shader_dir() -> String:
+	return World.root().path_join("kits/poster/shaders") + "/"
+
+
+func _shader_defaults() -> Dictionary:
+	return {"light_dir": LIGHT.normalized(), "haze_colour": Color("#849ca4"), "haze_near": 180.0,
 		"haze_far": 3200.0, "haze_max": 0.86, "mist_colour": Color("#b8adb6"), "mist_amount": 0.3, "mist_top": 70.0}
-	all.merge(params, true)
-	for k in all:
-		m.set_shader_parameter(k, all[k])
-	return m
-
-
-func solid() -> ShaderMaterial:
-	if not _solid:
-		_solid = _material("solid")
-	return _solid
 
 
 func land_rules() -> Dictionary:
@@ -141,19 +131,15 @@ func _make_sway() -> void:
 
 
 func sky_material() -> Material:
-	var az := deg_to_rad(SUN_AZIMUTH)
-	var el := deg_to_rad(SUN_ELEVATION)
 	var m := ShaderMaterial.new()
 	m.shader = load(SHADERS + "sky.gdshader")
 	var params := {"top": Color("#27566b"), "middle": Color("#6fa5a8"), "horizon": Color("#efdcae"),
 		"below": Color("#aab0ae"), "sun": Color("#fdefc8"), "cloud": Color("#ecd6ae"),
-		"to_sun": Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el)), "sun_size": 0.045}
+		"to_sun": sun_direction(SUN_AZIMUTH, SUN_ELEVATION), "sun_size": 0.045}
 	# Cloud bars, in pairs of unequal length: [azimuth, elevation, half length, half height] in degrees.
-	var bars: Array[Vector4] = []
-	for c: Array in [[-24.0, 17.5, 9.0, 0.55], [-21.5, 18.8, 4.0, 0.55], [11.0, 13.0, 7.5, 0.5], [13.0, 14.2, 3.2, 0.5],
+	var bars := sky_marks([[-24.0, 17.5, 9.0, 0.55], [-21.5, 18.8, 4.0, 0.55], [11.0, 13.0, 7.5, 0.5], [13.0, 14.2, 3.2, 0.5],
 			[47.0, 11.0, 6.5, 0.45], [78.0, 21.0, 8.0, 0.6], [81.0, 22.5, 3.5, 0.6], [-75.0, 24.0, 7.0, 0.6],
-			[150.0, 15.0, 10.0, 0.6], [147.0, 16.4, 4.0, 0.6], [-140.0, 19.0, 9.0, 0.55], [115.0, 9.0, 6.0, 0.4]]:
-		bars.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]), deg_to_rad(c[3])))
+			[150.0, 15.0, 10.0, 0.6], [147.0, 16.4, 4.0, 0.6], [-140.0, 19.0, 9.0, 0.55], [115.0, 9.0, 6.0, 0.4]])
 	params["bar_count"] = bars.size()
 	bars.resize(16)
 	params["bars"] = bars

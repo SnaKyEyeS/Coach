@@ -32,10 +32,9 @@ use coach_record::recover::finalise;
 use coach_record::store::{ReopenError, RideDir, RideStore};
 use coach_record::{RideSummary, summarise};
 use coach_session::{
-    Alert, Beginning, LinkState, Missing, Outcome, PauseCause, PositionSource, RaceStage,
-    ResistanceSource, ResumeError, ResumeFrom, Resumption, RideCommand, RideConfig, RideMode,
-    RideSnapshot, RideState, Roles, Session, SessionError, Setup, SleepMeter, StartError,
-    WallClock,
+    Alert, Beginning, LinkState, Missing, Outcome, PauseCause, RaceStage, ResumeError, ResumeFrom,
+    Resumption, RideCommand, RideConfig, RideMode, RideSnapshot, RideState, Roles, Session,
+    SessionError, Setup, SleepMeter, StartError, WallClock,
 };
 use fitparser::profile::MesgNum;
 use fitparser::{FitDataRecord, Value};
@@ -1430,22 +1429,24 @@ async fn the_end_of_a_route_does_not_cut_a_workout_short() {
     assert_eq!(summary.timer, short().duration());
 }
 
+/// The trainer is around, but not among the devices of the app: nothing is ever told it.
 #[tokio::test(start_paused = true)]
-async fn a_ride_can_leave_the_trainer_alone() {
+async fn a_ride_needs_no_trainer() {
     let bench = Bench::new();
-    let mode = RideMode {
-        resistance: ResistanceSource::None,
-        position: PositionSource::None,
-    };
-    let session = bench.ride_mode(mode).await;
-    seconds(30).await;
-    // Losing a trainer that is only listened to is no reason to stop.
-    bench.sim.fail_connects(TRAINER, 1000);
-    bench.sim.drop_link(TRAINER);
-    seconds(30).await;
+    let mut scan = bench.hub.scan().await.unwrap();
+    for _ in 0..3 {
+        let device = scan.recv().await.unwrap();
+        if device.name.as_deref() != Some(TRAINER) {
+            bench.hub.remember(found(&device));
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let setup = bench.setup(RideMode::slope(GradePercent(3.0)));
+    let session = Session::start(&bench.hub, setup).await.unwrap();
+    seconds(60).await;
     let snapshot = session.snapshot();
     assert_eq!(snapshot.state, RideState::Riding);
-    assert_eq!((snapshot.speed, snapshot.distance), (None, None));
+    assert!(snapshot.speed.unwrap().0 > 1.0 && snapshot.distance.unwrap().0 > 50.0);
     assert_eq!(snapshot.resistance, None);
     assert_eq!(snapshot.history.len() as u64, snapshot.elapsed.as_secs());
     session.send(RideCommand::Finish);

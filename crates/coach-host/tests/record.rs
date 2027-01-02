@@ -14,8 +14,14 @@
 //!   ([`FromHost`]), or `{"at_ms": 1200, "sent": ...}` with a command that was sent. The
 //!   time counts from the beginning of the scene.
 //!
-//! Of `live_ride`, which comes five times a second, one a second is kept. Identifiers are
-//! others in each recording.
+//! Of `live_ride`, which comes five times a second, one a second is kept.
+//!
+//! Made twice from the same sources, the files are the same byte for byte. The clock is
+//! fixed and identifiers are counted. The threads of the host are not in step, though: what
+//! it says at one instant of the simulated time comes in one order and grouping or another,
+//! and with or without a state that is replaced at once. So a recording has not the messages
+//! as they came but, for each instant, what the host had said when it was over: see
+//! [`ByInstant`], and [`Settled`] for what is of one computer or build.
 //!
 //! Without the variable, every line of the files is held to the types of now: one that is
 //! older than a change of the protocol is found here, and not as a dash on a screen.
@@ -24,7 +30,7 @@
 
 mod common;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -33,10 +39,11 @@ use coach_app_core::command::Command;
 use coach_app_core::prepare::{Place, RideChoice};
 use coach_app_core::ride::RideAction;
 use coach_app_core::wire::AreaState;
-use coach_app_core::{DataDir, DeviceSource, Options};
+use coach_app_core::{App, DataDir, DeviceSource, IdSource, Options, counted_ids};
 use coach_core::race::presets::Temper;
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::SimTransport;
+use coach_host::BUILD;
 use coach_host::host::{Host, HostOptions};
 use coach_host::place::RuntimeDir;
 use coach_host::protocol::{FromHost, ToHost};
@@ -79,12 +86,15 @@ struct Recorder {
     last_id: u64,
     /// Ends the host.
     stop: Option<oneshot::Sender<()>>,
-    /// Where the present scene begins in `said`.
-    begin: usize,
+    app: App,
+    /// The instant from which on the present scene is.
+    begin: Instant,
+    /// What the scenes are made of.
+    told: ByInstant,
 }
 
 impl Recorder {
-    async fn new(root: TempDir) -> Self {
+    async fn new(root: TempDir, ids: IdSource) -> Self {
         let zone = jiff::tz::TimeZone::fixed(jiff::tz::offset(1));
         let start: Zoned = date(2026, 12, 22).at(17, 30, 0, 0).to_zoned(zone).unwrap();
         let origin = Instant::now();
@@ -94,6 +104,7 @@ impl Recorder {
         };
         let options = Options {
             clock: Arc::new(clock),
+            ids,
             worlds: Some(Path::new(REPOSITORY).join("godot/world/worlds")),
             ..Options::new(
                 DataDir::at(root.path().join("data")),
@@ -108,6 +119,11 @@ impl Recorder {
         };
         let host = Host::start(options).await.unwrap();
         let address = host.address().clone();
+        // Measured beside everything else, and in real time as long as the disk takes.
+        let mut system = host.app().system();
+        let measured = system.until(|system| system.data_size_bytes.is_some());
+        assert!(measured.await.is_some(), "the data was not measured");
+        let app = host.app().clone();
         let (stop, stopped) = oneshot::channel::<()>();
         tokio::spawn(host.run(async {
             let _ = stopped.await;
@@ -117,12 +133,13 @@ impl Recorder {
         let (reader, writer) = stream.into_split();
         let said = Arc::new(Mutex::new(Vec::new()));
         let (tell, heard) = watch::channel(0);
-        let (noted, places) = (Arc::clone(&said), Places::of(root.path()));
+        let (noted, settled) = (Arc::clone(&said), Settled::of(root.path()));
         tokio::spawn(async move {
             let mut lines = BufReader::new(reader).lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                let what: Value = serde_json::from_str(&places.hide(&line)).unwrap();
+                let mut what: Value = serde_json::from_str(&settled.hide(&line)).unwrap();
                 if what != "alive" {
+                    settled.settle(&mut what);
                     let at = Instant::now();
                     noted.lock().unwrap().push(Said {
                         at,
@@ -140,7 +157,9 @@ impl Recorder {
             writer,
             last_id: 0,
             stop: Some(stop),
-            begin: 0,
+            app,
+            begin: Instant::now(),
+            told: ByInstant::default(),
         };
         recorder.say(&hello(&address)).await;
         let everything = ToHost::Subscribe {
@@ -226,26 +245,36 @@ impl Recorder {
 
     /// What follows is the next scene; what was said since the last one is no part of any.
     /// The states as they are now are its beginning.
-    fn begin(&mut self) {
-        self.begin = self.said.lock().unwrap().len();
+    async fn begin(&mut self) {
+        self.begin = over().await;
+        // Nothing of before is taken together with what comes.
+        self.told.up_to(self.begin, &self.said.lock().unwrap());
     }
 
     /// Writes down what was said since [`begin`](Self::begin). `after` names the scene
     /// that has the states from before; what changed between the two comes first.
-    fn end(&mut self, scene: &str, after: Option<&str>, about: &str, recorded: &mut Vec<Scene>) {
-        let said = self.said.lock().unwrap().clone();
-        let since = after.map_or(0, |after| {
+    async fn end(
+        &mut self,
+        scene: &str,
+        after: Option<&str>,
+        about: &str,
+        recorded: &mut Vec<Scene>,
+    ) {
+        let end = over().await;
+        self.told.up_to(end, &self.said.lock().unwrap());
+        let said = &self.told.said;
+        let since = after.map(|after| {
             let earlier = recorded.iter().find(|scene| scene.name == after);
             earlier.expect("no such scene").end
         });
-        let start = said[self.begin.min(said.len() - 1)].at;
         let mut lines = vec![json!({"scene": scene, "after": after, "about": about})];
         // Everything that has changed since, once, as it was when the scene began.
         let mut before: Vec<(String, Value)> = Vec::new();
-        for line in said[since..self.begin]
+        let since = said
             .iter()
-            .filter(|said| said.by == "line")
-        {
+            .filter(|said| since.is_none_or(|since| said.at >= since))
+            .filter(|said| after.is_some() && said.by == "line" && said.at < self.begin);
+        for line in since {
             for state in line.what["states"].as_array().into_iter().flatten() {
                 let area = area_of(state);
                 before.retain(|(known, _)| *known != area);
@@ -256,45 +285,49 @@ impl Recorder {
             let states: Vec<Value> = before.into_iter().map(|(_, state)| state).collect();
             lines.push(json!({"at_ms": 0, "line": {"states": states}}));
         }
+        let within = |said: &&Said| said.at >= self.begin && said.at < end;
+        let scene_lines: Vec<&Said> = said.iter().filter(within).collect();
+        let start = scene_lines.first().map_or(self.begin, |said| said.at);
         let mut live_at: Option<Instant> = None;
-        let scene_lines = &said[self.begin..];
         for (index, this) in scene_lines.iter().enumerate() {
-            let is_live = this.what["states"]
-                .as_array()
-                .is_some_and(|states| states.iter().all(|state| is_fast(&area_of(state))));
+            let mut what = this.what.clone();
             let is_last = index + 1 == scene_lines.len();
-            if is_live && !is_last && live_at.is_some_and(|at| this.at - at < LIVE_EVERY) {
-                continue;
-            }
-            if is_live {
-                live_at = Some(this.at);
+            // The rule: every line written is a state the host sent, whole. States may be left
+            // out, but a message that tells more than what moves all the time keeps all.
+            if let Some(states) = what.get_mut("states").and_then(Value::as_array_mut)
+                && states.iter().any(|state| is_fast(&area_of(state)))
+                && !is_last
+            {
+                let is_thinned = |area: &str| is_fast(area) || area == "readings";
+                let is_alone = states.iter().all(|state| is_thinned(&area_of(state)));
+                if is_alone && live_at.is_some_and(|at| this.at - at < LIVE_EVERY) {
+                    states.retain(|state| !is_fast(&area_of(state)));
+                    if states.is_empty() {
+                        continue;
+                    }
+                } else {
+                    live_at = Some(this.at);
+                }
             }
             let at_ms = (this.at - start).as_millis() as u64;
-            lines.push(json!({"at_ms": at_ms, this.by: this.what}));
+            lines.push(json!({"at_ms": at_ms, this.by: what}));
         }
         recorded.push(Scene {
             name: scene.to_owned(),
             lines,
-            end: said.len(),
+            end,
         });
     }
 
-    /// The data as it is on the disk now, as another run finds it if this one dies. The
-    /// journal is written in real time, which the simulated one runs ahead of.
+    /// The data as another run finds it if this one dies now: with every entry that the ride
+    /// has handed to its journal. They are written in real time, which the simulated one runs
+    /// ahead of: it stands while they are waited for.
     async fn crash(mut self) -> TempDir {
-        let rides = self.root.path().join("data/rides");
-        let size = || -> u64 {
-            let rides = std::fs::read_dir(&rides).unwrap();
-            let journals = rides.map(|ride| ride.unwrap().path().join("journal.jsonl"));
-            journals
-                .filter_map(|path| std::fs::metadata(path).ok())
-                .map(|data| data.len())
-                .sum()
-        };
-        let mut before = 0;
-        while size() != before {
-            before = size();
-            std::thread::sleep(Duration::from_millis(300));
+        let started = std::time::Instant::now();
+        while !self.app.is_ride_written() {
+            let waited = started.elapsed();
+            assert!(waited < Duration::from_secs(60), "the journal is behind");
+            std::thread::sleep(Duration::from_millis(1));
         }
         let after = tempfile::tempdir().unwrap();
         copy(&self.root.path().join("data"), &after.path().join("data"));
@@ -304,12 +337,92 @@ impl Recorder {
     }
 }
 
+/// What is said within this of the first of it is said at one instant. The devices speak
+/// every quarter of a second, and what another thread has published is heard within some
+/// milliseconds of the simulated time.
+const AT_ONCE: Duration = Duration::from_millis(100);
+
+/// Waits until the host has said all of the present instant, and gives the next. The clock
+/// of a test moves when nothing is left to do; a word between threads can be on its way
+/// then, so it is moved in small steps.
+async fn over() -> Instant {
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    Instant::now()
+}
+
+/// What was said, as it is the same in every run: for each instant the commands sent, then
+/// one message with the last state of each area that has changed, then the rest.
+#[derive(Default)]
+struct ByInstant {
+    said: Vec<Said>,
+    /// How much of what was said is in it.
+    taken: usize,
+    /// Of each area what was last written, and how often that was.
+    written: BTreeMap<String, (Value, u64)>,
+}
+
+impl ByInstant {
+    /// Takes in what was said before `end`, an instant that is [`over`].
+    fn up_to(&mut self, end: Instant, said: &[Said]) {
+        let new = &said[self.taken..];
+        let new = &new[..new.partition_point(|said| said.at < end)];
+        self.taken += new.len();
+        let mut rest = new;
+        while let Some(first) = rest.first() {
+            let (instant, later) =
+                rest.split_at(rest.partition_point(|said| said.at < first.at + AT_ONCE));
+            self.take(instant);
+            rest = later;
+        }
+    }
+
+    fn take(&mut self, instant: &[Said]) {
+        let mut states: BTreeMap<String, Value> = BTreeMap::new();
+        let mut rest = Vec::new();
+        let at = instant[0].at;
+        for this in instant {
+            let this = Said { at, ..this.clone() };
+            match this.what.get("states").and_then(Value::as_array) {
+                Some(said) => {
+                    for state in said {
+                        states.insert(area_of(state), state.clone());
+                    }
+                }
+                None if this.by == "line" => rest.push(this),
+                None => self.said.push(this),
+            }
+        }
+        let mut changed = Vec::new();
+        for (area, mut state) in states {
+            let (content, count) = self.written.entry(area).or_default();
+            if *content != state["state"] {
+                content.clone_from(&state["state"]);
+                *count += 1;
+                // The host counts also the states that no client came to see, and how
+                // many those are is up to the threads.
+                state["revision"] = json!(count);
+                changed.push(state);
+            }
+        }
+        if !changed.is_empty() {
+            self.said.push(Said {
+                at,
+                by: "line",
+                what: json!({"states": changed}),
+            });
+        }
+        self.said.extend(rest);
+    }
+}
+
 /// A scene as it is written.
 struct Scene {
     name: String,
     lines: Vec<Value>,
-    /// Where it ends in what was said.
-    end: usize,
+    /// The instant before which it ends.
+    end: Instant,
 }
 
 fn copy(from: &Path, to: &Path) {
@@ -325,27 +438,51 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// Names of directories of this computer, which are no part of a recording.
-struct Places(Vec<(String, &'static str)>);
+/// What is of this computer or of this build, and so no part of a recording.
+struct Settled {
+    /// What is written in place of a text.
+    texts: Vec<(String, &'static str)>,
+}
 
-impl Places {
+impl Settled {
     fn of(root: &Path) -> Self {
         let text = |path: &Path| path.display().to_string();
         let repository = Path::new(REPOSITORY);
         let worlds = "/usr/share/coach/worlds";
-        Self(vec![
-            (text(&root.join("data")), HOME),
-            (text(root), "/home/rider"),
-            (text(&repository.join("godot/world/worlds")), worlds),
-        ])
+        Self {
+            texts: vec![
+                (text(&root.join("data")), HOME),
+                (text(root), "/home/rider"),
+                (text(&repository.join("godot/world/worlds")), worlds),
+                // A digest of the sources: it would change with every change of code.
+                (format!("\"{BUILD}\""), "\"recorded\""),
+            ],
+        }
     }
 
     fn hide(&self, line: &str) -> String {
         let mut line = line.to_owned();
-        for (here, there) in &self.0 {
+        for (here, there) in &self.texts {
             line = line.replace(here, there);
         }
         line
+    }
+
+    /// Rounds the one figure that depends on the computer.
+    fn settle(&self, what: &mut Value) {
+        let Some(states) = what.get_mut("states").and_then(Value::as_array_mut) else {
+            return;
+        };
+        for state in states {
+            // Some bytes of the data are as long as this computer makes them: the number
+            // of the process, the path of the temporary directory, the fraction of a
+            // second of the real time. Three figures of the size are left as they are.
+            if let Some(size) = state["state"]["system"]["data_size_bytes"].as_u64() {
+                let unit = 10_u64.pow(size.max(100).ilog10() - 2);
+                state["state"]["system"]["data_size_bytes"] =
+                    json!((size + unit / 2) / unit * unit);
+            }
+        }
     }
 }
 
@@ -372,7 +509,10 @@ fn is(value: &Value, text: &str) -> bool {
 /// The script. What the rider would press, and what is worth a picture.
 async fn record() -> Vec<Scene> {
     let mut scenes = Vec::new();
-    let mut host = Recorder::new(tempfile::tempdir().unwrap()).await;
+    // One source for both hosts: the second goes on with the data of the first.
+    let ids = counted_ids();
+    let first = tempfile::tempdir().unwrap();
+    let mut host = Recorder::new(first, Arc::clone(&ids)).await;
 
     // The first run: nothing there yet.
     host.state("system", |_| true).await;
@@ -381,7 +521,8 @@ async fn record() -> Vec<Scene> {
         None,
         "The first run, before anything is known.",
         &mut scenes,
-    );
+    )
+    .await;
 
     host.send(Command::FillWithDemo).await;
     let is_connected = |devices: &Value| {
@@ -394,14 +535,15 @@ async fn record() -> Vec<Scene> {
     host.send(Command::SearchDevices).await;
     host.state("devices", is_connected).await;
     host.send(Command::StopSearch).await;
-    host.begin();
+    host.begin().await;
     tokio::time::sleep(Duration::from_secs(3)).await;
     host.end(
         "home",
         Some("empty"),
         "A plan under way, rides, three devices.",
         &mut scenes,
-    );
+    )
+    .await;
 
     // The session of today with a workout, before it is ridden. (The demo's second plan
     // puts one without a workout on the same day, and its nearer goal puts that first.)
@@ -417,7 +559,7 @@ async fn record() -> Vec<Scene> {
         sessions.iter().find(has_workout).unwrap()["id"].clone()
     };
     let ride: RideChoice = serde_json::from_value(json!({"session": next})).unwrap();
-    host.begin();
+    host.begin().await;
     host.send(Command::Choose { ride, place: None }).await;
     host.state("preparation", |state| state["can_start"] == true)
         .await;
@@ -427,21 +569,23 @@ async fn record() -> Vec<Scene> {
         Some("home"),
         "Today's session is chosen and can start.",
         &mut scenes,
-    );
+    )
+    .await;
 
     host.send(Command::StartRide).await;
     host.ridden(17.0 * 60.0).await;
-    host.begin();
+    host.begin().await;
     host.ridden(17.0 * 60.0 + 20.0).await;
     host.end(
         "ride",
         Some("start"),
         "In the first effort of three, 17 min in.",
         &mut scenes,
-    );
+    )
+    .await;
 
     let act = |action| Command::Act { action };
-    host.begin();
+    host.begin().await;
     host.send(act(RideAction::Pause)).await;
     tokio::time::sleep(Duration::from_secs(5)).await;
     host.send(act(RideAction::Resume)).await;
@@ -451,10 +595,11 @@ async fn record() -> Vec<Scene> {
         Some("ride"),
         "Paused for some seconds, and on.",
         &mut scenes,
-    );
+    )
+    .await;
 
     // A minute more, on to the next step, and back.
-    host.begin();
+    host.begin().await;
     for action in [
         RideAction::ExtendStep(60),
         RideAction::SkipStep,
@@ -464,9 +609,9 @@ async fn record() -> Vec<Scene> {
         tokio::time::sleep(Duration::from_secs(3)).await;
     }
     let about = "A minute is added to the step, the next one begun, and gone back from.";
-    host.end("steps", Some("pause"), about, &mut scenes);
+    host.end("steps", Some("pause"), about, &mut scenes).await;
 
-    host.begin();
+    host.begin().await;
     host.send(act(RideAction::Save)).await;
     host.state("ride", |stage| stage.get("over").is_some())
         .await;
@@ -476,7 +621,8 @@ async fn record() -> Vec<Scene> {
         Some("steps"),
         "The ride is ended early and saved.",
         &mut scenes,
-    );
+    )
+    .await;
     host.send(Command::LeaveRide).await;
 
     // A free ride in a world, on its first climb.
@@ -496,14 +642,15 @@ async fn record() -> Vec<Scene> {
             .is_some_and(|metres| metres > 1200.0)
     })
     .await;
-    host.begin();
+    host.begin().await;
     tokio::time::sleep(Duration::from_secs(20)).await;
     host.end(
         "world",
         Some("saved"),
         "A free ride in the Holloway, on a climb.",
         &mut scenes,
-    );
+    )
+    .await;
     host.send(act(RideAction::Discard)).await;
     host.state("ride", |stage| stage.get("over").is_some())
         .await;
@@ -511,7 +658,7 @@ async fn record() -> Vec<Scene> {
 
     // A race there before it is ridden, until it is known how long it takes; then an attack is
     // put elsewhere.
-    host.begin();
+    host.begin().await;
     let ride = RideChoice::Race;
     host.send(Command::Choose { ride, place: None }).await;
     let is_timed = |setup: &Value| setup["race"]["duration"].is_object();
@@ -536,7 +683,8 @@ async fn record() -> Vec<Scene> {
         Some("saved"),
         "A race of two laps in the Holloway before it is ridden, and one more attack.",
         &mut scenes,
-    );
+    )
+    .await;
 
     // One that is ridden, on the flat road: somebody attacks, the rider pauses, and later comes
     // to the finish and rides on.
@@ -553,7 +701,7 @@ async fn record() -> Vec<Scene> {
     let race = |live: &Value| live["ride"]["race"].clone();
     host.state("live_ride", |live| race(live)["news"]["kind"] == "attack")
         .await;
-    host.begin();
+    host.begin().await;
     tokio::time::sleep(Duration::from_secs(20)).await;
     host.send(act(RideAction::Pause)).await;
     tokio::time::sleep(Duration::from_secs(4)).await;
@@ -564,13 +712,14 @@ async fn record() -> Vec<Scene> {
         Some("race"),
         "A race on the flat road: somebody attacks; a pause of the rider, and on.",
         &mut scenes,
-    );
+    )
+    .await;
     let is_near = |live: &Value| {
         let left = race(live)["left_m"].as_f64();
         left.is_some_and(|left| left < 150.0)
     };
     host.state("live_ride", is_near).await;
-    host.begin();
+    host.begin().await;
     host.state("ride_race", |state| state["race"]["stage"] == "over")
         .await;
     tokio::time::sleep(Duration::from_secs(5)).await;
@@ -579,8 +728,9 @@ async fn record() -> Vec<Scene> {
         Some("race_ride"),
         "The last metres of it, the finish of everybody, and the ride goes on.",
         &mut scenes,
-    );
-    host.begin();
+    )
+    .await;
+    host.begin().await;
     host.send(act(RideAction::Save)).await;
     host.state("ride", |stage| stage.get("over").is_some())
         .await;
@@ -590,7 +740,8 @@ async fn record() -> Vec<Scene> {
         Some("race_finish"),
         "The race is saved and looked at.",
         &mut scenes,
-    );
+    )
+    .await;
     host.send(Command::LeaveRide).await;
 
     // Short intervals, from before the first set into it.
@@ -614,14 +765,15 @@ async fn record() -> Vec<Scene> {
         .await;
     host.send(Command::StartRide).await;
     host.ridden(14.0 * 60.0 + 20.0).await;
-    host.begin();
+    host.begin().await;
     host.ridden(15.0 * 60.0 + 40.0).await;
     let about = "From shortly before a set of eight short sprints into its second step.";
-    host.end("short_steps", Some("saved"), about, &mut scenes);
+    host.end("short_steps", Some("saved"), about, &mut scenes)
+        .await;
 
     // It dies there, and is started again.
     let after = host.crash().await;
-    let mut host = Recorder::new(after).await;
+    let mut host = Recorder::new(after, ids).await;
     host.state("launch", |launch| {
         launch["is_ready"] == true && launch["unfinished"][0]["carrying_on"]["missing"] == json!([])
     })
@@ -631,24 +783,59 @@ async fn record() -> Vec<Scene> {
         None,
         "The next start after the app died in a ride.",
         &mut scenes,
-    );
+    )
+    .await;
     let _ = host.stop.take().unwrap().send(());
     scenes
+}
+
+/// Writes each scene to its file in `directory`, which has nothing else afterwards.
+fn write(scenes: Vec<Scene>, directory: &Path) {
+    let _ = std::fs::remove_dir_all(directory);
+    std::fs::create_dir_all(directory).unwrap();
+    for mut scene in scenes {
+        // Which crates are built decides whether a value keeps the order it was made in.
+        scene.lines.iter_mut().for_each(Value::sort_all_objects);
+        let lines: Vec<String> = scene.lines.iter().map(Value::to_string).collect();
+        let path = directory.join(format!("{}.jsonl", scene.name));
+        std::fs::write(path, lines.join("\n") + "\n").unwrap();
+    }
+}
+
+/// The files of a directory, by name.
+fn files(directory: &Path) -> BTreeMap<String, String> {
+    let files = std::fs::read_dir(directory).unwrap();
+    files
+        .map(|file| {
+            let file = file.unwrap();
+            let name = file.file_name().to_string_lossy().into_owned();
+            (name, std::fs::read_to_string(file.path()).unwrap())
+        })
+        .collect()
+}
+
+/// Else every regeneration changes files that no change of code has touched.
+#[tokio::test(start_paused = true)]
+async fn two_recordings_are_the_same_bytes() {
+    let folder = tempfile::tempdir().unwrap();
+    let (one, two) = (folder.path().join("one"), folder.path().join("two"));
+    write(record().await, &one);
+    write(record().await, &two);
+    let (one, two) = (files(&one), files(&two));
+    assert!(one.keys().eq(two.keys()));
+    for (name, text) in &one {
+        let mut lines = text.lines().zip(two[name].lines()).enumerate();
+        if let Some((at, (first, second))) = lines.find(|(_, (a, b))| a != b) {
+            panic!("{name}, line {}:\n{first}\n{second}", at + 1);
+        }
+        assert!(*text == two[name], "{name}: one is longer");
+    }
 }
 
 #[tokio::test(start_paused = true)]
 async fn the_recordings_are_what_the_host_says() {
     if std::env::var_os("COACH_WRITE_RECORDINGS").is_some() {
-        let scenes = record().await;
-        let _ = std::fs::remove_dir_all(directory());
-        std::fs::create_dir_all(directory()).unwrap();
-        for mut scene in scenes {
-            // Which crates are built decides whether a value keeps the order it was made in.
-            scene.lines.iter_mut().for_each(Value::sort_all_objects);
-            let lines: Vec<String> = scene.lines.iter().map(Value::to_string).collect();
-            let path = directory().join(format!("{}.jsonl", scene.name));
-            std::fs::write(path, lines.join("\n") + "\n").unwrap();
-        }
+        write(record().await, &directory());
     }
     let mut names = BTreeSet::new();
     let mut areas = BTreeSet::new();

@@ -389,14 +389,22 @@ func test_the_coach_is_checked_when_the_panel_opens() -> void:
 		var stage := await _asked("answer", kind)
 		var coach := stage.fixture.chat()
 		check("check_status" in coach.commands, "check_status is told")
+		await stage.frames(4)
 		var texts := stage.texts()
-		var told := "terminal" if kind == "not_installed" else "button below"
-		check(texts.contains("Check again") and texts.contains(told), "%s says what to do, honestly" % kind)
+		var told := "Install it" if kind == "not_installed" else "Not signed in"
+		var offered := "Look again" if kind == "not_installed" else "Sign in"
+		check(stage.find_text(offered) != null and texts.count(told) == 1, "%s: the card's words, once" % kind)
+		check(stage.find_text("How to install it") != null or kind != "not_installed", "%s: the card's link" % kind)
 		check((stage.find_text("→") as BaseButton).disabled, "nothing can be sent")
 		coach.readiness = "ready"
-		stage.press("Check again")
-		await stage.frames(4)
-		check(not stage.texts().contains("Check again") and not (stage.find_text("→") as BaseButton).disabled, "and then it can")
+		# Signed out, the coach is looked at again when the drawer is opened anew.
+		if kind == "not_installed":
+			stage.press(offered)
+		else:
+			stage.shell.toggle_coach(false)
+			stage.shell.toggle_coach(true)
+		await stage.frames(6)
+		check(stage.find_text(offered) == null and not (stage.find_text("→") as BaseButton).disabled, "and then it can")
 
 
 func test_what_a_waiting_proposal_would_do_unfolds() -> void:
@@ -431,7 +439,7 @@ func test_the_panel_shows_its_end() -> void:
 	await stage.frames()
 	stage.shell.chat.check()
 	await stage.frames(8)
-	var button := stage.find_text("Check again")
+	var button := stage.find_text("Sign in")
 	var parent := button.get_parent() if button else null
 	while parent and not parent is ScrollContainer:
 		parent = parent.get_parent()
@@ -456,7 +464,7 @@ func test_a_coach_that_stops_is_said_once() -> void:
 	check(not stage.texts().contains("stopped unexpectedly"), "and it is over when the core says so")
 	stage.fixture.coach_stops()
 	await stage.frames(5)
-	stage.press("×")
+	stage.press_cross("Close the coach panel")
 	await stage.frames()
 	check(stage.texts().contains("chat stopped unexpectedly"), "and on the home card, the panel closed")
 
@@ -469,28 +477,26 @@ func _signed_out() -> Stage:
 
 func test_signing_in_from_the_panel() -> void:
 	var stage := await _signed_out()
-	var system := stage.fixture.object_of("system").duplicate(true)
-	system.coach_text = "The core's words: run \"claude auth login\" in a terminal."
-	stage.fixture.set_area("system", system)
+	var card := stage.shell.chat.card().duplicate(true)
+	card.status_text = "The core's words for a coach signed out."
+	stage.shell.chat.providers = {"chosen": card.id, "cards": [card], "words": stage.shell.chat.providers.words}
+	stage.shell.chat.cards_changed.emit()
+	stage.shell.chat.changed.emit()
 	await stage.frames(4)
-	check(stage.texts().contains("The core's words"), "what the core says is shown")
-	check(stage.texts().contains("claude auth login"), "the terminal stays said")
+	check(stage.texts().contains("The core's words"), "the card's words are shown")
 	stage.press("Sign in")
 	await stage.frames(5)
-	check(stage.texts().contains("https://claude.example/oauth?state=abc"), "the address can be read")
 	stage.press("Cancel")
 	await stage.frames(5)
 	check(stage.texts().contains("You cancelled the sign-in."), "cancelling is said")
 	stage.press("Sign in")
 	await stage.frames(5)
-	stage.shell.chat.code_draft = "wrong"
-	stage.press("Send code")
+	stage.fixture.chat().browser_done(false)
 	await stage.frames(8)
-	check(stage.texts().contains("still not signed in"), "a wrong code is said")
+	check(stage.texts().contains("still not signed in"), "a sign-in that did not work is said")
 	stage.press("Sign in")
 	await stage.frames(5)
-	stage.shell.chat.code_draft = "right-code"
-	stage.press("Send code")
+	stage.fixture.chat().browser_done(true)
 	await stage.frames(8)
 	check(stage.texts().contains("You are signed in."), "and so is success")
 	check(stage.find_text("Sign in") == null, "nothing keeps the coach away")

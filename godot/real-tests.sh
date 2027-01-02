@@ -4,8 +4,8 @@
 # names another).
 #   ./real-tests.sh          all
 #   ./real-tests.sh ride     the files with "ride" in their name
-# Data and sockets are temporary. The coach is `ui/dev/fake_claude`, with a home
-# of its own, and all of it runs where there is no network.
+# Data and sockets are temporary. The coach is a stand-in (`ui/dev/fake_agent.sh`),
+# with a home of its own, and all of it runs where there is no network.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/engine.sh"
@@ -28,14 +28,14 @@ end_hosts() {
 }
 trap end_hosts EXIT
 mkdir -p "$work/run" "$work/home" "$work/bin" "$work/data"
-cp "$here/ui/dev/fake_claude/claude" "$work/bin/claude"
-[ -x "$work/bin/claude" ] || { echo "no fake claude: the real one would be run" >&2; exit 2; }
-path="$work/bin:$(printf '%s' "$PATH" | tr : '\n' | while read -r dir; do [ -x "$dir/claude" ] || printf '%s:' "$dir"; done)"
+"$here/ui/dev/fake_agent.sh" "$work/bin"
+[ -x "$work/bin/claude-agent-acp" ] || { echo "no stand-in agent: a real one could be run" >&2; exit 2; }
+path="$work/bin:$(printf '%s' "$PATH" | tr : '\n' | while read -r dir; do [ -x "$dir/claude-agent-acp" ] || printf '%s:' "$dir"; done)"
 
 "${time_limit[@]}" 120 "$godot" --headless --path "$here" --import >"$work/log" 2>&1
 status=0
 env HOME="$work/home" XDG_RUNTIME_DIR="$work/run" XDG_DATA_HOME="$work/home/share" PATH="$path" \
-	COACH_FAKE="$work/bin/claude" COACH_SIMULATED=1 COACH_TEST_ROOT="$work/data" \
+	COACH_FAKE="$work/bin/claude-agent-acp" COACH_SIMULATED=1 COACH_TEST_ROOT="$work/data" \
 	COACH_WORLDS_DIR="$here/world/worlds" \
 	"${time_limit[@]}" 600 "$godot" --headless --path "$here" res://ui/tests/run.tscn -- --core=fixture \
 	--dir=res://ui/tests/real --limit=120 ${1:+--only=$1} >"$work/log" 2>&1 || status=$?

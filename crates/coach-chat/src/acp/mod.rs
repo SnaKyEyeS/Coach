@@ -40,8 +40,10 @@
 //!    [`AcpConfig::interrupt_limit`], and else the child is killed. So no turn ends by the end
 //!    of the one before. A turn that is cancelled before the child
 //!    is ready leaves it to get ready.
-//! 8. **A child ends with all that it started.** It leads a group of processes. The group is
-//!    killed before the child is waited for: until then nobody else can have its number.
+//! 8. **A child ends with all that it started.** It leads a group of processes, which is
+//!    killed. One that is asked to end by the end of its input leaves what it started a moment
+//!    to end by itself, and what is left of the group then is killed. The number of the group
+//!    is nobody else's while the child is not waited for or the group has a member.
 //!
 //! `tests/acp.rs` says which test holds each.
 //!
@@ -75,14 +77,15 @@
 //!
 //! # Life cycle
 //!
-//! As the other backend's: a child is started when the pane opens or with the first message,
+//! A child is started when the pane opens or with the first message,
 //! stays between turns, and is ended by another conversation, a failure or
 //! [`shutdown`](ChatBackend::shutdown). Getting ready asks nothing of a model. Turns that are
 //! sent while one runs have their turn after it; a shutdown cancels all of them.
 //!
 //! An earlier session is taken up. It is given up for a new one only if the agent says that it
-//! is not there or that it cannot take sessions up, or dies of it twice in a row, two seconds
-//! or more apart. A limit, a
+//! cannot take sessions up, or says that it is not there (a second agent is asked first where
+//! the words may mean that its program ended), or dies of it twice in a row, two seconds or
+//! more apart. A limit, a
 //! busy service or a login that is missing is told as what it is, and the session stays.
 //!
 //! An agent that takes no instructions with a session is told them in a message, with each one
@@ -101,24 +104,27 @@
 //! # What is an agent's own
 //!
 //! The rider's model and effort ([`Start`]) are set by the session's config options
-//! ([`choice`]), as is the profile's mode, in which the agent refuses what is not allowed, and
-//! the allowance is asked for after a turn where the agent tells it. A [`Profile`] may ask for
-//! a [start check](StartCheck): until it is passed nothing the agent says or calls is taken.
+//! ([`choice`]), as is the profile's mode, in which the agent asks leave for what is not
+//! allowed: a session that cannot be put in it is not talked in. The allowance is asked for
+//! after a turn where the agent tells it. A [`Profile`] may ask for a [start check](StartCheck): until it is passed nothing the agent says or calls is taken.
 //! [`sign_in`](ChatBackend::sign_in) is by commands of the agent's program where the profile
 //! has them ([`CliSignIn`]), and else not here.
 
 mod child;
 mod choice;
+mod cli;
 mod connection;
 mod driver;
 mod failure;
 mod permission;
 mod profile;
+pub(crate) mod sign_in;
 mod updates;
 mod watch;
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -134,9 +140,8 @@ use crate::AgentFolders;
 use crate::backend::{
     ChatBackend, EVENTS, Failure, FailureKind, Offers, Pending, Said, SignIn, Start, Status, Turn,
 };
-use crate::claude::cli::Cli;
-use crate::claude::sign_in;
 use child::Running;
+use cli::Cli;
 use connection::{Heard, Purpose, Trouble};
 use driver::{Driver, Message, Order};
 
@@ -148,7 +153,7 @@ const ACCOUNT_LIMIT: Duration = Duration::from_millis(500);
 pub struct AcpConfig {
     /// Which agent it is.
     pub profile: Arc<Profile>,
-    /// The program to run; none looks for the profile's.
+    /// The program to run; with none, the agent is not installed.
     pub program: Option<PathBuf>,
     /// The directory it runs in: one of the app's own that holds nothing, outside any
     /// repository. Agents file their sessions under it, so keep it the same.
@@ -295,13 +300,23 @@ impl ChatBackend for AcpBackend {
         let (sender, events) = mpsc::channel(EVENTS);
         let cancel = self.turns.child_token();
         let start = self.next.take();
+        let handed_over = Arc::new(AtomicBool::new(false));
         self.order(Order::Turn(Message {
             start,
             said,
             cancel: cancel.clone(),
             events: sender,
+            handed_over: Arc::clone(&handed_over),
         }));
-        Turn { events, cancel }
+        Turn {
+            events,
+            cancel,
+            handed_over,
+        }
+    }
+
+    fn delete_session(&mut self, session: &str) {
+        self.order(Order::Delete(session.to_owned()));
     }
 
     fn missing(&self) -> Option<Failure> {
@@ -335,6 +350,12 @@ impl ChatBackend for AcpBackend {
 
     fn sign_in(&mut self) -> Option<SignIn> {
         self.config.cli().map(sign_in::start)
+    }
+
+    fn sign_out(&mut self) -> Option<Pending<Status>> {
+        // As the sign-in, by the program's own command line, so with the same environment.
+        let cli = self.config.cli()?;
+        Some(Box::pin(async move { cli.sign_out().await }))
     }
 
     fn shutdown(&mut self) -> Pending<()> {
@@ -415,7 +436,7 @@ async fn look(config: &AcpConfig) -> Looked {
             version: opened.version,
         },
         Ok(Err(Trouble::Failed(failure))) => Status::Unavailable(failure),
-        Ok(Err(Trouble::Closed)) => of(FailureKind::Stopped),
+        Ok(Err(Trouble::Closed | Trouble::Lost)) => of(FailureKind::Stopped),
         Err(_) => of(FailureKind::Stalled),
     };
     Looked {

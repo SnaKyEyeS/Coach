@@ -13,7 +13,7 @@ FIRST START
 GOOD TO KNOW
 - Keep the lid open during a ride: a Mac whose lid is closed goes to sleep.
 - Close other apps that use the trainer. It talks to one at a time.
-- The coach needs Claude Code, installed on this Mac, and your own Claude account.
+- The coach needs your own Claude account: install it and sign in from Settings > Coach.
   Everything else works without.
 - Everything you do stays on this Mac, in your home folder under
   Library/Application Support/Coach. To send rides to intervals.icu, enter your own key

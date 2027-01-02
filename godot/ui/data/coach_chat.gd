@@ -8,6 +8,8 @@ extends RefCounted
 signal changed
 ## The last thing the coach said is another: the side column shows it.
 signal word_changed
+## The providers' cards, or what is pressed on them, are other than they were.
+signal cards_changed
 
 const SERVICE := "chat"
 ## Said in one conversation while the coach answers in another.
@@ -28,6 +30,15 @@ var is_busy := false
 ## sentence.
 var status := {}
 var is_checking := false
+## The providers as the chat tells them: {"chosen", "cards", "words"}, or {}
+## until it has.
+var providers := {}
+## Whether something pressed on a card is not yet answered: a second press
+## sends nothing.
+var is_pressed := false
+## Whether the cards were asked for: they are asked again of a chat that comes
+## up after the asking.
+var _wants_providers := false
 ## What the backend says while it tries again.
 var retrying := ""
 ## What the rider has typed and not sent; kept when the panel closes.
@@ -62,13 +73,8 @@ var _asked_since_open := false
 var previews := {}
 ## The previews the rider has unfolded.
 var unfolded := {}
-## The sign-in under way, or {}: {"url": the page or "", "sent": whether a code
-## was handed in}.
-var signing_in := {}
 ## How the last sign-in ended, in words, or "".
 var sign_in_said := ""
-## The code the rider has typed and not sent.
-var code_draft := ""
 ## The proposal whose card shows the field to answer it in words, or "".
 var answer_open := ""
 ## What is typed in such fields, by proposal.
@@ -158,20 +164,9 @@ func restart() -> void:
 
 
 func sign_in() -> void:
-	signing_in = {"url": "", "sent": false}
 	sign_in_said = ""
-	code_draft = ""
 	changed.emit()
 	_tell("sign_in")
-
-
-func send_code() -> void:
-	var code := code_draft.strip_edges()
-	if code.is_empty() or signing_in.is_empty():
-		return
-	signing_in.sent = true
-	changed.emit()
-	_tell({"sign_in_code": {"code": code}})
 
 
 func cancel_sign_in() -> void:
@@ -205,6 +200,42 @@ func _tell_looking() -> void:
 		return
 	_told_at = _at
 	_tell({"looking": {} if _at == null else {"at": _at}})
+
+
+## Asks for the providers' cards; from then on each change of them is told.
+func list_providers() -> void:
+	_wants_providers = true
+	if is_available():
+		_tell("list_providers")
+
+
+## The card of the chosen provider, or {}.
+func card() -> Dictionary:
+	for one: Dictionary in providers.get("cards", []):
+		if str(one.id) == str(providers.chosen):
+			return one
+	return {}
+
+
+## Carries out what a card offers, once until the chat has answered.
+func press(command: Variant) -> void:
+	if is_pressed or not is_available():
+		return
+	is_pressed = true
+	var named: String = command if command is String else command.keys()[0]
+	match named:
+		"sign_in":
+			sign_in()
+		"check_status":
+			check()
+		_:
+			_tell(command)
+	cards_changed.emit()
+
+
+func choose_provider(id: String) -> void:
+	if id != str(providers.get("chosen", "")):
+		press({"select_provider": {"id": id}})
 
 
 ## Sends a command of the chat's that the core offered.
@@ -466,7 +497,7 @@ func _on_area(area: String) -> void:
 		_was_broken = not broken().is_empty()
 		# Nothing more comes of an answer that was under way.
 		if _was_broken:
-			signing_in = {}
+			is_pressed = false
 			_working_in = {}
 			if is_busy:
 				_give_up()
@@ -496,11 +527,15 @@ func _on_connection(now: String) -> void:
 		# Nothing is known of what a core that is gone was doing or was told.
 		_working_in = {}
 		_told_at = null
+		is_pressed = false
+		cards_changed.emit()
 		_overtaken = false
 		declining = {}
 		_answer_sent = ""
 	if now == "ready":
 		_tell_looking()
+		if _wants_providers and is_available():
+			_tell("list_providers")
 		_on_area("proposals")
 		if not _conversation.is_empty() or answers_elsewhere():
 			_on_missed()
@@ -547,17 +582,17 @@ func _on_event(service: String, event: Variant) -> void:
 		return
 	var kind: String = event.keys()[0]
 	var body: Variant = event[kind]
+	if kind in ["providers", "connection", "trouble", "sign_in_ended"]:
+		is_pressed = false
+		cards_changed.emit.call_deferred()
 	match kind:
+		"providers":
+			providers = body
 		"connection":
 			is_checking = false
 			status = {"state": str(body.state), "text": str(body.text)}
 			_after_sign_in()
-		"sign_in_page":
-			if not signing_in.is_empty():
-				signing_in.url = str(body.url)
 		"sign_in_ended":
-			signing_in = {}
-			code_draft = ""
 			_awaiting_status = not body.cancelled
 			sign_in_said = "You cancelled the sign-in." if body.cancelled else ""
 		"conversations":
@@ -814,9 +849,6 @@ func _trouble(trouble: Dictionary) -> void:
 		_give_up()
 		return
 	var kind := str(trouble.kind)
-	# A sign-in that could not even begin.
-	if not signing_in.is_empty() and str(signing_in.url).is_empty():
-		signing_in = {}
 	var message := str(trouble.text)
 	if kind == "not_installed" or kind == "not_logged_in":
 		status = {"state": "not_installed" if kind == "not_installed" else "not_signed_in", "text": message}

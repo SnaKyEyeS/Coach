@@ -76,7 +76,6 @@ pub(super) enum Resistance {
     Erg(Box<Erg>),
     Direct(Box<Direct>),
     Geared(Box<Geared>),
-    None,
 }
 
 impl Resistance {
@@ -106,7 +105,6 @@ impl Resistance {
             ResistanceSource::Level(level) => {
                 Self::Direct(Box::new(direct(Scale::Level, Some(level.as_percent()))))
             }
-            ResistanceSource::None => Self::None,
         })
     }
 
@@ -122,7 +120,6 @@ impl Resistance {
             Self::Erg(erg) => erg.decide(engine, situation, force),
             Self::Direct(direct) => direct.decide(engine, situation, force),
             Self::Geared(geared) => geared.decide(engine, situation, force),
-            Self::None => Decision::NotDue,
         }
     }
 
@@ -131,7 +128,7 @@ impl Resistance {
     pub(super) fn report(&mut self, is_told: bool) -> Option<ControllerRecord> {
         match self {
             Self::Erg(erg) => erg.report(is_told),
-            Self::Direct(_) | Self::Geared(_) | Self::None => None,
+            Self::Direct(_) | Self::Geared(_) => None,
         }
     }
 
@@ -146,7 +143,6 @@ impl Resistance {
             }
             Self::Direct(direct) => direct.forget_command(),
             Self::Geared(geared) => geared.forget_command(),
-            Self::None => {}
         }
     }
 
@@ -176,7 +172,6 @@ impl Resistance {
             Self::Erg(erg) => erg.holds_again(now),
             Self::Direct(direct) => direct.holds_again(now),
             Self::Geared(geared) => geared.holds_again(now),
-            Self::None => {}
         }
     }
 
@@ -205,7 +200,7 @@ impl Resistance {
         match self {
             Self::Erg(erg) => erg.free.as_mut(),
             Self::Geared(geared) => Some(geared),
-            Self::Direct(_) | Self::None => None,
+            Self::Direct(_) => None,
         }
     }
 
@@ -224,7 +219,7 @@ impl Resistance {
                 .filter(|_| engine.planned_setpoint() == Some(engine::Setpoint::FreeRide))
                 .map(Geared::status),
             Self::Geared(geared) => Some(geared.status()),
-            Self::Direct(_) | Self::None => None,
+            Self::Direct(_) => None,
         }
     }
 
@@ -311,7 +306,7 @@ impl Resistance {
         match self {
             Self::Direct(direct) => direct.adjust(scale, by),
             Self::Geared(geared) => geared.road.adjust(scale, by),
-            Self::Erg(_) | Self::None => Err(Refusal::NotUpToTheRider),
+            Self::Erg(_) => Err(Refusal::NotUpToTheRider),
         }
     }
 
@@ -320,7 +315,7 @@ impl Resistance {
         match self {
             Self::Direct(direct) => direct.slope(),
             Self::Geared(geared) => geared.road.slope(),
-            Self::Erg(_) | Self::None => GradePercent(0.0),
+            Self::Erg(_) => GradePercent(0.0),
         }
     }
 
@@ -338,7 +333,7 @@ impl Resistance {
         match self {
             Self::Direct(direct) => direct.restore(setpoint),
             Self::Geared(geared) => geared.road.restore(setpoint),
-            Self::Erg(_) | Self::None => {}
+            Self::Erg(_) => {}
         }
     }
 
@@ -351,14 +346,13 @@ impl Resistance {
             },
             Self::Direct(direct) => Some(direct.aim(road)),
             Self::Geared(geared) => Some(geared.aim(road)),
-            Self::None => None,
         }
     }
 
     pub(super) fn diagnostics(&self) -> Option<Diagnostics> {
         match self {
             Self::Erg(erg) => erg.diagnostics,
-            Self::Direct(_) | Self::Geared(_) | Self::None => None,
+            Self::Direct(_) | Self::Geared(_) => None,
         }
     }
 
@@ -367,7 +361,6 @@ impl Resistance {
             Self::Erg(erg) => erg.alerts(now, alerts),
             Self::Direct(direct) => direct.alerts(now, alerts),
             Self::Geared(geared) => geared.alerts(now, alerts),
-            Self::None => {}
         }
     }
 }

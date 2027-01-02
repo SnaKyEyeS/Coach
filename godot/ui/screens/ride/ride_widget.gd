@@ -8,33 +8,11 @@ extends Control
 static var draws := 0
 
 var k := 1.0
-var edge := Color.TRANSPARENT
-var live: Dictionary = {}
-var setup: Dictionary = {}
-var _key := "-"
 
 
 func set_scale_factor(factor: float) -> void:
 	k = factor
 	queue_redraw()
-
-
-func show_setup(ride_setup: Dictionary) -> void:
-	setup = ride_setup
-	queue_redraw()
-
-
-func show_live(snapshot: Dictionary) -> void:
-	live = snapshot
-	var key := key_of(snapshot)
-	if key != _key:
-		_key = key
-		queue_redraw()
-
-
-## What the piece shows of a snapshot; it redraws when this changes.
-func key_of(snapshot: Dictionary) -> String:
-	return str(snapshot.hash())
 
 
 func px(value: float) -> float:

@@ -9,6 +9,7 @@ mod turn;
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use coach_mcp::Toolbox;
@@ -236,15 +237,18 @@ impl ChatBackend for ApiBackend {
     fn send(&mut self, said: Said) -> Turn {
         let (events, receiver) = mpsc::channel(EVENTS);
         let cancel = self.turns.child_token();
+        let handed_over = Arc::new(AtomicBool::new(false));
         let out = Out {
             events,
             cancel: cancel.clone(),
+            handed_over: Arc::clone(&handed_over),
         };
         let start = self.start.take();
         self.give(Job::Say { start, said, out });
         Turn {
             events: receiver,
             cancel,
+            handed_over,
         }
     }
 

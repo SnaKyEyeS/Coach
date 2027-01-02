@@ -1,6 +1,7 @@
 //! The task that owns the agent. See the rules in [`acp`](super).
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -9,7 +10,8 @@ use futures::StreamExt as _;
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
 use tokio::sync::{mpsc, oneshot};
-use tokio::time::{Instant, sleep_until};
+use tokio::task::JoinSet;
+use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::sync::CancellationToken;
 
 use super::AcpConfig;
@@ -32,6 +34,8 @@ pub(super) enum Order {
     Prepare(Option<Start>),
     /// Pass a message on and tell what comes of it.
     Turn(Message),
+    /// Have the agent delete this session.
+    Delete(String),
     /// End the agent; then say so.
     Shutdown(oneshot::Sender<()>),
 }
@@ -43,6 +47,8 @@ pub(super) struct Message {
     pub(super) said: Said,
     pub(super) cancel: CancellationToken,
     pub(super) events: mpsc::Sender<TurnEvent>,
+    /// Set once the agent has been given the message.
+    pub(super) handed_over: Arc<AtomicBool>,
 }
 
 /// The conversation and its agent.
@@ -61,19 +67,26 @@ pub(super) struct Driver {
     /// The rider's model and effort, told to a child as it opens. Another choice is another
     /// child.
     chosen: (String, String),
+    /// He has chosen a model at some time since this began.
+    has_chosen: bool,
     /// What the last session that was opened offers, for whoever asks.
     offers: Arc<Mutex<Option<Offers>>>,
+    /// The agents that are deleting a session, each beside whatever else is done.
+    deleting: JoinSet<()>,
 }
 
 /// So often in a row an agent may die as it is to take a session up, before that is given up.
 const MOST_DEATHS: u32 = 2;
 /// How long after such a death it is tried again: what it died of may pass.
 const RESUME_PAUSE: Duration = Duration::from_secs(2);
+/// How long the host's end waits for a session that is being deleted.
+const LAST_DELETIONS: Duration = Duration::from_secs(1);
 
 /// How one attempt at a turn went.
 enum Attempt {
     Over(TurnEvent),
-    /// The agent died as it was to take the session up.
+    /// The agent died as it was to take the session up, or said for the first time that it
+    /// is not there.
     DiedResuming,
 }
 
@@ -105,7 +118,9 @@ impl Driver {
             deaths: 0,
             died: None,
             chosen: Default::default(),
+            has_chosen: false,
             offers,
+            deleting: JoinSet::new(),
         }
     }
 
@@ -125,8 +140,16 @@ impl Driver {
                         }
                     }
                     Some(Order::Turn(message)) => self.turn(message).await,
+                    Some(Order::Delete(session)) => self.delete(session),
                     Some(Order::Shutdown(done)) => {
-                        self.stop().await;
+                        let child = self.child.take();
+                        let stopped = async {
+                            if let Some(child) = child {
+                                child.stop().await;
+                            }
+                        };
+                        // Side by side, so that their times do not add up.
+                        tokio::join!(stopped, self.finish_deleting());
                         let _ = done.send(());
                     }
                     None => break,
@@ -140,6 +163,43 @@ impl Driver {
             }
         }
         self.stop().await;
+    }
+
+    /// Starts an agent that has the session deleted and ends. The one that talks in it ends
+    /// first, and the session is not taken up again. Nothing here waits for either.
+    fn delete(&mut self, session: String) {
+        let mut before = None;
+        if self.session.as_deref() == Some(session.as_str()) {
+            before = self.child.take();
+            self.session = None;
+            self.is_instructed = false;
+        }
+        while self.deleting.try_join_next().is_some() {}
+        let config = self.config.clone();
+        self.deleting.spawn(async move {
+            if let Some(child) = before {
+                child.stop().await;
+            }
+            let Ok(mut child) = Running::start(&config, Purpose::Delete(session)) else {
+                return;
+            };
+            let done = async {
+                while let Some(heard) = child.next().await {
+                    if matches!(heard, Heard::Ready(_)) {
+                        break;
+                    }
+                }
+            };
+            let _ = timeout(config.start_limit, done).await;
+            child.stop().await;
+        });
+    }
+
+    /// Gives those that delete a moment to end; what is not done by then is given up.
+    async fn finish_deleting(&mut self) {
+        let all = async { while self.deleting.join_next().await.is_some() {} };
+        let _ = timeout(LAST_DELETIONS, all).await;
+        self.deleting.shutdown().await;
     }
 
     async fn stop(&mut self) {
@@ -173,16 +233,30 @@ impl Driver {
             (self.deaths, self.died) = (0, None);
         }
         self.session = start.session;
+        self.has_chosen |= !chosen.0.is_empty();
         self.chosen = chosen;
     }
 
     /// Starts a child if none runs.
     fn ensure(&mut self) -> Result<(), Failure> {
         if self.child.is_none() {
+            let own = {
+                let offers = self.offers.lock().unwrap_or_else(PoisonError::into_inner);
+                offers
+                    .as_ref()
+                    .and_then(|offers| offers.default_model.clone())
+            };
             let choice = Choice {
                 riders: self.chosen.clone(),
+                is_back: self.has_chosen && self.chosen.0.is_empty(),
+                own,
             };
-            let purpose = Purpose::Talk(self.session.clone(), choice);
+            let purpose = Purpose::Talk {
+                session: self.session.clone(),
+                choice,
+                // One that has died of it, or said that it is not there, was asked before.
+                asked_again: self.deaths > 0,
+            };
             self.child = Some(Running::start(&self.config, purpose)?);
         }
         Ok(())
@@ -193,11 +267,16 @@ impl Driver {
         match heard {
             None | Some(Heard::Ready(Err(Trouble::Closed))) => {
                 if self.is_resuming() {
-                    self.deaths += 1;
-                    self.died = Some(Instant::now());
+                    self.count_a_death();
                 }
                 self.kill().await;
                 Err(Trouble::Closed)
+            }
+            // As a death of it: another child is asked.
+            Some(Heard::Ready(Err(Trouble::Lost))) => {
+                self.count_a_death();
+                self.kill().await;
+                Err(Trouble::Lost)
             }
             Some(Heard::Ready(Err(trouble))) => {
                 self.kill().await;
@@ -208,7 +287,13 @@ impl Driver {
                 self.is_instructed &= opened.talk.as_ref().is_some_and(|talk| talk.is_resumed);
                 if let Some(talk) = &opened.talk {
                     let mut offers = self.offers.lock().unwrap_or_else(PoisonError::into_inner);
-                    *offers = Some(Offers::clone(&talk.offers));
+                    let mut said = Offers::clone(&talk.offers);
+                    // A session that was taken up does not say what the agent picks itself.
+                    if let Some(before) = offers.as_ref().filter(|_| said.default_model.is_none()) {
+                        said.default_model.clone_from(&before.default_model);
+                        said.default_name.clone_from(&before.default_name);
+                    }
+                    *offers = Some(said);
                 }
                 if let Some(child) = &mut self.child {
                     child.talk = opened.talk;
@@ -249,10 +334,26 @@ impl Driver {
                 }
                 Ok(())
             }
-            Some(Heard::Update(_) | Heard::Garbled { .. } | Heard::Answer(..) | Heard::Other) => {
+            // One that leaves the mode between two turns is not talked to again.
+            Some(Heard::Update(said)) => {
+                let child = self.child.as_ref();
+                let is_left = child.is_some_and(|child| {
+                    let talk = child.talk.as_ref();
+                    talk.is_some_and(|talk| *said.session_id.0 == *talk.session)
+                        && child.watch.leaves_mode(&said.update)
+                });
+                if is_left {
+                    self.kill().await;
+                }
                 Ok(())
             }
+            Some(Heard::Garbled { .. } | Heard::Answer(..) | Heard::Other) => Ok(()),
         }
+    }
+
+    fn count_a_death(&mut self) {
+        self.deaths += 1;
+        self.died = Some(Instant::now());
     }
 
     /// Until when no child is asked to take the session up, if the last has just died of it.
@@ -342,6 +443,7 @@ impl Driver {
         let instructs = !talk.is_briefed && !self.is_instructed;
         let text = compose(&message.said, is_first && !talk.is_resumed, instructs);
         talk.prompt(text);
+        message.handed_over.store(true, Ordering::Release);
         let mut turn = Turn::new(&self.config);
         let session = TurnEvent::Session(talk.session.clone());
         if !instructs {
@@ -387,6 +489,7 @@ impl Driver {
                 Err(Trouble::Failed(failure)) => {
                     return Err(Attempt::Over(TurnEvent::Failed(failure)));
                 }
+                Err(Trouble::Lost) => return Err(Attempt::DiedResuming),
                 Err(Trouble::Closed) if is_resuming => return Err(Attempt::DiedResuming),
                 Err(Trouble::Closed) => {
                     return Err(Attempt::Over(self.failed(FailureKind::Stopped)));
@@ -435,7 +538,7 @@ impl Driver {
                 }
                 TurnEvent::Failed(failure)
             }
-            Ending::Trouble(Trouble::Closed) => self.failed(FailureKind::Stopped),
+            Ending::Trouble(Trouble::Closed | Trouble::Lost) => self.failed(FailureKind::Stopped),
             Ending::TimedOut => self.failed(FailureKind::Stalled),
         };
         if matches!(last, TurnEvent::Failed(_)) {
@@ -619,6 +722,11 @@ impl<'a> Turn<'a> {
                             }
                         }
                         Some(Heard::Update(said)) if *said.session_id.0 == *talk.session => {
+                            // The mode the app asked for is what holds the turn.
+                            if child.watch.leaves_mode(&said.update) {
+                                let failure = claude_check::not_isolated();
+                                return Ending::Trouble(Trouble::Failed(failure));
+                            }
                             if watch::is_deed(&said.update) {
                                 if !child.watch.is_checked {
                                     return Ending::Trouble(Trouble::Failed(
@@ -728,7 +836,7 @@ mod tests {
             url: String::new(),
             secret: String::new(),
         };
-        let profile = Profile::new("Agent", &[]);
+        let profile = Profile::new("Agent");
         Driver::new(
             Arc::new(AcpConfig::new(profile, "", server)),
             Arc::default(),

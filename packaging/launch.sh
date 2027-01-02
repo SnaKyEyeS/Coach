@@ -24,7 +24,7 @@ coach_arguments() {
 # Says whose data and which devices.
 coach_announce() {
 	if [ -n "$demo" ]; then
-		echo "coach --demo: example data, simulated devices. The coach is your real Claude Code, on your subscription, if it is signed in."
+		echo "coach --demo: example data, simulated devices. The coach is not installed in this copy."
 	elif [ -n "${COACH_SIMULATED:-}" ]; then
 		echo "coach: COACH_SIMULATED is set; simulated devices never ride into your own data. Use --demo." >&2
 		exit 2

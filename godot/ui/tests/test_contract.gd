@@ -11,6 +11,8 @@ extends TestCase
 const PlannedPopup := preload("res://ui/components/planned_popup.gd")
 const GOLDEN := ["states.json", "answers.json", "commands.json", "failures.json", "pages.json",
 	"follow.json", "editor.json", "link.json", "fitness.json"]
+## The chat's, which the core's crate does not hold: the providers' cards.
+const CHAT_GOLDEN := ["providers.json"]
 const PHASES := ["empty", "before the ride", "in the ride", "after the ride", "after a crash",
 	"after a crash in a workout", "in a world", "connected", "changed without asking", "after a test", "paused"]
 ## Read, but in no golden example: a field the core's source declares, which the
@@ -26,7 +28,7 @@ const DECLARED := {
 ## Not the core's states: what the chat service tells, a command's result, and
 ## the interface's own dictionaries.
 const NOT_STATES := ["area", "ok", "conversation", "live",
-	"message", "messages", "sent", "speaker", "url", "summary", "sessions",
+	"message", "messages", "speaker", "summary", "sessions", "coach_settings",
 	"retry_text", "is_home", "picker", "move", "answering", "edit_here", "looked", "working", "looked_text"]
 
 
@@ -39,11 +41,15 @@ func test_the_golden_examples_are_the_crate_s() -> void:
 		var ours := FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/" + file)
 		var theirs := FileAccess.get_file_as_string(_crates().path_join("coach-app-core/tests/golden/" + file))
 		check(not theirs.is_empty() and ours == theirs, file + ": run ui/dev/refresh_fixtures.sh")
+	for file in CHAT_GOLDEN:
+		var ours := FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/" + file)
+		var theirs := FileAccess.get_file_as_string(_crates().path_join("coach-chat/tests/golden/" + file))
+		check(not theirs.is_empty() and ours == theirs, file + ": run ui/dev/refresh_fixtures.sh")
 
 
 func test_every_key_read_in_silence_exists() -> void:
 	var known := {}
-	for file in GOLDEN:
+	for file in GOLDEN + CHAT_GOLDEN:
 		_gather(JSON.parse_string(FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/" + file)), known)
 	for key: String in DECLARED:
 		var source := FileAccess.get_file_as_string(_crates().path_join(DECLARED[key]))

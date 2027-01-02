@@ -1,11 +1,7 @@
-//! What is known of Claude Code, for both ways of speaking to it: the direct adapter
-//! ([`claude`](crate::claude)) and its agent over the Agent Client Protocol
-//! ([`acp`](crate::acp)).
-//!
-//! The shapes are Claude Code's own, as the direct adapter has seen them: its start message,
-//! its wait before another try and the words of its errors. Over the protocol they come as
-//! `_claude/sdkMessage` and as an error's `data.errorKind`; that is not verified yet (the real
-//! trial, `tests/real_acp.rs`).
+//! What is known of Claude Code, which Claude's agent runs: its start message, its wait before
+//! another try and the words of its errors. Over the protocol they come as `_claude/sdkMessage`
+//! and as an error's `data.errorKind`. The real trial (`tests/real_acp.rs`) has seen the start
+//! message; the errors of a refusal have not been seen.
 
 use serde_json::Value;
 
@@ -29,8 +25,8 @@ fn list(value: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// Whether a start message shows that Claude Code can do nothing but call the app's tools,
-/// and reaches them.
-pub(crate) fn check_start(line: &Value) -> Result<(), Failure> {
+/// and reaches them; and, where a `mode` is given, that the turn runs in that one.
+pub(crate) fn check_start(line: &Value, mode: Option<&str>) -> Result<(), Failure> {
     let ours: Vec<String> = coach_mcp::tools()
         .iter()
         .map(|tool| qualified(tool.name))
@@ -43,7 +39,9 @@ pub(crate) fn check_start(line: &Value) -> Result<(), Failure> {
     let foreign_server = servers
         .iter()
         .any(|server| text(&server["name"]) != coach_mcp::SERVER_NAME);
-    if foreign_tool || foreign_server {
+    // A start message that does not say the mode proves nothing of it.
+    let other_mode = mode.is_some_and(|mode| text(&line["permissionMode"]) != mode);
+    if foreign_tool || foreign_server || other_mode {
         return Err(not_isolated());
     }
     if servers.is_empty()
@@ -70,21 +68,16 @@ pub(crate) fn sentence(kind: FailureKind, is_busy: bool) -> Option<&'static str>
     Some(match kind {
         FailureKind::NotInstalled => NOT_INSTALLED,
         FailureKind::NotLoggedIn => NOT_SIGNED_IN,
-        FailureKind::Outdated => "Update Claude Code, then try again.",
+        FailureKind::Outdated => "Claude Code needs an update.",
         FailureKind::NoPlan => "The coach needs a Claude plan that includes Claude Code.",
-        FailureKind::NoModel => {
-            "The coach's model is not available with your account. Choose another in the \
-             settings."
-        }
-        FailureKind::UsageLimit => {
-            "You have reached the limit of your Claude subscription for now. Try again later."
-        }
+        FailureKind::NoModel => "The coach's model is not available with your account.",
+        FailureKind::UsageLimit => "You have reached your Claude subscription's limit for now.",
         FailureKind::NotIsolated => "Claude Code failed a safety check, so it was stopped.",
         FailureKind::NoTools => "Claude Code cannot reach the app's tools.",
-        FailureKind::Stalled => "The coach did not finish in time. Try again.",
-        FailureKind::Stopped => "Claude Code stopped without an answer. Try again.",
-        FailureKind::Service if is_busy => "Claude is busy. Try again in a moment.",
-        FailureKind::Service => "Cannot reach the coach. Check your connection.",
+        FailureKind::Stalled => "The coach did not finish in time.",
+        FailureKind::Stopped => "Claude Code stopped without an answer.",
+        FailureKind::Service if is_busy => "Claude is busy for the moment.",
+        FailureKind::Service => "Cannot reach the coach; check your connection.",
         _ => return None,
     })
 }
@@ -93,7 +86,7 @@ pub(crate) fn sentence(kind: FailureKind, is_busy: bool) -> Option<&'static str>
 pub(crate) fn failed(kind: FailureKind, is_busy: bool) -> Failure {
     Failure::new(
         kind,
-        sentence(kind, is_busy).unwrap_or("Cannot reach the coach. Check your connection."),
+        sentence(kind, is_busy).unwrap_or("Cannot reach the coach; check your connection."),
     )
 }
 

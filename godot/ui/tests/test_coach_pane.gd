@@ -329,9 +329,8 @@ func test_the_drawer_leaves_the_bar_s_messages_readable() -> void:
 		check(message.get_global_rect().position.y >= pane.end.y - 0.5, "nothing over it")
 		# The first of the two; the other is counted.
 		check(stage.texts().contains("could not be sent"), "readable")
-		for button: Button in message.find_children("*", "Button", true, false):
-			if button.text == "×":
-				button.pressed.emit()
+		for button: Button in stage.crosses(message):
+			button.pressed.emit()
 		await stage.frames(5)
 		check(stage.press("Undo"), "the move's Undo can be pressed")
 		await stage.frames(3)

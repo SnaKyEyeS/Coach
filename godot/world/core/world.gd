@@ -10,6 +10,9 @@ var route_override := ""  ## a route file from outside, instead of the world's
 ## with time goes by this and never by the machine's clock: a still of one moment
 ## of a ride (this and where the rider is) then shows it in the same place.
 var minutes := 0.0
+## Where _material() finds a shader, with the slash: _shader_dir()'s.
+var SHADERS := _shader_dir()
+var _solid: ShaderMaterial  ## solid()'s, once made
 
 
 ## The directory this whole thing lives in, wherever a host has put it.
@@ -37,6 +40,57 @@ static func ids() -> PackedStringArray:
 			out.append(d)
 	out.sort()
 	return out
+
+
+## The direction towards a sun at `azimuth` (degrees, as on a compass, north
+## being -z) and `elevation` (degrees).
+static func sun_direction(azimuth: float, elevation: float) -> Vector3:
+	var az := deg_to_rad(azimuth)
+	var el := deg_to_rad(elevation)
+	return Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+
+
+## For sky shaders' cloud bars and lines: rows of [azimuth, elevation, half
+## length, a fourth number], in degrees; the fourth too where
+## `fourth_in_degrees`.
+static func sky_marks(rows: Array, fourth_in_degrees := true) -> Array[Vector4]:
+	var marks: Array[Vector4] = []
+	for c: Array in rows:
+		marks.append(Vector4(deg_to_rad(c[0]), deg_to_rad(c[1]), deg_to_rad(c[2]),
+			deg_to_rad(c[3]) if fourth_in_degrees else c[3]))
+	return marks
+
+
+## The folder of the shaders this world paints with, its own or its kit's.
+func _shader_dir() -> String:
+	return ""
+
+
+## What every material of _material() is given, unless it names its own.
+func _shader_defaults() -> Dictionary:
+	return {}
+
+
+## A material of a shader: a name in SHADERS, or a whole path.
+func _material(shader: String, params := {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(shader if shader.is_absolute_path() else SHADERS + shader + ".gdshader")
+	var all := _shader_defaults()
+	all.merge(params, true)
+	for k: String in all:
+		m.set_shader_parameter(k, all[k])
+	return m
+
+
+## The one material of the "solid" shader that the built things share.
+func solid() -> ShaderMaterial:
+	if not _solid:
+		_solid = _material("solid", _solid_params())
+	return _solid
+
+
+func _solid_params() -> Dictionary:
+	return {}
 
 
 func dir() -> String:

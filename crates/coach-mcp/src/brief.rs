@@ -8,8 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::{formats, tools};
 
-/// The coach's brief. It is the server's instructions, so that Claude Code on
-/// the side behaves like the chat in the app.
+/// The coach's brief. It is the server's instructions.
 ///
 /// Claude Code cuts instructions off after 2048 characters: keep it shorter.
 #[must_use]

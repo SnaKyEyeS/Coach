@@ -120,6 +120,7 @@ func _init(with_core: CoreProxy, with_chat: CoachChat) -> void:
 		open_menu(content, corner))
 	coach_panel.menu_done.connect(close_popover)
 	coach_panel.command_wanted.connect(carry_out)
+	coach_panel.settings_wanted.connect(show_coach_settings)
 	chat.changed.connect(_show_coach_state)
 	_side = CoachSide.new(coach_panel)
 	_side.width_chosen.connect(func(width: int) -> void:
@@ -306,7 +307,12 @@ func _fit_editor() -> void:
 ## about where the page does not say it: {"page", "id"}, as for a ride in its
 ## pop-up. It holds until a message is sent, another page is shown or the drawer is
 ## closed.
+##
+## With no coach installed there is nothing to ask: this leads to Settings > Coach.
 func ask_coach(about := {}) -> void:
+	if UI.has_no_coach(core.object("system")):
+		show_coach_settings()
+		return
 	coach_panel.show_view("talk")
 	toggle_coach(true)
 	# After the drawer has said where it stands.
@@ -320,9 +326,21 @@ func coach_command(command: Dictionary) -> void:
 	if command.has("open"):
 		close_popover()
 		chat.open(str(command.open.conversation), command)
-		ask_coach()
+		# What was said is read whether or not there is a coach now.
+		coach_panel.show_view("talk")
+		toggle_coach(true)
+	elif command.has("coach_settings"):
+		show_coach_settings()
 	else:
 		chat.carry_out(command)
+
+
+## Settings > Coach, from wherever the coach is offered.
+func show_coach_settings() -> void:
+	close_popover()
+	if coach_open:
+		toggle_coach(false)
+	go("coach_settings")
 
 
 func toggle_coach(open: bool) -> void:
@@ -515,6 +533,12 @@ func request_close() -> void:
 		_drop_close_question()
 		close_wanted.emit())
 	_layers.add_child(closing_box)
+	_cover_ride()
+
+
+func _cover_ride() -> void:
+	if screen and screen.has_method(&"cover_controls"):
+		screen.call(&"cover_controls")
 
 
 func _is_finished() -> bool:
@@ -528,6 +552,7 @@ func _drop_close_question() -> void:
 		closing_box = null
 		_layers.remove_child(was)
 		was.queue_free()
+		_cover_ride()
 
 
 ## Hangs `content` as a menu whose top right corner is at `corner`, a point of
@@ -1110,8 +1135,11 @@ func _step_beside_drawer(key: InputEventKey) -> bool:
 func _is_under_drawer(control: Control) -> bool:
 	if not _body.is_ancestor_of(control):
 		return false
+	# Across only: the drawer is as high as the page, and a control below what is
+	# shown is scrolled up to lie under it.
 	var rect := control.get_global_rect()
-	return rect.intersection(coach_panel.get_global_rect()).get_area() > rect.get_area() / 2.0
+	var drawer := coach_panel.get_global_rect()
+	return minf(rect.end.x, drawer.end.x) - maxf(rect.position.x, drawer.position.x) > rect.size.x / 2.0
 
 
 ## While something of the app's is carried over a page, the drawer is out of the

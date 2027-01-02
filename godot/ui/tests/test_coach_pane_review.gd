@@ -10,7 +10,6 @@ func _ways_in(stage: Stage) -> Array:
 		["plans", {}, "AskForPlan", ""],
 		["plan", week, "Ask", ""],
 		["plan_grid", {"open": base}, "Ask", ""],
-		["coach_settings", {}, "Open the coach", ""],
 	]
 
 

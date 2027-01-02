@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL};
 use serde_json::Value;
@@ -21,16 +22,26 @@ static NONE: Offers = Offers {
     notes: Vec::new(),
 };
 use crate::backend::Failure;
+use crate::providers::{AgentEntry, builtin_agents};
 use crate::service::ChatEvent;
+
+/// Claude's agent as the app's list has it: what a card tells of it is what the program
+/// tells.
+static AGENT: LazyLock<AgentEntry> =
+    LazyLock::new(|| builtin_agents().unwrap_or_default().remove(0));
 
 fn claude<'a>() -> About<'a> {
     About {
-        id: "claude",
-        name: "Claude Code",
-        note: "Your rides and plan go to Anthropic.",
-        link: "https://example.invalid/claude-code",
+        id: &AGENT.id,
+        name: &AGENT.name,
+        note: AGENT.data_note(),
+        sign_in_note: AGENT.sign_in_note(),
+        link: AGENT.install_link(),
         download: Some(244_064_373),
         is_present: Some(true),
+        is_broken: false,
+        is_found: false,
+        keeps_sign_in: true,
         version: Some("2.1.357"),
         account: None,
         unfit: None,
@@ -61,7 +72,7 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
     let signed_out = Status::Unavailable(Failure::not_logged_in());
     let sign_in_failed = Status::Unavailable(Failure::new(
         FailureKind::NotLoggedIn,
-        "Signing in did not work. Start it again.",
+        "Signing in did not work.",
     ));
     let silent = Status::Unavailable(Failure::new(
         FailureKind::Stalled,
@@ -69,7 +80,7 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
     ));
     let download = failed_install(
         InstallErrorKind::Download,
-        "The download did not finish. Check your connection, then try again.",
+        "The download did not finish; check your connection.",
     );
     let unfit = failed_install(
         InstallErrorKind::DoesNotRun,
@@ -172,6 +183,39 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
                 ..claude()
             }),
         ),
+        (
+            "found_ready",
+            card(&About {
+                is_found: true,
+                account: Some(&ready),
+                ..claude()
+            }),
+        ),
+        (
+            "found_sign_in",
+            card(&About {
+                is_found: true,
+                account: Some(&signed_out),
+                ..claude()
+            }),
+        ),
+        (
+            "found_failed",
+            card(&About {
+                is_found: true,
+                account: Some(&silent),
+                ..claude()
+            }),
+        ),
+        (
+            "found_download_failed",
+            card(&About {
+                is_found: true,
+                account: Some(&silent),
+                failed: Some(&download),
+                ..claude()
+            }),
+        ),
     ]
     .into()
 }
@@ -182,7 +226,17 @@ fn every_status_has_its_words_and_its_one_action() {
     let told: Vec<(&str, CardStatus, &str, &str)> = examples
         .iter()
         .map(|(name, card)| {
-            assert!(card.offers.len() <= 1, "{name}");
+            // A ready card signed in with the app's own account offers a sign-out too, and
+            // one of a program that is not the app's and is not ready the app's own.
+            let most = match *name {
+                "ready"
+                | "found_ready"
+                | "found_sign_in"
+                | "found_failed"
+                | "found_download_failed" => 2,
+                _ => 1,
+            };
+            assert!(card.offers.len() <= most, "{name}");
             let label = card.offers.first().map_or("", |offer| offer.label.as_str());
             (*name, card.status, card.status_text.as_str(), label)
         })
@@ -190,8 +244,8 @@ fn every_status_has_its_words_and_its_one_action() {
     use CardStatus::{
         Checking, DoesNotRun, Downloading, Failed, NotInstalled, Ready, SignIn, SigningIn,
     };
-    let signed_out = "You are not signed in to Claude. Sign in to Claude with the button below.";
-    let absent = "Claude Code is not installed. The download is 244 MB.";
+    let signed_out = "Not signed in to Claude.";
+    let absent = "Claude Code is not installed; the download is 244 MB.";
     assert_eq!(
         told,
         [
@@ -222,9 +276,23 @@ fn every_status_has_its_words_and_its_one_action() {
             (
                 "failed_download",
                 Failed,
-                "The download did not finish. Check your connection, then try again.",
+                "The download did not finish; check your connection.",
                 "Try again"
             ),
+            (
+                "found_download_failed",
+                Failed,
+                "The download did not finish; check your connection.",
+                "Try again"
+            ),
+            (
+                "found_failed",
+                Failed,
+                "Claude Code does not answer.",
+                "Try again"
+            ),
+            ("found_ready", Ready, "Ready", "Look again"),
+            ("found_sign_in", SignIn, signed_out, "Sign in"),
             ("looking", Checking, "Looking for Claude Code.", ""),
             ("not_installed", NotInstalled, absent, "Install"),
             (
@@ -239,22 +307,54 @@ fn every_status_has_its_words_and_its_one_action() {
                 absent,
                 "Install"
             ),
-            ("ready", Ready, "Claude Code is ready.", ""),
+            ("ready", Ready, "Ready", "Look again"),
             ("sign_in", SignIn, signed_out, "Sign in"),
             (
                 "sign_in_did_not_work",
                 SignIn,
-                "Signing in did not work. Start it again.",
-                "Sign in"
+                "Signing in did not work.",
+                "Try again"
             ),
             (
                 "signing_in",
                 SigningIn,
-                "Waiting for you to sign in in your browser.",
+                "Waiting for the browser.",
                 "Cancel"
             ),
         ]
     );
+    // Where the program is not the app's, the app's own is offered beside whatever else.
+    let beside = |name: &str| {
+        let offers = &examples[name].offers;
+        let offers = offers
+            .iter()
+            .map(|offer| (offer.label.as_str(), offer.is_advised));
+        offers.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        beside("found_sign_in"),
+        [("Sign in", true), ("Install", false)]
+    );
+    assert_eq!(
+        beside("found_failed"),
+        [("Try again", false), ("Install", true)]
+    );
+    assert_eq!(
+        beside("found_download_failed"),
+        [("Try again", true), ("Look again", false)]
+    );
+    assert_eq!(
+        beside("found_ready"),
+        [("Look again", false), ("Sign out", false)]
+    );
+    // It is said, and of no other.
+    for (name, card) in &examples {
+        assert_eq!(
+            card.origin_text.is_some(),
+            name.starts_with("found"),
+            "{name}"
+        );
+    }
     let other = &examples["not_installed_other_installing"].offers[0];
     assert_eq!(
         other.refused_text.as_deref(),
@@ -301,6 +401,7 @@ fn the_examples_are_the_golden_ones() {
             let event = ChatEvent::Providers(ProviderCards {
                 chosen: card.id.clone(),
                 cards: vec![card],
+                words: PageWords::default(),
             });
             let mut event = serde_json::to_value(event).unwrap();
             event.sort_all_objects();
@@ -317,4 +418,121 @@ fn the_examples_are_the_golden_ones() {
         kept, written,
         "providers.json: make it again and look at the difference"
     );
+}
+
+/// Where the app keeps the sign-in, "Sign out" is offered and the note of it shown while somebody
+/// is signed in, and neither otherwise. A sign-in that the app does not keep is only told of.
+#[test]
+fn an_app_s_own_sign_in_can_be_signed_out_of_while_it_holds() {
+    let kept = || About {
+        sign_in_note: "Kept here.",
+        ..claude()
+    };
+    let ready = Status::Ready {
+        version: "2.1.357".to_owned(),
+    };
+    let signed_out = Status::Unavailable(Failure::not_logged_in());
+    let has_sign_out = |card: &ProviderCard| {
+        card.offers
+            .iter()
+            .any(|offer| offer.action == Action::SignOut)
+    };
+    let signed_in = card(&About {
+        account: Some(&ready),
+        ..kept()
+    });
+    assert!(has_sign_out(&signed_in), "{:?}", signed_in.offers);
+    assert_eq!(signed_in.sign_in_note, "Kept here.");
+    for other in [
+        card(&kept()),
+        card(&About {
+            account: Some(&signed_out),
+            ..kept()
+        }),
+        card(&About {
+            account: Some(&ready),
+            is_signing_in: true,
+            ..kept()
+        }),
+    ] {
+        assert!(!has_sign_out(&other), "{:?}", other.offers);
+        assert_eq!(other.sign_in_note, "");
+    }
+    let another = card(&About {
+        account: Some(&signed_out),
+        sign_in_note: "Kept elsewhere.",
+        keeps_sign_in: false,
+        ..claude()
+    });
+    assert!(!has_sign_out(&another));
+    assert_eq!(another.sign_in_note, "Kept elsewhere.");
+}
+
+/// Every state the card of a found program can have, by all that it is made from: each says
+/// something, and each leaves the rider something to press but where it is being looked for, which
+/// ends by itself. Where the program is not ready and nothing runs, one of it is an installation
+/// of the app's own, if there is one for this computer.
+#[test]
+fn no_state_of_a_found_program_is_a_dead_end() {
+    let says = |kind, words: &str| Status::Unavailable(Failure::new(kind, words));
+    let accounts = [
+        None,
+        Some(Status::Ready {
+            version: "1.0".to_owned(),
+        }),
+        Some(Status::Unavailable(Failure::not_logged_in())),
+        Some(says(FailureKind::NotLoggedIn, sign_in::FAILED[1])),
+        Some(says(FailureKind::NotInstalled, "It is not there.")),
+        Some(says(FailureKind::Stalled, "It does not answer.")),
+        Some(says(FailureKind::Stopped, "It cannot be started.")),
+    ];
+    let unfit = Failure::new(FailureKind::NotIsolated, "It failed a safety check.");
+    let no_download = failed_install(InstallErrorKind::NotOffered, "It did not finish.");
+    let no_start = failed_install(InstallErrorKind::DoesNotRun, "It does not run here.");
+    let steps = [
+        None,
+        Some(Step::Downloading { done: 0, total: 1 }),
+        Some(Step::Checking),
+    ];
+    for account in &accounts {
+        for failed in [None, Some(&no_download), Some(&no_start)] {
+            for unfit in [None, Some(&unfit)] {
+                for installing in steps {
+                    for is_signing_in in [false, true] {
+                        for download in [None, Some(244_064_373)] {
+                            let card = card(&About {
+                                is_found: true,
+                                account: account.as_ref(),
+                                failed,
+                                unfit,
+                                installing,
+                                is_signing_in,
+                                download,
+                                ..claude()
+                            });
+                            let seen = format!("{account:?} {failed:?} {unfit:?} {card:#?}");
+                            assert!(!card.status_text.is_empty(), "{seen}");
+                            assert!(card.origin_text.is_some(), "{seen}");
+                            let is_looked_for = card.status == CardStatus::Checking;
+                            assert!(is_looked_for || !card.offers.is_empty(), "{seen}");
+                            let is_still = installing.is_none() && !is_signing_in && !is_looked_for;
+                            let has_install = card.offers.iter().any(|offer| {
+                                let command = format!("{:?}", offer.command);
+                                command.to_lowercase().contains("install")
+                            });
+                            // One that the app fetched and that does not run here is not
+                            // fetched again at once.
+                            if is_still
+                                && card.status != CardStatus::Ready
+                                && card.status != CardStatus::DoesNotRun
+                                && download.is_some()
+                            {
+                                assert!(has_install, "{seen}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

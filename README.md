@@ -4,8 +4,7 @@ A native indoor-cycling trainer app with Claude as the coach, for private use. A
 and a Godot 4 interface, in two processes. Beta: nothing is kept compatible.
 
 - `./coach --demo` opens it on example data with simulated devices, in a throwaway
-  directory removed on exit. The coach is your real Claude Code (your subscription) if it
-  is signed in.
+  directory removed on exit. The coach is not installed in it.
 - `./coach` opens it on your own data (`~/.local/share/coach/`) with your Bluetooth
   devices. Coding agents never run it like this.
 - Installing it on Linux from the flake, without a clone: `docs/install.md`

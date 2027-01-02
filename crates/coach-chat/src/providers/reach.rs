@@ -1,9 +1,8 @@
 //! How the app reaches a provider: where its program is, whether it can be fetched, and what
 //! answers when it is chosen.
 //!
-//! Two ways are built in. [`ClaudeCode`] is the installed Claude Code, driven directly: the
-//! app cannot fetch it. [`Agent`] is an agent of the list the app knows, which it can install
-//! and drive over the Agent Client Protocol.
+//! [`Agent`] is the way built in: an agent of the list the app knows, which it installs and
+//! drives over the Agent Client Protocol.
 
 use std::path::{Path, PathBuf};
 
@@ -13,11 +12,8 @@ use coach_mcp::Endpoint;
 use super::AgentEntry;
 use crate::acp::{AcpBackend, AcpConfig};
 use crate::backend::ChatBackend;
-use crate::claude::{ClaudeCodeBackend, ClaudeConfig, is_missing};
 use crate::install::{Found, Install, Installer};
 
-/// Where Claude Code is explained to whoever installs it by hand. Not verified.
-const CLAUDE_CODE_LINK: &str = "https://code.claude.com/docs/en/setup";
 const CLAUDE: &str = "claude";
 const BILLED_TO_KEY: &str = "Billed to your API key.";
 
@@ -32,6 +28,13 @@ pub enum Presence {
         program: Option<PathBuf>,
         /// The version it said, if it was asked.
         version: Option<String>,
+        /// Whether it is one found on this computer rather than the app's own copy.
+        is_found: bool,
+    },
+    /// The app's copy is there and does not run.
+    Broken {
+        /// Where.
+        program: PathBuf,
     },
 }
 
@@ -43,6 +46,10 @@ pub trait Provider: Send + Sync + 'static {
     fn name(&self) -> &str;
     /// Where the rider's data goes when it answers.
     fn note(&self) -> &str;
+    /// Whose sign-in it uses, for him to read.
+    fn sign_in_note(&self) -> &str {
+        ""
+    }
     /// Where he gets it himself.
     fn link(&self) -> &str;
 
@@ -50,6 +57,11 @@ pub trait Provider: Send + Sync + 'static {
     /// the setting's own words hold, which speak of a Claude subscription.
     fn billing_text(&self) -> Option<&str> {
         is_key_provider(self.id()).then_some(BILLED_TO_KEY)
+    }
+
+    /// Whether the app keeps its sign-in, and so can sign out of it.
+    fn keeps_sign_in(&self) -> bool {
+        false
     }
 
     /// Looks for its program. Blocks.
@@ -79,100 +91,6 @@ pub trait Provider: Send + Sync + 'static {
     /// What answers when it is chosen, with the app's tools at `server` and `program` as
     /// [`look`](Self::look) found it.
     fn backend(&self, server: Endpoint, program: Option<&Path>) -> Box<dyn ChatBackend>;
-}
-
-/// The installed Claude Code, driven directly.
-pub struct ClaudeCode {
-    entry: AgentEntry,
-    folder: PathBuf,
-    program: Option<PathBuf>,
-    secret_directory: Option<PathBuf>,
-}
-
-impl ClaudeCode {
-    /// `folder` is the coach's folder; `entry` has its name and what is said of the data.
-    #[must_use]
-    pub fn new(entry: AgentEntry, folder: impl Into<PathBuf>) -> Self {
-        Self {
-            entry,
-            folder: folder.into(),
-            program: None,
-            secret_directory: None,
-        }
-    }
-
-    /// Runs `program` instead of the `claude` of the search path.
-    #[must_use]
-    pub fn with_program(mut self, program: impl Into<PathBuf>) -> Self {
-        self.program = Some(program.into());
-        self
-    }
-
-    /// Where the secret of the app's tools is handed to it from.
-    #[must_use]
-    pub fn with_secret_directory(mut self, directory: impl Into<PathBuf>) -> Self {
-        self.secret_directory = Some(directory.into());
-        self
-    }
-
-    fn config(&self, server: Endpoint) -> ClaudeConfig {
-        let mut config = ClaudeConfig {
-            program: self.program.clone(),
-            secret_directory: self.secret_directory.clone(),
-            ..ClaudeConfig::new(self.folder.clone(), server)
-        };
-        if let Some(model) = &self.entry.coach.default_model {
-            config.model.clone_from(model);
-        }
-        config
-    }
-}
-
-impl Provider for ClaudeCode {
-    fn id(&self) -> &str {
-        &self.entry.id
-    }
-
-    fn name(&self) -> &str {
-        &self.entry.name
-    }
-
-    fn note(&self) -> &str {
-        self.entry.data_note()
-    }
-
-    fn link(&self) -> &str {
-        CLAUDE_CODE_LINK
-    }
-
-    fn look(&self) -> Presence {
-        // Where the program is does not depend on the server.
-        let nowhere = Endpoint {
-            url: String::new(),
-            secret: String::new(),
-        };
-        if is_missing(&self.config(nowhere)) {
-            Presence::Missing
-        } else {
-            Presence::Present {
-                program: None,
-                version: None,
-            }
-        }
-    }
-
-    // The app installs nothing for it, yet what an agent's installation left is removed.
-    fn tidy(&self) {
-        Installer::new(&self.folder).tidy();
-    }
-
-    fn choices(&self) -> Option<[&'static Setting<String>; 2]> {
-        Some([&COACH_MODEL, &COACH_EFFORT])
-    }
-
-    fn backend(&self, server: Endpoint, _program: Option<&Path>) -> Box<dyn ChatBackend> {
-        Box::new(ClaudeCodeBackend::new(self.config(server)))
-    }
 }
 
 /// An agent of the app's list, installed by the app or by the rider.
@@ -216,6 +134,14 @@ impl Provider for Agent {
         self.entry.data_note()
     }
 
+    fn sign_in_note(&self) -> &str {
+        self.entry.sign_in_note()
+    }
+
+    fn keeps_sign_in(&self) -> bool {
+        self.entry.signs_in()
+    }
+
     fn link(&self) -> &str {
         self.entry.install_link()
     }
@@ -225,11 +151,14 @@ impl Provider for Agent {
             Found::OnPath { program, version } => Presence::Present {
                 program: Some(program),
                 version,
+                is_found: true,
             },
             Found::Installed { program, version } => Presence::Present {
                 program: Some(program),
                 version: Some(version),
+                is_found: false,
             },
+            Found::Broken { program, .. } => Presence::Broken { program },
             Found::Missing => Presence::Missing,
         }
     }
@@ -272,7 +201,13 @@ mod tests {
             secret: "secret".to_owned(),
         };
         let installer = Installer::new("/coach");
-        let config = Agent::new(entry, installer, "/coach").config(server, None);
+        let agent = Agent::new(entry, installer, "/coach");
+        assert!(
+            agent
+                .sign_in_note()
+                .starts_with("Signed in with your Claude account")
+        );
+        let config = agent.config(server, None);
         let set: Vec<_> = config
             .profile
             .environment

@@ -1,4 +1,4 @@
-extends Terrain
+extends "../../core/tiled_terrain.gd"
 ## The ground in square tiles, finer near the road, the tarns' water and the road.
 
 const TILE := 192.0
@@ -7,13 +7,7 @@ const TILE := 192.0
 ## ground is far more draw calls than triangles.
 const JOIN := 3
 
-var _squares: Array = []  # each a list of [origin, step]
-
-
-func begin(cached: Array = []) -> void:
-	if not cached.is_empty():
-		_built = cached
-		return
+func _land() -> void:
 	var reach: float = land.REACH
 	var side := ceili(reach * 2.0 / TILE)
 	var squares := {}
@@ -26,29 +20,11 @@ func begin(cached: Array = []) -> void:
 			if not squares.has(key):
 				squares[key] = []
 			squares[key].append([o, 3.0 if d < 165.0 else 8.0 if d < 560.0 else 32.0])
-	_squares = squares.values()
-	_built.resize(_squares.size())
-	_group = WorkerThreadPool.add_group_task(func(i: int) -> void: _built[i] = _square(_squares[i]), _squares.size())
+	for tiles: Array in squares.values():
+		_jobs.append(_square.bind(tiles))
 
 
-func progress() -> float:
-	if _group < 0:
-		return 1.0
-	return float(WorkerThreadPool.get_group_processed_element_count(_group)) / _squares.size()
-
-
-func arrays() -> Array:
-	return _built
-
-
-func finish(parent: Node3D) -> void:
-	if _group >= 0:
-		WorkerThreadPool.wait_for_group_task_completion(_group)
-		_group = -1  # spent: nothing may ask after it again
-	_ground = world.ground_material(land)
-	for r: Array in _built:
-		_instance(parent, _mesh(r[0], r[1], r[2], PackedVector2Array(), r[3]), _ground)
-	_road(parent)
+func _beyond(parent: Node3D) -> void:
 	for n in land.lakes.size():
 		var lake: Array = land.lakes[n]
 		var plane := PlaneMesh.new()
@@ -104,7 +80,7 @@ func _square(tiles: Array) -> Array:
 	var col := PackedColorArray()
 	var idx := PackedInt32Array()
 	for t: Array in tiles:
-		var tile := _tile(t[0], t[1])
+		var tile := _tile(t[0], TILE, t[1], 0.5)
 		var first := v.size()
 		v.append_array(tile[0])
 		nor.append_array(tile[1])
@@ -114,53 +90,9 @@ func _square(tiles: Array) -> Array:
 	return [v, nor, col, idx]
 
 
-## Vertex colour: r scree, g closeness to a lake shore.
-func _tile(o: Vector2, step: float) -> Array:
-	var n := int(TILE / step) + 1
-	var w := n + 2
-	var h := PackedFloat32Array()
-	h.resize(w * w)
-	for j in w:
-		for i in w:
-			h[j * w + i] = land.height(o.x + (i - 1) * step, o.y + (j - 1) * step)
-	var v := PackedVector3Array()
-	var nor := PackedVector3Array()
-	var col := PackedColorArray()
-	var idx := PackedInt32Array()
-	for j in n:
-		for i in n:
-			var k := (j + 1) * w + i + 1
-			var x := o.x + i * step
-			var z := o.y + j * step
-			v.append(Vector3(x, h[k], z))
-			nor.append(Vector3(h[k - 1] - h[k + 1], 2.0 * step, h[k - w] - h[k + w]).normalized())
-			var wet := 0.0
-			for lake: Array in land.lakes:
-				wet = maxf(wet, 1.0 - smoothstep(1.0, 1.18, land.shore(x, z, lake)))
-			col.append(Color(land.scree(x, z).x, wet, 1.0 - smoothstep(5.0, 13.0, land.torrent(x, z))))
-	for j in n - 1:
-		for i in n - 1:
-			var a := j * n + i
-			idx.append_array([a, a + 1, a + n + 1, a, a + n + 1, a + n])
-	# A skirt hides the cracks between tiles of different resolution.
-	var rim: Array[int] = []
-	for i in n:
-		rim.append(i)
-	for j in range(1, n):
-		rim.append(j * n + n - 1)
-	for i in range(n - 2, -1, -1):
-		rim.append((n - 1) * n + i)
-	for j in range(n - 2, 0, -1):
-		rim.append(j * n)
-	var first := v.size()
-	for k in rim:
-		v.append(v[k] - Vector3(0, step * 0.5, 0))
-		nor.append(nor[k])
-		col.append(col[k])
-	for r in rim.size():
-		var a: int = rim[r]
-		var b: int = rim[(r + 1) % rim.size()]
-		var c := first + r
-		var d := first + (r + 1) % rim.size()
-		idx.append_array([a, c, b, b, c, d])
-	return [v, nor, col, idx]
+## Vertex colour: r scree, g closeness to a lake shore, b to a torrent.
+func _colour(x: float, z: float) -> Color:
+	var wet := 0.0
+	for lake: Array in land.lakes:
+		wet = maxf(wet, 1.0 - smoothstep(1.0, 1.18, land.shore(x, z, lake)))
+	return Color(land.scree(x, z).x, wet, 1.0 - smoothstep(5.0, 13.0, land.torrent(x, z)))

@@ -245,8 +245,11 @@ impl SettingSpec {
             ),
             (SettingKind::Choice { options, .. }, value) => {
                 let values: Vec<&str> = options.iter().map(|option| option.value).collect();
+                // The coach's agent offers more models than the settings screen names.
+                let is_open = self.key == COACH_MODEL.spec.key;
                 (
-                    matches!(value, SettingValue::Text(text) if values.contains(&text.as_str())),
+                    matches!(value, SettingValue::Text(text)
+                        if values.contains(&text.as_str()) || (is_open && is_a_model(text))),
                     format!("one of {}", values.join(", ")),
                 )
             }
@@ -454,9 +457,21 @@ pub static COACH_ANSWER_WAIT: Setting<i64> = Setting::integer(
     "min",
 );
 
-/// Which of Claude's models the coach in the app is. The values are the short names
-/// that Claude Code takes, and it takes each to the latest model of the name. The default
-/// is no choice: none is asked for, so that the coach's program uses its own.
+/// Whether this can be the identifier of a model. It goes to the coach's program as an
+/// argument, so it begins with a letter and holds nothing that could be taken for another.
+fn is_a_model(text: &str) -> bool {
+    text.len() <= 64
+        && text.starts_with(|c: char| c.is_ascii_lowercase())
+        && text.chars().any(|c| c == '-')
+        && text
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-._[]".contains(c))
+}
+
+/// Which of Claude's models the coach in the app is. The values are the short names of
+/// Claude's models, which stand for the latest model of the name, or a model's identifier
+/// as the coach's agent offers it. The default is no choice: none is
+/// asked for, so that the coach's program uses its own.
 pub static COACH_MODEL: Setting<String> = Setting::choice(
     "coach.model",
     "The coach's model",
@@ -471,7 +486,7 @@ pub static COACH_MODEL: Setting<String> = Setting::choice(
     ],
 );
 
-/// How much the coach thinks before it answers, in the words of Claude Code's `--effort`.
+/// How much the coach thinks before it answers, in the words the coach's agent takes.
 /// The owner's (2026-12-24), with the default.
 pub static COACH_EFFORT: Setting<String> = Setting::choice(
     "coach.effort",
@@ -743,6 +758,27 @@ pub static ALL: &[&SettingSpec] = &[
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_model_of_the_coach_may_be_one_the_screen_does_not_name() {
+        let check = |text: &str| {
+            let value = super::SettingValue::Text(text.to_owned());
+            super::COACH_MODEL.spec.check(&value).is_ok()
+        };
+        for model in ["", "opus", "claude-fable-5-2", "claude-sonnet-5-5[1m]"] {
+            assert!(check(model), "{model}");
+        }
+        for not_one in [
+            "nonsense",
+            "-x",
+            "--model",
+            "claude opus",
+            "claude-opus;ls",
+            "Claude-5",
+        ] {
+            assert!(!check(not_one), "{not_one}");
+        }
+    }
+
     use super::*;
 
     #[test]

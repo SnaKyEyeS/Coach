@@ -35,6 +35,16 @@ pub const AT_ONCE: f64 = 60.0;
 /// How fast it rises after that, in watts per second.
 pub const A_SECOND: f64 = 60.0;
 
+/// The load for legs of which nobody knows that they turn, in watts: light enough for legs at rest,
+/// heavy enough for a meter to notice that they move. In a workout and in virtual gears.
+pub const LIGHT_POWER: f64 = 50.0;
+/// Below this cadence a load gives way to the legs, in a workout and in virtual gears. How it does
+/// is not the same in both.
+pub const LOW_CADENCE: Rpm = Rpm(50.0);
+/// After a stall in the calls, time that counts towards a rise at most, in milliseconds: the load
+/// goes on from where it was.
+pub const LONGEST_STEP_MS: u64 = 2000;
+
 /// The speed of the trainer's wheel below which a power says nothing about a force, in
 /// m/s: 48 rpm on a KICKR CORE 2 with a Zwift Cog.
 pub const SLOW: f64 = 6.0;
@@ -635,7 +645,6 @@ impl Wheel {
         let go_on = |speed: &mut f64, pushed: f64, flywheel: f64, seconds: f64| {
             *speed = (*speed + pushed / flywheel.max(1.0) * seconds).clamp(0.0, FASTEST);
         };
-        let pushed = |power: f64, speed: f64, force: f64| power / speed.max(1.0) - force;
         // As fast as it can be, where there will be no reading to put it right.
         let fastest = |speed: &mut f64, seconds: f64| {
             let pushed = pushed(power, *speed, force(*speed));
@@ -811,7 +820,8 @@ impl Wheel {
         let (steps, step) = in_steps(age + NEXT_MS);
         let mut faster = speed;
         for _ in 0..steps {
-            let pushed = watts / faster.max(1.0) - force(faster).max(self.trainer.least_force);
+            let brake = force(faster).max(self.trainer.least_force);
+            let pushed = pushed(watts, faster, brake);
             faster = (faster + pushed / flywheel.max(1.0) * step).clamp(speed, FASTEST.max(speed));
         }
         faster - speed
@@ -838,6 +848,12 @@ impl Wheel {
         self.told.now(now)?;
         Some(self.told.change(now).0 <= -WHEEL_SLOWING)
     }
+}
+
+/// The force by which these watts speed the wheel up that turns so fast, against this one of its
+/// brake. At a low speed not more than at 1 m/s.
+fn pushed(watts: f64, speed: f64, brake: f64) -> f64 {
+    watts / speed.max(1.0) - brake
 }
 
 /// So much time in small steps: how many, and of how many seconds.

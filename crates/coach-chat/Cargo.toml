@@ -1,6 +1,6 @@
 [package]
 name = "coach-chat"
-description = "The in-app chat with the coach: a backend that drives the installed Claude Code, and the service the interface talks to."
+description = "The in-app chat with the coach: a client for its agent, the installer of that agent, and the service the interface talks to."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

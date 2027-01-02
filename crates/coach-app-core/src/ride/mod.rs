@@ -28,8 +28,8 @@ use coach_core::units::Watts;
 use coach_devices::control::Load;
 use coach_record::store::RideDir;
 use coach_session::{
-    Beginning, Commands, Missing, PauseCause, Refusal, ResumeError, Resumption, RideCommand,
-    RideSnapshot, RideState, Session, Setup, StartError, Verdict,
+    Backlog, Beginning, Commands, Missing, PauseCause, Refusal, ResumeError, Resumption,
+    RideCommand, RideSnapshot, RideState, Session, Setup, StartError, Verdict,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{OwnedMutexGuard, mpsc, oneshot, watch};
@@ -234,6 +234,8 @@ pub struct RideSetup {
     pub skip_ends_ride: bool,
     /// As `workout.length`.
     pub planned: Option<Span>,
+    /// That as it is said after the time ridden: "of 1 h 05".
+    pub planned_of_text: Option<String>,
     /// As `workout.steps`: the strip, a block for each step; empty without one.
     pub strip: Arc<[Block]>,
     /// As `workout.steps`: their names.
@@ -722,6 +724,8 @@ enum Reached {
         commands: Commands,
         /// The ride as the session has it.
         snapshots: watch::Receiver<Arc<RideSnapshot>>,
+        /// What of it is not in its journal yet.
+        backlog: Backlog,
         /// To whoever shows the ride: what it was asked, for the answer comes when that shows.
         asked: mpsc::UnboundedSender<Given>,
     },
@@ -773,6 +777,7 @@ impl Current {
         let on = Reached::On {
             commands: session.commands(),
             snapshots: session.snapshots(),
+            backlog: session.backlog(),
             asked,
         };
         if let Reached::NotYet(waiting) = std::mem::replace(&mut self.ride, on) {
@@ -852,6 +857,18 @@ impl App {
     #[must_use]
     pub fn session_snapshots(&self) -> Option<watch::Receiver<Arc<RideSnapshot>>> {
         lock(&self.core().ride).as_ref()?.snapshots().cloned()
+    }
+
+    /// Whether everything of the ride so far is in its journal, for tests and development
+    /// tools: a crash of the app at this moment would lose nothing of it. Also without a ride;
+    /// not while one is being started.
+    #[must_use]
+    pub fn is_ride_written(&self) -> bool {
+        match lock(&self.core().ride).as_ref().map(|ride| &ride.ride) {
+            None => true,
+            Some(Reached::NotYet(_)) => false,
+            Some(Reached::On { backlog, .. }) => backlog.is_empty(),
+        }
     }
 
     /// Starts the ride that was prepared. It is recorded from here on and begins
@@ -1301,8 +1318,10 @@ fn show_stage(core: &Core, stage: RideStage) {
 }
 
 /// Nothing of the ride is shown any more, and another can begin.
-fn has_ended(core: &Core, stage: RideStage) {
+fn has_ended(core: &Arc<Core>, stage: RideStage) {
     *lock(&core.ride) = None;
+    // The trainer is nobody's now, and can be offered a release: no device says so.
+    crate::devices::have_shown(core);
     core.ride_in_hand_changed();
     core.states.ride_setup.publish(RideSetupState::default());
     core.states.ride_curve.publish(RideCurveState::default());

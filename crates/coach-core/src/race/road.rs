@@ -12,9 +12,6 @@ const LED_BY_ONE: usize = 6;
 /// From this gradient on, in percent, a road is a climb.
 pub(super) const CLIMB: f32 = 3.0;
 
-/// The gradient that a rider feels is the mean over so much road, as in a ride without
-/// others.
-pub(super) const SMOOTHING: Metres = Metres(20.0);
 /// How finely the climbing that is left is known, in metres.
 const SAMPLE: f64 = 100.0;
 
@@ -94,15 +91,9 @@ impl Road {
         &self.course
     }
 
-    /// The gradient at so many metres from the start; level past the end of a course that
-    /// does not repeat.
+    /// The gradient at so many metres from the start, as in a ride without others.
     pub(super) fn gradient(&self, along_m: f64) -> GradePercent {
-        let at = Metres(along_m);
-        if self.course.is_over_at(at) {
-            GradePercent(0.0)
-        } else {
-            self.course.gradient_at(at, SMOOTHING)
-        }
+        self.course.ridden_gradient(Metres(along_m))
     }
 
     /// Metres climbed on the way there from the start.

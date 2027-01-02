@@ -3,7 +3,8 @@
 //!
 //! A provider that the rider has chosen and that is not ready does not replace the one that
 //! answers: its card has its own backend, to be asked how it stands and to sign in with.
-//! It takes over between turns, once it says that it is ready.
+//! It takes over once it says that it is ready: as soon as nothing of the one before runs,
+//! and at the latest when something begins ([`hand_over`](Service::hand_over)).
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -12,8 +13,8 @@ use coach_core::model::settings::Setting;
 use coach_mcp::Endpoint;
 
 use super::{ChatEvent, Done, Purpose, Service, TurnOutcome};
-use crate::backend::{ChatBackend, Failure, FailureKind, Status};
-use crate::providers::{Desk, Presence, ProviderCards};
+use crate::backend::{ChatBackend, Failure, FailureKind, SignInStep, Status};
+use crate::providers::{Desk, PageWords, Presence, ProviderCards};
 use crate::scripted::ScriptedBackend;
 
 /// What follows when a provider's program has been looked for.
@@ -56,6 +57,7 @@ pub(super) struct Offered {
 fn program_of(desk: &Desk, id: &str) -> Option<PathBuf> {
     match desk.presence(id)? {
         Presence::Present { program, .. } => program,
+        Presence::Broken { program } => Some(program),
         Presence::Missing => None,
     }
 }
@@ -182,7 +184,7 @@ impl Service {
                 Then::Start => self.start_backend().await,
                 Then::CheckStatus => {
                     self.settle().await;
-                    self.ask_status(Purpose::Rider);
+                    self.ask_status(Purpose::Rider, id);
                 }
                 Then::Card => {
                     self.settle().await;
@@ -214,7 +216,7 @@ impl Service {
             self.carry_out(command).await;
         }
         if self.at.is_some() && self.ready != Some(true) {
-            self.ask_status(Purpose::Pane);
+            self.ask_the_coach(Purpose::Pane);
         }
     }
 
@@ -248,6 +250,15 @@ impl Service {
         }
     }
 
+    /// The backend of a provider: of the one that answers or of the one whose card is shown,
+    /// for no other has one.
+    pub(super) fn backend_of(&mut self, id: &str) -> Option<&mut Box<dyn ChatBackend>> {
+        if id == self.answering_id() {
+            return Some(&mut self.backend);
+        }
+        (id == self.shown_id()).then(|| self.shown_backend())
+    }
+
     /// Keeps a backend for the chosen provider if another one answers, and none else.
     fn make_shown(&mut self) {
         let Some(offered) = &mut self.offered else {
@@ -263,6 +274,9 @@ impl Service {
         }
         // A sign-in holds its own.
         if let Some(mut before) = offered.shown.take() {
+            if before.id == offered.chosen && before.program != program {
+                offered.desk.forget_said(&before.id);
+            }
             tokio::spawn(before.backend.shutdown());
         }
         if offered.chosen != offered.answering {
@@ -317,9 +331,10 @@ impl Service {
             && offered.chosen != id
         {
             offered.chosen = id;
-            // Of the card that is left.
+            // Of the card that is left: it is over now, however long its program takes to end.
             if let Some(running) = &self.sign_in {
                 running.cancel.cancel();
+                self.sign_in_step(Some(SignInStep::Cancelled)).await;
             }
         }
         self.tell_billing().await;
@@ -332,6 +347,7 @@ impl Service {
             self.tell(ChatEvent::Providers(ProviderCards {
                 chosen: String::new(),
                 cards: Vec::new(),
+                words: PageWords::default(),
             }));
             return;
         };
@@ -343,9 +359,11 @@ impl Service {
         self.settle().await;
     }
 
-    /// Asks the backend of the shown card how it stands, unless that is being asked.
-    fn ask_card(&mut self, id: &str) {
-        let Some(offered) = &mut self.offered else {
+    /// Asks a provider how it stands, for its card, unless it is being asked. Only one that
+    /// is really asked is noted so: its answer is what ends that, and until then it is not
+    /// asked again.
+    pub(super) fn ask_card(&mut self, id: &str) {
+        let Some(offered) = &self.offered else {
             return;
         };
         // Without a backend of its own there is nothing yet to ask.
@@ -353,10 +371,42 @@ impl Service {
             return;
         }
         let is_there = matches!(offered.desk.presence(id), Some(Presence::Present { .. }));
-        if !is_there || !offered.asking.insert(id.to_owned()) {
+        if !is_there || offered.asking.contains(id) {
             return;
         }
-        self.ask_status(Purpose::Card);
+        if self.ask_status(Purpose::Card, id)
+            && let Some(offered) = &mut self.offered
+        {
+            offered.asking.insert(id.to_owned());
+        }
+    }
+
+    /// The program that the backend of `id` was made with.
+    pub(super) fn program_asked(&self, id: &str) -> Option<PathBuf> {
+        let offered = self.offered.as_ref()?;
+        if id == offered.answering {
+            return offered.program.clone();
+        }
+        let shown = offered.shown.as_ref().filter(|shown| shown.id == id);
+        shown.and_then(|shown| shown.program.clone())
+    }
+
+    /// Whether what `program` says of `id` is still of the coach: not once the chat has
+    /// left it for another.
+    pub(super) fn is_of_the_coach(&self, id: &str, program: Option<&std::path::Path>) -> bool {
+        let Some(offered) = &self.offered else {
+            return true;
+        };
+        let has_backend =
+            id == offered.answering || offered.shown.as_ref().is_some_and(|one| one.id == id);
+        !has_backend || self.program_asked(id).as_deref() == program
+    }
+
+    /// A status of `id` has come from a program that has been left.
+    pub(super) fn left_unsaid(&mut self, id: &str) {
+        if let Some(offered) = &mut self.offered {
+            offered.asking.remove(id);
+        }
     }
 
     /// A status of `id` has come.
@@ -373,11 +423,8 @@ impl Service {
         if self.offered.is_none() {
             return;
         }
-        self.make_shown();
-        // Between turns, and not under a sign-in.
-        if self.turn.is_none() && self.sign_in.is_none() && !self.is_starting() {
-            self.take_over().await;
-            self.renew();
+        if self.hand_over() {
+            self.prewarm().await;
         }
         let offers = self.backend.offers();
         let Some(offered) = &self.offered else {
@@ -405,16 +452,34 @@ impl Service {
         }
     }
 
+    /// Gives the chat to the backend that is to have it: the chosen provider's once that is
+    /// ready, of the program that is there now. Not in the middle of a turn, nor under a
+    /// sign-in, nor before the first is found: what runs is let end by the one that began it.
+    ///
+    /// Nothing else changes which backend answers, but for the chat's start. It is asked for
+    /// when something may have ended, so that the rider is told soon, and by all that begins
+    /// something, since one thing can end and the next begin with nothing in between. True if
+    /// another provider has taken over.
+    pub(super) fn hand_over(&mut self) -> bool {
+        self.make_shown();
+        if self.turn.is_some() || self.sign_in.is_some() || self.is_starting() {
+            return false;
+        }
+        let is_other = self.take_over();
+        self.renew();
+        is_other
+    }
+
     /// The chosen provider answers from now on, if it is ready.
-    async fn take_over(&mut self) {
+    fn take_over(&mut self) -> bool {
         let Some(offered) = &mut self.offered else {
-            return;
+            return false;
         };
         let Some(status @ Status::Ready { .. }) = offered.desk.account(&offered.chosen) else {
-            return;
+            return false;
         };
         let Some(shown) = offered.shown.take() else {
-            return;
+            return false;
         };
         offered.answering = shown.id;
         offered.program = shown.program;
@@ -425,7 +490,7 @@ impl Service {
         self.ready = Some(true);
         self.is_suggestion_due = true;
         self.tell(ChatEvent::connection(&status));
-        self.prewarm().await;
+        true
     }
 
     /// Makes the answering backend anew if its program is another: one that was installed.
@@ -439,6 +504,8 @@ impl Service {
             return;
         }
         offered.program.clone_from(&program);
+        // What the one before said, since the program was found too, was of itself.
+        offered.desk.forget_said(&offered.answering);
         let backend = backend(
             &offered.desk,
             &offered.server,

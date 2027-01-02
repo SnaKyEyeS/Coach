@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# A Claude Code without a login.
-case "$1" in
---version) echo "9.9.9 (fake)" ;;
-auth)
-    echo '{"loggedIn": false}'
-    exit 1
-    ;;
-esac

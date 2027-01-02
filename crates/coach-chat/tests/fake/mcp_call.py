@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """A call of the app's own MCP server over Streamable HTTP, as an agent makes it, for the
-stand-ins. `mcp_call.py call URL AUTHORIZATION TOOL ARGUMENTS` prints the text of the answer.
-`mcp_call.py claude CONFIG LINE` is for the stand-in of Claude Code: it reads the server from
-the file that Claude Code is given and the proposal from the line of the message, and prints
-the lines of a turn that calls `propose`.
+stand-ins. `mcp_call.py call URL AUTHORIZATION TOOL ARGUMENTS` prints the text of the answer
+and ends with 1 where the tool refused.
 """
 
 import http.client
 import json
+import os
+import signal
 import sys
 import urllib.parse
 
@@ -42,30 +42,21 @@ def call(url, authorization, name, arguments):
     hello["clientInfo"] = {"name": "stand-in", "version": "0"}
     post({"id": 1, "method": "initialize", "params": hello})
     post({"method": "notifications/initialized"})
+    def give_up(_number, _frame):
+        # As a client of the protocol does with a call that it no longer waits for.
+        post({"method": "notifications/cancelled", "params": {"requestId": 2}})
+        os._exit(0)
+
+    signal.signal(signal.SIGTERM, give_up)
     result = post({"id": 2, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
-    return result["result"]["content"][0]["text"]
-
-
-def say(line):
-    print(json.dumps(line, separators=(",", ":")), flush=True)
+    return result["result"]["content"][0]["text"], result["result"].get("isError", False)
 
 
 def main():
-    if sys.argv[1] == "call":
-        url, authorization, name, arguments = sys.argv[2:]
-        print(call(url, authorization, name, json.loads(arguments)))
-        return
-    config, line = sys.argv[2:]
-    with open(config, encoding="utf-8") as file:
-        server = json.load(file)["mcpServers"]["coach"]
-    text = json.loads(line)["message"]["content"]
-    arguments = json.loads(text.split("fake:proposal", 1)[1])
-    use = {"type": "tool_use", "id": "p1", "name": "mcp__coach__propose", "input": {}}
-    say({"type": "assistant", "message": {"content": [use]}})
-    answer = call(server["url"], server["headers"]["Authorization"], "propose", arguments)
-    result = {"type": "tool_result", "tool_use_id": "p1", "content": answer}
-    say({"type": "user", "message": {"content": [result]}})
-    say({"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": answer}}})
+    url, authorization, name, arguments = sys.argv[2:]
+    text, refused = call(url, authorization, name, json.loads(arguments))
+    print(text)
+    sys.exit(1 if refused else 0)
 
 
 main()

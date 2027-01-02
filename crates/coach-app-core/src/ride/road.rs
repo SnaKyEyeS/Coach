@@ -7,7 +7,7 @@ use coach_session::{CourseProgress, RideSnapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::course::{Ahead, Landmark, Loaded, Steepness, ahead, altitude_until_end};
-use crate::view::format::{distance, height, place_line};
+use crate::view::format::{distance, height, place_line, signed};
 
 /// Metres between two points of the profile, ...
 const SPACING: f64 = 10.0;
@@ -187,7 +187,7 @@ pub enum ClimbStage {
 }
 
 fn percent_text(percent: f32) -> String {
-    format!("{percent:.0} %")
+    format!("{} %", signed(percent, 0))
 }
 
 /// "2.7 km at 8 % · 213 m".
@@ -420,7 +420,7 @@ pub(super) fn live(loaded: &Loaded, ride: &RideSnapshot) -> Option<LiveRoad> {
         position: (on_the_lap / view.length_m) as f32,
         altitude_m: progress.altitude.0,
         gradient_percent: progress.gradient.0,
-        gradient_text: format!("{:.1} %", progress.gradient.0),
+        gradient_text: format!("{} %", signed(progress.gradient.0, 1)),
         steepness: Steepness::of(progress.gradient.0),
         climbed_m: progress.climbed.0,
         climbed_text,

@@ -16,7 +16,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use coach_app_core::{DataDir, DeviceSource, Options};
-use coach_host::coach;
 use coach_host::host::{Host, HostOptions};
 use coach_host::place::RuntimeDir;
 use common::{Raw, soon};
@@ -85,7 +84,7 @@ async fn be_the_host() {
     app.strava = stand.setup();
     let runtime = RuntimeDir::at(root.path().join("run"));
     let mut options = HostOptions::new(app, runtime.clone());
-    options.services = vec![coach::claude_code(&data, &runtime)];
+    options.services = vec![common::coach_of_no_program(&data)];
     let host = Host::start(options).await.unwrap();
     let address = host.address().clone();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();

@@ -338,6 +338,8 @@ class AccountState:
 
 ## What an `Offer` is about.
 class Action:
+	## Sign out of the account the app keeps for a coach.
+	const SIGN_OUT := "sign_out"
 	## Take this one of several.
 	const CHOOSE := "choose"
 	## Take it out of the app's data.
@@ -415,7 +417,7 @@ class Action:
 	const TRY_AGAIN := "try_again"
 	## Sign in to Claude.
 	const SIGN_IN := "sign_in"
-	## Install Claude Code, or its latest version, then look again.
+	## Install the coach's program, or its latest version, then look again.
 	const INSTALL := "install"
 	## See the plan and the billing of the Claude account.
 	const CHECK_ACCOUNT := "check_account"
@@ -579,9 +581,9 @@ class ClimbStage:
 class CoachState:
 	## Nobody has looked.
 	const UNKNOWN := "unknown"
-	## Claude Code is not on this computer.
+	## The coach's program is not on this computer.
 	const NOT_INSTALLED := "not_installed"
-	## Claude Code is there, and nobody is signed in.
+	## It is there, and nobody is signed in.
 	const NOT_SIGNED_IN := "not_signed_in"
 	## The coach can be asked.
 	const READY := "ready"
@@ -2238,6 +2240,12 @@ class CoachLook:
 	var problem_text: Variant:
 		get:
 			return raw["problem_text"]
+
+	## That it was not made for want of a coach: to be installed, or signed in to, in Settings >
+	## Coach.
+	var wants_settings: bool:
+		get:
+			return raw["wants_settings"]
 
 	## To have it made after all, a command of the chat; only when it was not. A dictionary, or
 	## null.
@@ -9343,6 +9351,11 @@ class RideSetup:
 			var value: Variant = raw["planned"]
 			return Span.new(value) if value is Dictionary else null
 
+	## That as it is said after the time ridden: "of 1 h 05". A text, or null.
+	var planned_of_text: Variant:
+		get:
+			return raw["planned_of_text"]
+
 	## As `workout.steps`: the strip, a block for each step; empty without one. Old: read
 	## `RideWorkout.steps`.
 	var strip: Array[Block]:
@@ -10137,7 +10150,7 @@ class ServiceFailure:
 		get:
 			return raw["why"]
 
-	## It in a sentence: "The coach is unavailable: Claude Code did not start."
+	## It in a sentence: "The coach is unavailable: its chat did not start."
 	var text: String:
 		get:
 			return raw["text"]
@@ -11106,15 +11119,14 @@ class SyncProblem:
 			return raw["kind"]
 
 	## The service's own words, or for a developer what lies under the kind.
-	var said: String:
+	var said: Variant:
 		get:
-			return raw["said"]
+			return raw.get("said")
 
 	## It was given up after this many attempts. An int, or null.
 	var attempts: Variant:
 		get:
-			var value: Variant = raw["attempts"]
-			return null if value == null else int(value)
+			return raw.get("attempts")
 
 
 ## The app on this computer.

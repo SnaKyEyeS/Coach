@@ -1,6 +1,6 @@
-//! Claude Code as a program that is asked things: its version, whether it is signed in, and
-//! to sign in. The direct adapter runs `claude`; over the Agent Client Protocol it is the
-//! agent's program with `--cli` before the arguments.
+//! The agent's program as one that is asked things by commands of Claude Code's: its version,
+//! whether somebody is signed in, and to sign in and out. Claude's agent takes them after
+//! `--cli`.
 
 use std::io;
 use std::path::PathBuf;
@@ -46,7 +46,7 @@ pub(crate) fn cannot_start(error: &io::Error) -> Failure {
         ),
         _ => Failure::new(
             FailureKind::Stopped,
-            "Claude Code cannot be started. Install it again.",
+            "Claude Code cannot be started and needs installing anew.",
         ),
     }
 }
@@ -130,6 +130,15 @@ impl Cli {
             .map_err(|_| Failure::new(FailureKind::Stalled, "Claude Code does not answer."))?
             .map_err(|error| cannot_start(&error))?;
         Ok(printed)
+    }
+
+    /// Has the program forget the account it is signed in to, and says how it stands then.
+    pub(crate) async fn sign_out(&self) -> Status {
+        // Whatever it printed or ended with, what it says now is what counts.
+        match self.ask(&["auth", "logout"]).await {
+            Ok(_) => self.status().await,
+            Err(failure) => Status::Unavailable(failure),
+        }
     }
 
     /// Whether it is there and logged in. Of what `auth status` prints, which includes the

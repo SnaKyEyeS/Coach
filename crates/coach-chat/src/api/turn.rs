@@ -6,6 +6,8 @@
 //! whatever cause, every call in it has its result.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use coach_mcp::{ToolSpec, Toolbox};
@@ -75,6 +77,9 @@ pub(super) struct Means {
 pub(super) struct Out {
     pub events: mpsc::Sender<TurnEvent>,
     pub cancel: CancellationToken,
+    /// [`Turn::handed_over`](crate::backend::Turn::handed_over): set with the turn's first
+    /// request.
+    pub handed_over: Arc<AtomicBool>,
 }
 
 impl Out {
@@ -149,8 +154,8 @@ pub(super) async fn run(
     talk.messages.push(means.dialect.said(said));
     let ended = turn(means, talk, model, effort, &mut spent, out).await;
     match ended {
-        // Words that were never sent and cannot be are not kept.
-        Err(End::Grown) if talk.messages.len() == start + 1 => talk.messages.truncate(start),
+        // Words that were never sent have told the model nothing: they are not kept.
+        _ if !out.handed_over.load(Ordering::Acquire) => talk.messages.truncate(start),
         Err(End::Declined) => {
             // What was done stays, so that it is not done again; without it nothing of the
             // turn does.
@@ -543,6 +548,7 @@ async fn ask_once(
 ) -> Result<(), Broken> {
     let limits = &means.limits;
     let header = means.dialect.key_header();
+    out.handed_over.store(true, Ordering::Release);
     let mut sent = http::send(&means.key, header, request, limits.response);
     let end = Instant::now() + within;
     let mut quiet = Instant::now() + limits.silence;

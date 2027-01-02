@@ -712,7 +712,7 @@ pub(crate) fn show(core: &Core) {
 /// One such job in the queue is enough for any number of changes: it says that it has
 /// begun before it looks, so a change is either there when it looks or finds none waiting
 /// and queues the next. The newest is always shown in the end.
-fn have_shown(core: &Arc<Core>) {
+pub(crate) fn have_shown(core: &Arc<Core>) {
     if core.devices_due.swap(true, Ordering::AcqRel) {
         return;
     }

@@ -172,7 +172,7 @@ func compose() -> Control:
 	_save.custom_minimum_size.x = 96
 	for button: Button in [_cancel, _save]:
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var close := UI.icon_button("×", "Close", cancel, 22)
+	var close := SignButton.cross("Close", cancel)
 	close.name = "Close"
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var head := UI.hbox(8, [_name, UI.spacer(), _refused, _cancel, _save, close])

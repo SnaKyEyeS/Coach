@@ -99,12 +99,14 @@ func _roll_out(race: CoreTypes.RaceSetup) -> Array:
 	list.set_meta("focus_key", "roll_out")
 	list.disabled = not _enabled
 	list.tooltip_text = roll_out.about_text
+	var chosen := -1
 	for i in offers.size():
 		list.add_item(offers[i].label)
 		list.set_item_disabled(i, offers[i].refused_text != null)
 		if offers[i].is_chosen:
-			list.select(i)
-	list.item_selected.connect(func(index: int) -> void:
+			chosen = i
+	UI.choose_item(list, chosen)
+	UI.core_list(list, func(index: int) -> void:
 		if not offers[index].is_chosen:
 			command_wanted.emit(offers[index].command))
 	var row := _row("Neutral start", list)

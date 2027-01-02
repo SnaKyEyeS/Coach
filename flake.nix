@@ -43,7 +43,7 @@
               rust.rustfmt
               pkgs.rust-analyzer
               pkgs.pkg-config
-              # The gate: the worlds' path check and the stand-in `claude` of the host's tests.
+              # The gate: the worlds' path check and the stand-ins of the coach's agent in the tests.
               pkgs.python3
             ]
             # The linker of .cargo/config.toml, which is for Linux.

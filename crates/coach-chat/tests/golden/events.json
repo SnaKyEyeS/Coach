@@ -191,12 +191,20 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": 0.5,
+          "sign_in_note": "",
           "status": "downloading",
           "status_text": "Downloading 112 of 244 MB"
         }
       ],
-      "chosen": "claude"
+      "chosen": "claude",
+      "words": {
+        "coach": "Coach",
+        "effort": "Effort",
+        "may": "What it may do",
+        "model": "Model"
+      }
     }
   },
   "retrying": {
@@ -209,11 +217,6 @@
   "sign_in_ended": {
     "sign_in_ended": {
       "cancelled": false
-    }
-  },
-  "sign_in_page": {
-    "sign_in_page": {
-      "url": "https://claude.example/oauth?state=abc"
     }
   },
   "status": {

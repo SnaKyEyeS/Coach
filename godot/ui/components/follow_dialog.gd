@@ -130,12 +130,14 @@ func _list(key: String, choices: Array, off: bool, picked: Callable) -> OptionBu
 	list.fit_to_longest_item = false
 	list.custom_minimum_size = Vector2(LIST_WIDTH, Tokens.TARGET)
 	list.set_meta("focus_key", key)
+	var chosen := -1
 	for i in choices.size():
 		list.add_item(str(choices[i].label))
 		if choices[i].is_chosen:
-			list.select(i)
+			chosen = i
 	list.disabled = off
-	list.item_selected.connect(picked)
+	UI.choose_item(list, chosen)
+	UI.core_list(list, picked)
 	return list
 
 

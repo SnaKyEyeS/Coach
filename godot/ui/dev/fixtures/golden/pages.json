@@ -83392,7 +83392,8 @@
             "problem_text": null,
             "retry": null,
             "state": "writing",
-            "text": null
+            "text": null,
+            "wants_settings": false
           },
           "effort_offers": [
             {
@@ -87191,7 +87192,8 @@
             "problem_text": null,
             "retry": null,
             "state": "writing",
-            "text": null
+            "text": null,
+            "wants_settings": false
           },
           "effort_offers": [
             {

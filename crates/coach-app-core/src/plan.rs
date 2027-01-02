@@ -457,9 +457,9 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<PlanState> {
     // The followed ones first, each in the order they were made.
     let mut rows = rows;
     rows.sort_by_key(|row| !row.is_followed);
-    let has_no_claude = core.states.system.latest().coach == CoachConnection::NotInstalled;
+    let has_no_coach = core.states.system.latest().coach == CoachConnection::NotInstalled;
     Ok(PlanState {
-        empty_text: if has_no_claude {
+        empty_text: if has_no_coach {
             "Follow a plan to fill your calendar. Make one with New plan, or import one."
         } else {
             "Follow a plan to fill your calendar. Your coach makes them."

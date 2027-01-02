@@ -5,7 +5,7 @@
 #   godot/soak.sh --minutes 10 --out <folder>      the same, small
 #   ... --seed N --ride-seconds 120:360 --warmup-minutes 15 --keep
 # Needs `coach-host` and `coach` of the debug build (COACH_HOST and COACH name others) and
-# python3. Data is temporary, devices are simulated, the coach is `ui/dev/fake_claude`,
+# python3. Data is temporary, devices are simulated, the coach is `ui/dev/fake_agent.sh`,
 # intervals.icu is a stand-in, and it all runs where there is no network (`unshare`). The
 # interface draws into a headless Weston (from the PATH, else from nixpkgs), so nothing
 # shows on the screen; SOAK_NO_DRAW=1 runs the engine without drawing at all.

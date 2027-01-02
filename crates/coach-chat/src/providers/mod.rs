@@ -21,9 +21,9 @@ use crate::acp::{AgentError, CliSignIn, Profile, StartCheck};
 use crate::backend::FailureKind;
 use crate::claude_check;
 
-pub use card::{CardStatus, ProviderCard, ProviderCards};
+pub use card::{CardStatus, PageWords, ProviderCard, ProviderCards};
 pub use desk::Desk;
-pub use reach::{Agent, ClaudeCode, Presence, Provider};
+pub use reach::{Agent, Presence, Provider};
 
 /// The entries that are part of the app.
 const AGENTS: &str = include_str!("agents.json");
@@ -73,6 +73,9 @@ pub(crate) struct Additions {
     pub(crate) sizes: BTreeMap<String, Sizes>,
     /// Where the rider's data goes, for him to read.
     pub(crate) data_note: String,
+    /// Whose sign-in it uses, for him to read.
+    #[serde(default)]
+    sign_in_note: String,
     /// Where he gets it himself.
     pub(crate) install_link: String,
     /// Variables of the app's environment that the agent gets beside what every program does.
@@ -151,8 +154,7 @@ impl AgentEntry {
     #[must_use]
     pub fn profile(&self) -> Profile {
         let coach = &self.coach;
-        let names: Vec<&str> = coach.programs.iter().map(String::as_str).collect();
-        let mut profile = Profile::new(self.name.clone(), &names);
+        let mut profile = Profile::new(self.name.clone());
         profile.passed_on.clone_from(&coach.pass_env);
         profile.environment = coach.env.clone().into_iter().collect();
         profile.session_meta = coach.session_meta.clone().map(|mut meta| {
@@ -184,6 +186,24 @@ impl AgentEntry {
     #[must_use]
     pub fn data_note(&self) -> &str {
         &self.coach.data_note
+    }
+
+    /// What leads from its program to a second one that it needs, Claude Code beside Claude's
+    /// adapter: none if there is no such program.
+    pub(crate) fn second_program(&self) -> Option<&[String]> {
+        let leading = &self.coach.sign_in.as_ref()?.leading;
+        (!leading.is_empty()).then_some(leading.as_slice())
+    }
+
+    /// Whether it has a command line to sign in and out with.
+    pub(crate) fn signs_in(&self) -> bool {
+        self.coach.sign_in.is_some()
+    }
+
+    /// Whose sign-in it uses.
+    #[must_use]
+    pub fn sign_in_note(&self) -> &str {
+        &self.coach.sign_in_note
     }
 
     /// Where the rider gets it himself.
@@ -220,6 +240,13 @@ fn category(error: &AgentError) -> &str {
 fn claude_kind(error: &AgentError) -> Option<FailureKind> {
     let details = error.data.as_ref().and_then(|d| d["details"].as_str());
     let words = format!("{} {}", error.message, details.unwrap_or_default());
+    // The adapter lives on when its Claude Code dies under an answer, and says so by these
+    // (read in its source).
+    if matches!(category(error), "no_result" | "worker_shutdown")
+        || words.contains("process exited unexpectedly")
+    {
+        return Some(FailureKind::Stopped);
+    }
     // The protocol tells no status of the service's answer: Claude Code's words hold it. Not
     // verified of the adapter.
     let status = claude_check::status_in(&words);
@@ -282,33 +309,36 @@ mod tests {
         }
         assert_eq!(claude.distribution.binary.len(), 4);
         let profile = claude_profile().unwrap_or_else(|error| unreachable!("{error}"));
-        assert_eq!(profile.programs, ["claude-agent-acp"]);
+        assert_eq!(claude.coach.programs, ["claude-agent-acp"]);
         assert_eq!(profile.start_check, Some(StartCheck::Claude));
         assert_eq!(
             profile.cli.map(|cli| cli.leading),
             Some(vec!["--cli".to_owned()])
         );
-        // The same for both ways to Claude Code.
-        let direct = crate::claude::ClaudeConfig::new(
-            "",
-            coach_mcp::Endpoint {
-                url: String::new(),
-                secret: String::new(),
-            },
-        );
-        assert_eq!((profile.default_model, direct.model), (None, String::new()));
+        // A rider who has chosen no model is asked for none.
+        assert_eq!(profile.default_model, None);
         assert_eq!(
             profile.settings_variable.as_deref(),
             Some("CLAUDE_CONFIG_DIR")
         );
         assert_eq!(profile.usual_effort, "medium");
-        assert_eq!(profile.mode.as_deref(), Some("dontAsk"));
+        // The mode in which the agent asks, whatever the account starts a session in.
+        assert_eq!(profile.mode.as_deref(), Some("default"));
+        // No file is put into a conversation for a path with "@".
+        assert!(
+            profile
+                .environment
+                .contains(&("CLAUDE_CODE_DISABLE_ATTACHMENTS".to_owned(), "1".to_owned()))
+        );
         let meta = Value::Object(profile.session_meta.unwrap_or_default());
         let options = &meta["claudeCode"]["options"];
         assert_eq!(options["tools"], serde_json::json!([]));
-        assert_eq!(options["permissionMode"], "dontAsk");
         assert_eq!(options["settingSources"], serde_json::json!([]));
         assert_eq!(options["strictMcpConfig"], true);
+        // Nothing that is sent is taken for typed: no command, no `@` file, no keyword.
+        assert_eq!(options["verbatimPrompts"], true);
+        // It would spend the rider's subscription with nobody asking.
+        assert_eq!(options["settings"]["idleCompaction"], false);
         let allowed = options["allowedTools"]
             .as_array()
             .cloned()

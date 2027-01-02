@@ -13,7 +13,6 @@ use std::net::TcpListener;
 use std::process::Command;
 
 use coach_app_core::{DataDir, DeviceSource, Options};
-use coach_host::coach;
 use coach_host::host::{Host, HostOptions};
 use coach_host::place::RuntimeDir;
 use coach_host::protocol::FromHost;
@@ -61,7 +60,7 @@ async fn be_the_host() {
     app.intervals_server = Some(intervals());
     let runtime = RuntimeDir::at(root.path().join("run"));
     let mut options = HostOptions::new(app, runtime.clone());
-    options.services = vec![coach::claude_code(&root.path().join("data"), &runtime)];
+    options.services = vec![common::coach_of_no_program(&root.path().join("data"))];
     let host = Host::start(options).await.unwrap();
     let address = host.address().clone();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();

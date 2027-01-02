@@ -17068,7 +17068,7 @@
                   "id": "01a29e96-9b40-7000-8000-000000000008"
                 }
               },
-              "confirm_text": "Delete \"Long ride\" for good?",
+              "confirm_text": "Delete \"Long ride\" for good?\nIts session will show as missed.",
               "is_advised": false,
               "is_chosen": false,
               "label": "Delete",

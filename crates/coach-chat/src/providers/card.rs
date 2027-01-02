@@ -8,6 +8,7 @@ use coach_app_core::offer::{Action, Offer};
 use coach_core::model::settings::{Setting, SettingKind, SettingValue};
 use serde::{Deserialize, Serialize};
 
+use crate::acp::sign_in;
 use crate::backend::{Choosable, Failure, FailureKind, Offers, Status};
 use crate::install::{InstallError, InstallErrorKind};
 use crate::service::ChatCommand;
@@ -43,19 +44,26 @@ pub struct ProviderCard {
     pub name: String,
     /// Where his data goes.
     pub note: String,
+    /// Whose sign-in it is; empty if there is nothing to say of that.
+    pub sign_in_note: String,
     /// Where it stands.
     pub status: CardStatus,
     /// That in a sentence.
     pub status_text: String,
     /// Its version, in a quiet line; none if that is not known.
     pub detail_text: Option<String>,
+    /// That its program is not the app's own, in a quiet line; none if it is, or if there
+    /// is none.
+    pub origin_text: Option<String>,
     /// How much of the download is here, from 0 to 1; none unless it is downloading.
     pub progress: Option<f64>,
     /// Where he gets it himself; none unless that is of use now.
     pub link: Option<String>,
     /// What the link is called.
     pub link_text: Option<String>,
-    /// The one thing that fits now, if any. The commands are the chat's.
+    /// What fits now, if anything: the one thing, and beside it the installation of the
+    /// app's own where a program that is not the app's is not ready. The commands are the
+    /// chat's.
     pub offers: Vec<Offer>,
     /// The models to choose from; empty if there is no choice. The commands are the app's.
     pub models: Vec<Offer>,
@@ -70,6 +78,30 @@ pub struct ProviderCard {
     pub offered_efforts: Vec<Choosable>,
 }
 
+/// The words of the page on which the rider chooses his coach.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PageWords {
+    /// The heading of the chosen coach, and what the choice is called.
+    pub coach: String,
+    /// The heading of what the rider lets it do.
+    pub may: String,
+    /// What the choice of a model is called.
+    pub model: String,
+    /// What the choice of an effort is called.
+    pub effort: String,
+}
+
+impl Default for PageWords {
+    fn default() -> Self {
+        Self {
+            coach: "Coach".to_owned(),
+            may: "What it may do".to_owned(),
+            model: "Model".to_owned(),
+            effort: "Effort".to_owned(),
+        }
+    }
+}
+
 /// The providers there are, and which one the rider has chosen.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProviderCards {
@@ -77,6 +109,8 @@ pub struct ProviderCards {
     pub chosen: String,
     /// One for each, in the order of a list.
     pub cards: Vec<ProviderCard>,
+    /// The words of the page they are chosen on.
+    pub words: PageWords,
 }
 
 /// What an installation that runs is doing.
@@ -91,11 +125,19 @@ pub(crate) struct About<'a> {
     pub(crate) id: &'a str,
     pub(crate) name: &'a str,
     pub(crate) note: &'a str,
+    pub(crate) sign_in_note: &'a str,
+    /// Whether the app keeps the sign-in: then the note holds only while somebody is signed
+    /// in, and he can be signed out.
+    pub(crate) keeps_sign_in: bool,
     pub(crate) link: &'a str,
     /// What the app would download; none if it cannot fetch it.
     pub(crate) download: Option<u64>,
     /// Whether its program is there; none if nobody has looked.
     pub(crate) is_present: Option<bool>,
+    /// Whether its program is one found on this computer, not the app's own copy.
+    pub(crate) is_found: bool,
+    /// Whether the app's copy of it is there and does not run.
+    pub(crate) is_broken: bool,
     /// The version its program said when it was looked for.
     pub(crate) version: Option<&'a str>,
     /// What it last said of itself.
@@ -133,6 +175,38 @@ fn offer(action: Action, label: &str, command: ChatCommand) -> Offer {
         is_advised: matches!(action, Action::Install | Action::SignIn),
         ..Offer::of_another(action, label, Some(&command))
     }
+}
+
+/// The models to choose from: where the agent has said which it offers, those, by its names and
+/// in its order, after the one that asks for none; until then the setting's own.
+fn models(chosen: &(&Setting<String>, String), offers: &Offers) -> Vec<Offer> {
+    let default_name = offers.default_name.as_deref();
+    let mut named = choices(chosen, default_name);
+    if offers.models.is_empty() {
+        return named;
+    }
+    let (setting, chosen) = chosen;
+    let offered = offers.models.iter().map(|model| {
+        let set = Command::SetSetting {
+            key: setting.spec.key.to_owned(),
+            value: SettingValue::Text(model.id.clone()),
+        };
+        Offer {
+            is_chosen: model.id == *chosen,
+            ..Offer::of_another(Action::Choose, &model.name, Some(&set))
+        }
+    });
+    let offered: Vec<Offer> = offered.collect();
+    let is_offered = chosen.is_empty() || offered.iter().any(|offer| offer.is_chosen);
+    // One he chose elsewhere and that is not offered stays to be seen.
+    // The first of the setting's is the one that asks for none.
+    let mut place = 0;
+    named.retain(|offer| {
+        place += 1;
+        place == 1 || (!is_offered && offer.is_chosen)
+    });
+    named.extend(offered);
+    named
 }
 
 /// The values to choose from. `default_name` is what the agent says it uses when none is asked,
@@ -236,7 +310,7 @@ fn not_installed(about: &About<'_>) -> Stands {
             ..stands(
                 CardStatus::NotInstalled,
                 format!(
-                    "{name} is not installed. The download is {} MB.",
+                    "{name} is not installed; the download is {} MB.",
                     megabytes(bytes)
                 ),
             )
@@ -248,6 +322,29 @@ fn not_installed(about: &About<'_>) -> Stands {
                 CardStatus::NotInstalled,
                 format!("{name} is not installed."),
             )
+        },
+    }
+}
+
+/// The app's copy is there and does not run: installing it again is the cure.
+fn broken(about: &About<'_>) -> Stands {
+    // Why the last installation did not work says more.
+    if about.failed.is_some() {
+        return not_installed(about);
+    }
+    let name = about.name;
+    match about.download {
+        Some(_) => Stands {
+            offer: Some(install(about)),
+            ..stands(
+                CardStatus::DoesNotRun,
+                format!("{name} cannot be started. Install it again."),
+            )
+        },
+        None => Stands {
+            offer: look_again(),
+            has_link: true,
+            ..stands(CardStatus::DoesNotRun, format!("{name} cannot be started."))
         },
     }
 }
@@ -278,10 +375,7 @@ fn where_it_stands(about: &About<'_>) -> Stands {
     if about.is_signing_in {
         return Stands {
             offer: Some(offer(Action::CallOff, "Cancel", ChatCommand::CancelSignIn)),
-            ..stands(
-                CardStatus::SigningIn,
-                "Waiting for you to sign in in your browser.",
-            )
+            ..stands(CardStatus::SigningIn, "Waiting for the browser.")
         };
     }
     let is_gone = about.is_present == Some(false)
@@ -290,14 +384,33 @@ fn where_it_stands(about: &About<'_>) -> Stands {
     if is_gone {
         return not_installed(about);
     }
+    if about.is_broken {
+        return broken(about);
+    }
+    // Its own could not be installed, which a found program is no cure of.
+    let is_ready = matches!(about.account, Some(Status::Ready { .. })) && about.unfit.is_none();
+    if about.is_found && about.failed.is_some() && !is_ready {
+        return not_installed(about);
+    }
     match about.account {
         None => stands(CardStatus::Checking, format!("Looking for {name}.")),
         Some(Status::Ready { .. }) => match about.unfit {
-            None => stands(CardStatus::Ready, format!("{name} is ready.")),
+            None => Stands {
+                offer: look_again(),
+                ..stands(CardStatus::Ready, "Ready")
+            },
             Some(failure) => failed(failure),
         },
         Some(Status::Unavailable(failure)) if failure.kind == FailureKind::NotLoggedIn => Stands {
-            offer: Some(offer(Action::SignIn, "Sign in", ChatCommand::SignIn)),
+            offer: Some(offer(
+                Action::SignIn,
+                if sign_in::FAILED.contains(&failure.message.as_str()) {
+                    "Try again"
+                } else {
+                    "Sign in"
+                },
+                ChatCommand::SignIn,
+            )),
             ..stands(CardStatus::SignIn, failure.message.clone())
         },
         Some(Status::Unavailable(failure)) => failed(failure),
@@ -319,30 +432,64 @@ fn failed(failure: &Failure) -> Stands {
 /// The card of a provider.
 pub(crate) fn card(about: &About<'_>) -> ProviderCard {
     let stands = where_it_stands(about);
+    // With its program there to say so: not while it is installed, signed in to or broken.
+    let is_signed_in = matches!(about.account, Some(Status::Ready { .. }))
+        && matches!(stands.status, CardStatus::Ready | CardStatus::Failed);
+    // A card that says something is wrong offers the cures of that, and nothing else.
+    let is_ready = stands.status == CardStatus::Ready;
+    let sign_out = (about.keeps_sign_in && is_signed_in && is_ready)
+        .then(|| offer(Action::SignOut, "Sign out", ChatCommand::SignOut));
     let version = match about.account {
         Some(Status::Ready { version }) => Some(version.as_str()),
         _ => about.version,
     };
+    // Whatever keeps a program that is not the app's from being ready, the app's own is a
+    // way out of it: not while it is only looked at, which passes.
+    let own = (about.is_found
+        && about.failed.is_none()
+        && about.download.is_some()
+        && matches!(stands.status, CardStatus::SignIn | CardStatus::Failed))
+    .then(|| {
+        let mut own = install(about);
+        // One thing is advised.
+        own.is_advised &= !stands.offer.as_ref().is_some_and(|offer| offer.is_advised);
+        own
+    });
+    // Nor does a download that failed take away what it could do before: looking again
+    // forgets the failure.
+    let back = (about.is_found && about.failed.is_some() && stands.status == CardStatus::Failed)
+        .then(look_again)
+        .flatten();
     let [models, efforts] = match &about.choices {
-        Some([model, effort]) => {
-            let default_name = about.offers.default_name.as_deref();
-            [choices(model, default_name), choices(effort, None)]
-        }
+        Some([model, effort]) => [models(model, about.offers), choices(effort, None)],
         None => [Vec::new(), Vec::new()],
     };
     ProviderCard {
         id: about.id.to_owned(),
         name: about.name.to_owned(),
         note: about.note.to_owned(),
+        sign_in_note: if about.keeps_sign_in && !is_signed_in {
+            String::new()
+        } else {
+            about.sign_in_note.to_owned()
+        },
         status: stands.status,
         status_text: stands.text,
         detail_text: (about.installing.is_none() && about.is_present != Some(false))
             .then(|| version.and_then(version_line))
             .flatten(),
+        origin_text: (about.is_found && about.is_present == Some(true))
+            .then(|| "Found on this computer, not installed by Coach.".to_owned()),
         progress: stands.progress,
         link: stands.has_link.then(|| about.link.to_owned()),
         link_text: stands.has_link.then(|| "How to install it".to_owned()),
-        offers: stands.offer.into_iter().collect(),
+        offers: stands
+            .offer
+            .into_iter()
+            .chain(own)
+            .chain(back)
+            .chain(sign_out)
+            .collect(),
         models,
         efforts,
         offered_models: about.offers.models.clone(),

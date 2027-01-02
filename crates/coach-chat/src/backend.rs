@@ -2,8 +2,10 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
-use coach_app_core::coach::{NOT_INSTALLED, NOT_SIGNED_IN};
+use coach_app_core::coach::NOT_SIGNED_IN;
 use coach_app_core::offer::{Action, Offer};
 use coach_app_core::system::CoachState;
 use serde::{Deserialize, Serialize};
@@ -22,7 +24,7 @@ pub struct Start {
     pub session: Option<String>,
     /// The model the rider has chosen, by its short name; empty if he has chosen none.
     pub model: String,
-    /// How much it is to think, in Claude Code's words; empty if he has not said.
+    /// How much it is to think, in the words of the setting; empty if he has not said.
     pub effort: String,
 }
 
@@ -57,8 +59,9 @@ pub struct Said {
     /// What it is told: the app's context, if there is some, and the rider's words.
     pub text: String,
     /// What it must also be told, ahead of that, if it turns out to have no memory of the
-    /// conversation: the account of the rider that `text` leaves out because it was told
-    /// before, and what was last said in the conversation, quoted. None if there is neither.
+    /// conversation: the account of the rider where `text` leaves it out because it was told
+    /// before, and what has been said in the conversation, quoted. None if there is nothing of
+    /// either.
     pub if_forgotten: Option<String>,
 }
 
@@ -190,10 +193,9 @@ pub enum Remedy {
     TryAgain,
     /// Come back later.
     Wait,
-    /// Install Claude Code, or its latest version, then look again. Today that needs a
-    /// terminal.
+    /// Install the coach's program, which its card offers, then look again.
     Install,
-    /// Sign in to Claude Code, with the chat's `sign_in`.
+    /// Sign in to Claude, with the chat's `sign_in`.
     SignIn,
     /// See the Claude account's plan and billing.
     CheckAccount,
@@ -243,11 +245,11 @@ impl Remedy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FailureKind {
-    /// Claude Code is not on this computer.
+    /// The coach's program is not on this computer.
     NotInstalled,
-    /// Claude Code is too old for what the app asks of it.
+    /// The coach's program does not do what the app asks of it.
     Outdated,
-    /// Claude Code is not logged in, or its login is no good any more.
+    /// Nobody is signed in, or the login is no good any more.
     NotLoggedIn,
     /// The account's plan or billing does not allow it.
     NoPlan,
@@ -261,15 +263,15 @@ pub enum FailureKind {
     UsageLimit,
     /// The service answered with an error, or cannot be reached.
     Service,
-    /// Claude Code has not finished in the time there is for it.
+    /// The coach has not finished in the time there is for it.
     Stalled,
-    /// Claude Code stopped.
+    /// The coach's program stopped.
     Stopped,
     /// The chat itself does not run: nothing said to it is taken.
     NotRunning,
-    /// Claude Code would have been able to use more than the app's tools.
+    /// The coach would have been able to use more than the app's tools.
     NotIsolated,
-    /// Claude Code cannot reach the app's tools.
+    /// The coach cannot reach the app's tools.
     NoTools,
     /// A turn is running already.
     Busy,
@@ -323,10 +325,6 @@ impl Failure {
         }
     }
 
-    pub(crate) fn not_installed() -> Self {
-        Self::new(FailureKind::NotInstalled, NOT_INSTALLED)
-    }
-
     pub(crate) fn not_logged_in() -> Self {
         Self::new(FailureKind::NotLoggedIn, NOT_SIGNED_IN)
     }
@@ -349,8 +347,6 @@ pub enum Status {
 /// [`Cancelled`](Self::Cancelled) comes last.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignInStep {
-    /// The page on which the rider signs in.
-    Page(String),
     /// It is over: how things stand now.
     Ended(Status),
     /// The rider gave it up.
@@ -362,8 +358,6 @@ pub enum SignInStep {
 pub struct SignIn {
     /// What happens in it.
     pub steps: mpsc::Receiver<SignInStep>,
-    /// Takes the code that the page shows, if it shows one.
-    pub code: mpsc::Sender<String>,
     /// Gives it up.
     pub cancel: CancellationToken,
 }
@@ -375,6 +369,9 @@ pub struct Turn {
     pub events: mpsc::Receiver<TurnEvent>,
     /// Cancels it.
     pub cancel: CancellationToken,
+    /// Set once the message has been given to the coach, before anything that follows of it is
+    /// told. A turn that ends without it has told him nothing.
+    pub handed_over: Arc<AtomicBool>,
 }
 
 /// A future of a backend.
@@ -413,6 +410,19 @@ pub trait ChatBackend: Send + Sync {
     /// Has the rider sign in, without a terminal; none if this backend has no
     /// account to sign in to.
     fn sign_in(&mut self) -> Option<SignIn> {
+        None
+    }
+
+    /// Has what it keeps of a conversation deleted, as the rider has deleted it here. Best
+    /// effort: nothing waits for it and nothing is said if it does not work.
+    fn delete_session(&mut self, session: &str) {
+        let _ = session;
+    }
+
+    /// Signs out of the account the app keeps for it and says how it stands then; none if
+    /// this backend keeps none. To be called with no turn under way, once the backend has
+    /// been shut down.
+    fn sign_out(&mut self) -> Option<Pending<Status>> {
         None
     }
 

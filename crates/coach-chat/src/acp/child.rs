@@ -7,11 +7,13 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
+use rustix::process::{
+    Pid, Signal, WaitId, WaitIdOptions, kill_process_group, test_kill_process_group, waitid,
+};
 use tokio::process::{Child, Command};
 use tokio::signal::unix::{self, SignalKind};
 use tokio::task::JoinSet;
-use tokio::time::{Instant, sleep_until, timeout};
+use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
 use tokio_util::sync::CancellationToken;
 
 use super::AcpConfig;
@@ -23,6 +25,12 @@ use crate::program;
 
 /// How long an agent has to end once its input is closed.
 const PATIENCE: Duration = Duration::from_secs(2);
+/// How long all that an agent started has, from when its input was closed, to end by itself.
+/// Claude's adapter ends as soon as it has told Claude Code to, which may still be writing its
+/// files. Shorter than the host waits for the chat to end.
+const ENDING: Duration = Duration::from_secs(3);
+/// How often it is looked whether they have.
+const LOOK: Duration = Duration::from_millis(20);
 /// How long nothing may come any more from an agent that has ended, before that is the end of
 /// its output. It usually ends at once; a process of its own can hold it open.
 const LAST_WORDS: Duration = Duration::from_secs(1);
@@ -31,8 +39,9 @@ const LAST_WORDS: Duration = Duration::from_secs(1);
 /// started.
 struct Group {
     child: Child,
-    /// The group, until it is struck. Its number is the leader's, which nobody else can get
-    /// before the leader has been waited for: so the group is struck first, always.
+    /// The group, until it is struck or seen to be empty. Its number is the leader's, which
+    /// nobody else can get before the leader has been waited for and the group has no member
+    /// left: so the group is struck before the leader is waited for, or while it has members.
     group: Option<Pid>,
     /// Told whenever a process of the app's has ended.
     ends: Option<unix::Signal>,
@@ -67,6 +76,24 @@ impl Group {
     async fn end(mut self) {
         self.strike();
         let _ = timeout(PATIENCE, self.child.wait()).await;
+    }
+
+    /// As [`end`](Self::end), but what the leader started has until `by` to end by itself.
+    async fn end_by(mut self, by: Instant) {
+        if timeout_at(by, self.ended()).await.is_err() {
+            return self.end().await;
+        }
+        let _ = timeout(PATIENCE, self.child.wait()).await;
+        while let Some(group) = self.group {
+            // It fails if all of them are gone: then the number may become another's.
+            if test_kill_process_group(group).is_err() {
+                self.group = None;
+            } else if Instant::now() < by {
+                sleep(LOOK).await;
+            } else {
+                self.strike();
+            }
+        }
     }
 }
 
@@ -124,10 +151,8 @@ async fn next_or_end<T>(
 
 /// Where the program is.
 pub(super) fn find(config: &AcpConfig) -> Option<PathBuf> {
-    match &config.program {
-        Some(program) => program.is_file().then(|| program.clone()),
-        None => config.profile.find(),
-    }
+    let program = config.program.as_ref()?;
+    program.is_file().then(|| program.clone())
 }
 
 impl Running {
@@ -184,7 +209,7 @@ impl Running {
             opens_by: Instant::now() + config.start_limit,
             is_resuming: false,
             is_used: false,
-            watch: Watch::new(profile.start_check),
+            watch: Watch::new(profile.start_check, profile.mode.clone()),
         })
     }
 
@@ -202,10 +227,12 @@ impl Running {
     /// Closes its input, by which it knows to end, and kills what is still there after a
     /// moment.
     pub(super) async fn stop(mut self) {
+        let by = Instant::now() + ENDING;
         self.close.cancel();
         // Its output ends when it does.
         let _ = timeout(PATIENCE, async { while self.next().await.is_some() {} }).await;
-        self.kill().await;
+        drop(self.connection);
+        self.group.end_by(by).await;
     }
 
     /// Ends it now.
