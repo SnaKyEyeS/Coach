@@ -184,6 +184,30 @@ impl Bench {
         Self::on(app, backend, ahead, root)
     }
 
+    /// The chat started again with the coaches of a desk, after it was shut down; with
+    /// `is_app_too`, on an app that was closed and started again.
+    pub async fn chat_again(self, desk: &Desk, is_app_too: bool) -> Self {
+        let Self {
+            mut app,
+            ahead,
+            root,
+            ..
+        } = self;
+        if is_app_too {
+            app.close().await;
+            drop(app);
+            // The data's lock goes with the last of the old app's tasks.
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            app = attach(&root, &ahead);
+        }
+        let server = Endpoint {
+            url: "http://127.0.0.1:1/mcp".to_owned(),
+            secret: "0123456789abcdef0123456789abcdef".to_owned(),
+        };
+        let chat = coach_chat::start_with(app.clone(), desk, server);
+        Self::of(app, chat, Arc::default(), ahead, root)
+    }
+
     pub fn command(&self, command: ChatCommand) {
         self.chat.as_ref().expect("the chat runs").command(command);
     }

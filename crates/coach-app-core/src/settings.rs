@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use coach_core::model::Source;
 use coach_core::model::settings::{
-    COACH_PROVIDER, ChoiceOption, MIRROR_CALENDAR, STRAVA_PUBLISH, Setting, SettingKind,
-    SettingType, SettingValue, WORLDS_QUALITY, ZOOM,
+    COACH_EFFORT, COACH_IN_USE, COACH_MODEL, COACH_PROVIDER, ChoiceOption, MIRROR_CALENDAR,
+    STRAVA_PUBLISH, Setting, SettingKind, SettingType, SettingValue, WORLDS_QUALITY, ZOOM,
 };
 use coach_store::Reader;
 use serde::{Deserialize, Serialize};
@@ -229,7 +229,10 @@ pub(crate) fn load(core: &Core, reader: &Reader<'_>) -> Result<SettingsState> {
         .settings()?
         .into_iter()
         // Chosen in the coach's cards, which the chat tells: no row of this screen.
-        .filter(|state| state.spec.key != COACH_PROVIDER.spec.key)
+        .filter(|state| {
+            let hidden = [COACH_PROVIDER.spec.key, COACH_IN_USE.spec.key];
+            !hidden.contains(&state.spec.key)
+        })
         .map(|state| {
             let key = state.spec.key;
             let (value, is_set) = sync::wish(core, key).unwrap_or((state.value, state.is_set));
@@ -325,6 +328,30 @@ impl App {
     /// Notes which coach the rider has chosen.
     pub fn choose_coach_provider(&self, id: impl Into<String>) -> Reply<()> {
         self.set_setting(COACH_PROVIDER.spec.key, SettingValue::Text(id.into()))
+    }
+
+    /// The coach that is in use.
+    pub fn coach_in_use(&self) -> Reply<String> {
+        self.submit(|core| {
+            let in_use = core.store.read(|reader| reader.setting(&COACH_IN_USE))?;
+            Ok(in_use)
+        })
+    }
+
+    /// Notes that the coach `id` is in use from now on. With `is_another`, it takes over from
+    /// another: the model and effort chosen were that one's, and go back to the default.
+    pub fn use_coach(&self, id: impl Into<String>, is_another: bool) -> Reply<()> {
+        let id = SettingValue::Text(id.into());
+        self.submit(move |core| {
+            Ok(core.store.write(|writer| {
+                writer.set_setting(Source::App, COACH_IN_USE.spec.key, &id)?;
+                if is_another {
+                    writer.reset_setting(COACH_MODEL.spec.key)?;
+                    writer.reset_setting(COACH_EFFORT.spec.key)?;
+                }
+                Ok(())
+            })?)
+        })
     }
 
     /// Gives a setting a value. One it does not take is refused.

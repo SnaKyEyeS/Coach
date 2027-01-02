@@ -712,6 +712,7 @@ pub(super) fn write(writer: &mut Writer<'_>) -> Result<(), Error> {
         taken_up: true,
         title: "How was my week?".to_owned(),
         backend_session: Some("a session of the chat".to_owned()),
+        backend_provider: None,
         ride: Some(id("ride")),
         told: Some("Today is Thursday 2026-12-24.\n".to_owned()),
     };

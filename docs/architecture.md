@@ -216,6 +216,16 @@ marked.
   of their own, which end with the chat.
   `start_with` takes a desk where `start` takes one backend, and switches between turns once
   the chosen provider is ready (`service/offered.rs`). The host gives it Claude's agent only.
+- One coach is in use at a time. The rider's choice is the setting `coach.provider`; the one
+  in use is `coach.in_use`, which the hand-over alone changes, so that after a start of the
+  app the chosen one that is not ready replaces nothing. The settings of the coach are shared,
+  but a model and an effort mean something only to the coach they were chosen for: when
+  another takes over, `coach.model` and `coach.effort` go back to their defaults. Looking at
+  rides stays as it is.
+- A conversation says whose its session is (`backend_provider`; none is Claude's). No other
+  is given it: it is told the conversation from the store, and once a message of it has
+  reached that other, the old session is forgotten. Deleting a conversation asks the coach
+  that has the session.
 - `Installer` (`coach-chat/src/install/`) alone says which program is an agent's, and of
   which kind: the app's copy in `<data>/coach/agents/<id>/<version>/` where there is one, which
   is said to be broken where it does not run; only where there is none, one found where

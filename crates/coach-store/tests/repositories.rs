@@ -134,6 +134,7 @@ fn every_kind_of_record_is_kept_changed_and_deleted() {
         taken_up: false,
         title: "This week".to_owned(),
         backend_session: session.map(str::to_owned),
+        backend_provider: None,
         ride: None,
         told: None,
     };
@@ -327,6 +328,7 @@ fn a_conversation_keeps_its_order_and_goes_with_its_messages() {
         taken_up: false,
         title: "Knee".to_owned(),
         backend_session: None,
+        backend_provider: None,
         ride: None,
         told: None,
     };

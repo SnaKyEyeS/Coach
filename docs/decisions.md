@@ -2045,3 +2045,14 @@ Append here: date, author, decision, why.
   - A failed installation leaves "Look again" on the card of a found program. A look that
     gives way to a newer ride keeps its conversation, if somebody has spoken in it, and is
     then shown on its ride as not looked at.
+- 2027-01-02, the agent, on choosing between coaches, before a second one is added:
+  - One coach is in use at a time, and its settings are shared: nothing is stored for each
+    coach. When the coach in use changes, its model and effort go back to the default, as the
+    values are the former one's. A chosen coach that is not ready has not taken over and
+    resets nothing, nor does a start of the app with the same coach. Whether the coach looks
+    at rides is left as it is; its default for a coach paid per use is for a later step.
+  - The coach in use is kept beside the choice, so that after a start of the app a chosen one
+    that is not ready does not replace it. One that is ready by then takes over unasked.
+  - A conversation's session belongs to the coach that began it. Another is told the
+    conversation instead, and the session is forgotten once a message has reached the other,
+    as it lacks that message.

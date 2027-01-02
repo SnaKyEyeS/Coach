@@ -497,6 +497,7 @@ impl App {
             let conversation = Conversation {
                 title,
                 backend_session: None,
+                backend_provider: None,
                 ride: None,
                 told: None,
                 taken_up: false,
@@ -508,11 +509,56 @@ impl App {
         })
     }
 
-    /// Notes what the chat backend needs to take a conversation up again.
-    pub fn set_backend_session(&self, id: Id<Conversation>, session: Option<String>) -> Reply<()> {
+    /// Notes the session with which the coach `coach` can take a conversation up again.
+    pub fn set_backend_session(
+        &self,
+        id: Id<Conversation>,
+        coach: impl Into<String>,
+        session: impl Into<String>,
+    ) -> Reply<()> {
+        let (coach, session) = (coach.into(), session.into());
         self.submit(move |core| {
             core.store.write(|writer| {
-                writer.edit(id, |conversation| conversation.backend_session = session)
+                writer.edit(id, |conversation| {
+                    conversation.backend_session = Some(session);
+                    conversation.backend_provider = Some(coach);
+                })
+            })?;
+            Ok(())
+        })
+    }
+
+    /// The session of a conversation and whose it is; none if it has none or is gone.
+    pub fn backend_session(&self, id: Id<Conversation>) -> Reply<Option<(String, String)>> {
+        self.submit(move |core| {
+            let found = core.store.read(|reader| reader.find(id))?;
+            Ok(found.and_then(|record| {
+                let (coach, session) = record.data.session()?;
+                Some((coach.to_owned(), session.to_owned()))
+            }))
+        })
+    }
+
+    /// Forgets the session of a conversation if it is not of `coach`, who has now been told
+    /// something in it: the one it belongs to does not have that.
+    pub fn forget_session_of_another(
+        &self,
+        id: Id<Conversation>,
+        coach: impl Into<String>,
+    ) -> Reply<()> {
+        let coach = coach.into();
+        self.submit(move |core| {
+            core.store.write(|writer| {
+                let conversation = writer.find(id)?.map(|record| record.data);
+                let is_anothers = conversation
+                    .is_some_and(|one| one.session().is_some_and(|(owner, _)| owner != coach));
+                if is_anothers {
+                    writer.edit(id, |conversation| {
+                        conversation.backend_session = None;
+                        conversation.backend_provider = None;
+                    })?;
+                }
+                Ok(())
             })?;
             Ok(())
         })

@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use coach_core::model::settings::Setting;
+use coach_core::model::settings::{CLAUDE_COACH, Setting};
 use coach_mcp::Endpoint;
 
 use super::{ChatEvent, Done, Purpose, Service, TurnOutcome};
@@ -43,6 +43,8 @@ pub(super) struct Offered {
     server: Endpoint,
     chosen: String,
     answering: String,
+    /// The coach the store has as the one in use.
+    in_use: String,
     /// The program the answering backend was made with.
     program: Option<PathBuf>,
     shown: Option<Shown>,
@@ -69,12 +71,17 @@ impl Offered {
         desk: Desk,
         server: Endpoint,
         chosen: &str,
+        in_use: &str,
     ) -> (Self, Box<dyn ChatBackend>) {
         desk.tidy_once();
         // A chat that ended in a sign-in left it behind.
         desk.set_signing_in(None);
         let chosen = desk.or_first(chosen);
-        let answering = desk.or_first(&desk.answering().unwrap_or_else(|| chosen.clone()));
+        // After a start of the app, the one that was in use until the chosen one is ready.
+        let before = desk
+            .answering()
+            .or_else(|| desk.provider(in_use).map(|_| in_use.to_owned()));
+        let answering = desk.or_first(&before.unwrap_or_else(|| chosen.clone()));
         desk.set_answering(&answering);
         let is_starting = desk.presence(&answering).is_none();
         let program = program_of(&desk, &answering);
@@ -88,6 +95,7 @@ impl Offered {
             server,
             chosen,
             answering,
+            in_use: in_use.to_owned(),
             program,
             shown: None,
             is_starting,
@@ -112,18 +120,19 @@ fn backend(
 }
 
 impl Service {
-    /// The provider whose card is shown.
+    /// The provider whose card is shown. A chat with one backend has Claude's.
     pub(super) fn shown_id(&self) -> String {
         self.offered
             .as_ref()
-            .map_or_else(String::new, |offered| offered.chosen.clone())
+            .map_or_else(|| CLAUDE_COACH.to_owned(), |offered| offered.chosen.clone())
     }
 
     /// The provider that answers.
     pub(super) fn answering_id(&self) -> String {
-        self.offered
-            .as_ref()
-            .map_or_else(String::new, |offered| offered.answering.clone())
+        self.offered.as_ref().map_or_else(
+            || CLAUDE_COACH.to_owned(),
+            |offered| offered.answering.clone(),
+        )
     }
 
     /// Whether there is no backend yet.
@@ -144,7 +153,12 @@ impl Service {
             Then::Nothing
         };
         let id = offered.answering.clone();
+        // A chosen one that does not answer is asked too: it may be ready by now.
+        let other = Some(offered.chosen.clone()).filter(|chosen| *chosen != id);
         self.look_for(&id, then);
+        if let Some(chosen) = other {
+            self.look_for(&chosen, Then::Card);
+        }
     }
 
     /// Looks for a provider's program beside the loop; one look at a time for each.
@@ -283,6 +297,37 @@ impl Service {
         }
     }
 
+    /// Has the coach whose session this is delete it: a session means nothing to another.
+    pub(super) fn delete_session(&mut self, coach: &str, session: &str) {
+        if coach == self.answering_id() {
+            return self.backend.delete_session(session);
+        }
+        let Some(offered) = &mut self.offered else {
+            return;
+        };
+        if let Some(shown) = offered.shown.as_mut().filter(|shown| shown.id == coach) {
+            return shown.backend.delete_session(session);
+        }
+        // One that the chat has no backend of gets one for this alone.
+        if offered.desk.provider(coach).is_none() {
+            return;
+        }
+        let program = program_of(&offered.desk, coach);
+        let mut other = backend(&offered.desk, &offered.server, coach, program.as_deref());
+        other.delete_session(session);
+        tokio::spawn(other.shutdown());
+    }
+
+    /// Waits for what the store was told of the coach in use, so that the settings read
+    /// after are that one's.
+    pub(super) async fn switched(&mut self) {
+        if let Some(noted) = self.switching.take()
+            && let Err(error) = noted.await
+        {
+            self.fail(FailureKind::Storage, error);
+        }
+    }
+
     /// Ends the backend of the card shown, if it has one of its own.
     pub(super) async fn end_shown(&mut self) {
         if let Some(mut shown) = self.offered.as_mut().and_then(|o| o.shown.take()) {
@@ -401,7 +446,9 @@ impl Service {
         if self.offered.is_none() {
             return;
         }
-        if self.hand_over() {
+        let is_other = self.hand_over();
+        self.switched().await;
+        if is_other {
             self.prewarm().await;
         }
         let offers = self.backend.offers();
@@ -462,6 +509,11 @@ impl Service {
         offered.answering = shown.id;
         offered.program = shown.program;
         offered.desk.set_answering(&offered.answering);
+        // The one place where the coach in use changes.
+        let is_another = offered.in_use != offered.answering;
+        offered.in_use.clone_from(&offered.answering);
+        let id = offered.answering.clone();
+        self.switching = Some(self.app.use_coach(id, is_another));
         let mut before = std::mem::replace(&mut self.backend, shown.backend);
         tokio::spawn(before.shutdown());
         self.started = None;

@@ -447,6 +447,7 @@ impl App {
             let conversation = Conversation {
                 title,
                 backend_session: None,
+                backend_provider: None,
                 ride: Some(ride),
                 told: None,
                 taken_up: false,

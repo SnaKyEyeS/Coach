@@ -1,5 +1,6 @@
 //! What the rider and the coach say to each other, and what is written down.
 
+use crate::model::settings::CLAUDE_COACH;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +48,10 @@ pub struct Conversation {
     /// What the chat backend needs to take it up again, if it can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend_session: Option<String>,
+    /// The coach whose `backend_session` is, by the app's name for it; none in one from
+    /// before the app said, which was Claude's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend_provider: Option<String>,
     /// The ride it was begun for, by the app: the coach's look at it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ride: Option<Id<Ride>>,
@@ -60,11 +65,25 @@ pub struct Conversation {
     pub taken_up: bool,
 }
 
+impl Conversation {
+    /// Whose the session is, and it; none if there is none.
+    #[must_use]
+    pub fn session(&self) -> Option<(&str, &str)> {
+        let owner = self.backend_provider.as_deref().unwrap_or(CLAUDE_COACH);
+        self.backend_session
+            .as_deref()
+            .map(|session| (owner, session))
+    }
+}
+
 impl Validate for Conversation {
     fn check(&self, report: &mut Report) {
         report.title("title", &self.title, LINE);
         if let Some(session) = &self.backend_session {
             report.title("backend_session", session, LINE);
+        }
+        if let Some(coach) = &self.backend_provider {
+            report.title("backend_provider", coach, LINE);
         }
         if let Some(told) = &self.told {
             report.text("told", told, NOTE);

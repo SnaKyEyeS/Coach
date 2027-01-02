@@ -460,7 +460,16 @@ pub static COACH_EFFORT: Setting<String> = Setting::choice(
 /// Which coach the rider has chosen, by the app's name for the provider. It is chosen in
 /// the coach's own cards, so the settings screen has no row for it.
 pub static COACH_PROVIDER: Setting<String> =
-    Setting::text("coach.provider", "The coach", "", "claude");
+    Setting::text("coach.provider", "The coach", "", CLAUDE_COACH);
+
+/// The app's name for Claude's coach: the one a rider gets who has chosen none, and whose a
+/// conversation's session is that does not say.
+pub const CLAUDE_COACH: &str = "claude";
+
+/// The coach in use: the one that last took over, Claude's until another has. One coach is
+/// in use at a time, and the model and effort that are set are its own. No screen shows it.
+pub static COACH_IN_USE: Setting<String> =
+    Setting::text("coach.in_use", "The coach in use", "", CLAUDE_COACH);
 
 /// What happens with a finished ride and Strava (decision 14). Without a link to Strava the
 /// rider uploads the file himself, whatever "always" says.
@@ -691,6 +700,7 @@ pub static ALL: &[&SettingSpec] = &[
     &COACH_MODEL.spec,
     &COACH_EFFORT.spec,
     &COACH_PROVIDER.spec,
+    &COACH_IN_USE.spec,
 ];
 
 #[cfg(test)]

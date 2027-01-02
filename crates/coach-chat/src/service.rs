@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use coach_app_core::App;
 use coach_app_core::coach::{ConversationLine, MessageLine, ProposalPreview, free_change_notice};
 use coach_app_core::look::look_text;
 use coach_app_core::offer::Offer;
@@ -15,6 +14,7 @@ use coach_app_core::proposals::{ProposalCard, ProposalsState};
 use coach_app_core::ride::RideStage;
 use coach_app_core::system::CoachState;
 use coach_app_core::view::format::day;
+use coach_app_core::{App, Reply};
 use coach_core::model::settings::{COACH_EFFORT, COACH_LOOKS_AT_RIDES, COACH_MODEL};
 use coach_core::model::{
     Conversation, Id, LookState, Message, Proposal, ProposalStatus, Ride, Source, Speaker,
@@ -507,8 +507,17 @@ fn spawn(app: App, begin: Begin) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
         let (backend, offered) = match begin {
             Begin::With(backend) => (backend, None),
             Begin::Offered(desk, server) => {
-                let chosen = app.coach_provider().await.unwrap_or_default();
-                let (offered, backend) = Offered::begin(desk, server, &chosen);
+                let mut chosen = app.coach_provider().await.unwrap_or_default();
+                // A coach that this app does not have: the store is told which it is.
+                let known = desk.or_first(&chosen);
+                if known != chosen && !known.is_empty() {
+                    chosen = known;
+                    if let Err(error) = app.choose_coach_provider(chosen.clone()).await {
+                        tracing::warn!(%error, "the coach was not noted");
+                    }
+                }
+                let in_use = app.coach_in_use().await.unwrap_or_default();
+                let (offered, backend) = Offered::begin(desk, server, &chosen, &in_use);
                 (backend, Some(offered))
             }
         };
@@ -516,6 +525,7 @@ fn spawn(app: App, begin: Begin) -> (Chat, mpsc::UnboundedReceiver<ChatEvent>) {
             app,
             backend,
             offered,
+            switching: None,
             events,
             current: None,
             started: None,
@@ -653,6 +663,8 @@ struct Service {
     backend: Box<dyn ChatBackend>,
     /// The providers it was started with, if with any.
     offered: Option<Offered>,
+    /// What the store is being told of the coach in use.
+    switching: Option<Reply<()>>,
     events: mpsc::UnboundedSender<ChatEvent>,
     /// The conversation the next message goes to; none begins one.
     current: Option<Id<Conversation>>,
@@ -1117,8 +1129,10 @@ impl Service {
         self.sign_in = self.shown_backend().sign_in();
         if self.sign_in.is_none() {
             self.fail(FailureKind::Service, "There is no account to sign in to.");
-        } else if let Some(offered) = &self.offered {
-            offered.desk.set_signing_in(Some(id.clone()));
+        } else {
+            if let Some(offered) = &self.offered {
+                offered.desk.set_signing_in(Some(id.clone()));
+            }
             self.signing_in = id;
         }
     }
@@ -1259,20 +1273,17 @@ impl Service {
         }
         self.give_up_the_look_of(conversation).await;
         // It may have gone with the look.
+        let session = self.app.backend_session(conversation).await;
+        let session = session.ok().flatten();
         let there = self.app.conversations().await;
-        let session = there
-            .as_ref()
-            .ok()
-            .and_then(|all| all.iter().find(|line| line.id == conversation))
-            .and_then(|line| line.backend_session.clone());
         let is_there = there.map_or(true, |all| all.iter().any(|line| line.id == conversation));
         if is_there && let Err(error) = self.app.delete_conversation(conversation).await {
             self.fail(FailureKind::Storage, error);
             return;
         }
         // Where the look has taken the conversation with it, it had no session yet.
-        if let Some(session) = session {
-            self.backend.delete_session(&session);
+        if let Some((coach, session)) = session {
+            self.delete_session(&coach, &session);
         }
         self.unsent.remove(&conversation);
         if self
@@ -1409,6 +1420,7 @@ impl Service {
         conversation: Option<Id<Conversation>>,
     ) -> coach_app_core::Result<()> {
         self.hand_over();
+        self.switched().await;
         let (model, effort) = self.chosen();
         let Some(conversation) = conversation else {
             self.started = None;
@@ -1423,13 +1435,12 @@ impl Service {
         if self.started.as_ref() == Some(&started) {
             return Ok(());
         }
-        let conversations = self.app.conversations().await?;
-        let session = conversations
-            .into_iter()
-            .find(|line| line.id == conversation)
-            .and_then(|line| line.backend_session);
+        // Only a session of its own: another is told the conversation from the store.
+        let coach = self.answering_id();
+        let found = self.app.backend_session(conversation).await?;
+        let session = found.filter(|(owner, _)| *owner == coach);
         self.backend.start(Start {
-            session,
+            session: session.map(|(_, session)| session),
             model,
             effort,
         });
@@ -1899,9 +1910,10 @@ impl Service {
         running.is_heard = true;
         match event {
             TurnEvent::Session(session) => {
+                let coach = self.answering_id();
                 if let Err(error) = self
                     .app
-                    .set_backend_session(conversation, Some(session))
+                    .set_backend_session(conversation, coach, session)
                     .await
                 {
                     self.fail(FailureKind::Storage, error);
@@ -2044,6 +2056,15 @@ impl Service {
         if is_handed_over {
             // What was carried with it is there now, whatever became of the answer.
             self.unsent.remove(&conversation);
+            // Another's session lacks what this one has now been told.
+            let coach = self.answering_id();
+            if let Err(error) = self
+                .app
+                .forget_session_of_another(conversation, coach)
+                .await
+            {
+                self.fail(FailureKind::Storage, error);
+            }
         } else {
             self.told.remove(&conversation);
             // One that failed he sees fail, and sends again himself.
@@ -2192,16 +2213,13 @@ impl Service {
     /// Deletes a conversation of a look in which the coach said nothing.
     async fn forget_unsaid(&mut self, conversation: Id<Conversation>) {
         let messages = self.app.conversation_messages(conversation).await;
-        let conversations = self.app.conversations().await;
-        let session = conversations.ok().and_then(|all| {
-            let line = all.into_iter().find(|line| line.id == conversation)?;
-            line.backend_session
-        });
+        let session = self.app.backend_session(conversation).await;
+        let session = session.ok().flatten();
         if messages.is_ok_and(|all| all.iter().all(|one| one.speaker == Speaker::App))
             && self.app.delete_conversation(conversation).await.is_ok()
         {
-            if let Some(session) = session {
-                self.backend.delete_session(&session);
+            if let Some((coach, session)) = session {
+                self.delete_session(&coach, &session);
             }
             if self.current == Some(conversation) {
                 self.begin_anew();
