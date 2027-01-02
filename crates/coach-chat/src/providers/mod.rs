@@ -309,7 +309,7 @@ mod tests {
         }
         assert_eq!(claude.distribution.binary.len(), 4);
         let profile = claude_profile().unwrap_or_else(|error| unreachable!("{error}"));
-        assert_eq!(builtin_agents().unwrap()[0].coach.programs, ["claude-agent-acp"]);
+        assert_eq!(claude.coach.programs, ["claude-agent-acp"]);
         assert_eq!(profile.start_check, Some(StartCheck::Claude));
         assert_eq!(
             profile.cli.map(|cli| cli.leading),

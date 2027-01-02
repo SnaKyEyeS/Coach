@@ -22,11 +22,11 @@ use coach_chat::{
 };
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use programs::write_program;
 use sha2::{Digest, Sha256};
 use tar::EntryType;
 use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
-use programs::write_program;
 
 const PLATFORM: &str = "test-any";
 const VERSION: &str = "1.2.0";

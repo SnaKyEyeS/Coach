@@ -478,7 +478,12 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         progress: stands.progress,
         link: stands.has_link.then(|| about.link.to_owned()),
         link_text: stands.has_link.then(|| "How to install it".to_owned()),
-        offers: stands.offer.into_iter().chain(own).chain(sign_out).collect(),
+        offers: stands
+            .offer
+            .into_iter()
+            .chain(own)
+            .chain(sign_out)
+            .collect(),
         models,
         efforts,
         offered_models: about.offers.models.clone(),
