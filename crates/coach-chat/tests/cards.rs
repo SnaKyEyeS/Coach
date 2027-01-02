@@ -5,6 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "common/notes.rs"]
+mod notes;
 #[path = "common/programs.rs"]
 mod programs;
 
@@ -1395,14 +1397,13 @@ async fn an_app_used_before_the_switch_starts_with_the_coach_to_be_installed() {
     let (outcome, failures) = loop {
         let turn = ended(&mut talk).await;
         // The look's own end may still be on its way.
-        let sent = std::fs::read_to_string(place.work().join("received.jsonl")).unwrap();
+        let sent = notes::whole_lines(&place.work().join("received.jsonl"));
         if sent.contains("Go on.") {
             break turn;
         }
     };
     assert_eq!((outcome, failures), (TurnOutcome::Answered, Vec::new()));
-    let sent: Vec<serde_json::Value> = std::fs::read_to_string(place.work().join("received.jsonl"))
-        .unwrap()
+    let sent: Vec<serde_json::Value> = notes::whole_lines(&place.work().join("received.jsonl"))
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
@@ -1567,7 +1568,7 @@ async fn nothing_of_the_first_hour_fails_in_silence_or_costs_twice() {
     }
     // Once, also a while later.
     tokio::time::sleep(Duration::from_secs(2)).await;
-    let received = std::fs::read_to_string(place.work().join("received.jsonl")).unwrap();
+    let received = notes::whole_lines(&place.work().join("received.jsonl"));
     let prompts = received
         .lines()
         .filter(|line| line.contains("session/prompt"));
@@ -1591,11 +1592,11 @@ async fn an_app_closed_during_the_sign_in_starts_where_it_was() {
     talk.card(CardStatus::SigningIn).await;
     let pids = place.work().join("pids.txt");
     let until = Instant::now() + LONG;
-    while !pids.exists() {
+    while notes::whole_lines(&pids).is_empty() {
         assert!(Instant::now() < until, "the sign-in does not start");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let pid = std::fs::read_to_string(&pids).unwrap();
+    let pid = notes::whole_lines(&pids);
     talk.end().await;
     desk.stop();
     let until = Instant::now() + LONG;

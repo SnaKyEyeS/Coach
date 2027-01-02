@@ -5,6 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "common/notes.rs"]
+mod notes;
 #[path = "common/programs.rs"]
 mod programs;
 
@@ -191,8 +193,9 @@ impl Bench {
         self.directory.path().join("agents/claude/work")
     }
 
-    fn file(&self, name: &str) -> String {
-        std::fs::read_to_string(self.workspace().join(name)).unwrap_or_default()
+    /// What the stand-in has noted there, whole lines only.
+    fn notes(&self, name: &str) -> String {
+        notes::whole_lines(&self.workspace().join(name))
     }
 
     fn write(&self, name: &str) {
@@ -201,7 +204,7 @@ impl Bench {
     }
 
     fn received(&self, method: &str) -> Vec<Value> {
-        self.file("received.jsonl")
+        self.notes("received.jsonl")
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
             .filter(|line| line["method"] == method)
@@ -290,7 +293,7 @@ async fn claude_s_profile_opens_nothing_that_the_rule_closed() {
     let bench = Bench::agent();
     let events = finish(bench.backend().send(steps(&Value::Array(all)))).await;
     assert!(is_answered(&events), "{events:?}");
-    let outcomes = bench.file("outcomes.txt");
+    let outcomes = bench.notes("outcomes.txt");
     let outcomes: Vec<&str> = outcomes.lines().collect();
     let (last, others) = outcomes.split_last().unwrap();
     assert_eq!(others, vec!["reject_once"; refused.len()]);
@@ -314,7 +317,7 @@ async fn leave_is_not_given_once_the_turn_is_answered() {
     ]);
     let events = finish(bench.backend().send(steps(&turn))).await;
     assert!(is_answered(&events), "{events:?}");
-    assert_eq!(bench.file("outcomes.txt").trim(), "cancelled");
+    assert_eq!(bench.notes("outcomes.txt").trim(), "cancelled");
 }
 
 /// The check is of the session that is talked in. Before that is open, a start message of any
@@ -379,8 +382,8 @@ async fn the_sign_in_is_given_nothing_of_the_app_s() {
         "_",
     ]
     .into();
-    let given = bench.file("cli-env.txt");
-    assert!(bench.file("cli.txt").contains("auth status --json"));
+    let given = bench.notes("cli-env.txt");
+    assert!(bench.notes("cli.txt").contains("auth status --json"));
     // macOS itself gives this to every process; the app does not.
     let of_the_system: &[&str] = if cfg!(target_os = "macos") {
         &["__CF_USER_TEXT_ENCODING"]
@@ -391,7 +394,7 @@ async fn the_sign_in_is_given_nothing_of_the_app_s() {
         assert!(known.contains(key) || of_the_system.contains(&key), "{key}");
     }
     // Cargo's variable stands for one of the rider's own.
-    let riders = bench.file("login-env.txt");
+    let riders = bench.notes("login-env.txt");
     assert!(riders.contains("CARGO_MANIFEST_DIR="), "{riders}");
     assert!(
         riders
@@ -543,7 +546,7 @@ async fn one_that_is_looked_at_is_let_end_by_itself() {
     );
     let status = bench.backend().status().await;
     assert!(matches!(status, Status::Ready { .. }), "{status:?}");
-    assert_eq!(bench.file("ended.txt").trim(), "by itself");
+    assert_eq!(bench.notes("ended.txt").trim(), "by itself");
 }
 
 /// Claude Code says why it tries again, and the end that follows need not repeat it.
@@ -851,7 +854,7 @@ async fn a_cancel_and_a_crash_while_a_proposal_waits() {
 /// Ends the stand-in that works in this directory, and whatever it runs: it noted its number
 /// there, and it leads a process group of its own.
 fn kill_all_in(directory: &Path) {
-    let pids = std::fs::read_to_string(directory.join("pids.txt")).unwrap();
+    let pids = notes::whole_lines(&directory.join("pids.txt"));
     let mut ended = 0;
     for pid in pids.lines() {
         let pid = rustix::process::Pid::from_raw(pid.parse().unwrap()).unwrap();
