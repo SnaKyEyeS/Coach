@@ -5,13 +5,15 @@
 
 mod common;
 
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use coach_app_core::look::LookWord;
 use coach_app_core::system::{CoachConnection, CoachState};
 use coach_chat::{
-    ChatCommand, ChatEvent, Failure, FailureKind, ScriptedBackend, Sent, Status, TurnEvent,
-    TurnOutcome, Usage,
+    ChatBackend, ChatCommand, ChatEvent, Failure, FailureKind, Said, ScriptedBackend, Sent, Start,
+    Status, Turn, TurnEvent, TurnOutcome, Usage,
 };
 use coach_core::model::settings::{COACH_LOOKS_AT_RIDES, SettingValue};
 use coach_core::model::{Change, Draft, LogEntry, ProfileEntry, ProfileValue, Source, Speaker};
@@ -644,5 +646,54 @@ async fn a_look_missed_for_want_of_a_coach_is_made_at_a_later_start() {
     let mut bench = bench.restarted(ready, Duration::from_secs(600)).await;
     bench.turn().await;
     assert_eq!(bench.look(ride).await.unwrap().state, LookWord::Ready);
+    bench.shutdown().await;
+}
+
+/// A scripted coach that keeps what it is to be told if it has no memory of a conversation.
+struct Noting(ScriptedBackend, Arc<Mutex<Vec<Option<String>>>>);
+
+impl ChatBackend for Noting {
+    fn start(&mut self, start: Start) {
+        self.0.start(start);
+    }
+
+    fn send(&mut self, said: Said) -> Turn {
+        self.1.lock().unwrap().push(said.if_forgotten.clone());
+        self.0.send(said)
+    }
+
+    fn status(&mut self) -> Pin<Box<dyn Future<Output = Status> + Send>> {
+        self.0.status()
+    }
+
+    fn shutdown(&mut self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        self.0.shutdown()
+    }
+}
+
+/// A conversation in which only the app has spoken has nothing to be told again: the first
+/// message of a look carries no record, and what follows carries one.
+#[tokio::test(start_paused = true)]
+async fn a_conversation_that_only_the_app_spoke_in_is_not_told_again() {
+    let backend = ScriptedBackend::new()
+        .events(Duration::from_millis(5), answered("Steady."))
+        .events(Duration::from_millis(5), answered("Yes."));
+    let told = Arc::default();
+    let noting = Noting(backend, Arc::clone(&told));
+    let mut bench = Bench::with_backend(Box::new(noting)).await;
+    bench.save_ride(0).await;
+    bench.turn().await;
+    assert_eq!(*told.lock().unwrap(), [None]);
+
+    let conversation = bench.app.conversations().await.unwrap()[0].id;
+    bench.command(ChatCommand::Open {
+        conversation,
+        asked: true,
+    });
+    bench.send("And tomorrow?");
+    bench.turn().await;
+    let told = told.lock().unwrap()[1].clone().unwrap();
+    assert!(told.contains("The app: "), "{told}");
+    assert!(told.contains("You: \"Steady.\""), "{told}");
     bench.shutdown().await;
 }

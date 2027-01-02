@@ -10,7 +10,9 @@ use std::time::Duration;
 use coach_app_core::look::CoachLook;
 use coach_app_core::ride::{RideAction, RideStage};
 use coach_app_core::{App, DataDir, DeviceSource, Options};
-use coach_chat::{Chat, ChatCommand, ChatEvent, Desk, ScriptedBackend, Sent, TurnEvent, Usage};
+use coach_chat::{
+    Chat, ChatBackend, ChatCommand, ChatEvent, Desk, ScriptedBackend, Sent, TurnEvent, Usage,
+};
 use coach_core::model::{Id, Ride, Speaker};
 use coach_mcp::Endpoint;
 use tempfile::TempDir;
@@ -119,6 +121,13 @@ impl Bench {
     ) -> Self {
         let (app, ahead, root) = Self::demo(strava).await;
         Self::on(app, backend, ahead, root)
+    }
+
+    /// With a coach of the test's own making, which keeps what it is sent itself.
+    pub async fn with_backend(backend: Box<dyn ChatBackend>) -> Self {
+        let (app, ahead, root) = Self::demo(None).await;
+        let chat = coach_chat::start(app.clone(), backend);
+        Self::of(app, chat, Arc::default(), ahead, root)
     }
 
     /// With the coaches of a desk to choose from. What they are sent is theirs to tell.
