@@ -28,8 +28,8 @@ use coach_core::units::Watts;
 use coach_devices::control::Load;
 use coach_record::store::RideDir;
 use coach_session::{
-    Beginning, Commands, Missing, PauseCause, Refusal, ResumeError, Resumption, RideCommand,
-    RideSnapshot, RideState, Session, Setup, StartError, Verdict,
+    Backlog, Beginning, Commands, Missing, PauseCause, Refusal, ResumeError, Resumption,
+    RideCommand, RideSnapshot, RideState, Session, Setup, StartError, Verdict,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::{OwnedMutexGuard, mpsc, oneshot, watch};
@@ -724,6 +724,8 @@ enum Reached {
         commands: Commands,
         /// The ride as the session has it.
         snapshots: watch::Receiver<Arc<RideSnapshot>>,
+        /// What of it is not in its journal yet.
+        backlog: Backlog,
         /// To whoever shows the ride: what it was asked, for the answer comes when that shows.
         asked: mpsc::UnboundedSender<Given>,
     },
@@ -775,6 +777,7 @@ impl Current {
         let on = Reached::On {
             commands: session.commands(),
             snapshots: session.snapshots(),
+            backlog: session.backlog(),
             asked,
         };
         if let Reached::NotYet(waiting) = std::mem::replace(&mut self.ride, on) {
@@ -854,6 +857,18 @@ impl App {
     #[must_use]
     pub fn session_snapshots(&self) -> Option<watch::Receiver<Arc<RideSnapshot>>> {
         lock(&self.core().ride).as_ref()?.snapshots().cloned()
+    }
+
+    /// Whether everything of the ride so far is in its journal, for tests and development
+    /// tools: a crash of the app at this moment would lose nothing of it. Also without a ride;
+    /// not while one is being started.
+    #[must_use]
+    pub fn is_ride_written(&self) -> bool {
+        match lock(&self.core().ride).as_ref().map(|ride| &ride.ride) {
+            None => true,
+            Some(Reached::NotYet(_)) => false,
+            Some(Reached::On { backlog, .. }) => backlog.is_empty(),
+        }
     }
 
     /// Starts the ride that was prepared. It is recorded from here on and begins

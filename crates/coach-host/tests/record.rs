@@ -39,7 +39,7 @@ use coach_app_core::command::Command;
 use coach_app_core::prepare::{Place, RideChoice};
 use coach_app_core::ride::RideAction;
 use coach_app_core::wire::AreaState;
-use coach_app_core::{DataDir, DeviceSource, IdSource, Options, counted_ids};
+use coach_app_core::{App, DataDir, DeviceSource, IdSource, Options, counted_ids};
 use coach_core::race::presets::Temper;
 use coach_core::workout::{Step, Target, Workout};
 use coach_devices::transport::sim::SimTransport;
@@ -86,6 +86,7 @@ struct Recorder {
     last_id: u64,
     /// Ends the host.
     stop: Option<oneshot::Sender<()>>,
+    app: App,
     /// The instant from which on the present scene is.
     begin: Instant,
     /// What the scenes are made of.
@@ -122,6 +123,7 @@ impl Recorder {
         let mut system = host.app().system();
         let measured = system.until(|system| system.data_size_bytes.is_some());
         assert!(measured.await.is_some(), "the data was not measured");
+        let app = host.app().clone();
         let (stop, stopped) = oneshot::channel::<()>();
         tokio::spawn(host.run(async {
             let _ = stopped.await;
@@ -155,6 +157,7 @@ impl Recorder {
             writer,
             last_id: 0,
             stop: Some(stop),
+            app,
             begin: Instant::now(),
             told: ByInstant::default(),
         };
@@ -316,22 +319,15 @@ impl Recorder {
         });
     }
 
-    /// The data as it is on the disk now, as another run finds it if this one dies. The
-    /// journal is written in real time, which the simulated one runs ahead of.
+    /// The data as another run finds it if this one dies now: with every entry that the ride
+    /// has handed to its journal. They are written in real time, which the simulated one runs
+    /// ahead of: it stands while they are waited for.
     async fn crash(mut self) -> TempDir {
-        let rides = self.root.path().join("data/rides");
-        let size = || -> u64 {
-            let rides = std::fs::read_dir(&rides).unwrap();
-            let journals = rides.map(|ride| ride.unwrap().path().join("journal.jsonl"));
-            journals
-                .filter_map(|path| std::fs::metadata(path).ok())
-                .map(|data| data.len())
-                .sum()
-        };
-        let mut before = 0;
-        while size() != before {
-            before = size();
-            std::thread::sleep(Duration::from_millis(300));
+        let started = std::time::Instant::now();
+        while !self.app.is_ride_written() {
+            let waited = started.elapsed();
+            assert!(waited < Duration::from_secs(60), "the journal is behind");
+            std::thread::sleep(Duration::from_millis(1));
         }
         let after = tempfile::tempdir().unwrap();
         copy(&self.root.path().join("data"), &after.path().join("data"));

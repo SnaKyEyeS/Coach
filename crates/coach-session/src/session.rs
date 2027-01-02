@@ -25,7 +25,7 @@ use crate::machine::{
     Effect, End, Input, ResumeError, Resumption, RideCommand, RideMachine, SetupError,
 };
 use crate::mode::RideMode;
-use crate::recorder::{Closed, Recorder};
+use crate::recorder::{Backlog, Closed, Recorder};
 use crate::refusal::Refusal;
 use crate::rig::{Freed, Rig};
 use crate::roles::Roles;
@@ -214,6 +214,7 @@ pub struct Session {
     snapshots: watch::Receiver<Arc<RideSnapshot>>,
     task: JoinHandle<Result<Option<SavedRide>, SessionError>>,
     freed: Freed,
+    backlog: Backlog,
     journal_closed: Closed,
     dir: RideDir,
 }
@@ -344,6 +345,7 @@ impl Session {
         let (rig, freed) = Rig::new(lease, !first.is_empty());
         let (commands, incoming) = mpsc::unbounded_channel();
         let (publish, snapshots) = watch::channel(Arc::new(machine.snapshot()));
+        let backlog = recorder.backlog();
         let mut actor = Actor {
             slept: sleep.slept(),
             sleep,
@@ -365,6 +367,7 @@ impl Session {
                 dir.clone(),
             )),
             freed,
+            backlog,
             journal_closed,
             dir,
         }
@@ -408,6 +411,12 @@ impl Session {
     #[must_use]
     pub fn snapshots(&self) -> watch::Receiver<Arc<RideSnapshot>> {
         self.snapshots.clone()
+    }
+
+    /// What of the ride is not in its journal yet.
+    #[must_use]
+    pub fn backlog(&self) -> Backlog {
+        self.backlog.clone()
     }
 
     /// Where the ride is recorded.
