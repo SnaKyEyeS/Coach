@@ -2045,3 +2045,8 @@ Append here: date, author, decision, why.
   - A failed installation leaves "Look again" on the card of a found program. A look that
     gives way to a newer ride keeps its conversation, if somebody has spoken in it, and is
     then shown on its ride as not looked at.
+- 2027-01-02, the agent, on a test of the coach that failed once by chance:
+  - The cause was the test: it read the notes of the stand-in agent while a line was still being
+    written, and took the part that was there for a whole one.
+  - A test that reads a file which another process is writing takes whole lines only, those that
+    have their end (`crates/coach-chat/tests/common/notes.rs`).
