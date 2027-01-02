@@ -687,12 +687,17 @@ async fn one_that_never_gets_ready_is_given_up() {
     let status = backend.status().await;
     assert!(matches!(status, Status::Unavailable(f) if f.kind == FailureKind::Stalled));
 
-    // Nor does one stay that was made ready for nobody. (Time enough to write that it is there.)
-    let mut bench = Bench::new(&["deaf"]);
+    // Nor does one stay that was made ready for nobody. (Time enough to write that it is there,
+    // which it does a while after it has noted its start.)
+    let mut bench = Bench::new(&["deaf", "slow-to-note"]);
     bench.config.start_limit = Duration::from_secs(4);
     let mut backend = bench.backend();
     backend.prepare();
-    bench.until("a child", |bench| bench.starts() == 1).await;
+    // Its number is what is read next: the note of its start comes before that of its number.
+    bench
+        .until("a child", |bench| !bench.notes("pids.txt").is_empty())
+        .await;
+    assert_eq!(bench.starts(), 1);
     bench.until_all_are_gone().await;
 }
 

@@ -507,6 +507,8 @@ def main():
     note("args.txt", "\n".join(sys.argv[1:]))
     note("env.txt", "\n".join(f"{key}={value}" for key, value in os.environ.items()))
     note("starts.txt", "started")
+    if "slow-to-note" in HOW:
+        time.sleep(0.5)  # Its start is noted, its number not yet.
     note("pids.txt", str(os.getpid()))
     if "family" in HOW:
         # One that knows nothing of its parent's end.

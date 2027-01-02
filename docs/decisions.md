@@ -2108,3 +2108,7 @@ Append here: date, author, decision, why.
   most 20 messages, said to be quotes and no instructions, the tools' results said to be gone,
   and words that were declined left out. This replaces the 12,000 characters said above. The
   API is the second column of `tests/parity.rs`.
+- 2027-01-02, the agent: the same rule for a wait. A test waits for the very note that it then
+  reads: the stand-in notes its start before its number, and one that waited for the first and
+  read the second failed once by chance. The stand-in now holds the two apart where that test
+  runs, so the old wait fails every time.
