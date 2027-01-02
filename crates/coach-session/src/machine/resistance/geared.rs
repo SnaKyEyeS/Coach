@@ -15,10 +15,9 @@ use coach_devices::control::Load;
 use coach_record::journal::{self, Body, GearReason, GearRecord, GearTrimRecord};
 
 use super::direct::Direct;
-use super::erg::{HELD_BACK_ALERT, keep};
+use super::erg::{keep, tell_held_back};
 use super::{Decision, Order, PERIOD_MS, Situation, is_sudden};
 use crate::alert::Alert;
-use crate::device::elapsed;
 use crate::refusal::Refusal;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -251,10 +250,7 @@ impl Geared {
     }
 
     pub(super) fn alerts(&self, now: Instant, alerts: &mut Vec<Alert>) {
-        let since = self.held_back_since;
-        if since.is_some_and(|since| elapsed(since, now) >= HELD_BACK_ALERT) {
-            alerts.push(Alert::LoadHeldBack);
-        }
+        tell_held_back(self.held_back_since, now, alerts);
     }
 
     pub(super) fn aim(&self, road: RoadLoad) -> Load {

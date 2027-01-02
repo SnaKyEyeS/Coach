@@ -1957,6 +1957,32 @@ Append here: date, author, decision, why.
 - Found on the way: after a ride had ended the release of the trainer was offered only when a
   device next said something. The devices are now shown at the ride's end. No order to a
   trainer changes.
+- 2027-01-01, the agent: rules of the load that were written in more than one place have one
+  each, and **every order to a trainer is the same to the bit**.
+  - United: the force that a trainer makes of a road, and g (`trainer.rs`, `physics.rs`); the
+    gradient as it is ridden (`Course::ridden_gradient`); the light load of 50 W, the low cadence
+    of 50 rpm and the two seconds that count after a stall (`rise.rs`); the road's force on the
+    simulated bicycle; what speeds a flywheel up; the alert that the load is held back; the five
+    seconds after which a sensor is silent.
+  - Gone: a rise of their own in the configuration of virtual gears, which nothing set, and rides
+    without a road or without a resistance, which only tests could build. The journal's format
+    keeps its word for the latter.
+  - Shown by a temporary dump, before and after each step: 20,503 simulated rides (virtual and real
+    gears, ERG, free steps, both kinds of race) and the tests of the ride machine and the
+    session, with every order before it is coded, every load that the simulated trainer had, and a
+    digest of all that the resistance knew at each decision; and once 40,770 more, before the
+    first step and after the last. With g larger by a thousandth for
+    real gears all 1,575 rides with real gears differed and no other.
+  - Left apart, for uniting them would change orders: when a trainer is told, the easing at a low
+    cadence, and the steps in which a road is told. Nothing was checked on a real trainer.
+- 2027-01-02, the agent that read the change above independently: no order differs, in any scene that
+  it could build.
+  - **For the longest step, the two seconds that count after a stall, the dump above proved
+    nothing**: none of its scenes had a decision more than two seconds after the one before, and
+    2.1 seconds gave the same dump. The read's own 12,000 rides at random have such stalls: there
+    2.1 seconds changed orders in 777 rides, and the code before and after the change gave the same
+    orders, to the bit.
+  - Each figure that now has one place has a test that says its number.
 
 ## 2027-01-02, the agent: a test that lets the app die waits for the whole journal
 

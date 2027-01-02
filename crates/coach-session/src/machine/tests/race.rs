@@ -445,7 +445,6 @@ fn a_race_that_makes_no_sense_is_refused() -> TestResult {
         ResistanceSource::Workout(workout),
         ResistanceSource::Slope(GradePercent(2.0)),
         ResistanceSource::Level(ResistanceLevel::percent(30.0)),
-        ResistanceSource::None,
     ] {
         let mode = RideMode {
             resistance,

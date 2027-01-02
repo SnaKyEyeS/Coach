@@ -44,7 +44,9 @@ use crate::codec::ftms::SimulationParameters;
 use crate::flywheel::Flywheel;
 use crate::model::Gearing;
 use crate::physics::{RidingParameters, VirtualBike};
-use crate::rise::{A_SECOND, AT_ONCE, FASTEST, Legs, Rise, SLOW, Wheel, as_force};
+use crate::rise::{
+    FASTEST, LIGHT_POWER, LONGEST_STEP_MS, LOW_CADENCE, Legs, Rise, SLOW, Wheel, as_force,
+};
 use crate::road_load::RoadLoad;
 use crate::trainer::TrainerFigures;
 use crate::units::{GradePercent, Instant, MetresPerSecond, Rpm, Watts};
@@ -81,11 +83,6 @@ pub struct GearsConfig {
     pub max_grade: GradePercent,
     /// Steepest descent it is asked for. Default −20 %.
     pub min_grade: GradePercent,
-    /// Most power, at the present cadence, by which the load rises at once. Default
-    /// 60 W.
-    pub rise_at_once: f64,
-    /// How fast it rises after that, in watts per second. Default 60.
-    pub rise: f64,
     /// Load for legs that do not turn yet, in watts. Default 50, as in a workout.
     pub start_power: f64,
     /// Below this cadence the load gives way, with the square of the cadence. Default
@@ -101,10 +98,8 @@ impl Default for GearsConfig {
             mode: ShiftMode::default(),
             max_grade: GradePercent(16.0),
             min_grade: GradePercent(-20.0),
-            rise_at_once: AT_ONCE,
-            rise: A_SECOND,
-            start_power: 50.0,
-            low_cadence: Rpm(50.0),
+            start_power: LIGHT_POWER,
+            low_cadence: LOW_CADENCE,
         }
     }
 }
@@ -158,8 +153,6 @@ pub struct Riding {
 /// measured on a KICKR CORE 2 with a Zwift Cog. A first guess at what a load has to feel like; how fast the
 /// wheel can be at most is not taken from it.
 const ASSUMED_DEVELOPMENT: f64 = 7.5;
-/// After a stall in the calls, time that counts towards a rise at most.
-const LONGEST_STEP_MS: u64 = 2000;
 /// The cranks drive the trainer's wheel as long as they are this fast for its speed. Slower,
 /// the wheel runs on by itself.
 const DRIVEN: f64 = 0.9;
@@ -284,7 +277,7 @@ impl VirtualGears {
             taken: SimulationParameters::default(),
             brakes_for: SimulationParameters::default(),
             is_ridden: false,
-            rise: Rise::new(config.rise_at_once, config.rise),
+            rise: Rise::default(),
             eased_to: 1.0,
             at: now,
             is_beyond_trainer: false,

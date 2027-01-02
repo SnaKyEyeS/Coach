@@ -6,8 +6,7 @@
 
 use super::laps::Laps;
 use super::plan::{Attack, AttackStart};
-use super::road::SMOOTHING;
-use crate::course::Course;
+use crate::course::{Course, RIDDEN_SMOOTHING};
 use crate::physics::RidingParameters;
 use crate::units::Metres;
 
@@ -43,7 +42,7 @@ impl Room<'_> {
             if at_m >= finish_m {
                 return finish_m;
             }
-            let gradient = self.course.gradient_at(Metres(at_m), SMOOTHING);
+            let gradient = self.course.gradient_at(Metres(at_m), RIDDEN_SMOOTHING);
             at_m += self.rider.steady_speed(power_w, gradient, 0.0);
         }
         at_m.min(finish_m)
