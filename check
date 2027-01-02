@@ -59,6 +59,10 @@ jobs="${COACH_JOBS:-2}"
 # Nothing of the caller's may point a test at real data or have it rewrite golden files.
 unset COACH_DATA_DIR COACH_SIMULATED COACH_WORLDS_DIR COACH_STARTERS_DIR COACH_WRITE_GOLDEN COACH_WRITE_RECORDINGS COACH_REAL_STRAVA COACH_INTERVALS_SERVER
 
+# No test reaches another computer (crates/coach-sync/src/net.rs), whatever the caller has set
+# and also in what cargo does not start.
+export COACH_LOOPBACK_ONLY=1
+
 # Without one the interface's steps fail, and say so.
 . "$here/godot/engine.sh"
 GODOT="$(godot_engine)" || GODOT=no-godot-found

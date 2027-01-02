@@ -6,6 +6,7 @@ pub mod format;
 mod hash;
 mod http;
 pub mod intervals_icu;
+pub mod net;
 pub mod platform;
 pub mod queue;
 pub mod ride;

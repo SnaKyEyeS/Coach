@@ -12,6 +12,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use coach_sync::net;
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 use ureq::Agent;
@@ -177,7 +178,7 @@ fn read(
     sender: &SyncSender<Result<Part, Stop>>,
 ) -> Result<(), Stop> {
     let failed = |seen: &dyn std::fmt::Display| Stop::new(InstallErrorKind::Download, seen);
-    let agent: Agent = Agent::config_builder()
+    let agent = Agent::config_builder()
         .https_only(!rules.plain_loopback)
         .timeout_connect(Some(CONNECT))
         .timeout_recv_response(Some(CONNECT))
@@ -186,11 +187,8 @@ fn read(
         // Followed here, where each address is looked at.
         .max_redirects(0)
         .max_redirects_will_error(false)
-        .user_agent(USER_AGENT)
-        // As for every other request of the app: none that the environment names.
-        .proxy(None)
-        .build()
-        .into();
+        .user_agent(USER_AGENT);
+    let agent = net::agent(agent);
     for _ in 0..=REDIRECTS {
         if !allowed(&url, rules.plain_loopback) {
             return Err(Stop::new(
@@ -235,6 +233,7 @@ fn read(
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, clippy::panic, reason = "a test")]
 mod tests {
     use super::*;
 
@@ -259,6 +258,34 @@ mod tests {
         assert!(allowed("http://127.0.0.1:80/a", true));
         assert!(!allowed("http://example.invalid/a", true));
         assert!(!allowed("http://name@127.0.0.1:80/a", true));
+    }
+
+    /// A documentation address: nothing is sent there, also not to see that it cannot be
+    /// reached.
+    #[test]
+    fn another_computer_is_not_asked_in_a_test() {
+        assert!(net::is_loopback_only());
+        let folder = tempfile::tempdir().unwrap();
+        let wanted = Wanted {
+            url: "https://192.0.2.1/agent.tar.gz",
+            most: 100,
+            expected: 100,
+        };
+        let rules = Rules {
+            plain_loopback: false,
+            stall: Duration::from_secs(30),
+        };
+        let stopped = fetch(
+            &wanted,
+            &folder.path().join("file"),
+            rules,
+            &CancellationToken::new(),
+            |_, _| {},
+        );
+        let Err(Stop::Failed(InstallErrorKind::Download, seen)) = stopped else {
+            panic!("{stopped:?}");
+        };
+        assert!(seen.contains("192.0.2.1 is refused"), "{seen}");
     }
 
     #[test]

@@ -2,8 +2,10 @@
 //! the owner's account by the app's own code, looked at, and deleted again. He has allowed
 //! exactly this (decision 291). It is run by hand, once, and never by the usual tests:
 //!
+//! A test run reaches no other computer (`coach_sync::net`); the command clears that openly.
+//!
 //! ```text
-//! COACH_REAL_ICU=1 INTERVALS_ICU_ATHLETE_ID=... INTERVALS_ICU_API_KEY=... \
+//! COACH_LOOPBACK_ONLY=0 COACH_REAL_ICU=1 INTERVALS_ICU_ATHLETE_ID=... INTERVALS_ICU_API_KEY=... \
 //!     cargo test -p coach-sync --test real_service -- \
 //!     --ignored --exact the_first_real_write --nocapture
 //! ```

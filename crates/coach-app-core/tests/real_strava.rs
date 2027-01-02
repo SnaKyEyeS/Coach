@@ -2,8 +2,10 @@
 //! and never by the usual tests. It is here and not beside the client's tests because the
 //! ride it uploads is recorded and written by the app's own code.
 //!
+//! A test run reaches no other computer (`coach_sync::net`); the command clears that openly.
+//!
 //! ```text
-//! COACH_REAL_STRAVA=1 STRAVA_CLIENT_ID=... STRAVA_CLIENT_SECRET=... \
+//! COACH_LOOPBACK_ONLY=0 COACH_REAL_STRAVA=1 STRAVA_CLIENT_ID=... STRAVA_CLIENT_SECRET=... \
 //!     cargo test -p coach-app-core --test real_strava -- \
 //!     --ignored --exact the_first_real_upload --nocapture
 //! ```

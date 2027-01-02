@@ -10,6 +10,8 @@
 # only there is it given a made-up account of intervals.icu.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
+# A host that is started here reaches this computer and nothing else.
+export COACH_LOOPBACK_ONLY=1
 . "$here/engine.sh"
 godot="$(godot_engine)" || exit 2
 host="${COACH_HOST:-$here/../target/debug/coach-host}"

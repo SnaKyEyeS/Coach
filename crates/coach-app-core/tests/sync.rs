@@ -705,6 +705,44 @@ async fn what_cannot_be_sent_waits_or_is_refused_and_says_why() {
     app.close().await;
 }
 
+/// A test that forgets to name a stand-in, with an account on its data: intervals.icu
+/// itself is not asked, and the app says that it cannot be reached.
+#[tokio::test(start_paused = true)]
+async fn an_account_and_no_stand_in_asks_nobody_and_says_so() {
+    // Else this test would ask intervals.icu itself.
+    assert!(coach_sync::net::is_loopback_only());
+    let server = Server::new();
+    let bench = bench(&server);
+    connect(&bench.app).await;
+    bench.app.close().await;
+
+    let mut again = options(&bench.root, &bench.sim, clock(TODAY));
+    again.intervals_server = None;
+    let app = App::attach(again).unwrap();
+    // Something to send, so that there is something to ask about.
+    common::follow_example(&app).await;
+    app.sync_now().await.unwrap();
+    let mut sync = app.sync();
+    let tried = sync.until(|s| s.problem.is_some() && !s.is_busy);
+    // By the test's own clock: a problem that never comes fails, and does not hang.
+    let state = tokio::time::timeout(Duration::from_secs(3600), tried)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        state.status.ends_with("waiting for a connection"),
+        "{}",
+        state.status
+    );
+    let failure = Failure::from(&app.dispatch(Command::PullProfile).await.unwrap_err());
+    assert_eq!(failure.kind, FailureKind::Offline);
+    assert_eq!(
+        failure.message,
+        "intervals.icu cannot be reached: are you online?"
+    );
+    app.close().await;
+}
+
 /// How each of these rides is told: the row's words and the sentence on the ride's page.
 async fn told_of(app: &App, rides: &[Id<Ride>]) -> Vec<(String, String)> {
     let mut told = Vec::new();

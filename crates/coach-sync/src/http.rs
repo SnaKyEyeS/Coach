@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 use ureq::http::Response;
 use ureq::{Agent, Body, Error, RequestBuilder, Timeout};
 
+use crate::net;
 use crate::platform::PlatformError;
 
 /// To connect, encryption included.
@@ -92,11 +93,9 @@ impl Http {
             // something this app does not know.
             .max_redirects(0)
             .max_redirects_will_error(false)
-            .user_agent(USER_AGENT)
-            // Never one that the environment names: the key goes to its server only.
-            .proxy(None);
+            .user_agent(USER_AGENT);
         Self {
-            agent: config.build().into(),
+            agent: net::agent(config),
             base: base.trim_end_matches('/').to_owned(),
             authorization,
         }
@@ -317,28 +316,29 @@ fn reason(status: u16, body: &[u8]) -> String {
 /// have arrived.
 fn failure(error: &Error) -> PlatformError {
     use io::ErrorKind;
-    let is_unsent = match error {
-        Error::HostNotFound
-        | Error::ConnectionFailed
-        | Error::Timeout(Timeout::Resolve | Timeout::Connect)
-        | Error::Tls(_)
-        | Error::Rustls(_)
-        | Error::TlsRequired
-        | Error::RequireHttpsOnly(_)
-        | Error::BadUri(_)
-        | Error::Http(_)
-        | Error::InvalidProxyUrl
-        | Error::ConnectProxyFailed(_) => true,
-        Error::Io(error) => matches!(
-            error.kind(),
-            ErrorKind::ConnectionRefused
-                | ErrorKind::HostUnreachable
-                | ErrorKind::NetworkUnreachable
-                | ErrorKind::NetworkDown
-                | ErrorKind::AddrNotAvailable
-        ),
-        _ => false,
-    };
+    let is_unsent = net::refusal(error).is_some()
+        || match error {
+            Error::HostNotFound
+            | Error::ConnectionFailed
+            | Error::Timeout(Timeout::Resolve | Timeout::Connect)
+            | Error::Tls(_)
+            | Error::Rustls(_)
+            | Error::TlsRequired
+            | Error::RequireHttpsOnly(_)
+            | Error::BadUri(_)
+            | Error::Http(_)
+            | Error::InvalidProxyUrl
+            | Error::ConnectProxyFailed(_) => true,
+            Error::Io(error) => matches!(
+                error.kind(),
+                ErrorKind::ConnectionRefused
+                    | ErrorKind::HostUnreachable
+                    | ErrorKind::NetworkUnreachable
+                    | ErrorKind::NetworkDown
+                    | ErrorKind::AddrNotAvailable
+            ),
+            _ => false,
+        };
     if is_unsent {
         PlatformError::Offline(describe(error))
     } else {
@@ -346,8 +346,12 @@ fn failure(error: &Error) -> PlatformError {
     }
 }
 
-/// In words that do not repeat the address or anything that was sent.
+/// In words that do not repeat the address or anything that was sent; but for a host that
+/// was not asked at all, which is named.
 fn describe(error: &Error) -> String {
+    if let Some(refused) = net::refusal(error) {
+        return refused.to_string();
+    }
     match error {
         Error::HostNotFound => "the server was not found".to_owned(),
         Error::Timeout(_) => "it took too long".to_owned(),

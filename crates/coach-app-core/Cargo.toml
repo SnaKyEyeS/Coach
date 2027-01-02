@@ -25,7 +25,6 @@ thiserror.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-coach-sync = { workspace = true, features = ["no-real-strava"] }
 embedded-io-adapters.workspace = true
 rusqlite.workspace = true
 rustyfit.workspace = true

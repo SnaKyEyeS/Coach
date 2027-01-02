@@ -29,6 +29,7 @@ use ureq::Agent;
 use ureq::http::Response;
 
 use crate::hash::hex_hash;
+use crate::net::{self, Refused};
 
 /// Where the tiles come from unless another server is chosen.
 pub const SERVER: &str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -438,6 +439,9 @@ pub enum TileError {
     /// It cannot be reached.
     #[error("the map server cannot be reached")]
     Offline,
+    /// It was not asked: only this computer may be reached.
+    #[error("the map server cannot be reached: {0}")]
+    Barred(Refused),
     /// It does not want to be asked, or has failed. It is left alone for a while.
     #[error("the map server refuses to answer (status {0})")]
     Refused(u16),
@@ -539,10 +543,9 @@ impl Tiles {
             .timeout_connect(Some(CONNECT))
             .timeout_global(Some(REQUEST))
             .http_status_as_error(false)
-            .user_agent(CLIENT)
-            .proxy(None);
+            .user_agent(CLIENT);
         Ok(Self {
-            agent: config.build().into(),
+            agent: net::agent(config),
             // Tiles of different servers do not mix.
             directory: directory.join(&hex_hash(template.as_bytes())[..16]),
             template: template.to_owned(),
@@ -631,9 +634,13 @@ impl Tiles {
         if let Some(date) = &note.last_modified {
             request = request.header("If-Modified-Since", date);
         }
-        let Ok(mut response) = request.call() else {
-            self.leave_alone(now, None);
-            return Err(TileError::Offline);
+        let mut response = match request.call() {
+            Ok(response) => response,
+            Err(error) => {
+                self.leave_alone(now, None);
+                let refused = net::refusal(&error).cloned();
+                return Err(refused.map_or(TileError::Offline, TileError::Barred));
+            }
         };
         let status = response.status().as_u16();
         note.expires_ms = expiry(&response, now).as_millisecond();

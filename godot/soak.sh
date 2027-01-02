@@ -11,6 +11,8 @@
 # shows on the screen; SOAK_NO_DRAW=1 runs the engine without drawing at all.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
+# A host that is started here reaches this computer and nothing else.
+export COACH_LOOPBACK_ONLY=1
 . "$here/engine.sh"
 godot="$(godot_engine)" || exit 2
 host="${COACH_HOST:-$here/../target/debug/coach-host}"

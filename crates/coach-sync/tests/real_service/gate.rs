@@ -144,13 +144,12 @@ impl Gate {
             .timeout_global(Some(Duration::from_secs(60)))
             .max_redirects(0)
             .max_redirects_will_error(false)
-            .user_agent("coach-test")
-            .proxy(None);
+            .user_agent("coach-test");
         let shared = Arc::new(Shared {
             server: server.to_owned(),
             athlete: athlete.to_owned(),
             authorization: format!("Basic {}", BASE64_STANDARD.encode(format!("API_KEY:{key}"))),
-            agent: config.build().into(),
+            agent: coach_sync::net::agent(config),
             limits,
             is_discreet,
             state: Mutex::default(),

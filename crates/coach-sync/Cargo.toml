@@ -30,12 +30,7 @@ ureq.workspace = true
 # The state of a sign-in, which nobody else may guess.
 uuid = { workspace = true, features = ["v4"] }
 
-[features]
-# For tests: Strava cannot be reached, only a stand-in on this computer.
-no-real-strava = []
-
 [dev-dependencies]
-coach-sync = { path = ".", features = ["no-real-strava"] }
 proptest.workspace = true
 rusqlite.workspace = true
 tempfile.workspace = true

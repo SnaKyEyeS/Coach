@@ -1,8 +1,9 @@
 //! Fetching and keeping map tiles, against a server of our own. Nothing here talks to
-//! another one, but for the last test, which is run by hand and never by itself:
+//! another one, but for the last test, which is run by hand and never by itself, and clears in
+//! its command the rule that a test run reaches this computer only (`coach_sync::net`):
 //!
 //! ```text
-//! COACH_REAL_TILES=1 cargo test -p coach-sync --test tiles -- \
+//! COACH_LOOPBACK_ONLY=0 COACH_REAL_TILES=1 cargo test -p coach-sync --test tiles -- \
 //!     --ignored --exact the_centre_of_brussels --nocapture
 //! ```
 
@@ -239,6 +240,19 @@ fn a_server_that_says_no_is_left_alone_longer_each_time() {
 /// A few tiles of a public place, once, to see that the real server answers as is thought.
 /// Never a route of the rider's.
 /// It was done on 2026-12-24 and went as it should: not again without a reason.
+#[test]
+fn another_computer_is_refused_by_name() {
+    assert!(coach_sync::net::is_loopback_only());
+    // A documentation address: nothing is there.
+    let root = tempfile::tempdir().unwrap();
+    let mut tiles = Tiles::new("https://192.0.2.1/{z}/{x}/{y}.png", root.path()).unwrap();
+    let asked = tiles.get(TILE, start());
+    let Err(TileError::Barred(refused)) = asked else {
+        panic!("{asked:?}");
+    };
+    assert_eq!(refused.host, "192.0.2.1");
+}
+
 #[test]
 #[ignore = "asks the real map server for a few tiles: see the head of this file"]
 fn the_centre_of_brussels() {

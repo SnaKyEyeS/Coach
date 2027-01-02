@@ -94,27 +94,6 @@ impl Servers {
             api: format!("{base}/api/v3"),
         }
     }
-
-    /// Whether all of them are on this computer.
-    fn are_local(&self) -> bool {
-        [&self.authorize, &self.token, &self.revoke, &self.api]
-            .iter()
-            .all(|address| address.starts_with("http://127.0.0.1:"))
-    }
-
-    /// The tests are built with the feature `no-real-strava`: then nothing but a stand-in
-    /// on this computer can be reached, whatever a test forgets to set. The one test that
-    /// asks the real service, by hand, is let through by `COACH_REAL_STRAVA=1`, which
-    /// `./check` unsets.
-    fn allowed(&self) -> Result<(), PlatformError> {
-        let is_by_hand = || std::env::var_os("COACH_REAL_STRAVA").is_some_and(|v| v == "1");
-        if cfg!(feature = "no-real-strava") && !self.are_local() && !is_by_hand() {
-            return Err(PlatformError::Offline(
-                "tests do not reach Strava".to_owned(),
-            ));
-        }
-        Ok(())
-    }
 }
 
 /// How long things are waited for.
@@ -370,12 +349,7 @@ impl Strava {
     pub fn revoke(&self) -> Result<(), PlatformError> {
         self.close();
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        revoke(
-            &self.setup.servers,
-            &self.revoke,
-            &self.application,
-            &state.tokens,
-        )
+        revoke(&self.revoke, &self.application, &state.tokens)
     }
 
     fn now(&self) -> i64 {
@@ -384,7 +358,6 @@ impl Strava {
 
     /// Fails if nothing is to be asked now.
     fn may_ask(&self) -> Result<(), PlatformError> {
-        self.setup.servers.allowed()?;
         if self.is_closed.load(Ordering::Relaxed) || self.is_refused.load(Ordering::Relaxed) {
             return Err(PlatformError::Unauthorised);
         }
@@ -548,13 +521,7 @@ fn unsaid(error: PlatformError, status: u16) -> PlatformError {
 }
 
 /// Takes access back.
-fn revoke(
-    servers: &Servers,
-    http: &Http,
-    application: &Application,
-    tokens: &Tokens,
-) -> Result<(), PlatformError> {
-    servers.allowed()?;
+fn revoke(http: &Http, application: &Application, tokens: &Tokens) -> Result<(), PlatformError> {
     let login = wire::basic(application);
     let form = [("token", tokens.refresh.reveal())];
     let answer = http.exchange(Method::Post, "", Some(&login), &Payload::Form(&form))?;
@@ -574,7 +541,7 @@ pub fn discard(
     tokens: &Tokens,
 ) -> Result<(), PlatformError> {
     let http = Http::new(&servers.revoke, String::new());
-    revoke(servers, &http, application, tokens)
+    revoke(&http, application, tokens)
 }
 
 const NO_CALENDAR: &str = "Strava has no calendar of planned sessions";

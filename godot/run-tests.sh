@@ -8,6 +8,8 @@
 # for an engine that does not end, and is far above what a slow machine needs
 # (600 tests took about 900 s on the slowest machine that runs them).
 here="$(cd "$(dirname "$0")" && pwd)"
+# A host that is started here reaches this computer and nothing else.
+export COACH_LOOPBACK_ONLY=1
 . "$here/engine.sh"
 godot="$(godot_engine)" || exit 2
 log="$(mktemp)"

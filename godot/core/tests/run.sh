@@ -8,6 +8,8 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 script="${1:-core_client_test.gd}"
+# A host that is started here reaches this computer and nothing else.
+export COACH_LOOPBACK_ONLY=1
 . "$here/../../engine.sh"
 godot="$(godot_engine)" || exit 2
 export COACH_HOST="${COACH_HOST:-$here/../../../target/debug/coach-host}"

@@ -593,8 +593,9 @@ fn every_way_of_failing_is_told_from_the_others() {
     assert!(matches!(open, Err(PlatformError::Offline(_))), "{open:?}");
 }
 
-/// Reads from the real account; sends nothing. Prints no personal figures.
-/// `set -a; . ./.env; set +a; cargo test -p coach-sync --test intervals_icu -- --ignored --nocapture`
+/// Reads from the real account; sends nothing. Prints no personal figures. A test run reaches
+/// no other computer unless its command says `COACH_LOOPBACK_ONLY=0` (`coach_sync::net`).
+/// `set -a; . ./.env; set +a; COACH_LOOPBACK_ONLY=0 cargo test -p coach-sync --test intervals_icu -- --ignored --nocapture`
 #[test]
 #[ignore = "needs an account: INTERVALS_ICU_ATHLETE_ID and INTERVALS_ICU_API_KEY"]
 fn the_real_account_can_be_read() {
@@ -631,6 +632,18 @@ fn the_real_account_can_be_read() {
         "planned: {}",
         client.sessions(first, date(2027, 4, 10)).unwrap().len()
     );
+}
+
+#[test]
+fn another_computer_is_refused_by_name() {
+    assert!(coach_sync::net::is_loopback_only());
+    // A documentation address: nothing is there.
+    let account = Account::new("i7", KEY).unwrap();
+    let asked = IntervalsIcu::at("https://192.0.2.1", &account).rider();
+    let Err(PlatformError::Offline(said)) = asked else {
+        panic!("{asked:?}");
+    };
+    assert!(said.starts_with("192.0.2.1 is refused"), "{said}");
 }
 
 #[test]

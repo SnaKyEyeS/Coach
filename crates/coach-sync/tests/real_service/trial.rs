@@ -4,8 +4,10 @@
 //! looked at and deleted. What is to be seen: no `uid` is sent, and a change
 //! says nothing of the type and keeps the time of day that is there.
 //!
+//! A test run reaches no other computer (`coach_sync::net`); the command clears that openly.
+//!
 //! ```text
-//! COACH_REAL_ICU=1 INTERVALS_ICU_ATHLETE_ID=... INTERVALS_ICU_API_KEY=... \
+//! COACH_LOOPBACK_ONLY=0 COACH_REAL_ICU=1 INTERVALS_ICU_ATHLETE_ID=... INTERVALS_ICU_API_KEY=... \
 //!     cargo test -p coach-sync --test real_service -- \
 //!     --ignored --exact trial::the_trial_of_the_two_corrections --nocapture
 //! ```

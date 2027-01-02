@@ -22,6 +22,7 @@ coach-core.workspace = true
 coach-devices.workspace = true
 coach-mcp.workspace = true
 coach-record.workspace = true
+coach-sync.workspace = true
 dirs.workspace = true
 futures.workspace = true
 jiff.workspace = true
@@ -36,7 +37,6 @@ tokio = { workspace = true, features = ["io-util", "net"] }
 sha2.workspace = true
 
 [dev-dependencies]
-coach-sync = { workspace = true, features = ["no-real-strava"] }
 rusqlite.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["process", "test-util"] }

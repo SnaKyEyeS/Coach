@@ -298,7 +298,6 @@ fn exchange(
     application: &Application,
     code: &str,
 ) -> Result<(Tokens, Option<String>), PlatformError> {
-    setup.servers.allowed()?;
     let http = Http::new(&setup.servers.token, String::new());
     let form = [
         ("client_id", application.client_id()),

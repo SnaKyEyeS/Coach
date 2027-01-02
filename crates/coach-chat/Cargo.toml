@@ -19,6 +19,7 @@ agent-client-protocol.workspace = true
 coach-app-core.workspace = true
 coach-core.workspace = true
 coach-mcp.workspace = true
+coach-sync.workspace = true
 flate2.workspace = true
 futures.workspace = true
 jiff.workspace = true
@@ -35,6 +36,5 @@ zip.workspace = true
 
 [dev-dependencies]
 coach-chat = { path = ".", features = ["test-stand-ins"] }
-coach-sync = { workspace = true, features = ["no-real-strava"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "test-util"] }

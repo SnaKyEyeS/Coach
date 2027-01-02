@@ -308,6 +308,14 @@ fn carry_out(cli: Cli) -> Result<ExitCode, Error> {
     let runtime = threads("coach-host", 1)?;
     match cli.command {
         None | Some(Command::Run { .. }) => {
+            // Nothing a rider sets. If it is in his environment all the same, every service
+            // "cannot be reached", and this is where it says why.
+            if coach_sync::net::is_loopback_only() {
+                log(format_args!(
+                    "{} is set: nothing but this computer is reached",
+                    coach_sync::net::LOOPBACK_ONLY
+                ));
+            }
             // Outlives everything that is told here to let go of the trainer.
             let rides = RideThread::start()?.with_log(Arc::new(|line| log(line)));
             let work = threads("coach-work", 2)?;

@@ -228,6 +228,8 @@ fn problem(error: &TileError) -> String {
         TileError::Paused => "No map: the map server is paused after a failure.".to_owned(),
         TileError::Disk(_) => "There is no map: it cannot be kept on disk.".to_owned(),
         TileError::Refused(_) => "There is no map: the map server refuses to answer.".to_owned(),
+        // To the rider it is one that cannot be reached; the log of the host says why.
+        TileError::Barred(_) => problem(&TileError::Offline),
         error => format!("There is no map: {error}."),
     }
 }

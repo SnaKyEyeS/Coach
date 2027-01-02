@@ -457,10 +457,15 @@ fn no_secret_is_in_an_address_or_in_what_is_printed() {
     }
 }
 
-/// The tests are built so that Strava itself cannot be reached: a test that forgot to name
+const REFUSED: &str =
+    "www.strava.com is refused: only this computer may be reached (COACH_LOOPBACK_ONLY is set)";
+
+/// A test run reaches this computer only (`coach_sync::net`): a test that forgot to name
 /// the stand-in sends nothing anywhere.
 #[test]
 fn nothing_goes_anywhere_but_to_this_computer() {
+    // Else this test would ask Strava itself.
+    assert!(coach_sync::net::is_loopback_only());
     let keeper = Arc::new(Keeper::default());
     let now = Arc::new(AtomicI64::new(NOW));
     let tokens = Tokens {
@@ -468,9 +473,7 @@ fn nothing_goes_anywhere_but_to_this_computer() {
         expires_at: 0,
         refresh: Secret::new("r"),
     };
-    let refused = Err::<(), _>(PlatformError::Offline(
-        "tests do not reach Strava".to_owned(),
-    ));
+    let refused = Err::<(), _>(PlatformError::Offline(REFUSED.to_owned()));
     let strava = client(Setup::default(), tokens.clone(), &keeper, &now);
     assert_eq!(strava.push_ride(&ride("ride-1")).map(drop), refused);
     assert_eq!(strava.ride_underway("1").map(drop), {
@@ -489,9 +492,26 @@ fn nothing_goes_anywhere_but_to_this_computer() {
     assert_eq!(
         sign_in.finish(&AtomicBool::new(false)).map(drop),
         Err(SignInError::Platform(PlatformError::Offline(
-            "tests do not reach Strava".to_owned()
+            REFUSED.to_owned()
         )))
     );
+}
+
+#[test]
+fn another_computer_is_refused_by_name() {
+    assert!(coach_sync::net::is_loopback_only());
+    // A documentation address: nothing is there.
+    let servers = Servers::at("https://192.0.2.1");
+    let tokens = Tokens {
+        access: Secret::new("a"),
+        expires_at: 0,
+        refresh: Secret::new("r"),
+    };
+    let discarded = coach_sync::strava::discard(&servers, &application(), &tokens);
+    let Err(PlatformError::Offline(said)) = discarded else {
+        panic!("{discarded:?}");
+    };
+    assert!(said.starts_with("192.0.2.1 is refused"), "{said}");
 }
 
 /// Where the sign-in page at `url` would send the browser, with these further values.
