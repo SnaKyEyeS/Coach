@@ -5,6 +5,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "common/programs.rs"]
+mod programs;
+
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -30,6 +33,8 @@ use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
+
+use programs::write_program;
 
 const LONG: Duration = Duration::from_secs(60);
 const PLATFORM: &str = "test-any";
@@ -936,14 +941,6 @@ async fn a_chat_without_providers_lists_none() {
 
 // Nothing waits inside the chat's loop.
 
-/// A program that is installed, of this text.
-fn executable(path: &Path, text: &str) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-}
-
 /// Whether the process of this number is gone, or only waits to be collected.
 fn has_ended(pid: &str) -> bool {
     // `ps` and not `/proc`, which a Mac does not have. It says nothing of one that is gone.
@@ -958,7 +955,7 @@ fn has_ended(pid: &str) -> bool {
 impl Place {
     /// Claude's agent as the rider has it himself: `program`, in the search path.
     fn riders_own(&self, program: &str) -> Agent {
-        executable(&self.root.path().join("bin/claude-agent-acp"), program);
+        write_program(&self.root.path().join("bin/claude-agent-acp"), program);
         let built_in = builtin_agents().unwrap().remove(0);
         let installer = self.installer().with_limits(LONG, Duration::from_secs(30));
         Agent::new(built_in, installer, self.coach())

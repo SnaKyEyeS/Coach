@@ -5,6 +5,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "common/programs.rs"]
+mod programs;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,6 +24,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
+
+use programs::{copy_folder, write_program};
 
 const LONG: Duration = Duration::from_secs(60);
 
@@ -79,12 +84,7 @@ impl StandIns {
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
         let root = tempfile::tempdir().unwrap();
         for folder in ["fake", "golden/acp"] {
-            std::fs::create_dir_all(root.path().join(folder)).unwrap();
-            for file in std::fs::read_dir(from.join(folder)).unwrap() {
-                let file = file.unwrap();
-                std::fs::copy(file.path(), root.path().join(folder).join(file.file_name()))
-                    .unwrap();
-            }
+            copy_folder(&from.join(folder), &root.path().join(folder));
         }
         let found = Self(root);
         found.alter(
@@ -119,7 +119,7 @@ impl StandIns {
         let path = self.program(name);
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text.matches(from).count(), 1, "{from}");
-        std::fs::write(&path, text.replace(from, to)).unwrap();
+        write_program(&path, &text.replace(from, to));
     }
 
     /// Tells a shape of the real adapter otherwise.
@@ -969,13 +969,6 @@ async fn a_look_that_hangs_leaves_the_chat_to_the_rider() {
 
 // ---- The cards ----
 
-fn program(path: &Path, text: &str) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-}
-
 /// The stand-in as a program that is installed, which also says its version as one does.
 fn installed(stand_ins: &StandIns, version: &str) -> String {
     format!(
@@ -1045,7 +1038,7 @@ async fn an_agent_of_an_earlier_release_can_be_brought_up_to_date() {
     let old = root
         .path()
         .join("coach/agents/claude/0.100.0/claude-agent-acp");
-    program(&old, &installed(&stand_ins, "0.100.0"));
+    write_program(&old, &installed(&stand_ins, "0.100.0"));
     let mut cards = Cards::new(root.path(), vec![Arc::new(agent(root.path(), LONG))]).await;
     cards.chat.command(ChatCommand::ListProviders);
     let card = cards.card(|card| card.status != CardStatus::Checking).await;
@@ -1065,14 +1058,14 @@ async fn an_agent_of_an_earlier_release_can_be_brought_up_to_date() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_program_that_says_no_version_keeps_nobody_waiting() {
     let (root, stand_ins) = (tempfile::tempdir().unwrap(), StandIns::new());
-    program(
+    write_program(
         &root.path().join("bin/claude-agent-acp"),
         "#!/bin/sh\nexec sleep 600\n",
     );
     let app_s = root
         .path()
         .join("coach/agents/claude/0.120.1/claude-agent-acp");
-    program(&app_s, &installed(&stand_ins, "0.120.1"));
+    write_program(&app_s, &installed(&stand_ins, "0.120.1"));
     // Thirty seconds in the product.
     let agent = agent(root.path(), Duration::from_secs(10));
     let mut cards = Cards::new(root.path(), vec![Arc::new(agent)]).await;
@@ -1101,7 +1094,7 @@ async fn a_coach_that_fails_every_message_is_not_ready() {
     let app_s = root
         .path()
         .join("coach/agents/claude/0.120.1/claude-agent-acp");
-    program(&app_s, &installed(&stand_ins, "0.120.1"));
+    write_program(&app_s, &installed(&stand_ins, "0.120.1"));
     let mut cards = Cards::new(root.path(), vec![Arc::new(agent(root.path(), LONG))]).await;
     cards.chat.command(ChatCommand::ListProviders);
     cards.card(|card| card.status == CardStatus::Ready).await;
@@ -1159,7 +1152,7 @@ async fn a_coach_chosen_in_the_middle_of_an_answer_takes_the_next() {
     let app_s = root
         .path()
         .join("coach/agents/claude/0.120.1/claude-agent-acp");
-    program(&app_s, &installed(&stand_ins, "0.120.1"));
+    write_program(&app_s, &installed(&stand_ins, "0.120.1"));
     let providers: Vec<Arc<dyn Provider>> =
         vec![Arc::new(agent(root.path(), LONG)), Arc::new(Other)];
     let mut cards = Cards::new(root.path(), providers).await;
