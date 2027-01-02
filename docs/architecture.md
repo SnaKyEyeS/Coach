@@ -159,7 +159,8 @@ marked.
   stopping, removing and replacing are always asked, whatever the setting.
 - `coach-chat`: the coach is an agent that runs as a long-lived child process with only the
   app's tools. The app installs its own copy and keeps its sign-in in its own data folder; it
-  never drives a Claude Code of the rider's. Conversations and the coaching log are in the
+  never drives a Claude Code of the rider's. An agent found on the computer is used only
+  while the app's own copy is not installed. Conversations and the coaching log are in the
   store.
 - Whatever answers is behind `ChatBackend` (`coach-chat/src/backend.rs`). `AcpBackend`
   (`coach-chat/src/acp/`) is a client of the Agent Client Protocol for an agent of any vendor.
@@ -214,8 +215,11 @@ marked.
   of their own, which end with the chat.
   `start_with` takes a desk where `start` takes one backend, and switches between turns once
   the chosen provider is ready (`service/offered.rs`). The host gives it Claude's agent only.
-- `Installer` (`coach-chat/src/install/`) finds an agent's program
-  (where programs are, then the app's copy in `<data>/coach/agents/<id>/<version>/`) and
+- `Installer` (`coach-chat/src/install/`) alone says which program is an agent's, and of
+  which kind: the app's copy in `<data>/coach/agents/<id>/<version>/` where it is installed
+  and runs, else one found where programs are, which is for a system that cannot run the
+  downloaded one. The card of a found one says so and, unless it is ready, offers the
+  installation of the app's own beside its other cure. It also
   installs the release that `coach-chat/src/providers/agents.json` names: https only, held to
   the release's SHA-256, unpacked beside its place with nothing let out of the folder, asked
   both its programs their version, synced to the disk, and only then renamed into place. The

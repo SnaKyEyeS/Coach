@@ -471,6 +471,7 @@ func _blocker(failure: Dictionary) -> Control:
 	parts[0].name = "Stands"
 	if str(card.status) == "sign_in" and _chat.sign_in_said:
 		parts.append(UI.paragraph(_chat.sign_in_said, "", 1.45))
+	var key := "coach action"
 	for offer: Dictionary in card.offers:
 		# Signing out is done on the settings' page, not here.
 		if str(offer.action) == "sign_out":
@@ -478,7 +479,8 @@ func _blocker(failure: Dictionary) -> Control:
 		var button := UI.button(str(offer.label), "Primary" if offer.is_advised else "",
 			func() -> void: _chat.press(offer.command))
 		button.disabled = _chat.is_pressed or offer.refused_text != null
-		button.set_meta("focus_key", "coach action")
+		button.set_meta("focus_key", key)
+		key = "coach " + str(offer.action)
 		button.set_meta("deed", str(offer.action))
 		parts.append(button)
 		if offer.refused_text != null:

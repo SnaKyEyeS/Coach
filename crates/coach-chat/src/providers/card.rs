@@ -52,13 +52,18 @@ pub struct ProviderCard {
     pub status_text: String,
     /// Its version, in a quiet line; none if that is not known.
     pub detail_text: Option<String>,
+    /// That its program is not the app's own, in a quiet line; none if it is, or if there
+    /// is none.
+    pub origin_text: Option<String>,
     /// How much of the download is here, from 0 to 1; none unless it is downloading.
     pub progress: Option<f64>,
     /// Where he gets it himself; none unless that is of use now.
     pub link: Option<String>,
     /// What the link is called.
     pub link_text: Option<String>,
-    /// The one thing that fits now, if any. The commands are the chat's.
+    /// What fits now, if anything: the one thing, and beside it the installation of the
+    /// app's own where a program that is not the app's is not ready. The commands are the
+    /// chat's.
     pub offers: Vec<Offer>,
     /// The models to choose from; empty if there is no choice. The commands are the app's.
     pub models: Vec<Offer>,
@@ -129,6 +134,8 @@ pub(crate) struct About<'a> {
     pub(crate) download: Option<u64>,
     /// Whether its program is there; none if nobody has looked.
     pub(crate) is_present: Option<bool>,
+    /// Whether its program is one found on this computer, not the app's own copy.
+    pub(crate) is_found: bool,
     /// Whether the app's copy of it is there and does not run.
     pub(crate) is_broken: bool,
     /// The version its program said when it was looked for.
@@ -380,6 +387,11 @@ fn where_it_stands(about: &About<'_>) -> Stands {
     if about.is_broken {
         return broken(about);
     }
+    // Its own could not be installed, which a found program is no cure of.
+    let is_ready = matches!(about.account, Some(Status::Ready { .. })) && about.unfit.is_none();
+    if about.is_found && about.failed.is_some() && !is_ready {
+        return not_installed(about);
+    }
     match about.account {
         None => stands(CardStatus::Checking, format!("Looking for {name}.")),
         Some(Status::Ready { .. }) => match about.unfit {
@@ -423,7 +435,7 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
     // With its program there to say so: not while it is installed, signed in to or broken.
     let is_signed_in = matches!(about.account, Some(Status::Ready { .. }))
         && matches!(stands.status, CardStatus::Ready | CardStatus::Failed);
-    // A card that says something is wrong offers the cure of that, and that alone.
+    // A card that says something is wrong offers the cures of that, and nothing else.
     let is_ready = stands.status == CardStatus::Ready;
     let sign_out = (about.keeps_sign_in && is_signed_in && is_ready)
         .then(|| offer(Action::SignOut, "Sign out", ChatCommand::SignOut));
@@ -431,6 +443,18 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         Some(Status::Ready { version }) => Some(version.as_str()),
         _ => about.version,
     };
+    // Whatever keeps a program that is not the app's from being ready, the app's own is a
+    // way out of it: not while it is only looked at, which passes.
+    let own = (about.is_found
+        && about.failed.is_none()
+        && about.download.is_some()
+        && matches!(stands.status, CardStatus::SignIn | CardStatus::Failed))
+    .then(|| {
+        let mut own = install(about);
+        // One thing is advised.
+        own.is_advised &= !stands.offer.as_ref().is_some_and(|offer| offer.is_advised);
+        own
+    });
     let [models, efforts] = match &about.choices {
         Some([model, effort]) => [models(model, about.offers), choices(effort, None)],
         None => [Vec::new(), Vec::new()],
@@ -449,10 +473,17 @@ pub(crate) fn card(about: &About<'_>) -> ProviderCard {
         detail_text: (about.installing.is_none() && about.is_present != Some(false))
             .then(|| version.and_then(version_line))
             .flatten(),
+        origin_text: (about.is_found && about.is_present == Some(true))
+            .then(|| "Found on this computer, not installed by Coach.".to_owned()),
         progress: stands.progress,
         link: stands.has_link.then(|| about.link.to_owned()),
         link_text: stands.has_link.then(|| "How to install it".to_owned()),
-        offers: stands.offer.into_iter().chain(sign_out).collect(),
+        offers: stands
+            .offer
+            .into_iter()
+            .chain(own)
+            .chain(sign_out)
+            .collect(),
         models,
         efforts,
         offered_models: about.offers.models.clone(),

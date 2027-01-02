@@ -181,3 +181,13 @@ pub fn hello(address: &HostAddress) -> ToHost {
         client: "test".to_owned(),
     })
 }
+
+/// The coach as the host has him, but that no program of this computer's is looked for:
+/// none of the rider's is then started by a test.
+pub fn coach_of_no_program(data: &std::path::Path) -> coach_host::service::StartService {
+    let folder = coach_chat::coach_folder(data);
+    let entry = coach_chat::builtin_agents().unwrap().remove(0);
+    let installer = coach_chat::Installer::new(&folder).searching(Vec::new());
+    let agent = coach_chat::Agent::new(entry, installer, folder);
+    coach_host::coach::with_desk(coach_chat::Desk::new(vec![std::sync::Arc::new(agent)]))
+}

@@ -9,7 +9,7 @@ mod common;
 
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -36,6 +36,8 @@ struct Hands {
     status: Mutex<Status>,
     /// It says how it stands while this is so.
     says: watch::Sender<bool>,
+    /// How often it was asked itself to sign the rider in.
+    sign_ins: AtomicUsize,
 }
 
 struct Coach(&'static str, Arc<Hands>);
@@ -50,6 +52,7 @@ impl Coach {
                 version: "1".to_owned(),
             }),
             says: watch::Sender::new(true),
+            sign_ins: AtomicUsize::new(0),
         };
         Self(id, Arc::new(hands))
     }
@@ -96,6 +99,7 @@ impl Provider for Coach {
         Presence::Present {
             program: None,
             version: None,
+            is_found: false,
         }
     }
 
@@ -140,6 +144,7 @@ impl ChatBackend for Playing {
 
     /// One that waits for the rider's browser, and takes five seconds to be given up.
     fn sign_in(&mut self) -> Option<SignIn> {
+        self.hands.sign_ins.fetch_add(1, Ordering::SeqCst);
         let (steps, told) = mpsc::channel(4);
         let cancel = CancellationToken::new();
         let cancelled = cancel.clone();
@@ -323,6 +328,9 @@ async fn a_sign_in_of_the_former_coach_s_keeps_nothing_from_the_chosen_one() {
     choose(&bench, "chosen");
     bench.command(ChatCommand::SignIn);
     until_signing_in(&mut bench, "chosen").await;
+    // The card says whom the chat meant; each was asked itself, and no other in its place.
+    let asked = [&former, &chosen].map(|one| one.sign_ins.load(Ordering::SeqCst));
+    assert_eq!(asked, [2, 1]);
     // What the former's says at last ends nothing of the chosen one's.
     assert_eq!(ends(&bench.quiet(Duration::from_secs(60)).await), 0);
     bench.shutdown().await;

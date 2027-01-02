@@ -4,8 +4,8 @@
 //!
 //! The app is on demo data in a folder that is thrown away. Only the coach's own folder is that
 //! of `COACH_ACP_DATA`, where the agent is signed in (see the head of
-//! `coach-chat/tests/real_acp.rs`). The host finds the program as the app does: on the search
-//! path first, then the copy it installed in that folder.
+//! `coach-chat/tests/real_acp.rs`). The host finds the program as the app does: the copy it
+//! installed in that folder, else one on the search path.
 //!
 //! ```sh
 //! PATH="$(dirname "$COACH_ACP_PROGRAM"):$PATH" CARGO_HOME="$HOME/.cargo" HOME=$(mktemp -d) \

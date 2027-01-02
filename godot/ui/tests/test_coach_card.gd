@@ -17,6 +17,9 @@ const ACTIONS := {
 	"sign_in": ["Sign in", "sign_in"],
 	"sign_in_did_not_work": ["Try again", "sign_in"],
 	"signing_in": ["Cancel", "cancel_sign_in"],
+	"found_sign_in": ["Sign in", "sign_in"],
+	"found_failed": ["Try again", "check_status"],
+	"found_download_failed": ["Try again", {"install": {"id": "claude"}}],
 }
 
 
@@ -64,7 +67,7 @@ func test_every_status_says_the_core_s_words_and_offers_its_one_thing() -> void:
 		FileAccess.get_file_as_string("res://ui/dev/fixtures/golden/providers.json"))
 	var all := examples.keys()
 	all.sort()
-	var known := ACTIONS.keys() + ["ready"]
+	var known := ACTIONS.keys() + ["ready", "found_ready"]
 	known.sort()
 	equal(all, known, "every example of the core's is tried")
 	for example: String in ACTIONS:
@@ -94,6 +97,22 @@ func test_every_status_says_the_core_s_words_and_offers_its_one_thing() -> void:
 		await stage.frames(6)
 		equal(_told(stage).map(_command).filter(func(c: String) -> bool: return c != "check_status" \
 			or str(ACTIONS[example][1]) == "check_status"), [str(ACTIONS[example][1])], example + ": told once")
+
+
+func test_a_found_program_is_said_to_be_so_and_the_app_s_own_offered_beside() -> void:
+	for example: String in ["found_sign_in", "found_failed"]:
+		var stage := await _page(example)
+		var card: Dictionary = stage.fixture.chat().card(example)
+		check(stage.texts().contains(str(card.origin_text)), example + ": said")
+		var own := _buttons(stage, "coach install")
+		equal(own.map(func(b: Button) -> String: return b.text), ["Install"], example + ": beside")
+		stage.fixture.chat().commands.clear()
+		stage.click(own[0].get_global_rect().get_center())
+		await stage.frames(6)
+		check(_told(stage).map(_command).has(str({"install": {"id": "claude"}})), example + ": installed")
+	var ready := await _page("found_ready")
+	check(ready.texts().contains("not installed by Coach"), "said of a ready one too")
+	check(_buttons(ready, "coach install").is_empty(), "with nothing to install")
 
 
 func test_a_press_answers_at_once_and_a_second_one_sends_nothing() -> void:

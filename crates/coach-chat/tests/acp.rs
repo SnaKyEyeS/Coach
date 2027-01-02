@@ -63,7 +63,7 @@ impl Bench {
             url: "http://127.0.0.1:1/mcp".to_owned(),
             secret: SECRET.to_owned(),
         };
-        let mut profile = Profile::new("Agent", &["no-such-agent"]);
+        let mut profile = Profile::new("Agent");
         profile.arguments = how.iter().map(|&how| how.to_owned()).collect();
         let mut config = AcpConfig::new(profile, directory.path().join("workspace"), server);
         let agent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake/acp-agent");

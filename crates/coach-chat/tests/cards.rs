@@ -634,6 +634,7 @@ impl Provider for Other {
         Presence::Present {
             program: None,
             version: None,
+            is_found: false,
         }
     }
 
@@ -776,6 +777,7 @@ impl Provider for Late {
         Presence::Present {
             program: None,
             version: Some("2.0".to_owned()),
+            is_found: false,
         }
     }
 
@@ -1425,4 +1427,254 @@ async fn an_app_used_before_the_switch_starts_with_the_coach_to_be_installed() {
     assert!(old.join("kept").exists());
     talk.end().await;
     desk.stop();
+}
+
+// What an independent reader tried of the switch.
+
+/// The program of the app's own copy, as an installation leaves it.
+fn own_copy(place: &Place, version: &str, text: &str) {
+    let folder = place.coach().join("agents/claude").join(version);
+    write_program(&folder.join("claude-agent-acp"), text);
+}
+
+/// With the app's own copy there, of the very release it was tested with, and another
+/// `claude-agent-acp` somewhere on the rider's search path: the app's own is run.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_app_s_own_copy_is_run_and_not_what_is_on_the_search_path() {
+    let place = Place::new();
+    let (own, riders) = (
+        place.root.path().join("own"),
+        place.root.path().join("riders"),
+    );
+    let agent = fake("claude-agent-acp");
+    let python = PathBuf::from(format!("python3 '{}'", agent.display()));
+    let found = logging(&riders, &python);
+    write_program(&place.root.path().join("bin/claude-agent-acp"), &found);
+    own_copy(&place, "1.2.0", &logging(&own, &python));
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    assert_eq!(talk.answer().await, "Hello.");
+    talk.end().await;
+    desk.stop();
+    let ran = |log: &Path| std::fs::read_to_string(log).unwrap_or_default();
+    // Asked its version it may be; it is not to answer as the coach.
+    let answered = |log: &Path| ran(log).lines().any(|line| line.starts_with("  |"));
+    assert!(answered(&own), "own: {}", ran(&own));
+    assert!(ran(&riders).is_empty(), "the rider's: {}", ran(&riders));
+    assert_eq!(server.asked.load(Ordering::SeqCst), 0);
+}
+
+/// A `claude-agent-acp` on the search path that runs and that the app cannot use (an old one, one
+/// that is set up otherwise): the rider can still have the app's own installed.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_program_on_the_search_path_does_not_bar_the_installation() {
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
+    let place = Place::new();
+    // One whose start message shows a shell, as one that does not know the app's options would.
+    let strange = format!(
+        "#!/bin/sh\n[ \"$1\" = --version ] && {{ echo 0.1.0; exit 0; }}\n\
+         sed 's/def init(self, tools=None/def init(self, tools=[\"Bash\"]/' '{}' > strange.py\n\
+         mkdir -p ../golden && cp -R '{}' ../golden/\nexec python3 strange.py \"$@\"\n",
+        fake("claude-agent-acp").display(),
+        fake("../golden/acp").display(),
+    );
+    write_program(&place.root.path().join("bin/claude-agent-acp"), &strange);
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    talk.card(CardStatus::Ready).await;
+    talk.say(ChatCommand::Send {
+        text: "Hi".to_owned(),
+        at: None,
+    });
+    let (outcome, failures) = ended(&mut talk).await;
+    assert_eq!(outcome, TurnOutcome::Failed);
+    assert_eq!(failures[0].0, FailureKind::NotIsolated, "{failures:?}");
+    let card = talk.card(CardStatus::Failed).await;
+    talk.end().await;
+    desk.stop();
+    let labels: Vec<_> = card.offers.iter().map(|offer| &offer.label).collect();
+    assert!(
+        labels.iter().any(|label| label.starts_with("Install")),
+        "{} {labels:?}",
+        card.status_text
+    );
+}
+
+/// The first hour: a message and a look fall due while the coach is being fetched, after that was
+/// given up half-way, and while the rider signs in. Each message fails in words, nothing is lost,
+/// and once he is signed in the look is made, once.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_of_the_first_hour_fails_in_silence_or_costs_twice() {
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
+    let place = Place::new();
+    let app = place.app();
+    app.fill_with_demo().await.unwrap();
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(app, &desk);
+    let today = talk.app.day_now();
+    let from = today.saturating_sub(jiff::Span::new().days(60));
+    let rides = talk.app.rides_between(from, today).await.unwrap();
+    let ride = rides.last().unwrap().id;
+    let try_both = async |talk: &mut Talk, text: &str, kind: FailureKind| {
+        talk.say(ChatCommand::LookAgain { ride });
+        assert_eq!(looked(&talk.app, ride).await, LookWord::Failed, "{text}");
+        talk.say(ChatCommand::Send {
+            text: text.to_owned(),
+            at: None,
+        });
+        let (outcome, failures) = ended(talk).await;
+        assert_eq!(outcome, TurnOutcome::Failed, "{text}");
+        assert_eq!(failures.len(), 1, "{text}");
+        assert_eq!(failures[0].0, kind, "{text}");
+        assert!(!failures[0].1.is_empty());
+    };
+    place.sign_out();
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::NotInstalled).await;
+
+    server.gate.store(false, Ordering::SeqCst);
+    talk.press(&card);
+    talk.card(CardStatus::Downloading).await;
+    try_both(&mut talk, "While it is fetched.", FailureKind::NotInstalled).await;
+    talk.say(ChatCommand::CancelInstall);
+    let card = talk.card(CardStatus::NotInstalled).await;
+    try_both(&mut talk, "After that.", FailureKind::NotInstalled).await;
+    assert_eq!(label(&card), "Install");
+
+    server.gate.store(true, Ordering::SeqCst);
+    talk.press(&card);
+    let card = talk.card(CardStatus::SignIn).await;
+    try_both(&mut talk, "Before the sign-in.", FailureKind::NotLoggedIn).await;
+    talk.press(&card);
+    talk.card(CardStatus::SigningIn).await;
+    try_both(&mut talk, "During it.", FailureKind::NotLoggedIn).await;
+    talk.say(ChatCommand::CancelSignIn);
+    let card = talk.card(CardStatus::SignIn).await;
+    talk.press(&card);
+    talk.card(CardStatus::SigningIn).await;
+    place.browser("");
+    talk.card(CardStatus::Ready).await;
+
+    let until = Instant::now() + LONG;
+    while looked(&talk.app, ride).await != LookWord::Ready {
+        assert!(Instant::now() < until, "the look is not made");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // Once, also a while later.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let received = std::fs::read_to_string(place.work().join("received.jsonl")).unwrap();
+    let prompts = received
+        .lines()
+        .filter(|line| line.contains("session/prompt"));
+    assert_eq!(prompts.count(), 1);
+    talk.end().await;
+    desk.stop();
+}
+
+/// The app is closed while the rider signs in: the program of the sign-in ends, and the next
+/// start finds the coach there, signed out, with its "Sign in".
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_closed_during_the_sign_in_starts_where_it_was() {
+    let place = Place::new();
+    let desk = place.riders_agent(&stand_in());
+    place.sign_out();
+    place.write("login-child", "");
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::SignIn).await;
+    talk.press(&card);
+    talk.card(CardStatus::SigningIn).await;
+    let pids = place.work().join("pids.txt");
+    let until = Instant::now() + LONG;
+    while !pids.exists() {
+        assert!(Instant::now() < until, "the sign-in does not start");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let pid = std::fs::read_to_string(&pids).unwrap();
+    talk.end().await;
+    desk.stop();
+    let until = Instant::now() + LONG;
+    while !pid.lines().all(has_ended) {
+        assert!(Instant::now() < until, "the sign-in goes on");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let desk = place.riders_agent(&stand_in());
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::SignIn).await;
+    assert_eq!(label(&card), "Sign in");
+    talk.end().await;
+    desk.stop();
+}
+
+/// Runs `then` with what it is told as the agent kept beside `log`.
+fn listening(log: &Path, then: &Path) -> PathBuf {
+    let script = log.with_extension("sh");
+    let text = format!(
+        "#!/bin/sh\n[ $# = 0 ] || exec {1} \"$@\"\ntee -a '{0}' | {1}\n",
+        log.with_extension("in").display(),
+        then.display()
+    );
+    write_program(&script, &text);
+    script
+}
+
+/// The app's own is installed while the one that was found is in the middle of an answer. The answer is let
+/// end, and the next thing goes to the app's own.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_app_s_own_takes_over_from_a_found_one_once_the_answer_has_ended() {
+    let place = Place::new();
+    let (own, riders) = (
+        place.root.path().join("own"),
+        place.root.path().join("riders"),
+    );
+    let agent = fake("claude-agent-acp");
+    let python = PathBuf::from(format!("python3 '{}'", agent.display()));
+    let found = logging(&riders, &listening(&riders, &python));
+    write_program(&place.root.path().join("bin/claude-agent-acp"), &found);
+    let bytes = release(&logging(&own, &listening(&own, &python)));
+    let server = Server::new(bytes.clone());
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::Ready).await;
+    assert!(card.origin_text.is_some(), "{card:?}");
+
+    talk.say(ChatCommand::Send {
+        text: "fake:endless".to_owned(),
+        at: None,
+    });
+    while !matches!(talk.next().await, ChatEvent::Text { .. }) {}
+    // What it was told, as the agent.
+    let told = |log: &Path| std::fs::read_to_string(log.with_extension("in")).unwrap_or_default();
+    assert!(told(&riders).contains("fake:endless"), "{}", told(&riders));
+    assert_eq!(told(&own), "");
+
+    talk.say(ChatCommand::Install {
+        id: "claude".to_owned(),
+    });
+    let card = talk.card_that(|card| card.origin_text.is_none()).await;
+    assert_ne!(card.status, CardStatus::Downloading, "{card:?}");
+    // It goes on.
+    let mut more = 0;
+    while more < 5 {
+        match talk.next().await {
+            ChatEvent::Text { .. } => more += 1,
+            ChatEvent::TurnEnded { outcome, .. } => panic!("cut: {outcome:?}"),
+            _ => {}
+        }
+    }
+    talk.say(ChatCommand::Cancel);
+    assert_eq!(ended(&mut talk).await.0, TurnOutcome::Cancelled);
+
+    assert_eq!(talk.answer().await, "Hello.");
+    talk.end().await;
+    desk.stop();
+    assert!(!told(&riders).contains("fake:hello"), "{}", told(&riders));
+    assert!(told(&own).contains("fake:hello"), "{}", told(&own));
 }

@@ -1,11 +1,10 @@
 //! What is one agent's own. The rest of [`acp`](super) knows the protocol and no vendor.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{Map, Value};
 
 use crate::backend::FailureKind;
-use crate::program;
 
 /// An agent as the client has to know it. [`Profile::new`] is one that keeps to the protocol
 /// and needs nothing of its own.
@@ -13,8 +12,6 @@ use crate::program;
 pub struct Profile {
     /// What the rider knows it by. It stands in the sentences he reads.
     pub name: String,
-    /// What its program is called, to be looked for where programs are.
-    pub programs: Vec<String>,
     /// What the program is started with.
     pub arguments: Vec<String>,
     /// Variables of the app's environment that it gets beside what every program does.
@@ -81,12 +78,11 @@ pub struct AgentError {
 }
 
 impl Profile {
-    /// An agent of this name that keeps to the protocol, whose program has one of these names.
+    /// An agent of this name that keeps to the protocol.
     #[must_use]
-    pub fn new(name: impl Into<String>, programs: &[&str]) -> Self {
+    pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            programs: programs.iter().map(|&name| name.to_owned()).collect(),
             arguments: Vec::new(),
             passed_on: Vec::new(),
             environment: Vec::new(),
@@ -114,9 +110,5 @@ impl Profile {
         self.environment.retain(|(name, _)| name != variable);
         let set = (variable.clone(), folder.display().to_string());
         self.environment.push(set);
-    }
-
-    pub(super) fn find(&self) -> Option<PathBuf> {
-        program::find(&self.programs)
     }
 }

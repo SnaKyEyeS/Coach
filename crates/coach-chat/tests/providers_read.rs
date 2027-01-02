@@ -1132,6 +1132,7 @@ impl Provider for Other {
         Presence::Present {
             program: None,
             version: None,
+            is_found: false,
         }
     }
 

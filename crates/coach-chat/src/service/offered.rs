@@ -451,6 +451,8 @@ impl Service {
             return;
         }
         offered.program.clone_from(&program);
+        // The one before may have been asked how it stands since the program was found.
+        offered.desk.forget_account(&offered.answering);
         let backend = backend(
             &offered.desk,
             &offered.server,

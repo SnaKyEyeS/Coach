@@ -154,8 +154,7 @@ impl AgentEntry {
     #[must_use]
     pub fn profile(&self) -> Profile {
         let coach = &self.coach;
-        let names: Vec<&str> = coach.programs.iter().map(String::as_str).collect();
-        let mut profile = Profile::new(self.name.clone(), &names);
+        let mut profile = Profile::new(self.name.clone());
         profile.passed_on.clone_from(&coach.pass_env);
         profile.environment = coach.env.clone().into_iter().collect();
         profile.session_meta = coach.session_meta.clone().map(|mut meta| {
@@ -310,7 +309,7 @@ mod tests {
         }
         assert_eq!(claude.distribution.binary.len(), 4);
         let profile = claude_profile().unwrap_or_else(|error| unreachable!("{error}"));
-        assert_eq!(profile.programs, ["claude-agent-acp"]);
+        assert_eq!(claude.coach.programs, ["claude-agent-acp"]);
         assert_eq!(profile.start_check, Some(StartCheck::Claude));
         assert_eq!(
             profile.cli.map(|cli| cli.leading),

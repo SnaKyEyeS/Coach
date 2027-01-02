@@ -318,6 +318,7 @@ fn every_event_can_be_sent() {
                     status: CardStatus::Downloading,
                     status_text: "Downloading 112 of 244 MB".to_owned(),
                     detail_text: None,
+                    origin_text: None,
                     progress: Some(0.5),
                     link: None,
                     link_text: None,

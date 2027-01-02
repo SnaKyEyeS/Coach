@@ -2,6 +2,9 @@
 //! builds. No real server, agent or folder of anybody's is touched.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "common/programs.rs"]
+mod programs;
+
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{BufRead, BufReader, Cursor, Write};
@@ -19,6 +22,7 @@ use coach_chat::{
 };
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use programs::write_program;
 use sha2::{Digest, Sha256};
 use tar::EntryType;
 use tempfile::TempDir;
@@ -273,11 +277,6 @@ impl Place {
         fs::create_dir_all(&folder).unwrap();
         write_program(&folder.join("agent"), program);
     }
-}
-
-fn write_program(path: &Path, text: &str) {
-    fs::write(path, text).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -1043,26 +1042,28 @@ fn an_installed_version_that_no_longer_runs_is_installed_anew() {
 }
 
 #[test]
-fn the_rider_s_own_program_is_found_first() {
+fn the_app_s_own_copy_goes_before_a_program_of_the_rider_s() {
     let place = place();
-    place.put(VERSION, PROGRAM);
     let own = place.root.join("bin/agent");
     fs::create_dir_all(own.parent().unwrap()).unwrap();
     write_program(&own, "#!/bin/sh\necho '7.0.1 (Agent)'\n");
     let entry = entry_at("https://example.invalid/agent.tar.gz", b"x");
-    assert_eq!(
-        place.installer.find(&entry),
-        Found::OnPath {
-            program: own.clone(),
-            version: Some("7.0.1".to_owned())
-        }
-    );
+    let riders = Found::OnPath {
+        program: own.clone(),
+        version: Some("7.0.1".to_owned()),
+    };
+    // Found where the app's own is not installed.
+    assert_eq!(place.installer.find(&entry), riders);
     // One that does not run is passed over.
     write_program(&own, "#!/bin/sh\nexit 1\n");
-    assert!(matches!(
-        place.installer.find(&entry),
-        Found::Installed { .. }
-    ));
+    assert_eq!(place.installer.find(&entry), Found::Missing);
+    write_program(&own, "#!/bin/sh\necho '7.0.1 (Agent)'\n");
+    place.put(VERSION, PROGRAM);
+    let found = place.installer.find(&entry);
+    assert!(matches!(found, Found::Installed { .. }), "{found:?}");
+    // And where the app's own does not run.
+    place.put(VERSION, "#!/bin/sh\nexit 1\n");
+    assert_eq!(place.installer.find(&entry), riders);
 }
 
 #[test]
@@ -1239,6 +1240,9 @@ fn the_agent_s_folders_are_the_app_s_and_no_installation_touches_them() {
     fs::create_dir_all(place.root.join("bin")).unwrap();
     write_program(&place.root.join("bin/agent"), &program);
     let found = place.installer.find(&entry(&server, &bytes));
+    assert!(matches!(found, Found::Installed { .. }), "{found:?}");
+    fs::remove_dir_all(place.home().join(VERSION)).unwrap();
+    let found = place.installer.find(&entry(&server, &bytes));
     assert!(matches!(found, Found::OnPath { .. }), "{found:?}");
 
     assert_eq!(fs::read_to_string(&kept).unwrap(), "his");
@@ -1249,6 +1253,6 @@ fn the_agent_s_folders_are_the_app_s_and_no_installation_touches_them() {
     assert_eq!(mode & 0o777, 0o700);
     let expected = format!("{}|{}", folders.settings.display(), folders.work.display());
     let said = fs::read_to_string(&said).unwrap();
-    assert_eq!(said.lines().collect::<Vec<_>>(), [&expected, &expected]);
+    assert_eq!(said.lines().collect::<Vec<_>>(), [&expected; 3]);
     assert_eq!(fs::read_dir(&folders.work).unwrap().count(), 0);
 }

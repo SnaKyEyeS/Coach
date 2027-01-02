@@ -27,6 +27,8 @@ pub enum Presence {
         program: Option<PathBuf>,
         /// The version it said, if it was asked.
         version: Option<String>,
+        /// Whether it is one found on this computer rather than the app's own copy.
+        is_found: bool,
     },
     /// The app's copy is there and does not run.
     Broken {
@@ -142,10 +144,12 @@ impl Provider for Agent {
             Found::OnPath { program, version } => Presence::Present {
                 program: Some(program),
                 version,
+                is_found: true,
             },
             Found::Installed { program, version } => Presence::Present {
                 program: Some(program),
                 version: Some(version),
+                is_found: false,
             },
             Found::Broken { program, .. } => Presence::Broken { program },
             Found::Missing => Presence::Missing,
