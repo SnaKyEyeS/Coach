@@ -123,9 +123,8 @@ func _row(row: CoreTypes.Row) -> Button:
 		line.add_child(UI.expand(cue))
 		if row.cadence_text != null:
 			line.add_child(_word(str(row.cadence_text), "SmallMuted", 0, false))
-	var more := UI.button("…", "Quiet", Callable(), ROW - 4)
+	var more := SignButton.new(ROW - 4)
 	more.name = "More"
-	more.custom_minimum_size.x = 28
 	more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	more.accessibility_name = "More: " + button.accessibility_name
 	more.tooltip_text = "More"

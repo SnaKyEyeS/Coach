@@ -569,7 +569,7 @@ fn a_download_that_only_trickles_is_given_up() {
         .with_limits(Duration::from_secs(1), Duration::from_secs(20));
     let began = Instant::now();
     let error = fails(&place, &entry(&server, &bytes), InstallErrorKind::Stalled);
-    assert!(error.message.starts_with("The download stopped."));
+    assert!(error.message.starts_with("The download stopped;"));
     assert!(began.elapsed() < Duration::from_secs(10));
 }
 
@@ -917,6 +917,54 @@ fn what_does_not_run_is_removed() {
             InstallErrorKind::DoesNotRun,
         );
         assert_eq!(error.message, "Agent does not run on this computer.");
+    }
+}
+
+/// An entry whose program leads to a second one by `--cli`, as Claude's adapter does to Claude
+/// Code.
+fn entry_of_two(server: &Server, bytes: &[u8]) -> AgentEntry {
+    let address = format!("{}/agent.tar.gz", server.address);
+    AgentEntry::from_json(&format!(
+        r#"{{"id": "agent", "name": "Agent", "version": "{VERSION}",
+            "distribution": {{"binary": {{"{PLATFORM}":
+                {{"archive": "{address}", "cmd": "./agent", "sha256": "{}"}}}}}},
+            "x-coach": {{"programs": ["agent"], "data_note": "note",
+                "install_link": "https://example.invalid/agent",
+                "sign_in": {{"leading": ["--cli"]}},
+                "sizes": {{"{PLATFORM}": {{"download": {}, "measured_unpacked": 1048576}}}}}}}}"#,
+        hex(bytes),
+        bytes.len() + 100,
+    ))
+    .unwrap()
+}
+
+#[test]
+fn both_programs_are_to_run_for_it_to_be_installed() {
+    let bytes = tar_gz(&[Item::File(
+        "agent",
+        "#!/bin/sh\n[ \"$1\" = --cli ] && exit 1\necho 1.2.0\n",
+    )]);
+    let server = Server::serving(bytes.clone());
+    let place = place();
+    let entry = entry_of_two(&server, &bytes);
+    fails(&place, &entry, InstallErrorKind::DoesNotRun);
+    assert_eq!(place.installer.find(&entry), Found::Missing);
+}
+
+#[test]
+fn a_copy_whose_second_program_fails_is_broken_and_installed_anew() {
+    let bytes = tar_gz(&[Item::File("agent", PROGRAM)]);
+    let server = Server::serving(bytes.clone());
+    let place = place();
+    let entry = entry_of_two(&server, &bytes);
+    // The first answers its version, the second is gone; an empty file says none.
+    for copy in ["#!/bin/sh\n[ \"$1\" = --cli ] && exit 1\necho 1.2.0\n", ""] {
+        place.put(VERSION, copy);
+        let found = place.installer.find(&entry);
+        assert!(matches!(found, Found::Broken { .. }), "{copy:?}: {found:?}");
+        done(&place, &entry);
+        let found = place.installer.find(&entry);
+        assert!(matches!(found, Found::Installed { .. }), "{found:?}");
     }
 }
 

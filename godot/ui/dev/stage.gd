@@ -93,6 +93,24 @@ func find_text(text: String, under: Node = null) -> Control:
 	return null
 
 
+## The crosses in sight under a node, of that name if one is given.
+func crosses(under: Node = null, name_of := "") -> Array:
+	var root: Node = under if under else shell
+	return root.find_children("*", "Button", true, false).filter(func(node: Node) -> bool:
+		var sign := node as SignButton
+		return (sign != null and sign.sign_of == SignButton.Sign.CROSS and sign.is_visible_in_tree()
+			and (name_of.is_empty() or sign.tooltip_text == name_of)))
+
+
+## Presses the first cross in sight, as a click would.
+func press_cross(name_of := "") -> bool:
+	var found := crosses(null, name_of)
+	if found.is_empty() or (found[0] as Button).disabled:
+		return false
+	(found[0] as Button).pressed.emit()
+	return true
+
+
 ## Every visible text, for asking what a screen says.
 func texts() -> String:
 	var all := PackedStringArray()

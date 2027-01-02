@@ -7,6 +7,9 @@ const COACH := "Coach"
 
 ## The dialog that asks for a folder; kept while the screen is made anew.
 var folder_dialog: FileDialog
+## The command last asked and not answered by a page drawn anew, so that a
+## second click does not ask it again.
+var _asked := ""
 
 
 func _card(heading: String, items: Array, before: Array = [], after: Array = []) -> Control:
@@ -116,19 +119,27 @@ func _list(key: String, offers: Array) -> OptionButton:
 	list.custom_minimum_size = Vector2(260, Tokens.TARGET)
 	list.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	list.set_meta("focus_key", key)
+	var chosen := -1
 	for i in offers.size():
 		list.add_item(str(offers[i].label))
 		list.set_item_disabled(i, offers[i].refused_text != null)
 		if offers[i].is_chosen:
-			list.select(i)
-	list.item_selected.connect(func(index: int) -> void: _send(offers[index].command))
+			chosen = i
+	UI.cut_list(list)
+	UI.choose_item(list, chosen)
+	UI.core_list(list, func(index: int) -> void: _send(offers[index].command))
 	return list
 
 
 func _send(command: Variant) -> void:
+	var said := JSON.stringify(command)
+	if said == _asked:
+		return
+	_asked = said
 	var proxy := core
 	var result: Dictionary = await proxy.send(command)
 	if not result.get("ok", false):
+		_asked = ""
 		var failure: Dictionary = result.get("failure", {})
 		proxy.failed.emit(str(failure.get("message", CoreProxy.REFUSED)))
 
@@ -153,7 +164,12 @@ func _radios(key: String, options: Array, current: String, choose: Callable) -> 
 		button.button_pressed = option[0] == current
 		button.custom_minimum_size = Vector2(300, Tokens.TARGET)
 		button.set_meta("focus_key", "%s=%s" % [key, option[0]])
-		button.pressed.connect(choose.bind(option[0]))
+		# What is lit stays what the core says until it says otherwise.
+		button.pressed.connect(func() -> void:
+			for other: CheckBox in rows.get_children():
+				other.set_pressed_no_signal(other.get_meta("value") == current)
+			choose.call(option[0]))
+		button.set_meta("value", option[0])
 		for colour in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color",
 				"font_focus_color"]:
 			button.add_theme_color_override(colour, Tokens.c("text"))
@@ -204,4 +220,4 @@ func _ask(key: String, question: String) -> void:
 
 
 func _give(key: String, value: Variant) -> void:
-	core.act("set_setting", {"key": key, "value": value})
+	_send({"set_setting": {"key": key, "value": value}})

@@ -48,7 +48,7 @@ func test_a_ride_that_cannot_be_read_is_told_and_dismissed() -> void:
 	print("notice: " + text)
 	await until(func() -> bool: return says(text), "it is shown", 5.0)
 	var before: int = stage.core.object("notices").notices.size()
-	press("×")
+	check(_stage.press_cross("Dismiss"), "its cross")
 	await until(func() -> bool: return stage.core.object("notices").notices.size() < before, "dismissed in the core", 10.0)
 
 

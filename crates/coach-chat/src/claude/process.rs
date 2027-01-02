@@ -4,6 +4,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -92,6 +93,8 @@ fn write_secret(config: &ClaudeConfig) -> io::Result<PathBuf> {
 /// `claude` as a program that is asked things, and as the one that is started.
 pub(super) fn cli(config: &ClaudeConfig) -> Cli {
     let environment = [
+        // A path with "@" in what is sent stays text: no file is put into the conversation.
+        ("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"),
         // No notes of earlier sessions, no instruction files, and nothing about
         // this computer, whose paths hold the rider's name.
         ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
@@ -110,6 +113,7 @@ pub(super) fn cli(config: &ClaudeConfig) -> Cli {
             .map(|(key, value)| (key.to_owned(), value.to_owned()))
             .to_vec(),
         sign_in_limit: config.sign_in_limit,
+        signs_in_by_browser: false,
     }
 }
 
@@ -254,12 +258,19 @@ impl State {
         said: &Said,
         cancel: &CancellationToken,
         events: &mpsc::Sender<TurnEvent>,
+        handed_over: &AtomicBool,
     ) -> TurnEvent {
-        match self.attempt(config, said, cancel, events).await {
+        match self
+            .attempt(config, said, cancel, events, handed_over)
+            .await
+        {
             Attempt::Over(last) => last,
             Attempt::SessionLost => {
                 self.session = None;
-                match self.attempt(config, said, cancel, events).await {
+                match self
+                    .attempt(config, said, cancel, events, handed_over)
+                    .await
+                {
                     Attempt::Over(last) => last,
                     Attempt::SessionLost => TurnEvent::Failed(stopped()),
                 }
@@ -275,6 +286,7 @@ impl State {
         said: &Said,
         cancel: &CancellationToken,
         events: &mpsc::Sender<TurnEvent>,
+        handed_over: &AtomicBool,
     ) -> Attempt {
         if cancel.is_cancelled() {
             return Attempt::Over(TurnEvent::Cancelled);
@@ -283,6 +295,8 @@ impl State {
             Ok(is_resuming) => is_resuming,
             Err(failure) => return Attempt::Over(TurnEvent::Failed(failure)),
         };
+        // It is written at once, before anything can call it off.
+        handed_over.store(true, Ordering::Release);
         self.give(said).await;
         let mut turn = Turn::new(config, cancel);
         turn.reading.is_checked = self.child.as_ref().is_some_and(|child| child.is_checked);

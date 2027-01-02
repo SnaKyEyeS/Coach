@@ -43,6 +43,8 @@ pub struct Offer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
+    /// Sign out of the account the app keeps for a coach.
+    SignOut,
     /// Take this one of several.
     Choose,
     /// Take it out of the app's data.

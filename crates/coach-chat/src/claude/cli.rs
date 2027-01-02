@@ -35,6 +35,9 @@ pub(crate) struct Cli {
     pub(crate) environment: Vec<(String, String)>,
     /// How long the rider has to sign in.
     pub(crate) sign_in_limit: Duration,
+    /// Signing in is by the browser that the program opens itself: it gets the rider's
+    /// environment for it, and no address is passed on.
+    pub(crate) signs_in_by_browser: bool,
 }
 
 pub(crate) fn cannot_start(error: &io::Error) -> Failure {
@@ -46,7 +49,7 @@ pub(crate) fn cannot_start(error: &io::Error) -> Failure {
         ),
         _ => Failure::new(
             FailureKind::Stopped,
-            "Claude Code cannot be started. Install it again.",
+            "Claude Code cannot be started and needs installing anew.",
         ),
     }
 }
@@ -130,6 +133,15 @@ impl Cli {
             .map_err(|_| Failure::new(FailureKind::Stalled, "Claude Code does not answer."))?
             .map_err(|error| cannot_start(&error))?;
         Ok(printed)
+    }
+
+    /// Has the program forget the account it is signed in to, and says how it stands then.
+    pub(crate) async fn sign_out(&self) -> Status {
+        // Whatever it printed or ended with, what it says now is what counts.
+        match self.ask(&["auth", "logout"]).await {
+            Ok(_) => self.status().await,
+            Err(failure) => Status::Unavailable(failure),
+        }
     }
 
     /// Whether it is there and logged in. Of what `auth status` prints, which includes the

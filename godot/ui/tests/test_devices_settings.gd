@@ -38,8 +38,7 @@ func _commands(stage: Stage, name_of: String) -> Array:
 func test_the_devices_head_is_the_names_alone() -> void:
 	var stage := await _on("devices")
 	check(not stage.texts().contains("Esc"), "no key named")
-	equal(stage.shell.screen.find_children("*", "Button", true, false).filter(
-		func(node: Node) -> bool: return (node as Button).text == "×"), [], "no cross")
+	equal(stage.crosses(stage.shell.screen), [], "no cross")
 	var line := stage.shell.screen.find_children("*", "TitleSwitch", true, false)[0].get_parent()
 	equal(line.get_child_count(), 1, "nothing beside the names")
 	stage.key(KEY_ESCAPE)

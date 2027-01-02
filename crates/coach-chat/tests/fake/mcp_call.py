@@ -8,6 +8,8 @@ the lines of a turn that calls `propose`.
 
 import http.client
 import json
+import os
+import signal
 import sys
 import urllib.parse
 
@@ -42,6 +44,12 @@ def call(url, authorization, name, arguments):
     hello["clientInfo"] = {"name": "stand-in", "version": "0"}
     post({"id": 1, "method": "initialize", "params": hello})
     post({"method": "notifications/initialized"})
+    def give_up(_number, _frame):
+        # As a client of the protocol does with a call that it no longer waits for.
+        post({"method": "notifications/cancelled", "params": {"requestId": 2}})
+        os._exit(0)
+
+    signal.signal(signal.SIGTERM, give_up)
     result = post({"id": 2, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
     return result["result"]["content"][0]["text"]
 

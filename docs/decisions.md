@@ -1796,9 +1796,11 @@ Append here: date, author, decision, why.
     variant that was not named is picked. One that the agent does not offer leaves the agent's
     own default, and he is told once, in the quiet line over the answer, with the model the
     agent says it uses. Never a refusal.
-  - A coach's profile may still name a default of its own; none does. A conversation that is
-    taken up is asked for nothing either: whether it keeps a model chosen earlier is the
-    agent's affair, and is not checked for Claude.
+  - A coach's profile may still name a default of its own; none does. A conversation keeps the
+    model chosen for it when it is taken up. So where the rider goes back to "Default" while
+    the app runs, the agent is asked for the model it picked for a new session, or, where none
+    was seen, for its own entry for the default (which can be another model). After the app is
+    started again nothing is asked, and such a conversation keeps the chosen model.
 - 2027-01-01, the owner: an agent that the app drives keeps its settings and sign-in in the
   app's data folder (`coach/agents/<id>/settings`), not with the rider's own Claude Code.
   - The agent, its sign-in, its status look and its version question are all told so by the
@@ -1858,6 +1860,88 @@ Append here: date, author, decision, why.
   connection to the bus; nothing in the app counted on it staying open (by reading, and
   `ble_sessions.rs`). Tried with the tests' stand-in bus only, never with a real adapter or a
   real bus that falls silent.
+- 2027-01-01, the agent, after the trial of Claude's agent:
+  - The agent has no tools but the app's; it is also put in the mode that asks, whatever the
+    account starts a session in. A session that cannot be put in it is not talked in.
+  - A path with `@` in anything sent stays text, over both ways: no file is put into a
+    conversation by what a title, a note or the rider says.
+  - The models a card offers are those the agent says it has, after "Default"; its own entry
+    for the default is left out. The setting takes a model's identifier.
+  - The agent's sign-in opens the browser itself, and the rider is never asked to paste a code.
+  - Unverified: the direct link with `@`, a browser that does not open, and another account's
+    modes and models.
+- 2027-01-01, the agent: Settings > Coach is the chosen provider's card beside what the coach
+  may do, as the owner chose it from drawings.
+  - The card's words, status and one action are the core's; the page composes none. For it the
+    core also tells whose sign-in is used, the page's headings, and offers a ready coach
+    "Look again"; a ready one says "Ready".
+  - The model and the effort are chosen on the card, and no longer have rows of their own. The
+    coach's drawer reads the same card where something keeps the coach away.
+  - The page has no button that opens the coach: the top bar's does.
+  - The button of "more" draws its three dots, and a cross that closes or dismisses is drawn
+    too, everywhere, so that they stand on the row's middle line.
+  - While there is one coach its name stands where the list of coaches would be.
+  - A card's sentence is one short sentence that names no button. The same sentences are read
+    in the conversation, where the button is beside them.
+  - No room is kept on the card for what is not there: a status with a button has its line,
+    one without has none. A download keeps one line from its start to its end. (The owner's
+    rule: what comes and goes repeatedly keeps its room; what appears once may move.)
+  - The page is made once and drawn in place as the card is told again: a control is replaced
+    only when it becomes another kind of thing, so a press in flight is never lost.
+  - A list or a radio shows as chosen only what the core says is chosen, everywhere in the app.
+  - A place that a click left on a button is not given to the deed the button becomes; one the
+    keyboard took is.
+- 2027-01-01, the agent, after an independent read of Claude's agent over the protocol:
+  - A session that has none of a conversation is told what was said in it, from the store: the
+    last messages, at most 8,000 characters and 3,000 of one, the oldest left out first, each
+    marked with who said it, proposals and their answers as one line each. It is a record in the
+    context block, not a request.
+  - What the rider stops before it reaches the coach is not taken for told: the next message
+    carries it. It is kept while the app runs.
+  - A session is not given up at the first "not found", which the adapter also says of a Claude
+    Code that ended as it started: a second child is asked.
+  - The app's copy of an agent is asked both its programs' versions whenever it is looked for.
+    One that fails is offered to be installed anew, and an installation is synced to the disk
+    before it takes its place.
+  - The mode the app chose is part of the start check, and leaving it stops the turn.
+  - The agent and its sign-in get no `CLAUDE*` or `ANTHROPIC*` variable of the rider's.
+  - A card offers "Sign out" for an account the app keeps, and only then.
+  - Deleting a conversation asks the agent to delete its session, as best it can.
+  - The agent compacts nothing by its own accord. What it started has three seconds to end by
+    itself when it is ended, then the group is killed.
+  - Unverified against the real agent: that it honours the setting of the compaction, that
+    `session/delete` and `auth logout` do what they say, and that Claude Code writes its last
+    within that time.
+- 2027-01-01, the agent, on the commands of Claude's agent:
+  - The rider's words are only words there too. The app neither shows nor uses the agent's
+    list of commands.
+  - What is sent begins with the app's context, or says first that the rider said it: the
+    adapter reads a command only at the beginning. Claude Code is also told to take nothing
+    sent to it for typed (`verbatimPrompts`): no command, no `@` file, no keyword.
+  - The adapter runs `/remote-control` and `/plugin` itself, whatever that setting: the first
+    line is what holds them off. A new version of the adapter is read for this again.
+- 2027-01-01, the agent, after a second look at those cures:
+  - Only a message that the rider stopped is carried to the next one: one that failed he sees
+    fail and sends himself. The same words said again with no answer between are told once.
+  - The chat ends in four seconds at the most, of the host's five, whatever an agent does.
+  - An example card of an installable agent says what that agent's entry says.
+- 2027-01-01, the agent: how a coach stands is asked of the one that is named, not of whichever
+  is chosen by the time it is asked. A gate test that hung by chance (`providers_read.rs`, a
+  coach chosen in the middle of an answer) was the program's fault. The rider chose another
+  coach, went back before that one's program was found, and chose it again: the find, taken
+  while the first was the chosen one, had the first asked and the other noted as being asked.
+  No answer ever ended that, so the other was never asked, its card stayed at "Looking for
+  ..." and it never took over until the app was started again. No released app offers a second
+  coach yet. `cards.rs` holds the look back to meet it each time. The test that failed now
+  says at which step nothing more came, and what came before.
+  The same day, the next case: which coach answers changed only as a step of the chat's loop
+  ended, so what ended and began again within one step stayed with the coach the rider had
+  left. That was a message that cuts a look at a ride, one that waits for the chat's start,
+  and, by way of a question asked of the former coach, a look that falls due. The hand-over is
+  now one function, and whatever begins with a coach passes through it. A turn that runs is
+  let end by the coach who began it; a sign-in of the coach left is over with the choice, not
+  when its program has ended. A look that is cut is made again later, as before, now by the
+  chosen coach. `choices.rs` forces each order.
 
 ## 2027-01-01, the agent: a regeneration without a change of code changes nothing (issue 204)
 

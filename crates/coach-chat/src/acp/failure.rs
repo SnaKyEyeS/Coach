@@ -65,17 +65,31 @@ fn says_lost(text: &str) -> bool {
         || has(&["no session found", "no conversation found"])
 }
 
+/// Whether the error may as well be of a program that ended as of a session that is not there:
+/// Claude's adapter answers both with the protocol's "not found".
+pub(super) fn may_have_ended(error: &AgentError) -> bool {
+    error.code == ErrorCode::RESOURCE_NOT_FOUND.value() && is_lost(error)
+}
+
 /// Whether an agent that was to take a session up says that there is no such session, or that it
 /// cannot do that at all. Everything else may pass. It may say it in its message or anywhere in
 /// what it adds: the protocol's library puts the words of an error that it did not foresee into
 /// `data.details`.
+///
+/// The protocol's code comes first: Claude's adapter answers a session that is not there with
+/// `-32002` and `data.sessionId`. The same code stands for any resource, so one that names
+/// another (`data.uri`) is not a lost session.
 pub(super) fn is_lost(error: &AgentError) -> bool {
-    let known = [ErrorCode::RESOURCE_NOT_FOUND, ErrorCode::METHOD_NOT_FOUND];
     let mut said = vec![error.message.as_str()];
     if let Some(data) = &error.data {
         texts(data, &mut said);
     }
-    known.iter().any(|code| code.value() == error.code)
+    let data = error.data.as_ref();
+    let is_of_another =
+        data.is_some_and(|data| data.get("uri").is_some() && data.get("sessionId").is_none());
+    let code = error.code;
+    code == ErrorCode::METHOD_NOT_FOUND.value()
+        || (code == ErrorCode::RESOURCE_NOT_FOUND.value() && !is_of_another)
         // Of an agent that has no code for it.
         || said.into_iter().any(says_lost)
 }
@@ -85,7 +99,7 @@ pub(super) fn answered(profile: &Profile, error: &AgentError) -> Failure {
     let kind = (profile.failure)(error).unwrap_or_else(|| sort(error));
     let mut failure = of(profile, kind);
     if error.code == OVERLOADED {
-        failure.message = format!("{} is busy. Try again in a moment.", profile.name);
+        failure.message = format!("{} is busy for the moment.", profile.name);
     }
     if let Some(sentence) = (profile.sentence)(kind, Some(error)) {
         failure.message = sentence.to_owned();
@@ -108,24 +122,20 @@ pub(super) fn of(profile: &Profile, kind: FailureKind) -> Failure {
     let name = &profile.name;
     let message = match kind {
         FailureKind::NotInstalled => format!("{name} is not on this computer."),
-        FailureKind::Outdated => format!("Update {name}, then try again."),
+        FailureKind::Outdated => format!("{name} needs an update."),
         FailureKind::NotLoggedIn => format!("{name} is not signed in."),
-        FailureKind::NoPlan => format!("Your {name} account does not allow this. Check its plan."),
-        FailureKind::NoModel => {
-            "The coach's model is not available with your account. Choose another in the \
-             settings."
-                .to_owned()
-        }
+        FailureKind::NoPlan => format!("Your {name} account's plan does not allow this."),
+        FailureKind::NoModel => "The coach's model is not available with your account.".to_owned(),
         FailureKind::UsageLimit => {
-            format!("You have reached the limit of your {name} account for now. Try again later.")
+            format!("You have reached your {name} account's limit for now.")
         }
-        FailureKind::Stalled => "The coach did not finish in time. Try again.".to_owned(),
+        FailureKind::Stalled => "The coach did not finish in time.".to_owned(),
         FailureKind::NoTools => format!("{name} cannot use the app's tools."),
         FailureKind::TooMuch => {
             "The coach stopped: this took too many steps. Ask for less at once.".to_owned()
         }
-        FailureKind::Stopped => format!("{name} stopped without an answer. Try again."),
-        _ => "Cannot reach the coach. Check your connection.".to_owned(),
+        FailureKind::Stopped => format!("{name} stopped without an answer."),
+        _ => "Cannot reach the coach; check your connection.".to_owned(),
     };
     Failure::new(kind, message)
 }
@@ -141,7 +151,7 @@ pub(super) fn cannot_start(profile: &Profile, error: &io::Error) -> Failure {
         ),
         _ => Failure::new(
             FailureKind::Stopped,
-            format!("{name} cannot be started. Install it again."),
+            format!("{name} cannot be started and needs installing anew."),
         ),
     }
 }
@@ -225,6 +235,15 @@ mod tests {
             gone.data = Some(data);
             assert!(!is_lost(&gone), "{gone:?}");
         }
+    }
+
+    #[test]
+    fn another_resource_that_is_not_there_is_no_lost_session() {
+        let mut gone = error(-32002, "Resource not found");
+        gone.data = Some(json!({"sessionId": "x"}));
+        assert!(is_lost(&gone));
+        gone.data = Some(json!({"uri": "file:///x"}));
+        assert!(!is_lost(&gone));
     }
 
     #[test]

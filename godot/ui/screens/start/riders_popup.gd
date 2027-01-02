@@ -32,6 +32,8 @@ const GAP_NARROW := 8
 ## that button is wide, or the columns after it stand off their heads.
 const MASS_CHOICE := 72
 ## What a stepper takes beside the words in its middle.
+## The width of the remove button's column, and of its cross.
+const REMOVE := 35
 const STEPS := 2 * Stepper.BUTTON + 4
 ## Where the dropdown writes, and so the words that stand for it.
 const INSET := 14
@@ -238,7 +240,7 @@ func _heads() -> Control:
 		_cell(MASS_CHOICE, Control.new()),
 		UI.expand(Control.new()) if _is_narrow() else UI.expand(_cell(ATTACKS, UI.label("Attacks", "SmallMuted"))),
 		_cell(Stepper.BUTTON, Control.new()) if _is_narrow() else null,
-		_cell(Stepper.BUTTON, Control.new()),
+		_cell(REMOVE, Control.new()),
 	])
 	return UI.margin(line, 3, 0, 14, 0)
 
@@ -296,11 +298,9 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 				attacks.add_child(add)
 			shown.append(add)
 		elif offer.action == CoreTypes.Action.REMOVE:
-			var cross := UI.button("×", "Quiet", func() -> void:
+			var cross := SignButton.cross("%s %s" % [offer.label, bot.name], func() -> void:
 				_leaving = [bot.id, _after_removal(bot.id)]
-				_send(offer.command), HIGH - 2)
-			cross.add_theme_font_size_override("font_size", 18)
-			cross.tooltip_text = "%s %s" % [offer.label, bot.name]
+				_send(offer.command), Vector2(REMOVE, HIGH - 2))
 			cross.set_meta("focus_key", "remove " + bot.id)
 			_refuse(cross, offer)
 			remove = cross
@@ -323,7 +323,7 @@ func _row(bot: CoreTypes.RaceBot) -> Control:
 		_first_line(_cell(MASS_CHOICE, _as_you(bot, shown))),
 		column if column else UI.expand(Control.new()),
 		_first_line(_cell(Stepper.BUTTON, more if more else Control.new())) if _is_narrow() else null,
-		_first_line(_cell(Stepper.BUTTON, remove if remove else Control.new()))])
+		_first_line(_cell(REMOVE, remove if remove else Control.new()))])
 	var row: Control = line
 	if _is_narrow():
 		if bot.attacks.is_empty():
@@ -467,12 +467,14 @@ func _style(bot: CoreTypes.RaceBot) -> Control:
 	list.custom_minimum_size = Vector2(_widths().style, HIGH - 2)
 	list.set_meta("focus_key", "style " + bot.id)
 	var styles := bot.styles
+	var chosen := -1
 	for i in styles.size():
 		list.add_item(styles[i].label)
 		list.set_item_disabled(i, styles[i].refused_text != null)
 		if styles[i].is_chosen:
-			list.select(i)
-	list.item_selected.connect(func(index: int) -> void: _send(styles[index].command))
+			chosen = i
+	UI.choose_item(list, chosen)
+	UI.core_list(list, func(index: int) -> void: _send(styles[index].command))
 	# With every style refused there is nothing to open it for.
 	if not styles.is_empty() and styles.all(func(one: CoreTypes.Offer) -> bool: return one.refused_text != null):
 		list.disabled = true
