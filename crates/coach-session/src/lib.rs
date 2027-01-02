@@ -47,6 +47,7 @@ pub use machine::{
     RideMachine, SetupError,
 };
 pub use mode::{FREE_RIDE_SLOPE, PositionSource, RaceRide, ResistanceSource, RideMode};
+pub use recorder::Backlog;
 pub use refusal::Refusal;
 pub use roles::{Assignment, RoleError, Roles};
 pub use session::{

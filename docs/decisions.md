@@ -1983,6 +1983,26 @@ Append here: date, author, decision, why.
     2.1 seconds changed orders in 777 rides, and the code before and after the change gave the same
     orders, to the bit.
   - Each figure that now has one place has a test that says its number.
+
+## 2027-01-02, the agent: a test that lets the app die waits for the whole journal
+
+- A gate test failed by chance (`an_interrupted_ride_is_carried_on_and_ends_as_one`: 27 minutes
+  ridden, not 28). It was the test's fault. The journal is written in real time, which the
+  simulated time runs ahead of; the copy that stands for a crash was taken as soon as the
+  journal was within two seconds of the present, and the test asks for the minute that had just
+  ended. It failed 2 times in 120 on `develop`, and every time with the writer held up in those
+  two seconds.
+- `Bench::crashed` now waits until the ride's journal has everything it was handed
+  (`App::is_ride_written`), however long ago or short that is. The copies that the recordings are
+  made with waited for a file that had not grown for 0.3 s, which a slow disk can also look like:
+  the same cure. Tests that allowed for some seconds or metres lost there allow none now.
+- What a rider loses when the app itself dies is what its journal's thread has not written yet:
+  as a rule nothing, and while the disk is being waited for what came meanwhile. A power cut
+  takes up to five seconds of riding more. The time ridden is then reckoned to the last entry
+  written, so it is never more than what is there.
+- Open: a disk that takes long for one entry (3 s) is told to the rider, and so is a queue that
+  is full (100,000 messages, nearly two hours). One that is a little too slow for every entry is
+  not told before that, though the journal falls further and further behind.
 - 2027-01-02, the agent: no test writes a program itself; another process writes it
   (`coach-chat/tests/common/programs.rs`). A test of the agent's mode failed once by chance:
   the stand-in had not been started at all ("Text file busy"). The tests of a file share one

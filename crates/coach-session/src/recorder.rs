@@ -58,6 +58,22 @@ pub(crate) struct Recorder {
     dropped: u64,
 }
 
+/// How far the journal is behind its ride.
+#[derive(Clone)]
+pub struct Backlog(Arc<Shared>);
+
+impl Backlog {
+    /// Whether the journal's thread has dealt with everything that the ride has handed over:
+    /// then a crash of the app at this moment loses nothing of it (a power cut may: see
+    /// [`JournalWriter`]). Something may be on its way again by the time this returns, unless
+    /// the ride stands still.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        // With the thread's `Release`: whoever reads the file then finds it there.
+        self.0.waiting.load(Ordering::Acquire) == 0
+    }
+}
+
 /// Tells when the journal is closed.
 #[derive(Clone)]
 pub(crate) struct Closed(watch::Receiver<bool>);
@@ -112,6 +128,11 @@ impl Recorder {
             dropped: 0,
         };
         Ok((recorder, Closed(closed)))
+    }
+
+    /// What is still to be written, to look at from anywhere.
+    pub(crate) fn backlog(&self) -> Backlog {
+        Backlog(Arc::clone(&self.shared))
     }
 
     /// Hands an entry over. Never waits; without room the entry is lost, and
@@ -179,7 +200,6 @@ fn write<S: Sink>(
             Message::Tick(now) => (writer.tick(now), None),
         };
         shared.busy_since.store(IDLE, Ordering::Relaxed);
-        shared.waiting.fetch_sub(1, Ordering::Relaxed);
         match result {
             // Only an entry that was written shows that it works again: a tick
             // often has nothing to do.
@@ -214,6 +234,8 @@ fn write<S: Sink>(
                 failure = Some((error, lost + u64::from(written.is_some())));
             }
         }
+        // Last: what is not waited for any more is written, and what came of it is told.
+        shared.waiting.fetch_sub(1, Ordering::Release);
     }
 }
 
@@ -301,7 +323,7 @@ pub(crate) mod tests {
 
     /// Waits until the thread has dealt with everything.
     fn settle(recorder: &Recorder) {
-        while recorder.shared.waiting.load(Ordering::Relaxed) > 0 {
+        while !recorder.backlog().is_empty() {
             std::thread::sleep(Duration::from_millis(1));
         }
     }
@@ -417,6 +439,27 @@ pub(crate) mod tests {
         let content = String::from_utf8(disk.content.lock().map_err(|_| "poisoned")?.clone())?;
         assert!(content.contains("15 entries lost"), "{content}");
         assert_eq!(content.matches("\"power\"").count(), 11);
+        Ok(())
+    }
+
+    /// What is not written yet is told for as long as the disk takes, and no longer: then it
+    /// is in the file.
+    #[test]
+    fn a_backlog_lasts_until_everything_is_written() -> TestResult {
+        let disk = Disk::default();
+        let (mut recorder, _closed) = Recorder::start(disk.writer()?)?;
+        let backlog = recorder.backlog();
+        assert!(backlog.is_empty());
+        let hanging = disk.hang();
+        for second in 1..=20 {
+            recorder.record(entry(second));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!backlog.is_empty());
+        drop(hanging);
+        settle(&recorder);
+        let content = String::from_utf8(disk.content.lock().map_err(|_| "poisoned")?.clone())?;
+        assert_eq!(content.matches("\"power\"").count(), 20);
         Ok(())
     }
 
