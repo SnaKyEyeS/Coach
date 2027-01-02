@@ -117,8 +117,8 @@ async fn a_request_that_comes_after_the_cancel_is_not_allowed() {
     until(&mut turn, is_text).await;
     turn.cancel.cancel();
     assert_eq!(finish(turn).await.last(), Some(&TurnEvent::Cancelled));
-    assert!(!bench.file("outcomes.txt").contains("allow"));
-    assert_eq!(bench.file("outcomes.txt").lines().count(), 2);
+    assert!(!bench.notes("outcomes.txt").contains("allow"));
+    assert_eq!(bench.notes("outcomes.txt").lines().count(), 2);
     assert_goes_on(&mut backend).await;
     assert_eq!(bench.starts(), 1);
 }
@@ -376,7 +376,7 @@ async fn one_that_dies_while_it_asks_leaves_nothing_open() {
             turn.cancel.cancel();
             assert_eq!(finish(turn).await, [TurnEvent::Cancelled]);
         } else {
-            let pid = bench.file("pids.txt").trim().parse().unwrap();
+            let pid = bench.notes("pids.txt").trim().parse().unwrap();
             let pid = rustix::process::Pid::from_raw(pid).unwrap();
             rustix::process::kill_process(pid, rustix::process::Signal::KILL).unwrap();
             assert_eq!(failure(&finish(turn).await), Some(FailureKind::Stopped));
@@ -582,7 +582,7 @@ async fn a_process_that_escapes_keeps_nobody_waiting() {
     assert_eq!(finish(turn).await, [TurnEvent::Cancelled]);
     assert_goes_on(&mut backend).await;
     backend.shutdown().await;
-    let escaped = bench.file("escaped.txt").trim().parse().unwrap();
+    let escaped = bench.notes("escaped.txt").trim().parse().unwrap();
     let escaped = rustix::process::Pid::from_raw(escaped).unwrap();
     rustix::process::kill_process(escaped, rustix::process::Signal::KILL).unwrap();
     bench.until_all_are_gone().await;
@@ -601,7 +601,7 @@ async fn a_turn_that_ends_while_it_asks_leaves_nothing_open() {
     assert!(matches!(events.last(), Some(TurnEvent::Ended(_))));
     assert!(decide.send(Permission::Allow).is_err());
     let is_answered = |bench: &Bench| {
-        let received = bench.file("received.jsonl");
+        let received = bench.notes("received.jsonl");
         received.contains(r#""id": "x""#) && received.contains("cancelled")
     };
     bench.until("an answer", is_answered).await;

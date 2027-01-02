@@ -38,6 +38,8 @@ use tokio::sync::oneshot;
 /// What goes beyond that in the cures of what he found.
 #[path = "acp/cures.rs"]
 mod cures;
+#[path = "common/notes.rs"]
+mod notes;
 /// What an independent reader tried.
 #[path = "acp/read.rs"]
 mod read;
@@ -87,13 +89,18 @@ impl Bench {
         std::fs::read_to_string(self.config.workspace.join(name)).unwrap_or_default()
     }
 
+    /// What the stand-in has noted there, whole lines only.
+    fn notes(&self, name: &str) -> String {
+        notes::whole_lines(&self.config.workspace.join(name))
+    }
+
     fn starts(&self) -> usize {
-        self.file("starts.txt").lines().count()
+        self.notes("starts.txt").lines().count()
     }
 
     /// The requests and notifications of this kind that the child was sent.
     fn received(&self, method: &str) -> Vec<Value> {
-        self.file("received.jsonl")
+        self.notes("received.jsonl")
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
             .filter(|message| message["method"] == method)
@@ -120,7 +127,7 @@ impl Bench {
 
     /// Until none of the processes that the children were lives.
     async fn until_all_are_gone(&self) {
-        let pids = self.file("pids.txt");
+        let pids = self.notes("pids.txt");
         assert!(!pids.is_empty());
         let lives = |pid: &str| {
             let pid = rustix::process::Pid::from_raw(pid.parse().unwrap()).unwrap();
@@ -251,7 +258,7 @@ async fn a_turn_is_answered_by_a_child_that_stays() {
     assert!(!prompts[1].contains("FTP 210 W."));
     backend.shutdown().await;
     // It was let end by itself.
-    assert_eq!(bench.file("ends.txt").lines().count(), 1);
+    assert_eq!(bench.notes("ends.txt").lines().count(), 1);
     bench.until_all_are_gone().await;
 }
 
@@ -314,7 +321,7 @@ async fn the_child_is_given_nothing_but_our_tools() {
 
     // The secret is in no argument, no variable and no file: the script leaves it out of what
     // it writes, and that it had it is seen where it calls the server.
-    assert_eq!(bench.file("args.txt"), "its-argument\n");
+    assert_eq!(bench.notes("args.txt"), "its-argument\n");
     for file in files(bench.directory.path()) {
         assert!(!file.contains(SECRET), "{file}");
     }
@@ -337,7 +344,7 @@ async fn the_child_is_given_nothing_but_our_tools() {
         "__CF_USER_TEXT_ENCODING",
     ]
     .into();
-    let environment = bench.file("env.txt");
+    let environment = bench.notes("env.txt");
     assert!(environment.contains("OF_THE_PROFILE=1"));
     for line in environment.lines() {
         if let Some((key, _)) = line.split_once('=') {
@@ -388,7 +395,7 @@ async fn garbage_is_passed_over() {
     assert_eq!(bench.starts(), 1);
     // And not answered: of what the child was sent only one line is an error, for the
     // request that nobody knows.
-    let received = bench.file("received.jsonl");
+    let received = bench.notes("received.jsonl");
     let errors: Vec<Value> = received
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -637,14 +644,14 @@ async fn one_killed_from_outside_is_reported() {
     let mut backend = bench.backend();
     let mut turn = backend.send(said("fake:wait"));
     until(&mut turn, is_text).await;
-    let pid = bench.file("pids.txt").trim().parse().unwrap();
+    let pid = bench.notes("pids.txt").trim().parse().unwrap();
     let pid = rustix::process::Pid::from_raw(pid).unwrap();
     rustix::process::kill_process(pid, rustix::process::Signal::KILL).unwrap();
     assert_eq!(failure(&finish(turn).await), Some(FailureKind::Stopped));
     assert_usable(&mut backend).await;
 
     // Between two turns: nobody notices, but for the start of another.
-    let pids = bench.file("pids.txt");
+    let pids = bench.notes("pids.txt");
     let pid = pids.lines().last().unwrap().parse().unwrap();
     let pid = rustix::process::Pid::from_raw(pid).unwrap();
     rustix::process::kill_process(pid, rustix::process::Signal::KILL).unwrap();
@@ -832,7 +839,7 @@ async fn an_open_request_holds_nothing_up() {
     .await;
     assert_eq!(*asked.lock().unwrap(), ["get_rider"]);
     tokio::time::sleep(bench.config.silence_limit + Duration::from_secs(1)).await;
-    assert_eq!(bench.file("outcomes.txt"), "");
+    assert_eq!(bench.notes("outcomes.txt"), "");
     decide.send(Permission::Allow).unwrap();
     let events = finish(turn).await;
     assert_eq!(text(&events), "allow_once");
@@ -851,7 +858,7 @@ async fn a_cancel_answers_an_open_request() {
     turn.cancel.cancel();
     let events = finish(turn).await;
     assert_eq!(events.last(), Some(&TurnEvent::Cancelled));
-    assert_eq!(bench.file("outcomes.txt"), "cancelled\n");
+    assert_eq!(bench.notes("outcomes.txt"), "cancelled\n");
     // It comes too late, and nobody asks for it.
     assert!(decide.send(Permission::Allow).is_err());
     assert_eq!(asked.lock().unwrap().len(), 1);
@@ -866,9 +873,9 @@ async fn a_request_after_the_turn_is_answered() {
     let events = finish(backend.send(said("fake:ask-after"))).await;
     assert_eq!(text(&events), "Bye.");
     bench
-        .until("an answer", |bench| !bench.file("outcomes.txt").is_empty())
+        .until("an answer", |bench| !bench.notes("outcomes.txt").is_empty())
         .await;
-    assert_eq!(bench.file("outcomes.txt"), "cancelled\n");
+    assert_eq!(bench.notes("outcomes.txt"), "cancelled\n");
     assert_usable(&mut backend).await;
     assert_eq!(bench.starts(), 1);
 }
@@ -1018,7 +1025,7 @@ async fn nothing_is_left_of_a_child() {
         bench.config.interrupt_limit = Duration::from_millis(300);
         let mut backend = bench.backend();
         assert_usable(&mut backend).await;
-        assert_eq!(bench.file("pids.txt").lines().count(), 2, "{way}");
+        assert_eq!(bench.notes("pids.txt").lines().count(), 2, "{way}");
         match way {
             "killed" => {
                 let mut turn = backend.send(said("fake:silent"));

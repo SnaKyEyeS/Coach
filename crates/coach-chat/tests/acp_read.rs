@@ -5,6 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "common/notes.rs"]
+mod notes;
 #[path = "common/programs.rs"]
 mod programs;
 
@@ -103,8 +105,9 @@ impl Bench {
         self.directory.path().join("agents/claude/work")
     }
 
-    fn file(&self, name: &str) -> String {
-        std::fs::read_to_string(self.workspace().join(name)).unwrap_or_default()
+    /// What the stand-in has noted there, whole lines only.
+    fn notes(&self, name: &str) -> String {
+        notes::whole_lines(&self.workspace().join(name))
     }
 
     fn write(&self, name: &str) {
@@ -118,7 +121,7 @@ impl Bench {
 
     /// What the agent was sent, in its order: the method and the parameters.
     fn received(&self) -> Vec<(String, Value)> {
-        self.file("received.jsonl")
+        self.notes("received.jsonl")
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
             .map(|line| {
@@ -156,7 +159,7 @@ impl Bench {
     /// Every process the stand-in noted is gone, within a moment.
     async fn nothing_is_left(&self) {
         self.until("all of it has ended", |bench| {
-            bench.file("pids.txt").lines().all(|pid| {
+            bench.notes("pids.txt").lines().all(|pid| {
                 let pid = Pid::from_raw(pid.parse().unwrap()).unwrap();
                 test_kill_process(pid).is_err()
             })
@@ -495,7 +498,7 @@ async fn what_stops_a_turn_stops_it_however_soon_the_answer_comes() {
             assert_eq!(words(&events), before, "{seen}");
             backend.shutdown().await;
             // It was given no leave for the call.
-            let answers = bench.file("received.jsonl");
+            let answers = bench.notes("received.jsonl");
             assert!(!answers.contains("\"once\""), "{seen}: {answers}");
             bench.nothing_is_left().await;
         }
@@ -667,7 +670,7 @@ async fn a_turn_is_stopped_at_any_moment() {
         match moment {
             "starting" => {
                 bench
-                    .until("it starts", |b| !b.file("starts.txt").is_empty())
+                    .until("it starts", |b| !b.notes("starts.txt").is_empty())
                     .await
             }
             "the allowance is asked" => {
@@ -726,7 +729,7 @@ async fn what_was_stopped_before_it_was_sent_is_not_lost() {
         talk.bench.write("slow");
         talk.send(COLD);
         talk.bench
-            .until("it starts", |b| !b.file("starts.txt").is_empty())
+            .until("it starts", |b| !b.notes("starts.txt").is_empty())
             .await;
         if is_stopped {
             sleep(Duration::from_millis(300)).await;
@@ -762,7 +765,7 @@ async fn an_answer_given_after_the_coach_died_reaches_the_next_one() {
     talk.send(&format!("fake:proposal {change}"));
     talk.until(|event| matches!(event, ChatEvent::Working { working: Some(now), .. } if now.waits))
         .await;
-    let agent = talk.bench.file("pids.txt");
+    let agent = talk.bench.notes("pids.txt");
     let agent = Pid::from_raw(agent.lines().last().unwrap().parse().unwrap()).unwrap();
     kill_process_group(agent, Signal::KILL).unwrap();
     assert_eq!(talk.turn().await.0, TurnOutcome::Failed);
@@ -845,7 +848,7 @@ async fn nothing_is_left_when_the_app_ends() {
             match moment {
                 "starting" => {
                     bench
-                        .until("it starts", |b| !b.file("pids.txt").is_empty())
+                        .until("it starts", |b| !b.notes("pids.txt").is_empty())
                         .await
                 }
                 "idle" => drop(finish(turn).await),
@@ -875,7 +878,7 @@ async fn an_agent_whose_app_was_killed_ends() {
         let mut backend = bench.backend();
         let mut turn = backend.send(said("fake:wait"));
         until_text(&mut turn).await;
-        let pids = bench.file("pids.txt");
+        let pids = bench.notes("pids.txt");
         std::fs::write(folder.join("new"), pids).unwrap();
         std::fs::rename(folder.join("new"), folder.join("pids.txt")).unwrap();
         sleep(LONG).await;
@@ -1162,7 +1165,7 @@ fn forgetful() -> Bench {
 
 /// How many of the stand-in's processes live.
 fn alive(bench: &Bench) -> usize {
-    let pids = bench.file("pids.txt");
+    let pids = bench.notes("pids.txt");
     let is_alive = |pid: &str| {
         let pid = pid.parse().ok().and_then(Pid::from_raw);
         pid.is_some_and(|pid| test_kill_process(pid).is_ok())
@@ -1240,7 +1243,7 @@ async fn a_message_stopped_anywhere_in_a_start_is_told_and_not_twice() {
     let counting = tokio::spawn(async move {
         let mut most = 0;
         loop {
-            let pids = std::fs::read_to_string(workspace.join("pids.txt")).unwrap_or_default();
+            let pids = notes::whole_lines(&workspace.join("pids.txt"));
             let now = pids
                 .lines()
                 .filter_map(|pid| Pid::from_raw(pid.parse().ok()?));
@@ -1297,7 +1300,7 @@ async fn a_stopped_message_sent_again_is_told_once() {
     talk.bench.write("slow");
     talk.send(COLD);
     talk.bench
-        .until("it starts", |b| !b.file("starts.txt").is_empty())
+        .until("it starts", |b| !b.notes("starts.txt").is_empty())
         .await;
     sleep(Duration::from_millis(300)).await;
     talk.chat.command(ChatCommand::Cancel);
@@ -1334,13 +1337,15 @@ async fn nothing_is_started_while_the_account_is_being_forgotten() {
         talk.answered("Hi").await;
         talk.chat.command(ChatCommand::SignOut);
         talk.bench
-            .until("it is asked", |b| b.file("cli.txt").contains("auth logout"))
+            .until("it is asked", |b| {
+                b.notes("cli.txt").contains("auth logout")
+            })
             .await;
         talk.send("Hi again");
         if is_stopped {
             talk.chat.command(ChatCommand::Cancel);
         }
-        let starts = talk.bench.file("starts.txt").lines().count();
+        let starts = talk.bench.notes("starts.txt").lines().count();
         let mut most = 0;
         let is_out = |bench: &Bench| bench.workspace().join("signed-out").exists();
         while !is_out(&talk.bench) {
@@ -1524,7 +1529,7 @@ async fn the_switches_of_claude_code_are_all_set() {
     let mut backend = bench.backend();
     finish(backend.send(said("Hi"))).await;
     backend.shutdown().await;
-    let given = bench.file("env.txt");
+    let given = bench.notes("env.txt");
     for set in [
         "CLAUDE_CODE_DISABLE_ATTACHMENTS=1",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",

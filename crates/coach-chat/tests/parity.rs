@@ -18,6 +18,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "common/notes.rs"]
+mod notes;
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -110,6 +113,11 @@ impl Bench {
         std::fs::read_to_string(self.workspace().join(name)).unwrap_or_default()
     }
 
+    /// What the stand-in has noted there, whole lines only.
+    fn notes(&self, name: &str) -> String {
+        notes::whole_lines(&self.workspace().join(name))
+    }
+
     fn write(&self, name: &str) {
         self.write_text(name, "");
     }
@@ -135,7 +143,7 @@ impl Bench {
 
     /// The parameters of the agent's requests of this method.
     fn received(&self, method: &str) -> Vec<Value> {
-        self.file("received.jsonl")
+        self.notes("received.jsonl")
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap())
             .filter(|line| line["method"] == method)
@@ -144,7 +152,7 @@ impl Bench {
     }
 
     fn starts(&self) -> usize {
-        self.file("starts.txt").lines().count()
+        self.notes("starts.txt").lines().count()
     }
 }
 
@@ -805,7 +813,7 @@ async fn the_environment() {
     let bench = Bench::new();
     let mut backend = bench.backend();
     finish(backend.send(said("Hi"))).await;
-    let given = bench.file("env.txt");
+    let given = bench.notes("env.txt");
     for set in [
         "MCP_TOOL_TIMEOUT=3600000",
         "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=3600000",
@@ -913,7 +921,7 @@ async fn a_sign_in_is_given_up_with_all_it_started() {
     bench.write("login-child");
     let mut sign_in = bench.backend().sign_in().expect("there is an account");
     let started = async {
-        while bench.file("pids.txt").is_empty() {
+        while bench.notes("pids.txt").is_empty() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     };
@@ -922,7 +930,7 @@ async fn a_sign_in_is_given_up_with_all_it_started() {
         .expect("it starts");
     sign_in.cancel.cancel();
     assert_eq!(step(&mut sign_in).await, SignInStep::Cancelled);
-    let pid: i32 = bench.file("pids.txt").trim().parse().unwrap();
+    let pid: i32 = bench.notes("pids.txt").trim().parse().unwrap();
     let pid = rustix::process::Pid::from_raw(pid).unwrap();
     let gone = async {
         while rustix::process::test_kill_process(pid).is_ok() {
@@ -1193,7 +1201,7 @@ async fn the_agent_is_put_in_the_mode_that_asks_before_anything_is_said() {
         assert_eq!(options["tools"], json!([]));
         assert_eq!(options["settingSources"], json!([]));
         assert_eq!(options["strictMcpConfig"], true);
-        let all = bench.file("received.jsonl");
+        let all = bench.notes("received.jsonl");
         let lines: Vec<Value> = all
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
@@ -1249,7 +1257,7 @@ async fn a_path_in_what_is_said_stays_text() {
     let mut backend = bench.backend();
     let events = finish(backend.send(said(said_text))).await;
     assert_eq!(events.last(), Some(&ended()));
-    let given = bench.file("env.txt");
+    let given = bench.notes("env.txt");
     assert!(
         given
             .lines()

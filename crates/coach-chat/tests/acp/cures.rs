@@ -79,7 +79,7 @@ async fn leave_that_waits_is_refused_when_its_call_turns_out_to_be_another() {
     assert_eq!(*asked.lock().unwrap(), ["get_rider"]);
     // Nobody has decided, and it is refused.
     let is_refused = |bench: &Bench| {
-        let received = bench.file("received.jsonl");
+        let received = bench.notes("received.jsonl");
         received.contains(r#""optionId": "no""#)
     };
     bench.until("it is refused", is_refused).await;
@@ -88,7 +88,7 @@ async fn leave_that_waits_is_refused_when_its_call_turns_out_to_be_another() {
     finish(turn).await;
     assert!(
         !bench
-            .file("received.jsonl")
+            .notes("received.jsonl")
             .contains(r#""optionId": "yes""#)
     );
 }
@@ -215,7 +215,7 @@ async fn what_is_there_and_cannot_be_read_makes_a_call_another_s() {
         assert_eq!(heard, expected, "{:?}", of_it.collect::<Vec<_>>());
     }
     // Nor was any of the requests that could not be read allowed.
-    let received = bench.file("received.jsonl");
+    let received = bench.notes("received.jsonl");
     let allowed = received
         .lines()
         .filter(|line| line.contains(r#""optionId": "WRONG""#));
@@ -260,7 +260,11 @@ async fn what_cannot_be_read_is_shown_as_another_s_and_waiting_leave_falls() {
         ["wait"],
         ["end", "cancelled"],
     ])));
-    let is_refused = |bench: &Bench| bench.file("received.jsonl").contains(r#""optionId": "no""#);
+    let is_refused = |bench: &Bench| {
+        bench
+            .notes("received.jsonl")
+            .contains(r#""optionId": "no""#)
+    };
     bench.until("it is refused", is_refused).await;
     assert!(decide.send(Permission::Allow).is_err());
     turn.cancel.cancel();
@@ -422,7 +426,7 @@ async fn everything_said_before_a_death_is_heard_though_its_own_child_lives() {
     until(&mut turn, is_text).await;
     bench
         .until("its child", |bench| {
-            bench.file("pids.txt").lines().count() == 2
+            bench.notes("pids.txt").lines().count() == 2
         })
         .await;
     tokio::time::sleep(Duration::from_secs(2)).await;
