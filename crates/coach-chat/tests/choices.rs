@@ -99,6 +99,7 @@ impl Provider for Coach {
         Presence::Present {
             program: None,
             version: None,
+            is_found: false,
         }
     }
 

@@ -40,6 +40,7 @@ fn claude<'a>() -> About<'a> {
         download: Some(244_064_373),
         is_present: Some(true),
         is_broken: false,
+        is_found: false,
         keeps_sign_in: true,
         version: Some("2.1.357"),
         account: None,
@@ -182,6 +183,39 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
                 ..claude()
             }),
         ),
+        (
+            "found_ready",
+            card(&About {
+                is_found: true,
+                account: Some(&ready),
+                ..claude()
+            }),
+        ),
+        (
+            "found_sign_in",
+            card(&About {
+                is_found: true,
+                account: Some(&signed_out),
+                ..claude()
+            }),
+        ),
+        (
+            "found_failed",
+            card(&About {
+                is_found: true,
+                account: Some(&silent),
+                ..claude()
+            }),
+        ),
+        (
+            "found_download_failed",
+            card(&About {
+                is_found: true,
+                account: Some(&silent),
+                failed: Some(&download),
+                ..claude()
+            }),
+        ),
     ]
     .into()
 }
@@ -192,8 +226,12 @@ fn every_status_has_its_words_and_its_one_action() {
     let told: Vec<(&str, CardStatus, &str, &str)> = examples
         .iter()
         .map(|(name, card)| {
-            // A ready card signed in with the app's own account offers a sign-out too.
-            let most = if *name == "ready" { 2 } else { 1 };
+            // A ready card signed in with the app's own account offers a sign-out too, and
+            // one of a program that is not the app's and is not ready the app's own.
+            let most = match *name {
+                "ready" | "found_ready" | "found_sign_in" | "found_failed" => 2,
+                _ => 1,
+            };
             assert!(card.offers.len() <= most, "{name}");
             let label = card.offers.first().map_or("", |offer| offer.label.as_str());
             (*name, card.status, card.status_text.as_str(), label)
@@ -237,6 +275,20 @@ fn every_status_has_its_words_and_its_one_action() {
                 "The download did not finish; check your connection.",
                 "Try again"
             ),
+            (
+                "found_download_failed",
+                Failed,
+                "The download did not finish; check your connection.",
+                "Try again"
+            ),
+            (
+                "found_failed",
+                Failed,
+                "Claude Code does not answer.",
+                "Try again"
+            ),
+            ("found_ready", Ready, "Ready", "Look again"),
+            ("found_sign_in", SignIn, signed_out, "Sign in"),
             ("looking", Checking, "Looking for Claude Code.", ""),
             ("not_installed", NotInstalled, absent, "Install"),
             (
@@ -267,6 +319,34 @@ fn every_status_has_its_words_and_its_one_action() {
             ),
         ]
     );
+    // Where the program is not the app's, the app's own is offered beside whatever else.
+    let beside = |name: &str| {
+        let offers = &examples[name].offers;
+        let offers = offers
+            .iter()
+            .map(|offer| (offer.label.as_str(), offer.is_advised));
+        offers.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        beside("found_sign_in"),
+        [("Sign in", true), ("Install", false)]
+    );
+    assert_eq!(
+        beside("found_failed"),
+        [("Try again", false), ("Install", true)]
+    );
+    assert_eq!(
+        beside("found_ready"),
+        [("Look again", false), ("Sign out", false)]
+    );
+    // It is said, and of no other.
+    for (name, card) in &examples {
+        assert_eq!(
+            card.origin_text.is_some(),
+            name.starts_with("found"),
+            "{name}"
+        );
+    }
     let other = &examples["not_installed_other_installing"].offers[0];
     assert_eq!(
         other.refused_text.as_deref(),

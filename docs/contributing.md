@@ -87,9 +87,10 @@ Not changed:
   (`coach-session/src/awake.rs`).
 - On a slow machine an interface test may need more than its 30 s: `COACH_TEST_LIMIT=120`.
 - `godot/real-tests.sh` and `godot/real-core.sh` use `unshare` to cut the network; a Mac
-  has none, so they run with the network. They put a stand-in `claude` first on the
-  `PATH`. `real-core.sh` also takes it away for a while, and the app would then find a real
-  one in `/opt/homebrew/bin` or `/usr/local/bin`: **do not run `real-core.sh` on a Mac**.
+  has none, so they run with the network. They put a stand-in of the
+  coach's agent (`claude-agent-acp`) first on the `PATH`. `real-core.sh` also takes it away
+  for a while, and the app would then find a real one in `/opt/homebrew/bin` or
+  `/usr/local/bin`: **do not run `real-core.sh` on a Mac**.
 - Development tools only: `godot/ui/dev/slot_test.sh` (`date +%s.%N`),
   `godot/ui/tests/worlds_exit.sh` (`timeout`), `godot/ui/dev/measure.gd` and
   `godot/core/tests/measure.gd` (`/proc`), and `--gpu-index 0` in the capture scripts.

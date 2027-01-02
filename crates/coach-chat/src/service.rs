@@ -2138,15 +2138,21 @@ impl Service {
     /// conversation begun for it, unless something was said in it. One the rider asked for
     /// stays to be asked for again.
     async fn drop_look(&mut self, wanted: Wanted) {
-        if let Ok(Some(found)) = self.app.ride_to_look_at(wanted.ride).await
-            && let Some(conversation) = found.conversation
-        {
-            self.forget_unsaid(conversation).await;
-        }
+        let conversation = self.look_s_own(wanted.ride).await;
         let left = wanted
             .asked
-            .then(|| (LookState::Failed, String::new(), None));
+            .then(|| (LookState::Failed, String::new(), conversation));
         let _ = self.app.set_ride_look(wanted.ride, left).await;
+    }
+
+    /// The conversation of a look that is not made now. One in which nothing but the app has
+    /// spoken is deleted; one that stays is named, and the ride keeps it, so that the next
+    /// try is made in it: a look has one conversation.
+    async fn look_s_own(&mut self, ride: Id<Ride>) -> Option<Id<Conversation>> {
+        let found = self.app.ride_to_look_at(ride).await.ok().flatten()?;
+        let conversation = found.conversation?;
+        self.forget_unsaid(conversation).await;
+        Some(conversation)
     }
 
     /// Deletes a conversation of a look in which the coach said nothing.
@@ -2242,7 +2248,11 @@ impl Service {
     }
 
     async fn fail_look(&mut self, ride: Id<Ride>) {
-        let failed = (LookState::Failed, String::new(), None);
+        let failed = (
+            LookState::Failed,
+            String::new(),
+            self.look_s_own(ride).await,
+        );
         let _ = self.app.set_ride_look(ride, Some(failed)).await;
     }
 
@@ -2253,9 +2263,6 @@ impl Service {
         };
         // It has waited for so long that it is not made by itself any more.
         if !asked && !found.is_fresh {
-            if let Some(conversation) = found.conversation {
-                self.forget_unsaid(conversation).await;
-            }
             self.fail_look(ride).await;
             return Ok(());
         }

@@ -85,6 +85,7 @@ impl Provider for Offered {
         Presence::Present {
             program: None,
             version: None,
+            is_found: false,
         }
     }
 
@@ -277,7 +278,6 @@ async fn a_held_look_is_given_up_with_the_setting() {
 /// A look that a message of the rider's has broken off, whose coach is then gone, and who comes
 /// back: the ride has one conversation, not one for each try.
 #[tokio::test(start_paused = true)]
-#[ignore = "switch, small: a look held after it was broken off leaves its first conversation"]
 async fn a_look_that_is_held_after_it_was_broken_off_keeps_its_conversation() {
     let slow = vec![TurnEvent::Text("It was".to_owned()); 20_000];
     let coach = Coach::absent(vec![slow]);

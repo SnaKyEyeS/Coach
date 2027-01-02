@@ -836,7 +836,7 @@ mod tests {
             url: String::new(),
             secret: String::new(),
         };
-        let profile = Profile::new("Agent", &[]);
+        let profile = Profile::new("Agent");
         Driver::new(
             Arc::new(AcpConfig::new(profile, "", server)),
             Arc::default(),

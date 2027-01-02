@@ -191,6 +191,7 @@
               "refused_text": null
             }
           ],
+          "origin_text": null,
           "progress": 0.5,
           "sign_in_note": "",
           "status": "downloading",

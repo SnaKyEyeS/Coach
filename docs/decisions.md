@@ -1964,3 +1964,12 @@ Append here: date, author, decision, why.
     sent a look twice at most.
   - The demo's folder is thrown away, so the demo has no coach unless the agent's program is on
     the `PATH`. Open to the owner.
+- 2027-01-02, the agent, on what an independent read of the switch asked:
+  - The app's own copy of the agent, installed and running, goes before any program on the
+    computer. A `claude-agent-acp` found on the `PATH` is only for where the app's own is not
+    installed, as on a system that cannot run the downloaded one. One function says which
+    program it is and of which kind (`Installer::find`); the client looks for none by itself.
+  - The card of a found program says so, and unless it is ready offers "Install" beside its
+    other cure, so that a foreign program of no use never bars the app's own.
+  - A look has one conversation: one that is not made after all and is kept, because somebody
+    has spoken in it, is where the next try is made.

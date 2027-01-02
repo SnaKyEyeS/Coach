@@ -285,6 +285,7 @@ impl Provider for Noting {
         Presence::Present {
             program: None,
             version: None,
+            is_found: false,
         }
     }
 

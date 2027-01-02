@@ -173,7 +173,21 @@ func _tell_action(row: Control, card: Dictionary) -> void:
 			wanted.append(["room", func() -> Control: return UI.expand(Control.new()),
 				func(_node: Control) -> void: pass])
 		wanted.append(button)
+	# What is offered beside it: the app's own, for a program that is not the app's.
+	for more: Dictionary in card.offers.slice(1):
+		wanted.append(["button " + str(more.action), _make_beside.bind(str(more.action)),
+			_tell_button.bind(more)])
+		if more.refused_text != null:
+			wanted.append(["refused beside", func() -> Control:
+				return UI.expand(UI.paragraph("", "SmallMuted", 1.4)), _write.bind(str(more.refused_text))])
 	Slots.fill(row, wanted)
+
+
+func _make_beside(action: String) -> Control:
+	var button := _make_button()
+	# Its own place: the keyboard of the card's one thing never comes to it.
+	button.set_meta("focus_key", "coach " + action)
+	return button
 
 
 func _make_button() -> Control:
@@ -315,8 +329,8 @@ func _make_quiet() -> Control:
 
 func _tell_quiet(quiet: Control, card: Dictionary) -> void:
 	var wanted: Array = []
-	for key: String in ["sign_in_note", "note"]:
-		var said := str(card.get(key, ""))
+	for key: String in ["origin_text", "sign_in_note", "note"]:
+		var said := Format.text(card, key)
 		if said:
 			wanted.append([key, func() -> Control:
 				var line := UI.paragraph("", "SmallMuted", 1.45)

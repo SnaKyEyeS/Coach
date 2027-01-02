@@ -391,11 +391,16 @@ impl Installer {
         self.offer(entry).map(|offer| offer.sizes.download)
     }
 
-    /// Looks for it: where programs are, then in the app's folder. A program of the rider's is
-    /// asked its version, and one that does not run is passed over; a copy of the app's that
-    /// does not run is said to be broken, if no other does.
+    /// Which program is the coach's: the one place that decides it. The app's own copy
+    /// where it is installed and runs, whatever else this computer has; else a program found
+    /// where programs are, asked its version and passed over if it does not run, which is
+    /// for a system that cannot run the downloaded one; else what is wrong with the app's.
     #[must_use]
     pub fn find(&self, entry: &AgentEntry) -> Found {
+        let own = self.own(entry);
+        if matches!(own, Found::Installed { .. }) {
+            return own;
+        }
         if let Some(found) = program::find_in(&self.search, &entry.coach.programs)
             && let Ok(version) = self.version(entry, &found, &self.stopped)
         {
@@ -404,6 +409,11 @@ impl Installer {
                 version,
             };
         }
+        own
+    }
+
+    /// The app's copy: never [`Found::OnPath`].
+    fn own(&self, entry: &AgentEntry) -> Found {
         let Some(release) = entry.distribution.binary.get(&self.platform) else {
             return Found::Missing;
         };

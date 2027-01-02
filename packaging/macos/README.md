@@ -48,7 +48,7 @@ add it.
 | Socket | `$XDG_RUNTIME_DIR/coach` | `run` in the same directory (`coach-host/place.rs`, `core_client.gd`) |
 | Awake during a ride | `systemd-inhibit` | `caffeinate`, which cannot hold a closed lid (`coach-session/awake.rs`) |
 | Sleep noticed | boot-time clock | monotonic clock against the standard library's (`coach-session/sleep.rs`, `coach-host/watch.rs`) |
-| `claude` looked for in | `PATH`, `~/.local/bin` | also `/opt/homebrew/bin`, `/usr/local/bin` (`coach-chat`) |
+| `claude-agent-acp`, without the app's own, looked for in | `PATH`, `~/.local/bin` | also `/opt/homebrew/bin`, `/usr/local/bin` (`coach-chat`) |
 
 A change that breaks the macOS build shows in `nix build .#macos.host`, which compiles the
 background program alone. What the exported interface needs besides scenes and scripts has

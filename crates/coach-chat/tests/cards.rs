@@ -634,6 +634,7 @@ impl Provider for Other {
         Presence::Present {
             program: None,
             version: None,
+            is_found: false,
         }
     }
 
@@ -776,6 +777,7 @@ impl Provider for Late {
         Presence::Present {
             program: None,
             version: Some("2.0".to_owned()),
+            is_found: false,
         }
     }
 
@@ -1438,7 +1440,6 @@ fn own_copy(place: &Place, version: &str, text: &str) {
 /// With the app's own copy there, of the very release it was tested with, and another
 /// `claude-agent-acp` somewhere on the rider's search path: the app's own is run.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "switch, condition 1: the program on the search path goes before the app's own"]
 async fn the_app_s_own_copy_is_run_and_not_what_is_on_the_search_path() {
     let place = Place::new();
     let (own, riders) = (
@@ -1446,16 +1447,13 @@ async fn the_app_s_own_copy_is_run_and_not_what_is_on_the_search_path() {
         place.root.path().join("riders"),
     );
     let agent = fake("claude-agent-acp");
-    let another = place.riders_own(&logging(&riders, &agent));
-    let text = logging(&own, &agent);
-    let version = builtin_agents().unwrap()[0].version.clone();
-    let text = text.replacen(
-        "#!/bin/sh\n",
-        &format!("#!/bin/sh\n[ \"$1\" = --version ] && {{ echo {version}; exit 0; }}\n"),
-        1,
-    );
-    own_copy(&place, &version, &text);
-    let desk = Desk::new(vec![Arc::new(another)]);
+    let python = PathBuf::from(format!("python3 '{}'", agent.display()));
+    let found = logging(&riders, &python);
+    write_program(&place.root.path().join("bin/claude-agent-acp"), &found);
+    own_copy(&place, "1.2.0", &logging(&own, &python));
+    let bytes = release(&stand_in());
+    let server = Server::new(bytes.clone());
+    let desk = place.agent(&server, &bytes);
     let mut talk = Talk::new(place.app(), &desk);
     assert_eq!(talk.answer().await, "Hello.");
     talk.end().await;
@@ -1464,13 +1462,13 @@ async fn the_app_s_own_copy_is_run_and_not_what_is_on_the_search_path() {
     // Asked its version it may be; it is not to answer as the coach.
     let answered = |log: &Path| ran(log).lines().any(|line| line.starts_with("  |"));
     assert!(answered(&own), "own: {}", ran(&own));
-    assert!(!answered(&riders), "the rider's: {}", ran(&riders));
+    assert!(ran(&riders).is_empty(), "the rider's: {}", ran(&riders));
+    assert_eq!(server.asked.load(Ordering::SeqCst), 0);
 }
 
 /// A `claude-agent-acp` on the search path that runs and that the app cannot use (an old one, one
 /// that is set up otherwise): the rider can still have the app's own installed.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "switch, condition 1: a program on the search path that is of no use bars the installation"]
 async fn another_program_on_the_search_path_does_not_bar_the_installation() {
     let bytes = release(&stand_in());
     let server = Server::new(bytes.clone());
@@ -1612,4 +1610,71 @@ async fn an_app_closed_during_the_sign_in_starts_where_it_was() {
     assert_eq!(label(&card), "Sign in");
     talk.end().await;
     desk.stop();
+}
+
+/// Runs `then` with what it is told as the agent kept beside `log`.
+fn listening(log: &Path, then: &Path) -> PathBuf {
+    let script = log.with_extension("sh");
+    let text = format!(
+        "#!/bin/sh\n[ $# = 0 ] || exec {1} \"$@\"\ntee -a '{0}' | {1}\n",
+        log.with_extension("in").display(),
+        then.display()
+    );
+    write_program(&script, &text);
+    script
+}
+
+/// The app's own is installed while the one that was found is in the middle of an answer. The answer is let
+/// end, and the next thing goes to the app's own.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_app_s_own_takes_over_from_a_found_one_once_the_answer_has_ended() {
+    let place = Place::new();
+    let (own, riders) = (
+        place.root.path().join("own"),
+        place.root.path().join("riders"),
+    );
+    let agent = fake("claude-agent-acp");
+    let python = PathBuf::from(format!("python3 '{}'", agent.display()));
+    let found = logging(&riders, &listening(&riders, &python));
+    write_program(&place.root.path().join("bin/claude-agent-acp"), &found);
+    let bytes = release(&logging(&own, &listening(&own, &python)));
+    let server = Server::new(bytes.clone());
+    let desk = place.agent(&server, &bytes);
+    let mut talk = Talk::new(place.app(), &desk);
+    talk.say(ChatCommand::ListProviders);
+    let card = talk.card(CardStatus::Ready).await;
+    assert!(card.origin_text.is_some(), "{card:?}");
+
+    talk.say(ChatCommand::Send {
+        text: "fake:endless".to_owned(),
+        at: None,
+    });
+    while !matches!(talk.next().await, ChatEvent::Text { .. }) {}
+    // What it was told, as the agent.
+    let told = |log: &Path| std::fs::read_to_string(log.with_extension("in")).unwrap_or_default();
+    assert!(told(&riders).contains("fake:endless"), "{}", told(&riders));
+    assert_eq!(told(&own), "");
+
+    talk.say(ChatCommand::Install {
+        id: "claude".to_owned(),
+    });
+    let card = talk.card_that(|card| card.origin_text.is_none()).await;
+    assert_ne!(card.status, CardStatus::Downloading, "{card:?}");
+    // It goes on.
+    let mut more = 0;
+    while more < 5 {
+        match talk.next().await {
+            ChatEvent::Text { .. } => more += 1,
+            ChatEvent::TurnEnded { outcome, .. } => panic!("cut: {outcome:?}"),
+            _ => {}
+        }
+    }
+    talk.say(ChatCommand::Cancel);
+    assert_eq!(ended(&mut talk).await.0, TurnOutcome::Cancelled);
+
+    assert_eq!(talk.answer().await, "Hello.");
+    talk.end().await;
+    desk.stop();
+    assert!(!told(&riders).contains("fake:hello"), "{}", told(&riders));
+    assert!(told(&own).contains("fake:hello"), "{}", told(&own));
 }

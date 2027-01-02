@@ -58,7 +58,8 @@ tested.
 - The download is a program built for common Linux. On NixOS it runs only with a loader for
   such programs (`programs.nix-ld.enable`); without one the card says that it does not run,
   and a `claude-agent-acp` on the `PATH` (nixpkgs has one, with an unfree licence) is used
-  instead. Not tried on a system without the loader.
+  instead. The app's own, where it is installed and runs, always goes before one on the
+  `PATH`. Not tried on a system without the loader.
 
 ## Updating and going back
 

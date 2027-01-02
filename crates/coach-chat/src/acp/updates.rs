@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn a_call_begins_once_and_ends_once() {
-        let profile = Profile::new("Agent", &[]);
+        let profile = Profile::new("Agent");
         let mut reading = Reading::default();
         let mut say = |update| read(&mut reading, &profile, update);
         let call = json!({"sessionUpdate": "tool_call", "toolCallId": "t",
@@ -509,7 +509,7 @@ mod tests {
 
     #[test]
     fn a_call_is_ours_only_while_every_name_it_has_had_is() {
-        let profile = Profile::new("Agent", &[]);
+        let profile = Profile::new("Agent");
         let ask = json!({"toolCallId": "a"});
         let named = |name: &str| json!({"toolCallId": "a", "name": name});
         let rider = || Some("get_rider".to_owned());
@@ -605,7 +605,7 @@ mod tests {
 
     #[test]
     fn a_name_that_only_looks_like_ours_makes_a_call_another_s() {
-        let profile = Profile::new("Agent", &[]);
+        let profile = Profile::new("Agent");
         for name in [
             "Get_Rider",
             "GET_RIDER",
@@ -633,7 +633,7 @@ mod tests {
 
     #[test]
     fn the_agent_s_own_field_and_the_name_have_to_agree() {
-        let mut profile = Profile::new("Agent", &[]);
+        let mut profile = Profile::new("Agent");
         profile.tool_name = Some("/vendor/tool/name".to_owned());
         let asked = |own: Value, name: Value| {
             json!([{"toolCallId": "a", "name": name, "title": "get_rider",
@@ -660,15 +660,15 @@ mod tests {
             assert_eq!(decided(&profile, &said), expected, "{said}");
         }
         // For a profile without such a field it is anybody's words.
-        let plain = Profile::new("Agent", &[]);
+        let plain = Profile::new("Agent");
         let said = asked(json!("Bash"), json!("get_rider"));
         assert_eq!(decided(&plain, &said), [rider.clone(), rider]);
     }
 
     #[test]
     fn a_title_counts_for_an_agent_that_gives_no_names_and_for_what_only_looks() {
-        let plain = Profile::new("Agent", &[]);
-        let mut titled = Profile::new("Agent", &[]);
+        let plain = Profile::new("Agent");
+        let mut titled = Profile::new("Agent");
         titled.names_by_title = true;
         let asked =
             |kind: &str| json!([{"toolCallId": "a", "title": "coach/get_rider", "kind": kind}]);
@@ -735,7 +735,7 @@ mod tests {
 
     #[test]
     fn a_call_is_shown_as_what_it_is_decided_to_be() {
-        let mut profile = Profile::new("Agent", &[]);
+        let mut profile = Profile::new("Agent");
         profile.tool_name = Some("/tool".to_owned());
         let mut reading = Reading::default();
         let mut say = |update| read(&mut reading, &profile, update);
@@ -783,7 +783,7 @@ mod tests {
 
     #[test]
     fn leave_that_waits_falls_when_the_call_turns_out_to_be_another() {
-        let profile = Profile::new("Agent", &[]);
+        let profile = Profile::new("Agent");
         for turned in [
             update(json!({"name": "Bash"})),
             call("Bash"),
@@ -808,8 +808,8 @@ mod tests {
 
     #[test]
     fn what_is_there_and_cannot_be_read_is_told_from_what_is_not_there() {
-        let plain = Profile::new("Agent", &[]);
-        let mut own = Profile::new("Agent", &[]);
+        let plain = Profile::new("Agent");
+        let mut own = Profile::new("Agent");
         own.tool_name = Some("/vendor/tool/name".to_owned());
         let with = |field: &str, value: &Value| {
             let mut call = json!({"toolCallId": "a"});
@@ -877,7 +877,7 @@ mod tests {
 
     #[test]
     fn a_call_of_which_something_unreadable_was_said_is_another_s_for_good() {
-        let profile = Profile::new("Agent", &[]);
+        let profile = Profile::new("Agent");
         let mut reading = Reading::default();
         read(&mut reading, &profile, call("get_rider"));
         let request = json!({"toolCallId": "a", "name": "get_rider"});
@@ -898,7 +898,7 @@ mod tests {
 
     #[test]
     fn so_many_calls_are_told_apart_and_no_more_are_allowed() {
-        let profile = Profile::new("Agent", &[]);
+        let profile = Profile::new("Agent");
         let mut reading = Reading::default();
         for number in 0..=MOST_CALLS {
             let request = json!({"toolCallId": number.to_string(), "name": "get_rider"});
