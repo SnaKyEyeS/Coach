@@ -178,11 +178,12 @@ impl Host {
         })?;
         let is_simulated = !matches!(options.app.devices, DeviceSource::Bluetooth);
         let work = options.work.unwrap_or_else(Handle::current);
+        let ids = Arc::clone(&options.app.ids);
         let app = {
             let _there = work.enter();
             App::attach(options.app)?
         };
-        let endpoint = match Endpoint::open(&options.runtime, &data) {
+        let endpoint = match Endpoint::open(&options.runtime, &data, &ids) {
             Ok(endpoint) => endpoint,
             Err(source) => {
                 app.close().await;
