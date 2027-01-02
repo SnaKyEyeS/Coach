@@ -2,6 +2,7 @@
 //! one part of the data is in the module of that part.
 
 use std::collections::BTreeSet;
+use std::fmt;
 use std::ops::Deref;
 
 use coach_core::model::settings::{self, SettingValue};
@@ -14,23 +15,32 @@ use coach_core::workout::Workout;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use rusqlite::Connection;
-use uuid::Uuid;
 
 use crate::entity::{Editable, Entity};
 use crate::reader::{STARTERS_MARK, source_to_text};
-use crate::{Area, Error, Reader};
+use crate::{Area, Error, IdSource, Reader};
 
 /// A transaction: everything written through one writer is kept, or nothing.
 /// Obtained from [`Store::write`](crate::Store::write). It reads what it has
 /// written.
-#[derive(Debug)]
 pub struct Writer<'a> {
     reader: Reader<'a>,
     now: Timestamp,
     today: Date,
+    ids: &'a IdSource,
     touched: BTreeSet<Area>,
     /// How to take back what is written, while somebody wants to know.
     pub(crate) reversal: Option<Vec<Reversal>>,
+}
+
+// Written out: a source of identifiers has nothing to show.
+impl fmt::Debug for Writer<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Writer")
+            .field("now", &self.now)
+            .field("touched", &self.touched)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> Deref for Writer<'a> {
@@ -42,11 +52,17 @@ impl<'a> Deref for Writer<'a> {
 }
 
 impl<'a> Writer<'a> {
-    pub(crate) fn new(connection: &'a Connection, now: Timestamp, today: Date) -> Self {
+    pub(crate) fn new(
+        connection: &'a Connection,
+        now: Timestamp,
+        today: Date,
+        ids: &'a IdSource,
+    ) -> Self {
         Self {
             reader: Reader::for_writing(connection),
             now,
             today,
+            ids,
             touched: BTreeSet::new(),
             reversal: None,
         }
@@ -126,11 +142,8 @@ impl<'a> Writer<'a> {
         source: Source,
         data: T,
     ) -> Result<Record<T>, Error> {
-        // The last ten bytes of a fresh UUID of version 7 are random, and ascend
-        // within a millisecond.
-        let mut random = [0; 10];
-        random.copy_from_slice(&Uuid::now_v7().as_bytes()[6..]);
-        self.create_as(Id::from_parts(self.now, random), source, data)
+        let id = Id::from_parts(self.now, (self.ids)());
+        self.create_as(id, source, data)
     }
 
     /// As [`create`](Self::create), under an identifier that is given.

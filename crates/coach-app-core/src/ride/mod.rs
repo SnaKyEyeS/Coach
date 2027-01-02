@@ -1303,8 +1303,10 @@ fn show_stage(core: &Core, stage: RideStage) {
 }
 
 /// Nothing of the ride is shown any more, and another can begin.
-fn has_ended(core: &Core, stage: RideStage) {
+fn has_ended(core: &Arc<Core>, stage: RideStage) {
     *lock(&core.ride) = None;
+    // The trainer is nobody's now, and can be offered a release: no device says so.
+    crate::devices::have_shown(core);
     core.ride_in_hand_changed();
     core.states.ride_setup.publish(RideSetupState::default());
     core.states.ride_curve.publish(RideCurveState::default());

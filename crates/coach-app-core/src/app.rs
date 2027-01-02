@@ -34,7 +34,7 @@ use coach_devices::hub::{Debts, DeviceHub, HubOptions};
 use coach_devices::transport::Transport;
 use coach_devices::transport::sim::SimTransport;
 use coach_session::{RideConfig, SleepMeter, SystemSleep, WallClock};
-use coach_store::{Area, DataDir, Reader, SetAside, Store};
+use coach_store::{Area, DataDir, IdSource, Reader, SetAside, Store};
 use jiff::Zoned;
 use jiff::civil::Date;
 use tokio::runtime::{Handle, Runtime};
@@ -127,6 +127,9 @@ pub struct Options {
     pub sleep: Arc<dyn SleepMeter>,
     /// What time it is.
     pub clock: Clock,
+    /// What makes the identifiers of what is stored differ. Random, unless what the app
+    /// makes has to be the same in every run.
+    pub ids: IdSource,
     /// Where technical causes go. Default: nowhere.
     pub log: Log,
 }
@@ -151,6 +154,7 @@ impl Options {
             strava: coach_sync::strava::Setup::default(),
             sleep: Arc::new(SystemSleep),
             clock: Arc::new(Zoned::now),
+            ids: coach_store::random_ids(),
             log: Arc::new(|_| {}),
         }
     }
@@ -638,10 +642,11 @@ impl App {
         let clock = Arc::clone(&options.clock);
         // The store's day is the app's: what is past when a plan is followed.
         let zone = (options.clock)().time_zone().clone();
-        let store = Store::open_in(
+        let store = Store::open_with_ids(
             options.data.clone(),
             Arc::new(move || clock().timestamp()),
             zone,
+            Arc::clone(&options.ids),
         )?;
         let transport: Arc<dyn Transport> = match &options.devices {
             DeviceSource::Bluetooth => Arc::new(Bluetooth::default()),

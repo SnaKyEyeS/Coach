@@ -182,11 +182,12 @@ impl Host {
             log(format_args!("an old secret may be left: {error}"));
         }
         let work = options.work.unwrap_or_else(Handle::current);
+        let ids = Arc::clone(&options.app.ids);
         let app = {
             let _there = work.enter();
             App::attach(options.app)?
         };
-        let endpoint = match Endpoint::open(&options.runtime, &data) {
+        let endpoint = match Endpoint::open(&options.runtime, &data, &ids) {
             Ok(endpoint) => endpoint,
             Err(source) => {
                 app.close().await;

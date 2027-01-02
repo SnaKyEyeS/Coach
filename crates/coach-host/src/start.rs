@@ -262,7 +262,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let runtime = RuntimeDir::at(root.path().join("coach"));
         let data = root.path().join("data");
-        let endpoint = Endpoint::open(&runtime, &data).unwrap();
+        let endpoint = Endpoint::open(&runtime, &data, &coach_app_core::counted_ids()).unwrap();
         assert_eq!(
             find(&runtime, &data).await.as_ref(),
             Some(&endpoint.address)

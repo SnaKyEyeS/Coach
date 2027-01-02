@@ -1942,6 +1942,21 @@ Append here: date, author, decision, why.
   let end by the coach who began it; a sign-in of the coach left is over with the choice, not
   when its program has ended. A look that is cut is made again later, as before, now by the
   chosen coach. `choices.rs` forces each order.
+
+## 2027-01-01, the agent: a regeneration without a change of code changes nothing (issue 204)
+
+- What makes identifiers differ is a source the app is built with (`Options::ids`, beside the
+  clock). A rider's is random; the recordings count (`counted_ids`). The host names its run from
+  it; its secret stays the system's randomness.
+- A recording holds, for each tenth of a second of simulated time, what the host had said when it was over
+  (the last state of each area, revisions counted in the file), not its messages as they came:
+  their order and grouping are up to the threads. The build's name and all but three figures of
+  the data's size are written as fixed. `coach-host`'s tests record twice and compare the bytes.
+  Every line of a recording is a state the host sent, whole: states may be left out, and only a
+  message of nothing but the moving figures and the readings is thinned.
+- Found on the way: after a ride had ended the release of the trainer was offered only when a
+  device next said something. The devices are now shown at the ride's end. No order to a
+  trainer changes.
 - 2027-01-01, the agent: rules of the load that were written in more than one place have one
   each, and **every order to a trainer is the same to the bit**.
   - United: the force that a trainer makes of a road, and g (`trainer.rs`, `physics.rs`); the
