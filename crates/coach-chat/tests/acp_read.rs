@@ -1460,3 +1460,79 @@ async fn the_app_closes_in_time_after_a_conversation_was_deleted() {
     // The host gives a service five seconds.
     assert!(took < Duration::from_secs(5), "{took:?}");
 }
+
+// ---- The third look: what tests of the direct link held, before it was removed ----
+
+/// What a start message has to show of itself. A server or a tool under the app's own name that
+/// is not the app's, a list that is not there or is empty, and no server at all each end the turn
+/// before a word of it is taken.
+#[tokio::test]
+async fn a_start_message_that_does_not_prove_enough_ends_the_turn() {
+    let ours = r#"[{"name": "coach", "status": "connected"}]"#;
+    for (what, change, kind) in [
+        (
+            "a tool of our server's that we do not have",
+            format!(
+                r#"self.sdk("init", permissionMode="default", mcp_servers={ours}, tools=["mcp__coach__run_shell"])"#
+            ),
+            FailureKind::NotIsolated,
+        ),
+        (
+            "no tool at all",
+            format!(r#"self.sdk("init", permissionMode="default", mcp_servers={ours}, tools=[])"#),
+            FailureKind::NotIsolated,
+        ),
+        (
+            "the list under another name",
+            format!(
+                r#"self.sdk("init", permissionMode="default", mcp_servers={ours}, tools=None, available_tools=["Bash"])"#
+            ),
+            FailureKind::NotIsolated,
+        ),
+        (
+            "no mode",
+            format!(r#"self.sdk("init", permissionMode=None, mcp_servers={ours})"#),
+            FailureKind::NotIsolated,
+        ),
+        (
+            "no server",
+            r#"self.sdk("init", permissionMode="default", mcp_servers=[])"#.to_owned(),
+            FailureKind::NoTools,
+        ),
+    ] {
+        let bench = Bench::agent();
+        bench.teach(&format!(
+            "    def do_prove(self):\n        {change}\n        self.say(\"Hello.\")\n        self.end()\n"
+        ));
+        let mut backend = bench.backend();
+        let events = finish(backend.send(said("fake:prove"))).await;
+        backend.shutdown().await;
+        assert_eq!(
+            failure(&events).map(|one| one.kind),
+            Some(kind),
+            "{what}: {events:?}"
+        );
+        assert_eq!(words(&events), "", "{what}");
+    }
+}
+
+/// What keeps Claude Code from notes of earlier sessions, instruction files and facts of this
+/// computer, and from ten tries where three do, is in the environment of every child.
+#[tokio::test]
+async fn the_switches_of_claude_code_are_all_set() {
+    let bench = Bench::agent();
+    let mut backend = bench.backend();
+    finish(backend.send(said("Hi"))).await;
+    backend.shutdown().await;
+    let given = bench.file("env.txt");
+    for set in [
+        "CLAUDE_CODE_DISABLE_ATTACHMENTS=1",
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
+        "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1",
+        "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO=1",
+        "CLAUDE_CODE_MAX_RETRIES=3",
+        "DISABLE_AUTOUPDATER=1",
+    ] {
+        assert!(given.lines().any(|line| line == set), "{set}:\n{given}");
+    }
+}
