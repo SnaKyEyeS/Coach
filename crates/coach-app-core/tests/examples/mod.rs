@@ -15,6 +15,10 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+/// The files with examples of rides that their test rides: their numbers are not held
+/// ([`settle`]).
+const RIDDEN: [&str; 3] = ["answers.json", "pages.json", "states.json"];
+
 fn golden(name: &str) -> PathBuf {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden");
     PathBuf::from(path).join(name)
@@ -52,25 +56,43 @@ pub fn shorten(value: &mut Value) {
     }
 }
 
-/// Makes the example files again, if that is asked for.
-pub fn write_golden(files: &[(&str, &BTreeMap<String, Value>)], directories: &[&Path]) {
-    if std::env::var_os("COACH_WRITE_GOLDEN").is_none() {
-        return;
-    }
+/// Holds the example files to what the core tells now, or with `COACH_WRITE_GOLDEN=1` makes
+/// them again. `test` is the test file of the caller, which the failure names.
+///
+/// What is held against a file is what would be written, which takes from the file what
+/// differs from run to run ([`settle`]): of the [`RIDDEN`] ones, the numbers too.
+pub fn golden_files(test: &str, files: &[(&str, &BTreeMap<String, Value>)], directories: &[&Path]) {
     let read = |file: &str| {
         let text = std::fs::read_to_string(golden(file)).unwrap_or_else(|_| "{}".to_owned());
         serde_json::from_str::<BTreeMap<String, Value>>(&text).unwrap()
     };
-    let files = files.iter();
     let (names, mut examples): (Vec<&str>, Vec<_>) = files
+        .iter()
         .map(|&(file, examples)| (file, (read(file), examples.clone())))
         .unzip();
-    settle::settle(&mut examples, directories);
+    let is_ridden: Vec<bool> = names.iter().map(|name| RIDDEN.contains(name)).collect();
+    settle::settle(&mut examples, &is_ridden, directories);
     for (file, (_, mut examples)) in names.into_iter().zip(examples) {
         // Which crates are built decides whether a value keeps the order it was made in.
         examples.values_mut().for_each(Value::sort_all_objects);
-        let text = serde_json::to_string_pretty(&examples).unwrap();
-        std::fs::write(golden(file), text + "\n").unwrap();
+        let text = serde_json::to_string_pretty(&examples).unwrap() + "\n";
+        if std::env::var_os("COACH_WRITE_GOLDEN").is_some() {
+            std::fs::write(golden(file), &text).unwrap();
+        }
+        let kept = std::fs::read_to_string(golden(file)).unwrap_or_default();
+        if kept != text {
+            let mut lines = kept.lines().zip(text.lines()).enumerate();
+            let first = lines.find(|(_, (kept, now))| kept != now);
+            let first = first.map_or_else(
+                || "one is longer".to_owned(),
+                |(at, (kept, now))| format!("line {}: kept `{kept}`, now `{now}`", at + 1),
+            );
+            panic!(
+                "{file}: what the core tells has changed ({first}). Make it again with \
+                 `COACH_WRITE_GOLDEN=1 cargo test -p coach-app-core --test {test}` and look \
+                 at the difference"
+            );
+        }
     }
 }
 

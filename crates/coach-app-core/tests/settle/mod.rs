@@ -1,13 +1,16 @@
 //! Examples that are made again change only where something has changed.
 //!
-//! A ride on simulated devices is not the same to the last digit each time: the store works
-//! on threads of its own, and the simulated clock goes on meanwhile. Identifiers are random,
-//! and the data is in another temporary directory. So what is written is held against what
-//! is there: identifiers and the directory are those from before, and an example that
-//! differs in nothing but its numbers stays as it was.
+//! Identifiers are random, the data is in another temporary directory each time, and the store
+//! works on threads of its own while the simulated clock goes on. So what is written, and held
+//! against what is there, has the identifiers and the directory of before, and the count of
+//! [`OF_THE_RUN`].
 //!
-//! What this hides: a number that is worked out in another way. The tests of the areas are
-//! there for that, not the examples. To have all numbers anew, delete the files first.
+//! Beyond that, a file is one of two kinds. Where nothing was ridden, everything is as the
+//! core tells it now. Where a ride was ridden on the simulated clock, it is not the same to
+//! the last digit each time (seen on 2027-01-02: a ride of 11 min 40 s or 41 s, and with it
+//! its figures, and the size of the data on disk), so an example that differs in nothing but
+//! numbers stays as it was. What that hides: a number of a ride that is worked out in another
+//! way. The tests of the areas are there for that, not the examples.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -103,6 +106,45 @@ impl Known {
     }
 }
 
+/// How often an area had been told by a given moment. The store works on threads of its own
+/// while the simulated clock goes on, so the same code tells another count from one run to the
+/// next.
+const OF_THE_RUN: &str = "revision";
+
+/// A fraction may differ by so much of itself and be the same: the maths libraries of two
+/// systems differ in the last places.
+const LAST_PLACES: f64 = 1e-6;
+
+/// Gives what is of the run the value it had before.
+fn keep_of_the_run(before: &Value, now: &mut Value) {
+    match (before, now) {
+        (Value::Number(before), Value::Number(now)) if before.is_f64() && now.is_f64() => {
+            if let (Some(was), Some(is)) = (before.as_f64(), now.as_f64())
+                && (was - is).abs() <= LAST_PLACES * was.abs()
+            {
+                *now = before.clone();
+            }
+        }
+        (Value::Array(before), Value::Array(now)) => {
+            let pairs = before.iter().zip(now);
+            pairs.for_each(|(before, now)| keep_of_the_run(before, now));
+        }
+        (Value::Object(before), Value::Object(now)) => {
+            for (name, now) in now {
+                let Some(before) = before.get(name) else {
+                    continue;
+                };
+                if name == OF_THE_RUN && before.is_number() && now.is_number() {
+                    *now = before.clone();
+                } else {
+                    keep_of_the_run(before, now);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// What is left of a value without its numbers, also those in its texts.
 fn skeleton(value: &Value) -> Value {
     match value {
@@ -131,7 +173,8 @@ fn skeleton(value: &Value) -> Value {
 
 /// Settles the examples of now, `(before, now)` for each file, whose data was in one of
 /// these directories.
-pub fn settle(files: &mut [(Examples, Examples)], directories: &[&Path]) {
+/// `is_ridden` says of each file whether it holds what was ridden.
+pub fn settle(files: &mut [(Examples, Examples)], is_ridden: &[bool], directories: &[&Path]) {
     let mut known = Known::default();
     for (_, now) in &mut *files {
         for example in now.values_mut() {
@@ -158,7 +201,7 @@ pub fn settle(files: &mut [(Examples, Examples)], directories: &[&Path]) {
             });
         }
     }
-    for (before, now) in files {
+    for ((before, now), &is_ridden) in files.iter_mut().zip(is_ridden) {
         for (name, example) in now {
             each_text(example, &mut |text| {
                 let found: Vec<_> = ids(text)
@@ -169,43 +212,48 @@ pub fn settle(files: &mut [(Examples, Examples)], directories: &[&Path]) {
                     text.replace_range(at..at + LENGTH, &known.settled(&id));
                 }
             });
-            if let Some(before) = before.remove(name)
-                && skeleton(&before) == skeleton(example)
-            {
-                *example = before;
+            let Some(before) = before.get(name) else {
+                continue;
+            };
+            if is_ridden && skeleton(before) == skeleton(example) {
+                *example = before.clone();
+            } else {
+                keep_of_the_run(before, example);
             }
         }
     }
 }
 
 #[test]
-fn an_example_changes_where_something_has_changed() {
+fn only_what_is_of_the_run_is_taken_from_before() {
     let examples = |value: Value| Examples::from([("a".to_owned(), value)]);
     let id = |last: u8| format!("01a29e96-9b40-7415-81bb-7c6b065e94{last:02}");
     let before = serde_json::json!({
-        "id": id(1), "time": "0:17", "path": format!("{HOME}/data"), "watts": 152.5
+        "id": id(1), "path": format!("{HOME}/data"), "watts": 152, "speed": 8.25,
+        "time": "0:17", "list": [{"revision": 4}]
     });
-    let now = |word: &str| {
+    let now = |watts: u32, speed: f64, time: &str| {
         serde_json::json!({
-            "id": id(2), "time": "0:18", "path": "/tmp/x1/data", "watts": 149.0,
-            "word": word, "other": format!("ride {}", id(3))
+            "id": id(2), "path": "/tmp/x1/data", "watts": watts, "speed": speed,
+            "time": time, "list": [{"revision": 7}]
         })
     };
-    let settled = |before: &Value, now: Value| {
+    let settled = |is_ridden: bool, now: Value| {
         let mut files = [(examples(before.clone()), examples(now))];
-        settle(&mut files, &[Path::new("/tmp/x1")]);
+        settle(&mut files, &[is_ridden], &[Path::new("/tmp/x1")]);
         files[0].1["a"].clone()
     };
-    // Something is new: the rest is as it is now, under the names from before.
-    let first = settled(&before, now("one"));
-    assert_eq!(first["id"], id(1).as_str());
-    assert_eq!(first["path"], format!("{HOME}/data").as_str());
-    assert_eq!(first["watts"], 149.0);
-    let other = "ride 01a29e96-9b40-7000-8000-000000000001";
-    assert_eq!(first["other"], other);
-    // Only numbers are others: nothing changes. A word is another.
-    let mut again = now("one");
-    again["watts"] = 1.0.into();
-    assert_eq!(settled(&first, again), first);
-    assert_eq!(settled(&first, now("two"))["word"], "two");
+    for is_ridden in [false, true] {
+        assert_eq!(
+            settled(is_ridden, now(152, 8.250_000_000_1, "0:17")),
+            before
+        );
+    }
+    // Where nothing was ridden, a number that has changed is seen, whole, fraction or in words.
+    assert_eq!(settled(false, now(149, 8.25, "0:17"))["watts"], 149);
+    assert_eq!(settled(false, now(152, 8.26, "0:17"))["speed"], 8.26);
+    assert_eq!(settled(false, now(152, 8.25, "0:18"))["time"], "0:18");
+    // Of a ride, only what is more than numbers: and then all is as it is now.
+    assert_eq!(settled(true, now(149, 8.26, "0:18")), before);
+    assert_eq!(settled(true, now(149, 8.25, "done"))["watts"], 149);
 }

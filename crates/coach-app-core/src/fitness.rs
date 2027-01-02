@@ -963,7 +963,10 @@ mod tests {
             std::fs::write(path, written).unwrap();
         } else {
             let kept = std::fs::read_to_string(path).unwrap();
-            assert_eq!(kept, written, "run with COACH_WRITE_GOLDEN=1");
+            assert_eq!(
+                kept, written,
+                "make it again with `COACH_WRITE_GOLDEN=1 cargo test -p coach-app-core --lib`"
+            );
         }
     }
 

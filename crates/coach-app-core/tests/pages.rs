@@ -24,7 +24,7 @@ use coach_app_core::prepare::{Place, RideChoice};
 use coach_app_core::wire::{Area, Snapshot};
 use coach_core::model::ProfileValue;
 use common::{Bench, clock};
-use examples::{check_golden, round_trip, write_golden};
+use examples::{check_golden, golden_files, round_trip};
 use jiff::civil::{Date, date};
 use serde_json::{Value, json};
 
@@ -319,7 +319,8 @@ async fn the_pages_of_the_scenario_are_what_the_core_says() {
 
     let mut follows = BTreeMap::new();
     let plans = plan_pages(&mut pages, &mut follows).await;
-    write_golden(
+    golden_files(
+        "pages",
         &[("pages.json", &pages), ("follow.json", &follows)],
         &[bench.root.path(), plans.root.path()],
     );

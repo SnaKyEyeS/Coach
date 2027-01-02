@@ -165,5 +165,10 @@ async fn many_commands_at_awkward_moments_give_the_orders_they_gave() {
     if std::env::var_os("COACH_WRITE_FIRST_ORDERS").is_some() {
         std::fs::write(path, &told).unwrap();
     }
-    assert_eq!(told, std::fs::read_to_string(path).unwrap());
+    assert_eq!(
+        told,
+        std::fs::read_to_string(path).unwrap(),
+        "a trainer is told something else; only if it is meant to be: \
+         `COACH_WRITE_FIRST_ORDERS=1 cargo test -p coach-app-core --test orders_by_hand`"
+    );
 }

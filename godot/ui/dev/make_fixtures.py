@@ -1,4 +1,4 @@
-"""Writes fixtures/mockup.json: the sample data of the approved mock-ups in the
+"""Writes fixtures/mockup.json, or the file named as its argument: the sample data of the approved mock-ups in the
 shapes of the core's golden examples (crates/coach-app-core/tests/golden).
 
 A map from area to content, the reviews by ride, and a short recorded ride (a
@@ -10,6 +10,7 @@ import datetime as dt
 import json
 import math
 import pathlib
+import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -1606,7 +1607,7 @@ def main():
     low = [dict(one) for one in data["states"]["preparation"]["devices"]]
     low[1].update({"battery_percent": 15, "battery_low_text": "Battery low, 15 %"})
     data["battery_low"] = low
-    out = HERE / "fixtures" / "mockup.json"
+    out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "fixtures" / "mockup.json"
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"wrote {out} ({out.stat().st_size} bytes)")
 

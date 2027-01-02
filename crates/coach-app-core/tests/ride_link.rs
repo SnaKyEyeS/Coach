@@ -518,6 +518,6 @@ async fn the_states_the_interface_draws_are_those_of_the_core() {
     let middle = question(app).unwrap().rows[1].ride;
     app.tick_link(middle, false).await.unwrap();
     take(Area::LinkQuestion, "link_question, unticked");
-    examples::write_golden(&[("link.json", &states)], &[bench.root.path()]);
+    examples::golden_files("ride_link", &[("link.json", &states)], &[bench.root.path()]);
     examples::check_golden::<Snapshot>("link.json", &states);
 }

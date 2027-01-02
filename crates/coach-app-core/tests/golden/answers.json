@@ -910,19 +910,19 @@
         "id": "01a2567d-9340-7b67-a6ba-23d58ee497e0",
         "is_imported": false,
         "numbers": {
-          "average_heart_rate": 140.6862287429143,
+          "average_heart_rate": 140.68356118706237,
           "average_heart_rate_text": "141 bpm",
-          "distance_m": 24974.479950014902,
+          "distance_m": 24973.964454273584,
           "distance_text": "25 km",
           "duration": {
             "s": 3000.0,
             "text": "50 min"
           },
-          "load": 47.2773938103997,
+          "load": 47.276609922958045,
           "load_text": "47",
           "no_ftp_text": null,
           "normalized_power_text": "158 W",
-          "normalized_power_w": 158.20094600718852
+          "normalized_power_w": 158.19963446864028
         },
         "started_at_unix_ms": 1796747400000,
         "title": "Sweet spot 2 × 10"
@@ -932,19 +932,19 @@
         "id": "01a25ba3-ef40-726c-a2ba-d6318fa7726f",
         "is_imported": false,
         "numbers": {
-          "average_heart_rate": 136.7497221604801,
+          "average_heart_rate": 136.74772171593688,
           "average_heart_rate_text": "137 bpm",
-          "distance_m": 36671.726455514014,
+          "distance_m": 36671.260179375655,
           "distance_text": "37 km",
           "duration": {
             "s": 4500.0,
             "text": "1 h 15"
           },
-          "load": 52.80440513745194,
+          "load": 52.80360022562009,
           "load_text": "53",
           "no_ftp_text": null,
           "normalized_power_text": "137 W",
-          "normalized_power_w": 136.50470657830954
+          "normalized_power_w": 136.50366618526036
         },
         "started_at_unix_ms": 1796833800000,
         "title": "Endurance"
@@ -954,19 +954,19 @@
         "id": "01a26b17-0340-7dde-8c8b-202b275b6145",
         "is_imported": false,
         "numbers": {
-          "average_heart_rate": 137.49770801500208,
+          "average_heart_rate": 137.49687456591192,
           "average_heart_rate_text": "137 bpm",
-          "distance_m": 58411.545578815545,
+          "distance_m": 58410.810280661135,
           "distance_text": "58 km",
           "duration": {
             "s": 7200.0,
             "text": "2 h 00"
           },
-          "load": 82.00936310627428,
+          "load": 82.00778468847713,
           "load_text": "82",
           "no_ftp_text": null,
           "normalized_power_text": "134 W",
-          "normalized_power_w": 134.48262508797043
+          "normalized_power_w": 134.4813309016593
         },
         "started_at_unix_ms": 1797093000000,
         "title": "Long ride"

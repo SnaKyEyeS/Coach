@@ -103,7 +103,12 @@ async fn a_ride_right_after_its_devices_are_chosen_gives_the_orders_it_gave() {
     if std::env::var_os("COACH_WRITE_FIRST_ORDERS").is_some() {
         std::fs::write(path, &told).unwrap();
     }
-    assert_eq!(told, std::fs::read_to_string(path).unwrap());
+    assert_eq!(
+        told,
+        std::fs::read_to_string(path).unwrap(),
+        "a trainer is told something else; only if it is meant to be: \
+         `COACH_WRITE_FIRST_ORDERS=1 cargo test -p coach-app-core --test first_orders`"
+    );
 }
 
 /// How long the ramp is compared: its warm-up, and seven of its minutes.
@@ -175,7 +180,12 @@ async fn a_ramp_without_an_ftp_gives_the_orders_it_gave() {
     if std::env::var_os("COACH_WRITE_FIRST_ORDERS").is_some() {
         std::fs::write(path, &told).unwrap();
     }
-    assert_eq!(told, std::fs::read_to_string(path).unwrap());
+    assert_eq!(
+        told,
+        std::fs::read_to_string(path).unwrap(),
+        "a trainer is told something else; only if it is meant to be: \
+         `COACH_WRITE_FIRST_ORDERS=1 cargo test -p coach-app-core --test first_orders`"
+    );
 }
 
 /// A free ride and a race in a world, from their start: what a trainer is told does not
@@ -208,5 +218,10 @@ async fn a_free_ride_and_a_race_in_a_world_give_the_orders_they_gave() {
     if std::env::var_os("COACH_WRITE_FIRST_ORDERS").is_some() {
         std::fs::write(path, &told).unwrap();
     }
-    assert_eq!(told, std::fs::read_to_string(path).unwrap());
+    assert_eq!(
+        told,
+        std::fs::read_to_string(path).unwrap(),
+        "a trainer is told something else; only if it is meant to be: \
+         `COACH_WRITE_FIRST_ORDERS=1 cargo test -p coach-app-core --test first_orders`"
+    );
 }

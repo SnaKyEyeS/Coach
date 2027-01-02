@@ -44,7 +44,7 @@ use coach_core::workout::draft::Preset;
 use coach_core::workout::{Step, Target, Workout};
 use coach_sync::platform::PlatformError;
 use common::{Bench, TODAY};
-use examples::{check_golden, name, round_trip, shorten, write_golden};
+use examples::{check_golden, golden_files, name, round_trip, shorten};
 use jiff::civil::date;
 use serde_json::Value;
 
@@ -473,7 +473,7 @@ fn every_command_and_choice_can_be_sent() {
     let unknown = serde_json::from_str::<Command>("\"no_such_command\"");
     let known = unknown.unwrap_err().to_string().matches('`').count() / 2 - 1;
     assert_eq!(examples.len(), known, "a command has no example");
-    write_golden(&[("commands.json", &examples)], &[]);
+    golden_files("wire", &[("commands.json", &examples)], &[]);
     check_golden::<Command>("commands.json", &examples);
 
     let hill = CourseChoice::MadeUp(vec![(500.0, 0.0), (800.0, 6.0)]);
@@ -1022,7 +1022,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     whole("used");
     let mut asking = round_trip(&app.snapshot(Area::WorkoutEditor));
     shorten(&mut asking);
-    write_golden(&[("editor.json", &editors)], &[bench.root.path()]);
+    golden_files("wire", &[("editor.json", &editors)], &[bench.root.path()]);
     check_golden::<Snapshot>("editor.json", &editors);
     ask(Command::CloseWorkoutEditor).await;
     let mut chosen_route = round_trip(&app.snapshot(Area::ChosenRoute));
@@ -1250,7 +1250,8 @@ async fn every_state_answer_and_failure_can_be_sent() {
         "an answer has no example: {:?}",
         answers.keys()
     );
-    write_golden(
+    golden_files(
+        "wire",
         &[("states.json", &states), ("answers.json", &answers)],
         &[bench.root.path(), copy.path()],
     );
@@ -1313,7 +1314,11 @@ async fn every_state_answer_and_failure_can_be_sent() {
         failures.insert(json["kind"].as_str().unwrap().to_owned(), json);
     }
     assert_eq!(failures.len(), 12, "{:?}", failures.keys());
-    write_golden(&[("failures.json", &failures)], &[bench.root.path()]);
+    golden_files(
+        "wire",
+        &[("failures.json", &failures)],
+        &[bench.root.path()],
+    );
     check_golden::<Failure>("failures.json", &failures);
 }
 

@@ -508,5 +508,9 @@ fn the_reading_layer_is_up_to_date() {
         std::fs::write(&path, &script).unwrap();
     }
     let kept = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(kept == script, "make {} again", path.display());
+    assert!(
+        kept == script,
+        "make {} again with `COACH_WRITE_GOLDEN=1 cargo test -p coach-app-core --test reading`",
+        path.display()
+    );
 }

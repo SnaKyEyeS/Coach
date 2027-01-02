@@ -2045,3 +2045,21 @@ Append here: date, author, decision, why.
   - A failed installation leaves "Look again" on the card of a found program. A look that
     gives way to a newer ride keeps its conversation, if somebody has spoken in it, and is
     then shown on its ride as not looked at.
+- 2027-01-02, the agent, on what a test may reach and on the generated files (issue 200):
+  - One function, `coach_sync::net::agent`, makes every HTTP client. With
+    `COACH_LOOPBACK_ONLY` set it refuses every host but this computer's before the name is
+    looked up, on redirects too. The cargo configuration, `./check` and the interface's test
+    scripts set it; a test that asks a real service says `COACH_LOOPBACK_ONLY=0` in its
+    command. It takes the place of the Strava client's feature `no-real-strava`, which was the
+    same rule for one service.
+  - In the rider's app it is not set. Set by accident, every service "cannot be reached" and
+    the host's log says why at its start. No setting, no screen.
+  - It covers the app's own connections. Claude's agent is a program of its own: a test keeps
+    from a real one by its stand-in.
+  - A plain test run compares the generated files and names the command that makes each anew.
+    The golden examples had drifted unseen, in `states.json`, `answers.json` and
+    `editor.json`.
+  - The numbers of `states.json`, `answers.json` and `pages.json` are not compared: they hold
+    rides that their tests ride on a simulated clock, which goes on while the store's threads
+    work, so that a ride is a second longer or shorter from run to run. Open: rides in those
+    tests that are the same each time.

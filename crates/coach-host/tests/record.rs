@@ -832,9 +832,54 @@ async fn two_recordings_are_the_same_bytes() {
     }
 }
 
+/// Whether two messages say the same. A fraction may differ in its last places, which the
+/// maths libraries of two systems do.
+fn says_the_same(kept: &Value, now: &Value) -> bool {
+    match (kept, now) {
+        (Value::Number(a), Value::Number(b)) if a.is_f64() && b.is_f64() => {
+            let (a, b) = (a.as_f64().unwrap(), b.as_f64().unwrap());
+            (a - b).abs() <= 1e-6 * a.abs()
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| says_the_same(a, b))
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(name, a)| b.get(name).is_some_and(|b| says_the_same(a, b)))
+        }
+        _ => kept == now,
+    }
+}
+
+/// Holds the files that are kept to those of a recording made now.
+fn hold_to(now: &Path) {
+    const AGAIN: &str = "make it again with `COACH_WRITE_RECORDINGS=1 cargo test -p coach-host \
+                         --test record` and look at the difference";
+    let (kept, now) = (files(&directory()), files(now));
+    assert!(
+        kept.keys().eq(now.keys()),
+        "other scenes than are kept: {AGAIN}"
+    );
+    for (name, text) in &kept {
+        let (kept, now): (Vec<&str>, Vec<&str>) =
+            (text.lines().collect(), now[name].lines().collect());
+        let read = |line: &str| serde_json::from_str::<Value>(line).unwrap();
+        for (at, (kept, now)) in kept.iter().zip(&now).enumerate() {
+            assert!(
+                says_the_same(&read(kept), &read(now)),
+                "{name}, line {}: what the host says has changed, {AGAIN}\n{kept}\n{now}",
+                at + 1
+            );
+        }
+        assert_eq!(kept.len(), now.len(), "{name}: lines, {AGAIN}");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_recordings_are_what_the_host_says() {
-    if std::env::var_os("COACH_WRITE_RECORDINGS").is_some() {
+    let is_writing = std::env::var_os("COACH_WRITE_RECORDINGS").is_some();
+    if is_writing {
         write(record().await, &directory());
     }
     let mut names = BTreeSet::new();
@@ -895,4 +940,11 @@ async fn the_recordings_are_what_the_host_says() {
     }
     assert_eq!(names.len(), 14, "{names:?}");
     assert_eq!(areas.len(), 39, "{areas:?}");
+    // Last: a type that has changed is named better above.
+    if !is_writing {
+        let folder = tempfile::tempdir().unwrap();
+        let now = folder.path().join("now");
+        write(record().await, &now);
+        hold_to(&now);
+    }
 }

@@ -157,7 +157,26 @@ Every push to `develop` also publishes the Mac package (`packaging/macos/`) on G
 the prerelease `rolling`. A pull request that touches the packaging, `flake.nix` or
 `flake.lock` builds it and publishes nothing (`.github/workflows/rolling.yml`).
 
-A test that asks a real service or a real account is marked `#[ignore]` and stays so.
+### What a test may reach
+
+**This computer, and nothing else.** With `COACH_LOOPBACK_ONLY` set, the app's connections to
+any other host are refused before the name is looked up, on redirects too
+(`crates/coach-sync/src/net.rs`). `.cargo/config.toml` sets it for whatever cargo runs,
+`./check` and the interface's test scripts set it as well; run cargo from within the
+repository, or the configuration is not read (a test fails then).
+
+- A test that needs a service starts a stand-in on `127.0.0.1` and names it. One that
+  forgets to gets "cannot be reached".
+- Every HTTP client is made by `coach_sync::net::agent`; a test looks through the sources
+  and fails on another way to make one.
+- A test that asks a real service or a real account is marked `#[ignore]` and stays so. Its
+  command says `COACH_LOOPBACK_ONLY=0` (the head of each file).
+- The rule is for the app's own connections. A program that is started connects for itself:
+  what keeps a test from Claude's agent is the stand-in (`crates/coach-chat/tests/fake/`),
+  named by its path or put first on the `PATH`.
+
+In the app as a rider starts it the variable is not set. Is it in his environment all the
+same, every service "cannot be reached" and the host's log says at its start why.
 
 ## Branches and pull requests
 
@@ -195,15 +214,23 @@ A test that asks a real service or a real account is marked `#[ignore]` and stay
   COACH_WRITE_RECORDINGS=1 cargo test -p coach-host --test record   # recordings of a host
   ```
 
-  In this order. The second needs `python3`, which the dev shell brings. **A regeneration
-  without a change of code changes nothing; a difference is a finding**, to be cured at its
-  cause. The recordings are made with a fixed clock and counted identifiers
-  (`Options::ids`), and a test records twice and compares (`tests/record.rs` of
-  `coach-host`). `mockup.json` and the golden files have no such test: their makers read no
-  clock and no randomness of the run. `coach-chat` has golden files of its own
-  (`COACH_WRITE_GOLDEN=1 cargo test -p coach-chat`, before the fixtures' script, which copies
-  the providers' cards). The worlds' `world.json`
-  and maps are made by tools in `godot/world/tools/`.
+  In this order. The second needs `python3`, which the dev shell brings. `coach-chat` has
+  golden files of its own (`COACH_WRITE_GOLDEN=1 cargo test -p coach-chat`, before the
+  fixtures' script, which copies the providers' cards). The worlds' `world.json` and maps
+  are made by tools in `godot/world/tools/`.
+- **A plain test run compares**, and fails with the command that makes the file anew: the
+  golden examples of both crates, `core_types.gd`, the recordings of a host, the interface's
+  copies of the examples and `mockup.json`, and the orders to a trainer (`*_orders*.txt`,
+  with a variable of their own, `COACH_WRITE_FIRST_ORDERS`: they change only if a trainer is
+  to be told something else).
+- **A regeneration without a change of code changes nothing; a difference is a finding**, to
+  be cured at its cause. In the golden examples identifiers, the temporary directory and the
+  areas' `revision` keep what the file has. Fractions that differ only in their last places,
+  as between two maths libraries, are the same, there and in the recordings.
+- **Not held: the numbers of `states.json`, `answers.json` and `pages.json`**, which hold
+  rides that their tests ride. The store's threads work while the simulated clock goes on, and
+  a ride is a second longer or shorter from run to run. There, an example that differs in
+  nothing but numbers stays as it is; words, fields and lists are compared.
 
 ## Tests and data
 

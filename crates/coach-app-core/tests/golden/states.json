@@ -11996,7 +11996,7 @@
                   "zone": 2
                 }
               ],
-              "facts_text": "11 min 40 s · load 14",
+              "facts_text": "11 min 41 s · load 14",
               "id": "01a29e96-9b40-73ec-a085-c212cf214431",
               "offer": {
                 "about_text": null,
@@ -12197,7 +12197,7 @@
                     ],
                     "description": "",
                     "drag": null,
-                    "facts_text": "Tue 22 Dec 2026 · 11 min 40 s · load 14 · Done",
+                    "facts_text": "Tue 22 Dec 2026 · 11 min 41 s · load 14 · Done",
                     "is_imported": false,
                     "link_targets": [],
                     "load_label": "Load 14",
@@ -12211,8 +12211,8 @@
                       "distance_m": 5524.844137879679,
                       "distance_text": "5.5 km",
                       "duration": {
-                        "s": 700.0,
-                        "text": "11 min 40 s"
+                        "s": 701.0,
+                        "text": "11 min 41 s"
                       },
                       "load": 14.181886264339157,
                       "load_text": "14",
@@ -12294,7 +12294,7 @@
                     "label": "Ride it again",
                     "refused_text": null
                   },
-                  "facts_text": "11 min 40 s · load 14 · Done",
+                  "facts_text": "11 min 41 s · load 14 · Done",
                   "plan_name": "Club hill climb"
                 }
               ],
@@ -12449,7 +12449,7 @@
               "title_text": "Endurance"
             }
           ],
-          "totals_text": "11 min 40 s of 7 h 50 planned · load 14 of 349"
+          "totals_text": "11 min 41 s of 7 h 50 planned · load 14 of 349"
         }
       }
     }
@@ -17529,27 +17529,27 @@
           "adherence_w": null,
           "ahead": [
             {
-              "gradient_percent": 2.96833,
+              "gradient_percent": 2.9485805,
               "in_m": 0.0,
               "steepness": "easy"
             },
             {
-              "gradient_percent": -5.8274174,
+              "gradient_percent": -5.8405766,
               "in_m": 200.0,
               "steepness": "downhill"
             },
             {
-              "gradient_percent": -5.7122,
+              "gradient_percent": -5.6985435,
               "in_m": 400.0,
               "steepness": "downhill"
             }
           ],
           "alerts": [],
-          "altitude_m": 17.551310655090617,
+          "altitude_m": 17.58208319055711,
           "cadence_rpm": 84.979256,
-          "climbed_m": 17.347808332984336,
-          "course_position": 0.32771835,
-          "distance_m": 308.7106896437149,
+          "climbed_m": 17.378605769529646,
+          "course_position": 0.32818642,
+          "distance_m": 309.15160470347683,
           "distance_number_text": "0.3",
           "distance_text": "310 m",
           "elapsed": {
@@ -17626,7 +17626,7 @@
             "rear": 19,
             "text": "50 × 19"
           },
-          "gradient_percent": 6.9964695,
+          "gradient_percent": 6.9854927,
           "graph": {
             "from": 0.0,
             "high_m": 80.14776547171273,
@@ -17640,31 +17640,31 @@
           },
           "heart_rate": 161,
           "heart_rate_zone": 4,
-          "held": 6.9964695,
+          "held": 6.9854927,
           "held_kind": "slope",
           "held_text": "7.0 %",
           "intensity_percent": 100,
           "is_paused": false,
           "lap": 0,
-          "lap_distance_m": 308.7106896437149,
+          "lap_distance_m": 309.15160470347683,
           "lap_text": "lap 1",
           "matching": null,
           "matching_state": null,
           "matching_text": null,
-          "needle": 0.7619048,
+          "needle": 0.7751323,
           "next_aim": null,
           "next_length": null,
           "next_name": null,
           "next_target": null,
           "pause": null,
           "place_line": "The Round Hill · lap 1",
-          "power_3s_w": 288,
+          "power_3s_w": 293,
           "power_from": "power_meter",
           "power_from_text": "Pedals",
           "power_source": "Power meter",
           "power_source_kind": "power_meter",
           "power_source_text": "Pedals",
-          "power_w": 287,
+          "power_w": 290,
           "power_zone": 6,
           "progress": "riding",
           "race": null,
@@ -17673,57 +17673,57 @@
           "road": {
             "ahead": [
               {
-                "gradient_percent": 2.96833,
+                "gradient_percent": 2.9485805,
                 "in_m": 0.0,
                 "steepness": "easy"
               },
               {
-                "gradient_percent": -5.8274174,
+                "gradient_percent": -5.8405766,
                 "in_m": 200.0,
                 "steepness": "downhill"
               },
               {
-                "gradient_percent": -5.7122,
+                "gradient_percent": -5.6985435,
                 "in_m": 400.0,
                 "steepness": "downhill"
               }
             ],
-            "altitude_m": 17.551310655090617,
+            "altitude_m": 17.58208319055711,
             "climb": {
-              "done_m": 250.7106896437149,
+              "done_m": 251.15160470347683,
               "facts_text": "160 m · 6 m to the top",
-              "height_left_m": 6.300004774457726,
+              "height_left_m": 6.269232238991233,
               "index": 0,
               "stage": "climbing",
               "text": "250 m into the climb",
               "to_foot_m": 0.0,
-              "to_top_m": 159.2893103562851,
+              "to_top_m": 158.84839529652317,
               "to_top_text": "160 m to the top"
             },
-            "climbed_m": 17.347808332984336,
+            "climbed_m": 17.378605769529646,
             "climbed_text": "17 m",
-            "gradient_percent": 6.9964695,
+            "gradient_percent": 6.9854927,
             "gradient_text": "7.0 %",
             "lap": 0,
-            "lap_distance_m": 308.7106896437149,
+            "lap_distance_m": 309.15160470347683,
             "lap_distance_text": "310 m",
             "lap_distance_word_text": "of lap 1",
             "lap_text": "lap 1",
             "line_text": "The Round Hill · lap 1",
-            "position": 0.32771835,
+            "position": 0.32818642,
             "steepness": "hard",
-            "to_go_m": 633.2893103562851,
+            "to_go_m": 632.8483952965232,
             "to_go_text": "630 m",
             "to_go_word_text": "to the lap's end"
           },
           "second_power_from": "trainer",
           "second_power_from_text": "Trainer",
           "second_power_source": "Trainer",
-          "second_power_w": 282,
-          "speed_kmh": 16.023882,
-          "speed_mps": 4.4510784,
-          "speed_number_text": "16.0",
-          "speed_text": "16.0 km/h",
+          "second_power_w": 284,
+          "speed_kmh": 16.122221,
+          "speed_mps": 4.478395,
+          "speed_number_text": "16.1",
+          "speed_text": "16.1 km/h",
           "standstill": null,
           "step": null,
           "step_average_w": 240,
@@ -17739,8 +17739,8 @@
           "target_mark": null,
           "target_w": null,
           "target_zone": null,
-          "temperature_c": 21.54,
-          "to_go_m": 633.2893103562851,
+          "temperature_c": 21.5,
+          "to_go_m": 632.8483952965232,
           "zone_times": [
             {
               "share": 0.0,
@@ -17751,18 +17751,18 @@
               "zone": 1
             },
             {
-              "share": 0.042857144,
+              "share": 0.028571429,
               "time": {
-                "s": 3.0,
-                "text": "0:03"
+                "s": 2.0,
+                "text": "0:02"
               },
               "zone": 2
             },
             {
-              "share": 0.15714286,
+              "share": 0.17142858,
               "time": {
-                "s": 11.0,
-                "text": "0:11"
+                "s": 12.0,
+                "text": "0:12"
               },
               "zone": 3
             }
@@ -20787,7 +20787,7 @@
                   "s": 460.0,
                   "text": "7:40"
                 },
-                "best_w": 143.06666666666666,
+                "best_w": 143.15,
                 "ftp_w": 107,
                 "protocol": "ramp",
                 "reasoning": "Your best minute was 143 W, from 7:40 on; 75 % of it is 107 W."
@@ -24423,14 +24423,14 @@
       "race_field": {
         "riders": [
           {
-            "along_m": -166.27,
-            "aside_m": -0.5,
+            "along_m": -166.66,
+            "aside_m": 0.0,
             "gap_m": null,
             "gap_text": null,
             "id": "me",
             "power_w": 152,
             "rank": 1,
-            "speed_mps": 5.85
+            "speed_mps": 5.83
           },
           {
             "along_m": -167.11,
@@ -24438,19 +24438,19 @@
             "gap_m": null,
             "gap_text": null,
             "id": "b8",
-            "power_w": 114,
+            "power_w": 88,
             "rank": 2,
             "speed_mps": 5.83
           },
           {
-            "along_m": -168.96,
-            "aside_m": -0.5,
+            "along_m": -169.32,
+            "aside_m": 0.0,
             "gap_m": null,
             "gap_text": null,
             "id": "b3",
-            "power_w": 140,
+            "power_w": 95,
             "rank": 3,
-            "speed_mps": 5.85
+            "speed_mps": 5.83
           }
         ],
         "road_width_m": 6.0
@@ -25623,28 +25623,28 @@
           {
             "address": "SIM:00:00:00:00:01",
             "kind": "power",
-            "number": 143.0,
-            "text": "143 W",
+            "number": 288.0,
+            "text": "288 W",
             "value": {
-              "power_w": 143
+              "power_w": 288
             }
           },
           {
             "address": "SIM:00:00:00:00:02",
             "kind": "power",
-            "number": 153.0,
-            "text": "153 W",
+            "number": 298.0,
+            "text": "298 W",
             "value": {
-              "power_w": 153
+              "power_w": 298
             }
           },
           {
             "address": "SIM:00:00:00:00:03",
             "kind": "heart_rate",
-            "number": 126.0,
-            "text": "126 bpm",
+            "number": 163.0,
+            "text": "163 bpm",
             "value": {
-              "heart_rate": 126
+              "heart_rate": 163
             }
           }
         ]
@@ -25675,28 +25675,28 @@
           {
             "address": "SIM:00:00:00:00:01",
             "kind": "power",
-            "number": 140.0,
-            "text": "140 W",
+            "number": 288.0,
+            "text": "288 W",
             "value": {
-              "power_w": 140
+              "power_w": 288
             }
           },
           {
             "address": "SIM:00:00:00:00:02",
             "kind": "power",
-            "number": 146.0,
-            "text": "146 W",
+            "number": 298.0,
+            "text": "298 W",
             "value": {
-              "power_w": 146
+              "power_w": 298
             }
           },
           {
             "address": "SIM:00:00:00:00:03",
             "kind": "heart_rate",
-            "number": 126.0,
-            "text": "126 bpm",
+            "number": 163.0,
+            "text": "163 bpm",
             "value": {
-              "heart_rate": 126
+              "heart_rate": 163
             }
           }
         ]
@@ -28153,8 +28153,8 @@
     "state": {
       "ride": {
         "over": {
-          "directory": "/home/rider/coach/data/rides/2026-12-22T16-41-42Z",
-          "directory_path": "/home/rider/coach/data/rides/2026-12-22T16-41-42Z",
+          "directory": "/home/rider/coach/data/rides/2026-12-22T16-41-41Z",
+          "directory_path": "/home/rider/coach/data/rides/2026-12-22T16-41-41Z",
           "nothing_kept": null,
           "offers": [],
           "problems": [],
@@ -28277,33 +28277,33 @@
       "ride_curve": {
         "ride": {
           "heights": [
-            0.23786408,
-            0.2190534,
-            0.2394822
+            0.32605177,
+            0.23118933,
+            0.2435275
           ],
           "until": 0.8571428,
           "zone_times": [
             {
-              "share": 0.7572017,
+              "share": 0.6933333,
               "time": {
-                "s": 368.0,
-                "text": "6:08"
+                "s": 364.0,
+                "text": "6:04"
               },
               "zone": 1
             },
             {
-              "share": 0.24279836,
+              "share": 0.30476192,
               "time": {
-                "s": 118.0,
-                "text": "1:58"
+                "s": 160.0,
+                "text": "2:40"
               },
               "zone": 2
             },
             {
-              "share": 0.0,
+              "share": 0.0019047619,
               "time": {
-                "s": 0.0,
-                "text": "0:00"
+                "s": 1.0,
+                "text": "0:01"
               },
               "zone": 3
             }
@@ -28344,8 +28344,8 @@
           "events": [
             {
               "at": {
-                "s": 93.0,
-                "text": "1:33"
+                "s": 107.0,
+                "text": "1:47"
               },
               "kind": "attack",
               "number": 0,
@@ -34725,7 +34725,7 @@
             }
           ],
           "preview": {
-            "ascent_m": 17.084531321528132,
+            "ascent_m": 17.1204534418228,
             "ascent_text": "17 m",
             "backdrop": null,
             "bands": [],
@@ -34739,44 +34739,44 @@
                 "key": "distance",
                 "name": "distance",
                 "text": "300 m",
-                "value": 303.0323782010273
+                "value": 303.5212769525421
               },
               {
                 "key": "climbing",
                 "name": "climbing",
                 "text": "17 m",
-                "value": 17.084531321528132
+                "value": 17.1204534418228
               },
               {
                 "key": "highest",
                 "name": "highest point",
                 "text": "17 m",
-                "value": 17.23281478881836
+                "value": 17.26874542236328
               }
             ],
-            "highest_m": 17.23281478881836,
+            "highest_m": 17.26874542236328,
             "highest_text": "17 m",
             "is_loop": false,
             "landmarks": [],
-            "length_m": 303.0323782010273,
+            "length_m": 303.5212769525421,
             "length_text": "300 m",
-            "lowest_m": 0.14828374981880188,
+            "lowest_m": 0.14829231798648834,
             "lowest_text": "0 m",
             "map": [
               [
                 1.0,
-                0.69
+                0.689
               ],
               [
                 1.0,
-                0.687
+                0.685
               ],
               [
                 1.0,
-                0.683
+                0.682
               ]
             ],
-            "map_unit_m": 215.5,
+            "map_unit_m": 216.0,
             "slices": [
               {
                 "from": 0.0,
@@ -34795,7 +34795,7 @@
               }
             ],
             "start_text": "0 km",
-            "steepest_percent": 7.777085,
+            "steepest_percent": 7.777213,
             "steepest_text": "8 % at its steepest",
             "track": null
           },
@@ -35162,7 +35162,7 @@
         "data_directory": "/home/rider/coach/data",
         "data_directory_path": "/home/rider/coach/data",
         "data_size": "23 MB",
-        "data_size_bytes": 23425569,
+        "data_size_bytes": 23421369,
         "data_size_text": "23 MB",
         "services_down": [],
         "theme": "system",
@@ -35630,7 +35630,7 @@
               "refused_text": null
             },
             "text": "Change it in the sessions still to come too, or keep them as they are and save this as a new workout. Sessions already ridden do not change.",
-            "title_text": "Used by 4 sessions of Ronde van Vlaanderen 160 km"
+            "title_text": "Used by 3 sessions of Ronde van Vlaanderen 160 km"
           },
           "rows": [
             {

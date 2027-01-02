@@ -416,7 +416,8 @@ fn the_examples_are_the_golden_ones() {
     let kept = std::fs::read_to_string(&path).unwrap_or_default();
     assert_eq!(
         kept, written,
-        "providers.json: make it again and look at the difference"
+        "providers.json: make it again with `COACH_WRITE_GOLDEN=1 cargo test -p coach-chat --lib` \
+         and look at the difference"
     );
 }
 

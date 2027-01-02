@@ -121,7 +121,8 @@ where
     let kept = std::fs::read_to_string(&path).unwrap();
     assert_eq!(
         kept, written,
-        "{file}: make it again and look at the difference"
+        "{file}: make it again with `COACH_WRITE_GOLDEN=1 cargo test -p coach-chat --test wire` \
+         and look at the difference"
     );
 }
 
