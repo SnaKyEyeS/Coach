@@ -82,24 +82,25 @@ func _quiet(named: String, text: String) -> Label:
 
 
 func _heading(chart: CoreTypes.FitnessChart) -> Control:
-	var words := UI.vbox(0, [UI.label(chart.title_text, "Title"),
+	var close := SignButton.cross("Close", func() -> void: close_requested.emit())
+	var words := UI.vbox(0, [UI.level(UI.label(chart.title_text, "Title"), close),
 		UI.label(chart.heading_text, "SmallMuted")])
 	var options: Array = []
 	for i in chart.periods.size():
 		options.append([str(i), chart.periods[i].label])
 	var periods := Segmented.new(options, str(_period), Tokens.BAR_BUTTON)
 	periods.name = "Periods"
-	periods.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	periods.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	periods.chosen.connect(func(value: String) -> void:
 		_period = int(value)
 		# Not while the button is still being pressed.
 		_make.call_deferred())
 	for button: Button in periods.find_children("*", "Button", true, false):
 		button.set_meta("focus_key", "period " + str(button.get_meta("value")))
-	var close := UI.icon_button("×", "Close", func() -> void: close_requested.emit(), 22)
 	close.set_meta("focus_key", "fitness close")
-	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	return UI.margin(UI.hbox(16, [UI.expand(words), periods, close]), 10, 4)
+	var at_end := UI.hbox(16, [periods, close])
+	at_end.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return UI.margin(UI.hbox(16, [UI.expand(words), at_end]), 10, 4)
 
 
 func _figures(chart: CoreTypes.FitnessChart) -> Control:

@@ -52,8 +52,19 @@ fn id<T>(name: &str) -> Id<T> {
     Id::derived("2026-12-22T17:00:00Z".parse().unwrap(), name)
 }
 
-/// One of every command. The match below does not compile if one is missing there;
-/// the count does not add up if one is missing here.
+/// Waits until the app tells something that hangs on a stand-in's answer. The stand-ins
+/// answer in real time, which the simulated clock does not wait for.
+async fn comes(what: &str, is_there: impl Fn() -> bool) {
+    for _ in 0..20_000 {
+        if is_there() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+        tokio::time::advance(Duration::from_millis(100)).await;
+    }
+    panic!("never: {what}");
+}
+
 /// The link to Strava in the states the interface draws: waiting for the browser, linked,
 /// and no longer accepted.
 async fn link_states(
@@ -62,16 +73,8 @@ async fn link_states(
     stand: &strava_stand_in::Stand,
     states: &mut BTreeMap<String, Value>,
 ) {
-    // The stand-in answers in real time, which the simulated clock does not wait for.
     let until = async |link: LinkState| {
-        for _ in 0..20_000 {
-            if app.strava().latest().link == link {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-            tokio::time::advance(Duration::from_millis(100)).await;
-        }
-        panic!("never: {link:?}");
+        comes(&format!("{link:?}"), || app.strava().latest().link == link).await;
     };
     let mut keep = |example: &str| {
         let mut json = round_trip(&app.snapshot(Area::Strava));
@@ -102,6 +105,8 @@ async fn link_states(
 }
 
 #[expect(clippy::too_many_lines, reason = "one for each command")]
+/// One of every command. The match below does not compile if one is missing there;
+/// the count does not add up if one is missing here.
 fn commands() -> Vec<Command> {
     use Command as C;
     let directory = || "2026-12-22T17-00-00Z".to_owned();
@@ -524,6 +529,33 @@ fn every_command_and_choice_can_be_sent() {
     ] {
         round_trip(&annotation);
     }
+}
+
+/// A platform that no longer takes the rider's key: for the app that takes up an account
+/// from the copied data. Without an address of its own it would ask intervals.icu itself.
+fn refusing_platform() -> String {
+    use std::io::{BufRead as _, Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut reader = std::io::BufReader::new(stream.unwrap());
+            // All of the request is read, so that closing does not cut off the answer.
+            let (mut line, mut length) = (String::new(), 0_u64);
+            while reader.read_line(&mut line).unwrap_or(0) > 2 {
+                let header = line.to_ascii_lowercase();
+                if let Some(value) = header.strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+                line.clear();
+            }
+            let _ = std::io::copy(&mut (&mut reader).take(length), &mut std::io::sink());
+            let _ = reader
+                .get_mut()
+                .write_all(b"HTTP/1.1 401 X\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}");
+        }
+    });
+    address
 }
 
 /// A platform that knows one rider and his rides and accepts nothing.
@@ -1092,6 +1124,7 @@ async fn every_state_answer_and_failure_can_be_sent() {
     options.worlds = Some(copy.path().join("worlds"));
     let stand = strava_stand_in::Stand::new();
     options.strava = stand.setup();
+    options.intervals_server = Some(refusing_platform());
     let other = coach_app_core::App::attach(options).unwrap();
     let snapshot = other.snapshot(Area::Launch);
     let mut json = round_trip(&snapshot);
@@ -1188,6 +1221,15 @@ async fn every_state_answer_and_failure_can_be_sent() {
     other.act(RideAction::Save);
     let mut ride = other.ride();
     ride.until(|stage| !stage.is_active()).await.unwrap();
+    // The ride waits to be sent, and shows why only once the refusal has been heard.
+    comes("the refused key in the ride's row", || {
+        let json = round_trip(&other.snapshot(Area::RideReview));
+        let rows = json["state"]["ride_review"]["ride"]["services"].as_array();
+        rows.into_iter().flatten().any(|row| {
+            row["service"] == "intervals_icu" && row["state_text"] == "Key no longer accepted"
+        })
+    })
+    .await;
     keep(Area::RideReview, "ride_review, after a race");
     let race_ride = other.rides_between(TODAY, TODAY.tomorrow().unwrap()).await;
     let race_ride = race_ride.unwrap().last().unwrap().id;

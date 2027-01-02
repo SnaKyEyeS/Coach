@@ -103,12 +103,8 @@ func refresh() -> void:
 	_pending = false
 	if not is_inside_tree():
 		return
-	# A rebuild would take an open list away from under the pointer; it waits.
-	for list: OptionButton in find_children("*", "OptionButton", true, false):
-		if list.get_popup().visible:
-			if not list.get_popup().popup_hide.is_connected(queue_refresh):
-				list.get_popup().popup_hide.connect(queue_refresh, CONNECT_DEFERRED)
-			return
+	if waits_for_a_list():
+		return
 	var held := KeptFocus.hold(self)
 	var scrolls := {}
 	for node in find_children("*", "ScrollContainer", true, false):
@@ -121,6 +117,17 @@ func refresh() -> void:
 	for node in find_children("*", "ScrollContainer", true, false):
 		if scrolls.has(node.get_meta("scroll_key", "")):
 			_restore_scroll.call_deferred(node, scrolls[node.get_meta("scroll_key")])
+
+
+## A rebuild would take an open list away from under the pointer; it waits,
+## and is asked for again once the list is shut.
+func waits_for_a_list() -> bool:
+	for list: OptionButton in find_children("*", "OptionButton", true, false):
+		if list.get_popup().visible:
+			if not list.get_popup().popup_hide.is_connected(queue_refresh):
+				list.get_popup().popup_hide.connect(queue_refresh, CONNECT_DEFERRED)
+			return true
+	return false
 
 
 ## `content` in the column of the page. A scroll keeps the whole width, so that

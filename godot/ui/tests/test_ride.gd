@@ -21,10 +21,10 @@ func test_a_ride_takes_the_screen_and_snapshots_reach_it() -> void:
 	var stage := await _riding()
 	equal(stage.shell.screen_name, "ride", "screen")
 	var layout := _layout(stage)
-	equal(Format.whole(layout.power.live.power_3s_w), "172", "power")
+	equal(layout.power.power, "172", "power")
 	stage.fixture.show_snapshot(0, {"power_3s_w": 250})
 	await stage.frames()
-	equal(Format.whole(layout.power.live.power_3s_w), "250", "the next snapshot")
+	equal(layout.power.power, "250", "the next snapshot")
 	check(stage.shell.find_children("*", "Button", true, false).filter(
 		func(n: Button) -> bool: return n.is_visible_in_tree()).is_empty(), "no control while riding")
 
@@ -105,12 +105,12 @@ func test_the_zone_bar_starts_from_the_setting() -> void:
 func test_needle_glides_between_snapshots_and_stops() -> void:
 	var stage := await _riding()
 	var bar: ZoneBar = _layout(stage).zone_bar
-	var from := bar.needle()
+	var from := bar.drawn_needle()
 	stage.fixture.show_snapshot(0, {"needle": 0.8})
 	check(bar.is_gliding(), "gliding")
-	check(bar.needle() >= from and bar.needle() < 0.8, "from the old place")
+	check(bar.drawn_needle() >= from and bar.drawn_needle() < 0.8, "from the old place")
 	await get_tree().create_timer(0.5).timeout
-	check(not bar.is_gliding() and is_equal_approx(bar.needle(), 0.8), "arrives and stops")
+	check(not bar.is_gliding() and is_equal_approx(bar.drawn_needle(), 0.8), "arrives and stops")
 
 
 func _view(stage: Stage) -> WorldLayout:
@@ -141,7 +141,7 @@ func test_over_a_world_the_pieces_say_what_the_core_says() -> void:
 	equal(view.power.power, "172", "power")
 	equal(view.power.target, "171", "target")
 	equal(view.power.adherence, "on target", "how it goes")
-	equal(view.power.zones.size(), 7, "the zones")
+	equal(view.zone_bar.zones.size(), 7, "the zones")
 	stage.fixture.show_snapshot(0, {"adherence": {"under_w": 24.0}, "adherence_text": "24 W under"})
 	await stage.frames()
 	check(view.power.adherence == "24 W under" and not view.power.on_target, "off the target")
@@ -178,19 +178,19 @@ func test_the_controls_send_what_the_core_offers() -> void:
 	var view := _view(stage)
 	view.controls.wake()
 	await stage.frames(3)
-	check(view.controls.pause.visible and view.rail.back.visible and view.rail.skip.visible, "shown")
-	equal(view.rail.skip.text, "Skip to Easy · 95 W", "in the core's words")
+	check(view.controls.pause.visible and view.controls.back.visible and view.controls.skip.visible, "shown")
+	equal(view.controls.skip.text, "Skip to Easy · 95 W", "in the core's words")
 	var long: Dictionary = stage.fixture.object_of("ride_setup").duplicate(true)
 	for offer: Dictionary in long.ride.offers:
 		if offer.action == "skip":
 			offer.label = "Skip to Sweet spot 2 of 3 · 183–193 W"
 	stage.fixture.set_area("ride_setup", long)
 	await stage.frames(3)
-	var skip: Button = view.rail.skip
+	var skip: Button = view.controls.skip
 	var needed := Draw.width(skip.text, skip.get_theme_font_size("font_size"), "medium")
 	check(needed <= skip.size.x - 16.0, "long words fit the button: %s in %s" % [needed, skip.size.x])
 	stage.fixture.sent.clear()
-	for button: Button in [view.rail.back, view.rail.minute, view.rail.skip, view.controls.harder]:
+	for button: Button in [view.controls.back, view.controls.minute, view.controls.skip, view.controls.harder]:
 		button.pressed.emit()
 	await stage.frames(3)
 	equal(stage.fixture.sent.map(func(c: Dictionary) -> Variant: return c.act.action),
@@ -202,8 +202,8 @@ func test_the_controls_send_what_the_core_offers() -> void:
 			offer.refused_text = "Pedal first."
 	stage.fixture.set_area("ride_setup", set_up)
 	await stage.frames(3)
-	check(not view.rail.back.visible, "what is not offered is not there")
-	check(view.rail.skip.disabled and view.rail.skip.tooltip_text == "Pedal first.", "a refused one says why")
+	check(not view.controls.back.visible, "what is not offered is not there")
+	check(view.controls.skip.disabled and view.controls.skip.tooltip_text == "Pedal first.", "a refused one says why")
 	stage.fixture.sent.clear()
 	stage.key(KEY_B)
 	stage.key(KEY_N)
@@ -219,8 +219,8 @@ func test_over_a_world_a_click_on_the_zones_shows_the_time_in_each() -> void:
 	var view := _view(stage)
 	stage.click(view.power.get_global_rect().position + view.power.size * Vector2(0.5, 0.85))
 	await stage.frames()
-	check(view.by_time and view.power.by_time, "time in zone")
-	equal(view.power.times.size(), 4, "only zones visited")
+	check(view.by_time and view.zone_bar.by_time, "time in zone")
+	equal(view.zone_bar.times.size(), 4, "only zones visited")
 	stage.key(KEY_Z)
 	await stage.frames()
 	check(not view.by_time, "and back")

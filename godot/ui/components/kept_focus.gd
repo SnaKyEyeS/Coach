@@ -5,6 +5,11 @@ class_name KeptFocus
 ## that is rebuilt carries one. `hold` before the old controls go (`mark` if
 ## they stay), then `give_back`.
 ##
+## A control whose one key stands for one thing after another says which in its
+## `deed` meta. A place that the pointer left, unseen, is not given to a control
+## that does something else: Enter would undo the click. One that the keyboard
+## took, with its ring, is.
+##
 ## And what Escape does in a text field, the same everywhere. A short one (a
 ## name, a number, a setting: what a field is unless said otherwise) gives up
 ## what was typed: it has again what it had when it took the keyboard, and
@@ -23,6 +28,7 @@ const GIVEN_UP := "given_up"
 class Held:
 	var node: WeakRef
 	var key := ""
+	var deed := ""
 	var is_ring_shown := false
 	## Of a field that is held: null or false of anything else.
 	var is_line := false
@@ -43,6 +49,7 @@ static func mark(root: Node) -> Held:
 	var held := Held.new()
 	held.node = weakref(focus)
 	held.key = str(focus.get_meta("focus_key", ""))
+	held.deed = str(focus.get_meta("deed", ""))
 	# A ring that the pointer left unseen stays unseen.
 	held.is_ring_shown = focus.has_focus(true)
 	return held
@@ -84,7 +91,7 @@ static func give_back(root: Node, held: Held) -> bool:
 	if not held:
 		return false
 	var node := _find(root, held)
-	if not node:
+	if not node or not held.is_ring_shown and str(node.get_meta("deed", "")) != held.deed:
 		return false
 	node.grab_focus(not held.is_ring_shown)
 	var area := node as GrowingField

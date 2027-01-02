@@ -36,6 +36,7 @@ mod protocol;
 pub(crate) mod sign_in;
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -158,16 +159,24 @@ impl ChatBackend for ClaudeCodeBackend {
         let state = Arc::clone(&self.state);
         let next = Arc::clone(&self.next);
         let cancelled = cancel.clone();
+        let handed_over = Arc::new(AtomicBool::new(false));
+        let handed = Arc::clone(&handed_over);
         tokio::spawn(async move {
             let mut state = state.lock().await;
             let start = next.lock().unwrap_or_else(PoisonError::into_inner).take();
             if let Some(start) = start {
                 state.begin(start).await;
             }
-            let last = state.turn(&config, &said, &cancelled, &sender).await;
+            let last = state
+                .turn(&config, &said, &cancelled, &sender, &handed)
+                .await;
             let _ = sender.send(last).await;
         });
-        Turn { events, cancel }
+        Turn {
+            events,
+            cancel,
+            handed_over,
+        }
     }
 
     fn missing(&self) -> Option<Failure> {

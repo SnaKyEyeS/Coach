@@ -21,17 +21,17 @@ func _init(card: Dictionary, compact := false, difference := {}) -> void:
 		_ride_look = ""
 	add_theme_constant_override("separation", 8 if compact else 20)
 	var numbers: Dictionary = card.numbers
+	var close: Button = null if compact else SignButton.cross("Close", func() -> void: close_wanted.emit())
+	var named := UI.paragraph(str(card.title), "Subtitle" if compact else "Title", 1.2)
 	var title := UI.vbox(2 if compact else 6, [
-		UI.paragraph(str(card.title), "Subtitle" if compact else "Title", 1.2),
+		UI.level(named, close) if close else named,
 		UI.paragraph(str(card.facts_text), "Muted")])
 	# Said of one of a day of several, where the plans are more than one.
 	var plan := Format.text(card, "plan_name")
 	if plan:
 		title.add_child(UI.label(plan, "TinyMuted"))
 	var head := UI.hbox(16, [UI.expand(title)])
-	if not compact:
-		var close := UI.icon_button("×", "Close", func() -> void: close_wanted.emit(), 22)
-		close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	if close:
 		head.add_child(close)
 	add_child(head)
 	# Why there is no load to show, in the core's words.

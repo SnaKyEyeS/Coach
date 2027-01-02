@@ -134,9 +134,8 @@ func _row(workout: CoreTypes.WorkoutCard) -> Control:
 	ride.custom_minimum_size.x = 72
 	ride.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(ride)
-	var more := UI.button("…", "Quiet", Callable(), Tokens.BAR_BUTTON)
+	var more := SignButton.new(Tokens.BAR_BUTTON)
 	more.name = "More"
-	more.custom_minimum_size.x = 32
 	more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	more.accessibility_name = "More: " + workout.name
 	more.tooltip_text = "More"

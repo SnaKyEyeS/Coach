@@ -177,13 +177,34 @@ marked.
   session's `_meta` with Claude Code's options (no tools of its own, no settings files, only
   the app's MCP server), the environment, the field that names a tool, the sign-in through
   `--cli` and the start check. The check is the one the direct adapter makes
-  (`claude_check.rs`), on the start message the agent passes on at each turn: words or a call
-  before it, or an end without it, stop the turn. Only a message of the session that is talked
-  in counts. The mode in which Claude Code refuses what is not allowed is asked for. Model and
-  effort are set in the session's options, the allowance is asked after each turn. With no
-  model chosen, neither way asks for one. The two keep apart: the app's agent has its settings
+  (`claude_check.rs`), on the start message the agent passes on, and over the protocol it also
+  asks for the mode the app chose. In a child's first turn words or a call before it, or an end
+  without it, stop the turn; after that each further start message is checked again. A session
+  that says it has left the mode is stopped too. Only a message of the session that is talked
+  in counts. Model and effort are set in the session's options, the allowance is asked after
+  each turn. With no model chosen, neither way asks for one.
+  What holds the agent to the app's tools is that it has no others: `tools: []`, no settings
+  files and only the app's MCP server at `session/new`, and the start check, which stops a
+  turn whose start message lists anything else. The account chooses the mode a session starts
+  in, which can be one where Claude decides by itself what to allow ("auto"); the app puts it
+  in `default`, which asks, before anything is said, and talks in no session that cannot be.
+  A path with `@` in what is sent would put that file into the conversation without any tool:
+  both ways set `CLAUDE_CODE_DISABLE_ATTACHMENTS`, by which it stays text. Unverified: that
+  over the direct link, which was not tried, and that a later version of Claude Code keeps it. Over
+  the protocol Claude Code is also told to take what it is sent as written (`verbatimPrompts`).
+  The adapter runs some commands itself (`/remote-control`, `/plugin`) when a message begins
+  with one: what the app sends never does, and its list of commands is not used.
+  The agent's sign-in opens the browser itself, with the rider's environment; its address is
+  not passed on, as that one gives a code to paste. Unverified: what it prints where no
+  browser opens. No variable of the rider's that begins with `CLAUDE` or `ANTHROPIC` goes to
+  it, and "Sign out" on the card runs the agent's `auth logout` with the same. The two keep
+  apart: the app's agent has its settings
   and sign-in in `agents/<id>/settings` of the coach's folder and runs in `agents/<id>/work`
-  (`AgentFolders`), so neither takes up the other's conversations. The shapes its stand-in speaks are in
+  (`AgentFolders`), so neither takes up the other's conversations. A conversation whose session
+  the agent does not have, from before the switch or dropped by age, is told to the new session
+  from the store: the last messages up to a bound, as part of the context block. A message
+  stopped before it was handed over is not taken for told and goes with the next one. Deleting
+  a conversation asks the agent to delete its session. The agent's idle compaction is off. The shapes its stand-in speaks are in
   `tests/golden/acp/`, each marked seen or guessed; `tests/real_acp.rs` is the trial with the
   real adapter, never run by the gate.
 - The providers (`coach-chat/src/providers/`) are what the rider can choose from. A
@@ -199,7 +220,9 @@ marked.
   (where programs are, then the app's copy in `<data>/coach/agents/<id>/<version>/`) and
   installs the release that `coach-chat/src/providers/agents.json` names: https only, held to
   the release's SHA-256, unpacked beside its place with nothing let out of the folder, asked
-  its version, and only then renamed into place. One writer at a time, by a lock of the
+  both its programs their version, synced to the disk, and only then renamed into place. The
+  app's copy is asked again whenever it is looked for; one that does not run is offered to be
+  installed anew. One writer at a time, by a lock of the
   system's. Its tests run against a server and archives of their own.
 - The coach's drawer (`ui/components/coach_panel.gd`, placed by `coach_side.gd`) is the
   shell's: one of it, over the right edge of whichever page is shown, between the two bars,
@@ -312,11 +335,9 @@ nothing else: a call that blocks elsewhere in the app cannot hold it.
   somebody holds over one. The hub runs where it was made and the session where its hub is,
   whoever calls them; what is new there keeps to that by itself.
   The connection to the system's Bluetooth service (D-Bus) is made by a call that waits, also in
-  a ride after the adapter has failed: it is made on a thread that may wait and then lives here,
-  and only once the service has answered, for libdbus has a lock that this thread needs too
-  (`transport/ble.rs`). Asking first stands in for the cure, which belongs to the library that
-  makes the connection: a bus that is slow, or falls silent just after it has answered, can
-  still hold this thread while a connection is made (`load-safety.md`, "Open"; issue 181).
+  a ride after the adapter has failed: it is made on a thread that may wait and then lives here
+  (`transport/ble.rs`). It must not be made under a lock that this thread needs too, which is the
+  library's part (`bluez-async` from 0.9.2 on; `tests/ride_thread_bus.rs`).
 - Should something hold `coach-ride` for good, the program still ends: it waits for that thread
   for some seconds and says so in the log. The trainer keeps its load then, is written down as
   owed, and is released at the next start. What an order can be after a stall of that thread is in

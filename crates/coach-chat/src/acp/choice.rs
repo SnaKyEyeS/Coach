@@ -1,7 +1,9 @@
 //! The rider's model and effort, told to an agent by its session's config options, and the
 //! session's mode. A rider who has chosen no model gets the profile's default, and none where
-//! the profile names none. Either is matched by the agent's own names and never by likeness;
-//! where it is not offered the agent's default stays, and he is told.
+//! the profile names none: the agent uses what it picks. Either is matched by the agent's own
+//! names and never by likeness; where it is not offered the agent's default stays, and he is
+//! told. A mode that the profile names is a condition: a session that cannot be put in it is
+//! not talked in.
 
 use agent_client_protocol::Agent;
 use agent_client_protocol::v1;
@@ -17,11 +19,19 @@ use super::failure;
 use super::profile::Profile;
 use crate::backend::{Choosable, FailureKind, Offers};
 
+/// The value by which an agent offers its default model, beside the models themselves.
+const DEFAULT: &str = "default";
+
 /// What is to be set.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Choice {
     /// The model and effort the rider has chosen; empty for none.
     pub(super) riders: (String, String),
+    /// He had chosen a model and has gone back to none: a conversation that is taken up may
+    /// still have the other one.
+    pub(super) is_back: bool,
+    /// The model the agent picked for a new session, if one has been seen.
+    pub(super) own: Option<String>,
 }
 
 /// What can be chosen in a session, as its opening says.
@@ -95,19 +105,10 @@ fn choosable(found: Option<(&SessionConfigOption, &SessionConfigSelect)>) -> Vec
         .collect()
 }
 
-/// What a value of the model is called: its name, or, of one that is only called the default,
-/// the beginning of what is said of it.
+/// What a value of the model is called. The entry that stands for the default says no name of
+/// a model: what is said of it is not what the agent uses.
 fn called(option: &SessionConfigSelectOption) -> Option<String> {
-    if !option.name.to_ascii_lowercase().starts_with("default") {
-        return Some(option.name.clone());
-    }
-    let about = option.description.as_deref()?;
-    let end = [" · ", ", ", ". ", "; ", " ("]
-        .iter()
-        .filter_map(|mark| about.find(mark))
-        .min();
-    let first = about[..end.unwrap_or(about.len())].trim();
-    (!first.is_empty() && first.chars().count() <= 40).then(|| first.to_owned())
+    (&*option.value.0 != DEFAULT).then(|| option.name.clone())
 }
 
 /// What the agent says it uses, which is the current value of its model.
@@ -149,9 +150,8 @@ fn set_option(
     SetSessionConfigOptionRequest::new(session.to_owned(), option.id.clone(), value.value.clone())
 }
 
-/// Asks for the profile's mode, where the agent offers it. One that will not is left as it is:
-/// what is not the app's is refused when leave is asked for it in any case. Which way Claude's
-/// adapter takes, if either, is not verified.
+/// Puts the session into the profile's mode, in which the agent asks for leave. One that does
+/// not offer it, or will not take it, is not talked in.
 async fn ask_mode(
     agent: &v1::ConnectionTo<Agent>,
     profile: &Profile,
@@ -161,34 +161,48 @@ async fn ask_mode(
     let Some(mode) = profile.mode.as_deref() else {
         return Ok(());
     };
+    let unsafe_to_go_on = || Trouble::Failed(failure::of(profile, FailureKind::NotIsolated));
     let category = SessionConfigOptionCategory::Mode;
     let answered = if let Some((found, select)) = option(&offered.options, &category, &["mode"]) {
         let value = values(select)
             .into_iter()
-            .find(|option| &*option.value.0 == mode && option.value != select.current_value);
+            .find(|option| &*option.value.0 == mode);
         let Some(value) = value else {
-            return Ok(());
+            return Err(unsafe_to_go_on());
         };
+        if value.value == select.current_value {
+            return Ok(());
+        }
         let request = set_option(session, found, value);
         let answer = agent.send_request(request).block_task().await;
-        answer.map(|answer| offered.options = answer.config_options)
+        match answer {
+            Ok(answer) => {
+                offered.options = answer.config_options;
+                let now = option(&offered.options, &category, &["mode"]);
+                if now.is_some_and(|(_, select)| &*select.current_value.0 == mode) {
+                    return Ok(());
+                }
+                return Err(unsafe_to_go_on());
+            }
+            Err(error) => Err(error),
+        }
     } else {
-        let wanted = offered.modes.as_ref().and_then(|modes| {
-            let is_offered = modes.available_modes.iter().any(|one| &*one.id.0 == mode);
-            (is_offered && &*modes.current_mode_id.0 != mode).then_some(())
-        });
-        if wanted.is_none() {
+        let Some(modes) = &offered.modes else {
+            return Err(unsafe_to_go_on());
+        };
+        if !modes.available_modes.iter().any(|one| &*one.id.0 == mode) {
+            return Err(unsafe_to_go_on());
+        }
+        if &*modes.current_mode_id.0 == mode {
             return Ok(());
         }
         let request = SetSessionModeRequest::new(session.to_owned(), mode.to_owned());
         agent.send_request(request).block_task().await.map(|_| ())
     };
-    if let Err(error) = answered
-        && let trouble @ Trouble::Closed = Trouble::of(profile, &error)
-    {
-        return Err(trouble);
-    }
-    Ok(())
+    answered.map_err(|error| match Trouble::of(profile, &error) {
+        Trouble::Failed(_) => unsafe_to_go_on(),
+        gone => gone,
+    })
 }
 
 /// Sets what differs from what the session has, and says what it offers. A model that is
@@ -219,9 +233,14 @@ pub(super) async fn apply(
             .find(|option| option.value == select.current_value);
         found.or_else(|| own.filter(|_| is_new))
     });
+    let default = default.filter(|option| &*option.value.0 != DEFAULT);
     let default_model = default.map(|option| option.value.0.to_string());
     let default_name = default.and_then(called);
-    if let Some(wanted) = riders.or(usual) {
+    // He went back to "Default": what was chosen before is undone by asking for what the
+    // agent picked for itself, or, where that was not seen, by the entry for its default.
+    let back = (riders.is_none() && usual.is_none() && choice.is_back && !is_new)
+        .then(|| choice.own.clone().unwrap_or_else(|| DEFAULT.to_owned()));
+    if let Some(wanted) = riders.or(usual).or(back.as_deref()) {
         let found = model(&options).and_then(|(found, select)| {
             let value = pick(&values(select), wanted)?;
             Some((value.value != select.current_value).then(|| set_option(session, found, value)))
@@ -241,12 +260,16 @@ pub(super) async fn apply(
                         if riders.is_some() {
                             return Err(no_model());
                         }
-                        notes.push(no_such_model(wanted, &options));
+                        if back.is_none() {
+                            notes.push(no_such_model(wanted, &options));
+                        }
                     }
                     trouble => return Err(trouble),
                 },
             },
             Some(None) => {}
+            // Nothing he asked for: where the agent has no way back, it is left.
+            None if back.is_some() => {}
             None => notes.push(no_such_model(wanted, &options)),
         }
     }
@@ -279,7 +302,12 @@ pub(super) async fn apply(
         }
     }
     Ok(Offers {
-        models: choosable(model(&options)),
+        models: {
+            let mut models = choosable(model(&options));
+            // Of two defaults one would be nonsense: the app's own asks for nothing.
+            models.retain(|model| model.id != DEFAULT);
+            models
+        },
         default_model,
         default_name,
         efforts: choosable(effort(&options)),
@@ -317,24 +345,16 @@ mod tests {
     }
 
     #[test]
-    fn what_the_agent_uses_is_said_by_its_own_words() {
-        let said = |name: &str, about: Option<&str>| {
-            let current = option("now", name).description(about.map(str::to_owned));
-            in_use(&SessionConfigSelect::new("now", vec![current]))
+    fn what_the_agent_uses_is_said_by_its_name_and_never_by_what_the_default_entry_says() {
+        let said = |value: &str, name: &str| {
+            let current = option(value, name).description("Opus 9".to_owned());
+            in_use(&SessionConfigSelect::new(value.to_owned(), vec![current]))
         };
-        assert_eq!(said("Opus", Some("Most capable")).as_deref(), Some("Opus"));
-        let about = "Opus 4.1 · Most capable";
         assert_eq!(
-            said("Default (recommended)", Some(about)).as_deref(),
-            Some("Opus 4.1")
+            said("claude-fable-9", "Fable 9").as_deref(),
+            Some("Fable 9")
         );
-        assert_eq!(
-            said("Default", Some("Sonnet, daily")).as_deref(),
-            Some("Sonnet")
-        );
-        assert_eq!(said("Default", None), None);
-        let long = "the model that fits the plan of the account that is signed in";
-        assert_eq!(said("Default", Some(long)), None);
+        assert_eq!(said("default", "Default (recommended)"), None);
     }
 
     #[test]

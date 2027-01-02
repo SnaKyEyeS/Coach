@@ -19,11 +19,17 @@ const LOOK: Duration = Duration::from_millis(20);
 /// begun; this often it is tried again.
 const BUSY: usize = 50;
 
-fn start(path: &Path, work: &Path, settings: Option<(&str, &PathBuf)>) -> io::Result<Child> {
+fn start(
+    path: &Path,
+    leading: &[String],
+    work: &Path,
+    settings: Option<(&str, &PathBuf)>,
+) -> io::Result<Child> {
     let mut command = tokio::process::Command::new(path);
     program::clear_environment(&mut command, &[] as &[&str]);
     let mut command = command.into_std();
     command
+        .args(leading)
         .arg("--version")
         .current_dir(work)
         .envs(settings)
@@ -43,17 +49,19 @@ fn start(path: &Path, work: &Path, settings: Option<(&str, &PathBuf)>) -> io::Re
     }
 }
 
-/// The version the program says, or nothing if what it says holds none. Fails if it does not
-/// run, or has not ended within `limit`. Either way, whatever it started is ended with it.
+/// The version the program says when asked with `leading` before the question, or nothing if
+/// what it says holds none. Fails if it does not run, or has not ended within `limit`. Either
+/// way, whatever it started is ended with it.
 pub(super) fn version(
     path: &Path,
+    leading: &[String],
     work: &Path,
     settings: Option<(&str, &PathBuf)>,
     limit: Duration,
     cancel: &CancellationToken,
 ) -> Result<Option<String>, Stop> {
     let does_not = |seen: &dyn std::fmt::Display| Stop::new(InstallErrorKind::DoesNotRun, seen);
-    let mut child = start(path, work, settings).map_err(|error| does_not(&error))?;
+    let mut child = start(path, leading, work, settings).map_err(|error| does_not(&error))?;
     let (sender, said) = mpsc::channel();
     if let Some(output) = child.stdout.take() {
         thread::spawn(move || {

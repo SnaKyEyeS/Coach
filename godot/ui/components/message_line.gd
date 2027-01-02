@@ -65,8 +65,8 @@ func _build(entry: Dictionary, actions: Array) -> void:
 		row.add_child(UI.button(action[0], action[1], action[2], BUTTON))
 	if entry.key != null:
 		var key: Variant = entry.key
-		var away := UI.icon_button("×", "Dismiss", func() -> void: dismissed.emit(key))
-		away.custom_minimum_size = Vector2(BUTTON, BUTTON)
+		var away := SignButton.cross("Dismiss", func() -> void: dismissed.emit(key))
+		away.custom_minimum_size = SignButton.LINE
 		away.set_meta("focus_key", "dismiss %s" % key)
 		row.add_child(away)
 	for child: Control in row.get_children():

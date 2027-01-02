@@ -14,8 +14,9 @@ use coach_app_core::open_page::OpenPage;
 use coach_app_core::system::CoachState;
 use coach_app_core::{App, DataDir, DeviceSource, Options};
 use coach_chat::{
-    Chat, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig, Failure, FailureKind, Remedy,
-    ScriptedBackend, Sent, Status, TurnEvent, TurnOutcome, Usage,
+    Chat, ChatBackend, ChatCommand, ChatEvent, ClaudeCodeBackend, ClaudeConfig, Failure,
+    FailureKind, Remedy, Said, ScriptedBackend, Sent, Start, Status, Turn, TurnEvent, TurnOutcome,
+    Usage,
 };
 use coach_core::model::settings::{COACH_EFFORT, COACH_FREEDOM, COACH_MODEL, SettingValue};
 use coach_core::model::{
@@ -994,9 +995,9 @@ async fn an_address_the_coach_says_is_not_kept() {
 }
 
 #[test]
-fn a_rider_who_is_signed_out_is_sent_to_the_button_not_to_a_terminal() {
+fn a_rider_who_is_signed_out_is_not_sent_to_a_terminal() {
     let said = coach_app_core::coach::NOT_SIGNED_IN.to_lowercase();
-    assert!(said.contains("button"), "{said}");
+    assert!(said.contains("signed in"), "{said}");
     assert!(
         !said.contains("terminal") && !said.contains("claude auth"),
         "{said}"
@@ -1277,4 +1278,41 @@ async fn where_he_is_and_the_news_share_one_block_and_nothing_of_it_is_kept() {
         );
     }
     bench.chat.shutdown().await;
+}
+
+type Later<T> = std::pin::Pin<Box<dyn Future<Output = T> + Send>>;
+
+/// A coach that never ends, whatever it is asked.
+struct Stubborn;
+
+impl ChatBackend for Stubborn {
+    fn start(&mut self, _: Start) {}
+
+    fn send(&mut self, said: Said) -> Turn {
+        ScriptedBackend::new().send(said)
+    }
+
+    fn status(&mut self) -> Later<Status> {
+        ScriptedBackend::new().status()
+    }
+
+    fn shutdown(&mut self) -> Later<()> {
+        Box::pin(std::future::pending())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_coach_that_will_not_end_does_not_hold_the_app() {
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::at(root.path().join("data"));
+    let app = App::attach(Options::new(data, DeviceSource::Simulated { seed: 1 })).unwrap();
+    let (chat, _events) = coach_chat::start(app.clone(), Box::new(Stubborn));
+    let began = tokio::time::Instant::now();
+    chat.shutdown().await;
+    assert!(
+        began.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        began.elapsed()
+    );
+    app.close().await;
 }

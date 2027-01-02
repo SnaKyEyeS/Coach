@@ -234,6 +234,8 @@ pub struct RideSetup {
     pub skip_ends_ride: bool,
     /// As `workout.length`.
     pub planned: Option<Span>,
+    /// That as it is said after the time ridden: "of 1 h 05".
+    pub planned_of_text: Option<String>,
     /// As `workout.steps`: the strip, a block for each step; empty without one.
     pub strip: Arc<[Block]>,
     /// As `workout.steps`: their names.

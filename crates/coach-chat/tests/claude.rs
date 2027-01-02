@@ -176,6 +176,7 @@ async fn the_child_is_given_nothing_but_our_tools() {
         "XDG_RUNTIME_DIR",
         "XDG_CONFIG_HOME",
         "CLAUDE_CONFIG_DIR",
+        "CLAUDE_CODE_DISABLE_ATTACHMENTS",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
         "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
         "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO",
@@ -434,7 +435,7 @@ async fn a_claude_code_that_does_not_know_the_effort_says_so() {
             panic!("{events:?}");
         };
         assert!(
-            failure.message.contains("Update Claude Code"),
+            failure.message.contains("Claude Code needs an update"),
             "{failure:?}"
         );
         assert!(!failure.message.contains("--"), "{failure:?}");
@@ -475,7 +476,7 @@ async fn the_rider_signs_in_without_a_terminal() {
         panic!("a wrong code signs nobody in");
     };
     assert_eq!(failure.kind, FailureKind::NotLoggedIn);
-    assert_eq!(failure.message, "Signing in did not work. Start it again.");
+    assert_eq!(failure.message, "Signing in did not work.");
     assert_eq!(bench.file("login-args.txt"), "auth\nlogin\n--claudeai\n");
 
     let mut sign_in = backend.sign_in().unwrap();

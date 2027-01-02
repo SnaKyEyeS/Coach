@@ -16,8 +16,8 @@ use coach_app_core::offer::{Action, Offer};
 use coach_app_core::open_page::OpenPage;
 use coach_app_core::wire::Span;
 use coach_chat::{
-    CallState, CardStatus, ChatCommand, ChatEvent, Failure, FailureKind, ProviderCard,
-    ProviderCards, Quota, Remedy, Status, Suggestion, TurnOutcome, Usage, Working,
+    CallState, CardStatus, ChatCommand, ChatEvent, Failure, FailureKind, PageWords, ProviderCard,
+    ProviderCards, Quota, Remedy, Status, Suggestion, TurnOutcome, Usage, Working, builtin_agents,
 };
 use coach_core::model::{Id, Speaker};
 use serde::Serialize;
@@ -170,6 +170,7 @@ fn every_command_can_be_sent() {
                 proposal: id("proposal"),
             },
             ChatCommand::SignIn,
+            ChatCommand::SignOut,
             ChatCommand::SignInCode {
                 code: "the-code-the-page-shows".to_owned(),
             },
@@ -206,6 +207,7 @@ fn every_event_can_be_sent() {
         retry_at_unix_ms: Some(1_798_010_000_000),
     };
     let signed_out = Failure::new(FailureKind::NotLoggedIn, "You are not signed in to Claude.");
+    let agent = builtin_agents().unwrap().remove(0);
     check(
         "events.json",
         &[
@@ -314,9 +316,11 @@ fn every_event_can_be_sent() {
             ChatEvent::Providers(ProviderCards {
                 chosen: "claude".to_owned(),
                 cards: vec![ProviderCard {
-                    id: "claude".to_owned(),
-                    name: "Claude Code".to_owned(),
-                    note: "Your rides and plan go to Anthropic.".to_owned(),
+                    id: agent.id.clone(),
+                    name: agent.name.clone(),
+                    note: agent.data_note().to_owned(),
+                    // None is said of a sign-in of the app's own before there is one.
+                    sign_in_note: String::new(),
                     status: CardStatus::Downloading,
                     status_text: "Downloading 112 of 244 MB".to_owned(),
                     detail_text: None,
@@ -334,6 +338,7 @@ fn every_event_can_be_sent() {
                     default_model_id: None,
                     offered_efforts: Vec::new(),
                 }],
+                words: PageWords::default(),
             }),
             ChatEvent::Failed(limit),
             ChatEvent::trouble(&signed_out, |_| String::new()),

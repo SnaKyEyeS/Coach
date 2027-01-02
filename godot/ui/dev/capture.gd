@@ -147,6 +147,22 @@ var _shots := {
 		_high.bind("No dedicated graphics card found. High may not run smoothly.")],
 	"settings-no-account": ["mockup", "ready", _settings.bind("not_connected")],
 	"settings-coach": ["mockup", "ready", _page.bind("coach_settings")],
+	"coach-card-ready": ["mockup", "ready", _coach_card.bind("ready")],
+	"coach-card-ready-signed-in": ["mockup", "ready", _coach_card.bind("ready_signed_in")],
+	"coach-card-looking": ["mockup", "ready", _coach_card.bind("looking")],
+	"coach-card-not-installed": ["mockup", "ready", _coach_card.bind("not_installed")],
+	"coach-card-not-installed-by-hand": ["mockup", "ready", _coach_card.bind("not_installed_by_hand")],
+	"coach-card-not-installed-other": ["mockup", "ready", _coach_card.bind("not_installed_other_installing")],
+	"coach-card-downloading": ["mockup", "ready", _coach_card.bind("downloading")],
+	"coach-card-checking-download": ["mockup", "ready", _coach_card.bind("checking_download")],
+	"coach-card-does-not-run": ["mockup", "ready", _coach_card.bind("does_not_run")],
+	"coach-card-failed-download": ["mockup", "ready", _coach_card.bind("failed_download")],
+	"coach-card-failed": ["mockup", "ready", _coach_card.bind("failed")],
+	"coach-card-sign-in": ["mockup", "ready", _coach_card.bind("sign_in")],
+	"coach-card-sign-in-did-not-work": ["mockup", "ready", _coach_card.bind("sign_in_did_not_work")],
+	"coach-card-signing-in": ["mockup", "ready", _coach_card.bind("signing_in")],
+	"coach-card-signing-in-page": ["mockup", "ready", _coach_card.bind("signing_in+page")],
+	"coach-card-list": ["mockup", "ready", _coach_card.bind("list")],
 	"settings-gearing": ["mockup", "ready", _gearing],
 	"settings-title-focus": ["mockup", "ready", _title_focus],
 	"home-connecting": ["mockup", "connecting", _nothing],
@@ -1067,6 +1083,26 @@ func _popover(stage: Stage) -> void:
 		if session and session.card.get("ride") != null and session.get_parent().get_parent().get_meta("date") == "2026-12-21":
 			session.pressed.emit()
 			return
+
+
+## Settings > Coach with the provider's card of one of the core's examples.
+func _coach_card(stage: Stage, example: String) -> void:
+	var chat := stage.fixture.chat()
+	chat.card_of = "ready" if example == "list" else example.get_slice("+", 0)
+	if example == "list":
+		var other := chat.card("not_installed")
+		other.merge({"id": "other", "name": "Another coach"}, true)
+		chat.others = [other]
+	stage.shell.go("coach_settings")
+	await stage.frames(8)
+	if example.ends_with("+page"):
+		stage.shell.chat.signing_in = {"url": "https://claude.example/oauth?state=abc", "sent": false}
+		stage.shell.chat.cards_changed.emit()
+		await stage.frames(6)
+	elif example == "list":
+		for list: OptionButton in stage.shell.screen.find_children("*", "OptionButton", true, false):
+			if str(list.get_meta("focus_key", "")) == "coach.provider":
+				list.show_popup()
 
 
 func _popover_more(stage: Stage, state: String) -> void:

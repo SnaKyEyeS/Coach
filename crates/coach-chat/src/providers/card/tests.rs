@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 use coach_core::model::settings::{COACH_EFFORT, COACH_MODEL};
 use serde_json::Value;
@@ -21,16 +22,27 @@ static NONE: Offers = Offers {
     notes: Vec::new(),
 };
 use crate::backend::Failure;
+use crate::providers::{AgentEntry, ClaudeCode, Provider as _, builtin_agents};
 use crate::service::ChatEvent;
+
+/// Claude's agent as the app's list has it: what a card tells of it is what the program
+/// tells.
+static AGENT: LazyLock<AgentEntry> =
+    LazyLock::new(|| builtin_agents().unwrap_or_default().remove(0));
+/// The rider's own Claude Code, which the app neither installs nor keeps a sign-in for.
+static OWN: LazyLock<ClaudeCode> = LazyLock::new(|| ClaudeCode::new(AGENT.clone(), "/coach"));
 
 fn claude<'a>() -> About<'a> {
     About {
-        id: "claude",
-        name: "Claude Code",
-        note: "Your rides and plan go to Anthropic.",
-        link: "https://example.invalid/claude-code",
+        id: &AGENT.id,
+        name: &AGENT.name,
+        note: AGENT.data_note(),
+        sign_in_note: AGENT.sign_in_note(),
+        link: AGENT.install_link(),
         download: Some(244_064_373),
         is_present: Some(true),
+        is_broken: false,
+        keeps_sign_in: true,
         version: Some("2.1.357"),
         account: None,
         unfit: None,
@@ -61,7 +73,7 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
     let signed_out = Status::Unavailable(Failure::not_logged_in());
     let sign_in_failed = Status::Unavailable(Failure::new(
         FailureKind::NotLoggedIn,
-        "Signing in did not work. Start it again.",
+        "Signing in did not work.",
     ));
     let silent = Status::Unavailable(Failure::new(
         FailureKind::Stalled,
@@ -69,7 +81,7 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
     ));
     let download = failed_install(
         InstallErrorKind::Download,
-        "The download did not finish. Check your connection, then try again.",
+        "The download did not finish; check your connection.",
     );
     let unfit = failed_install(
         InstallErrorKind::DoesNotRun,
@@ -158,8 +170,20 @@ fn examples() -> BTreeMap<&'static str, ProviderCard> {
                 ..claude()
             }),
         ),
+        // The rider's own Claude Code.
         (
             "ready",
+            card(&About {
+                account: Some(&ready),
+                sign_in_note: OWN.sign_in_note(),
+                keeps_sign_in: false,
+                link: OWN.link(),
+                download: None,
+                ..claude()
+            }),
+        ),
+        (
+            "ready_signed_in",
             card(&About {
                 account: Some(&ready),
                 ..claude()
@@ -182,7 +206,9 @@ fn every_status_has_its_words_and_its_one_action() {
     let told: Vec<(&str, CardStatus, &str, &str)> = examples
         .iter()
         .map(|(name, card)| {
-            assert!(card.offers.len() <= 1, "{name}");
+            // A ready card signed in with the app's own account offers a sign-out too.
+            let most = if *name == "ready_signed_in" { 2 } else { 1 };
+            assert!(card.offers.len() <= most, "{name}");
             let label = card.offers.first().map_or("", |offer| offer.label.as_str());
             (*name, card.status, card.status_text.as_str(), label)
         })
@@ -190,8 +216,8 @@ fn every_status_has_its_words_and_its_one_action() {
     use CardStatus::{
         Checking, DoesNotRun, Downloading, Failed, NotInstalled, Ready, SignIn, SigningIn,
     };
-    let signed_out = "You are not signed in to Claude. Sign in to Claude with the button below.";
-    let absent = "Claude Code is not installed. The download is 244 MB.";
+    let signed_out = "Not signed in to Claude.";
+    let absent = "Claude Code is not installed; the download is 244 MB.";
     assert_eq!(
         told,
         [
@@ -222,7 +248,7 @@ fn every_status_has_its_words_and_its_one_action() {
             (
                 "failed_download",
                 Failed,
-                "The download did not finish. Check your connection, then try again.",
+                "The download did not finish; check your connection.",
                 "Try again"
             ),
             ("looking", Checking, "Looking for Claude Code.", ""),
@@ -239,18 +265,19 @@ fn every_status_has_its_words_and_its_one_action() {
                 absent,
                 "Install"
             ),
-            ("ready", Ready, "Claude Code is ready.", ""),
+            ("ready", Ready, "Ready", "Look again"),
+            ("ready_signed_in", Ready, "Ready", "Look again"),
             ("sign_in", SignIn, signed_out, "Sign in"),
             (
                 "sign_in_did_not_work",
                 SignIn,
-                "Signing in did not work. Start it again.",
-                "Sign in"
+                "Signing in did not work.",
+                "Try again"
             ),
             (
                 "signing_in",
                 SigningIn,
-                "Waiting for you to sign in in your browser.",
+                "Waiting for the browser.",
                 "Cancel"
             ),
         ]
@@ -301,6 +328,7 @@ fn the_examples_are_the_golden_ones() {
             let event = ChatEvent::Providers(ProviderCards {
                 chosen: card.id.clone(),
                 cards: vec![card],
+                words: PageWords::default(),
             });
             let mut event = serde_json::to_value(event).unwrap();
             event.sort_all_objects();
@@ -317,4 +345,52 @@ fn the_examples_are_the_golden_ones() {
         kept, written,
         "providers.json: make it again and look at the difference"
     );
+}
+
+/// Where the app keeps the sign-in, "Sign out" is offered and the note of it shown while somebody
+/// is signed in, and neither otherwise. A sign-in of the rider's own program is only told of.
+#[test]
+fn an_app_s_own_sign_in_can_be_signed_out_of_while_it_holds() {
+    let kept = || About {
+        sign_in_note: "Kept here.",
+        ..claude()
+    };
+    let ready = Status::Ready {
+        version: "2.1.357".to_owned(),
+    };
+    let signed_out = Status::Unavailable(Failure::not_logged_in());
+    let has_sign_out = |card: &ProviderCard| {
+        card.offers
+            .iter()
+            .any(|offer| offer.action == Action::SignOut)
+    };
+    let signed_in = card(&About {
+        account: Some(&ready),
+        ..kept()
+    });
+    assert!(has_sign_out(&signed_in), "{:?}", signed_in.offers);
+    assert_eq!(signed_in.sign_in_note, "Kept here.");
+    for other in [
+        card(&kept()),
+        card(&About {
+            account: Some(&signed_out),
+            ..kept()
+        }),
+        card(&About {
+            account: Some(&ready),
+            is_signing_in: true,
+            ..kept()
+        }),
+    ] {
+        assert!(!has_sign_out(&other), "{:?}", other.offers);
+        assert_eq!(other.sign_in_note, "");
+    }
+    let riders = card(&About {
+        account: Some(&signed_out),
+        sign_in_note: OWN.sign_in_note(),
+        keeps_sign_in: false,
+        ..claude()
+    });
+    assert!(!has_sign_out(&riders));
+    assert!(!riders.sign_in_note.is_empty());
 }
