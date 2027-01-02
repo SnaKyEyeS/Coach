@@ -914,8 +914,7 @@ impl Service {
         self.tell(ChatEvent::Failed(failure));
     }
 
-    /// Says what is new among the proposals of the coach, made here or by a
-    /// Claude Code of the rider's own.
+    /// Says what is new among the proposals of the coach.
     async fn proposals_changed(&mut self, state: &ProposalsState) {
         for card in state.pending.iter().chain(state.recent.iter()) {
             if !self.seen.insert(card.id) || card.source != Source::Coach {
